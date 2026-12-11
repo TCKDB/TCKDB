@@ -31,6 +31,7 @@ the ``/api/v1`` prefix. Client methods take the suffix, because
 
 from __future__ import annotations
 
+import inspect
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -1193,19 +1194,209 @@ def iter_coverage() -> Iterable[OperationCoverage]:
     return iter(COVERAGE)
 
 
+# ---------------------------------------------------------------------------
+# Query parameters
+# ---------------------------------------------------------------------------
+#
+# The operation ledger above says which method reaches an operation. This one
+# says, for each typed operation, which argument sends each query parameter its
+# OpenAPI declaration lists. A parameter is mapped when the method has an
+# argument of that name, when the method forwards ``**filters`` to the query
+# string, or when it is declared below as one the method does not offer.
+
+QueryStatus = Literal["argument", "passthrough", "unexposed", "untriaged"]
+
+
+@dataclass(frozen=True)
+class QueryParameterMapping:
+    """One query parameter of one typed operation, and how the client sends it."""
+
+    method: str
+    path: str
+    name: str
+    client_method: str
+    status: QueryStatus
+
+    @property
+    def operation(self) -> str:
+        return f"{self.method} {self.path}"
+
+
+@dataclass(frozen=True)
+class UnexposedQueryParameter:
+    """A query parameter the client deliberately has no argument for."""
+
+    name: str
+    reason: str
+    #: The methods that lack it; ``None`` means every typed operation that declares it.
+    client_methods: tuple[str, ...] | None = None
+
+
+_RESERVED_QUERY = (
+    "Reserved by the server: scoping a general read to one release is not implemented and any value is refused "
+    "with a 422. The client has no argument for it."
+)
+_UNTYPED_QUERY = (
+    "Declared by the operation and not a typed argument of this method. Reachable through get_json() with the "
+    "parameter in the path's query string."
+)
+
+_SORTED_METHODS = (
+    "browse_species", "get_reaction_full", "get_reaction_kinetics", "get_species_observations", "get_species_thermo",
+    "search_artifacts", "search_kinetics", "search_network_kinetics", "search_network_solves", "search_networks",
+    "search_reactions", "search_species", "search_species_calculations", "search_statmech", "search_thermo",
+    "search_transport",
+)
+_LEVEL_METHODS = ("browse_levels_of_theory", "search_levels_of_theory")
+
+_UNEXPOSED_QUERY: tuple[UnexposedQueryParameter, ...] = (
+    UnexposedQueryParameter("release", _RESERVED_QUERY),
+    UnexposedQueryParameter("sort", _UNTYPED_QUERY, _SORTED_METHODS),
+    UnexposedQueryParameter("basis", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("core_treatment", _UNTYPED_QUERY, _LEVEL_METHODS),
+    UnexposedQueryParameter("dft_rung_max", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("dft_rung_min", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("family", _UNTYPED_QUERY, ("search_transition_states",)),
+    UnexposedQueryParameter("include", _UNTYPED_QUERY, ("get_composite_scheme",)),
+    UnexposedQueryParameter("method", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("method_family", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("mode", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("multiplicity", _UNTYPED_QUERY, ("search_species_structures",)),
+    UnexposedQueryParameter("participant_smiles", _UNTYPED_QUERY, ("search_transition_states",)),
+    UnexposedQueryParameter("pno_truncation", _UNTYPED_QUERY, _LEVEL_METHODS),
+    UnexposedQueryParameter("query_smarts", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("query_smiles", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("relativistic_hamiltonian", _UNTYPED_QUERY, _LEVEL_METHODS),
+    UnexposedQueryParameter("ri_approximation", _UNTYPED_QUERY, _LEVEL_METHODS),
+    UnexposedQueryParameter("similarity_threshold", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("software", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("software_version", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("workflow_tool", _UNTYPED_QUERY, ("browse_species",)),
+    UnexposedQueryParameter("workflow_tool_version", _UNTYPED_QUERY, ("browse_species",)),
+)
+
+#: ``(client method, HTTP method)`` -> the ``**`` argument whose keys become the query string of that form.
+_QUERY_PASSTHROUGH: Mapping[tuple[str, str], str] = {
+    ("search_calculations", "GET"): "filters",
+}
+
+
+def unexposed_query_parameters() -> tuple[UnexposedQueryParameter, ...]:
+    """Every query parameter the client declares it does not offer, with why."""
+
+    return _UNEXPOSED_QUERY
+
+
+def _declared_unexposed(name: str, client_method: str) -> bool:
+    return any(
+        entry.name == name and (entry.client_methods is None or client_method in entry.client_methods)
+        for entry in _UNEXPOSED_QUERY
+    )
+
+
+def query_parameter_map(spec: Mapping[str, Any], client_cls: type) -> tuple[QueryParameterMapping, ...]:
+    """Map each query parameter of each typed operation in ``spec`` to the argument that sends it.
+
+    ``client_cls`` is the class whose method signatures are inspected, so a test can hand in a client with an
+    argument removed.
+    """
+
+    mappings: list[QueryParameterMapping] = []
+    paths = spec.get("paths", {})
+    for entry in entries_with_status("typed"):
+        operation = paths.get(entry.path, {}).get(entry.method.lower())
+        if not isinstance(operation, Mapping):
+            continue
+        client_method = entry.client_method or ""
+        parameters = inspect.signature(getattr(client_cls, client_method)).parameters
+        passthrough = _QUERY_PASSTHROUGH.get((client_method, entry.method))
+        for declared in operation.get("parameters", []):
+            if declared.get("in") != "query":
+                continue
+            name = declared["name"]
+            argument = parameters.get(name)
+            status: QueryStatus
+            if argument is not None and argument.kind in (argument.POSITIONAL_OR_KEYWORD, argument.KEYWORD_ONLY):
+                status = "argument"
+            elif (
+                passthrough is not None
+                and passthrough in parameters
+                and parameters[passthrough].kind is inspect.Parameter.VAR_KEYWORD
+            ):
+                status = "passthrough"
+            elif _declared_unexposed(name, client_method):
+                status = "unexposed"
+            else:
+                status = "untriaged"
+            mappings.append(QueryParameterMapping(entry.method, entry.path, name, client_method, status))
+    return tuple(mappings)
+
+
+@dataclass(frozen=True)
+class QueryParameterDiff:
+    """What the query-parameter mapping and the OpenAPI document disagree about."""
+
+    #: ``(METHOD, path, parameter, client method)``: declared by the operation, neither an argument nor declared
+    #: unexposed.
+    untriaged: tuple[tuple[str, str, str, str], ...]
+    #: ``(parameter, client method)``: declared unexposed although the method has the argument or the operation lacks
+    #: the parameter. ``None`` stands for every method.
+    stale: tuple[tuple[str, str | None], ...]
+
+    @property
+    def ok(self) -> bool:
+        return not self.untriaged and not self.stale
+
+    def describe(self) -> str:
+        lines: list[str] = []
+        if self.untriaged:
+            lines.append(
+                "Query parameters with no client argument and no entry in tckdb_client._parity "
+                "(add the argument, or declare it unexposed with a reason):"
+            )
+            lines.extend(f"  + {m} {p} {n} ({c})" for m, p, n, c in self.untriaged)
+        if self.stale:
+            lines.append("Unexposed declarations the OpenAPI document or the client no longer bears out:")
+            lines.extend(f"  - {n} ({c or 'every method'})" for n, c in self.stale)
+        return "\n".join(lines)
+
+
+def diff_query_parameters(spec: Mapping[str, Any], client_cls: type) -> QueryParameterDiff:
+    """Compare the query-parameter mapping against an OpenAPI document and a client class."""
+
+    mappings = query_parameter_map(spec, client_cls)
+    untriaged = tuple((m.method, m.path, m.name, m.client_method) for m in mappings if m.status == "untriaged")
+    used = {(m.name, m.client_method) for m in mappings if m.status == "unexposed"}
+    used_names = {name for name, _ in used}
+    stale: list[tuple[str, str | None]] = []
+    for entry in _UNEXPOSED_QUERY:
+        if entry.client_methods is None:
+            if entry.name not in used_names:
+                stale.append((entry.name, None))
+            continue
+        stale.extend((entry.name, method) for method in entry.client_methods if (entry.name, method) not in used)
+    return QueryParameterDiff(untriaged=untriaged, stale=tuple(stale))
+
+
 __all__ = [
     "COVERAGE",
     "COVERAGE_BY_OPERATION",
     "CoverageStatus",
     "OperationCoverage",
     "ParityDiff",
+    "QueryParameterDiff",
+    "QueryParameterMapping",
+    "UnexposedQueryParameter",
     "coverage_counts",
     "diff_against_spec",
+    "diff_query_parameters",
     "entries_with_status",
     "find_openapi_golden",
     "iter_coverage",
     "load_openapi",
     "openapi_operations",
+    "query_parameter_map",
     "typed_client_methods",
     "typed_iterators",
+    "unexposed_query_parameters",
 ]

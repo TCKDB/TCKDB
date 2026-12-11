@@ -2000,6 +2000,39 @@ def _api_other_user(db_session) -> int:
     )
 
 
+class _ReadRequestSavepoint:
+    """ASGI middleware that keeps one failed read from poisoning the harness session for the next request.
+
+    A read that dies on a database error (a ``statement_timeout`` cancellation, say) leaves the shared transaction
+    aborted, where the app's real ``get_db`` closes its session. The harness session outlives the request, so every later
+    request of the test would answer "current transaction is aborted". Each GET/HEAD runs behind a driver-level
+    savepoint (no ORM statement, so statement counts do not move), rolled back to when the transaction ends up aborted.
+    """
+
+    def __init__(self, app, session: Session):
+        self.app = app
+        self.session = session
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] not in ("GET", "HEAD"):
+            await self.app(scope, receive, send)
+            return
+        from psycopg.pq import TransactionStatus
+
+        session = self.session
+        driver = session.connection().connection.driver_connection
+        transaction = session.get_transaction()
+        driver.execute("SAVEPOINT harness_read")
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            if driver.info.transaction_status == TransactionStatus.INERROR:
+                driver.execute("ROLLBACK TO SAVEPOINT harness_read")
+            # A read that committed or rolled back the session released the savepoint with its own.
+            if session.get_transaction() is transaction:
+                driver.execute("RELEASE SAVEPOINT harness_read")
+
+
 @pytest.fixture
 def client(db_engine, _api_test_user) -> Iterator[TestClient]:
     """TestClient with per-test transaction rollback.
@@ -2024,6 +2057,8 @@ def client(db_engine, _api_test_user) -> Iterator[TestClient]:
         expire_on_commit=False,
         join_transaction_mode="create_savepoint",
     )
+
+    app.add_middleware(_ReadRequestSavepoint, session=session)
 
     # Override both DB dependencies to use our transactional session
     app.dependency_overrides[get_db] = lambda: session

@@ -31,11 +31,12 @@ from tckdb_client.errors import (
     TCKDBForbiddenError,
     TCKDBHTTPError,
     TCKDBIdempotencyConflictError,
+    TCKDBReferenceTierError,
     TCKDBUnexpectedResponseError,
     TCKDBValidationError,
 )
 from tckdb_client.idempotency import validate_idempotency_key
-from tckdb_client.pagination import iter_keyset_records
+from tckdb_client.pagination import iter_keyset_records, iter_reference_records
 from tckdb_client.retry import RetryPolicy
 from tckdb_client.scientific_types import (
     ArtifactRecord,
@@ -80,6 +81,7 @@ from tckdb_client.scientific_types import (
     NetworkSelectedKineticsExport,
     NetworkSelectionRequest,
     NetworkSelectionResponse,
+    NetworkSolveDetailResponse,
     NetworkSolveRecord,
     NetworkSolveSearchResponse,
     ReactionKineticsResponse,
@@ -851,6 +853,7 @@ class TCKDBClient:
             parsed=parsed,
             text=text,
             headers=response.headers,
+            path=response.url.path,
         )
 
     def _send(
@@ -952,6 +955,7 @@ class TCKDBClient:
             parsed=parsed,
             text=text,
             headers=response.headers,
+            path=response.url.path,
         )
 
     @staticmethod
@@ -961,6 +965,7 @@ class TCKDBClient:
         parsed: Any,
         text: str | None,
         headers: Mapping[str, str],
+        path: str | None = None,
     ) -> TCKDBHTTPError:
         code: str | None = None
         detail: object | None = None
@@ -999,6 +1004,17 @@ class TCKDBClient:
             if code == "idempotency_conflict":
                 return TCKDBIdempotencyConflictError(message, **kwargs)
             return TCKDBConflictError(message, **kwargs)
+        if status_code == 404 and code == TCKDBReferenceTierError.CODE:
+            context = parsed.get("context") if isinstance(parsed, dict) else None
+            context = context if isinstance(context, dict) else {}
+            record_type = context.get("record_type")
+            include_with = context.get("include_with")
+            return TCKDBReferenceTierError(
+                f"{message} {_reference_tier_hint(path)}",
+                record_type=record_type if isinstance(record_type, str) else None,
+                include_with=include_with if isinstance(include_with, str) else "include_reference=true",
+                **kwargs,
+            )
         return TCKDBHTTPError(message, **kwargs)
 
     # ------------------------------------------------------------------
@@ -1053,16 +1069,23 @@ class TCKDBClient:
         *,
         include: list[str] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> CalculationDetailResponse:
         """Fetch one scientific calculation, optionally including its environment."""
         return self.request_json(
             "GET",
             f"/scientific/calculations/{calculation_ref_or_id}",
-            params={"include": include, "profile": profile},
+            params={"include": include, "profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
-    def get_calculation_hessian(self, calculation_id: int, *, profile: str | None = None) -> Any:
+    def get_calculation_hessian(
+        self,
+        calculation_id: int,
+        *,
+        profile: str | None = None,
+        include_reference: bool | None = None,
+    ) -> Any:
         """``GET /calculations/{calculation_id}/hessian`` — the stored Cartesian Hessian.
 
         Returns the packed lower triangle exactly as TCKDB stored it — no
@@ -1076,7 +1099,7 @@ class TCKDBClient:
         return self.request_json(
             "GET",
             f"/calculations/{calculation_id}/hessian",
-            params={"profile": profile},
+            params={"profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
@@ -1084,6 +1107,7 @@ class TCKDBClient:
         self,
         *,
         profile: str | None = None,
+        include_reference: bool | None = None,
         method_http: _ScientificSearchMethod = "POST",
         **filters: Any,
     ) -> CalculationSearchResponse:
@@ -1093,6 +1117,7 @@ class TCKDBClient:
             filters,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def post_json(
@@ -1707,6 +1732,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> SpeciesSearchResponse:
         """``GET /scientific/species/search`` — discover species by identity.
 
@@ -1734,6 +1763,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -1763,6 +1793,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> SpeciesBrowseResponse:
         """``GET /scientific/species/browse`` -- list species, no identifier required.
 
@@ -1824,6 +1858,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -1852,6 +1887,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: str = "POST",
     ) -> ReactionSearchResponse:
         """``GET|POST /scientific/reactions/search`` — discover reaction entries.
@@ -1901,7 +1940,7 @@ class TCKDBClient:
             return self.request_json(
                 "GET",
                 "/scientific/reactions/search",
-                params={**common, "profile": profile},
+                params={**common, "profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
                 authenticated=False,
             ).data
         body = {k: v for k, v in common.items() if v is not None}
@@ -1909,7 +1948,7 @@ class TCKDBClient:
             "POST",
             "/scientific/reactions/search",
             json=body,
-            params={"profile": profile},
+            params={"profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
             authenticated=False,
         ).data
 
@@ -1929,6 +1968,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> ReactionSearchResponse:
         """``GET /scientific/reactions/browse`` -- list reaction entries, no filter required.
 
@@ -1986,6 +2029,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -2024,6 +2068,10 @@ class TCKDBClient:
         limit: int | None = None,
         check_inputs: bool | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> ReactionKineticsResponse:
         """``GET /scientific/reaction-entries/{reaction_entry_id}/kinetics``.
 
@@ -2066,6 +2114,7 @@ class TCKDBClient:
             "limit": limit,
             "check_inputs": check_inputs,
             "profile": profile,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET", path, params=params, authenticated=False
@@ -2099,6 +2148,10 @@ class TCKDBClient:
         limit: int | None = None,
         check_inputs: bool | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> SpeciesThermoResponse:
         """``GET /scientific/species-entries/{species_entry_id}/thermo``.
 
@@ -2137,6 +2190,7 @@ class TCKDBClient:
             "limit": limit,
             "check_inputs": check_inputs,
             "profile": profile,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET", path, params=params, authenticated=False
@@ -2155,6 +2209,7 @@ class TCKDBClient:
         filters: Mapping[str, Any] | None = None,
         eligibility: Mapping[str, Any] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> ThermoSelectionResponse:
         """``POST /scientific/species-entries/{ref}/thermo/select``.
 
@@ -2189,7 +2244,8 @@ class TCKDBClient:
             filters=filters, eligibility=eligibility,
         )
         return self.request_json(
-            "POST", path, json=body, params={"profile": profile}, authenticated=False
+            "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
         ).data
 
     def get_species_thermo_selection_manifest(
@@ -2203,6 +2259,7 @@ class TCKDBClient:
         filters: Mapping[str, Any] | None = None,
         eligibility: Mapping[str, Any] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> JSONDict:
         """``POST /scientific/species-entries/{ref}/thermo/select/manifest``.
 
@@ -2217,7 +2274,7 @@ class TCKDBClient:
         )
         return self.request_json(
             "POST", _selection_path(species_entry_ref) + "/manifest", json=body,
-            params={"profile": profile}, authenticated=False,
+            params={"profile": profile, "include_reference": include_reference}, authenticated=False,
         ).data
 
     def select_reaction_kinetics(
@@ -2238,6 +2295,7 @@ class TCKDBClient:
         filters: Mapping[str, Any] | None = None,
         eligibility: Mapping[str, Any] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> KineticsSelectionResponse:
         """``POST /scientific/reaction-entries/{ref}/kinetics/select``.
 
@@ -2271,7 +2329,8 @@ class TCKDBClient:
             filters=filters, eligibility=eligibility,
         )
         return self.request_json(
-            "POST", path, json=body, params={"profile": profile}, authenticated=False
+            "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
         ).data
 
     def get_reaction_kinetics_selection_manifest(
@@ -2292,6 +2351,7 @@ class TCKDBClient:
         filters: Mapping[str, Any] | None = None,
         eligibility: Mapping[str, Any] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> JSONDict:
         """``POST /scientific/reaction-entries/{ref}/kinetics/select/manifest``.
 
@@ -2307,7 +2367,7 @@ class TCKDBClient:
         )
         return self.request_json(
             "POST", _kinetics_selection_path(reaction_entry_ref) + "/manifest", json=body,
-            params={"profile": profile}, authenticated=False,
+            params={"profile": profile, "include_reference": include_reference}, authenticated=False,
         ).data
 
     def select_species_calculations(
@@ -2329,6 +2389,7 @@ class TCKDBClient:
         filters: Mapping[str, Any] | None = None,
         eligibility: Mapping[str, Any] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> StructureSelectionResponse:
         """``POST /scientific/species-entries/{ref}/calculations/select``.
 
@@ -2354,10 +2415,18 @@ class TCKDBClient:
                 "repeat_policy": repeat_policy, "filters": filters, "eligibility": eligibility,
             }
         )
-        return self.request_json("POST", path, json=body, params={"profile": profile}, authenticated=False).data
+        return self.request_json(
+            "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
+        ).data
 
     def get_species_calculation_selection_manifest(
-        self, species_entry_ref: str, *, profile: str | None = None, **request: Any
+        self,
+        species_entry_ref: str,
+        *,
+        profile: str | None = None,
+        include_reference: bool | None = None,
+        **request: Any,
     ) -> JSONDict:
         """``POST /scientific/species-entries/{ref}/calculations/select/manifest``.
 
@@ -2367,7 +2436,8 @@ class TCKDBClient:
         """
         path = _structure_selection_path("species-entries", species_entry_ref, "calculations") + "/manifest"
         return self.request_json(
-            "POST", path, json=_structure_selection_body(request), params={"profile": profile}, authenticated=False
+            "POST", path, json=_structure_selection_body(request),
+            params={"profile": profile, "include_reference": include_reference}, authenticated=False,
         ).data
 
     def select_conformer_basins(
@@ -2389,6 +2459,7 @@ class TCKDBClient:
         filters: Mapping[str, Any] | None = None,
         eligibility: Mapping[str, Any] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> StructureSelectionResponse:
         """``POST /scientific/species-entries/{ref}/conformers/select``.
 
@@ -2410,10 +2481,18 @@ class TCKDBClient:
                 "repeat_policy": repeat_policy, "filters": filters, "eligibility": eligibility,
             }
         )
-        return self.request_json("POST", path, json=body, params={"profile": profile}, authenticated=False).data
+        return self.request_json(
+            "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
+        ).data
 
     def get_species_conformer_selection_manifest(
-        self, species_entry_ref: str, *, profile: str | None = None, **request: Any
+        self,
+        species_entry_ref: str,
+        *,
+        profile: str | None = None,
+        include_reference: bool | None = None,
+        **request: Any,
     ) -> JSONDict:
         """``POST /scientific/species-entries/{ref}/conformers/select/manifest``.
 
@@ -2421,7 +2500,8 @@ class TCKDBClient:
         """
         path = _structure_selection_path("species-entries", species_entry_ref, "conformers") + "/manifest"
         return self.request_json(
-            "POST", path, json=_structure_selection_body(request), params={"profile": profile}, authenticated=False
+            "POST", path, json=_structure_selection_body(request),
+            params={"profile": profile, "include_reference": include_reference}, authenticated=False,
         ).data
 
     def select_transition_state_evidence(
@@ -2444,6 +2524,7 @@ class TCKDBClient:
         filters: Mapping[str, Any] | None = None,
         eligibility: Mapping[str, Any] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> StructureSelectionResponse:
         """``POST /scientific/transition-state-entries/{ref}/evidence/select``.
 
@@ -2465,10 +2546,18 @@ class TCKDBClient:
                 "filters": filters, "eligibility": eligibility,
             }
         )
-        return self.request_json("POST", path, json=body, params={"profile": profile}, authenticated=False).data
+        return self.request_json(
+            "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
+        ).data
 
     def get_transition_state_evidence_selection_manifest(
-        self, transition_state_entry_ref: str, *, profile: str | None = None, **request: Any
+        self,
+        transition_state_entry_ref: str,
+        *,
+        profile: str | None = None,
+        include_reference: bool | None = None,
+        **request: Any,
     ) -> JSONDict:
         """``POST /scientific/transition-state-entries/{ref}/evidence/select/manifest``.
 
@@ -2476,7 +2565,8 @@ class TCKDBClient:
         """
         path = _structure_selection_path("transition-state-entries", transition_state_entry_ref, "evidence") + "/manifest"
         return self.request_json(
-            "POST", path, json=_structure_selection_body(request), params={"profile": profile}, authenticated=False
+            "POST", path, json=_structure_selection_body(request),
+            params={"profile": profile, "include_reference": include_reference}, authenticated=False,
         ).data
 
     def relative_conformer_energies(
@@ -2496,6 +2586,7 @@ class TCKDBClient:
         require_stable_reference: bool | None = None,
         temperature_k: float | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> RelativeConformerEnergyResponse:
         """``POST /scientific/species-entries/{ref}/conformers/relative-energies``.
 
@@ -2508,7 +2599,10 @@ class TCKDBClient:
         """
         path = _relative_energy_path(species_entry_ref)
         body = self._relative_energy_single_body(locals())
-        return self.request_json("POST", path, json=body, params={"profile": profile}, authenticated=False).data
+        return self.request_json(
+            "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
+        ).data
 
     def get_relative_conformer_energy_manifest(
         self,
@@ -2527,6 +2621,7 @@ class TCKDBClient:
         require_stable_reference: bool | None = None,
         temperature_k: float | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> RelativeConformerEnergyManifest:
         """``POST /scientific/species-entries/{ref}/conformers/relative-energies/manifest``.
 
@@ -2536,7 +2631,10 @@ class TCKDBClient:
         """
         path = _relative_energy_path(species_entry_ref, "/manifest")
         body = self._relative_energy_single_body(locals())
-        return self.request_json("POST", path, json=body, params={"profile": profile}, authenticated=False).data
+        return self.request_json(
+            "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
+        ).data
 
     def compare_relative_conformer_energies(
         self,
@@ -2555,6 +2653,7 @@ class TCKDBClient:
         require_stable_reference: bool | None = None,
         temperature_k: float | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> RelativeConformerEnergyCompareResponse:
         """``POST /scientific/species-entries/{ref}/conformers/relative-energies/compare``.
 
@@ -2567,7 +2666,10 @@ class TCKDBClient:
         """
         path = _relative_energy_path(species_entry_ref, "/compare")
         body = self._relative_energy_compare_body(locals())
-        return self.request_json("POST", path, json=body, params={"profile": profile}, authenticated=False).data
+        return self.request_json(
+            "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
+        ).data
 
     def get_relative_conformer_energy_comparison_manifest(
         self,
@@ -2586,6 +2688,7 @@ class TCKDBClient:
         require_stable_reference: bool | None = None,
         temperature_k: float | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> RelativeConformerEnergyCompareManifest:
         """``POST /scientific/species-entries/{ref}/conformers/relative-energies/compare/manifest``.
 
@@ -2594,7 +2697,10 @@ class TCKDBClient:
         """
         path = _relative_energy_path(species_entry_ref, "/compare/manifest")
         body = self._relative_energy_compare_body(locals())
-        return self.request_json("POST", path, json=body, params={"profile": profile}, authenticated=False).data
+        return self.request_json(
+            "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
+        ).data
 
     @staticmethod
     def _relative_energy_single_body(args: Mapping[str, Any]) -> dict[str, Any]:
@@ -2623,7 +2729,7 @@ class TCKDBClient:
         )
 
     def select_statmech_models(
-        self, request: Mapping[str, Any], *, profile: str | None = None
+        self, request: Mapping[str, Any], *, profile: str | None = None, include_reference: bool | None = None
     ) -> StatmechSelectionResponse:
         """``POST /scientific/statmech/select``.
 
@@ -2643,12 +2749,13 @@ class TCKDBClient:
         literature citation with no DOI or ISBN, is disclosed there.
         """
         return self.request_json(
-            "POST", _STATMECH_SELECTION_PATH, json=_statmech_selection_body(request), params={"profile": profile},
+            "POST", _STATMECH_SELECTION_PATH, json=_statmech_selection_body(request),
+            params={"profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
     def get_statmech_selection_manifest(
-        self, request: Mapping[str, Any], *, profile: str | None = None
+        self, request: Mapping[str, Any], *, profile: str | None = None, include_reference: bool | None = None
     ) -> JSONDict:
         """``POST /scientific/statmech/select/manifest``.
 
@@ -2657,7 +2764,7 @@ class TCKDBClient:
         """
         return self.request_json(
             "POST", _STATMECH_SELECTION_PATH + "/manifest", json=_statmech_selection_body(request),
-            params={"profile": profile}, authenticated=False,
+            params={"profile": profile, "include_reference": include_reference}, authenticated=False,
         ).data
 
     def select_network_kinetics(
@@ -2687,6 +2794,7 @@ class TCKDBClient:
         filters: Mapping[str, Any] | None = None,
         eligibility: Mapping[str, Any] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> NetworkSelectionResponse:
         """``POST /scientific/networks/{ref}/kinetics/select``.
 
@@ -2721,7 +2829,8 @@ class TCKDBClient:
             filters=filters, eligibility=eligibility,
         )
         return self.request_json(
-            "POST", path, json=body, params={"profile": profile}, authenticated=False
+            "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
         ).data
 
     def get_network_kinetics_selection_manifest(
@@ -2751,6 +2860,7 @@ class TCKDBClient:
         filters: Mapping[str, Any] | None = None,
         eligibility: Mapping[str, Any] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> JSONDict:
         """``POST /scientific/networks/{ref}/kinetics/select/manifest``.
 
@@ -2769,7 +2879,7 @@ class TCKDBClient:
         )
         return self.request_json(
             "POST", _network_selection_path(network_ref) + "/manifest", json=body,
-            params={"profile": profile}, authenticated=False,
+            params={"profile": profile, "include_reference": include_reference}, authenticated=False,
         ).data
 
     def export_selected_network_kinetics(
@@ -2783,8 +2893,8 @@ class TCKDBClient:
         allow_administrative_choice: bool | None = None,
         energy_units: str | None = None,
         naming_policy: str | None = None,
-        include_reported: bool | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> NetworkSelectedKineticsExport:
         """``POST /scientific/networks/{ref}/kinetics/export-selected``.
 
@@ -2796,8 +2906,8 @@ class TCKDBClient:
         ``network_ref`` must be a public ``net_...`` ref. ``format`` is ``native`` (the server default) or
         ``chemkin`` (forward-only, no thermodynamics). ``allow_administrative_choice`` is false on the server unless
         you pass true, and then permits only an unranked leading-front choice. Optional fields that are ``None`` are
-        dropped, never sent as JSON null. A solve of kind ``reported`` (rates transcribed from a publication) is written
-        into CHEMKIN only with ``include_reported=True``, and then annotated with its literature.
+        dropped, never sent as JSON null. A selection never holds a reference-tier record, so ``include_reference`` has
+        no effect here; the result's ``reference_tier`` counts the solve's reference-tier records left out.
         """
         path = _network_export_path(network_ref)
         body: dict[str, Any] = {
@@ -2807,12 +2917,13 @@ class TCKDBClient:
         }
         for key, value in (
             ("format", format), ("allow_administrative_choice", allow_administrative_choice),
-            ("energy_units", energy_units), ("naming_policy", naming_policy), ("include_reported", include_reported),
+            ("energy_units", energy_units), ("naming_policy", naming_policy),
         ):
             if value is not None:
                 body[key] = value
         return self.request_json(
-            "POST", path, json=body, params={"profile": profile}, authenticated=False
+            "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
         ).data
 
     def get_species_observations(
@@ -2828,6 +2939,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> SpeciesObservationsResponse:
         """``GET /scientific/species-entries/{species_entry_id}/observations``.
 
@@ -2859,6 +2971,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
+            "include_reference": include_reference,
         }
         return self.request_json(
             "GET", path, params=params, authenticated=False
@@ -2900,6 +3013,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: str = "POST",
     ) -> ThermoSearchResponse:
         """``GET|POST /scientific/thermo/search`` — chemistry-first thermo search.
@@ -2954,14 +3071,14 @@ class TCKDBClient:
             return self.request_json(
                 "GET",
                 "/scientific/thermo/search",
-                params={**body, "profile": profile},
+                params={**body, "profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
                 authenticated=False,
             ).data
         return self.request_json(
             "POST",
             "/scientific/thermo/search",
             json={k: v for k, v in body.items() if v is not None},
-            params={"profile": profile},
+            params={"profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
             authenticated=False,
         ).data
 
@@ -3002,6 +3119,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: str = "POST",
     ) -> KineticsSearchResponse:
         """``GET|POST /scientific/kinetics/search`` — chemistry-first kinetics search.
@@ -3059,14 +3180,14 @@ class TCKDBClient:
             return self.request_json(
                 "GET",
                 "/scientific/kinetics/search",
-                params={**body, "profile": profile},
+                params={**body, "profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
                 authenticated=False,
             ).data
         return self.request_json(
             "POST",
             "/scientific/kinetics/search",
             json={k: v for k, v in body.items() if v is not None},
-            params={"profile": profile},
+            params={"profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
             authenticated=False,
         ).data
 
@@ -3105,6 +3226,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
         method_http: str = "POST",
     ) -> SpeciesCalculationsSearchResponse:
         """``GET|POST /scientific/species-calculations/search`` — chemistry-first
@@ -3159,14 +3281,14 @@ class TCKDBClient:
             return self.request_json(
                 "GET",
                 "/scientific/species-calculations/search",
-                params={**body, "profile": profile},
+                params={**body, "profile": profile, "include_reference": include_reference},
                 authenticated=False,
             ).data
         return self.request_json(
             "POST",
             "/scientific/species-calculations/search",
             json={k: v for k, v in body.items() if v is not None},
-            params={"profile": profile},
+            params={"profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
@@ -3177,15 +3299,21 @@ class TCKDBClient:
         *,
         method_http: _ScientificSearchMethod,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> Any:
         """Dispatch one scientific search through its GET or POST form.
 
         ``profile`` rides the query string in **both** forms. The backend
         resolves it from a router-level dependency that only reads the
         query, so a profile smuggled into the JSON body would be silently
-        ignored and the answer would come back under the wrong contract.
+        ignored and the answer would come back under the wrong contract. The reference-tier switch and the
+        paging of its list ride the query string the same way.
         """
 
+        reference = _reference_query(include_reference, reference_offset, reference_limit, reference_cursor)
         if not isinstance(method_http, str):
             raise ValueError("method_http must be 'GET' or 'POST'.")
         normalized_method = method_http.upper()
@@ -3195,7 +3323,7 @@ class TCKDBClient:
             return self.request_json(
                 "GET",
                 path,
-                params={**parameters, "profile": profile},
+                params={**parameters, "profile": profile, **reference},
                 authenticated=False,
             ).data
         return self.request_json(
@@ -3206,7 +3334,7 @@ class TCKDBClient:
                 for key, value in parameters.items()
                 if value is not None
             },
-            params={"profile": profile},
+            params={"profile": profile, **reference},
             authenticated=False,
         ).data
 
@@ -3247,6 +3375,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> NetworkSearchResponse:
         """Search pressure-dependence networks by chemistry and provenance.
@@ -3297,6 +3426,7 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def browse_networks(
@@ -3337,6 +3467,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> NetworkSearchResponse:
         """``GET /scientific/networks/browse`` -- list networks, no filter required.
 
@@ -3394,6 +3525,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
+            "include_reference": include_reference,
         }
         return self.request_json(
             "GET",
@@ -3435,6 +3567,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> NetworkKineticsSearchResponse:
         """Search PDep kinetics with stoichiometric source/sink filters."""
@@ -3475,6 +3611,10 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
+            reference_offset=reference_offset,
+            reference_limit=reference_limit,
+            reference_cursor=reference_cursor,
         )
 
     def evaluate_network_kinetics(
@@ -3484,6 +3624,7 @@ class TCKDBClient:
         temperature_k: float | list[float] | None = None,
         pressure_bar: float | list[float] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> NetworkKineticsEvaluateResponse:
         """``GET /scientific/network-kinetics/{ref}/evaluate`` -- server-side k(T,P).
 
@@ -3535,11 +3676,16 @@ class TCKDBClient:
             search, browse, select or export returns and shows linked evidence badged).
             Forwarded like every other typed scientific read method;
             omitted, the server default applies.
+        :param include_reference: Read a reference-tier fit. A reference-tier
+            record is refused (404 ``record_is_reference_tier``, raised as
+            :class:`~tckdb_client.TCKDBReferenceTierError`); pass
+            ``include_reference=True`` to have the evaluation served.
         """
         params = {
             "temperature_k": temperature_k,
             "pressure_bar": pressure_bar,
             "profile": profile,
+            "include_reference": include_reference,
         }
         return self.request_json(
             "GET",
@@ -3555,6 +3701,7 @@ class TCKDBClient:
         temperature_k: list[float],
         pressure_bar: list[float],
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> NetworkKineticsBatchEvaluateResponse:
         """``POST /scientific/networks/{ref}/kinetics/evaluate`` -- one
         request, every stored fit on the network.
@@ -3604,12 +3751,14 @@ class TCKDBClient:
             omitted, the server default applies. Rides the query string,
             not the JSON body -- the backend resolves it from a
             router-level dependency that only reads the query.
+        :param include_reference: The reference-tier switch. Rides the query
+            string, like ``profile``.
         """
         return self.request_json(
             "POST",
             f"/scientific/networks/{network_ref_or_id}/kinetics/evaluate",
             json={"temperature_k": temperature_k, "pressure_bar": pressure_bar},
-            params={"profile": profile},
+            params={"profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
@@ -3645,6 +3794,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> NetworkSolveSearchResponse:
         """Search pressure-dependence network solves and their evidence.
@@ -3697,6 +3850,10 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
+            reference_offset=reference_offset,
+            reference_limit=reference_limit,
+            reference_cursor=reference_cursor,
         )
 
     def search_statmech(
@@ -3729,6 +3886,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> StatmechSearchResponse:
         """Search statmech records by species, model, evidence, or provenance.
@@ -3772,6 +3933,10 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
+            reference_offset=reference_offset,
+            reference_limit=reference_limit,
+            reference_cursor=reference_cursor,
         )
 
     def search_transport(
@@ -3800,6 +3965,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> TransportSearchResponse:
         """Search transport records by species, parameters, or provenance."""
@@ -3833,6 +4002,10 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
+            reference_offset=reference_offset,
+            reference_limit=reference_limit,
+            reference_cursor=reference_cursor,
         )
 
     def search_artifacts(
@@ -3867,6 +4040,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> ArtifactSearchResponse:
         """Search artifact metadata; raw artifact bodies are never returned."""
@@ -3906,6 +4080,7 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def search_species_structures(
@@ -3927,6 +4102,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> SpeciesStructureSearchResponse:
         """Structure search: exact, substructure, or similarity.
@@ -3966,6 +4145,10 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
+            reference_offset=reference_offset,
+            reference_limit=reference_limit,
+            reference_cursor=reference_cursor,
         )
 
     def search_conformers(
@@ -4005,6 +4188,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> ConformerSearchResponse:
         """Search conformer groups by species, evidence, or selection state.
@@ -4064,6 +4248,7 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def search_transition_states(
@@ -4102,6 +4287,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> TransitionStateSearchResponse:
         """Search transition-state *entries* by reaction and evidence.
@@ -4150,6 +4336,7 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def search_energy_correction_schemes(
@@ -4176,6 +4363,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> EnergyCorrectionSchemeSearchResponse:
         """Search the reference library of energy-correction schemes."""
@@ -4207,6 +4395,7 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def search_frequency_scale_factors(
@@ -4233,6 +4422,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> FrequencyScaleFactorSearchResponse:
         """Search the reference library of frequency scale factors."""
@@ -4264,6 +4454,7 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def search_levels_of_theory(
@@ -4290,6 +4481,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> LevelOfTheorySearchResponse:
         """Search the reference library of levels of theory.
@@ -4327,6 +4519,7 @@ class TCKDBClient:
             body,
             method_http=method_http,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def browse_levels_of_theory(
@@ -4353,6 +4546,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> LevelOfTheorySearchResponse:
         """``GET /scientific/level-of-theories/browse`` -- list levels of theory, no filter required.
 
@@ -4396,6 +4590,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
+            "include_reference": include_reference,
         }
         return self.request_json(
             "GET",
@@ -4454,6 +4649,10 @@ class TCKDBClient:
         limit: int | None = None,
         cursor: str | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> KineticsAnalyticsResponse:
         """``GET /scientific/analytics/kinetics`` — flat kinetics rows.
 
@@ -4496,6 +4695,7 @@ class TCKDBClient:
             "limit": limit,
             "cursor": cursor,
             "profile": profile,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -4533,6 +4733,10 @@ class TCKDBClient:
         limit: int | None = None,
         cursor: str | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> ThermoAnalyticsResponse:
         """``GET /scientific/analytics/thermo`` — flat thermo rows.
 
@@ -4567,6 +4771,7 @@ class TCKDBClient:
             "limit": limit,
             "cursor": cursor,
             "profile": profile,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -4605,6 +4810,10 @@ class TCKDBClient:
         limit: int | None = None,
         cursor: str | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> StatmechAnalyticsResponse:
         """``GET /scientific/analytics/statmech`` — flat statmech rows.
 
@@ -4641,6 +4850,7 @@ class TCKDBClient:
             "limit": limit,
             "cursor": cursor,
             "profile": profile,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -4678,6 +4888,7 @@ class TCKDBClient:
         limit: int | None = None,
         cursor: str | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> CalculationAnalyticsResponse:
         """``GET /scientific/analytics/calculations`` — flat calculation rows.
 
@@ -4714,6 +4925,7 @@ class TCKDBClient:
             "limit": limit,
             "cursor": cursor,
             "profile": profile,
+            "include_reference": include_reference,
         }
         return self.request_json(
             "GET",
@@ -4722,128 +4934,179 @@ class TCKDBClient:
             authenticated=False,
         ).data
 
-    def iter_species(self, **parameters: Any) -> Iterator[SpeciesRecord]:
-        """Lazily yield every species record matching ``search_species``."""
+    def iter_species(self, *, reference: bool = False, **parameters: Any) -> Iterator[SpeciesRecord]:
+        """Lazily yield every species record matching ``search_species``.
 
-        return iter_keyset_records(self.search_species, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
 
-    def iter_species_browse(self, **parameters: Any) -> Iterator[SpeciesRecord]:
+        return _iterate_records(self.search_species, parameters, reference)
+
+    def iter_species_browse(
+        self, *, reference: bool = False, **parameters: Any
+    ) -> Iterator[SpeciesRecord]:
         """Lazily yield every species record matching ``browse_species``.
 
         Named ``iter_species_browse`` rather than ``iter_species`` --
         already taken by :meth:`search_species`'s iterator -- even
         though the two yield the identical ``SpeciesRecord`` shape.
+
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
         """
 
-        return iter_keyset_records(self.browse_species, parameters)
+        return _iterate_records(self.browse_species, parameters, reference)
 
-    def iter_reactions(self, **parameters: Any) -> Iterator[ReactionRecord]:
-        """Lazily yield every reaction record matching ``search_reactions``."""
+    def iter_reactions(self, *, reference: bool = False, **parameters: Any) -> Iterator[ReactionRecord]:
+        """Lazily yield every reaction record matching ``search_reactions``.
 
-        return iter_keyset_records(self.search_reactions, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
 
-    def iter_thermo(self, **parameters: Any) -> Iterator[ThermoRecord]:
-        """Lazily yield every thermo record matching ``search_thermo``."""
+        return _iterate_records(self.search_reactions, parameters, reference)
 
-        return iter_keyset_records(self.search_thermo, parameters)
+    def iter_thermo(self, *, reference: bool = False, **parameters: Any) -> Iterator[ThermoRecord]:
+        """Lazily yield every thermo record matching ``search_thermo``.
 
-    def iter_kinetics(self, **parameters: Any) -> Iterator[KineticsRecord]:
-        """Lazily yield every kinetics record matching ``search_kinetics``."""
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
 
-        return iter_keyset_records(self.search_kinetics, parameters)
+        return _iterate_records(self.search_thermo, parameters, reference)
+
+    def iter_kinetics(self, *, reference: bool = False, **parameters: Any) -> Iterator[KineticsRecord]:
+        """Lazily yield every kinetics record matching ``search_kinetics``.
+
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_kinetics, parameters, reference)
 
     def iter_species_calculations(
         self, **parameters: Any
     ) -> Iterator[SpeciesCalculationRecord]:
         """Lazily yield matching species-calculation records."""
 
-        return iter_keyset_records(self.search_species_calculations, parameters)
+        return iter_keyset_records(self.search_species_calculations, _records_only(parameters))
 
     def iter_networks(self, **parameters: Any) -> Iterator[NetworkRecord]:
         """Lazily yield every network matching ``search_networks``."""
 
-        return iter_keyset_records(self.search_networks, parameters)
+        return iter_keyset_records(self.search_networks, _records_only(parameters))
 
     def iter_network_solves(
-        self, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[NetworkSolveRecord]:
-        """Lazily yield network-solve records matching the supplied filters."""
+        """Lazily yield network-solve records matching the supplied filters.
 
-        return iter_keyset_records(self.search_network_solves, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_network_solves, parameters, reference)
 
     def iter_network_kinetics(
-        self, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[NetworkKineticsRecord]:
-        """Lazily yield PDep kinetics records matching the supplied filters."""
+        """Lazily yield PDep kinetics records matching the supplied filters.
 
-        return iter_keyset_records(self.search_network_kinetics, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
 
-    def iter_statmech(self, **parameters: Any) -> Iterator[StatmechRecord]:
-        """Lazily yield statmech records matching the supplied filters."""
+        return _iterate_records(self.search_network_kinetics, parameters, reference)
 
-        return iter_keyset_records(self.search_statmech, parameters)
+    def iter_statmech(self, *, reference: bool = False, **parameters: Any) -> Iterator[StatmechRecord]:
+        """Lazily yield statmech records matching the supplied filters.
 
-    def iter_transport(self, **parameters: Any) -> Iterator[TransportRecord]:
-        """Lazily yield transport records matching the supplied filters."""
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
 
-        return iter_keyset_records(self.search_transport, parameters)
+        return _iterate_records(self.search_statmech, parameters, reference)
+
+    def iter_transport(self, *, reference: bool = False, **parameters: Any) -> Iterator[TransportRecord]:
+        """Lazily yield transport records matching the supplied filters.
+
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_transport, parameters, reference)
 
     def iter_artifacts(self, **parameters: Any) -> Iterator[ArtifactRecord]:
         """Lazily yield artifact metadata records matching the filters."""
 
-        return iter_keyset_records(self.search_artifacts, parameters)
+        return iter_keyset_records(self.search_artifacts, _records_only(parameters))
 
     def iter_species_structures(
-        self, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[SpeciesStructureRecord]:
-        """Lazily yield every structure-search hit matching the filters."""
+        """Lazily yield every structure-search hit matching the filters.
 
-        return iter_keyset_records(self.search_species_structures, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_species_structures, parameters, reference)
 
     def iter_conformers(self, **parameters: Any) -> Iterator[ConformerRecord]:
         """Lazily yield conformer groups matching the supplied filters."""
 
-        return iter_keyset_records(self.search_conformers, parameters)
+        return iter_keyset_records(self.search_conformers, _records_only(parameters))
 
     def iter_transition_states(
         self, **parameters: Any
     ) -> Iterator[TransitionStateEntryRecord]:
         """Lazily yield transition-state entries matching the filters."""
 
-        return iter_keyset_records(self.search_transition_states, parameters)
+        return iter_keyset_records(self.search_transition_states, _records_only(parameters))
 
     def iter_energy_correction_schemes(
         self, **parameters: Any
     ) -> Iterator[EnergyCorrectionSchemeRecord]:
         """Lazily yield energy-correction schemes matching the filters."""
 
-        return iter_keyset_records(
-            self.search_energy_correction_schemes, parameters
-        )
+        return iter_keyset_records(self.search_energy_correction_schemes, _records_only(parameters))
 
     def iter_frequency_scale_factors(
         self, **parameters: Any
     ) -> Iterator[FrequencyScaleFactorRecord]:
         """Lazily yield frequency scale factors matching the filters."""
 
-        return iter_keyset_records(
-            self.search_frequency_scale_factors, parameters
-        )
+        return iter_keyset_records(self.search_frequency_scale_factors, _records_only(parameters))
 
     def iter_levels_of_theory(
         self, **parameters: Any
     ) -> Iterator[LevelOfTheoryRecord]:
         """Lazily yield levels of theory matching the filters."""
 
-        return iter_keyset_records(self.search_levels_of_theory, parameters)
+        return iter_keyset_records(self.search_levels_of_theory, _records_only(parameters))
 
     def iter_literature_records(
-        self, literature_ref_or_id: int | str, **parameters: Any
+        self, literature_ref_or_id: int | str, *, reference: bool = False, **parameters: Any
     ) -> Iterator[LiteratureLinkedRecord]:
         """Lazily yield every record linked to one literature reference.
 
         The reference is a path segment, not a filter, so it is bound here
         and stays fixed across pages.
+
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
         """
 
         def fetch_page(**page_parameters: Any) -> Any:
@@ -4851,39 +5114,54 @@ class TCKDBClient:
                 literature_ref_or_id, **page_parameters
             )
 
-        return iter_keyset_records(fetch_page, parameters)
+        return _iterate_records(fetch_page, parameters, reference)
 
     # Keyset iterators. These follow ``next_cursor`` rather than counting
     # offsets, so a dataset build over a corpus that is still being written
     # to neither skips nor duplicates rows.
 
     def iter_kinetics_analytics(
-        self, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[KineticsAnalyticsRecord]:
-        """Lazily yield kinetics analytics rows, traversing by cursor."""
+        """Lazily yield kinetics analytics rows, traversing by cursor.
 
-        return iter_keyset_records(self.search_kinetics_analytics, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_kinetics_analytics, parameters, reference)
 
     def iter_thermo_analytics(
-        self, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[ThermoAnalyticsRecord]:
-        """Lazily yield thermo analytics rows, traversing by cursor."""
+        """Lazily yield thermo analytics rows, traversing by cursor.
 
-        return iter_keyset_records(self.search_thermo_analytics, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_thermo_analytics, parameters, reference)
 
     def iter_statmech_analytics(
-        self, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[StatmechAnalyticsRecord]:
-        """Lazily yield statmech analytics rows, traversing by cursor."""
+        """Lazily yield statmech analytics rows, traversing by cursor.
 
-        return iter_keyset_records(self.search_statmech_analytics, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_statmech_analytics, parameters, reference)
 
     def iter_calculation_analytics(
         self, **parameters: Any
     ) -> Iterator[CalculationAnalyticsRecord]:
         """Lazily yield calculation analytics rows, traversing by cursor."""
 
-        return iter_keyset_records(self.search_calculation_analytics, parameters)
+        return iter_keyset_records(self.search_calculation_analytics, _records_only(parameters))
 
     def get_reaction_full(
         self,
@@ -4895,6 +5173,7 @@ class TCKDBClient:
         include_deprecated: bool | None = None,
         include_rejected: bool | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> Any:
         """``GET /scientific/reaction-entries/{reaction_entry_id}/full``.
 
@@ -4913,6 +5192,7 @@ class TCKDBClient:
             "include_deprecated": include_deprecated,
             "include_rejected": include_rejected,
             "profile": profile,
+            "include_reference": include_reference,
         }
         return self.request_json(
             "GET", path, params=params, authenticated=False
@@ -4924,6 +5204,7 @@ class TCKDBClient:
         *,
         include: list[str] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> Any:
         """``GET /scientific/geometries/{geometry_handle}``.
 
@@ -4940,7 +5221,7 @@ class TCKDBClient:
         deployment allows it.
         """
         path = f"/scientific/geometries/{geometry_handle}"
-        params = {"include": include, "profile": profile}
+        params = {"include": include, "profile": profile, "include_reference": include_reference}
         return self.request_json(
             "GET", path, params=params, authenticated=False
         ).data
@@ -4951,18 +5232,25 @@ class TCKDBClient:
         *,
         include: list[str] | None = None,
         profile: str | None = None,
-    ) -> Any:
+        include_reference: bool | None = None,
+    ) -> NetworkSolveDetailResponse:
         """``GET /scientific/network-solves/{network_solve_ref_or_id}``.
 
         ``network_solve_ref_or_id`` accepts either an integer database id or
         a public ``nsolve_…`` ref. Optional repeated ``include`` tokens expose
         bounded detail sections such as bath gas, energy transfer, source
         calculations, kinetics, and review history.
+
+        A reference-tier solve (one not backed by calculations with output
+        files) is refused: the 404 ``record_is_reference_tier`` raises
+        :class:`~tckdb_client.TCKDBReferenceTierError`. Pass
+        ``include_reference=True`` to read it; it then comes under
+        ``reference_record`` and ``record`` is ``None``.
         """
 
         path = f"/scientific/network-solves/{network_solve_ref_or_id}"
         return self.request_json(
-            "GET", path, params={"include": include, "profile": profile},
+            "GET", path, params={"include": include, "profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
@@ -4972,13 +5260,14 @@ class TCKDBClient:
         *,
         include: list[str] | None,
         profile: str | None,
+        include_reference: bool | None,
     ) -> Any:
         """Fetch one ``{request, review_summary, record}`` detail envelope."""
 
         return self.request_json(
             "GET",
             path,
-            params={"include": include, "profile": profile},
+            params={"include": include, "profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
@@ -4988,6 +5277,7 @@ class TCKDBClient:
         *,
         include: list[str] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> ConformerGroupDetailResponse:
         """``GET /scientific/conformer-groups/{ref_or_id}``.
 
@@ -5001,6 +5291,7 @@ class TCKDBClient:
             f"/scientific/conformer-groups/{conformer_group_ref_or_id}",
             include=include,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def get_conformer_observation(
@@ -5009,6 +5300,7 @@ class TCKDBClient:
         *,
         include: list[str] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> ConformerObservationDetailResponse:
         """``GET /scientific/conformer-observations/{ref_or_id}``."""
 
@@ -5017,6 +5309,7 @@ class TCKDBClient:
             f"{conformer_observation_ref_or_id}",
             include=include,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def get_transition_state(
@@ -5025,6 +5318,7 @@ class TCKDBClient:
         *,
         include: list[str] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> TransitionStateDetailResponse:
         """``GET /scientific/transition-states/{ref_or_id}`` — one TS identity."""
 
@@ -5032,6 +5326,7 @@ class TCKDBClient:
             f"/scientific/transition-states/{transition_state_ref_or_id}",
             include=include,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def get_transition_state_entry(
@@ -5040,6 +5335,7 @@ class TCKDBClient:
         *,
         include: list[str] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> TransitionStateEntryDetailResponse:
         """``GET /scientific/transition-state-entries/{ref_or_id}``."""
 
@@ -5048,6 +5344,7 @@ class TCKDBClient:
             f"{transition_state_entry_ref_or_id}",
             include=include,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def get_energy_correction_scheme(
@@ -5056,6 +5353,7 @@ class TCKDBClient:
         *,
         include: list[str] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> EnergyCorrectionSchemeDetailResponse:
         """``GET /scientific/energy-correction-schemes/{ref_or_id}``."""
 
@@ -5064,6 +5362,7 @@ class TCKDBClient:
             f"{energy_correction_scheme_ref_or_id}",
             include=include,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def get_frequency_scale_factor(
@@ -5072,6 +5371,7 @@ class TCKDBClient:
         *,
         include: list[str] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> FrequencyScaleFactorDetailResponse:
         """``GET /scientific/frequency-scale-factors/{ref_or_id}``."""
 
@@ -5080,6 +5380,7 @@ class TCKDBClient:
             f"{frequency_scale_factor_ref_or_id}",
             include=include,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def get_level_of_theory(
@@ -5088,6 +5389,7 @@ class TCKDBClient:
         *,
         include: list[str] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> LevelOfTheoryDetailResponse:
         """``GET /scientific/level-of-theories/{ref_or_id}``.
 
@@ -5104,6 +5406,7 @@ class TCKDBClient:
             f"/scientific/level-of-theories/{level_of_theory_ref_or_id}",
             include=include,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def get_composite_scheme(
@@ -5111,6 +5414,7 @@ class TCKDBClient:
         composite_scheme_ref: str,
         *,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> CompositeSchemeDetailResponse:
         """``GET /scientific/composite-schemes/{ref}``.
 
@@ -5127,6 +5431,7 @@ class TCKDBClient:
             f"/scientific/composite-schemes/{composite_scheme_ref}",
             include=None,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def browse_methods(
@@ -5135,6 +5440,7 @@ class TCKDBClient:
         kind: str | None = None,
         method_family: str | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> CatalogueBrowseResponse:
         """``GET /scientific/methods`` -- every method and dispersion correction in the catalogue, in key order, unpaged.
 
@@ -5146,11 +5452,20 @@ class TCKDBClient:
         return self.request_json(
             "GET",
             "/scientific/methods",
-            params={"kind": kind, "method_family": method_family, "profile": profile},
+            params={
+                "kind": kind, "method_family": method_family,
+                "profile": profile, "include_reference": include_reference,
+            },
             authenticated=False,
         ).data
 
-    def get_method(self, method_handle: str, *, profile: str | None = None) -> MethodCatalogueDetailResponse:
+    def get_method(
+        self,
+        method_handle: str,
+        *,
+        profile: str | None = None,
+        include_reference: bool | None = None,
+    ) -> MethodCatalogueDetailResponse:
         """``GET /scientific/methods/{handle}`` -- one catalogue method and the levels of theory that use it.
 
         The handle is an ``mcat_`` ref or any spelling that keys to the entry (``gfn2``, ``wB97X-D``). An unknown
@@ -5158,7 +5473,8 @@ class TCKDBClient:
         """
 
         return self._get_scientific_detail(
-            f"/scientific/methods/{quote(method_handle, safe='')}", include=None, profile=profile
+            f"/scientific/methods/{quote(method_handle, safe='')}",
+            include=None, profile=profile, include_reference=include_reference,
         )
 
     def browse_basis_sets(
@@ -5167,6 +5483,7 @@ class TCKDBClient:
         role: str | None = None,
         family: str | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> CatalogueBrowseResponse:
         """``GET /scientific/basis-sets`` -- every basis set in the catalogue, in key order, unpaged.
 
@@ -5178,11 +5495,17 @@ class TCKDBClient:
         return self.request_json(
             "GET",
             "/scientific/basis-sets",
-            params={"role": role, "family": family, "profile": profile},
+            params={"role": role, "family": family, "profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
-    def get_basis_set(self, basis_set_handle: str, *, profile: str | None = None) -> BasisSetCatalogueDetailResponse:
+    def get_basis_set(
+        self,
+        basis_set_handle: str,
+        *,
+        profile: str | None = None,
+        include_reference: bool | None = None,
+    ) -> BasisSetCatalogueDetailResponse:
         """``GET /scientific/basis-sets/{handle}`` -- one catalogue basis set and the levels of theory that use it.
 
         The handle is a ``bcat_`` ref or any spelling that keys to the entry (``def2tzvp``). A name that contains ``/``
@@ -5191,7 +5514,8 @@ class TCKDBClient:
         """
 
         return self._get_scientific_detail(
-            f"/scientific/basis-sets/{quote(basis_set_handle, safe='')}", include=None, profile=profile
+            f"/scientific/basis-sets/{quote(basis_set_handle, safe='')}",
+            include=None, profile=profile, include_reference=include_reference,
         )
 
     def get_literature(
@@ -5200,6 +5524,7 @@ class TCKDBClient:
         *,
         include: list[str] | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> LiteratureDetailResponse:
         """``GET /scientific/literature/{ref_or_id}`` — one reference."""
 
@@ -5207,6 +5532,7 @@ class TCKDBClient:
             f"/scientific/literature/{literature_ref_or_id}",
             include=include,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def get_literature_records(
@@ -5222,6 +5548,10 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> LiteratureRecordsResponse:
         """``GET /scientific/literature/{ref_or_id}/records``.
 
@@ -5239,6 +5569,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -5259,6 +5590,7 @@ class TCKDBClient:
         cursor: str | None,
         limit: int | None,
         profile: str | None,
+        include_reference: bool | None,
     ) -> Any:
         """Fetch one point series hanging off a calculation."""
 
@@ -5270,6 +5602,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
+            "include_reference": include_reference,
         }
         return self.request_json(
             "GET",
@@ -5289,6 +5622,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> Any:
         """``GET /scientific/calculations/{ref_or_id}/irc`` — the IRC path.
 
@@ -5306,6 +5640,7 @@ class TCKDBClient:
             cursor=cursor,
             limit=limit,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def get_calculation_scan(
@@ -5319,6 +5654,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> Any:
         """``GET /scientific/calculations/{ref_or_id}/scan`` — scan points."""
 
@@ -5332,6 +5668,7 @@ class TCKDBClient:
             cursor=cursor,
             limit=limit,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def get_calculation_path_search(
@@ -5345,6 +5682,7 @@ class TCKDBClient:
         cursor: str | None = None,
         limit: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> Any:
         """``GET /scientific/calculations/{ref_or_id}/path-search``."""
 
@@ -5358,10 +5696,11 @@ class TCKDBClient:
             cursor=cursor,
             limit=limit,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def download_artifact(
-        self, sha256: str, *, profile: str | None = None
+        self, sha256: str, *, profile: str | None = None, include_reference: bool | None = None
     ) -> bytes:
         """``GET /scientific/artifacts/{sha256}/download`` — the raw file.
 
@@ -5372,10 +5711,10 @@ class TCKDBClient:
         hashes to the digest asked for.
         """
 
-        return self.download_artifact_with_digests(sha256, profile=profile).content
+        return self.download_artifact_with_digests(sha256, profile=profile, include_reference=include_reference).content
 
     def download_artifact_with_digests(
-        self, sha256: str, *, profile: str | None = None
+        self, sha256: str, *, profile: str | None = None, include_reference: bool | None = None
     ) -> DownloadedArtifact:
         """``GET /scientific/artifacts/{sha256}/download`` with the stated digests.
 
@@ -5389,7 +5728,7 @@ class TCKDBClient:
         content, headers = self._request_raw_response(
             "GET",
             f"/scientific/artifacts/{digest}/download",
-            params={"profile": profile},
+            params={"profile": profile, "include_reference": include_reference},
         )
         masking = headers.get("X-TCKDB-Masking")
         return DownloadedArtifact(
@@ -5407,23 +5746,23 @@ class TCKDBClient:
     # A caller filtering on ``method='wb97xd'`` wants to know whether any
     # record uses that spelling before it gets an empty result set.
 
-    def get_meta_methods(self, *, profile: str | None = None) -> Any:
+    def get_meta_methods(self, *, profile: str | None = None, include_reference: bool | None = None) -> Any:
         """``GET /scientific/meta/methods`` — methods present in the corpus."""
 
         return self.request_json(
             "GET",
             "/scientific/meta/methods",
-            params={"profile": profile},
+            params={"profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
-    def get_meta_basis_sets(self, *, profile: str | None = None) -> Any:
+    def get_meta_basis_sets(self, *, profile: str | None = None, include_reference: bool | None = None) -> Any:
         """``GET /scientific/meta/basis-sets``."""
 
         return self.request_json(
             "GET",
             "/scientific/meta/basis-sets",
-            params={"profile": profile},
+            params={"profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
@@ -5432,6 +5771,7 @@ class TCKDBClient:
         *,
         record_kind: str | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> Any:
         """``GET /scientific/meta/software`` — software used by ≥1 calculation.
 
@@ -5443,7 +5783,7 @@ class TCKDBClient:
         return self.request_json(
             "GET",
             "/scientific/meta/software",
-            params={"record_kind": record_kind, "profile": profile},
+            params={"record_kind": record_kind, "profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
@@ -5452,6 +5792,7 @@ class TCKDBClient:
         *,
         record_kind: str | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> Any:
         """``GET /scientific/meta/workflow-tools`` — tools used by ≥1 calculation.
 
@@ -5462,12 +5803,12 @@ class TCKDBClient:
         return self.request_json(
             "GET",
             "/scientific/meta/workflow-tools",
-            params={"record_kind": record_kind, "profile": profile},
+            params={"record_kind": record_kind, "profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
     def get_meta_software_versions(
-        self, software: str, *, profile: str | None = None
+        self, software: str, *, profile: str | None = None, include_reference: bool | None = None
     ) -> Any:
         """``GET /scientific/meta/software-versions`` — one software's releases.
 
@@ -5481,12 +5822,12 @@ class TCKDBClient:
         return self.request_json(
             "GET",
             "/scientific/meta/software-versions",
-            params={"software": software, "profile": profile},
+            params={"software": software, "profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
     def get_meta_workflow_tool_versions(
-        self, workflow_tool: str, *, profile: str | None = None
+        self, workflow_tool: str, *, profile: str | None = None, include_reference: bool | None = None
     ) -> Any:
         """``GET /scientific/meta/workflow-tool-versions`` — one tool's releases.
 
@@ -5497,17 +5838,17 @@ class TCKDBClient:
         return self.request_json(
             "GET",
             "/scientific/meta/workflow-tool-versions",
-            params={"workflow_tool": workflow_tool, "profile": profile},
+            params={"workflow_tool": workflow_tool, "profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
-    def get_meta_reaction_families(self, *, profile: str | None = None) -> Any:
+    def get_meta_reaction_families(self, *, profile: str | None = None, include_reference: bool | None = None) -> Any:
         """``GET /scientific/meta/reaction-families``."""
 
         return self.request_json(
             "GET",
             "/scientific/meta/reaction-families",
-            params={"profile": profile},
+            params={"profile": profile, "include_reference": include_reference},
             authenticated=False,
         ).data
 
@@ -5538,6 +5879,7 @@ class TCKDBClient:
         all: bool | None = None,
         min_review_status: str | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> Iterator[JSONDict]:
         """``GET /scientific/export/ndjson`` — one JSON object per line.
 
@@ -5554,6 +5896,7 @@ class TCKDBClient:
             "all": all,
             "min_review_status": min_review_status,
             "profile": profile,
+            "include_reference": include_reference,
         }
         return self._export_ndjson("/scientific/export/ndjson", params)
 
@@ -5569,6 +5912,7 @@ class TCKDBClient:
         limit: int | None = None,
         offset: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> Iterator[JSONDict]:
         """``GET /scientific/export/ml/species.ndjson`` — ML-shaped species rows.
 
@@ -5586,6 +5930,7 @@ class TCKDBClient:
             "limit": limit,
             "offset": offset,
             "profile": profile,
+            "include_reference": include_reference,
         }
         return self._export_ndjson(
             "/scientific/export/ml/species.ndjson", params
@@ -5601,6 +5946,7 @@ class TCKDBClient:
         limit: int | None = None,
         offset: int | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> Iterator[JSONDict]:
         """``GET /scientific/export/ml/reactions.ndjson``."""
 
@@ -5612,6 +5958,7 @@ class TCKDBClient:
             "limit": limit,
             "offset": offset,
             "profile": profile,
+            "include_reference": include_reference,
         }
         return self._export_ndjson(
             "/scientific/export/ml/reactions.ndjson", params
@@ -5629,6 +5976,7 @@ class TCKDBClient:
         include_transport: bool | None = None,
         naming_policy: str | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> bytes:
         """``POST /scientific/export/chemkin`` — a Chemkin mechanism archive.
 
@@ -5653,6 +6001,7 @@ class TCKDBClient:
             include_transport=include_transport,
             naming_policy=naming_policy,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def export_cantera(
@@ -5667,6 +6016,7 @@ class TCKDBClient:
         include_transport: bool | None = None,
         naming_policy: str | None = None,
         profile: str | None = None,
+        include_reference: bool | None = None,
     ) -> bytes:
         """``POST /scientific/export/cantera`` — a Cantera YAML mechanism archive.
 
@@ -5689,6 +6039,7 @@ class TCKDBClient:
             include_transport=include_transport,
             naming_policy=naming_policy,
             profile=profile,
+            include_reference=include_reference,
         )
 
     def _export_mechanism(
@@ -5704,6 +6055,7 @@ class TCKDBClient:
         include_transport: bool | None,
         naming_policy: str | None,
         profile: str | None,
+        include_reference: bool | None,
     ) -> bytes:
         """Post the request body the mechanism exports share and return the archive bytes."""
 
@@ -5726,7 +6078,7 @@ class TCKDBClient:
             "POST",
             path,
             json={k: v for k, v in body.items() if v is not None},
-            params={"profile": profile},
+            params={"profile": profile, "include_reference": include_reference},
             refuse_html=True,
         )
 
@@ -5857,6 +6209,52 @@ def _iter_ndjson(payload: str) -> Iterator[JSONDict]:
         if not stripped:
             continue
         yield _json.loads(stripped)
+
+
+def _records_only(parameters: Mapping[str, Any]) -> dict[str, Any]:
+    """An iterator's filters, refusing the reference-tier switch: an iterator yields records, not the reference list."""
+    for name in ("include_reference", "reference"):
+        if name in parameters:
+            raise TypeError(
+                f"{name} is not an argument of this iterator. It yields records; where the route lists reference "
+                "records, pass reference=True to iterate those instead."
+            )
+    return dict(parameters)
+
+
+def _iterate_records(fetch_page: Any, parameters: Mapping[str, Any], reference: bool) -> Iterator[Any]:
+    """Walk the records of a search, or with ``reference`` the reference-tier records it lists apart."""
+    filters = _records_only(parameters)
+    if reference:
+        return iter_reference_records(fetch_page, filters)
+    return iter_keyset_records(fetch_page, filters)
+
+
+def _reference_tier_hint(path: str | None) -> str:
+    """What to do about a refused reference-tier read: where the record comes depends on the kind of route."""
+    if path is None:
+        return "Repeat the read with include_reference=True."
+    if "/scientific/" in path and not path.rstrip("/").endswith("/evaluate"):
+        return "Repeat the read with include_reference=True to get it under reference_record."
+    return (
+        "Repeat the read with include_reference=True; the record is then served in the normal body and the "
+        "X-TCKDB-Record-Tier response header says it is reference tier."
+    )
+
+
+def _reference_query(
+    include_reference: bool | None,
+    reference_offset: int | None,
+    reference_limit: int | None,
+    reference_cursor: str | None,
+) -> dict[str, Any]:
+    """The query keys of the reference-tier switch and the paging of the list it lifts."""
+    return {
+        "include_reference": include_reference,
+        "reference_offset": reference_offset,
+        "reference_limit": reference_limit,
+        "reference_cursor": reference_cursor,
+    }
 
 
 def _clean_params(params: Mapping[str, Any]) -> dict[str, Any]:

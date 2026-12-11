@@ -699,7 +699,7 @@ def test_state_energy_sources_keep_an_unreviewed_calculation_and_stay_complete(c
     """The sweep world's hidden calculations are merely unreviewed: they are linked evidence of the solve, so its state
     energies keep both sources and ``partial_sources`` stays false.
 
-    Kills: ``_visible_join`` on the record floor (an unreviewed source dropped and the state then read as incomplete).
+    Kills: the record floor applied to a state energy's sources (an unreviewed source dropped and the state then read as incomplete).
     """
     import hashlib
 

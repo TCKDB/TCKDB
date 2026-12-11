@@ -19357,7 +19357,7 @@
             ],
             "title": "Note"
           },
-          "software_id": {
+          "software_release_id": {
             "anyOf": [
               {
                 "type": "integer"
@@ -19366,7 +19366,7 @@
                 "type": "null"
               }
             ],
-            "title": "Software Id"
+            "title": "Software Release Id"
           },
           "source_literature_id": {
             "anyOf": [
@@ -19388,17 +19388,6 @@
                 "type": "null"
               }
             ]
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version"
           },
           "workflow_tool_release_id": {
             "anyOf": [
@@ -68418,7 +68407,7 @@
         "type": "string"
       },
       "StatmechRead": {
-        "description": "Read schema for a statmech resource.",
+        "description": "Read schema for a statmech resource.\n\n``freq_scale_factor`` is the value of the scale-factor row ``frequency_scale_factor_id`` names.",
         "properties": {
           "created_at": {
             "format": "date-time",

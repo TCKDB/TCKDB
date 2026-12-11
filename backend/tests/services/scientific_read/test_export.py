@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from sqlalchemy import select
 
 from app.db.models.common import (
     ArrheniusAUnits,
@@ -16,21 +17,27 @@ from app.db.models.common import (
     KineticsModelKind,
     KineticsUncertaintyKind,
     PressureContext,
+    ProfileRecommendation,
+    ReadProfile,
     RecordReviewStatus,
     StatmechCalculationRole,
     SubmissionRecordType,
     ThermoModelKind,
     TunnelingModel,
 )
+from app.db.models.record_review import RecordReview
+from app.services.evidence_basis import SCIENTIFIC_RECORD_BASES
 from app.services.scientific_read.chemkin_serialize import (
     ChemkinOptions,
     serialize_chemkin,
 )
 from app.services.scientific_read.export import (
     SeedSelection,
+    _transport_linearity_witness,
     build_export_record_set,
     iter_export_ndjson,
 )
+from app.services.scientific_read.profile import EXPLORATORY, ResolvedReadProfile
 from tests.services.scientific_read._factories import (
     attach_input_geometry,
     attach_kinetics_arrhenius_entry,
@@ -903,6 +910,84 @@ def test_statmech_citing_the_calculation_only_as_a_scan_is_not_a_witness(db_sess
     rs, _result = _export_species(db_session, entry)
 
     assert rs.species_records[0].linearity is None
+
+
+CURATED = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)
+
+
+def _link_statmech(session, entry, tr, *, is_linear, backed):
+    """A statmech of ``entry`` that cites the calculation ``tr`` cites; ``backed=False`` leaves it reference tier."""
+    sm = make_statmech(session, species_entry=entry, is_linear=is_linear, backed=backed)
+    calc = make_calculation(session, species_entry_id=entry.id)
+    attach_statmech_source_calculation(session, statmech=sm, calculation=calc)
+    attach_transport_source_calculation(session, transport=tr, calculation=calc)
+    basis = session.scalar(
+        select(RecordReview.evidence_basis).where(
+            RecordReview.record_type == SubmissionRecordType.statmech, RecordReview.record_id == sm.id
+        )
+    )
+    assert (basis in SCIENTIFIC_RECORD_BASES) is backed
+    return sm
+
+
+def test_reference_tier_statmech_is_not_a_linearity_witness(db_session):
+    entry, tr = _species_with_transport(db_session)
+    reference = _link_statmech(db_session, entry, tr, is_linear=True, backed=False)
+    _approve_transport(db_session, tr)
+
+    rs, result = _export_species(db_session, entry)
+
+    assert rs.species_records[0].linearity is None
+    assert rs.species_records[0].linearity_conflict is None
+    row = _tran_dat_row(result)
+    assert _tran_dat_geometry_index(result) == 2
+    assert reference.public_ref not in row
+    assert "assumed nonlinear from atom count" in row
+    gaps = _transport_gaps(result)
+    assert len(gaps) == 1 and reference.public_ref not in gaps[0].detail
+
+
+def test_reference_tier_statmech_does_not_conflict_with_a_scientific_one(db_session):
+    entry, tr = _species_with_transport(db_session)
+    _link_statmech(db_session, entry, tr, is_linear=True, backed=False)
+    scientific = _link_statmech(db_session, entry, tr, is_linear=False, backed=True)
+    _approve_transport(db_session, tr)
+
+    rs, result = _export_species(db_session, entry)
+
+    record = rs.species_records[0]
+    assert record.linearity_conflict is None
+    assert record.linearity.source_ref == scientific.public_ref
+    assert record.is_linear is False
+    assert _tran_dat_geometry_index(result) == 2
+
+
+@pytest.mark.parametrize("profile", [EXPLORATORY, CURATED], ids=["exploratory", "curated"])
+def test_reference_tier_statmech_is_never_a_witness_on_any_profile(db_session, profile):
+    entry, tr = _species_with_transport(db_session)
+    reference = _link_statmech(db_session, entry, tr, is_linear=True, backed=False)
+    _approve_transport(db_session, tr)
+    _set_statmech_review(db_session, reference, RecordReviewStatus.approved)
+
+    assert _transport_linearity_witness(db_session, entry.id, tr.id, profile=profile) == (None, None)
+
+    # The same setup with a scientific statmech is a witness, so the profile is not hiding it for another reason.
+    entry2, tr2 = _species_with_transport(db_session)
+    scientific = _link_statmech(db_session, entry2, tr2, is_linear=False, backed=True)
+    _approve_transport(db_session, tr2)
+    _set_statmech_review(db_session, scientific, RecordReviewStatus.approved)
+    witness, conflict = _transport_linearity_witness(db_session, entry2.id, tr2.id, profile=profile)
+    assert conflict is None and witness.source_ref == scientific.public_ref
+
+
+def _set_statmech_review(session, sm, status):
+    review = session.scalar(
+        select(RecordReview).where(
+            RecordReview.record_type == SubmissionRecordType.statmech, RecordReview.record_id == sm.id
+        )
+    )
+    review.review_status = status
+    session.flush()
 
 
 def test_polyatomic_without_a_witness_is_written_assumed_with_a_gap(db_session):

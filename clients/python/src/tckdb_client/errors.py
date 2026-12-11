@@ -9,7 +9,8 @@ response headers — enough state for callers to make policy decisions
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 
 class TCKDBError(Exception):
@@ -98,15 +99,39 @@ class TCKDBIdempotencyConflictError(TCKDBConflictError):
     """409 with ``code=idempotency_conflict`` — same key, different payload."""
 
 
+class TCKDBReferenceTierError(TCKDBHTTPError):
+    """404 with ``code=record_is_reference_tier`` — the record exists but is reference tier.
+
+    A reference-tier record is not backed by calculations with output files, so a by-ref read answers 404 unless it
+    passes ``include_reference=True``; the record then comes under ``reference_record``. ``record_type`` and
+    ``include_with`` are the server's context (``None`` when it sent none).
+    """
+
+    CODE = "record_is_reference_tier"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        record_type: str | None = None,
+        include_with: str = "include_reference=true",
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(message, **kwargs)
+        self.record_type = record_type
+        self.include_with = include_with
+
+
 __all__ = [
-    "TCKDBError",
-    "TCKDBConnectionError",
-    "TCKDBPaginationError",
-    "TCKDBHTTPError",
-    "TCKDBUnexpectedResponseError",
     "TCKDBAuthenticationError",
-    "TCKDBForbiddenError",
-    "TCKDBValidationError",
     "TCKDBConflictError",
+    "TCKDBConnectionError",
+    "TCKDBError",
+    "TCKDBForbiddenError",
+    "TCKDBHTTPError",
     "TCKDBIdempotencyConflictError",
+    "TCKDBPaginationError",
+    "TCKDBReferenceTierError",
+    "TCKDBUnexpectedResponseError",
+    "TCKDBValidationError",
 ]

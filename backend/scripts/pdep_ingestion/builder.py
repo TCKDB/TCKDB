@@ -31,6 +31,12 @@ The three parser gotchas are handled here (see ``units.py``):
    and the Chebyshev coefficients are unit-invariant under that relabelling.
 3. ``Log(...)`` paths re-rooted at ``<run_dir>/Data`` (``resolve_log_path``), also when the author's directory is
    named ``data_<tag>``.
+
+With ``include_artifacts``, a transition state's ``irc.out`` / ``irc_<tag>.out`` files beside its frequency log are
+attached as ``irc`` calculations (``find_irc_logs``), at the program, version, method and basis the log itself
+states (``read_irc_log_level``); a log that does not state them is not attached and is named in the gap report.
+The calculation is not linked to the transition state's geometry. A log carries no verdict, so no
+``validation_evidence`` is written and the upload still warns ``transition_state_missing_irc_evidence``.
 """
 
 from __future__ import annotations
@@ -58,6 +64,7 @@ from .arkane_pdep_parser import (
     DataFile,
     PlogFit,
     SupportingInfo,
+    find_irc_logs,
     parse_all_conformers,
     parse_arkane_log,
     parse_data_file,
@@ -65,6 +72,7 @@ from .arkane_pdep_parser import (
     parse_pdep_arrhenius_reactions,
     parse_pdep_reactions_with_skips,
     parse_supporting_information,
+    read_irc_log_level,
     resolve_log_path,
 )
 from .units import (
@@ -297,6 +305,7 @@ class GapReport:
     species_with_statmech: list[str] = field(default_factory=list)
     ts_built: list[str] = field(default_factory=list)
     ts_stub_no_geometry: list[str] = field(default_factory=list)
+    ts_irc_logs: list[str] = field(default_factory=list)
     channels_built: int = 0
     channels_well_skipping: list[tuple[str, str]] = field(default_factory=list)
     channels_unmapped: list[tuple[str, str]] = field(default_factory=list)
@@ -919,6 +928,43 @@ def build_network_pdep_payload(
                 if art:
                     sp_calc["artifacts"] = [art]
             ts_calcs.append(sp_calc)
+        # IRC logs staged beside the TS's own: stored as irc calculations at the level the log states, with no
+        # geometry link and no verdict. A log that does not state its level is left out and named.
+        if include_artifacts and data and data.frequencies_log:
+            others = [
+                other.frequencies_log
+                for label, other in run.data_files.items()
+                if label != ts_label and label in inp.transition_states and other.frequencies_log
+            ]
+            irc_logs, not_looked = find_irc_logs(data.frequencies_log, run.run_dir, other_frequency_logs=others)
+            if not_looked:
+                gap.followups.append(f"{ts_label}: IRC logs not looked for; {not_looked}")
+            irc_keys: set[str] = set()
+            for log in irc_logs:
+                level, reason = read_irc_log_level(log.read_text(errors="replace"))
+                if level is None:
+                    gap.followups.append(f"{ts_label}/{log.name}: IRC log not attached; {reason}")
+                    continue
+                irc_key = f"{ts_label}_{log.stem.lower()}"
+                while irc_key in irc_keys:
+                    irc_key += "_"
+                irc_keys.add(irc_key)
+                art = _artifact(log)
+                if art:
+                    ts_calcs.append(
+                        {
+                            "key": irc_key,
+                            "type": "irc",
+                            "software_release": {"name": level.software, "version": level.software_version},
+                            "level_of_theory": {
+                                "method": level.method,
+                                "basis": level.basis,
+                                **({"spin_treatment": level.spin_treatment} if level.spin_treatment else {}),
+                            },
+                            "artifacts": [art],
+                        }
+                    )
+                    gap.ts_irc_logs.append(f"{ts_label}/{log.name}")
 
         transition_states.append(
             {

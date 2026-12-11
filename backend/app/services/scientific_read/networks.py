@@ -23,7 +23,7 @@ payloads under explicit, bounded include tokens.
 from __future__ import annotations
 
 from sqlalchemy import and_, exists, func, or_, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
 from app.api.config import settings
 from app.api.errors import not_found
@@ -106,6 +106,7 @@ from app.services.scientific_read.common import (
     attach_rests_on,
     cited_input_predicate,
     fetch_review_badges,
+    ids_withheld_as_evidence,
     linked_evidence_predicate,
     review_summary,
     shown_predicate,
@@ -1439,20 +1440,8 @@ def _build_state_energies_for_solve(
     session: Session, solve_id: int
 ) -> list[NetworkSolveStateEnergySummary]:
     rows = session.execute(
-        select(
-            NetworkSolveStateEnergy,
-            NetworkState.composition_hash.label("state_composition_hash"),
-            Calculation.public_ref.label("source_calculation_ref"),
-            Calculation.species_entry_id.label("source_species_entry_id"),
-        )
+        select(NetworkSolveStateEnergy, NetworkState.composition_hash.label("state_composition_hash"))
         .join(NetworkState, NetworkState.id == NetworkSolveStateEnergy.state_id)
-        .outerjoin(
-            Calculation,
-            # Masked here, not left to the guard: the older single slot feeds the fallback source below and
-            # ``partial_sources``, and a guard that deleted that source afterwards would leave ``partial_sources: true``
-            # beside ``sources: []``, a shape the default profile cannot produce.
-            _visible_join(Calculation, NetworkSolveStateEnergy.source_calculation_id),
-        )
         .where(NetworkSolveStateEnergy.solve_id == solve_id)
         .order_by(NetworkState.composition_hash.asc())
     ).all()
@@ -1476,36 +1465,67 @@ def _build_state_energies_for_solve(
                 participant.species_entry_id
             ] = (participant.public_ref, participant.stoichiometry)
 
-    listed_by_state: dict[int, list[tuple[int, str, str | None]]] = {}
-    zpe_calculation = aliased(Calculation)
-    for source in session.execute(
+    source_rows = session.execute(
         select(
             NetworkSolveStateEnergySource.state_id,
             NetworkSolveStateEnergySource.species_entry_id,
-            Calculation.public_ref,
-            zpe_calculation.public_ref.label("zpe_public_ref"),
+            NetworkSolveStateEnergySource.calculation_id,
             NetworkSolveStateEnergySource.zpe_calculation_id,
         )
-        .select_from(NetworkSolveStateEnergySource)
-        .join(Calculation, _visible_join(Calculation, NetworkSolveStateEnergySource.calculation_id))
-        .outerjoin(zpe_calculation, _visible_join(zpe_calculation, NetworkSolveStateEnergySource.zpe_calculation_id))
         .where(NetworkSolveStateEnergySource.solve_id == solve_id)
         .order_by(
             NetworkSolveStateEnergySource.state_id,
             NetworkSolveStateEnergySource.species_entry_id,
         )
-    ).all():
-        if source.zpe_calculation_id is not None and source.zpe_public_ref is None:
+    ).all()
+
+    # Calculations are read by id and judged by the evidence rule on those ids, never joined to ``record_review``: a join
+    # condition holding the review test lets the planner build every visible calculation first. The older single slot is
+    # masked here too, not left to the guard, which would leave ``partial_sources: true`` beside ``sources: []``.
+    calculation_ids = {
+        calculation_id
+        for calculation_id in (
+            *(row.NetworkSolveStateEnergy.source_calculation_id for row in rows),
+            *(source.calculation_id for source in source_rows),
+            *(source.zpe_calculation_id for source in source_rows),
+        )
+        if calculation_id is not None
+    }
+    shown_calculations: dict[int, tuple[str, int | None]] = {}
+    if calculation_ids:
+        withheld = ids_withheld_as_evidence(
+            session, record_type=SubmissionRecordType.calculation, record_ids=calculation_ids
+        )
+        shown_calculations = {
+            calculation.id: (calculation.public_ref, calculation.species_entry_id)
+            for calculation in session.execute(
+                select(Calculation.id, Calculation.public_ref, Calculation.species_entry_id).where(
+                    Calculation.id.in_(calculation_ids - withheld)
+                )
+            )
+        }
+
+    listed_by_state: dict[int, list[tuple[int, str, str | None]]] = {}
+    for source in source_rows:
+        if source.calculation_id not in shown_calculations:
+            continue
+        zpe_ref = None
+        if source.zpe_calculation_id in shown_calculations:
+            zpe_ref = shown_calculations[source.zpe_calculation_id][0]
+        if source.zpe_calculation_id is not None and zpe_ref is None:
             # The zero-point calculation is withheld: the source is withheld whole (a source without its zero-point
             # calculation would read as one that cited none).
             continue
         listed_by_state.setdefault(source.state_id, []).append(
-            (source.species_entry_id, source.public_ref, source.zpe_public_ref)
+            (source.species_entry_id, shown_calculations[source.calculation_id][0], zpe_ref)
         )
 
     summaries: list[NetworkSolveStateEnergySummary] = []
     for row in rows:
         energy = row.NetworkSolveStateEnergy
+        source_calculation_ref, source_species_entry_id = shown_calculations.get(
+            energy.source_calculation_id, (None, None)
+        )
         participants = participants_by_state.get(energy.state_id, {})
         sources: list[NetworkSolveStateEnergySourceSummary] = []
         covered: set[int] = set()
@@ -1520,10 +1540,10 @@ def _build_state_energies_for_solve(
                     zpe_calculation_ref=zpe_calculation_ref,
                 )
             )
-        if not sources and row.source_calculation_ref is not None:
+        if not sources and source_calculation_ref is not None:
             # The older single slot: it covers the participant whose calculation it is, and
             # nothing else. Read back as stored, never completed from another row.
-            owner = row.source_species_entry_id
+            owner = source_species_entry_id
             if owner in participants:
                 ref, stoichiometry = participants[owner]
                 covered.add(owner)
@@ -1531,13 +1551,11 @@ def _build_state_energies_for_solve(
                     NetworkSolveStateEnergySourceSummary(
                         species_entry_ref=ref,
                         stoichiometry=stoichiometry,
-                        calculation_ref=row.source_calculation_ref,
+                        calculation_ref=source_calculation_ref,
                     )
                 )
             else:
-                sources.append(
-                    NetworkSolveStateEnergySourceSummary(calculation_ref=row.source_calculation_ref)
-                )
+                sources.append(NetworkSolveStateEnergySourceSummary(calculation_ref=source_calculation_ref))
         summaries.append(
             NetworkSolveStateEnergySummary(
                 state_composition_hash=row.state_composition_hash,
@@ -1545,7 +1563,7 @@ def _build_state_energies_for_solve(
                 energy_zero_convention=energy.energy_zero_convention,
                 correction_convention=energy.correction_convention,
                 convention_note=energy.convention_note,
-                source_calculation_ref=row.source_calculation_ref,
+                source_calculation_ref=source_calculation_ref,
                 sources=sources,
                 partial_sources=bool(sources) and len(covered) < len(participants),
                 source_sum_comparison=energy.source_sum_comparison,
@@ -1555,18 +1573,6 @@ def _build_state_energies_for_solve(
             )
         )
     return summaries
-
-
-def _visible_join(calculation, id_column):
-    """``calculation.id = id_column`` that holds only for a calculation the evidence rule shows.
-
-    Used for the per-participant sources of a state energy, where the service (not only the guard) must drop a source
-    whose calculation is withheld (rejected or deprecated under ``curated``; an unreviewed one is shown):
-    ``partial_sources`` is computed here from the sources that remain, and a guard that deleted the element afterwards
-    would leave it saying the sources are complete.
-    """
-    visible = linked_evidence_predicate(calculation.id, SubmissionRecordType.calculation)
-    return calculation.id == id_column if visible is None else and_(calculation.id == id_column, visible)
 
 
 def _barrier_entry_visible(*, detail: bool):
@@ -1683,14 +1689,6 @@ def _channel_treatment_rows(solve_id: int, stmt, *, detail: bool):
     return where_visible(stmt, None if entry_shown is None else or_(entry_id.is_(None), entry_shown))
 
 
-def _cited_rate_join():
-    """``kinetics.id = high_pressure_kinetics_id`` that holds only for a rate the evidence rule shows, so the ref of a
-    rejected or deprecated rate reads as null on a row that is kept."""
-    on = Kinetics.id == NetworkSolveChannelTreatment.high_pressure_kinetics_id
-    visible = linked_evidence_predicate(Kinetics.id, SubmissionRecordType.kinetics)
-    return on if visible is None else and_(on, visible)
-
-
 def _build_channel_treatments_for_solve(
     session: Session, solve_id: int, *, detail: bool = False
 ) -> list[NetworkSolveChannelTreatmentSummary]:
@@ -1702,6 +1700,7 @@ def _build_channel_treatments_for_solve(
                 NetworkChannel.channel_key,
                 ReactionEntry.public_ref.label("reaction_entry_ref"),
                 TransitionStateEntry.public_ref.label("transition_state_entry_ref"),
+                NetworkSolveChannelTreatment.high_pressure_kinetics_id,
                 Kinetics.public_ref.label("high_pressure_kinetics_ref"),
             ),
             detail=detail,
@@ -1711,9 +1710,15 @@ def _build_channel_treatments_for_solve(
         .outerjoin(
             TransitionStateEntry, TransitionStateEntry.id == NetworkChannelMicroReaction.transition_state_entry_id
         )
-        .outerjoin(Kinetics, _cited_rate_join())
+        .outerjoin(Kinetics, Kinetics.id == NetworkSolveChannelTreatment.high_pressure_kinetics_id)
         .order_by(NetworkChannel.channel_key, ReactionEntry.public_ref, TransitionStateEntry.public_ref)
     ).all()
+    # A rejected or deprecated rate reads as null on a row that is kept; judged by id, not in the join condition.
+    withheld_rates = ids_withheld_as_evidence(
+        session,
+        record_type=SubmissionRecordType.kinetics,
+        record_ids={row.high_pressure_kinetics_id for row in rows if row.high_pressure_kinetics_id is not None},
+    )
     return [
         NetworkSolveChannelTreatmentSummary(
             channel_key=row.channel_key,
@@ -1721,7 +1726,9 @@ def _build_channel_treatments_for_solve(
             transition_state_entry_ref=row.transition_state_entry_ref,
             path_kind="barrierless" if row.transition_state_entry_ref is None else "saddle_point",
             treatment=row.treatment,
-            high_pressure_kinetics_ref=row.high_pressure_kinetics_ref,
+            high_pressure_kinetics_ref=(
+                None if row.high_pressure_kinetics_id in withheld_rates else row.high_pressure_kinetics_ref
+            ),
         )
         for row in rows
     ]
