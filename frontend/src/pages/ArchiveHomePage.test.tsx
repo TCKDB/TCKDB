@@ -125,9 +125,9 @@ describe("ArchiveHomePage: the search", () => {
         server.use(...countHandlers())
         page()
         const links = within(screen.getByText("Try").closest("div") as HTMLElement).getAllByRole("link")
-        expect(links.map((link) => link.textContent)).toEqual(["CH4", "water", "[OH]", "O=O", "[CH3],[OH] <> CO"])
+        expect(links.map((link) => link.textContent)).toEqual(["CH4", "water", "[OH]", "O=O", "C,[OH] <> [CH3],O"])
         expect(links.map((link) => link.getAttribute("href"))).toEqual([
-            "/?q=CH4", "/?q=water", "/?q=%5BOH%5D", "/?q=O%3DO", `/?q=${encodeURIComponent("[CH3],[OH] <> CO")}`,
+            "/?q=CH4", "/?q=water", "/?q=%5BOH%5D", "/?q=O%3DO", `/?q=${encodeURIComponent("C,[OH] <> [CH3],O")}`,
         ])
     })
 })
@@ -165,11 +165,12 @@ describe("ArchiveHomePage: Try links run the search", () => {
         const calls = searchCalls()
         const user = userEvent.setup()
         render(<App />)
-        await user.click(await screen.findByRole("link", { name: "[CH3],[OH] <> CO" }))
+        await user.click(await screen.findByRole("link", { name: "C,[OH] <> [CH3],O" }))
         await waitFor(() => expect(calls.reactions).toHaveLength(1))
-        expect(calls.reactions[0]).toContain("reactant_smiles=%5BCH3%5D")
+        expect(calls.reactions[0]).toContain("reactant_smiles=C&")
         expect(calls.reactions[0]).toContain("reactant_smiles=%5BOH%5D")
-        expect(calls.reactions[0]).toContain("product_smiles=CO")
+        expect(calls.reactions[0]).toContain("product_smiles=%5BCH3%5D")
+        expect(calls.reactions[0]).toMatch(/product_smiles=O(&|$)/)
         expect(screen.getByRole("radio", { name: "Reactions" })).toHaveAttribute("aria-checked", "true")
         expect(calls.species).toHaveLength(0)
     })
@@ -470,13 +471,13 @@ describe("ArchiveHomePage: keyboard order", () => {
             const label = active.id === "identifier" ? "search box" : active.classList.contains("skip-link") ? "skip link" : (active.textContent ?? "").trim()
             order.push(label)
         }
-        const expected = ["skip link", "search box", "CH4", "[OH]", "O=O", "[CH3],[OH] <> CO", "See an example: [CH3] →", "Open this molecule"]
+        const expected = ["skip link", "search box", "CH4", "[OH]", "O=O", "C,[OH] <> [CH3],O", "See an example: [CH3] →", "Open this molecule"]
         let cursor = -1
         for (const label of expected) {
             const index = order.indexOf(label, cursor + 1)
             expect(index, `${label} after position ${cursor}`).toBeGreaterThan(cursor)
             cursor = index
         }
-        expect(order.indexOf("Molecules", order.indexOf("[CH3],[OH] <> CO"))).toBeLessThan(order.indexOf("Open this molecule"))
+        expect(order.indexOf("Molecules", order.indexOf("C,[OH] <> [CH3],O"))).toBeLessThan(order.indexOf("Open this molecule"))
     })
 })
