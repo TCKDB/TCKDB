@@ -265,9 +265,24 @@ def test_detail_reads_carry_rests_on(client, db_session):
 def test_legacy_entity_reads_are_unchanged(client, db_session):
     owner = entry(db_session)
     statmech = make_statmech(db_session, species_entry=owner)
+    transport = make_transport(db_session, species_entry=owner)
 
-    with marked_statements(db_session) as seen:
-        response = client.get(f"/api/v1/statmech/{statmech.public_ref}")
+    for url in (f"/api/v1/statmech/{statmech.id}", f"/api/v1/transport/{transport.id}"):
+        with marked_statements(db_session) as seen:
+            response = client.get(url)
 
-    assert seen == []
-    assert "rests_on" not in response.text
+        assert response.status_code == 200, response.text[:800]
+        assert seen == [], url
+        assert "rests_on" not in response.text, url
+
+
+def test_species_entry_badge_has_no_rests_on(client, db_session):
+    species = make_species(db_session, inchi_key=next_inchi_key("RSE"))
+    make_thermo_scalar(db_session, species_entry=make_species_entry(db_session, species))
+
+    response = client.get(f"{BASE}/thermo/search?species_ref={species.public_ref}")
+
+    assert response.status_code == 200, response.text[:800]
+    (record,) = response.json()["records"]
+    assert record["species"]["species_entry_review"]["rests_on"] is None
+    assert record["thermo"]["review"]["rests_on"] is not None

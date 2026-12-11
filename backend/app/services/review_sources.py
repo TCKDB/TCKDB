@@ -369,8 +369,8 @@ def rests_on(
     """Per product record of ``ids``, how many sources it rests on hold each review status, by edge kind.
 
     One statement for the page, whatever its size. A source reached by several edges or roles counts once; a
-    source with no review row is ``not_reviewed``. Refs are never read. A record with no source is absent, and a
-    type that is not a product type, or no ids, runs no statement.
+    source with no review row is ``not_reviewed``. Refs are never read. A record with no required source has no
+    ``required`` entry; a type that is not a product type, or no ids, runs no statement.
     """
     wanted = sorted(set(ids))
     if record_type not in _PRODUCTS or not wanted:

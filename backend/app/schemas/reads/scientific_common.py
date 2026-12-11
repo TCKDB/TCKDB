@@ -353,9 +353,8 @@ class ReviewStatusSummary(BaseModel):
 class RestsOnCounts(BaseModel):
     """Sources of one class, counted by review status.
 
-    ``withheld`` is the number of rejected and deprecated sources together. ``rejected`` and ``deprecated`` are null
-    where the read withholds those records (the ``curated`` profile), so ``withheld`` is then the only count of them.
-    A count is never a list of the records.
+    ``withheld`` is the count of rejected plus deprecated sources under every profile. Under ``curated``, ``rejected``
+    and ``deprecated`` are null, so ``withheld`` is then the only count of them. A count is never a list of the records.
     """
 
     approved: int = 0
@@ -369,10 +368,11 @@ class RestsOnCounts(BaseModel):
 class RestsOn(BaseModel):
     """What a product record rests on: the records its approval waits for and the records that identify it.
 
-    ``required`` sources gate approval; ``identities`` are shown and never gate. A source reached by two links
-    counts once, and one with no review row reads ``not_reviewed``. ``not_approved_required`` is the required
-    sources that are not approved, and ``sources_withdrawn`` is true when any required source is rejected or
-    deprecated.
+    ``required`` counts the source calculations in the roles that gate approval, plus the other records the
+    product record cites for approval; other links, such as imported ones, are not counted. ``identities`` are shown
+    and never gate. A source reached by two links counts once, and one with no review row reads ``not_reviewed``.
+    ``not_approved_required`` is the required sources that are not approved, and ``sources_withdrawn`` is true when
+    any required source is rejected or deprecated.
     """
 
     required: RestsOnCounts

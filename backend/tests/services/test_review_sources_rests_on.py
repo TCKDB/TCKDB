@@ -67,7 +67,7 @@ def test_counts_required_and_identities_by_status(db_session) -> None:
     assert found[thermo.id]["identity"] == {NR: 1}
 
 
-def test_a_record_with_no_sources_is_absent(db_session) -> None:
+def test_an_unbacked_thermo_has_no_required_sources(db_session) -> None:
     thermo = make_thermo_scalar(db_session, species_entry=entry(db_session), backed=False)
     db_session.expire_all()
 

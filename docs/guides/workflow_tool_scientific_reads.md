@@ -387,10 +387,11 @@ Each record carries:
 - `review` — direct review badge for the thermo record
 
 `review.rests_on` counts what the record rests on, by review status. `required`
-counts the records its approval waits for (its source calculations, the statmech
-and transition-state entries it cites), `identities` counts the records it is
-shown with, and a source reached twice counts once. A source with no review row
-counts as `not_reviewed`. `not_approved_required` is how many required sources
+counts the source calculations in the roles that gate approval (plus the
+other records the product record cites for approval; other links, such as
+imported ones, are not counted), `identities` counts the records it is shown
+with, and a source reached twice counts once. A source with no review row counts
+as `not_reviewed`. `not_approved_required` is how many required sources
 are not approved, and `sources_withdrawn` is true when any is rejected or
 deprecated. `withheld` counts the rejected and deprecated sources together; under
 `profile=curated` `rejected` and `deprecated` are null and `withheld` is the only

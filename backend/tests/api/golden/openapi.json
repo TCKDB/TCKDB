@@ -55224,7 +55224,7 @@
         "type": "object"
       },
       "RestsOn": {
-        "description": "What a product record rests on: the records its approval waits for and the records that identify it.\n\n``required`` sources gate approval; ``identities`` are shown and never gate. A source reached by two links\ncounts once, and one with no review row reads ``not_reviewed``. ``not_approved_required`` is the required\nsources that are not approved, and ``sources_withdrawn`` is true when any required source is rejected or\ndeprecated.",
+        "description": "What a product record rests on: the records its approval waits for and the records that identify it.\n\n``required`` counts the source calculations in the roles that gate approval, plus the other records the\nproduct record cites for approval; other links, such as imported ones, are not counted. ``identities`` are shown\nand never gate. A source reached by two links counts once, and one with no review row reads ``not_reviewed``.\n``not_approved_required`` is the required sources that are not approved, and ``sources_withdrawn`` is true when\nany required source is rejected or deprecated.",
         "properties": {
           "identities": {
             "$ref": "#/components/schemas/RestsOnCounts"
@@ -55251,7 +55251,7 @@
         "type": "object"
       },
       "RestsOnCounts": {
-        "description": "Sources of one class, counted by review status.\n\n``withheld`` is the number of rejected and deprecated sources together. ``rejected`` and ``deprecated`` are null\nwhere the read withholds those records (the ``curated`` profile), so ``withheld`` is then the only count of them.\nA count is never a list of the records.",
+        "description": "Sources of one class, counted by review status.\n\n``withheld`` is the count of rejected plus deprecated sources under every profile. Under ``curated``, ``rejected``\nand ``deprecated`` are null, so ``withheld`` is then the only count of them. A count is never a list of the records.",
         "properties": {
           "approved": {
             "default": 0,
