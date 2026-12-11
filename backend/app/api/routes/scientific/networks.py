@@ -400,12 +400,12 @@ def scientific_network_solves_search_get(
         cursor=cursor,
         limit=limit,
     )
-    payload = search_network_solves(session, request_obj)
+    payload = search_network_solves(session, request_obj, with_sources=True)
     payload = attach_reference_list(
         payload,
         session,
         reference_page,
-        lambda page: search_network_solves(session, request_obj.model_copy(update=page.as_update())),
+        lambda page: search_network_solves(session, request_obj.model_copy(update=page.as_update()), with_sources=True),
     )
     visibility = apply_internal_ids_visibility(payload)
     return omit_unrequested_sections(
@@ -436,12 +436,12 @@ def scientific_network_solves_search_post(
                 "all search fields in the JSON body."
             ),
         )
-    payload = search_network_solves(session, body)
+    payload = search_network_solves(session, body, with_sources=True)
     payload = attach_reference_list(
         payload,
         session,
         reference_page,
-        lambda page: search_network_solves(session, body.model_copy(update=page.as_update())),
+        lambda page: search_network_solves(session, body.model_copy(update=page.as_update()), with_sources=True),
     )
     visibility = apply_internal_ids_visibility(payload)
     return omit_unrequested_sections(
@@ -472,6 +472,7 @@ def scientific_network_solve_detail(
         session,
         network_solve_handle=network_solve_ref_or_id,
         include=parse_include(include),
+        with_sources=True,
     )
     visibility = apply_internal_ids_visibility(payload)
     return omit_unrequested_sections(

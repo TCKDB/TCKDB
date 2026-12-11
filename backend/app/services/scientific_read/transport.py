@@ -51,6 +51,7 @@ from app.schemas.reads.scientific_transport import (
 )
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.scientific_read.common import (
+    attach_rests_on,
     fetch_review_badges,
     ids_withheld_as_evidence,
     review_summary,
@@ -146,6 +147,7 @@ def get_transport(
     *,
     transport_handle: str,
     include: list[str] | None = None,
+    with_sources: bool = False,
 ) -> ScientificTransportDetailResponse:
     """Resolve a transport handle and return its scientific projection.
 
@@ -171,7 +173,7 @@ def get_transport(
     if tr is None:  # pragma: no cover — defended by resolver 404
         raise not_found("transport", row_id=tr_id, code="handle_not_found")
 
-    badge = _load_review_badge(session, tr.id)
+    badge = _load_review_badge(session, tr.id, with_sources=with_sources)
     # Unconditional correction notice: a reader who cited this transport
     # record must be told it was replaced without having to ask.
     supersessions = fetch_supersession_notices(
@@ -632,13 +634,15 @@ def _build_review_history(
 
 
 def _load_review_badge(
-    session: Session, transport_id: int
+    session: Session, transport_id: int, *, with_sources: bool = False
 ) -> RecordReviewBadge:
     badges = fetch_review_badges(
         session,
         record_type=SubmissionRecordType.transport,
         record_ids=[transport_id],
     )
+    if with_sources:
+        attach_rests_on(session, SubmissionRecordType.transport, badges)
     return badges.get(
         transport_id, RecordReviewBadge(status=RecordReviewStatus.not_reviewed)
     )

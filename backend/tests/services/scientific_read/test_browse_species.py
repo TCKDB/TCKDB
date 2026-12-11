@@ -1229,6 +1229,7 @@ _REVIEW_BADGE_FIELDS = {
     # keep the assertion green.
     "note",
     "evidence_gaps",
+    "rests_on",
 }
 
 

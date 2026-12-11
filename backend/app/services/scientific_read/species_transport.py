@@ -39,6 +39,7 @@ from app.schemas.reads.scientific_transport_search import (
 )
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
+    attach_rests_on,
     build_pagination,
     fetch_review_badges,
     reject_client_sort,
@@ -80,6 +81,7 @@ def get_species_transport(
     offset: int = 0,
     limit: int = 50,
     cursor: str | None = None,
+    with_sources: bool = False,
 ) -> ScientificTransportSearchResponse:
     """Return transport records for one species entry.
 
@@ -177,6 +179,8 @@ def get_species_transport(
         ),
     )
     page_ids = page.items
+    if with_sources:
+        attach_rests_on(session, SubmissionRecordType.transport, badges, page_ids)
     records = _materialize_records(session, page_ids, badges, includes)
 
     return ScientificTransportSearchResponse(

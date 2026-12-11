@@ -42,6 +42,7 @@ from app.schemas.reads.scientific_statmech_search import (
 )
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
+    attach_rests_on,
     build_pagination,
     fetch_review_badges,
     reject_client_sort,
@@ -86,6 +87,7 @@ def get_species_statmech(
     offset: int = 0,
     limit: int = 50,
     cursor: str | None = None,
+    with_sources: bool = False,
 ) -> ScientificStatmechSearchResponse:
     """Return statmech records for one species entry.
 
@@ -183,6 +185,8 @@ def get_species_statmech(
         ),
     )
     page_ids = page.items
+    if with_sources:
+        attach_rests_on(session, SubmissionRecordType.statmech, badges, page_ids)
     records = _materialize_records(session, page_ids, badges, includes)
 
     return ScientificStatmechSearchResponse(

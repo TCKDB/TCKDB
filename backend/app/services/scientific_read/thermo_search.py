@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.db.models.common import SubmissionRecordType
 from app.schemas.reads._method_family import echo_source_provenance
 from app.schemas.reads.scientific_common import (
     REVIEW_RANK,
@@ -38,6 +39,7 @@ from app.schemas.reads.scientific_thermo_search import (
     ThermoSearchSpeciesContext,
 )
 from app.services.scientific_read.common import (
+    attach_rests_on,
     build_pagination,
     collect_bounded_pages,
     reject_client_sort,
@@ -90,7 +92,7 @@ _DEFAULT_SORT_ECHO = browse_order("review_rank", "created_at", "id")
 
 
 def search_thermo(
-    session: Session, request: ThermoSearchRequest
+    session: Session, request: ThermoSearchRequest, *, with_sources: bool = False
 ) -> ScientificThermoSearchResponse:
     """Chemistry-first thermo search.
 
@@ -263,6 +265,12 @@ def search_thermo(
         attach_thermo_trust(
             session,
             [(rec.thermo, rec.thermo.thermo_id) for rec in returned],
+        )
+
+    # The sources are counted for the returned page too: one statement however many entries matched.
+    if with_sources:
+        attach_rests_on(
+            session, SubmissionRecordType.thermo, {rec.thermo.thermo_id: rec.thermo.review for rec in returned}
         )
 
     # Likewise the settings behind each level: resolved for the returned page only. Forwarded into

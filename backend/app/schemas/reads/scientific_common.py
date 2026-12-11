@@ -351,6 +351,37 @@ class ReviewStatusSummary(BaseModel):
     total: int = 0
 
 
+class RestsOnCounts(BaseModel):
+    """Sources of one class, counted by review status.
+
+    ``withheld`` is the count of rejected plus deprecated sources under every profile. Under ``curated``, ``rejected``
+    and ``deprecated`` are null, so ``withheld`` is then the only count of them. A count is never a list of the records.
+    """
+
+    approved: int = 0
+    under_review: int = 0
+    not_reviewed: int = 0
+    rejected: int | None = 0
+    deprecated: int | None = 0
+    withheld: int = 0
+
+
+class RestsOn(BaseModel):
+    """What a product record rests on: the records its approval waits for and the records that identify it.
+
+    ``required`` counts the source calculations in the roles that gate approval, plus the other records the
+    product record cites for approval; other links, such as imported ones, are not counted. ``identities`` are shown
+    and never gate. A source reached by two links counts once, and one with no review row reads ``not_reviewed``.
+    ``not_approved_required`` is the required sources that are not approved, and ``sources_withdrawn`` is true when
+    any required source is rejected or deprecated.
+    """
+
+    required: RestsOnCounts
+    identities: RestsOnCounts
+    not_approved_required: int
+    sources_withdrawn: bool
+
+
 class RecordReviewBadge(BaseModel):
     """Single record's direct review state — no chain traversal.
 
@@ -383,6 +414,15 @@ class RecordReviewBadge(BaseModel):
     @classmethod
     def _gap_codes(cls, value):
         return evidence_gap_reads(value) if value and isinstance(value[0], str) else (value or [])
+
+    rests_on: RestsOn | None = Field(
+        default=None,
+        description=(
+            "What this product record rests on, counted by review status: the required sources its approval waits "
+            "for and the identity records it is shown with. Null for a record that is not a statmech, thermo, "
+            "kinetics, transport or network solve record, and on a read that does not compute it."
+        ),
+    )
 
     #: The stored evidence basis of a product record, set where the badge is loaded and never serialized.
     _evidence_basis: EvidenceBasis | None = PrivateAttr(default=None)

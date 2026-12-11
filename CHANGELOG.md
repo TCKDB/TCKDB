@@ -32,6 +32,10 @@ dataset must never require a code release.
 - Only known markup is stripped (`jats:`/`mml:` names and common HTML, JATS and MathML inline names). Any other `<...>`, such as "T<Tc and P>Pc", is text.
 - Pages render the five tags as real elements (N₂H₃) and print any other markup as text; select options use the plain form (N2H3). Titles are still shown only when `title_source` is `resolved_metadata`.
 
+## Backend: product reads count what a record rests on (Unreleased)
+
+- The review badge of a thermo, statmech, kinetics, transport or network solve record on the scientific detail, list and search reads gains `rests_on`: `required` and `identities` counts of its sources by review status, `not_approved_required`, and `sources_withdrawn`. `withheld` counts rejected and deprecated sources together; under `profile=curated` it is the only count of them. No ref appears in it. The counts come from one statement per page. Other badges and routes carry `rests_on: null`. No schema change.
+
 ## Backend: a solve read no longer times out on tables the planner believes are empty (Unreleased)
 
 - `GET /scientific/network-solves/{ref}` and `/search` under `profile=curated` could be cancelled by `statement_timeout` (503 `query_timeout`) when the planner held no statistics for `calculation` and `record_review`, as on a freshly written table. The state-energy sources, the single-slot state-energy source and a channel treatment's cited rate each joined their record to `record_review` inside the join condition, so the planner built the whole visible-record set before joining; the cost grew with the square of the table. They now read the rows by id and judge the evidence rule on those ids, so the cost follows the solve, not the table. With every table believed to hold one row and 2,000 extra calculations, the state-energy source read took over 3 s (cancelled) and now takes about 2 ms; the answers are unchanged.

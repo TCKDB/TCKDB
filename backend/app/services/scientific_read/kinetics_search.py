@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.db.models.common import SubmissionRecordType
 from app.schemas.reads._method_family import echo_source_provenance
 from app.schemas.reads.scientific_common import (
     REVIEW_RANK,
@@ -42,6 +43,7 @@ from app.schemas.reads.scientific_kinetics_search import (
 )
 from app.schemas.reads.scientific_reactions import ReactionSearchRequest
 from app.services.scientific_read.common import (
+    attach_rests_on,
     build_pagination,
     collect_bounded_pages,
     reject_client_sort,
@@ -101,7 +103,7 @@ _DEFAULT_SORT_ECHO = browse_order("review_rank", "created_at", "id")
 
 
 def search_kinetics(
-    session: Session, request: KineticsSearchRequest
+    session: Session, request: KineticsSearchRequest, *, with_sources: bool = False
 ) -> ScientificKineticsSearchResponse:
     """Chemistry-first kinetics search.
 
@@ -255,6 +257,11 @@ def search_kinetics(
         attach_kinetics_trust(
             session,
             [(rec.kinetics, rec.kinetics.kinetics_id) for rec in returned],
+        )
+
+    if with_sources:
+        attach_rests_on(
+            session, SubmissionRecordType.kinetics, {rec.kinetics.kinetics_id: rec.kinetics.review for rec in returned}
         )
 
     summary = review_summary(rec.kinetics.review for rec in flat)

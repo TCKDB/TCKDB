@@ -154,12 +154,12 @@ def kinetics_search_get(
         cursor=cursor,
         limit=limit,
     )
-    payload = search_kinetics(session, request)
+    payload = search_kinetics(session, request, with_sources=True)
     payload = attach_reference_list(
         payload,
         session,
         reference_page,
-        lambda page: search_kinetics(session, request.model_copy(update=page.as_update())),
+        lambda page: search_kinetics(session, request.model_copy(update=page.as_update()), with_sources=True),
     )
     visibility = prepare_assessment_response(
         session,
@@ -195,12 +195,12 @@ def kinetics_search_post(
                 "all search fields in the JSON body."
             ),
         )
-    payload = search_kinetics(session, body)
+    payload = search_kinetics(session, body, with_sources=True)
     payload = attach_reference_list(
         payload,
         session,
         reference_page,
-        lambda page: search_kinetics(session, body.model_copy(update=page.as_update())),
+        lambda page: search_kinetics(session, body.model_copy(update=page.as_update()), with_sources=True),
     )
     visibility = prepare_assessment_response(
         session,
