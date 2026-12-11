@@ -292,6 +292,13 @@ python backend/scripts/ops/reresolve_literature_titles.py --apply         # writ
 python backend/scripts/ops/reresolve_literature_titles.py --limit 50 --since 2026-10-01
 ```
 
+**`backend/scripts/ops/normalize_literature_titles.py`** applies the stored-title normalisation (inline `sub`, `sup`, `i`, `b`, `sc` kept, other markup dropped, formatting whitespace removed) to `literature` rows whose `title_source` is `resolved_metadata`. It makes no network call, changes only `title`, is idempotent, and prints public refs and counts only.
+
+```bash
+python backend/scripts/ops/normalize_literature_titles.py                                  # dry run: reports, writes nothing
+python backend/scripts/ops/normalize_literature_titles.py --apply --i-know-this-is-deployed   # write
+```
+
 **`backend/scripts/ops/compress_stored_artifacts.py`** stores the artifacts uploaded before the storage-encoding revision zstd-compressed (level 19). New uploads are compressed by the upload worker (the `TCKDB_INLINE_WORKER` thread or the worker service) shortly after they commit, so the worker must run for them to shrink. Every reader still gets the original bytes and every object keeps its SHA-256 identity.
 
 ```bash

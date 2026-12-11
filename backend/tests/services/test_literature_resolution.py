@@ -208,13 +208,31 @@ def test_a_title_typed_with_unicode_subscripts_matches_crossrefs_markup(monkeypa
     assert _title_warnings(monkeypatch, _CROSSREF_N2H3_TITLE, typed) == []
 
 
-def test_the_title_is_still_stored_as_crossref_gave_it(monkeypatch) -> None:
+_STORED_N2H3_TITLE = "Pressure-dependent kinetic analysis of the N<sub>2</sub>H<sub>3</sub> potential energy surface"
+
+
+def test_the_title_is_stored_with_its_subscripts_and_without_crossrefs_indentation(monkeypatch) -> None:
     _stub_doi_metadata(monkeypatch, title=_CROSSREF_N2H3_TITLE)
     resolved = resolve_literature_submission(
         None, LiteratureUploadRequest(doi="https://doi.org/10.1000/ABC", title=_DEPOSITOR_N2H3_TITLE)
     )
-    assert resolved.title == _CROSSREF_N2H3_TITLE
+    assert resolved.title == _STORED_N2H3_TITLE
     assert resolved.title_source == LiteratureTitleSource.resolved_metadata
+
+
+def test_a_depositor_typed_title_is_not_rewritten(monkeypatch) -> None:
+    monkeypatch.setattr("app.services.literature_resolution.fetch_doi_metadata", lambda doi: None)
+    typed = "Kinetics of H\n  <sub>2</sub>\n  O  <script>x</script>"
+    resolved = resolve_literature_submission(
+        None, LiteratureUploadRequest(doi="https://doi.org/10.1000/ABC", title=typed)
+    )
+    assert resolved.title == typed
+    assert resolved.title_source == LiteratureTitleSource.depositor_supplied
+
+
+def test_the_mismatch_warning_carries_the_stored_form_of_the_fetched_title(monkeypatch) -> None:
+    warnings = _title_warnings(monkeypatch, _CROSSREF_N2H3_TITLE, "A Completely Different Paper")
+    assert [w.context["fetched_title"] for w in warnings] == [_STORED_N2H3_TITLE]
 
 
 def test_a_genuinely_different_title_still_warns_when_the_other_one_carries_markup(monkeypatch) -> None:

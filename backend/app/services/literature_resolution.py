@@ -20,6 +20,7 @@ from app.services.literature_metadata import (
     normalize_doi,
     normalize_isbn,
 )
+from app.services.literature_title import normalize_title_markup
 from app.services.provenance_warnings import (
     W_LITERATURE_TITLE_MISMATCH,
     W_LITERATURE_YEAR_MISMATCH,
@@ -176,12 +177,20 @@ def _kind_from_identifiers(
     )
 
 
+def _registry_title(value: object) -> object:
+    """The registry's title as it is stored: allow-listed markup kept, formatting whitespace removed."""
+
+    if not isinstance(value, str):
+        return value
+    return normalize_title_markup(value) or None
+
+
 def _metadata_to_fields(
     metadata: dict[str, object], *, source: str
 ) -> dict[str, object]:
     if source == "doi":
         return {
-            "title": metadata.get("title"),
+            "title": _registry_title(metadata.get("title")),
             "journal": (
                 (metadata.get("container-title") or [None])[0]
                 if isinstance(metadata.get("container-title"), list)
@@ -196,7 +205,7 @@ def _metadata_to_fields(
         }
 
     return {
-        "title": metadata.get("Title"),
+        "title": _registry_title(metadata.get("Title")),
         "publisher": metadata.get("Publisher"),
         "year": metadata.get("Year"),
     }

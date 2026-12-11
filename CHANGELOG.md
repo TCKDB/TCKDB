@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend and frontend: a registry title shows its subscripts, not Crossref's indentation (Unreleased)
+
+- A literature title from DOI/ISBN metadata is stored with its formatting whitespace removed and its inline markup cut to `sub`, `sup`, `i`, `b` and `sc` (`jats:`/`mml:` forms map onto them, any other tag is dropped to its text). Crossref's `N\n   <sub>2</sub>\n   H\n   <sub>3</sub>\n   potential` is stored as `N<sub>2</sub>H<sub>3</sub> potential`; before, pages printed it raw ("N <sub>2</sub> H <sub>3</sub> potential"). The title-mismatch warning carries the same stored form. A depositor-typed title is not rewritten.
+- Pages render those five tags as real elements (N₂H₃) and print any other markup as text; select options use the plain form (N2H3). Titles are still shown only when `title_source` is `resolved_metadata`.
+- Existing rows: `backend/scripts/ops/normalize_literature_titles.py` (dry run by default, `--apply` to write, no network, idempotent). `reresolve_literature_titles.py` now stores the normalised title too.
+
 ## Backend: a solve read no longer times out on tables the planner believes are empty (Unreleased)
 
 - `GET /scientific/network-solves/{ref}` and `/search` under `profile=curated` could be cancelled by `statement_timeout` (503 `query_timeout`) when the planner held no statistics for `calculation` and `record_review`, as on a freshly written table. The state-energy sources, the single-slot state-energy source and a channel treatment's cited rate each joined their record to `record_review` inside the join condition, so the planner built the whole visible-record set before joining; the cost grew with the square of the table. They now read the rows by id and judge the evidence rule on those ids, so the cost follows the solve, not the table. With every table believed to hold one row and 2,000 extra calculations, the state-energy source read took over 3 s (cancelled) and now takes about 2 ms; the answers are unchanged.
