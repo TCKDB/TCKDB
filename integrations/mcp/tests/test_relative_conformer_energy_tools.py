@@ -100,7 +100,8 @@ def test_required_fields_are_required_and_nothing_is_defaulted():
         schema = listed[name]["inputSchema"]
         for field in schema["required"]:
             assert "default" not in schema["properties"][field], field
-        assert _no_default(schema)  # no optional field carries a tool-side default either
+        # No optional field carries a tool-side default either; the reference switch documents "off" and sends nothing.
+        assert _no_default({**schema, "properties": {k: v for k, v in schema["properties"].items() if k != "include_reference"}})
 
 
 def test_no_tool_schema_has_a_top_level_combinator():

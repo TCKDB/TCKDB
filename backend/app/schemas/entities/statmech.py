@@ -13,9 +13,9 @@ The atom-quartet coordinate payload has no id-versus-key distinction, so
 the create payload.
 """
 
-from typing import Self
+from typing import Any, Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ModelWrapValidatorHandler, model_validator
 from tckdb_schemas.statmech_bits import StatmechTorsionCoordinateIn
 
 from app.db.models.common import (
@@ -335,9 +335,21 @@ class StatmechUpdate(SchemaBase):
 
 
 class StatmechRead(StatmechBase, TimestampedCreatedByReadSchema):
-    """Read schema for a statmech resource."""
+    """Read schema for a statmech resource.
+
+    ``freq_scale_factor`` is the value of the scale-factor row ``frequency_scale_factor_id`` names.
+    """
 
     frequency_scale_factor_id: int | None = None
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _read_scale_factor_value(cls, data: Any, handler: ModelWrapValidatorHandler[Self]) -> Self:
+        model = handler(data)
+        factor = getattr(data, "frequency_scale_factor", None)
+        if model.freq_scale_factor is None and factor is not None:
+            model.freq_scale_factor = factor.value
+        return model
 
     source_calculations: list[StatmechSourceCalculationRead] = Field(
         default_factory=list

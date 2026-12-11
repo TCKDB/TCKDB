@@ -65,6 +65,16 @@ export function chargeText(charge: number | null | undefined): string | null {
 }
 
 /**
+ * The charge as it is written after an ion's formula, for a superscript: "+", "2+", "−", "3−". `null` for a neutral
+ * species, which carries no mark.
+ */
+export function ionChargeMark(charge: number): string | null {
+    if (charge === 0) return null
+    const size = Math.abs(charge) === 1 ? "" : String(Math.abs(charge))
+    return `${size}${charge > 0 ? "+" : MINUS}`
+}
+
+/**
  * Multiplicity is 2S+1, and the word ("doublet", "triplet"...) is what a
  * chemist reads first. Ported from `landing.py`'s `SPIN_WORDS` table.
  * `null` for a multiplicity outside the mapped range (the number itself

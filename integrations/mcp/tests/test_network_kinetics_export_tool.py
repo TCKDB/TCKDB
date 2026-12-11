@@ -16,6 +16,7 @@ from tckdb_mcp.config import Config
 from tckdb_mcp.errors import MCPToolError
 from tckdb_mcp.http_client import TCKDBHttpClient
 from tckdb_mcp.server import dispatch_tool, list_tools_payload
+from tckdb_mcp.tools import network_kinetics_export
 
 TOOL_NAME = "tckdb_export_selected_network_kinetics"
 REF = "net_01HZ5K9X2A"
@@ -118,7 +119,7 @@ def test_the_servers_answer_and_refusal_are_returned_verbatim():
         _args(naming_policy="smiles"),
         _args(energy_units=5),
         _args(energy_units="btu/mol"),
-        _args(include_reported="yes"),
+        _args(include_reported=True),
         _args(profile="official"),
         _args(network_id=3),
         _args(solve_id=3),
@@ -150,8 +151,9 @@ def test_a_null_required_argument_is_still_a_missing_one():
     assert seen == []
 
 
-def test_include_reported_and_a_supported_energy_unit_are_forwarded():
+def test_a_supported_energy_unit_is_forwarded_and_include_reported_is_gone():
     seen, handler = _recording()
-    _call(_client(handler), _args(format="chemkin", include_reported=True, energy_units="kcal/mol"))
+    _call(_client(handler), _args(format="chemkin", energy_units="kcal/mol"))
     body = json.loads(seen[0].content)
-    assert body["include_reported"] is True and body["energy_units"] == "kcal/mol"
+    assert body["energy_units"] == "kcal/mol" and "include_reported" not in body
+    assert "include_reported" not in network_kinetics_export.INPUT_SCHEMA["properties"]

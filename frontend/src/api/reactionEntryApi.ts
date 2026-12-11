@@ -397,6 +397,16 @@ export async function loadReactionEntry(
     return parseScientificResponse(reactionFullResponseSchema, payload, "reaction entry")
 }
 
+/** The entry with its participants and kinetics records (`include=species,kinetics`), for the home page's example. */
+export async function loadReactionEntryExample(
+    ref: string,
+    signal?: AbortSignal,
+    onRateLimited?: (retryAfterSeconds: number) => void,
+): Promise<Pick<ReactionFullRecord, "reaction_entry" | "species" | "kinetics">> {
+    const payload = await fetchFull(ref, ["species", "kinetics"], signal, onRateLimited)
+    return parseScientificResponse(reactionFullResponseSchema.pick({ reaction_entry: true, species: true, kinetics: true }), payload, "reaction entry")
+}
+
 /** The entry and its participating species only (`include=species`), for naming a reaction from a page that is not its own. */
 export async function loadReactionEntryParticipants(
     ref: string,
