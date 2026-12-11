@@ -30,6 +30,7 @@ _MATHML = frozenset("math mi mn mo ms mtext mrow msub msup msubsup mfrac mover m
 _TAG_RE = re.compile(r"</?[A-Za-z][^<>]*>")
 _TAG_NAME_RE = re.compile(r"</?\s*([A-Za-z][\w.\-]*)(?::([A-Za-z][\w.\-]*))?")
 _WS_RE = re.compile(r"\s+")
+_WORD_RE = re.compile(r"[A-Z][a-z]{2,}")
 _MAX_PASSES = 8
 
 # Characters that take no space from a closing tag before them, and no space after them before an italic start.
@@ -100,7 +101,7 @@ def _tokens(title: str) -> list[_Token]:
     return out
 
 
-def _gap(whitespace: str, before: _Token | None, after: _Token | None, last: str, next_char: str) -> str:
+def _gap(whitespace: str, before: _Token | None, after: _Token | None, last: str, next_text: str) -> str:
     """What one run of whitespace between ``before`` and ``after`` becomes: nothing, or one space.
 
     Only whitespace holding a newline beside a tag is the pretty-printer's; any other run is one space. That one is
@@ -120,9 +121,13 @@ def _gap(whitespace: str, before: _Token | None, after: _Token | None, last: str
             return ""
         return "" if not last or last in _NO_SPACE_BEFORE_INLINE else " "
     # Text follows a closing tag.
+    next_char = next_text[:1]
     if next_char in _NO_SPACE_AFTER_CLOSE:
         return ""
     if before.script:
+        # An element symbol is at most two letters, so a longer capitalised word ("Radical") is a word.
+        if _WORD_RE.match(next_text):
+            return " "
         return "" if next_char.isupper() or next_char.isdigit() else " "
     return " "
 
@@ -156,7 +161,7 @@ def _normalize_once(title: str) -> str:
         if not core:
             emit(_gap(lead, before, after, last, ""))
             continue
-        emit(_gap(lead, before, token, last, core[0]))
+        emit(_gap(lead, before, token, last, core))
         emit(_WS_RE.sub(" ", core))
         emit(_gap(trail, token, after, last, ""))
     return re.sub(r" {2,}", " ", "".join(pieces)).strip()
@@ -188,6 +193,14 @@ def tidy_title(value: str | None) -> str | None:
     if value is None:
         return None
     return normalize_title_markup(value) or value
+
+
+def tidy_read_title(title: str | None, title_source: object) -> str | None:
+    """The title as a read serves it: tidied when the registry supplied it, exactly as stored when anyone else typed it."""
+
+    if getattr(title_source, "value", title_source) != "resolved_metadata":
+        return title
+    return tidy_title(title)
 
 
 def plain_title(title: str) -> str:

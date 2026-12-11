@@ -13,8 +13,9 @@ scientific records' review state via the inverse records endpoint.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Self
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, model_validator
 
 from app.db.models.common import LiteratureKind, LiteratureTitleSource
 from app.schemas.reads.scientific_common import (
@@ -22,7 +23,7 @@ from app.schemas.reads.scientific_common import (
     ReviewStatusSummary,
     ScientificResponse,
 )
-from app.services.literature_title import tidy_title
+from app.services.literature_title import tidy_read_title
 
 # ---------------------------------------------------------------------------
 # Request echo
@@ -62,10 +63,10 @@ class LiteratureCoreBlock(BaseModel):
     institution: str | None = None
     created_at: datetime | None = None
 
-    @field_validator("title")
-    @classmethod
-    def _tidy_title(cls, value: str) -> str:
-        return tidy_title(value) or value
+    @model_validator(mode="after")
+    def _tidy_title(self) -> Self:
+        self.title = tidy_read_title(self.title, self.title_source) or self.title
+        return self
 
 
 # ---------------------------------------------------------------------------

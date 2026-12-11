@@ -6,7 +6,8 @@ import time
 
 import pytest
 
-from app.services.literature_title import normalize_title_markup, plain_title, tidy_title
+from app.services.literature_title import normalize_title_markup, plain_title, tidy_read_title, tidy_title
+from tests.services.crossref_pretty_printed import CROSSREF_PRETTY_PRINTED
 
 # Crossref's title for 10.1039/d4cp03837a, verbatim.
 CROSSREF_N2H3 = (
@@ -28,15 +29,9 @@ def test_the_plain_text_form_of_that_title_has_no_tags() -> None:
     assert plain_title(READ_N2H3) == plain_title(CROSSREF_N2H3)
 
 
-# (case id, input, normalised, plain). The first six are fragments of pretty-printed Crossref titles a reviewer
-# found the earlier rule got wrong; the three after them are constructed. Newline-and-indent runs are shortened to "\n".
+# (case id, input, normalised, plain). Constructed inputs; the real Crossref titles are in crossref_pretty_printed.py.
+# Newline-and-indent runs are shortened to "\n".
 GAP_CASES = [
-    ("10.1039/c7cp03499g", "a new\n<i>ab initio</i>\nanalytical", "a new <i>ab initio</i> analytical", "a new ab initio analytical"),
-    ("10.1039/d5cp01904d", "H\n<sub>2</sub>\nS with OH", "H<sub>2</sub>S with OH", "H2S with OH"),
-    ("10.1039/d2cp03919b", "CH\n<sub>3</sub>\nOOH", "CH<sub>3</sub>OOH", "CH3OOH"),
-    ("10.1039/c6ra26656h", "O\n<sub>3</sub>\n-initiated", "O<sub>3</sub>-initiated", "O3-initiated"),
-    ("10.1039/d5re00181a", "<i>n</i>\n-heptane", "<i>n</i>-heptane", "n-heptane"),
-    ("10.1039/d2py00087c", "kinetics of\n<i>N</i>\n-tert", "kinetics of <i>N</i>-tert", "kinetics of N-tert"),
     ("constructed formula", "C\n<sub>2</sub>\nH\n<sub>5</sub>\nOH", "C<sub>2</sub>H<sub>5</sub>OH", "C2H5OH"),
     ("constructed term symbol", "O(\n<sup>1</sup>\nD)", "O(<sup>1</sup>D)", "O(1D)"),
     (
@@ -60,11 +55,50 @@ def test_gap_rule(origin: str, raw: str, normalised: str, plain: str) -> None:
     assert plain_title(raw) == plain
 
 
-def test_a_title_case_word_after_a_subscript_is_joined_to_it() -> None:
-    """KNOWN LIMIT, not intended behaviour: after a subscript an upper-case letter is read as a formula continuing
-    ("H" in N2H3), so a Title-Case word there is glued on. Whitespace alone cannot tell the two apart."""
+def test_a_capitalised_word_after_a_subscript_keeps_its_space() -> None:
+    assert normalize_title_markup("NH\n<sub>2</sub>\nRadical") == "NH<sub>2</sub> Radical"
+    assert normalize_title_markup("by NH\n<sub>2</sub>\nRadical") == "by NH<sub>2</sub> Radical"
+    assert normalize_title_markup("N\n<sup>2</sup>\nState") == "N<sup>2</sup> State"
 
-    assert normalize_title_markup("NH\n<sub>2</sub>\nRadical") == "NH<sub>2</sub>Radical"
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Co\n<sub>3</sub>\nO\n<sub>4</sub>\n", "Co<sub>3</sub>O<sub>4</sub>"),
+        ("Co<sub>3</sub>\nO", "Co<sub>3</sub>O"),
+        ("H<sub>2</sub>\nS", "H<sub>2</sub>S"),
+        ("CH<sub>3</sub>\nCl", "CH<sub>3</sub>Cl"),
+        ("Na\n<sub>2</sub>\nSO\n<sub>4</sub>\n", "Na<sub>2</sub>SO<sub>4</sub>"),
+        ("O(\n<sup>1</sup>\nD)", "O(<sup>1</sup>D)"),
+    ],
+)
+def test_element_symbols_of_at_most_two_letters_still_join_a_subscript(raw: str, expected: str) -> None:
+    assert normalize_title_markup(raw) == expected
+
+
+@pytest.mark.parametrize(("doi", "raw", "expected"), CROSSREF_PRETTY_PRINTED, ids=[c[0] for c in CROSSREF_PRETTY_PRINTED])
+def test_real_crossref_titles(doi: str, raw: str, expected: str) -> None:
+    assert tidy_title(raw) == expected
+    assert normalize_title_markup(expected) == expected
+
+
+@pytest.mark.parametrize(("doi", "raw", "expected"), CROSSREF_PRETTY_PRINTED, ids=[c[0] for c in CROSSREF_PRETTY_PRINTED])
+def test_real_crossref_titles_in_plain_text(doi: str, raw: str, expected: str) -> None:
+    plain = plain_title(raw)
+    assert plain == plain_title(expected)
+    assert "\n" not in plain and "  " not in plain
+
+
+def test_the_fixture_is_not_vacuous() -> None:
+    assert len(CROSSREF_PRETTY_PRINTED) >= 30
+    assert sum("\n" in raw for _, raw, _ in CROSSREF_PRETTY_PRINTED) >= 30
+
+
+@pytest.mark.parametrize(("source", "tidied"), [("resolved_metadata", True), ("depositor_supplied", False), (None, False)])
+def test_only_a_registry_title_is_tidied_on_read(source, tidied) -> None:
+    out = tidy_read_title(CROSSREF_N2H3, source)
+    assert (out == READ_N2H3) is tidied
+    assert tidied or out == CROSSREF_N2H3
 
 
 @pytest.mark.parametrize(

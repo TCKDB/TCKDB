@@ -32,45 +32,59 @@ def test_the_detail_read_serves_the_tidied_title_and_the_row_keeps_the_raw_one(c
     assert lit.title == RAW
 
 
-def test_a_depositor_typed_title_is_tidied_the_same_and_its_source_is_still_served(client, db_session) -> None:
-    lit = Literature(
-        kind=LiteratureKind.article,
-        title="Typed\n  <script>x</script>",
-        doi="10.9999/typed.read",
-        title_source=LiteratureTitleSource.depositor_supplied,
-    )
+@pytest.mark.parametrize("source", [LiteratureTitleSource.depositor_supplied, None])
+def test_a_title_the_registry_did_not_supply_is_served_exactly_as_stored(client, db_session, source) -> None:
+    typed = "Typed\n  <sub>2</sub>\n  H   <script>x</script>"
+    lit = Literature(kind=LiteratureKind.article, title=typed, doi="10.9999/typed.read", title_source=source)
     db_session.add(lit)
     db_session.flush()
 
     body = client.get(f"/api/v1/scientific/literature/{lit.public_ref}").json()
 
-    assert body["record"]["literature"]["title"] == "Typed <script>x</script>"
-    assert body["record"]["literature"]["title_source"] == "depositor_supplied"
+    assert body["record"]["literature"]["title"] == typed
+    assert body["record"]["literature"]["title_source"] == (source.value if source else None)
     assert body["record"]["identifiers"]["doi"] is None
 
 
-def test_the_summary_read_tidies_the_title() -> None:
-    row = Literature(
-        kind=LiteratureKind.article, title=RAW, year=2025, public_ref="lit_x", title_source=LiteratureTitleSource.resolved_metadata
-    )
-    row.id = 1
-    assert LiteratureSummary.from_row(row).title == TIDY
-    assert LiteratureSummary(id=1, literature_ref="lit_x", title=None).title is None
+def test_the_summary_read_tidies_a_registry_title_only() -> None:
+    def row(source):
+        r = Literature(kind=LiteratureKind.article, title=RAW, year=2025, public_ref="lit_x", title_source=source)
+        r.id = 1
+        return r
+
+    assert LiteratureSummary.from_row(row(LiteratureTitleSource.resolved_metadata)).title == TIDY
+    assert LiteratureSummary.from_row(row(LiteratureTitleSource.depositor_supplied)).title == RAW
+    assert LiteratureSummary.from_row(row(None)).title == RAW
+    assert LiteratureSummary(id=1, literature_ref="lit_x", title=None, title_source=LiteratureTitleSource.resolved_metadata).title is None
 
 
-def test_the_core_block_tidies_the_title() -> None:
-    assert LiteratureCoreBlock(literature_ref="lit_x", kind=LiteratureKind.article, title=RAW).title == TIDY
+def test_the_core_block_tidies_a_registry_title_only() -> None:
+    def block(source):
+        return LiteratureCoreBlock(literature_ref="lit_x", kind=LiteratureKind.article, title=RAW, title_source=source)
+
+    assert block(LiteratureTitleSource.resolved_metadata).title == TIDY
+    assert block(LiteratureTitleSource.depositor_supplied).title == RAW
+    assert block(None).title == RAW
 
 
-def test_a_catalogue_citation_tidies_the_title() -> None:
-    assert CatalogueCitation(literature_ref="lit_x", role="original", position=1, title=RAW).title == TIDY
+def test_a_catalogue_citation_tidies_a_registry_title_only() -> None:
+    def cite(source):
+        return CatalogueCitation(literature_ref="lit_x", role="original", position=1, title=RAW, title_source=source)
+
+    assert cite(LiteratureTitleSource.resolved_metadata).title == TIDY
+    assert cite(LiteratureTitleSource.depositor_supplied).title == RAW
+    assert cite(None).title == RAW
 
 
-def test_the_entity_read_tidies_the_title(db_session) -> None:
-    lit = Literature(kind=LiteratureKind.article, title=RAW, doi="10.9999/entity.read")
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [(LiteratureTitleSource.resolved_metadata, TIDY), (LiteratureTitleSource.depositor_supplied, RAW), (None, RAW)],
+)
+def test_the_entity_read_tidies_a_registry_title_only(db_session, source, expected) -> None:
+    lit = Literature(kind=LiteratureKind.article, title=RAW, doi=f"10.9999/entity.{source}", title_source=source)
     db_session.add(lit)
     db_session.flush()
-    assert LiteratureRead.model_validate(lit).title == TIDY
+    assert LiteratureRead.model_validate(lit).title == expected
 
 
 @pytest.mark.parametrize("schema", [LiteratureSummary, LiteratureCoreBlock, CatalogueCitation, LiteratureRead])
