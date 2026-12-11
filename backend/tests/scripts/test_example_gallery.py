@@ -108,6 +108,14 @@ class Raw:
 
 
 @dataclass
+class Fail:
+    """An answer with a status other than 200."""
+
+    status: int
+    body: object
+
+
+@dataclass
 class Call:
     method: str
     path: str
@@ -129,6 +137,8 @@ class StubClient:
         for (verb, pattern), answer in self.routes:
             if verb == method and fnmatch.fnmatchcase(path, pattern):
                 answer = answer(params, json) if callable(answer) else answer
+                if isinstance(answer, Fail):
+                    return httpx.Response(answer.status, json=answer.body, request=request)
                 if isinstance(answer, Raw):
                     return httpx.Response(200, content=answer.content, headers={"content-type": answer.content_type}, request=request)
                 return httpx.Response(200, json=answer, request=request)
@@ -749,6 +759,381 @@ def test_a_discovery_post_outside_the_read_only_set_is_never_sent(tmp_path, temp
     sent = [c.path for c in stub.calls if c.method == "POST" and c.path.endswith(suffix)]
     network_manifest = [p for p in sent if "/networks/" in p] if "networks" in template else sent
     assert not network_manifest, network_manifest
+
+
+# ---------------------------------------------------------------------------
+# Subjects an instance holds that the first browse page does not show
+# ---------------------------------------------------------------------------
+#
+# The worlds below copy small fragments of what a real instance answered: a browse page whose first rows carry no
+# thermo or kinetics, reference-tier records listed only under their own keys, a solve that declares nothing.
+
+
+def skipped(result, suffix: str, method: str = "POST", within: str = "") -> list[dict]:
+    return [c for c in result.coverage if c["method"] == method and c["path"].endswith(suffix) and within in c["path"]]
+
+
+TRANSPORT_REF = mkref("trn", "t")
+
+
+def transport_world() -> dict:
+    """Transport that is all reference tier: the default lists are empty and the records sit under their own keys."""
+    reference = {
+        "transport": {
+            "transport_ref": TRANSPORT_REF,
+            "scientific_origin": "computed",
+            "sigma_angstrom": 3.62,
+            "epsilon_over_k_k": 344.72221857636055,
+        },
+        "tier": "reference",
+        "reported_as": "computed",
+        "evidence_basis": "none",
+    }
+
+    def scientific_search(params, _body):
+        shown = (params or {}).get("include_reference") == "true" and (params or {}).get("has_lj_parameters") == "true"
+        body = {"records": [], "pagination": {"offset": 0, "limit": 5, "returned": 0, "total": 0, "mode": "offset"}}
+        return {**body, "reference_records": [reference]} if shown else body
+
+    def legacy_list(params, _body):
+        body = {"items": [], "total": 0, "skip": 0, "limit": 5}
+        if (params or {}).get("include_reference") == "true":
+            body["reference_items"] = [{"id": 1, "species_entry_id": 1, "sigma_angstrom": 3.62}]
+        return body
+
+    return {
+        ("GET", f"{SCI}/transport/search"): scientific_search,
+        ("GET", f"{SCI}/transport/{TRANSPORT_REF}"): {"record": {"transport": {"transport_ref": TRANSPORT_REF}}},
+        ("GET", "/api/v1/transport"): legacy_list,
+        ("GET", "/api/v1/transport/1"): {"id": 1},
+    }
+
+
+def test_transport_that_is_all_reference_tier_is_found_through_its_reference_list(tmp_path):
+    """Kills: transport discovery that reads only the default lists, which hold nothing when every record is reference tier."""
+    stub, _, result = run_stub(transport_world(), tmp_path)
+    assert result.subjects["transport"]["ref"] == TRANSPORT_REF
+    assert stub.gets(f"/transport/{TRANSPORT_REF}"), "the scientific detail read is asked about the found record"
+    assert stub.gets("/api/v1/transport/1"), "the legacy detail read is asked about an id the reference list named"
+    assert not [c for c in result.coverage if c["reason_code"] == "no_subject" and c.get("kind") == "transport"]
+
+
+def test_a_variant_that_is_refused_does_not_change_why_a_detail_route_is_skipped(tmp_path):
+    """Kills: a refused include_reference variant (422 on a bare-array list) turning "no transport" into "the list answered 422"."""
+    refused = Fail(422, {"code": "include_reference_needs_scientific_route", "detail": "x", "context": {}})
+
+    def legacy_list(params, _body):
+        return refused if (params or {}).get("include_reference") == "true" else {"items": [], "total": 0, "skip": 0, "limit": 5}
+
+    _, _, result = run_stub({("GET", "/api/v1/transport"): legacy_list}, tmp_path)
+    (entry,) = skipped(result, "/transport/{transport_id}", "GET")
+    assert entry["reason_code"] == "no_subject"
+    assert "answered 422" not in entry["reason"]
+
+
+def solve_world(solves: dict[str, dict]) -> dict:
+    """A network with the given solves, ``{ref: record}``, each record as the solve detail read answers it."""
+    world = network_world([FIT])
+    world[("GET", f"{SCI}/network-solves/search")] = {
+        "records": [{"network_solve": {"network_solve_ref": ref}} for ref in solves]
+    }
+    for ref, record in solves.items():
+        world[("GET", f"{SCI}/network-solves/{ref}")] = {"record": record}
+    for suffix in ("kinetics/select", "kinetics/select/manifest", "kinetics/export-selected"):
+        world[("POST", f"{SCI}/networks/*/{suffix}")] = {}
+    return world
+
+
+SOLVE_BARE, SOLVE_FULL = mkref("nsolve", "a"), mkref("nsolve", "b")
+#: What a solve deposited by a master-equation run that declared no determination and no target answers.
+BARE_SOLVE = {
+    "network_solve": {"network_solve_ref": SOLVE_BARE, "target": None, "determinations": [], "tmin_k": 300.0, "tmax_k": 2000.0},
+    "kinetics": [{"network_kinetics_ref": mkref("nkin"), **FIT}],
+}
+FULL_SOLVE = {
+    "network_solve": {
+        "network_solve_ref": SOLVE_FULL,
+        "determinations": [{"channel_key": "assoc", "observable": "product_resolved_coefficient"}],
+        "target": {"partition": {"retained": ["h"]}},
+    },
+    "bath_gas": [{"species_entry_ref": SPE_B}],
+    "kinetics": [{"network_kinetics_ref": mkref("nkin"), **FIT}],
+}
+
+
+def test_a_solve_that_declares_no_determination_is_skipped_for_that_reason_not_as_absent(tmp_path):
+    """Kills: coverage saying "no network solve in this instance" for a selection route when a solve was found."""
+    stub, _, result = run_stub(solve_world({SOLVE_BARE: BARE_SOLVE}), tmp_path)
+    assert result.subjects["network_solve"]["ref"] == SOLVE_BARE
+    assert not stub.posts("/kinetics/select")
+    for suffix in ("/kinetics/select", "/kinetics/select/manifest", "/kinetics/export-selected"):
+        (entry,) = skipped(result, suffix, within="/networks/")
+        assert entry["reason_code"] == "unfillable_body"
+        assert "no network solve" not in entry["reason"]
+        assert "determination" in entry["reason"]
+
+
+def test_a_solve_with_null_or_malformed_parts_is_skipped_alone(tmp_path):
+    """Kills: a null bath_gas or kinetics, or one malformed solve, losing the whole network step."""
+    nulled = {**BARE_SOLVE, "bath_gas": None, "kinetics": None}
+    malformed = {"network_solve": "not an object"}
+    solves = {mkref("nsolve", "c"): nulled, mkref("nsolve", "d"): malformed, SOLVE_FULL: FULL_SOLVE}
+    stub, _, result = run_stub(solve_world(solves), tmp_path)
+    assert result.subjects["network"] is not None
+    assert result.subjects["network_solve"]["ref"] == SOLVE_FULL
+    assert stub.posts("/kinetics/select")
+
+
+def test_the_selection_routes_use_a_solve_that_states_what_a_request_needs(tmp_path):
+    """Kills: using the first solve listed even when another solve of the network declares a channel to ask about."""
+    stub, _, result = run_stub(solve_world({SOLVE_BARE: BARE_SOLVE, SOLVE_FULL: FULL_SOLVE}), tmp_path)
+    assert result.subjects["network_solve"]["ref"] == SOLVE_FULL
+    selects = stub.posts("/kinetics/select")
+    assert selects and all(call.body["channel_key"] == "assoc" for call in selects)
+    assert not skipped(result, "/kinetics/select", within="/networks/")
+
+
+RXE_FIRST, RXE_KINETICS = mkref("rxe", "f"), mkref("rxe", "k")
+#: The first browse page of a real instance: newest reactions first, none with kinetics, 92 in all.
+BROWSE_PAGE = {
+    "records": [
+        {
+            "reaction_ref": mkref("rxn", "f"),
+            "reaction_entry_ref": RXE_FIRST,
+            "equation": "NN = [H] + [NH]N",
+            "availability": {"has_kinetics": False, "has_transition_state": False, "kinetics_count": 0},
+            "reactants": [{"species_entry_ref": mkref("spe", "r"), "smiles": "NN", "stoichiometry": 1, "participant_index": 1}],
+            "products": [{"species_entry_ref": mkref("spe", "p"), "smiles": "[H]", "stoichiometry": 1, "participant_index": 1}],
+        }
+    ],
+    "pagination": {"offset": 0, "limit": 50, "returned": 1, "total": 92, "mode": "offset"},
+}
+
+
+def kinetics_elsewhere_world(read_record: dict) -> dict:
+    """Kinetics held by a reaction the first browse page does not list, found through the analytics list."""
+    analytics_row = {
+        "kinetics_ref": mkref("kin"),
+        "reaction_entry_ref": RXE_KINETICS,
+        "scientific_origin": "computed",
+        "model_kind": "modified_arrhenius",
+        "tmin_k": 300.0,
+        "tmax_k": 3000.0,
+        "review_status": "not_reviewed",
+    }
+
+    def reactions_search(params, _body):
+        if (params or {}).get("reaction_entry_ref") != RXE_KINETICS:
+            return {"records": []}
+        record = {
+            "reaction_ref": mkref("rxn", "k"),
+            "reaction_entry_ref": RXE_KINETICS,
+            "availability": {"has_kinetics": True, "kinetics_count": 1},
+            "reactants": [{"species_entry_ref": mkref("spe", "q"), "smiles": "C", "participant_index": 1}],
+            "products": [{"species_entry_ref": mkref("spe", "s"), "smiles": "CC", "participant_index": 1}],
+        }
+        return {"records": [record]}
+
+    return {
+        ("GET", f"{SCI}/reactions/browse"): BROWSE_PAGE,
+        ("GET", f"{SCI}/analytics/kinetics"): {"records": [analytics_row], "reference_records": []},
+        ("GET", f"{SCI}/reactions/search"): reactions_search,
+        ("GET", f"{SCI}/reaction-entries/{RXE_FIRST}/kinetics"): {"records": [], "reference_records": []},
+        ("GET", f"{SCI}/reaction-entries/{RXE_KINETICS}/kinetics"): {"records": [read_record], "reference_records": []},
+        ("POST", f"{SCI}/reaction-entries/*/kinetics/select"): {},
+    }
+
+
+def test_kinetics_on_a_later_page_of_reactions_is_found_through_the_kinetics_list(tmp_path):
+    """Kills: finding kinetics only among the first browse page, then asking for a range "the record does not state"."""
+    coverage = {"record_min_k": 300.0, "record_max_k": 3000.0, "covers_requested_range": True}
+    stub, _, result = run_stub(kinetics_elsewhere_world({"kinetics_ref": mkref("kin"), "temperature_coverage": coverage}), tmp_path)
+    assert result.subjects["reaction_entry_with_kinetics"]["ref"] == RXE_KINETICS
+    selects = stub.posts("/kinetics/select")
+    assert selects
+    for select in selects:
+        assert RXE_KINETICS in select.path
+        assert 300.0 < select.body["temperature_min_k"] < select.body["temperature_max_k"] < 3000.0
+    assert not skipped(result, "/kinetics/select", within="/reaction-entries/")
+
+
+def test_the_range_of_the_kinetics_list_row_is_used_when_the_read_states_none(tmp_path):
+    """Kills: skipping the selection as "no temperature range" when the read's coverage is unset but the list row states one."""
+    unset = {
+        "requested_min_k": None,
+        "requested_max_k": None,
+        "record_min_k": None,
+        "record_max_k": None,
+        "covers_requested_range": True,
+        "overlap_fraction": None,
+        "extrapolation_distance_k": 0.0,
+    }
+    stub, _, result = run_stub(kinetics_elsewhere_world({"kinetics_ref": mkref("kin"), "temperature_coverage": unset}), tmp_path)
+    selects = stub.posts("/kinetics/select")
+    assert selects
+    assert all(300.0 < s.body["temperature_min_k"] < s.body["temperature_max_k"] < 3000.0 for s in selects)
+    assert not skipped(result, "/kinetics/select", within="/reaction-entries/")
+
+
+SPE_MANY, SPE_LONE, SPE_REFERENCE = mkref("spe", "m"), mkref("spe", "n"), mkref("spe", "o")
+
+
+def thermo_elsewhere_world() -> dict:
+    """The first species page holds no thermo; the analytics list holds thermo records, none stating a target."""
+
+    def row(entry: str, tag: str) -> dict:
+        return {
+            "thermo_ref": mkref("thm", tag),
+            "species_entry_ref": entry,
+            "scientific_origin": "computed",
+            "model_kind": "nasa7",
+            "thermodynamic_target_kind": None,
+            "review_status": "not_reviewed",
+        }
+
+    def species_search(params, _body):
+        ref = (params or {}).get("species_entry_ref")
+        record = {
+            "species_ref": mkref("spc", ref[4] if ref else "z"),
+            "canonical_smiles": "CC(C)S",
+            "charge": 0,
+            "multiplicity": 1,
+            "entries": [{"species_entry_ref": ref, "availability": {"has_thermo": True}}],
+        }
+        return {"records": [record] if ref else []}
+
+    def read(*tags: str, reference: tuple[str, ...] = ()) -> dict:
+        return {
+            "records": [{"thermo_ref": mkref("thm", t), "thermodynamic_target": None} for t in tags],
+            "reference_records": [{"thermo_ref": mkref("thm", t), "tier": "reference"} for t in reference],
+        }
+
+    return {
+        ("GET", f"{SCI}/species/browse"): {
+            "records": [
+                {
+                    "species_ref": mkref("spc", "a"),
+                    "canonical_smiles": "CC(C)S",
+                    "formula": "C3H8S",
+                    "charge": 0,
+                    "multiplicity": 1,
+                    "entries": [{"species_entry_ref": SPE_A, "species_entry_label": None, "availability": {"has_thermo": False}}],
+                }
+            ],
+            "reference_entries": [],
+            "pagination": {"offset": 0, "limit": 50, "returned": 1, "total": 126, "mode": "offset"},
+        },
+        ("GET", f"{SCI}/analytics/thermo"): {
+            "records": [row(SPE_MANY, "p"), row(SPE_MANY, "q"), row(SPE_LONE, "r")],
+            "reference_records": [{**row(SPE_REFERENCE, "s"), "tier": "reference"}],
+        },
+        ("GET", f"{SCI}/species/search"): species_search,
+        ("GET", f"{SCI}/species-entries/{SPE_A}/thermo"): {"records": [], "reference_records": []},
+        ("GET", f"{SCI}/species-entries/{SPE_MANY}/thermo"): read("p", "q"),
+        ("GET", f"{SCI}/species-entries/{SPE_LONE}/thermo"): read("r"),
+        ("GET", f"{SCI}/species-entries/{SPE_REFERENCE}/thermo"): read(reference=("s",)),
+        ("POST", f"{SCI}/species-entries/*/thermo/select"): {},
+    }
+
+
+def test_thermo_the_first_species_page_does_not_show_is_found_through_the_thermo_list(tmp_path):
+    """Kills: thermo subjects read only from the first species page, so an instance full of thermo reports none."""
+    stub, _, result = run_stub(thermo_elsewhere_world(), tmp_path)
+    assert result.subjects["species_entry_multi_thermo"]["ref"] == SPE_MANY
+    assert result.subjects["thermo_no_target"] is not None
+    assert result.subjects["reference_thermo"]["ref"] == mkref("thm", "s")
+    selects = stub.posts("/thermo/select")
+    assert selects
+    assert all(SPE_MANY in s.path and s.body == {"target": {"kind": "equilibrium_ensemble"}} for s in selects)
+
+
+def species_page_world() -> dict:
+    def record(tag: str, label, formula: str) -> dict:
+        return {
+            "species_ref": mkref("spc", tag),
+            "canonical_smiles": "N=N",
+            "formula": formula,
+            "charge": 0,
+            "multiplicity": 1,
+            "entries": [{"species_entry_ref": mkref("spe", tag), "species_entry_label": label, "availability": {}}],
+        }
+
+    def name_search(params, _body):
+        found = (params or {}).get("q") == "H2N2"
+        return {"matches": [{"species_ref": mkref("spc", "a"), "name": "diazene"}] if found else [], "truncated": False}
+
+    return {
+        ("GET", f"{SCI}/species/browse"): {"records": [record("a", "E", "H2N2"), record("b", None, "C3H8S")]},
+        ("GET", f"{SCI}/species/name-search"): name_search,
+    }
+
+
+def test_the_name_search_query_comes_from_a_discovered_species(tmp_path):
+    """Kills: name-search skipped as "a query value the script cannot derive" on an instance that has species."""
+    stub, _, result = run_stub(species_page_world(), tmp_path)
+    queries = [call.params["q"] for call in stub.gets("/species/name-search")]
+    assert queries and "H2N2" in queries
+    assert all(len(q) >= 2 for q in queries), "a one-letter stereo label is not a valid query and is not sent"
+    assert not skipped(result, "/species/name-search", "GET")
+
+
+def test_a_name_search_with_no_curated_name_asks_one_formula_and_says_so(tmp_path):
+    """Kills: up to five formula queries that all answer nothing, when the instance exposes no curated name."""
+    world = species_page_world()
+    world[("GET", f"{SCI}/species/name-search")] = {"matches": [], "truncated": False}
+    stub, _, result = run_stub(world, tmp_path)
+    asked = [call.params["q"] for call in stub.gets("/species/name-search") if not {"include_reference", "profile"} & set(call.params)]
+    assert asked == ["H2N2"]
+    (entry,) = skipped(result, "/species/name-search", "GET")
+    assert entry["reason_code"] == "no_curated_names"
+
+
+LEVEL_A, LEVEL_B = mkref("lot", "a"), mkref("lot", "b")
+
+
+def energy_world(levels: dict[str, list[str]]) -> dict:
+    """One conformer group whose calculations ran at ``levels`` (kind -> level refs); no energy is stored for it."""
+    by_kind = {kind: [{"level_of_theory_ref": ref, "composite_scheme": None} for ref in refs] for kind, refs in levels.items()}
+    return {
+        ("GET", f"{SCI}/conformers/search"): {
+            "records": [
+                {
+                    "conformer_group": {"conformer_group_ref": mkref("cg")},
+                    "species": {"species_entry_ref": SPE_A},
+                    "evidence_summary": {"levels_of_theory": by_kind},
+                }
+            ]
+        },
+        ("POST", f"{SCI}/species-entries/*/conformers/relative-energies"): lambda _p, body: {
+            "outcome": "reference_unavailable",
+            "level": {**body["level"], "composite_scheme_ref": None, "recipe_cohort_id": None, "recipe_facts": []},
+            "reference": {"status": "absent", "absent_reason": "no_structure_determination"},
+        },
+        ("POST", f"{SCI}/species-entries/*/conformers/relative-energies/compare"): {},
+        ("POST", f"{SCI}/species-entries/*/conformers/relative-energies/compare/manifest"): {},
+    }
+
+
+@pytest.mark.parametrize("suffix", ["/relative-energies/compare", "/relative-energies/compare/manifest"])
+def test_a_compare_is_not_sent_when_the_instance_states_no_second_protocol(tmp_path, suffix):
+    """Kills: sending a comparison of a protocol with itself, which the route refuses (422)."""
+    stub, _, result = run_stub(energy_world({"opt": [LEVEL_A], "freq": [LEVEL_A]}), tmp_path)
+    assert stub.posts("/conformers/relative-energies"), "the plain read is still sent"
+    assert not stub.posts(suffix)
+    (entry,) = skipped(result, suffix)
+    assert entry["reason_code"] == "unfillable_body"
+    assert "second protocol" in entry["reason"]
+
+
+def test_a_compare_names_two_distinct_levels_the_group_reports(tmp_path):
+    """Kills: a comparison whose candidate and reference are the same level when the group ran at two."""
+    stub, _, result = run_stub(energy_world({"opt": [LEVEL_A], "sp": [LEVEL_B]}), tmp_path)
+    compares = stub.posts("/relative-energies/compare")
+    assert compares
+    for call in compares:
+        candidate, reference = call.body["candidate"]["level"], call.body["reference"]["level"]
+        assert {candidate["level_of_theory_ref"], reference["level_of_theory_ref"]} == {LEVEL_A, LEVEL_B}
+    assert not skipped(result, "/relative-energies/compare")
 
 
 KEY = 'k3y"echo-this'

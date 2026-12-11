@@ -242,8 +242,12 @@ SUBJECT_ABSENT = {
     "release": "no release in this instance",
     "reference_thermo": "no reference-tier thermo record in this instance",
     "thermo_no_target": "no thermo record without a stated target in this instance",
+    "transport": "no transport in this instance",
     "conformer_group": "no conformer group in this instance",
 }
+
+#: The evidence flags of the transport search, which refuses a request with no filter.
+TRANSPORT_FLAGS = ("has_lj_parameters", "has_source_calculations", "has_dipole_moment", "has_polarizability", "has_rotational_relaxation")
 
 OPTIONAL_COMMON = frozenset({"include_reference", "limit", "profile", "include"})
 KEPT_HEADERS = ("content-type", "content-disposition", "etag", "retry-after")
@@ -427,14 +431,41 @@ def _number(value: Any) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _range(low: Any, high: Any) -> tuple[float, float] | None:
+    return (float(low), float(high)) if _number(low) and _number(high) and 0 < low < high else None
+
+
 def record_window(records: list) -> tuple[float, float] | None:
     """The temperature range the first kinetics record states in ``temperature_coverage``, if any."""
     for record in records:
         coverage = record.get("temperature_coverage") if isinstance(record, dict) else None
-        low, high = (coverage or {}).get("record_min_k"), (coverage or {}).get("record_max_k")
-        if _number(low) and _number(high) and 0 < low < high:
-            return float(low), float(high)
+        found = _range((coverage or {}).get("record_min_k"), (coverage or {}).get("record_max_k"))
+        if found:
+            return found
     return None
+
+
+def row_window(row: Any) -> tuple[float, float] | None:
+    """The range a kinetics list row states in ``tmin_k`` and ``tmax_k``."""
+    return _range(row.get("tmin_k"), row.get("tmax_k")) if isinstance(row, dict) else None
+
+
+def states_target(item: Any) -> bool:
+    """Whether a thermo record names its target: ``thermodynamic_target`` on a read, ``thermodynamic_target_kind`` in a list."""
+    if not isinstance(item, dict):
+        return False
+    target = item.get("thermodynamic_target")
+    return bool(target.get("kind") if isinstance(target, dict) else target) or bool(item.get("thermodynamic_target_kind"))
+
+
+def valid_name_query(text: Any) -> bool:
+    """Whether the name search accepts ``text``: 2 to 64 characters of letters, digits, space and ``- , ' ( ) [ ] + . :``."""
+    return (
+        isinstance(text, str)
+        and 2 <= len(text.strip()) <= 64
+        and any(ch.isalnum() for ch in text)
+        and all(ch.isalnum() or ch in " -,'()[]+.:" for ch in text)
+    )
 
 
 def has_rows(body: Any) -> bool:
@@ -604,6 +635,8 @@ class Context:
         self.ids: dict[str, list[int]] = {}
         self.scalars: dict[str, Any] = {}
         self.names: list[str] = []
+        self.labels: list[str] = []
+        self.formulas: list[str] = []
         self.species: dict[str, Any] = {}
         self.reaction: dict[str, Any] = {}
         self.thermo_target: dict[str, Any] = {"kind": "equilibrium_ensemble"}
@@ -671,6 +704,10 @@ class Context:
                         text = item.get("name") if isinstance(item, dict) else item
                         if isinstance(text, str) and text not in self.names:
                             self.names.append(text)
+                elif name in {"species_entry_label", "formula"} and isinstance(value, str) and value:
+                    kept = self.labels if name == "species_entry_label" else self.formulas
+                    if value not in kept:
+                        kept.append(value)
                 elif isinstance(value, list) and value and all(isinstance(i, dict) and isinstance(i.get("id"), int) for i in value):
                     listed = self.ids.setdefault(name, [])
                     listed.extend(i["id"] for i in value if i["id"] not in listed)
@@ -679,17 +716,22 @@ class Context:
             for item in node:
                 self.harvest(item)
 
-    def note_route_reply(self, route: Route, reply: Reply) -> None:
-        """A list route names the ids its detail routes take: keep them, and whether the list could be read."""
+    def note_route_reply(self, route: Route, reply: Reply, *, variant: bool = False) -> None:
+        """A list route names the ids its detail routes take: keep them, and whether the default list could be read.
+
+        A variant's reply adds ids but never changes the status noted for the list.
+        """
         last = route.path.rsplit("/", 1)[-1]
         if route.method != "GET" or last.startswith("{") or route.path.startswith(SCI + "/"):
             return
-        self.listing[last] = reply.status
+        if not variant:
+            self.listing[last] = reply.status
         body = reply.json() if reply.ok else None
-        items = body if isinstance(body, list) else body.get("items") if isinstance(body, dict) else None
-        if isinstance(items, list):
-            bucket = self.ids.setdefault(last, [])
-            bucket.extend(i["id"] for i in items if isinstance(i, dict) and isinstance(i.get("id"), int) and i["id"] not in bucket)
+        lists = [body] if isinstance(body, list) else [body.get("items"), body.get("reference_items")] if isinstance(body, dict) else []
+        bucket = self.ids.setdefault(last, [])
+        for items in lists:
+            if isinstance(items, list):
+                bucket.extend(i["id"] for i in items if isinstance(i, dict) and isinstance(i.get("id"), int) and i["id"] not in bucket)
 
     def ref(self, kind: str) -> str | None:
         if kind in self.pick:
@@ -706,6 +748,7 @@ class Context:
             (self._reactions, f"{SCI}/reactions/browse"),
             (self._transition_states, f"{SCI}/transition-states/browse"),
             (self._networks, f"{SCI}/networks/browse"),
+            (self._transport, f"{SCI}/transport/search"),
             (self._artifacts, f"{SCI}/artifacts/search"),
             (self._releases, f"{SCI}/releases"),
             (self._catalogue, f"{SCI}/methods"),
@@ -728,29 +771,13 @@ class Context:
                 entries.append((entry, record))
         with_thermo = [pair for pair in entries if pair[0].get("availability", {}).get("has_thermo")]
         probe = (with_thermo or entries)[: self.max_probe]
-        best: tuple[int, dict, dict] | None = None
-        targets: dict[str, dict] = {}
-        for entry, record in probe:
-            ref = entry["species_entry_ref"]
-            thermo = self.get(f"{SCI}/species-entries/{ref}/thermo", include_reference=True, limit=50)
-            if not isinstance(thermo, dict):
-                continue
-            records = thermo.get("records", [])
-            for item in records:
-                target = item.get("thermodynamic_target")
-                if not target and self.no_target_entry is None and item.get("thermo_ref"):
-                    self.no_target_entry = ref
-                    self.subjects["thermo_no_target"] = {"ref": ref, "role": "species entry with a thermo record that states no target"}
-            for item in thermo.get("reference_records", []):
-                if self.reference_thermo_entry is None and item.get("thermo_ref"):
-                    self.reference_thermo_entry = ref
-                    self.pick["reference_thermo"] = item["thermo_ref"]
-                    self.subjects["reference_thermo"] = {"ref": item["thermo_ref"], "role": "reference-tier thermo record"}
-            target = next((r.get("thermodynamic_target") for r in records if r.get("thermodynamic_target")), None)
-            if isinstance(target, dict) and target.get("kind"):
-                targets[ref] = {k: target[k] for k in ("kind", "conformer_group_ref") if target.get(k)}
-            if best is None or len(records) > best[0]:
-                best = (len(records), entry, record)
+        state: dict[str, Any] = {"best": None, "targets": {}}
+        self._probe_thermo(probe, state)
+        best = state["best"]
+        if (best is None or best[0] < 2 or self.reference_thermo_entry is None or self.no_target_entry is None):
+            seen = {pair[0].get("species_entry_ref") for pair in probe}
+            self._probe_thermo(self._thermo_listing(seen), state)
+        best, targets = state["best"], state["targets"]
         chosen = best[1:] if best else (entries[0] if entries else None)
         if chosen:
             entry, record = chosen
@@ -775,24 +802,65 @@ class Context:
                 "role": "species entry whose only records are reference tier",
             }
 
+    def _probe_thermo(self, pairs: list[tuple[dict, dict]], state: dict[str, Any]) -> None:
+        """Read each entry's thermo; note the entry with most records, the targets stated, and the subjects found."""
+        for entry, record in pairs:
+            ref = entry["species_entry_ref"]
+            thermo = self.get(f"{SCI}/species-entries/{ref}/thermo", include_reference=True, limit=50)
+            if not isinstance(thermo, dict):
+                continue
+            records = thermo.get("records", [])
+            for item in records:
+                if not states_target(item) and self.no_target_entry is None and item.get("thermo_ref"):
+                    self.no_target_entry = ref
+                    self.subjects["thermo_no_target"] = {"ref": ref, "role": "species entry with a thermo record that states no target"}
+            for item in thermo.get("reference_records", []):
+                if self.reference_thermo_entry is None and item.get("thermo_ref"):
+                    self.reference_thermo_entry = ref
+                    self.pick["reference_thermo"] = item["thermo_ref"]
+                    self.subjects["reference_thermo"] = {"ref": item["thermo_ref"], "role": "reference-tier thermo record"}
+            target = next((r.get("thermodynamic_target") for r in records if r.get("thermodynamic_target")), None)
+            if isinstance(target, dict) and target.get("kind"):
+                state["targets"][ref] = {k: target[k] for k in ("kind", "conformer_group_ref") if target.get(k)}
+            if state["best"] is None or len(records) > state["best"][0]:
+                state["best"] = (len(records), entry, record)
+
+    def _thermo_listing(self, skip: set) -> list[tuple[dict, dict]]:
+        """Entries the thermo list names, which the first page of species may not show: the fullest, one stating no target, one with reference thermo."""
+        path = f"{SCI}/analytics/thermo"
+        body = self.get(path, include_reference=True, limit=200) if self.sendable("GET", path) else None
+        if not isinstance(body, dict):
+            return []
+        counts: dict[str, int] = {}
+        untargeted: list[str] = []
+        for row in body.get("records") or []:
+            ref = row.get("species_entry_ref") if isinstance(row, dict) else None
+            if isinstance(ref, str):
+                counts[ref] = counts.get(ref, 0) + 1
+                if not states_target(row) and ref not in untargeted:
+                    untargeted.append(ref)
+        reference = [r.get("species_entry_ref") for r in body.get("reference_records") or [] if isinstance(r, dict)]
+        wanted: list[str] = []
+        for ref in (*sorted(counts, key=lambda r: -counts[r])[:2], *untargeted[:1], *reference[:1]):
+            if isinstance(ref, str) and ref not in wanted and ref not in skip:
+                wanted.append(ref)
+        pairs = []
+        for ref in wanted[: self.max_probe]:
+            found = self.get(f"{SCI}/species/search", species_entry_ref=ref, limit=1) if self.sendable("GET", f"{SCI}/species/search") else None
+            rows = found.get("records", []) if isinstance(found, dict) else []
+            record = rows[0] if rows else {}
+            entry = next((e for e in record.get("entries", []) if e.get("species_entry_ref") == ref), {"species_entry_ref": ref})
+            pairs.append((entry, record))
+        return pairs
+
     def _reactions(self) -> None:
         body = self.get(f"{SCI}/reactions/browse", include_reference=True, limit=50)
         records = body.get("records", []) if isinstance(body, dict) else []
         if not records:
             return
         flagged = [r for r in records if r.get("availability", {}).get("has_kinetics")]
-        chosen = None
-        for record in (flagged or records)[: self.max_probe]:
-            kinetics = self.get(f"{SCI}/reaction-entries/{record['reaction_entry_ref']}/kinetics", include_reference=True, limit=5)
-            if isinstance(kinetics, dict) and kinetics.get("records"):
-                chosen = record
-                self.kinetics_window = record_window(kinetics["records"])
-                self.subjects["reaction_entry_with_kinetics"] = {
-                    "ref": record["reaction_entry_ref"],
-                    "role": "reaction entry with a kinetics record",
-                }
-                break
-        chosen = chosen or records[0]
+        probe = [(record, None) for record in (flagged or records)[: self.max_probe]]
+        chosen = self._with_kinetics(probe) or self._with_kinetics(self._kinetics_listing({r["reaction_entry_ref"] for r, _ in probe})) or records[0]
         self.pick["reaction_entry"] = chosen["reaction_entry_ref"]
         if chosen.get("reaction_ref"):
             self.pick["reaction"] = chosen["reaction_ref"]
@@ -803,6 +871,40 @@ class Context:
             "reactant_smiles": [p["smiles"] for p in reactants if p.get("smiles")],
             "product_smiles": [p["smiles"] for p in products if p.get("smiles")],
         }
+
+    def _with_kinetics(self, pairs: list[tuple[dict, dict | None]]) -> dict | None:
+        """The first reaction record whose kinetics read lists a record, noting its temperature range.
+
+        The range is the read's own; failing that, the one the list row it was found by states.
+        """
+        for record, row in pairs:
+            kinetics = self.get(f"{SCI}/reaction-entries/{record['reaction_entry_ref']}/kinetics", include_reference=True, limit=5)
+            if isinstance(kinetics, dict) and kinetics.get("records"):
+                self.kinetics_window = record_window(kinetics["records"]) or row_window(row)
+                self.subjects["reaction_entry_with_kinetics"] = {
+                    "ref": record["reaction_entry_ref"],
+                    "role": "reaction entry with a kinetics record",
+                }
+                return record
+        return None
+
+    def _kinetics_listing(self, skip: set) -> list[tuple[dict, dict | None]]:
+        """Reactions the kinetics list names, which the first page of reactions may not show, each with its list row."""
+        path = f"{SCI}/analytics/kinetics"
+        body = self.get(path, limit=200) if self.sendable("GET", path) else None
+        rows = [r for r in (body.get("records") or []) if isinstance(r, dict)] if isinstance(body, dict) else []
+        pairs: list[tuple[dict, dict | None]] = []
+        taken = set(skip)
+        for row in rows:
+            ref = row.get("reaction_entry_ref")
+            if not isinstance(ref, str) or ref in taken or len(pairs) >= 3:
+                continue
+            taken.add(ref)
+            search = f"{SCI}/reactions/search"
+            found = self.get(search, reaction_entry_ref=ref, limit=1) if self.sendable("GET", search) else None
+            matches = found.get("records", []) if isinstance(found, dict) else []
+            pairs.append((matches[0] if matches else {"reaction_entry_ref": ref}, row))
+        return pairs
 
     def _transition_states(self) -> None:
         body = self.get(f"{SCI}/transition-states/browse", include_reference=True, limit=20)
@@ -841,14 +943,41 @@ class Context:
         for query in ({"network_ref": network}, {"has_kinetics": True}):
             solves = self.get(route.path, include_reference=True, limit=5, **query)
             rows = solves.get("records", []) if isinstance(solves, dict) else []
+            for row in rows[: self.max_probe]:
+                try:
+                    solve = row["network_solve"]["network_solve_ref"]
+                    detail = self.get(f"{SCI}/network-solves/{solve}", include=["all"])
+                    record = detail.get("record") if isinstance(detail, dict) else None
+                    usable = not network_facts(record)[1]
+                except (KeyError, TypeError, AttributeError, IndexError):
+                    self.errors.append({"method": "GET", "path": f"{SCI}/network-solves/{{network_solve_ref_or_id}}", "exception": "MalformedSolve"})
+                    continue
+                if "network_solve" not in self.pick or usable:
+                    self.pick["network_solve"] = solve
+                    self.subjects["network_solve"] = {"ref": solve, "role": "network solve"}
+                    self.solve_detail = record
+                if usable:
+                    return
             if rows:
-                solve = rows[0]["network_solve"]["network_solve_ref"]
-                self.pick["network_solve"] = solve
-                self.subjects["network_solve"] = {"ref": solve, "role": "network solve"}
-                detail = self.get(f"{SCI}/network-solves/{solve}", include=["all"])
-                if isinstance(detail, dict):
-                    self.solve_detail = detail.get("record")
                 break
+
+    def _transport(self) -> None:
+        """Find a transport record, in the list of records or of reference-tier records the search answers.
+
+        The search needs a filter, so each evidence flag it declares is tried in turn.
+        """
+        route = self.routes.get(("GET", f"{SCI}/transport/search"))
+        if route is None or route.kind != "read":
+            return
+        flags = [flag for flag in TRANSPORT_FLAGS if flag in route.query_names]
+        for flt in [{flag: True} for flag in flags] + [{flag: False} for flag in flags]:
+            body = self.get(route.path, include_reference=True, limit=5, **flt)
+            for key, role in (("records", "transport record"), ("reference_records", "reference-tier transport record")):
+                found = refs_in(body.get(key) or [], "transport") if isinstance(body, dict) else []
+                if found:
+                    self.pick["transport"] = found[0]
+                    self.subjects["transport"] = {"ref": found[0], "role": role}
+                    return
 
     def _artifacts(self) -> None:
         body = self.get(f"{SCI}/artifacts/search", include_reference=True, limit=5, has_sha256=True)
@@ -963,13 +1092,22 @@ class Context:
             entry = row.get("species", {}).get("species_entry_ref")
             by_kind = row.get("evidence_summary", {}).get("levels_of_theory", {})
             kinds = sorted(by_kind, key=lambda kind: (kind != "sp", kind))
-            for kind in kinds:
-                for lot in by_kind[kind]:
-                    ref = lot.get("level_of_theory_ref")
-                    if group and entry and ref and not lot.get("composite_scheme"):
-                        found = {"species_entry": entry, "conformer_group": group, "level": ref}
-                        if found not in candidates:
-                            candidates.append(found)
+            levels = list(
+                dict.fromkeys(
+                    lot["level_of_theory_ref"]
+                    for kind in kinds
+                    for lot in by_kind[kind]
+                    if lot.get("level_of_theory_ref") and not lot.get("composite_scheme")
+                )
+            )
+            for ref in levels:
+                if group and entry:
+                    found = {"species_entry": entry, "conformer_group": group, "level": ref}
+                    other = next((level for level in levels if level != ref), None)
+                    if other:
+                        found["other_level"] = other
+                    if found not in candidates:
+                        candidates.append(found)
         fallback = None
         for candidate in candidates[: self.max_probe]:
             path = self.RELATIVE_ENERGIES.format(species_entry_ref=quote(candidate["species_entry"], safe=""))
@@ -1072,7 +1210,7 @@ class Context:
             "query_smiles": lambda: s.get("smiles"),
             "charge": lambda: s.get("charge"),
             "multiplicity": lambda: s.get("multiplicity"),
-            "q": lambda: self.names[0] if self.names else None,
+            "q": lambda: next(iter(self.name_queries()), None),
             "species_entry_id": lambda: next(iter(self.ids.get("species_entry_id", [])), None),
             "reaction_entry_id": lambda: next(iter(self.ids.get("reaction_entry_id", [])), None),
             "species_entry_ids": lambda: (self.ids.get("species_entry_id") or [])[:2] or None,
@@ -1085,6 +1223,10 @@ class Context:
         }
         getter = table.get(name)
         return getter() if getter else None
+
+    def name_queries(self) -> list[str]:
+        """Queries for the name search, from what the instance showed of its species: names, then labels, then formulas."""
+        return list(dict.fromkeys(text for text in (*self.names, *self.labels, *self.formulas) if valid_name_query(text)))
 
     def enum_values(self, schema: dict) -> list[str]:
         schema = self.schemas.get(schema["$ref"].rsplit("/", 1)[-1], {}) if "$ref" in schema else schema
@@ -1192,15 +1334,28 @@ def inner_window(source: dict) -> dict[str, float]:
     return out
 
 
-def network_body(ctx: Context) -> dict:
-    record = ctx.solve_detail
-    solve = (record or {}).get("network_solve", {})
+def network_facts(record: dict | None) -> tuple[dict, list[str]]:
+    """What a network selection request is built from, and the facts of the solve record that it does not state."""
+    record = record or {}
+    solve = record.get("network_solve") or {}
     determinations = solve.get("determinations") or []
-    retained = (solve.get("target") or {}).get("partition", {}).get("retained")
-    bath = [b["species_entry_ref"] for b in (record or {}).get("bath_gas", []) if b.get("species_entry_ref")]
-    window = inner_window(next((f for f in (record or {}).get("kinetics", []) if f.get("tmin_k") is not None), solve))
-    if not (determinations and retained and bath and window):
+    retained = ((solve.get("target") or {}).get("partition") or {}).get("retained")
+    bath = [b["species_entry_ref"] for b in record.get("bath_gas") or [] if b.get("species_entry_ref")]
+    window = inner_window(next((f for f in record.get("kinetics") or [] if f.get("tmin_k") is not None), solve))
+    facts = {"determinations": determinations, "retained": retained, "bath": bath, "window": window}
+    wanted = (("determination", determinations), ("retained states", retained), ("bath gas", bath), ("temperature and pressure range", window))
+    return facts, [name for name, value in wanted if not value]
+
+
+def network_body(ctx: Context) -> dict:
+    if ctx.solve_detail is None:
+        if ctx.pick.get("network_solve"):
+            raise Skip("unfillable_body", None, "the network solve's detail could not be read")
         raise Skip("no_subject", "network_solve")
+    facts, missing = network_facts(ctx.solve_detail)
+    if missing:
+        raise Skip("unfillable_body", None, "the network solve states no " + ", no ".join(missing) + ", which a selection request needs")
+    determinations, retained, bath, window = facts["determinations"], facts["retained"], facts["bath"], facts["window"]
     observable = determinations[0].get("observable")
     if isinstance(observable, dict):
         basis, name, degeneracy = observable.get("coefficient_basis"), observable.get("observable"), observable.get("degeneracy_applied")
@@ -1256,6 +1411,14 @@ def relative_energy_body(ctx: Context, *, compare: bool) -> dict:
     candidate: dict[str, Any] = {"level": level}
     if ctx.energy_subject.get("recipe"):
         candidate["recipe"] = ctx.energy_subject["recipe"]
+    elif ctx.energy_subject.get("other_level"):
+        candidate = {"level": {"level_of_theory_ref": ctx.energy_subject["other_level"]}}
+    else:
+        raise Skip(
+            "unfillable_body",
+            None,
+            "the instance states no second protocol: the group's energies name one level and no recipe fact to narrow it by",
+        )
     return {**body, "candidate": candidate, "reference": {"level": level}, "pairing": "same_basin"}
 
 
@@ -1389,6 +1552,9 @@ class Gallery:
                         body["limit"] = 5
                     out.append(Attempt(dict(base_query), body, unfiltered=not flt))
             return out
+        if route.method == "GET" and path.endswith("/species/name-search"):
+            # With no curated name seen, a formula is a guess: one is asked, and the answer says what it was.
+            return [Attempt({**base_query, "q": query}) for query in ctx.name_queries()[: 5 if ctx.names else 1]]
         if route.method == "GET":
             return [Attempt(self.get_query(route, base_query))]
         body = self.post_body(route, profile)
@@ -1421,10 +1587,6 @@ class Gallery:
             if not rows:
                 raise Skip("no_subject", "software" if software else "workflow_tool")
             query["software" if software else "workflow_tool"] = rows[0]["value"]
-        elif path.endswith("/species/name-search"):
-            if not ctx.names:
-                raise Skip("unfillable_query", None, "needs a query value the script cannot derive")
-            query["q"] = ctx.names[0]
         return query
 
     def mechanism_body(self) -> dict:
@@ -1625,6 +1787,15 @@ class Gallery:
         self.record(route, values, attempt, reply, variant=None)
         if reply.ok:
             self.ctx.harvest(reply.json())
+            if route.path.endswith("/species/name-search") and not self.ctx.names and not has_rows(reply.json()):
+                self.coverage.append(
+                    {
+                        "method": route.method,
+                        "path": route.path,
+                        "reason_code": "no_curated_names",
+                        "reason": "the example answered no match: the instance exposes no curated species name, so one formula was asked",
+                    }
+                )
         self.ctx.note_route_reply(route, reply)
         self.after_base(route, values, attempt, reply)
 
@@ -1651,6 +1822,8 @@ class Gallery:
             reply = self.send(route, values, varied)
             if label == "profile_curated" and reply.ok and base_reply.ok and self.same_answer(base_reply, reply):
                 continue
+            if label == "include_reference":
+                self.ctx.note_route_reply(route, reply, variant=True)
             self.record(route, values, varied, reply, variant=label)
 
     @staticmethod
