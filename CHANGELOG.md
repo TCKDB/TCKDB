@@ -25,6 +25,10 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a reference-tier statmech no longer sets the tran.dat geometry index (Unreleased)
+
+- A CHEMKIN or Cantera export takes a transport record's linearity from a statmech record that shares a source calculation with it. A reference-tier statmech passed that check, so its `is_linear` could decide the `tran.dat` geometry index and its ref was written in the line's comment, whatever the transport's own calculations said. Only a scientific statmech is a witness now, under every profile. Without one the index is written as assumed nonlinear, with the existing gap. A reference-tier statmech next to a scientific one no longer makes a conflict.
+
 ## Backend: species search names the records of a section by public ref (Unreleased)
 
 - `GET /scientific/species/search` with `include=thermo`, `statmech`, `transport`, `conformers` or `all` returned `thermo_summary`, `statmech_summary`, `transport_summary` and `conformers_summary` as `{"ids": [<integer primary keys>]}`, which the internal-id filter did not strip. They are now `{"refs": [<public refs>]}`, ordered oldest first, under the same review floor and reference-tier rules. The response schema `SpeciesEntrySectionIds` is `SpeciesEntrySectionRefs`. A new sweep test calls every scientific read and fails if any key named `id`, `ids` or ending `_id` / `_ids` holds an integer without `include=internal_ids`.
