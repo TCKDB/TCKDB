@@ -51,7 +51,7 @@ def test_a_species_entry_with_only_reference_records_reports_none_available(clie
     (entry_record,) = record["entries"]
     availability = entry_record["availability"]
     assert (availability["has_thermo"], availability["has_statmech"], availability["has_transport"]) == (False,) * 3
-    assert entry_record["thermo_summary"]["ids"] == []
+    assert entry_record["thermo_summary"]["refs"] == []
 
 
 @pytest.mark.parametrize("profile", PROFILES)

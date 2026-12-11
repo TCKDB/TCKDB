@@ -224,10 +224,8 @@ SPECIES_SEARCH_SECTIONS = IncludeGatedSections(
 # the route that actually served the response an auditor is looking at.
 #
 # Unlike its search sibling, none of these four tokens is ever *legal* on
-# browse (``species.py::_BROWSE_LEGAL_INCLUDE_TOKENS`` omits them: their
-# payload is a bare integer-id array, and on an identifier-free,
-# unauthenticated, whole-corpus listing that is a primary-key harvesting
-# route — see that constant's docstring for the full argument). This
+# browse (``species.py::_BROWSE_LEGAL_INCLUDE_TOKENS`` omits them: a
+# whole-corpus listing names no records). This
 # table still names them, though, because the strip still has a job:
 # ``includes`` can never contain one of these tokens for a browse
 # request, so ``fields_to_omit()`` always includes their four fields, and

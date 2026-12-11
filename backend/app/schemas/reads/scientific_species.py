@@ -305,14 +305,10 @@ class SpeciesEntryAvailability(BaseModel):
     calculation_count: int
 
 
-class SpeciesEntrySectionIds(BaseModel):
-    """Lightweight section payload populated when an ``include=`` token requests it.
+class SpeciesEntrySectionRefs(BaseModel):
+    """The records of one section of an entry, named by public ref, when an ``include=`` token asks for them."""
 
-    v0 returns ID lists only; richer per-section read shapes are a future
-    enhancement. Validation of the include token already happened upstream.
-    """
-
-    ids: list[int]
+    refs: list[str]
 
 
 class SpeciesEntryStereoElement(BaseModel):
@@ -404,10 +400,10 @@ class SpeciesEntryScientificRecord(BaseModel):
     availability: SpeciesEntryAvailability
 
     # Populated only when the corresponding include= token is set.
-    thermo_summary: SpeciesEntrySectionIds | None = None
-    statmech_summary: SpeciesEntrySectionIds | None = None
-    transport_summary: SpeciesEntrySectionIds | None = None
-    conformers_summary: SpeciesEntrySectionIds | None = None
+    thermo_summary: SpeciesEntrySectionRefs | None = None
+    statmech_summary: SpeciesEntrySectionRefs | None = None
+    transport_summary: SpeciesEntrySectionRefs | None = None
+    conformers_summary: SpeciesEntrySectionRefs | None = None
 
 
 class SpeciesScientificRecord(BaseModel):

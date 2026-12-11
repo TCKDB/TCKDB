@@ -22,7 +22,7 @@ from app.db.models.species import SpeciesEntry
 from app.schemas.reads.scientific_species import (
     ElementMatchMode,
     SpeciesBrowseRequest,
-    SpeciesEntrySectionIds,
+    SpeciesEntrySectionRefs,
 )
 from app.services.scientific_read.species import browse_species
 from tests.services.scientific_read._factories import (
@@ -1134,14 +1134,8 @@ def test_availability_reports_thermo_when_attached(db_session):
 def test_section_id_tokens_are_refused_on_browse(db_session, token):
     """The inverse of search's ``include=thermo``: refused, not served.
 
-    These four tokens gate a section whose payload is a bare integer-id
-    array (``SpeciesEntrySectionIds.ids``) -- reachable with no
-    identifier and no auth on this surface, which is exactly the
-    primary-key-harvest shape public refs exist to prevent. ``/species/browse`` therefore never accepts them at
-    all: a token that cannot be requested cannot be leaked by a future
-    refactor that forgets to strip it. This replaces the old
-    ``test_include_thermo_populates_thermo_summary_with_ids``, which
-    asserted the behaviour this endpoint now deliberately refuses.
+    A whole-corpus listing names no records; availability says whether a section exists, ``species_entry_ref``
+    reaches it.
     """
     with pytest.raises(ValueError, match="unknown_include_token"):
         browse_species(db_session, _request(include=[token]))
@@ -1255,8 +1249,8 @@ def test_record_shape_is_metadata_only(db_session):
     checked the same way -- they are always ``None`` on this surface
     (see ``test_section_summaries_are_absent_even_when_the_data_exists``
     above), so there is no populated nested object to open. Their type,
-    ``SpeciesEntrySectionIds``, is pinned directly and separately by
-    ``test_species_entry_section_ids_exposes_only_ids`` below, since it
+    ``SpeciesEntrySectionRefs``, is pinned directly and separately by
+    ``test_species_entry_section_refs_exposes_only_refs`` below, since it
     is shared with ``/species/search`` and a leak there matters even
     though browse can never reach it.
     """
@@ -1284,10 +1278,10 @@ def test_record_shape_is_metadata_only(db_session):
     assert set(entry_record.review.model_dump().keys()) == _REVIEW_BADGE_FIELDS
 
 
-def test_species_entry_section_ids_exposes_only_ids(db_session):
+def test_species_entry_section_refs_exposes_only_refs(db_session):
     """Schema-level guard on the shared type, independent of reachability.
 
-    ``SpeciesEntrySectionIds`` backs ``thermo_summary`` et al. on
+    ``SpeciesEntrySectionRefs`` backs ``thermo_summary`` et al. on
     *both* ``/species/search`` (still legal there) and
     ``/species/browse`` (permanently illegal, per the tests above). A
     field added to this type would be invisible to a browse-endpoint
@@ -1296,7 +1290,7 @@ def test_species_entry_section_ids_exposes_only_ids(db_session):
     the browse branch's defense against a leak on a type it happens to
     share, not a claim about what search currently does with it.
     """
-    assert set(SpeciesEntrySectionIds.model_fields.keys()) == {"ids"}
+    assert set(SpeciesEntrySectionRefs.model_fields.keys()) == {"refs"}
 
 
 

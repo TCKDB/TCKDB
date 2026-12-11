@@ -66202,7 +66202,7 @@
           "conformers_summary": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SpeciesEntrySectionIds"
+                "$ref": "#/components/schemas/SpeciesEntrySectionRefs"
               },
               {
                 "type": "null"
@@ -66264,7 +66264,7 @@
           "statmech_summary": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SpeciesEntrySectionIds"
+                "$ref": "#/components/schemas/SpeciesEntrySectionRefs"
               },
               {
                 "type": "null"
@@ -66343,7 +66343,7 @@
           "thermo_summary": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SpeciesEntrySectionIds"
+                "$ref": "#/components/schemas/SpeciesEntrySectionRefs"
               },
               {
                 "type": "null"
@@ -66354,7 +66354,7 @@
           "transport_summary": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SpeciesEntrySectionIds"
+                "$ref": "#/components/schemas/SpeciesEntrySectionRefs"
               },
               {
                 "type": "null"
@@ -66373,21 +66373,21 @@
         "title": "SpeciesEntryScientificRecord",
         "type": "object"
       },
-      "SpeciesEntrySectionIds": {
-        "description": "Lightweight section payload populated when an ``include=`` token requests it.\n\nv0 returns ID lists only; richer per-section read shapes are a future\nenhancement. Validation of the include token already happened upstream.",
+      "SpeciesEntrySectionRefs": {
+        "description": "The records of one section of an entry, named by public ref, when an ``include=`` token asks for them.",
         "properties": {
-          "ids": {
+          "refs": {
             "items": {
-              "type": "integer"
+              "type": "string"
             },
-            "title": "Ids",
+            "title": "Refs",
             "type": "array"
           }
         },
         "required": [
-          "ids"
+          "refs"
         ],
-        "title": "SpeciesEntrySectionIds",
+        "title": "SpeciesEntrySectionRefs",
         "type": "object"
       },
       "SpeciesEntryStateKind": {

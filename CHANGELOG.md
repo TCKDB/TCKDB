@@ -25,6 +25,10 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: species search names the records of a section by public ref (Unreleased)
+
+- `GET /scientific/species/search` with `include=thermo`, `statmech`, `transport`, `conformers` or `all` returned `thermo_summary`, `statmech_summary`, `transport_summary` and `conformers_summary` as `{"ids": [<integer primary keys>]}`, which the internal-id filter did not strip. They are now `{"refs": [<public refs>]}`, ordered oldest first, under the same review floor and reference-tier rules. The response schema `SpeciesEntrySectionIds` is `SpeciesEntrySectionRefs`. A new sweep test calls every scientific read and fails if any key named `id`, `ids` or ending `_id` / `_ids` holds an integer without `include=internal_ids`.
+
 ## Backend: a solve read lists the collision records it cites, whatever their tier (Unreleased)
 
 - `GET /scientific/network-solves/{ref}` and `/search` with `include=collision_parameters` list every transport record the solve cites, reference tier or not, and `available_sections.has_collision_parameters` is true when any is cited. They are inputs the solve was run with, so `include_reference` neither adds nor removes them. Each row gains `tier` (`reference` when its stored evidence basis is not a scientific one, else `scientific`) and the source the record states: `scientific_origin`, `literature` and `note`. Before, a cited record that was reference tier was left out and a solve citing only such records read as having none.
