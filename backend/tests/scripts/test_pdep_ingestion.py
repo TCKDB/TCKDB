@@ -736,7 +736,7 @@ def test_an_irc_log_is_attached_at_the_program_and_level_it_states_itself(tmp_pa
     freq = next(c for c in ts["calculations"] if c["type"] == "freq")
     assert freq["level_of_theory"] == {"method": "wb97xd", "basis": "def2tzvp"}
     assert irc["key"] == "TS1_irc"
-    assert irc["level_of_theory"] == {"method": "ub2plypd3", "basis": "aug-cc-pvtz"}
+    assert irc["level_of_theory"] == {"method": "b2plypd3", "basis": "aug-cc-pvtz", "spin_treatment": "unrestricted"}
     assert irc["software_release"] == {"name": "Gaussian", "version": "09"}
     assert "geometry_key" not in irc, "the log's start geometry is not parsed, so none is claimed"
     (artifact,) = irc["artifacts"]
@@ -760,6 +760,50 @@ def test_a_wb97xd_irc_log_beside_a_b2plypd3_frequency_log_is_stored_at_wb97xd(tm
     assert irc["level_of_theory"] == {"method": "wB97X-D", "basis": "aug-cc-pVTZ"}
 
 
+def test_a_bare_method_in_an_irc_route_states_no_spin(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log("wb97xd/aug-cc-pvtz")})
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    (irc,) = _ircs(payload)
+    assert irc["level_of_theory"] == {"method": "wb97xd", "basis": "aug-cc-pvtz"}
+
+
+@pytest.mark.parametrize(
+    ("route_method", "method", "spin"),
+    [
+        ("ub2plypd3", "b2plypd3", "unrestricted"),
+        ("UB3LYP", "B3LYP", "unrestricted"),
+        ("rb3lyp", "b3lyp", "restricted"),
+        ("rob3lyp", "b3lyp", "restricted_open"),
+        ("uhf", "hf", "unrestricted"),
+        ("rpbe", "rpbe", None),
+        ("revtpss", "revtpss", None),
+        ("uxyz12", "uxyz12", None),
+    ],
+    ids=["u", "u-upper", "r", "ro", "uhf", "rpbe-keeps-its-name", "revtpss-keeps-its-name", "unknown-rest"],
+)
+def test_a_spin_prefix_on_an_irc_route_method_becomes_spin_treatment(tmp_path, route_method, method, spin) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log(f"{route_method}/aug-cc-pvtz")})
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    (irc,) = _ircs(payload)
+    expected = {"method": method, "basis": "aug-cc-pvtz"}
+    if spin:
+        expected["spin_treatment"] = spin
+    assert irc["level_of_theory"] == expected
+
+
+def test_an_irc_route_wrapped_mid_token_at_70_columns_is_read_whole(tmp_path) -> None:
+    wrapped = (
+        f"{_DASHES} #P irc=(CalcAll, forward, maxpoints=50, stepsize=7) guess=read ub2plyp\n"
+        f" d3/aug-cc-pvtz IOp(2/9=2000)\n{_DASHES}"
+    )
+    log = " Entering Gaussian System, Link 0=/Local/ce_dana/g09/g09\n" + _BANNER + wrapped
+    assert len(wrapped.splitlines()[1]) == 70
+    run = _staged_irc_run(tmp_path, {"irc.out": log})
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    (irc,) = _ircs(payload)
+    assert irc["level_of_theory"] == {"method": "b2plypd3", "basis": "aug-cc-pvtz", "spin_treatment": "unrestricted"}
+
+
 def test_forward_and_reverse_irc_logs_are_two_irc_calculations_each_at_its_own_level(tmp_path) -> None:
     run = _staged_irc_run(
         tmp_path,
@@ -767,7 +811,7 @@ def test_forward_and_reverse_irc_logs_are_two_irc_calculations_each_at_its_own_l
     )
     payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
     assert [(c["artifacts"][0]["filename"], c["level_of_theory"]["method"]) for c in _ircs(payload)] == [
-        ("irc_forward.out", "ub2plypd3"),
+        ("irc_forward.out", "b2plypd3"),
         ("irc_reverse.out", "wb97xd"),
     ]
     assert len({c["key"] for c in _ircs(payload)}) == 2
@@ -776,14 +820,18 @@ def test_forward_and_reverse_irc_logs_are_two_irc_calculations_each_at_its_own_l
 @pytest.mark.parametrize(
     ("text", "reason"),
     [
-        ("no banner, no route\n", "program not read"),
-        (" O   R   C   A \n  * O   R   C   A *\n", "program not read"),
+        ("no banner, no route\n", "none recognised"),
+        (" O   R   C   A \n  * O   R   C   A *\n", "found orca"),
         (_irc_log(banner=" Entering Gaussian System, Link 0=/g09/g09\n"), "no Gaussian version banner"),
         (_irc_log("ub2plypd3/aug-cc-pvtz").replace("irc=(", "opt=("), "no irc route"),
-        (_irc_log("ub2plypd3 aug-cc-pvtz"), "states no method/basis"),
+        (_irc_log("ub2plypd3 aug-cc-pvtz"), "an irc route states no method/basis"),
+        (
+            _irc_log("ub2plypd3/aug-cc-pvtz", extra_route="ub2plypd3 aug-cc-pvtz"),
+            "an irc route states no method/basis",
+        ),
         (_irc_log("ub2plypd3/aug-cc-pvtz", extra_route="wb97xd/aug-cc-pvtz"), "different levels"),
     ],
-    ids=["unrecognised", "other-program", "no-version", "no-irc-route", "no-method-basis", "two-levels"],
+    ids=["unrecognised", "other-program", "no-version", "no-irc-route", "no-method-basis", "one-route-no-level", "two-levels"],
 )
 def test_an_irc_log_that_does_not_state_its_level_is_left_out_and_named(tmp_path, text, reason) -> None:
     run = _staged_irc_run(tmp_path, {"irc.out": text})
@@ -862,7 +910,7 @@ def test_a_deposit_with_an_irc_log_stores_it_at_its_own_level_and_still_warns_of
         (irc,) = session.scalars(select(Calculation).where(Calculation.type == CalculationType.irc)).all()
         assert irc.transition_state_entry_id is not None
         level = session.get(LevelOfTheory, irc.lot_id)
-        assert (level.method, level.basis) == ("ub2plypd3", "aug-cc-pvtz")
+        assert (level.method, level.basis, level.spin_treatment.value) == ("b2plypd3", "aug-cc-pvtz", "unrestricted")
         (artifact,) = session.scalars(
             select(CalculationArtifact).where(CalculationArtifact.calculation_id == irc.id)
         ).all()
