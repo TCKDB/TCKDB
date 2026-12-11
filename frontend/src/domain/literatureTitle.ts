@@ -10,8 +10,12 @@ export type TitleNode =
 
 // Exactly the stored form: lower case, no attributes. Anything else stays text.
 const ALLOWED_TAG = /<(\/?)(sub|sup|i|b|sc)>/g
-// Any tag-shaped run, for the plain-text form.
-const ANY_TAG = /<\/?[A-Za-z][^<>]*>/g
+// Markup the plain-text form strips: the five tags, `jats:`/`mml:` names, and the HTML/JATS/MathML inline names the
+// backend (`literature_title.py`) strips. Any other `<...>` ("T<Tc and P>Pc") is text.
+const KNOWN_TAG = new RegExp(
+    "</?(?:(?:jats|mml):[A-Za-z][\\w.-]*|(?:sub|sup|i|b|sc|span|em|strong|a|u|s|strike|del|ins|small|big|tt|code|kbd|var|mark|abbr|cite|q|font|br|wbr|p|div|nobr|bdi|bdo|italic|bold|underline|monospace|roman|sans-serif|scp|math|mi|mn|mo|ms|mtext|mrow|msub|msup|msubsup|mfrac|mover|munder|munderover|msqrt|mroot|mstyle|mspace))(?:\\s[^<>]*)?/?>",
+    "gi",
+)
 const ENTITY = /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos|nbsp));/g
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " }
 
@@ -68,5 +72,5 @@ export function parseTitle(title: string): TitleNode[] {
 
 /** The title for places that hold no markup (a select option, a text export): no tags, entities decoded. */
 export function plainTitle(title: string): string {
-    return decodeEntities(title.replace(ANY_TAG, "")).replace(/\s+/g, " ").trim()
+    return decodeEntities(title.replace(KNOWN_TAG, "")).replace(/\s+/g, " ").trim()
 }

@@ -27,9 +27,10 @@ dataset must never require a code release.
 
 ## Backend and frontend: a registry title shows its subscripts, not Crossref's indentation (Unreleased)
 
-- A literature title from DOI/ISBN metadata is stored with its formatting whitespace removed and its inline markup cut to `sub`, `sup`, `i`, `b` and `sc` (`jats:`/`mml:` forms map onto them, any other tag is dropped to its text). Crossref's `N\n   <sub>2</sub>\n   H\n   <sub>3</sub>\n   potential` is stored as `N<sub>2</sub>H<sub>3</sub> potential`; before, pages printed it raw ("N <sub>2</sub> H <sub>3</sub> potential"). The title-mismatch warning carries the same stored form. A depositor-typed title is not rewritten.
-- Pages render those five tags as real elements (N₂H₃) and print any other markup as text; select options use the plain form (N2H3). Titles are still shown only when `title_source` is `resolved_metadata`.
-- Existing rows: `backend/scripts/ops/normalize_literature_titles.py` (dry run by default, `--apply` to write, no network, idempotent). `reresolve_literature_titles.py` now stores the normalised title too.
+- A literature title is stored as the registry sent it and tidied when read. Every read that serialises a literature `title` (the literature record, the provenance summaries on product and solve reads, the method and basis catalogue, the entity read) returns it with its formatting whitespace removed and its inline markup cut to `sub`, `sup`, `i`, `b` and `sc`. Crossref's `N\n   <sub>2</sub>\n   H\n   <sub>3</sub>\n   potential` reads as `N<sub>2</sub>H<sub>3</sub> potential`; before, pages printed it raw ("N <sub>2</sub> H <sub>3</sub> potential"). No stored row changes and the response schema is unchanged.
+- Whether a pretty-printed gap keeps a space depends on the tag and the characters beside it: none before a subscript or superscript, none after one before a capital or digit, a space around italic and bold, none before `-`, `)` and the like. A Title-Case word straight after a subscript ("NH₂\nRadical") is joined to it; this is a known limit.
+- Only known markup is stripped (`jats:`/`mml:` names and common HTML, JATS and MathML inline names). Any other `<...>`, such as "T<Tc and P>Pc", is text.
+- Pages render the five tags as real elements (N₂H₃) and print any other markup as text; select options use the plain form (N2H3). Titles are still shown only when `title_source` is `resolved_metadata`.
 
 ## Backend: a solve read no longer times out on tables the planner believes are empty (Unreleased)
 

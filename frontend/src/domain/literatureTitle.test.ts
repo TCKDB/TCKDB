@@ -57,8 +57,19 @@ describe("plainTitle", () => {
         expect(plainTitle(N2H3)).toBe("Pressure-dependent kinetic analysis of the N2H3 potential energy surface")
     })
 
-    it("drops every tag, allowed or not, and decodes entities", () => {
-        expect(plainTitle("A &amp; B <script>x</script><img src=x onerror=y>")).toBe("A & B x")
+    it("drops the known markup and decodes entities", () => {
+        expect(plainTitle("A &amp; B <span class=x>c</span> <jats:italic>d</jats:italic> <mml:mi>e</mml:mi>")).toBe("A & B c d e")
+    })
+
+    it.each([
+        "Rate constants for T<Tc and P>Pc",
+        "Kinetics of x<y and z>w",
+        "a < b > c",
+        "<script>x</script>",
+        '<img src=x onerror="y">',
+    ])("keeps %s, which is not known markup, as text", (text) => {
+        expect(plainTitle(text)).toBe(text)
+        expect(parseTitle(text)).toEqual([{ kind: "text", text }])
     })
 
     it("is what a select option shows for a resolved citation", () => {

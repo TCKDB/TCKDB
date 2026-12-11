@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { parseTitle, type TitleNode } from "../domain/literatureTitle"
+import "../literature-title.css"
 
 function render(nodes: TitleNode[]): ReactNode[] {
     return nodes.map((node, index) => {

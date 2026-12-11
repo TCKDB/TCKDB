@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.db.models.common import LiteratureKind, LiteratureTitleSource
 from app.schemas.reads.scientific_common import (
@@ -22,6 +22,7 @@ from app.schemas.reads.scientific_common import (
     ReviewStatusSummary,
     ScientificResponse,
 )
+from app.services.literature_title import tidy_title
 
 # ---------------------------------------------------------------------------
 # Request echo
@@ -60,6 +61,11 @@ class LiteratureCoreBlock(BaseModel):
     publisher: str | None = None
     institution: str | None = None
     created_at: datetime | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _tidy_title(cls, value: str) -> str:
+        return tidy_title(value) or value
 
 
 # ---------------------------------------------------------------------------

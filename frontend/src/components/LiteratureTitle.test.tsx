@@ -23,6 +23,12 @@ describe("LiteratureTitle", () => {
         expect(container.textContent).toBe("a 2 3 i b sc")
     })
 
+    it("carries its own small-caps style, so no page has to import it", () => {
+        const { container } = html(<LiteratureTitle title="<sc>Ab</sc> initio" />)
+        const sc = container.querySelector(".literature-title-sc") as HTMLElement
+        expect(getComputedStyle(sc).fontVariant).toBe("small-caps")
+    })
+
     it("renders a <script> as text, never as an element", () => {
         const { container } = html(<LiteratureTitle title="Kinetics <script>window.__pwned = 1</script>" />)
         expect(container.querySelector("script")).toBeNull()

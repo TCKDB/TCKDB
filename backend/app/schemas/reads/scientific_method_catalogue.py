@@ -16,7 +16,7 @@ same usage counts.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.chemistry.method_families import MethodFamily
 from app.db.models.common import (
@@ -30,6 +30,7 @@ from app.schemas.reads.scientific_common import (
     ReviewStatusSummary,
     ScientificResponse,
 )
+from app.services.literature_title import tidy_title
 
 
 class CatalogueRequestEcho(ProfiledRequestEcho):
@@ -63,6 +64,11 @@ class CatalogueCitation(BaseModel):
             "(title_source = resolved_metadata); null otherwise."
         ),
     )
+
+    @field_validator("title")
+    @classmethod
+    def _tidy_title(cls, value: str) -> str:
+        return tidy_title(value) or value
 
 
 class CatalogueUsage(BaseModel):

@@ -246,14 +246,3 @@ def test_since_leaves_older_rows_alone(script, registry, monkeypatch, db_session
     assert (old.title, old.title_source) == ("Typed Old", None)
     assert (new.title, new.title_source) == ("Registry New", LiteratureTitleSource.resolved_metadata)
     assert "10.1000/old" not in calls
-
-
-def test_a_registry_title_with_markup_is_stored_normalised(script, registry, monkeypatch, db_session) -> None:
-    titles, _ = registry
-    row = _lit(db_session, "10.1000/markup", "Typed Title", LiteratureTitleSource.depositor_supplied)
-    titles["10.1000/markup"] = "the N\n   <sub>2</sub>\n   H\n   <sub>3</sub>\n   surface"
-
-    assert _run(script, monkeypatch, db_session, ["--apply", "--ref", row.public_ref]) == 0
-
-    db_session.refresh(row)
-    assert row.title == "the N<sub>2</sub>H<sub>3</sub> surface"

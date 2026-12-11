@@ -31,6 +31,7 @@ from app.db.models.common import (
     SpinTreatment,
 )
 from app.schemas.reads.evidence_gaps import EvidenceGapRead, evidence_gap_reads
+from app.services.literature_title import tidy_title
 
 # ---------------------------------------------------------------------------
 # Request-side enums and shared knobs
@@ -814,6 +815,11 @@ class LiteratureSummary(BaseModel):
         ),
     )
     isbn: str | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _tidy_title(cls, value: str | None) -> str | None:
+        return tidy_title(value)
 
     @classmethod
     def from_row(cls, lit) -> LiteratureSummary:
