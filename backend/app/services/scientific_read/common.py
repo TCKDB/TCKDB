@@ -14,7 +14,7 @@ Each service module imports from here so the rules are defined once.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Protocol
 
 from sqlalchemy import Text, and_, case, func, null, or_, select
@@ -29,12 +29,15 @@ from app.schemas.reads.scientific_common import (
     MAX_LIMIT,
     Pagination,
     RecordReviewBadge,
+    RestsOn,
+    RestsOnCounts,
     ReviewStatusSummary,
     ReviewVisibilityEcho,
     TemperatureCoverage,
     default_visible_statuses,
     status_at_or_above,
 )
+from app.services import review_sources
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.profile import current_read_profile
 
@@ -464,12 +467,14 @@ def fetch_review_badges(
     *,
     record_type: SubmissionRecordType,
     record_ids: Iterable[int],
+    with_sources: bool = False,
 ) -> dict[int, RecordReviewBadge]:
     """Bulk-load review badges for ``(record_type, record_id)`` pairs.
 
     Returns a mapping from record_id → RecordReviewBadge. IDs without a
     RecordReview row map to a ``not_reviewed`` badge so every record always
-    gets a deterministic status.
+    gets a deterministic status. ``with_sources`` also fills ``rests_on`` of a product record's badge, in one
+    more statement (see :func:`attach_rests_on`).
     """
     record_ids = list(record_ids)
     if not record_ids:
@@ -497,7 +502,50 @@ def fetch_review_badges(
         badges.setdefault(
             rid, RecordReviewBadge(status=RecordReviewStatus.not_reviewed)
         )
+    if with_sources:
+        attach_rests_on(session, record_type, badges)
     return badges
+
+
+def _counts(by_status: Mapping[RecordReviewStatus, int], *, withhold: bool) -> RestsOnCounts:
+    got = {status: by_status.get(status, 0) for status in RecordReviewStatus}
+    withheld = sum(got[status] for status in WITHHELD_EVIDENCE_STATUSES)
+    return RestsOnCounts(
+        approved=got[RecordReviewStatus.approved],
+        under_review=got[RecordReviewStatus.under_review],
+        not_reviewed=got[RecordReviewStatus.not_reviewed],
+        rejected=None if withhold else got[RecordReviewStatus.rejected],
+        deprecated=None if withhold else got[RecordReviewStatus.deprecated],
+        withheld=withheld if withhold else None,
+    )
+
+
+def attach_rests_on(
+    session: Session,
+    record_type: SubmissionRecordType,
+    badges: Mapping[int, RecordReviewBadge],
+    ids: Iterable[int] | None = None,
+) -> None:
+    """Fill ``rests_on`` on the badges of ``ids`` (default all of ``badges``), in one statement for the page.
+
+    A product record that rests on nothing reads zero counts. Under a profile with a review floor, rejected and
+    deprecated sources are counted together as ``withheld`` and not apart. Other record types are left null and
+    run no statement. Counts only: no ref of a source is read.
+    """
+    wanted = list(badges if ids is None else dict.fromkeys(ids))
+    found = review_sources.rests_on(session, record_type, wanted)
+    if not wanted or record_type not in review_sources.PRODUCT_TYPES:
+        return
+    withhold = current_read_profile().review_floor is not None
+    for record_id in wanted:
+        by_kind = found.get(record_id, {})
+        required = by_kind.get("required", {})
+        badges[record_id].rests_on = RestsOn(
+            required=_counts(required, withhold=withhold),
+            identities=_counts(by_kind.get("identity", {}), withhold=withhold),
+            not_approved_required=sum(required.values()) - required.get(RecordReviewStatus.approved, 0),
+            sources_withdrawn=any(required.get(status, 0) for status in WITHHELD_EVIDENCE_STATUSES),
+        )
 
 
 def shown_in_list(badge: RecordReviewBadge, visible: Iterable[RecordReviewStatus], record_type: SubmissionRecordType) -> bool:

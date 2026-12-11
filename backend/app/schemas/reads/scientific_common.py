@@ -350,6 +350,36 @@ class ReviewStatusSummary(BaseModel):
     total: int = 0
 
 
+class RestsOnCounts(BaseModel):
+    """Sources of one class, counted by review status.
+
+    ``rejected`` and ``deprecated`` are null where the read withholds those records (the ``curated`` profile); their
+    sum is ``withheld``, which is null where nothing is withheld. A count is never a list of the records.
+    """
+
+    approved: int = 0
+    under_review: int = 0
+    not_reviewed: int = 0
+    rejected: int | None = 0
+    deprecated: int | None = 0
+    withheld: int | None = None
+
+
+class RestsOn(BaseModel):
+    """What a product record rests on: the records its approval waits for and the records that identify it.
+
+    ``required`` sources gate approval; ``identities`` are shown and never gate. A source reached by two links
+    counts once, and one with no review row reads ``not_reviewed``. ``not_approved_required`` is the required
+    sources that are not approved, and ``sources_withdrawn`` is true when any required source is rejected or
+    deprecated.
+    """
+
+    required: RestsOnCounts
+    identities: RestsOnCounts
+    not_approved_required: int
+    sources_withdrawn: bool
+
+
 class RecordReviewBadge(BaseModel):
     """Single record's direct review state — no chain traversal.
 
@@ -382,6 +412,15 @@ class RecordReviewBadge(BaseModel):
     @classmethod
     def _gap_codes(cls, value):
         return evidence_gap_reads(value) if value and isinstance(value[0], str) else (value or [])
+
+    rests_on: RestsOn | None = Field(
+        default=None,
+        description=(
+            "What this product record rests on, counted by review status: the required sources its approval waits "
+            "for and the identity records it is shown with. Null for a record that is not a statmech, thermo, "
+            "kinetics, transport or network solve record, and on a read that does not compute it."
+        ),
+    )
 
     #: The stored evidence basis of a product record, set where the badge is loaded and never serialized.
     _evidence_basis: EvidenceBasis | None = PrivateAttr(default=None)
