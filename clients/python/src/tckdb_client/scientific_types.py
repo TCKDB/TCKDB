@@ -93,11 +93,45 @@ class OrderEcho(TypedDict):
     requested_by: NotRequired[str | None]
 
 
+class ReferenceTierEcho(TypedDict):
+    """How many matched records the reference-tier wall left out of a read, and the query that lists them.
+
+    ``counted`` says what ``not_shown`` counts: ``records`` on a list of product records, ``entries`` on a species or
+    reaction browse or search, where it is the entries that exist only for reference records.
+    """
+
+    not_shown: int
+    counted: NotRequired[Literal["records", "entries"]]
+    include_with: NotRequired[Literal["include_reference=true"]]
+
+
+class SelectionReferenceTier(TypedDict):
+    """The reference-tier records a selection left out of its population. A selection never considers one, and
+    ``include_reference`` does not change that."""
+
+    not_shown: int
+    counted: NotRequired[Literal["records"]]
+    include_reference: NotRequired[Literal["not_applicable"]]
+
+
+class ReferencePagination(TypedDict):
+    """The paging of ``reference_records`` / ``reference_entries``, on its own parameters; ``pagination`` is unmoved."""
+
+    offset: int
+    limit: int
+    returned: int
+    total: int
+    mode: NotRequired[Literal["offset", "cursor"]]
+    next_cursor: NotRequired[str | None]
+
+
 class ScientificRequestEcho(TypedDict, total=False):
     filter: JSONDict
     sort: OrderEcho
     ranking: str
     include: list[str]
+    include_reference: bool
+    reference_tier: ReferenceTierEcho | None
 
 
 class ReviewStatusSummary(TypedDict, total=False):
@@ -118,16 +152,33 @@ class ErrorEnvelope(TypedDict):
 RecordT = TypeVar("RecordT")
 
 
-class ScientificSearchResponse(TypedDict, Generic[RecordT], total=False):
-    """A list envelope. ``next_cursor`` is the stable traversal: pass it back as ``cursor``; it is ``None`` on the last
-    page. ``iter_*`` follows it. ``offset`` is random access and is deterministic only for a static corpus."""
-
+class _ScientificListEnvelope(TypedDict, Generic[RecordT], total=False):
     request: Required[ScientificRequestEcho]
     review_summary: Required[ReviewStatusSummary]
     records: Required[list[RecordT]]
     pagination: Required[Pagination]
     next_cursor: str | None
     watermark: WatermarkEcho | None
+    reference_pagination: ReferencePagination | None
+
+
+class ScientificSearchResponse(_ScientificListEnvelope[RecordT], Generic[RecordT], total=False):
+    """A list envelope. ``next_cursor`` is the stable traversal: pass it back as ``cursor``; it is ``None`` on the last
+    page. ``iter_*`` follows it. ``offset`` is random access and is deterministic only for a static corpus.
+
+    ``records`` holds calculation-backed records only. With ``include_reference=True`` the reference-tier records
+    that match come under ``reference_records``, paged by ``reference_pagination``; without it,
+    ``request["reference_tier"]["not_shown"]`` counts what was left out.
+    """
+
+    reference_records: list[RecordT]
+
+
+class ScientificEntrySearchResponse(_ScientificListEnvelope[RecordT], Generic[RecordT], total=False):
+    """A species or reaction list. The reference-tier wall works on entries here: with ``include_reference=True``
+    the entries that exist only for reference records come under ``reference_entries``, never inside ``records``."""
+
+    reference_entries: list[RecordT]
 
 
 class ScientificDetailResponse(TypedDict, Generic[RecordT]):
@@ -141,6 +192,16 @@ class ScientificDetailResponse(TypedDict, Generic[RecordT]):
     request: ScientificRequestEcho
     review_summary: ReviewStatusSummary
     record: RecordT
+
+
+class ScientificReferenceDetailResponse(TypedDict, Generic[RecordT], total=False):
+    """One product record. A reference-tier record is refused (``record_is_reference_tier``) unless
+    ``include_reference=True``; then it comes under ``reference_record`` and ``record`` is ``None``."""
+
+    request: Required[ScientificRequestEcho]
+    review_summary: Required[ReviewStatusSummary]
+    record: RecordT | None
+    reference_record: RecordT | None
 
 
 class SpeciesRecord(TypedDict, total=False):
@@ -1110,6 +1171,8 @@ class AnalyticsRequestEcho(TypedDict, total=False):
     profile: str
     profile_recommendation: str
     profile_release_ref: str | None
+    include_reference: bool
+    reference_tier: ReferenceTierEcho | None
 
 
 class WatermarkEcho(TypedDict, total=False):
@@ -1252,7 +1315,15 @@ class AnalyticsResponse(TypedDict, Generic[RecordT], total=False):
     watermark: WatermarkEcho | None
 
 
-SpeciesSearchResponse: TypeAlias = ScientificSearchResponse[SpeciesRecord]
+class ProductAnalyticsResponse(AnalyticsResponse[RecordT], Generic[RecordT], total=False):
+    """Analytics rows of a product record. ``records`` holds calculation-backed rows only; with
+    ``include_reference=True`` the reference-tier rows come under ``reference_records``."""
+
+    reference_records: list[RecordT]
+    reference_pagination: ReferencePagination | None
+
+
+SpeciesSearchResponse: TypeAlias = ScientificEntrySearchResponse[SpeciesRecord]
 # The backend's ScientificSpeciesBrowseResponse is a subclass of
 # ScientificSpeciesSearchResponse that adds only ``request.without_data``:
 # request / review_summary / records / pagination, same SpeciesRecord
@@ -1261,8 +1332,8 @@ SpeciesSearchResponse: TypeAlias = ScientificSearchResponse[SpeciesRecord]
 # the backend's own choice to declare browse's envelope as its own class
 # "so the OpenAPI document and generated clients name the two surfaces
 # separately".
-SpeciesBrowseResponse: TypeAlias = ScientificSearchResponse[SpeciesRecord]
-ReactionSearchResponse: TypeAlias = ScientificSearchResponse[ReactionRecord]
+SpeciesBrowseResponse: TypeAlias = ScientificEntrySearchResponse[SpeciesRecord]
+ReactionSearchResponse: TypeAlias = ScientificEntrySearchResponse[ReactionRecord]
 ThermoSearchResponse: TypeAlias = ScientificSearchResponse[ThermoSearchRecord]
 
 
@@ -1443,6 +1514,7 @@ class ThermoSelectionResponse(TypedDict):
     filters: SelectionFilterAnswer
     eligibility: list[EligibilityDefaultEcho]
     funnel: SelectionFunnel
+    reference_tier: SelectionReferenceTier
 
 
 class KineticsSelectionTargetIn(TypedDict, total=False):
@@ -1579,6 +1651,7 @@ class KineticsSelectionResponse(TypedDict):
     filters: SelectionFilterAnswer
     eligibility: list[EligibilityDefaultEcho]
     funnel: SelectionFunnel
+    reference_tier: SelectionReferenceTier
 
 
 class NetworkSelectionBathComponent(TypedDict, total=False):
@@ -1713,6 +1786,7 @@ class NetworkSelectionResponse(TypedDict):
     filters: SelectionFilterAnswer
     eligibility: list[EligibilityDefaultEcho]
     funnel: SelectionFunnel
+    reference_tier: SelectionReferenceTier
     representations: list[JSONDict]
     disclosures: NetworkSelectionDisclosures
 
@@ -1732,7 +1806,6 @@ class NetworkSelectedKineticsExportRequest(TypedDict, total=False):
     allow_administrative_choice: bool
     energy_units: Literal["cal/mol", "kcal/mol", "j/mol", "kj/mol", "k"]
     naming_policy: Literal["formula", "public_ref"]
-    include_reported: bool
 
 
 class NetworkSelectedKineticsExport(TypedDict):
@@ -1752,6 +1825,7 @@ class NetworkSelectedKineticsExport(TypedDict):
     members: list[JSONDict]
     files: dict[str, str] | None
     equation_collisions: list[JSONDict]
+    reference_tier: SelectionReferenceTier
 
 
 class ObservationRecord(TypedDict, total=False):
@@ -1811,13 +1885,14 @@ SpeciesCalculationsSearchResponse: TypeAlias = ScientificSearchResponse[
 CalculationSearchResponse: TypeAlias = ScientificSearchResponse[CalculationRecord]
 NetworkSearchResponse: TypeAlias = ScientificSearchResponse[NetworkRecord]
 NetworkSolveSearchResponse: TypeAlias = ScientificSearchResponse[NetworkSolveRecord]
+NetworkSolveDetailResponse: TypeAlias = ScientificReferenceDetailResponse[NetworkSolveRecord]
 NetworkKineticsSearchResponse: TypeAlias = ScientificSearchResponse[
     NetworkKineticsRecord
 ]
 StatmechSearchResponse: TypeAlias = ScientificSearchResponse[StatmechRecord]
 TransportSearchResponse: TypeAlias = ScientificSearchResponse[TransportRecord]
 ArtifactSearchResponse: TypeAlias = ScientificSearchResponse[ArtifactRecord]
-SpeciesStructureSearchResponse: TypeAlias = ScientificSearchResponse[
+SpeciesStructureSearchResponse: TypeAlias = ScientificEntrySearchResponse[
     SpeciesStructureRecord
 ]
 ConformerSearchResponse: TypeAlias = ScientificSearchResponse[ConformerRecord]
@@ -1861,9 +1936,9 @@ LiteratureDetailResponse: TypeAlias = ScientificDetailResponse[LiteratureRecord]
 LiteratureRecordsResponse: TypeAlias = ScientificSearchResponse[
     LiteratureLinkedRecord
 ]
-KineticsAnalyticsResponse: TypeAlias = AnalyticsResponse[KineticsAnalyticsRecord]
-ThermoAnalyticsResponse: TypeAlias = AnalyticsResponse[ThermoAnalyticsRecord]
-StatmechAnalyticsResponse: TypeAlias = AnalyticsResponse[StatmechAnalyticsRecord]
+KineticsAnalyticsResponse: TypeAlias = ProductAnalyticsResponse[KineticsAnalyticsRecord]
+ThermoAnalyticsResponse: TypeAlias = ProductAnalyticsResponse[ThermoAnalyticsRecord]
+StatmechAnalyticsResponse: TypeAlias = ProductAnalyticsResponse[StatmechAnalyticsRecord]
 CalculationAnalyticsResponse: TypeAlias = AnalyticsResponse[
     CalculationAnalyticsRecord
 ]
@@ -2442,3 +2517,4 @@ class StatmechSelectionResponse(TypedDict):
     manifest: JSONDict
     snapshot_isolation: str
     integrity: JSONDict
+    reference_tier: SelectionReferenceTier

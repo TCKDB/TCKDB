@@ -9,12 +9,11 @@ from __future__ import annotations
 import inspect
 import json
 import re
-from typing import Any, get_type_hints
-from urllib.parse import unquote, urlsplit
+from typing import Any, get_origin, get_type_hints
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
-
 import tckdb_client
 from conftest import make_client
 from tckdb_client import TCKDBClient, scientific_types
@@ -173,7 +172,7 @@ def _drive(name: str, **extra: Any) -> list[httpx.Request]:
         result = getattr(client, name)(**arguments)
         if inspect.isgenerator(result):
             list(result)
-    except Exception as exc:  # noqa: BLE001 - what matters is the request; a body this stub cannot parse is fine
+    except Exception as exc:  # what matters is the request; a body this stub cannot parse is fine
         error = exc
     assert seen, f"{name} sent no request ({error!r}); the test arguments need fixing"
     return seen
@@ -240,7 +239,7 @@ def test_an_iterator_forwards_the_switch_only_when_set(name):
     for value, expected in ((True, ["true"]), (False, ["false"]), (None, None)):
         seen: list[httpx.Request] = []
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: httpx.Request, seen: list[httpx.Request] = seen) -> httpx.Response:
             seen.append(request)
             return httpx.Response(200, json=_OK_BODY)
 
@@ -290,7 +289,8 @@ _DETAIL_RESPONSES = {"NetworkSolveDetailResponse": "ScientificNetworkSolveDetail
 
 
 def _hints(name: str) -> dict[str, Any]:
-    return get_type_hints(getattr(scientific_types, name), include_extras=True)
+    typed = getattr(scientific_types, name)
+    return get_type_hints(get_origin(typed) or typed, include_extras=True)
 
 
 @pytest.mark.parametrize(("typed", "schema"), sorted({**_LIST_RESPONSES, **_DETAIL_RESPONSES}.items()))

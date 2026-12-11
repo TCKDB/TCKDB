@@ -10,7 +10,6 @@ from __future__ import annotations
 import inspect
 
 import pytest
-
 from tckdb_client import TCKDBClient
 from tckdb_client._parity import entries_with_status, find_openapi_golden, load_openapi
 

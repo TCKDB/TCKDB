@@ -41,6 +41,29 @@ kinetics["request"]["profile"]                  # what actually answered
 kinetics["request"]["profile_recommendation"]   # what TCKDB recommends
 ```
 
+### Reference-tier records: `include_reference=`
+
+A reference-tier record is a product record (thermo, kinetics, statmech,
+transport, network solve) whose stored evidence basis is not calculations
+with output files. Reads leave them out: `records` holds calculation-backed
+records only, and `response["request"]["reference_tier"]["not_shown"]`
+counts what was left out. Every method over such a route takes
+`include_reference=True`, which lists the reference-tier records under their
+own key: `reference_records` (or `reference_entries` on a species or reaction
+search), paged by `reference_pagination`. They are never mixed into `records`.
+The `iter_*` iterators take the switch too and still yield `records` only.
+
+```python
+page = client.search_thermo(species_entry_ref=ref, include_reference=True)
+page["records"]            # calculation-backed
+page["reference_records"]  # reference tier, listed apart
+```
+
+A by-ref read of a reference-tier record raises `TCKDBReferenceTierError`
+(404 `record_is_reference_tier`) unless the switch is set; it then comes under
+`reference_record`. A selection never considers a reference-tier record, so
+the switch changes nothing there; the result's `reference_tier` counts them.
+
 There is deliberately **no** `release=` parameter on any method. Scoping
 a read to a published dataset release is done through the release's own
 path — `GET /scientific/releases/{handle}/selections` and its artifacts,

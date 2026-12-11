@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.261.0
+
+Needs a server with the reference-tier wall.
+
+- Every typed method and `iter_*` over a route that takes `include_reference` takes `include_reference: bool | None = None`, sent only when set. The routes are those the OpenAPI golden declares it on.
+- Typed results gain `request.reference_tier` (`ReferenceTierEcho`), `reference_records` or, on a species or reaction list, `reference_entries`, and `reference_pagination`. A selection or the network export result gains `reference_tier` (`SelectionReferenceTier`). New shapes: `ScientificEntrySearchResponse`, `ProductAnalyticsResponse`, `ScientificReferenceDetailResponse`, `NetworkSolveDetailResponse`, `ReferencePagination`.
+- A 404 `record_is_reference_tier` raises `TCKDBReferenceTierError` (a `TCKDBHTTPError`) with `record_type` and `include_with`.
+- Breaking: `export_selected_network_kinetics` no longer takes `include_reported`, and `NetworkSelectedKineticsExportRequest` no longer has it; the server refuses it as an unknown key.
+- The parity ledger maps every query parameter of every typed operation to a client argument, or declares it unexposed with a reason (`query_parameter_map`, `diff_query_parameters`).
+
 ## 0.260.0
 
 The parity ledger lists `GET /api/v1/submissions/{submission_id}/approval-plan` as a curator route with no client method. No client behaviour changed.
