@@ -1765,6 +1765,23 @@ def approval_order(
     )
 
 
+def _require_sources_first(
+    keys: Sequence[_RecordKey], found: Mapping[_RecordKey, set[tuple[SubmissionRecordType, int, str]]]
+) -> None:
+    """Raise ``RuntimeError`` unless every source among ``keys`` comes before the record resting on it."""
+    position: dict[_RecordKey, int] = {}
+    for index, key in enumerate(keys):
+        position.setdefault(key, index)
+    for key, index in position.items():
+        for source_type, source_id, _role in found.get(key, ()):
+            source_index = position.get((source_type, source_id))
+            if source_index is not None and source_index >= index and (source_type, source_id) != key:
+                raise RuntimeError(
+                    f"keep_order: {key[0].value} {key[1]} is ordered before {source_type.value} {source_id} "
+                    "that it rests on"
+                )
+
+
 def bulk_set_record_review_status(
     session: Session,
     *,
@@ -1793,8 +1810,9 @@ def bulk_set_record_review_status(
     The rows returned are those of the targets that were not refused, in the order of ``targets``.
     ``submission_audit_event_id`` names the submission approval that makes the change; it is set on every
     ``created`` and ``status_change`` event the call writes, deprecations of replaced records included.
-    ``keep_order`` approves the targets in the order given instead of sorting them; a record whose source is not
-    approved by then is still refused.
+    ``keep_order`` approves the targets in the order given instead of sorting them. Every source that is itself a
+    target must come before the record resting on it; otherwise ``RuntimeError`` is raised before anything is
+    written.
     """
     targets = list(targets)
     keys = [(target.record_type, target.record_id) for target in targets]
@@ -1825,7 +1843,11 @@ def bulk_set_record_review_status(
         keys = [(target.record_type, target.record_id) for target in targets]
         depth, _blocked = dependency_depth(session, keys, found)
         already_approved = approved_among(session, keys)
-        order = list(range(len(keys))) if keep_order else approval_order(keys, depth, chains, judged_alone)
+        if keep_order:
+            _require_sources_first(keys, found)
+            order = list(range(len(keys)))
+        else:
+            order = approval_order(keys, depth, chains, judged_alone)
     else:
         lock_reviews(session, keys)
         order = list(range(len(targets)))

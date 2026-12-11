@@ -1,4 +1,4 @@
-"""The revision adds ``record_review_event.submission_audit_event_id``: nullable, a foreign key, indexed, and no row changes."""
+"""The revision adds ``record_review_event.submission_audit_event_id``: nullable, a foreign key, indexed."""
 
 from __future__ import annotations
 

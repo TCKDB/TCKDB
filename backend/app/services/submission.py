@@ -30,7 +30,7 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Iterable, Optional
+from typing import TYPE_CHECKING, Any, Iterable, NamedTuple, Optional
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
@@ -776,8 +776,8 @@ class SubmissionApprovalPlan:
     """What approving a submission does, as :func:`plan_submission_approval` classifies it.
 
     ``approve_targets`` are the records the approval hands to the bulk approval, without duplicates, in the
-    order it approves them: ``would_approve`` are those whose status changes, in the order they are approved (a source before
-    the record resting on it), and ``already_approved`` those that already stand approved.
+    order it approves them: ``would_approve`` are those whose status changes, in the order they are approved (a
+    source before the record resting on it), and ``already_approved`` those that already stand approved.
     ``would_refuse`` are the product records left as they are, each with its ``reason`` and, for a source
     refusal, its ``required_sources``; ``unapprovable`` is the same list as the refusal 409 gives it.
     ``skipped_superseded`` are the records a later approved record replaces. ``would_deprecate`` are the records of
@@ -824,10 +824,18 @@ def require_approvable_state(submission: Submission) -> None:
         )
 
 
-def _approval_inputs(
-    session: Session, submission: Submission
-) -> tuple[list[RecordRef], Submission | None, list[RecordRef], list[dict[str, str]], dict]:
-    """``(targets, superseded submission, its movable records, the in-use ones left, required sources)``."""
+class _ApprovalInputs(NamedTuple):
+    """What a plan and its approval read from the submission before judging it."""
+
+    targets: list[RecordRef]
+    superseded: Submission | None
+    deprecable: list[RecordRef]
+    skipped_in_use: list[dict[str, str]]
+    sources: dict[_Key, set[tuple[SubmissionRecordType, int, str]]]
+
+
+def _approval_inputs(session: Session, submission: Submission) -> _ApprovalInputs:
+    """The targets, the superseded submission, its movable records, the in-use ones left and the required sources."""
     targets = list(dict.fromkeys(_record_links_as_targets(submission)))
     deprecable: list[RecordRef] = []
     skipped_in_use: list[dict[str, str]] = []
@@ -838,7 +846,7 @@ def _approval_inputs(
     product_keys = [
         (t.record_type, t.record_id) for t in targets if t.record_type in PRODUCT_RECORD_TYPES
     ]
-    return targets, old, deprecable, skipped_in_use, required_sources(session, product_keys)
+    return _ApprovalInputs(targets, old, deprecable, skipped_in_use, required_sources(session, product_keys))
 
 
 def plan_submission_approval(
@@ -846,7 +854,7 @@ def plan_submission_approval(
     submission: Submission,
     *,
     stamp_basis: bool = False,
-    inputs: tuple | None = None,
+    inputs: _ApprovalInputs | None = None,
 ) -> SubmissionApprovalPlan:
     """Classify every record an approval of ``submission`` touches, and what it would refuse with.
 
@@ -854,11 +862,10 @@ def plan_submission_approval(
     and no stored basis is replaced; the evidence of each product record is derived and judged as it stands.
     With it, the stored basis of each product record is derived again and stamped first, as the approval does.
     The plan judges neither the actor, nor self-approval, nor the submission's status. ``inputs`` is the
-    :func:`_approval_inputs` tuple the caller has already read and locked; it is read again when not given.
+    :func:`_approval_inputs` result the caller has already read and locked; it is read again when not given.
     """
-    targets, old, deprecable, skipped_in_use, found = (
-        inputs if inputs is not None else _approval_inputs(session, submission)
-    )
+    read = inputs if inputs is not None else _approval_inputs(session, submission)
+    targets, old, deprecable, skipped_in_use, found = read
     # A member that a correction has already replaced stays deprecated: the single-record path refuses to
     # approve it again, and refusing the whole submission would leave it pending forever (the edge cannot be undone).
     approvable, skipped = split_superseded_targets(session, targets)

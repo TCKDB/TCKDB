@@ -121,7 +121,8 @@ def test_plan_names_the_code_approval_refuses_with(
     )
     blocked = make_submission(db_session, _api_test_user, [(T.species, rejected_species.id)])
 
-    for submission, code in ((nothing, "submission_has_no_approvable_record"), (blocked, "submission_approval_blocked")):
+    cases = ((nothing, "submission_has_no_approvable_record"), (blocked, "submission_approval_blocked"))
+    for submission, code in cases:
         plan = submission_service.plan_submission_approval(db_session, submission)
         assert plan.refusal_code == code
         resp = client.post(f"/api/v1/submissions/{submission.id}/approve")

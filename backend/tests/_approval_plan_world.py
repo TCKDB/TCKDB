@@ -183,6 +183,6 @@ ACT_KEYS = ("scope", "approved_records", "refused_records")
 
 
 def without_act_keys(details: dict | None) -> dict | None:
-    """The ``details_json`` of a ``curator_approved`` event without the keys that describe the act, ``None`` when empty."""
+    """The ``details_json`` of a ``curator_approved`` event without the act's keys, ``None`` when empty."""
     rest = {key: value for key, value in (details or {}).items() if key not in ACT_KEYS}
     return rest or None
