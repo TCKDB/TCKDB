@@ -755,13 +755,14 @@ def _refuse_blocked(submission: Submission, blocking: list[dict[str, str]], mess
 
 _Key = tuple[SubmissionRecordType, int]
 
-#: The refusal code a plan carries when approving the submission would raise ``submission_approval_blocked``.
+#: The 409 message of ``submission_approval_blocked``.
 _BLOCKED_MESSAGE = (
     "submission_approval_blocked: approving this submission would move records "
     "whose review status does not allow it; change the review status of each "
     "blocking record, then approve the submission."
 )
 
+#: The 409 message of ``submission_has_no_approvable_record``.
 _NO_APPROVABLE_MESSAGE = (
     "submission_has_no_approvable_record: nothing this submission links can be approved: its statmech, "
     "thermo, kinetics, transport or network solve records are not backed by calculations with output "
@@ -774,8 +775,8 @@ _NO_APPROVABLE_MESSAGE = (
 class SubmissionApprovalPlan:
     """What approving a submission does, as :func:`plan_submission_approval` classifies it.
 
-    ``approve_targets`` are the records the approval hands to the bulk approval, in link order, without
-    duplicates: ``would_approve`` are those whose status changes, in the order they are approved (a source before
+    ``approve_targets`` are the records the approval hands to the bulk approval, without duplicates, in the
+    order it approves them: ``would_approve`` are those whose status changes, in the order they are approved (a source before
     the record resting on it), and ``already_approved`` those that already stand approved.
     ``would_refuse`` are the product records left as they are, each with its ``reason`` and, for a source
     refusal, its ``required_sources``; ``unapprovable`` is the same list as the refusal 409 gives it.
@@ -841,16 +842,23 @@ def _approval_inputs(
 
 
 def plan_submission_approval(
-    session: Session, submission: Submission, *, stamp_basis: bool = False
+    session: Session,
+    submission: Submission,
+    *,
+    stamp_basis: bool = False,
+    inputs: tuple | None = None,
 ) -> SubmissionApprovalPlan:
     """Classify every record an approval of ``submission`` touches, and what it would refuse with.
 
     Without ``stamp_basis`` this reads and nothing more: no lock is taken, no review row or event is written
     and no stored basis is replaced; the evidence of each product record is derived and judged as it stands.
     With it, the stored basis of each product record is derived again and stamped first, as the approval does.
-    The plan judges neither the actor, nor self-approval, nor the submission's status.
+    The plan judges neither the actor, nor self-approval, nor the submission's status. ``inputs`` is the
+    :func:`_approval_inputs` tuple the caller has already read and locked; it is read again when not given.
     """
-    targets, old, deprecable, skipped_in_use, found = _approval_inputs(session, submission)
+    targets, old, deprecable, skipped_in_use, found = (
+        inputs if inputs is not None else _approval_inputs(session, submission)
+    )
     # A member that a correction has already replaced stays deprecated: the single-record path refuses to
     # approve it again, and refusing the whole submission would leave it pending forever (the edge cannot be undone).
     approvable, skipped = split_superseded_targets(session, targets)
@@ -879,8 +887,10 @@ def plan_submission_approval(
     keys = [(t.record_type, t.record_id) for t in approvable]
     held = approved_among(session, keys)
     depth, _blocked = dependency_depth(session, keys, found)
-    order = approval_order(keys, depth, review_chains(session, keys))
-    would_approve = [approvable[index] for index in order if keys[index] not in held]
+    # The submission's own records replace the earlier ones as they will once it is approved.
+    order = approval_order(keys, depth, review_chains(session, keys, through_submissions=[submission.id]))
+    ordered = [approvable[index] for index in order]
+    would_approve = [t for t in ordered if (t.record_type, t.record_id) not in held]
     already_approved = [t for t in approvable if (t.record_type, t.record_id) in held]
 
     skipped_unapprovable = [
@@ -901,7 +911,7 @@ def plan_submission_approval(
     named = [*would_approve, *already_approved, *deprecable]
     return SubmissionApprovalPlan(
         submission_ref=submission.public_ref,
-        approve_targets=approvable,
+        approve_targets=ordered,
         would_approve=would_approve,
         already_approved=already_approved,
         would_refuse=skipped_unapprovable,
@@ -1017,7 +1027,8 @@ def approve_submission(
 
     # The roots and review rows of every chain and of every record the approval will deprecate, locked together
     # before anything is judged: a second locking step later would take rows out of order.
-    targets, _old, deprecable, _in_use, found = _approval_inputs(session, submission)
+    inputs = _approval_inputs(session, submission)
+    targets, _old, deprecable, _in_use, found = inputs
     target_keys = [(t.record_type, t.record_id) for t in targets]
     lock_review_chains(
         session,
@@ -1028,7 +1039,7 @@ def approve_submission(
             *required_source_keys(session, [key for key in target_keys if key[0] in PRODUCT_RECORD_TYPES], found),
         ],
     )
-    plan = plan_submission_approval(session, submission, stamp_basis=True)
+    plan = plan_submission_approval(session, submission, stamp_basis=True, inputs=inputs)
     _refuse_blocked(submission, plan.blocking, _BLOCKED_MESSAGE)
     if plan.refusal_code == "submission_has_no_approvable_record":
         raise RecordReviewConflict(
@@ -1089,6 +1100,7 @@ def approve_submission(
         actor=actor,
         submission_id=submission.id,
         submission_audit_event_id=approval_event.id,
+        keep_order=True,
     )
 
     if plan.would_deprecate:

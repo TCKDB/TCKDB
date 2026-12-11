@@ -150,6 +150,47 @@ def test_every_event_of_the_act_points_at_its_audit_event(
     assert review_status(db_session, *replacement) == "approved"
 
 
+def test_a_replacing_record_is_approved_in_the_order_the_plan_lists(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    """Two same-depth products, the first in link order replacing an earlier record: plan, act and event agree."""
+    curator = login_as(_api_curator_user)
+    species_entry = entry(db_session)
+    earlier = make_statmech(db_session, species_entry=species_entry)
+    old_records = [(T.statmech, earlier.id), *calculations_of(db_session, (T.statmech, earlier.id))]
+    old = make_submission(db_session, _api_test_user, old_records)
+    check_required_records(db_session, old.id, curator)
+    assert client.post(f"/api/v1/submissions/{old.id}/approve").status_code == 200
+
+    replacement = make_statmech(db_session, species_entry=species_entry)
+    unrelated = make_statmech(db_session, species_entry=entry(db_session))
+    records = [
+        (T.statmech, replacement.id),
+        (T.statmech, unrelated.id),
+        *calculations_of(db_session, (T.statmech, replacement.id), (T.statmech, unrelated.id)),
+    ]
+    new = make_submission(db_session, _api_test_user, records, supersedes=old)
+    check_required_records(db_session, new.id, curator)
+    plan = client.get(f"/api/v1/submissions/{new.id}/approval-plan").json()
+    last = _last_event_id(db_session)
+
+    resp = client.post(f"/api/v1/submissions/{new.id}/approve")
+
+    assert resp.status_code == 200, resp.text
+    written = [
+        e
+        for e in _events_after(db_session, last)
+        if e.event_kind is RecordReviewEventKind.status_change and e.to_status is RecordReviewStatus.approved
+    ]
+    approved = [(e.record_review.record_type, e.record_review.record_id) for e in written]
+    assert entries(db_session, approved) == plan["would_approve"]
+    assert approval_event(db_session, new.id).details_json["approved_records"] == plan["would_approve"]
+    listed = [e["record_ref"] for e in plan["would_approve"]]
+    assert listed.index(ref(db_session, T.statmech, unrelated.id)) < listed.index(
+        ref(db_session, T.statmech, replacement.id)
+    )
+
+
 def test_the_approval_event_lists_approved_and_refused_records(
     client, db_session, login_as, _api_curator_user, _api_test_user
 ) -> None:

@@ -1775,6 +1775,7 @@ def bulk_set_record_review_status(
     note: Optional[str] = None,
     refused_out: Optional[list[dict[str, Any]]] = None,
     submission_audit_event_id: Optional[int] = None,
+    keep_order: bool = False,
 ) -> list[RecordReview]:
     """Apply :func:`set_record_review_status` across many records.
 
@@ -1792,6 +1793,8 @@ def bulk_set_record_review_status(
     The rows returned are those of the targets that were not refused, in the order of ``targets``.
     ``submission_audit_event_id`` names the submission approval that makes the change; it is set on every
     ``created`` and ``status_change`` event the call writes, deprecations of replaced records included.
+    ``keep_order`` approves the targets in the order given instead of sorting them; a record whose source is not
+    approved by then is still refused.
     """
     targets = list(targets)
     keys = [(target.record_type, target.record_id) for target in targets]
@@ -1822,7 +1825,7 @@ def bulk_set_record_review_status(
         keys = [(target.record_type, target.record_id) for target in targets]
         depth, _blocked = dependency_depth(session, keys, found)
         already_approved = approved_among(session, keys)
-        order = approval_order(keys, depth, chains, judged_alone)
+        order = list(range(len(keys))) if keep_order else approval_order(keys, depth, chains, judged_alone)
     else:
         lock_reviews(session, keys)
         order = list(range(len(targets)))
