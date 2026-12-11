@@ -238,6 +238,21 @@ def _transport_block(
     return block
 
 
+def _spin_multiplicity(label: str, data, conf, gap: GapReport) -> int:
+    """The multiplicity Arkane ran with (``output.py``), else the data file's, else 1.
+
+    A data file that disagrees with ``output.py`` is named in the coverage report.
+    """
+    executed = conf.spin_multiplicity if conf else None
+    declared = data.spin_multiplicity if data else None
+    if executed and declared and executed != declared:
+        gap.followups.append(
+            f"{label}: the data file gives spinMultiplicity = {declared}, output.py gives {executed}; "
+            f"{executed} used"
+        )
+    return executed or declared or 1
+
+
 def _software_release(token: str | None) -> dict | None:
     """Map an Arkane software token to a software_release ref dict.
 
@@ -661,11 +676,7 @@ def build_network_pdep_payload(
             )
             continue
 
-        mult = (
-            (data.spin_multiplicity if data else None)
-            or (conf.spin_multiplicity if conf else None)
-            or 1
-        )
+        mult = _spin_multiplicity(label, data, conf, gap)
         geom_key = f"{label}_geom"
         opt_key = f"{label}_opt"
 
@@ -851,7 +862,7 @@ def build_network_pdep_payload(
             gap.ts_stub_no_geometry.append(ts_label)
             continue
 
-        mult = (data.spin_multiplicity if data else None) or 1
+        mult = _spin_multiplicity(ts_label, data, run.conformers.get(ts_label), gap)
         geom_key = f"{ts_label}_geom"
         primary = {
             "key": f"{ts_label}_opt",

@@ -518,6 +518,35 @@ def test_fixture_artifacts_resolve_local_log_paths() -> None:
     assert sp_calc["artifacts"][0]["filename"] == "sp.out"
 
 
+def _fixture_copy(tmp_path: Path) -> Path:
+    import shutil
+
+    run = tmp_path / "run"
+    shutil.copytree(FIXTURE_DIR, run)
+    return run
+
+
+def test_a_transition_state_takes_its_multiplicity_from_the_executed_conformer_not_a_default(tmp_path) -> None:
+    run = _fixture_copy(tmp_path)
+    _rewrite(run / "Data" / "ts1.py", "spinMultiplicity = 1\n", "")
+    output = (run / "output.py").read_text()
+    head, _, tail = output.partition("label = 'TS1'")
+    (run / "output.py").write_text(head + "label = 'TS1'" + tail.replace("spin_multiplicity = 1,", "spin_multiplicity = 2,", 1))
+    payload, _gap = build_network_pdep_payload(run)
+    assert [ts["multiplicity"] for ts in payload["transition_states"]] == [2]
+
+
+def test_a_species_takes_the_multiplicity_the_run_executed_and_the_disagreeing_data_file_is_named(tmp_path) -> None:
+    run = _fixture_copy(tmp_path)
+    output = (run / "output.py").read_text()
+    head, _, tail = output.partition("label = 'H2'")
+    (run / "output.py").write_text(head + "label = 'H2'" + tail.replace("spin_multiplicity = 1,", "spin_multiplicity = 3,", 1))
+    payload, gap = build_network_pdep_payload(run)
+    h2 = next(s for s in payload["species"] if s["key"] == "H2")
+    assert h2["species_entry"]["multiplicity"] == 3
+    assert any("H2" in item and "spinMultiplicity" in item and "3" in item for item in gap.followups)
+
+
 @pytest.mark.parametrize(
     "embedded",
     [

@@ -25,9 +25,10 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
-## Backend: PDep ingester attaches logs of runs with a tagged data directory (Unreleased)
+## Backend: PDep ingester reads a run with a tagged data directory (Unreleased)
 
-- `scripts/pdep_ingestion` re-roots `Log()` paths under a directory named `data_<tag>` or `Data-<tag>` onto the run's `Data/`, and gives an atom whose data file states its energy as a number the single-point log its `geometry` entry names, so `--artifacts` attaches the outputs of such a run. No migration, no API change.
+- `scripts/pdep_ingestion` re-roots `Log()` paths under a directory named `data_<tag>` or `Data-<tag>` onto the run's `Data/`, and gives an atom whose data file states its energy as a number the single-point log its `geometry` entry names, so `--artifacts` attaches the outputs of such a run.
+- The spin multiplicity of a species or transition state is the one `output.py` states (what Arkane ran with), not the data file's, which a transition-state data file usually omits; a disagreeing data file is named in the coverage report. No migration, no API change.
 
 ## Backend: statmech torsions and applied corrections read back (Unreleased)
 
