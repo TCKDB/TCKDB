@@ -15,9 +15,11 @@ docstring in ``builder.py`` for the full gotcha discussion):
 
 from __future__ import annotations
 
-# 1 hartree = 2625499.639 J/mol (CODATA-derived, matches Arkane's constant).
-HARTREE_TO_J_MOL: float = 2625499.639
-HARTREE_TO_KJ_MOL: float = HARTREE_TO_J_MOL / 1000.0
+# Arkane writes J/mol with RMG-Py's E_h (4.35974434e-18 J) and N_A (6.02214179e23 /mol); dividing by the same
+# product recovers the hartree in the ESS log.
+HARTREE_TO_J_MOL: float = 4.35974434e-18 * 6.02214179e23
+# The factor the backend applies to hartree; state energies sent in kJ/mol use it, to agree with their calculations.
+HARTREE_TO_KJ_MOL: float = 2625.4996394798254
 
 # 1 kcal/mol = 349.7551 cm^-1 (thermochemical calorie).
 KCAL_MOL_TO_CM_INV: float = 349.7551
