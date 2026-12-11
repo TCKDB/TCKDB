@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom"
 import "../entry-numbers.css"
 import type { EntryNetwork } from "../api/entryNetworksApi"
+import { ionChargeMark } from "../domain/chemistryFormat"
 import { ENTRY_NETWORKS_SECTION } from "../domain/neighbourNodes"
+import { parseSurfaceKey } from "../domain/networkSurfaceKey"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { useEntryNetworks } from "../hooks/useEntryNetworks"
 import { Formula } from "./Formula"
@@ -10,21 +12,21 @@ import { ReviewChip } from "./ReviewChip"
 
 const count = (value: number, one: string, many: string) => `${value} ${value === 1 ? one : many}`
 
-/** The formula of a surface key ("H4N2.q0") and its charge when it is not neutral; `null` when the key has no formula. */
-function surfaceFormula(surfaceKey: string | null): { formula: string; charge: string | null } | null {
+/** The network's name: its formula and ion charge from the archive's surface key, or the key as served when it is not one this build reads. */
+function NetworkFace({ surfaceKey }: { surfaceKey: string | null }) {
     if (!surfaceKey) return null
-    const [formula, charge] = surfaceKey.split(".q")
-    if (!formula) return null
-    return { formula, charge: charge && charge !== "0" ? charge : null }
+    const parsed = parseSurfaceKey(surfaceKey)
+    if (!parsed) return <> <code className="data">{surfaceKey}</code></>
+    const mark = ionChargeMark(parsed.charge)
+    return <> <Formula value={parsed.formula} />{mark && <sup>{mark}</sup>}</>
 }
 
 function NetworkItem({ network }: { network: EntryNetwork }) {
-    const face = surfaceFormula(network.surfaceKey)
     return (
         <li className="entry-versions-item">
             <p className="entry-versions-title">
-                <Link to={`/networks/${network.networkRef}`}>
-                    Network{face && <> <Formula value={face.formula} />{face.charge && <sup>{face.charge}</sup>}</>}
+                <Link to={`/networks/${encodeURIComponent(network.networkRef)}`}>
+                    Network<NetworkFace surfaceKey={network.surfaceKey} />
                 </Link>
             </p>
             <p className="entry-versions-meta"><code className="data">{network.networkRef}</code></p>
@@ -37,14 +39,16 @@ function NetworkItem({ network }: { network: EntryNetwork }) {
     )
 }
 
-/** The pressure-dependent networks this entry is part of, each linking to its page. Nothing when the entry is in none. */
+/**
+ * The pressure-dependent networks this entry is part of, each linking to its page. Nothing while the read is out and
+ * nothing when the entry is in none, so the page never shows the heading and then takes it away; a failed read says so.
+ */
 export function EntryNetworks({ entryRef }: { entryRef: string }) {
     const state = useEntryNetworks(entryRef)
-    if (state.status === "ready" && state.networks.length === 0) return null
+    if (state.status === "loading" || (state.status === "ready" && state.networks.length === 0)) return null
     return (
         <section className="entry-versions" aria-labelledby={ENTRY_NETWORKS_SECTION}>
             <SectionHeading id={ENTRY_NETWORKS_SECTION}>Networks</SectionHeading>
-            {state.status === "loading" && <p className="note" role="status" aria-busy="true">Loading the networks…</p>}
             {state.status === "failed" && <p className="note" role="alert">The networks this entry is part of could not be loaded.</p>}
             {state.status === "rate-limited" && (
                 <p className="note" role="alert">

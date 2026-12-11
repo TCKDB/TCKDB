@@ -14,13 +14,14 @@ function examplePath(state: Extract<HomeExampleState, { ref: string }>): string 
 /** The line under the search that opens the example record. */
 export function SeeExample({ state }: { state: HomeExampleState }) {
     if (state.status !== "molecule" && state.status !== "reaction") return null
+    // One inline run inside the link: a flex link would underline each piece apart, with gaps at every "+" and "=".
     const name = state.status === "molecule" && state.smiles
-        ? <><span>See an example: </span><code className="data">{state.smiles}</code></>
+        ? <>See an example: <code className="data">{state.smiles}</code></>
         : state.status === "reaction" && state.record.species
             // One link names the whole reaction, so its participants are text here, never links of their own.
-            ? <><span>See an example: </span><ReactionEquation reactants={state.record.species.reactants} products={state.record.species.products} linkParticipants={false} /></>
-            : <span>{state.status === "reaction" ? "See an example reaction" : "See an example"}</span>
-    return <p className="home-see-example"><Link to={examplePath(state)}>{name}<span> →</span></Link></p>
+            ? <>See an example: <ReactionEquation reactants={state.record.species.reactants} products={state.record.species.products} linkParticipants={false} /></>
+            : state.status === "reaction" ? <>See an example reaction</> : <>See an example</>
+    return <p className="home-see-example"><Link to={examplePath(state)}><span>{name} →</span></Link></p>
 }
 
 /**
