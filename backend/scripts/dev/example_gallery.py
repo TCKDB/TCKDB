@@ -530,6 +530,12 @@ class Reply:
         return kept
 
 
+def include_all_tokens(route: Route) -> list[str]:
+    """``all`` expands every section; a route whose ``include`` text names only ``geometry`` is sent that token."""
+    param = next((p for p in route.query_params if p["name"] == "include"), {})
+    return ["geometry"] if "geometry" in (param.get("description") or "").lower() else ["all"]
+
+
 def encode_params(params: dict | None) -> dict | None:
     if not params:
         return None
@@ -1810,12 +1816,13 @@ class Gallery:
             variants.append(("min_review_status", {"min_review_status": "not_reviewed"}, attempt.body, None))
         if "profile" in route.query_names:
             variants.append(("profile_curated", {"profile": "curated"}, attempt.body, "curated"))
-        if "include" in route.query_names:
-            extra = {"include": ["all"]}
+        if "include" in route.query_names and has_rows(reply.json()):
+            extra = {"include": include_all_tokens(route)}
             if "include_reference" in route.query_names:
                 extra["include_reference"] = True
             variants.append(("include_all", extra, attempt.body, None))
         base_reply = reply
+        reference_reply: Reply | None = None
         for label, extra, body, profile in variants:
             query = {**attempt.query, **extra}
             if profile and route.path.endswith("/kinetics/export-selected"):
@@ -1835,13 +1842,15 @@ class Gallery:
                             "method": route.method,
                             "path": route.path,
                             "reason_code": code,
-                            "reason": f"include=all answered {reply.status}, so no include_all example was recorded",
+                            "reason": f"include={','.join(extra['include'])} answered {reply.status}, so no include_all example was recorded",
                         }
                     )
                     continue
-                if self.same_answer(base_reply, reply):
+                compared = reference_reply if reference_reply is not None and reference_reply.ok else base_reply
+                if self.same_answer(compared, reply):
                     continue
             if label == "include_reference":
+                reference_reply = reply
                 self.ctx.note_route_reply(route, reply, variant=True)
             if label == "include_all":
                 self.record(
@@ -2059,8 +2068,13 @@ def coverage_markdown(meta: dict, subjects: dict, coverage: list[dict], write_co
     for kind in sorted(SUBJECT_ABSENT):
         subject = subjects.get(kind)
         lines.append(f"- {kind}: {subject['role']}" if subject else f"- {kind}: {SUBJECT_ABSENT[kind]}")
+    unrecorded = [e for e in coverage if e["reason_code"].startswith("include_all_")]
+    without = [e for e in coverage if not e["reason_code"].startswith("include_all_")]
     lines += ["", "## Routes without an example", ""]
-    for entry in sorted(coverage, key=lambda e: (e["path"], e["method"])):
+    for entry in sorted(without, key=lambda e: (e["path"], e["method"])):
+        lines.append(f"- `{entry['method']} {entry['path']}` [{entry['reason_code']}]: {entry['reason']}")
+    lines += ["", "## Variants not recorded", ""]
+    for entry in sorted(unrecorded, key=lambda e: (e["path"], e["method"])):
         lines.append(f"- `{entry['method']} {entry['path']}` [{entry['reason_code']}]: {entry['reason']}")
     lines += ["", "## Not called", "", f"- {write_count} write routes are never called.", f"- {excluded_count} account and operator routes are listed above and never called."]
     return "\n".join(lines) + "\n"

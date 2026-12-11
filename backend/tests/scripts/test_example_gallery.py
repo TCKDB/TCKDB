@@ -17,6 +17,7 @@ import io
 import itertools
 import json
 import math
+import re
 import sys
 import zipfile
 from dataclasses import dataclass
@@ -954,7 +955,7 @@ def test_an_include_all_that_answers_as_the_base_does_is_not_recorded(tmp_path):
 def test_a_route_without_include_gets_no_include_all(tmp_path):
     """Kills: an include_all variant on a route that takes no include parameter."""
     document = golden_openapi()
-    _, _, result = run_stub(solve_answering(SOLVE_WITH_SECTIONS), tmp_path, openapi=document)
+    stub, _, result = run_stub(solve_answering(SOLVE_WITH_SECTIONS), tmp_path, openapi=document)
     takes_include = {
         path for path, verbs in document["paths"].items() if any(p["name"] == "include" for p in verbs.get("get", {}).get("parameters", []))
     }
@@ -963,6 +964,77 @@ def test_a_route_without_include_gets_no_include_all(tmp_path):
     assert without, "the run should answer some route that takes no include"
     assert {e["path_template"] for e in include_all_examples(result)} <= takes_include
     assert not [c for c in refused_notes(result) if c["path"] in without]
+    patterns = [re.compile("^" + re.sub(r"\{[^}]+\}", "[^/]+", template) + "$") for template in without]
+    sent = [c for c in stub.calls if any(p.match(c.path) for p in patterns)]
+    assert sent, "a route that takes no include was called"
+    assert not [c for c in sent if (c.params or {}).get("include") == ["all"]]
+
+
+def species_browse_that_walls_its_reference_list(include_adds: bool) -> dict:
+    """A walled list: asked for the reference tier it always adds an empty ``reference_entries`` and its pagination."""
+    base = species_page_world()
+    plain = base[("GET", f"{SCI}/species/browse")]
+
+    def answer(params, _body):
+        params = params or {}
+        body = dict(plain)
+        if params.get("include_reference") == "true":
+            body = {**body, "reference_entries": [], "reference_pagination": {"returned": 0, "total": 0}}
+            if include_adds and params.get("include") == ["all"]:
+                body["records"] = [{**plain["records"][0], "sections": ["everything"]}]
+        return body
+
+    return {**base, ("GET", f"{SCI}/species/browse"): answer}
+
+
+def test_include_all_on_a_walled_list_that_adds_nothing_is_not_recorded(tmp_path):
+    """Kills: comparing include_all, sent with include_reference, against a default answer that lacks the reference keys."""
+    _, _, result = run_stub(species_browse_that_walls_its_reference_list(False), tmp_path)
+    assert not [e for e in include_all_examples(result) if e["path_template"] == f"{SCI}/species/browse"]
+
+
+def test_include_all_on_a_walled_list_that_adds_a_section_is_recorded(tmp_path):
+    """Kills: the walled-list comparison hiding an include_all answer that does differ."""
+    _, _, result = run_stub(species_browse_that_walls_its_reference_list(True), tmp_path)
+    assert [e for e in include_all_examples(result) if e["path_template"] == f"{SCI}/species/browse"]
+
+
+def test_include_all_is_not_asked_of_a_list_with_no_rows(tmp_path):
+    """Kills: asking include=all of a route whose default answer holds nothing to expand."""
+    world = species_page_world()
+    world[("GET", f"{SCI}/species/browse")] = lambda params, _body: {"records": [], "note": "asked"} if "include" in (params or {}) else {"records": []}
+    _, _, result = run_stub(world, tmp_path)
+    assert not [e for e in include_all_examples(result) if e["path_template"] == f"{SCI}/species/browse"]
+    assert not [c for c in refused_notes(result) if c["path"] == f"{SCI}/species/browse"]
+
+
+@pytest.mark.parametrize("failure", [Fail(500, {"code": "internal_error", "detail": "x", "context": {}}), Fail(503, {})])
+def test_an_include_all_that_fails_server_side_is_noted_as_failed_not_refused(tmp_path, failure):
+    """Kills: a 5xx reported as the server refusing include=all; a failed answer recorded as an example."""
+    _, _, result = run_stub(solve_answering(failure), tmp_path)
+    assert not include_all_examples(result)
+    (entry,) = [c for c in refused_notes(result) if c["path"] == SOLVE_DETAIL]
+    assert entry["reason_code"] == "include_all_failed" and str(failure.status) in entry["reason"]
+
+
+def test_variants_not_recorded_are_listed_under_their_own_heading(tmp_path):
+    """Kills: listing a route that has a default example under "Routes without an example"."""
+    refusal = Fail(422, {"code": "unknown_include_token", "detail": "x", "context": {}})
+    run_stub(solve_answering(refusal), tmp_path)
+    text = (tmp_path / "coverage.md").read_text()
+    line = f"`GET {SOLVE_DETAIL}` [include_all_refused]"
+    before, _, after = text.partition("## Variants not recorded")
+    assert line in after and line not in before
+    assert after.index(line) < after.index("## Not called")
+
+
+def test_include_all_asks_for_geometry_on_the_routes_that_know_only_that_token():
+    """Kills: sending include=all to the lookup routes, which expand ``geometry`` alone and ignore ``all``."""
+    module = load_script()
+    routes = {route.path: route for route in module.list_routes(golden_openapi()) if route.method == "GET"}
+    for path in ("/api/v1/lookup/calculations", "/api/v1/lookup/species-calculation"):
+        assert module.include_all_tokens(routes[path]) == ["geometry"], path
+    assert module.include_all_tokens(routes[SOLVE_DETAIL]) == ["all"]
 
 
 RXE_FIRST, RXE_KINETICS = mkref("rxe", "f"), mkref("rxe", "k")
