@@ -31,6 +31,10 @@ The three parser gotchas are handled here (see ``units.py``):
    and the Chebyshev coefficients are unit-invariant under that relabelling.
 3. ``Log(...)`` paths re-rooted at ``<run_dir>/Data`` (``resolve_log_path``), also when the author's directory is
    named ``data_<tag>``.
+
+With ``include_artifacts``, a transition state's ``irc.out`` / ``irc_<tag>.out`` files beside its frequency log are
+attached as ``irc`` calculations (``find_irc_logs``). A log carries no verdict, so no ``validation_evidence`` is
+written and the upload still warns ``transition_state_missing_irc_evidence``.
 """
 
 from __future__ import annotations
@@ -58,6 +62,7 @@ from .arkane_pdep_parser import (
     DataFile,
     PlogFit,
     SupportingInfo,
+    find_irc_logs,
     parse_all_conformers,
     parse_arkane_log,
     parse_data_file,
@@ -297,6 +302,7 @@ class GapReport:
     species_with_statmech: list[str] = field(default_factory=list)
     ts_built: list[str] = field(default_factory=list)
     ts_stub_no_geometry: list[str] = field(default_factory=list)
+    ts_irc_logs: list[str] = field(default_factory=list)
     channels_built: int = 0
     channels_well_skipping: list[tuple[str, str]] = field(default_factory=list)
     channels_unmapped: list[tuple[str, str]] = field(default_factory=list)
@@ -919,6 +925,27 @@ def build_network_pdep_payload(
                 if art:
                     sp_calc["artifacts"] = [art]
             ts_calcs.append(sp_calc)
+        # IRC logs staged beside the TS's own: stored as irc calculations, no verdict is stated for them.
+        if include_artifacts and data and data.frequencies_log:
+            irc_keys: set[str] = set()
+            for log in find_irc_logs(data.frequencies_log, run.run_dir):
+                irc_key = f"{ts_label}_{log.stem.lower()}"
+                while irc_key in irc_keys:
+                    irc_key += "_"
+                irc_keys.add(irc_key)
+                art = _artifact(log)
+                if art:
+                    ts_calcs.append(
+                        {
+                            "key": irc_key,
+                            "type": "irc",
+                            "geometry_key": geom_key,
+                            "software_release": opt_software,
+                            "level_of_theory": _lot_opt(inp),
+                            "artifacts": [art],
+                        }
+                    )
+                    gap.ts_irc_logs.append(f"{ts_label}/{log.name}")
 
         transition_states.append(
             {

@@ -79,6 +79,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"TS full ab-initio ({len(gap.ts_built)}): {gap.ts_built}", file=sys.stderr)
     if gap.ts_stub_no_geometry:
         print(f"TS stubs (no geometry -> micro_reaction only): {gap.ts_stub_no_geometry}", file=sys.stderr)
+    if gap.ts_irc_logs:
+        print(f"TS IRC logs attached ({len(gap.ts_irc_logs)}): {gap.ts_irc_logs}", file=sys.stderr)
     print(f"species with statmech ({len(gap.species_with_statmech)}): {gap.species_with_statmech}", file=sys.stderr)
     print(f"torsions emitted for: {gap.torsions_emitted}", file=sys.stderr)
     if gap.treatment_unstated:

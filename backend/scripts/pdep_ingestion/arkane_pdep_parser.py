@@ -812,19 +812,49 @@ def resolve_log_path(embedded_path: str, run_dir: Path) -> Path:
     tail = "/".join(parts[named[-1] + 1:]) if named else Path(embedded_path).name
     # Prefer whichever data directory exists on disk (Data then data); default
     # to capitalised ``Data`` so behaviour is unchanged for the common layout.
+    data_root = _data_root(run_dir)
+    return _inside(data_root, (data_root / tail).resolve())
+
+
+def _data_root(run_dir: Path) -> Path:
     data_root = (run_dir / "Data").resolve()
     if not data_root.exists():
         lowercase_root = (run_dir / "data").resolve()
         if lowercase_root.exists():
             data_root = lowercase_root
-    resolved = (data_root / tail).resolve()
-    # Containment guard: a crafted ``..`` tail must not escape the data root.
+    return data_root
+
+
+def _inside(data_root: Path, resolved: Path) -> Path:
+    # Containment guard: a crafted ``..`` tail or a symlink must not escape the data root.
     if data_root not in resolved.parents and resolved != data_root:
         raise ValueError(
             f"Resolved Log() path {resolved} escapes the run data directory "
             f"{data_root}; refusing to read."
         )
     return resolved
+
+
+_IRC_LOG_NAME = re.compile(r"irc([_-][^/]*)?\.(out|log)", re.IGNORECASE)
+
+
+def find_irc_logs(frequencies_log: str, run_dir: Path) -> list[Path]:
+    """IRC logs staged in a transition state's data directory, sorted by name.
+
+    That directory is the one holding its frequency log; a log is ``irc.out`` or ``irc_<tag>.out`` (``.log`` too).
+    Each is held to the same containment guard as :func:`resolve_log_path`.
+    """
+    ts_dir = resolve_log_path(frequencies_log, run_dir).parent
+    if not ts_dir.is_dir():
+        return []
+    data_root = _data_root(run_dir)
+    logs = []
+    for candidate in sorted(ts_dir.iterdir()):
+        if _IRC_LOG_NAME.fullmatch(candidate.name):
+            _inside(data_root, candidate.resolve())
+            if candidate.is_file():
+                logs.append(candidate)
+    return logs
 
 
 # ---------------------------------------------------------------------------
