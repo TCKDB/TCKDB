@@ -942,12 +942,22 @@ describe("species-entry page: the Networks section", () => {
     })
 
     it("has no Networks section for an entry in no network", async () => {
+        let answered = false
         server.use(...handlers())
+        server.use(http.get("/api/v1/scientific/networks/search", () => {
+            answered = true
+            return HttpResponse.json({ records: [], pagination: { offset: 0, limit: 50, returned: 0, total: 0 } })
+        }))
         window.history.replaceState({}, "", `/species-entries/${entryRef}`)
         render(<App />)
         await screen.findByRole("heading", { name: "Its 3D shapes" })
-        await waitFor(() => expect(screen.queryByRole("status", { name: /networks/i })).not.toBeInTheDocument())
+        await waitFor(() => expect(answered).toBe(true))
+        // Let the answer reach the page; the section and its contents-list entry must still be absent.
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
         expect(screen.queryByRole("heading", { name: "Networks" })).not.toBeInTheDocument()
+        expect(screen.queryByText(/Loading the networks/)).not.toBeInTheDocument()
+        expect(document.getElementById("entry-networks")).toBeNull()
+        expect(document.querySelector('a[href$="#entry-networks"]')).toBeNull()
     })
 })
 

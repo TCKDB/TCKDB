@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
@@ -7,6 +7,7 @@ import { resetAllRequestCaches } from "../api/requestCache"
 import { PageSectionsProvider } from "./PageSections"
 import { SpeciesEntryRelationshipMap } from "./RelationshipMap"
 import { EntryNetworks } from "./EntryNetworks"
+import { usePageSections } from "../hooks/usePageSections"
 import { DEPOSITOR_SENTINEL } from "../test/depositorSentinel"
 
 const server = setupServer()
@@ -38,6 +39,11 @@ function networkRecord(ref: string, over: { surface_key?: string | null; status?
 
 function reply(records: unknown[], total = records.length) {
     return () => HttpResponse.json({ records, pagination: { offset: 0, limit: 50, returned: records.length, total } })
+}
+
+function SectionsProbe() {
+    const sections = usePageSections()
+    return <p data-testid="sections">{sections.length === 0 ? "none" : sections.map((entry) => entry.id).join(",")}</p>
 }
 
 const section = () => (
@@ -100,6 +106,34 @@ describe("EntryNetworks", () => {
         expect(screen.getByRole("link", { name: /^Network$/ })).toHaveAttribute("href", "/networks/net_a")
     })
 
+    it("writes a charged network's charge as an ion is written", async () => {
+        server.use(http.get(NETWORKS_URL, reply([
+            networkRecord("net_a", { surface_key: "CHO2.q-1" }),
+            networkRecord("net_b", { surface_key: "H3N2.q2" }),
+            networkRecord("net_c", { surface_key: "H4N2.q1" }),
+        ])))
+        render(section())
+        const minus = await screen.findByRole("link", { name: "Network CHO2\u2212" })
+        expect(minus.querySelector("sup")?.textContent).toBe("\u2212")
+        expect(screen.getByRole("link", { name: "Network H3N22+" }).querySelector("sup")?.textContent).toBe("2+")
+        expect(screen.getByRole("link", { name: "Network H4N2+" }).querySelector("sup")?.textContent).toBe("+")
+        expect(document.body.textContent).not.toMatch(/\.q|q-1/)
+    })
+
+    it("shows a surface key it cannot read exactly as served, with no guessed formatting", async () => {
+        server.use(http.get(NETWORKS_URL, reply([networkRecord("net_a", { surface_key: "H2[2H]2N2.q0" })])))
+        render(section())
+        const link = await screen.findByRole("link", { name: "Network H2[2H]2N2.q0" })
+        expect(link.querySelector("sub, sup")).toBeNull()
+    })
+
+    it("encodes a network ref in its link", async () => {
+        server.use(http.get(NETWORKS_URL, reply([networkRecord("net a/b?c")])))
+        render(section())
+        const link = await screen.findByRole("link", { name: /^Network/ })
+        expect(link.getAttribute("href")).toBe("/networks/net%20a%2Fb%3Fc")
+    })
+
     it("says so when the list is shorter than the server's total", async () => {
         server.use(http.get(NETWORKS_URL, reply([networkRecord("net_a"), networkRecord("net_b")], 75)))
         render(section())
@@ -107,12 +141,37 @@ describe("EntryNetworks", () => {
         expect(screen.getByText(/2 of 75/)).toBeInTheDocument()
     })
 
-    it("shows a busy note while the read is out", async () => {
-        server.use(http.get(NETWORKS_URL, () => new Promise<Response>(() => {})))
+    it("shows nothing, not even a heading, while the read is out", async () => {
+        let asked = false
+        server.use(http.get(NETWORKS_URL, () => { asked = true; return new Promise<Response>(() => {}) }))
+        const { container } = render(section())
+        await waitFor(() => expect(asked).toBe(true))
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
+        expect(container.querySelector("section")).toBeNull()
+        expect(screen.queryByRole("heading", { name: "Networks" })).not.toBeInTheDocument()
+        expect(screen.queryByText(/Loading the networks/)).not.toBeInTheDocument()
+    })
+
+    it("registers no contents-list entry until a network has been read", async () => {
+        let release: () => void = () => {}
+        const gate = new Promise<void>((resolve) => { release = resolve })
+        server.use(http.get(NETWORKS_URL, async () => { await gate; return reply([networkRecord("net_a")])() }))
+        render(<MemoryRouter><PageSectionsProvider><EntryNetworks entryRef="spe_1" /><SectionsProbe /></PageSectionsProvider></MemoryRouter>)
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
+        expect(screen.getByTestId("sections")).toHaveTextContent("none")
+        release()
+        await screen.findByRole("heading", { name: "Networks" })
+        expect(screen.getByTestId("sections")).toHaveTextContent("entry-networks")
+    })
+
+    it("says the archive is busy, with the wait, when the read is rate-limited", async () => {
+        server.use(http.get(NETWORKS_URL, () => new HttpResponse(null, { status: 429, headers: { "Retry-After": "1" } })))
         render(section())
-        const note = await screen.findByRole("status")
-        expect(note).toHaveAttribute("aria-busy", "true")
-        expect(note.textContent).toMatch(/Loading the networks/)
+        const alert = await screen.findByRole("alert", {}, { timeout: 4000 })
+        expect(alert.textContent).toMatch(/too many requests/)
+        expect(alert.textContent).toMatch(/Wait about 1 second and reload the page/)
+        expect(screen.getByRole("heading", { name: "Networks" })).toBeInTheDocument()
+        expect(screen.queryByRole("list")).not.toBeInTheDocument()
     })
 
     it("says the networks could not be loaded when the read fails", async () => {
@@ -130,11 +189,12 @@ describe("EntryNetworks", () => {
     })
 
     it("renders nothing when the entry is in no network", async () => {
-        let asked = false
-        server.use(http.get(NETWORKS_URL, () => { asked = true; return reply([])() }))
+        let answered = false
+        server.use(http.get(NETWORKS_URL, () => { answered = true; return reply([])() }))
         const { container } = render(section())
-        await waitFor(() => expect(asked).toBe(true))
-        await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument())
+        await waitFor(() => expect(answered).toBe(true))
+        // Let the answer reach the component; the section must still be absent afterwards.
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
         expect(container.querySelector("section")).toBeNull()
         expect(screen.queryByRole("heading", { name: "Networks" })).not.toBeInTheDocument()
     })
