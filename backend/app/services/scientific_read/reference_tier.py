@@ -28,7 +28,7 @@ from typing import Any
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from app.api.errors import NotFoundError, not_found
+from app.api.errors import NotFoundError
 from app.db.models.common import EvidenceBasis, RecordReviewStatus, SubmissionRecordType
 from app.db.models.record_review import RecordReview
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES, SCIENTIFIC_RECORD_BASES
@@ -526,10 +526,15 @@ def selection_reference_block(not_shown: int) -> dict[str, Any]:
 
 
 def reference_tier_not_found(kind_label: str, *, ref: str | None, record_type: SubmissionRecordType) -> NotFoundError:
-    """The 404 a detail read of a reference-tier record answers without the switch. Echoes the ref, never a row id."""
-    return not_found(
-        kind_label,
-        ref=ref,
+    """The 404 a detail read of a reference-tier record answers without the switch.
+
+    The text says the record exists; it is built from the code and the request's own values only. Echoes the ref, never a row id.
+    """
+    detail = f"{kind_label} exists but is reference tier; read it with {INCLUDE_WITH}"
+    if ref is not None:
+        detail += f" ({kind_label}_ref={ref!r})"
+    return NotFoundError(
+        detail,
         code=REFERENCE_TIER_CODE,
         context={"record_type": record_type.value, "include_with": INCLUDE_WITH},
     )

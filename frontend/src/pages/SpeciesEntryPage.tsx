@@ -17,6 +17,7 @@ import { EntryTabs } from "../components/EntryTabs"
 import { EntryThermoSection } from "../components/EntryThermoSection"
 import { Breadcrumbs } from "../components/Breadcrumbs"
 import { BareEntryNotice } from "../components/BareEntryNotice"
+import { EntryNetworks } from "../components/EntryNetworks"
 import { EntryNumbers } from "../components/EntryNumbers"
 import { SpeciesFace } from "../components/Formula"
 import { OtherVersions } from "../components/OtherVersions"
@@ -343,6 +344,7 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
                 <EntryReportedValues entryRef={entryRef} />
             </>
         )}
+        <EntryNetworks entryRef={entryRef} />
         </PageShell>
     </section>
 }

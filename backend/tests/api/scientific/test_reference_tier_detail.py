@@ -44,6 +44,33 @@ def test_a_reference_record_detail_is_404_without_the_switch(client, db_session,
     assert body["context"]["include_with"] == "include_reference=true"
 
 
+def assert_says_the_record_exists(detail: str) -> None:
+    """The text of a ``record_is_reference_tier`` 404 tells the reader the record exists and how to read it."""
+    assert "not found" not in detail.lower(), detail
+    assert "exists" in detail and "reference tier" in detail, detail
+    assert "include_reference=true" in detail, detail
+
+
+@pytest.mark.parametrize("by", ["ref", "id"])
+@pytest.mark.parametrize(("kind", "template"), DETAIL_ROUTES, ids=IDS)
+def test_the_reference_tier_404_says_the_record_exists(client, db_session, kind, template, by):
+    """Kills: a detail that says "not found" for a record that exists and is only withheld by the tier."""
+    world = build_reference_world(db_session)
+    response = client.get(template.format(handle=_handle(world, f"{kind}_r", by)))
+    assert response.status_code == 404, response.text
+    assert response.json()["code"] == CODE
+    assert_says_the_record_exists(response.json()["detail"])
+
+
+def test_the_reference_tier_detail_keeps_the_ref_and_never_a_row_id(client, db_session):
+    world = build_reference_world(db_session)
+    row = world.records["sm_r"]
+    body = client.get(f"{BASE}/statmech/{row.public_ref}").json()
+    assert row.public_ref in body["detail"]
+    by_id = client.get(f"{BASE}/statmech/{row.id}").json()
+    assert str(row.id) not in by_id["detail"]
+
+
 @pytest.mark.parametrize(("kind", "template"), DETAIL_ROUTES[:4], ids=IDS[:4])
 def test_the_switch_serves_it_under_reference_record(client, db_session, kind, template):
     world = build_reference_world(db_session)
