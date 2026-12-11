@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: submission approval is a recorded act with a dry run (Unreleased)
+
+- `GET /submissions/{id}/approval-plan` (curator or admin) returns what approving the submission would do now, and writes nothing: `would_approve` in approval order (a source before the record resting on it), `already_approved`, `would_refuse` (each with `reason` and, for a source refusal, `required_sources`), `skipped_superseded_records`, `would_deprecate`, `skipped_in_use_records`, `superseded_records_kept`, `calculations_left_in_place`, `blocking_records` and `refusal_code`. Records are named by public ref only. `POST /submissions/{id}/approve` carries out that plan under its locks.
+- The `curator_approved` audit event's `details_json` gains `scope` (`{kind: "submission", submission_ref}`), `approved_records` and `refused_records` (`record_type`, `record_ref`, `reason`); the existing keys stay, each only when not empty.
+- `record_review_event.submission_audit_event_id` points at the `curator_approved` event, and is set on every `created` and `status_change` event a submission approval writes, deprecations included. It is NULL for single-record and bulk reviews, for rejections and for every earlier event.
+- One new revision, `c3d9a5e1f7b4`: a nullable foreign key column, its index, and no backfill. No new environment variable. `tckdb-schemas` 0.207.7, `tckdb-client` 0.260.0.
+
 ## Backend: statmech torsions and applied corrections read back (Unreleased)
 
 - `GET /statmech` and `GET /species-entries/{id}/statmech` no longer answer 500 for a record with torsions (`StatmechTorsionRead` required a `created_at` the table does not have); `GET /applied-energy-corrections` no longer answers 500 for a transition-state target, a scale-factor correction with no source calculation or a role/source pairing the write path would refuse, and now returns `target_transition_state_entry_id` and accepts it as a filter. A stored torsion coordinate with a repeated atom, a thermo point at a non-positive temperature and an energy-transfer row with a non-positive `t_ref_k` read back too: the read schemas no longer enforce rules the tables do not. No migration.
