@@ -74,6 +74,7 @@ def list_statmech(
             selectinload(Statmech.source_calculations),
             selectinload(Statmech.torsions).selectinload(StatmechTorsion.coordinates),
             selectinload(Statmech.electronic_levels),
+            selectinload(Statmech.frequency_scale_factor),
         )
     )
     base = visibility.restrict(base, Statmech.id, SubmissionRecordType.statmech)
@@ -90,6 +91,7 @@ def list_statmech(
                 StatmechTorsion.coordinates
             ),
             selectinload(Statmech.electronic_levels),
+            selectinload(Statmech.frequency_scale_factor),
         )
         .order_by(Statmech.id)
         .offset(pagination.skip)
@@ -117,6 +119,7 @@ def get_statmech(statmech_id: int, session: Session = Depends(get_db)):
                 StatmechTorsion.coordinates
             ),
             selectinload(Statmech.electronic_levels),
+            selectinload(Statmech.frequency_scale_factor),
         )
     )
     if row is None:

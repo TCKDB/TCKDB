@@ -125,6 +125,17 @@ def test_a_legacy_detail_of_a_reference_record_is_404_with_the_code(client, db_s
 
 
 @pytest.mark.parametrize(("kind", "path"), KINDS)
+def test_a_legacy_reference_tier_404_says_the_record_exists(client, db_session, kind, path):
+    """Kills: a legacy detail that says "not found" for a record that exists and is only withheld by the tier."""
+    world = build_reference_world(db_session)
+    response = client.get(f"/api/v1/{path}/{world.records[f'{kind}_r'].id}")
+    assert response.status_code == 404
+    detail = response.json()["detail"]
+    assert "not found" not in detail.lower(), detail
+    assert "exists" in detail and "reference tier" in detail and "include_reference=true" in detail, detail
+
+
+@pytest.mark.parametrize(("kind", "path"), KINDS)
 def test_a_legacy_detail_with_the_switch_says_it_served_the_reference_tier(client, db_session, kind, path):
     world = build_reference_world(db_session)
     response = client.get(f"/api/v1/{path}/{world.records[f'{kind}_r'].id}?include_reference=true")

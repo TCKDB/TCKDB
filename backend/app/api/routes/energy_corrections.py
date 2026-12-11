@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import PaginationParams, get_db
@@ -27,6 +27,7 @@ from app.db.models.energy_correction import (
     EnergyCorrectionScheme,
     FrequencyScaleFactor,
 )
+from app.db.models.transition_state import TransitionStateEntry
 from app.schemas.entities.energy_correction import (
     AppliedEnergyCorrectionRead,
     EnergyCorrectionSchemeRead,
@@ -229,8 +230,21 @@ def list_applied_energy_corrections(
             AppliedEnergyCorrection.application_role == application_role
         )
 
-    hidden = visibility.hidden(session, SubmissionRecordType.applied_energy_correction, base)
+    hidden = visibility.hidden_child(session, SubmissionRecordType.applied_energy_correction, base)
     base = visibility.restrict(base, AppliedEnergyCorrection.id, SubmissionRecordType.applied_energy_correction)
+    # A correction on a transition-state entry is shown only with the entry and its transition state (PARENT_OF).
+    shown_entries = visibility.restrict(
+        select(TransitionStateEntry.id), TransitionStateEntry.id, SubmissionRecordType.transition_state_entry
+    )
+    shown_entries = visibility.restrict(
+        shown_entries, TransitionStateEntry.transition_state_id, SubmissionRecordType.transition_state
+    )
+    base = base.where(
+        or_(
+            AppliedEnergyCorrection.target_transition_state_entry_id.is_(None),
+            AppliedEnergyCorrection.target_transition_state_entry_id.in_(shown_entries),
+        )
+    )
     total = session.scalar(
         select(func.count()).select_from(base.subquery())
     ) or 0
