@@ -110,3 +110,14 @@ def test_every_unexposed_reason_is_substantive():
     entries = unexposed_query_parameters()
     assert entries
     assert all(len(u.reason) >= 40 for u in entries)
+
+
+def test_the_reference_paging_parameters_are_arguments_of_every_method_that_declares_them(spec):
+    """Kills: declaring the paging of the reference list unexposed, which leaves its second page unreachable."""
+    from tckdb_client._parity import query_parameter_map, unexposed_query_parameters
+
+    paging = {"reference_offset", "reference_limit", "reference_cursor"}
+    assert not paging & {u.name for u in unexposed_query_parameters()}
+    mapped = [m for m in query_parameter_map(spec, TCKDBClient) if m.name in paging]
+    assert len(mapped) >= 3 * 15
+    assert all(m.status == "argument" for m in mapped), [(m.client_method, m.name) for m in mapped if m.status != "argument"]

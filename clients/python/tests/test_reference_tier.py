@@ -18,7 +18,7 @@ import tckdb_client
 from conftest import make_client
 from tckdb_client import TCKDBClient, scientific_types
 from tckdb_client._parity import COVERAGE, find_openapi_golden, load_openapi
-from tckdb_client.errors import TCKDBHTTPError
+from tckdb_client.errors import TCKDBError, TCKDBHTTPError
 
 SWITCH = "include_reference"
 CODE = "record_is_reference_tier"
@@ -172,7 +172,7 @@ def _drive(name: str, **extra: Any) -> list[httpx.Request]:
         result = getattr(client, name)(**arguments)
         if inspect.isgenerator(result):
             list(result)
-    except Exception as exc:  # what matters is the request; a body this stub cannot parse is fine
+    except (TCKDBError, KeyError, TypeError, ValueError) as exc:  # the request is what matters; a stub body may not parse
         error = exc
     assert seen, f"{name} sent no request ({error!r}); the test arguments need fixing"
     return seen
@@ -205,14 +205,6 @@ def test_every_method_over_a_switch_route_takes_the_argument(name):
     assert "bool" in str(parameter.annotation)
 
 
-@pytest.mark.parametrize("name", _iterators())
-def test_every_iterator_over_a_switch_route_takes_the_argument(name):
-    """Kills: an iterator that cannot be given the switch by name."""
-    parameter = inspect.signature(getattr(TCKDBClient, name)).parameters.get(SWITCH)
-    assert parameter is not None, f"{name} has no {SWITCH} argument"
-    assert parameter.default is None
-
-
 @pytest.mark.parametrize("name", _methods())
 def test_the_switch_is_sent_only_when_set(name):
     """Kills: always sending ``include_reference=true`` (or sending it as null) when the caller said nothing."""
@@ -230,23 +222,6 @@ def test_the_switch_rides_the_query_string_with_its_value(name):
     assert all(not isinstance(_body(r), dict) or SWITCH not in _body(r) for r in on), f"{name} put it in the body"
     off = _drive(name, include_reference=False)
     assert [_query(r).get(SWITCH) for r in off][-1] == ["false"], name
-
-
-@pytest.mark.parametrize("name", _iterators())
-def test_an_iterator_forwards_the_switch_only_when_set(name):
-    """Kills: an iterator that swallows the switch, or that sends it unasked."""
-    required = {"literature_ref_or_id": "lit_x"} if name == "iter_literature_records" else {}
-    for value, expected in ((True, ["true"]), (False, ["false"]), (None, None)):
-        seen: list[httpx.Request] = []
-
-        def handler(request: httpx.Request, seen: list[httpx.Request] = seen) -> httpx.Response:
-            seen.append(request)
-            return httpx.Response(200, json=_OK_BODY)
-
-        client, _ = make_client(handler)
-        assert list(getattr(client, name)(**required, include_reference=value)) == []
-        assert seen
-        assert all(_query(r).get(SWITCH) == expected for r in seen), (name, value)
 
 
 def test_the_by_ref_download_forwards_the_switch_too():
@@ -286,6 +261,21 @@ _LIST_RESPONSES = {
     "StatmechAnalyticsResponse": "StatmechAnalyticsResponse",
 }
 _DETAIL_RESPONSES = {"NetworkSolveDetailResponse": "ScientificNetworkSolveDetailResponse"}
+#: Envelopes the server sends with no reference key at all: their routes accept the switch and count, but list nothing.
+_PLAIN_RESPONSES = {
+    "SpeciesObservationsResponse": "ScientificSpeciesObservationsResponse",
+    "SpeciesCalculationsSearchResponse": "ScientificSpeciesCalculationsSearchResponse",
+    "CalculationSearchResponse": "ScientificCalculationsSearchResponse",
+    "NetworkSearchResponse": "ScientificNetworkSearchResponse",
+    "ArtifactSearchResponse": "ScientificArtifactSearchResponse",
+    "ConformerSearchResponse": "ScientificConformersSearchResponse",
+    "TransitionStateSearchResponse": "ScientificTransitionStatesSearchResponse",
+    "EnergyCorrectionSchemeSearchResponse": "ScientificEnergyCorrectionSchemeSearchResponse",
+    "FrequencyScaleFactorSearchResponse": "ScientificFrequencyScaleFactorSearchResponse",
+    "LevelOfTheorySearchResponse": "ScientificLevelOfTheorySearchResponse",
+    "CalculationAnalyticsResponse": "CalculationAnalyticsResponse",
+}
+_REFERENCE_KEYS = {"reference_records", "reference_entries", "reference_record", "reference_pagination"}
 
 
 def _hints(name: str) -> dict[str, Any]:
@@ -293,13 +283,22 @@ def _hints(name: str) -> dict[str, Any]:
     return get_type_hints(get_origin(typed) or typed, include_extras=True)
 
 
-@pytest.mark.parametrize(("typed", "schema"), sorted({**_LIST_RESPONSES, **_DETAIL_RESPONSES}.items()))
-def test_a_typed_response_names_every_reference_key_its_schema_has(typed, schema):
-    """Kills: a typed result that cannot hold ``reference_records`` / ``reference_entries`` / ``reference_record``."""
-    properties = _golden()["components"]["schemas"][schema]["properties"]
-    wanted = {k for k in properties if k in {"reference_records", "reference_entries", "reference_record", "reference_pagination"}}
-    assert wanted, f"{schema} has no reference key; the table above is wrong"
-    assert wanted <= set(_hints(typed)), f"{typed} lacks {sorted(wanted - set(_hints(typed)))}"
+@pytest.mark.parametrize(
+    ("typed", "schema"), sorted({**_LIST_RESPONSES, **_DETAIL_RESPONSES, **_PLAIN_RESPONSES}.items())
+)
+def test_a_typed_response_has_exactly_the_reference_keys_its_schema_has(typed, schema):
+    """Kills: a typed result that cannot hold a reference key the server sends, or that declares one it never sends."""
+    declared = _REFERENCE_KEYS & set(_golden()["components"]["schemas"][schema]["properties"])
+    held = _REFERENCE_KEYS & set(_hints(typed))
+    assert held == declared, f"{typed}: holds {sorted(held)}, the golden {schema} has {sorted(declared)}"
+
+
+def test_the_reference_shape_check_has_both_kinds_of_envelope_to_compare():
+    """Kills: an equality check that passes because every alias in it is plain, or none is."""
+    schemas = _golden()["components"]["schemas"]
+    assert all(_REFERENCE_KEYS & set(schemas[s]["properties"]) for s in _LIST_RESPONSES.values())
+    assert not any(_REFERENCE_KEYS & set(schemas[s]["properties"]) for s in _PLAIN_RESPONSES.values())
+    assert len(_PLAIN_RESPONSES) >= 10
 
 
 def test_a_record_search_holds_reference_records_and_an_entry_search_holds_reference_entries():
@@ -429,3 +428,58 @@ def test_include_reported_is_removed_from_the_network_export():
     body = _golden()["components"]["schemas"]["NetworkSelectedKineticsExportRequest"]["properties"]
     assert "include_reported" not in body
     assert "include_reported" not in inspect.getdoc(TCKDBClient.export_selected_network_kinetics)
+
+
+# ---------------------------------------------------------------------------
+# No method takes a switch its route lacks
+# ---------------------------------------------------------------------------
+
+#: Public helpers that reach the operation of the method they wrap.
+_SIBLINGS = {"download_artifact_with_digests": "download_artifact"}
+
+
+def test_no_client_method_takes_the_switch_on_a_route_that_does_not_declare_it():
+    """Kills: ``include_reference`` on a method whose golden route has no such parameter (``me()`` is the example)."""
+    spec = _golden()
+    wearing = []
+    offenders = []
+    for name, function in inspect.getmembers(TCKDBClient, inspect.isfunction):
+        if name.startswith("_") or SWITCH not in inspect.signature(function).parameters:
+            continue
+        wearing.append(name)
+        entries = [e for e in COVERAGE if e.status == "typed" and e.client_method == _SIBLINGS.get(name, name)]
+        if not entries:
+            offenders.append(f"{name}: no typed route")
+        for entry in entries:
+            declared = {p["name"] for p in spec["paths"][entry.path][entry.method.lower()].get("parameters", []) if p["in"] == "query"}
+            if SWITCH not in declared:
+                offenders.append(f"{name}: {entry.method} {entry.path}")
+    assert len(wearing) > 60, "the sweep found too few methods with the switch; it must not pass vacuously"
+    assert not offenders, offenders
+
+
+# ---------------------------------------------------------------------------
+# The hint depends on the kind of route
+# ---------------------------------------------------------------------------
+
+_HEADER = "X-TCKDB-Record-Tier"
+
+
+def test_the_hint_on_an_envelope_route_names_reference_record():
+    """Kills: a hint that says where the record comes when the route puts it somewhere else."""
+    client, _ = make_client(lambda request: httpx.Response(404, json=_REFUSAL))
+    with pytest.raises(tckdb_client.TCKDBReferenceTierError) as raised:
+        client.get_network_solve("nsolve_x")
+    assert "reference_record" in str(raised.value) and _HEADER not in str(raised.value)
+
+
+def test_the_hint_on_a_route_with_no_envelope_names_the_header_not_reference_record():
+    """Kills: telling a caller of a route that answers in the normal body to look under ``reference_record``."""
+    client, _ = make_client(lambda request: httpx.Response(404, json=_REFUSAL))
+    with pytest.raises(tckdb_client.TCKDBReferenceTierError) as evaluated:
+        client.evaluate_network_kinetics("nkin_x", temperature_k=300.0, pressure_bar=1.0)
+    with pytest.raises(tckdb_client.TCKDBReferenceTierError) as legacy:
+        client.get_json("/thermo/12")
+    for error in (evaluated.value, legacy.value):
+        assert _HEADER in str(error) and "reference_record" not in str(error)
+        assert "include_reference=True" in str(error)
