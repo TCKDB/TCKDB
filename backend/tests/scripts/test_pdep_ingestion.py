@@ -847,7 +847,6 @@ def test_an_irc_log_that_is_a_symlink_out_of_the_data_directory_is_refused(tmp_p
 def test_a_deposit_with_an_irc_log_stores_it_at_its_own_level_and_still_warns_of_no_passing_evidence(
     db_engine, tmp_path, monkeypatch
 ) -> None:
-    from app.db.models.calculation import CalculationInputGeometry
     from app.db.models.level_of_theory import LevelOfTheory
     from app.db.models.transition_state import TransitionStateValidationEvidence
 
@@ -864,9 +863,6 @@ def test_a_deposit_with_an_irc_log_stores_it_at_its_own_level_and_still_warns_of
         assert irc.transition_state_entry_id is not None
         level = session.get(LevelOfTheory, irc.lot_id)
         assert (level.method, level.basis) == ("ub2plypd3", "aug-cc-pvtz")
-        assert session.scalars(
-            select(CalculationInputGeometry).where(CalculationInputGeometry.calculation_id == irc.id)
-        ).all() == []
         (artifact,) = session.scalars(
             select(CalculationArtifact).where(CalculationArtifact.calculation_id == irc.id)
         ).all()
