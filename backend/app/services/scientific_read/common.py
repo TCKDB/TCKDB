@@ -887,12 +887,8 @@ def shown_predicate(id_column: Any, record_type: SubmissionRecordType, *, detail
     return review_floor_predicate(id_column, record_type, profile=profile)
 
 
-def evidence_withheld_predicate(
-    id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None, reference_wall: bool = True
-) -> Any:
+def evidence_withheld_predicate(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
     """A SQL condition true for the rows of ``record_type`` the evidence rule withholds under the profile.
-
-    ``reference_wall=False`` leaves the reference-tier wall out: only the review floor decides.
 
     The positive form of :func:`linked_evidence_predicate`, for a statement that wants to read the verdict beside the row
     (``SELECT row, <this>``) instead of filtering by it, so a builder that already queries per record learns which of its
@@ -910,7 +906,7 @@ def evidence_withheld_predicate(
             )
             .exists()
         )
-    reference = reference_tier.reference_predicate(id_column, record_type, profile=profile) if reference_wall else None
+    reference = reference_tier.reference_predicate(id_column, record_type, profile=profile)
     if reference is not None:
         parts.append(reference)
     if not parts:
@@ -918,17 +914,34 @@ def evidence_withheld_predicate(
     return parts[0] if len(parts) == 1 else or_(*parts)
 
 
-def linked_evidence_predicate(
-    id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None, reference_wall: bool = True
-) -> Any:
+def linked_evidence_predicate(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
     """A SQL condition true for the rows of ``record_type`` whose evidence the profile leaves visible.
 
     ``id_column`` holds the evidence record id, as for :func:`review_floor_predicate`. The condition is "no review
     row of ``rejected`` or ``deprecated`` status exists", so a record with no review row is visible. Returns ``None``
     when the profile has no floor (exploratory), so a caller adds no condition and its statement is unchanged.
     """
-    withheld = evidence_withheld_predicate(id_column, record_type, profile=profile, reference_wall=reference_wall)
+    withheld = evidence_withheld_predicate(id_column, record_type, profile=profile)
     return None if withheld is None else ~withheld
+
+
+def cited_input_predicate(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
+    """:func:`linked_evidence_predicate` without the reference-tier wall: only a ``rejected`` or ``deprecated`` row hides.
+
+    For a record the subject was produced with, which is listed whatever its tier. ``None`` when the profile has no floor.
+    """
+    profile = profile if profile is not None else current_read_profile()
+    if profile.review_floor is None:
+        return None
+    return ~(
+        select(RecordReview.id)
+        .where(
+            RecordReview.record_type == record_type,
+            RecordReview.record_id == id_column,
+            RecordReview.status.in_(WITHHELD_EVIDENCE_STATUSES),
+        )
+        .exists()
+    )
 
 
 def ids_withheld_as_evidence(

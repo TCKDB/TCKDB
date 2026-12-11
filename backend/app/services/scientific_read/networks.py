@@ -103,6 +103,7 @@ from app.schemas.reads.scientific_network import (
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
+    cited_input_predicate,
     fetch_review_badges,
     linked_evidence_predicate,
     review_summary,
@@ -1617,9 +1618,7 @@ def _collision_parameter_rows(solve_id: int, stmt):
     """
     return where_visible(
         stmt.select_from(NetworkSolveTransport).where(NetworkSolveTransport.solve_id == solve_id),
-        linked_evidence_predicate(
-            NetworkSolveTransport.transport_id, SubmissionRecordType.transport, reference_wall=False
-        ),
+        cited_input_predicate(NetworkSolveTransport.transport_id, SubmissionRecordType.transport),
     )
 
 
@@ -1654,7 +1653,6 @@ def _build_collision_parameters_for_solve(
             sigma_angstrom=row.sigma_angstrom,
             epsilon_over_k_k=row.epsilon_over_k_k,
             tier="reference" if badges[row.transport_id].reference_tier else "scientific",
-            evidence_basis=badges[row.transport_id].evidence_basis,
             scientific_origin=row.scientific_origin,
             literature=_build_literature_summary(session, row.literature_id),
             note=row.note,

@@ -37,7 +37,6 @@ from app.db.models.common import (
     CalculationType,
     EnergyCorrectionConvention,
     EnergyZeroConvention,
-    EvidenceBasis,
     NetworkChannelKind,
     NetworkChannelMechanism,
     NetworkChannelRateTreatment,
@@ -608,10 +607,10 @@ class NetworkSolveCollisionParameterSummary(BaseModel):
 
     One row per link the depositor stated; a species with no row was not linked, and nothing is filled in from
     another transport record of the species. The record is an input the solve was run with, so it is listed whatever
-    its tier. ``tier`` is ``reference`` when its stored evidence basis is not a scientific one, else ``scientific``;
-    ``evidence_basis`` is that basis (``null`` when none is stored). ``scientific_origin``, ``literature`` and ``note``
-    are the source the transport record states. ``review`` is its own review badge. The record's own detail read still
-    answers ``record_is_reference_tier`` without ``include_reference=true``.
+    its tier. ``tier`` is ``reference`` when its stored evidence basis is not a scientific one, else ``scientific``.
+    ``scientific_origin``, ``literature`` and ``note`` are the source the transport record states. ``review`` is its
+    own review badge. The record's own detail read still answers ``record_is_reference_tier`` without
+    ``include_reference=true``.
     """
 
     species_entry_ref: str
@@ -619,7 +618,6 @@ class NetworkSolveCollisionParameterSummary(BaseModel):
     sigma_angstrom: float
     epsilon_over_k_k: float
     tier: Literal["scientific", "reference"]
-    evidence_basis: EvidenceBasis | None = None
     scientific_origin: ScientificOriginKind
     literature: LiteratureSummary | None = None
     note: str | None = None

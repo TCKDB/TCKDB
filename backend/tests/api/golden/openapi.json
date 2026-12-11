@@ -42002,21 +42002,11 @@
         "type": "object"
       },
       "NetworkSolveCollisionParameterSummary": {
-        "description": "The Lennard-Jones parameters a solve used for one species, with the transport record they are from.\n\nOne row per link the depositor stated; a species with no row was not linked, and nothing is filled in from\nanother transport record of the species. The record is an input the solve was run with, so it is listed whatever\nits tier. ``tier`` is ``reference`` when its stored evidence basis is not a scientific one, else ``scientific``;\n``evidence_basis`` is that basis (``null`` when none is stored). ``scientific_origin``, ``literature`` and ``note``\nare the source the transport record states. ``review`` is its own review badge. The record's own detail read still\nanswers ``record_is_reference_tier`` without ``include_reference=true``.",
+        "description": "The Lennard-Jones parameters a solve used for one species, with the transport record they are from.\n\nOne row per link the depositor stated; a species with no row was not linked, and nothing is filled in from\nanother transport record of the species. The record is an input the solve was run with, so it is listed whatever\nits tier. ``tier`` is ``reference`` when its stored evidence basis is not a scientific one, else ``scientific``.\n``scientific_origin``, ``literature`` and ``note`` are the source the transport record states. ``review`` is its\nown review badge. The record's own detail read still answers ``record_is_reference_tier`` without\n``include_reference=true``.",
         "properties": {
           "epsilon_over_k_k": {
             "title": "Epsilon Over K K",
             "type": "number"
-          },
-          "evidence_basis": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EvidenceBasis"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "literature": {
             "anyOf": [

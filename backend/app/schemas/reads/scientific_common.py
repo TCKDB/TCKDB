@@ -387,11 +387,6 @@ class RecordReviewBadge(BaseModel):
     _evidence_basis: EvidenceBasis | None = PrivateAttr(default=None)
 
     @property
-    def evidence_basis(self) -> EvidenceBasis | None:
-        """The stored evidence basis of the record this badge belongs to (``None`` when no review row stores one)."""
-        return self._evidence_basis
-
-    @property
     def reference_tier(self) -> bool:
         """Whether the record this badge belongs to is reference tier (a basis outside the scientific set, or none stored).
 

@@ -9,7 +9,6 @@ from __future__ import annotations
 import pytest
 
 from app.db.models.common import (
-    EvidenceBasis,
     RecordReviewStatus,
     ScientificOriginKind,
     SubmissionRecordType,
@@ -35,7 +34,9 @@ class World:
     """One solve citing a library value (reference tier) and a computed value (calculation-backed)."""
 
 
-def _world(db_session, *, reference: bool = True, computed: bool = True) -> World:
+def _world(
+    db_session, *, reference: bool = True, computed: bool = True, reference_review: bool | None = False
+) -> World:
     w = World()
     network = make_network(db_session)
     w.solve = make_network_solve(db_session, network=network)
@@ -52,7 +53,7 @@ def _world(db_session, *, reference: bool = True, computed: bool = True) -> Worl
             epsilon_over_k_k=250.0,
             literature_id=w.literature.id,
             note="taken from the library table",
-            backed=False,
+            backed=reference_review,
         )
         db_session.add(
             NetworkSolveTransport(
@@ -120,7 +121,6 @@ def test_the_solve_lists_a_reference_tier_record_it_cites_and_marks_its_tier(cli
     assert reference["scientific_origin"] == "estimated"
     assert reference["note"] == "taken from the library table"
     assert reference["literature"]["literature_ref"] == w.literature.public_ref
-    assert reference["evidence_basis"] == EvidenceBasis.none.value
 
     computed = rows[w.computed.public_ref]
     assert computed["tier"] == "scientific"
@@ -202,7 +202,7 @@ def test_transport_search_still_leaves_the_reference_tier_record_out(client, db_
 @pytest.mark.parametrize("kind", ["reference", "computed"])
 @pytest.mark.parametrize(
     "statuses",
-    [(RecordReviewStatus.rejected,), (RecordReviewStatus.approved, RecordReviewStatus.deprecated)],
+    [(RecordReviewStatus.rejected,), (RecordReviewStatus.deprecated,)],
     ids=["rejected", "deprecated"],
 )
 def test_a_cited_record_that_was_rejected_or_deprecated_is_not_leaked_under_curated(
@@ -216,10 +216,11 @@ def test_a_cited_record_that_was_rejected_or_deprecated_is_not_leaked_under_cura
         set_review(db_session, record_type=SubmissionRecordType.transport, record_id=hidden.id, status=status)
 
     exploratory = _served(client, w, search=search)["record"]
-    assert {row["transport_ref"] for row in exploratory["collision_parameters"]} == {
-        w.reference.public_ref,
-        w.computed.public_ref,
-    }
+    rows = {row["transport_ref"]: row for row in exploratory["collision_parameters"]}
+    assert set(rows) == {w.reference.public_ref, w.computed.public_ref}
+    # Hiding must not change the tier: the reference record stays reference tier once hidden.
+    assert rows[w.reference.public_ref]["tier"] == "reference"
+    assert rows[w.computed.public_ref]["tier"] == "scientific"
 
     served = _served(client, w, search=search, profile="curated")
     assert [row["transport_ref"] for row in served["record"]["collision_parameters"]] == [kept.public_ref]
@@ -228,16 +229,28 @@ def test_a_cited_record_that_was_rejected_or_deprecated_is_not_leaked_under_cura
 
 
 @SEARCH
-def test_a_solve_whose_only_cited_record_is_hidden_reads_empty_under_curated(client, db_session, search):
+@pytest.mark.parametrize("status", [RecordReviewStatus.rejected, RecordReviewStatus.deprecated])
+def test_a_solve_whose_only_cited_record_is_hidden_reads_empty_under_curated(client, db_session, search, status):
     w = _world(db_session, computed=False)
     _approve_solve(db_session, w)
     set_review(
         db_session,
         record_type=SubmissionRecordType.transport,
         record_id=w.reference.id,
-        status=RecordReviewStatus.rejected,
+        status=status,
     )
     served = _served(client, w, search=search, profile="curated")
     assert served["record"]["collision_parameters"] == []
     assert served["record"]["available_sections"]["has_collision_parameters"] is False
     assert w.reference.public_ref not in served["text"]
+
+
+@SEARCH
+def test_a_cited_record_with_no_review_row_is_listed_as_reference_tier_without_naming_a_basis(
+    client, db_session, search
+):
+    w = _world(db_session, computed=False, reference_review=None)
+
+    (row,) = _served(client, w, search=search)["record"]["collision_parameters"]
+    assert row["tier"] == "reference"
+    assert "evidence_basis" not in row
