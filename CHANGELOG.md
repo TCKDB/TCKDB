@@ -25,6 +25,10 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: PDep ingester attaches logs of runs with a tagged data directory (Unreleased)
+
+- `scripts/pdep_ingestion` re-roots `Log()` paths under a directory named `data_<tag>` or `Data-<tag>` onto the run's `Data/`, and gives an atom whose data file states its energy as a number the single-point log its `geometry` entry names, so `--artifacts` attaches the outputs of such a run. No migration, no API change.
+
 ## Backend: statmech torsions and applied corrections read back (Unreleased)
 
 - `GET /statmech` and `GET /species-entries/{id}/statmech` no longer answer 500 for a record with torsions (`StatmechTorsionRead` required a `created_at` the table does not have); `GET /applied-energy-corrections` no longer answers 500 for a transition-state target, a scale-factor correction with no source calculation or a role/source pairing the write path would refuse, and now returns `target_transition_state_entry_id` and accepts it as a filter. A stored torsion coordinate with a repeated atom, a thermo point at a non-positive temperature and an energy-transfer row with a non-positive `t_ref_k` read back too: the read schemas no longer enforce rules the tables do not. No migration.

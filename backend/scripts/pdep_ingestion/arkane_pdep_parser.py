@@ -799,16 +799,20 @@ def resolve_log_path(embedded_path: str, run_dir: Path) -> Path:
 
     Gotcha #3: the embedded paths point at the author's home directory. We
     re-root them at the run's data directory by keeping the tail after the last
-    ``/Data/`` (or ``/data/``) segment. Both the capitalised ``Data`` (older
-    runs) and lowercase ``data`` (newer runs) layouts are honoured: whichever
-    directory actually exists under ``run_dir`` is used as the root.
+    ``/Data/`` (or ``/data/``) segment, else after the last directory named
+    ``data_<tag>`` or ``Data-<tag>``, else only the file name. Both the
+    capitalised ``Data`` (older runs) and lowercase ``data`` (newer runs)
+    layouts are honoured: whichever directory actually exists under ``run_dir``
+    is used as the root.
     """
     lower = embedded_path.lower()
     idx = lower.rfind("/data/")
     if idx != -1:
         tail = embedded_path[idx + len("/data/"):]
     else:
-        tail = Path(embedded_path).name
+        parts = embedded_path.split("/")
+        tagged = [i for i, part in enumerate(parts[:-1]) if re.match(r"data[_-]", part, re.IGNORECASE)]
+        tail = "/".join(parts[tagged[-1] + 1:]) if tagged else Path(embedded_path).name
     # Prefer whichever data directory exists on disk (Data then data); default
     # to capitalised ``Data`` so behaviour is unchanged for the common layout.
     data_root = (run_dir / "Data").resolve()

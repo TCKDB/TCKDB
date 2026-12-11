@@ -518,6 +518,51 @@ def test_fixture_artifacts_resolve_local_log_paths() -> None:
     assert sp_calc["artifacts"][0]["filename"] == "sp.out"
 
 
+@pytest.mark.parametrize(
+    "embedded",
+    [
+        "/home/michal/N2H3_PES/data_CCSDT_F12_Aug/N2H3/sp.out",
+        "/home/michal/N2H3_PES/Data-CCSDT/N2H3/sp.out",
+    ],
+)
+def test_a_log_path_under_a_named_data_directory_is_rooted_at_the_run_data_directory(tmp_path, embedded) -> None:
+    from scripts.pdep_ingestion.arkane_pdep_parser import resolve_log_path
+
+    (tmp_path / "Data" / "N2H3").mkdir(parents=True)
+    log = tmp_path / "Data" / "N2H3" / "sp.out"
+    log.write_text("molpro")
+    assert resolve_log_path(embedded, tmp_path) == log.resolve()
+
+
+def test_a_log_path_without_any_data_directory_still_falls_back_to_the_file_name(tmp_path) -> None:
+    from scripts.pdep_ingestion.arkane_pdep_parser import resolve_log_path
+
+    (tmp_path / "Data").mkdir()
+    assert resolve_log_path("/home/michal/run/N2H3/sp.out", tmp_path) == (tmp_path / "Data" / "sp.out").resolve()
+
+
+def test_a_named_data_directory_cannot_lead_out_of_the_run_data_directory(tmp_path) -> None:
+    from scripts.pdep_ingestion.arkane_pdep_parser import resolve_log_path
+
+    (tmp_path / "Data").mkdir()
+    with pytest.raises(ValueError, match="escapes the run data directory"):
+        resolve_log_path("/home/michal/data_run/../../../etc/passwd", tmp_path)
+
+
+def test_logs_named_by_a_data_directory_with_a_suffix_are_attached_to_every_calculation(tmp_path) -> None:
+    import shutil
+
+    run = tmp_path / "run"
+    shutil.copytree(FIXTURE_DIR, run)
+    for data_file in (run / "Data").glob("*.py"):
+        data_file.write_text(data_file.read_text().replace("/Data/", "/data_Level_X/"))
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    n2h4 = next(s for s in payload["species"] if s["key"] == "N2H4")
+    sp_calc = next(c for c in n2h4["calculations"] if c["type"] == "sp")
+    assert [a["kind"] for a in sp_calc["artifacts"]] == ["output_log"]
+    assert sp_calc["artifacts"][0]["filename"] == "sp.out"
+
+
 # ---------------------------------------------------------------------------
 # Full pipeline: parse -> persist -> read back
 # ---------------------------------------------------------------------------
@@ -928,6 +973,30 @@ def test_hydrogen_atom_is_sent_as_its_single_point_not_a_fabricated_opt(tmp_path
     from app.schemas.workflows.network_pdep_upload import NetworkSpeciesIn
 
     NetworkSpeciesIn.model_validate(atom)
+
+
+def test_an_atom_whose_energy_is_a_number_is_sent_with_the_single_point_log_its_geometry_names(tmp_path) -> None:
+    run = _run_with_hydrogen_atom(tmp_path)
+    (run / "Data" / "H").mkdir()
+    (run / "Data" / "H" / "sp.out").write_text("molpro single point of H\n")
+    (run / "Data" / "H.py").write_text(
+        "bonds = {}\n\nexternalSymmetry = 1\n\nspinMultiplicity = 2\n\nopticalIsomers = 1\n\n"
+        "energy = -0.4999\n\ngeometry = Log('/home/author/PES/Data/H/sp.out')\n\n"
+        "frequencies = Log('/home/author/PES/Data/H/sp.out')\n"
+    )
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    atom = next(s for s in payload["species"] if s["key"] == "H")
+    (artifact,) = atom["conformers"][0]["calculation"]["artifacts"]
+    assert (artifact["kind"], artifact["filename"]) == ("output_log", "sp.out")
+
+    # A molecule with no energy log is not given its geometry log in its place.
+    (run / "Data" / "H2.py").write_text(
+        (run / "Data" / "H2.py").read_text().replace("energy = Log(", "energy = 0.0  # Log(")
+    )
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    h2 = next(s for s in payload["species"] if s["key"] == "H2")
+    sp_calc = next(c for c in h2["calculations"] if c["type"] == "sp")
+    assert not sp_calc.get("artifacts")
 
 
 def test_atom_without_an_energy_is_skipped_not_given_a_fabricated_opt(tmp_path) -> None:
