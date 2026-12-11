@@ -233,4 +233,74 @@ def iter_keyset_records(
         cursor = next_cursor
 
 
-__all__ = ["iter_keyset_records", "iter_paginated_records"]
+_REFERENCE_LIST_KEYS = ("reference_records", "reference_entries")
+
+
+def _reference_page(page: object) -> tuple[list[Any], str | None]:
+    """Validate one page of a reference list and return its items and the cursor of the next page."""
+
+    if not isinstance(page, Mapping):
+        raise TCKDBPaginationError("Malformed page: response must be an object.")
+    key = next((k for k in _REFERENCE_LIST_KEYS if isinstance(page.get(k), list)), None)
+    if key is None:
+        raise TCKDBPaginationError(
+            "Malformed page: no 'reference_records' or 'reference_entries' list; the server may predate the "
+            "reference-tier switch."
+        )
+    items: list[Any] = page[key]
+    paging = page.get("reference_pagination")
+    if not isinstance(paging, Mapping):
+        raise TCKDBPaginationError("Malformed page: 'reference_pagination' must be an object.")
+    if _integer_field(paging, "returned") != len(items):
+        raise TCKDBPaginationError("Malformed pagination: returned does not match the reference list.")
+    if "next_cursor" not in paging:
+        raise TCKDBPaginationError(
+            "Malformed page: 'reference_pagination' has no 'next_cursor'; the reference list may be truncated."
+        )
+    next_cursor = paging["next_cursor"]
+    if next_cursor is not None and not isinstance(next_cursor, str):
+        raise TCKDBPaginationError("Malformed page: 'next_cursor' must be a string or null.")
+    if next_cursor is not None and not items:
+        raise TCKDBPaginationError(
+            "Pagination did not advance: the server returned an empty reference page with a next_cursor."
+        )
+    return items, next_cursor
+
+
+def iter_reference_records(
+    fetch_page: Callable[..., Mapping[str, Any]],
+    parameters: Mapping[str, Any],
+) -> Iterator[RecordT]:
+    """Yield the reference-tier records of a search by following ``reference_pagination.next_cursor``.
+
+    The reference list pages on its own parameters, so the main list's filters and paging are passed through
+    unchanged and only ``reference_cursor`` advances. A caller-supplied ``reference_offset`` starts the walk
+    part-way (the first page only: a cursor encodes the position from then on) and ``reference_cursor`` resumes one.
+    A server that sends no reference list, no paging block, a repeated cursor or an empty page that promises more
+    raises :class:`TCKDBPaginationError` rather than looping or returning a set the caller cannot tell is incomplete.
+    """
+
+    stable_parameters = dict(parameters)
+    cursor = stable_parameters.pop("reference_cursor", None)
+    if cursor is not None and not isinstance(cursor, str):
+        raise TCKDBPaginationError("Invalid iterator reference_cursor: expected a string.")
+    start = stable_parameters.pop("reference_offset", None)
+    stable_parameters["include_reference"] = True
+
+    seen_cursors: set[str] = set()
+    while True:
+        position: dict[str, Any] = {"reference_cursor": cursor} if cursor is not None else {}
+        if cursor is None and start:
+            position["reference_offset"] = start
+        items, next_cursor = _reference_page(fetch_page(**stable_parameters, **position))
+        yield from cast(list[RecordT], items)
+
+        if next_cursor is None:
+            return
+        if next_cursor in seen_cursors:
+            raise TCKDBPaginationError("Pagination looped: the server repeated a cursor it had already issued.")
+        seen_cursors.add(next_cursor)
+        cursor = next_cursor
+
+
+__all__ = ["iter_keyset_records", "iter_paginated_records", "iter_reference_records"]

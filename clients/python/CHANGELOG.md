@@ -4,9 +4,11 @@
 
 Needs a server with the reference-tier wall.
 
-- Every typed method and `iter_*` over a route that takes `include_reference` takes `include_reference: bool | None = None`, sent only when set. The routes are those the OpenAPI golden declares it on.
-- Typed results gain `request.reference_tier` (`ReferenceTierEcho`), `reference_records` or, on a species or reaction list, `reference_entries`, and `reference_pagination`. A selection or the network export result gains `reference_tier` (`SelectionReferenceTier`). New shapes: `ScientificEntrySearchResponse`, `ProductAnalyticsResponse`, `ScientificReferenceDetailResponse`, `NetworkSolveDetailResponse`, `ReferencePagination`.
-- A 404 `record_is_reference_tier` raises `TCKDBReferenceTierError` (a `TCKDBHTTPError`) with `record_type` and `include_with`.
+- Every typed method over a route that takes `include_reference` takes `include_reference: bool | None = None`, sent only when set. The routes are those the OpenAPI golden declares it on: 86 methods.
+- The 17 methods over a route with a reference list also take `reference_offset`, `reference_limit` and `reference_cursor`, each sent only when set, so the list can be read past its first page.
+- Breaking: `iter_*` no longer take `include_reference`; a call that passes it raises `TypeError`. The 14 iterators over a route with a reference list take `reference=True` to iterate `reference_records` or `reference_entries` by `reference_pagination.next_cursor` (new `iter_reference_records` in `tckdb_client.pagination`). The other 9 refuse both.
+- Typed results gain `request.reference_tier` (`ReferenceTierEcho`), and where the server sends them `reference_records` or, on a species or reaction list, `reference_entries`, with `reference_pagination` (`ScientificProductSearchResponse`, `ScientificEntrySearchResponse`). `ScientificSearchResponse` is now the envelope with no reference key. A selection or the network export result gains `reference_tier` (`SelectionReferenceTier`). New shapes: `ScientificEntrySearchResponse`, `ProductAnalyticsResponse`, `ScientificReferenceDetailResponse`, `NetworkSolveDetailResponse`, `ReferencePagination`.
+- A 404 `record_is_reference_tier` raises `TCKDBReferenceTierError` (a `TCKDBHTTPError`) with `record_type` and `include_with`. Its message points to `reference_record` on a `/scientific/` read and to the `X-TCKDB-Record-Tier` header on a legacy by-id read or `evaluate`.
 - Breaking: `export_selected_network_kinetics` no longer takes `include_reported`, and `NetworkSelectedKineticsExportRequest` no longer has it; the server refuses it as an unknown key.
 - The parity ledger maps every query parameter of every typed operation to a client argument, or declares it unexposed with a reason (`query_parameter_map`, `diff_query_parameters`).
 

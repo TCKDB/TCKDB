@@ -36,7 +36,7 @@ from tckdb_client.errors import (
     TCKDBValidationError,
 )
 from tckdb_client.idempotency import validate_idempotency_key
-from tckdb_client.pagination import iter_keyset_records
+from tckdb_client.pagination import iter_keyset_records, iter_reference_records
 from tckdb_client.retry import RetryPolicy
 from tckdb_client.scientific_types import (
     ArtifactRecord,
@@ -853,6 +853,7 @@ class TCKDBClient:
             parsed=parsed,
             text=text,
             headers=response.headers,
+            path=response.url.path,
         )
 
     def _send(
@@ -954,6 +955,7 @@ class TCKDBClient:
             parsed=parsed,
             text=text,
             headers=response.headers,
+            path=response.url.path,
         )
 
     @staticmethod
@@ -963,6 +965,7 @@ class TCKDBClient:
         parsed: Any,
         text: str | None,
         headers: Mapping[str, str],
+        path: str | None = None,
     ) -> TCKDBHTTPError:
         code: str | None = None
         detail: object | None = None
@@ -1007,7 +1010,7 @@ class TCKDBClient:
             record_type = context.get("record_type")
             include_with = context.get("include_with")
             return TCKDBReferenceTierError(
-                f"{message} Repeat the read with include_reference=True to get it under reference_record.",
+                f"{message} {_reference_tier_hint(path)}",
                 record_type=record_type if isinstance(record_type, str) else None,
                 include_with=include_with if isinstance(include_with, str) else "include_reference=true",
                 **kwargs,
@@ -1730,6 +1733,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> SpeciesSearchResponse:
         """``GET /scientific/species/search`` — discover species by identity.
 
@@ -1757,7 +1763,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
-            "include_reference": include_reference,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -1788,6 +1794,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> SpeciesBrowseResponse:
         """``GET /scientific/species/browse`` -- list species, no identifier required.
 
@@ -1849,7 +1858,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
-            "include_reference": include_reference,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -1879,6 +1888,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: str = "POST",
     ) -> ReactionSearchResponse:
         """``GET|POST /scientific/reactions/search`` — discover reaction entries.
@@ -1928,7 +1940,7 @@ class TCKDBClient:
             return self.request_json(
                 "GET",
                 "/scientific/reactions/search",
-                params={**common, "profile": profile, "include_reference": include_reference},
+                params={**common, "profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
                 authenticated=False,
             ).data
         body = {k: v for k, v in common.items() if v is not None}
@@ -1936,7 +1948,7 @@ class TCKDBClient:
             "POST",
             "/scientific/reactions/search",
             json=body,
-            params={"profile": profile, "include_reference": include_reference},
+            params={"profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
             authenticated=False,
         ).data
 
@@ -1957,6 +1969,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> ReactionSearchResponse:
         """``GET /scientific/reactions/browse`` -- list reaction entries, no filter required.
 
@@ -2014,7 +2029,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
-            "include_reference": include_reference,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -2054,6 +2069,9 @@ class TCKDBClient:
         check_inputs: bool | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> ReactionKineticsResponse:
         """``GET /scientific/reaction-entries/{reaction_entry_id}/kinetics``.
 
@@ -2096,7 +2114,7 @@ class TCKDBClient:
             "limit": limit,
             "check_inputs": check_inputs,
             "profile": profile,
-            "include_reference": include_reference,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET", path, params=params, authenticated=False
@@ -2131,6 +2149,9 @@ class TCKDBClient:
         check_inputs: bool | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> SpeciesThermoResponse:
         """``GET /scientific/species-entries/{species_entry_id}/thermo``.
 
@@ -2169,7 +2190,7 @@ class TCKDBClient:
             "limit": limit,
             "check_inputs": check_inputs,
             "profile": profile,
-            "include_reference": include_reference,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET", path, params=params, authenticated=False
@@ -2993,6 +3014,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: str = "POST",
     ) -> ThermoSearchResponse:
         """``GET|POST /scientific/thermo/search`` — chemistry-first thermo search.
@@ -3047,14 +3071,14 @@ class TCKDBClient:
             return self.request_json(
                 "GET",
                 "/scientific/thermo/search",
-                params={**body, "profile": profile, "include_reference": include_reference},
+                params={**body, "profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
                 authenticated=False,
             ).data
         return self.request_json(
             "POST",
             "/scientific/thermo/search",
             json={k: v for k, v in body.items() if v is not None},
-            params={"profile": profile, "include_reference": include_reference},
+            params={"profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
             authenticated=False,
         ).data
 
@@ -3096,6 +3120,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: str = "POST",
     ) -> KineticsSearchResponse:
         """``GET|POST /scientific/kinetics/search`` — chemistry-first kinetics search.
@@ -3153,14 +3180,14 @@ class TCKDBClient:
             return self.request_json(
                 "GET",
                 "/scientific/kinetics/search",
-                params={**body, "profile": profile, "include_reference": include_reference},
+                params={**body, "profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
                 authenticated=False,
             ).data
         return self.request_json(
             "POST",
             "/scientific/kinetics/search",
             json={k: v for k, v in body.items() if v is not None},
-            params={"profile": profile, "include_reference": include_reference},
+            params={"profile": profile, **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor)},
             authenticated=False,
         ).data
 
@@ -3273,15 +3300,20 @@ class TCKDBClient:
         method_http: _ScientificSearchMethod,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> Any:
         """Dispatch one scientific search through its GET or POST form.
 
         ``profile`` rides the query string in **both** forms. The backend
         resolves it from a router-level dependency that only reads the
         query, so a profile smuggled into the JSON body would be silently
-        ignored and the answer would come back under the wrong contract.
+        ignored and the answer would come back under the wrong contract. The reference-tier switch and the
+        paging of its list ride the query string the same way.
         """
 
+        reference = _reference_query(include_reference, reference_offset, reference_limit, reference_cursor)
         if not isinstance(method_http, str):
             raise ValueError("method_http must be 'GET' or 'POST'.")
         normalized_method = method_http.upper()
@@ -3291,7 +3323,7 @@ class TCKDBClient:
             return self.request_json(
                 "GET",
                 path,
-                params={**parameters, "profile": profile, "include_reference": include_reference},
+                params={**parameters, "profile": profile, **reference},
                 authenticated=False,
             ).data
         return self.request_json(
@@ -3302,7 +3334,7 @@ class TCKDBClient:
                 for key, value in parameters.items()
                 if value is not None
             },
-            params={"profile": profile, "include_reference": include_reference},
+            params={"profile": profile, **reference},
             authenticated=False,
         ).data
 
@@ -3536,6 +3568,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> NetworkKineticsSearchResponse:
         """Search PDep kinetics with stoichiometric source/sink filters."""
@@ -3577,6 +3612,9 @@ class TCKDBClient:
             method_http=method_http,
             profile=profile,
             include_reference=include_reference,
+            reference_offset=reference_offset,
+            reference_limit=reference_limit,
+            reference_cursor=reference_cursor,
         )
 
     def evaluate_network_kinetics(
@@ -3757,6 +3795,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> NetworkSolveSearchResponse:
         """Search pressure-dependence network solves and their evidence.
@@ -3810,6 +3851,9 @@ class TCKDBClient:
             method_http=method_http,
             profile=profile,
             include_reference=include_reference,
+            reference_offset=reference_offset,
+            reference_limit=reference_limit,
+            reference_cursor=reference_cursor,
         )
 
     def search_statmech(
@@ -3843,6 +3887,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> StatmechSearchResponse:
         """Search statmech records by species, model, evidence, or provenance.
@@ -3887,6 +3934,9 @@ class TCKDBClient:
             method_http=method_http,
             profile=profile,
             include_reference=include_reference,
+            reference_offset=reference_offset,
+            reference_limit=reference_limit,
+            reference_cursor=reference_cursor,
         )
 
     def search_transport(
@@ -3916,6 +3966,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> TransportSearchResponse:
         """Search transport records by species, parameters, or provenance."""
@@ -3950,6 +4003,9 @@ class TCKDBClient:
             method_http=method_http,
             profile=profile,
             include_reference=include_reference,
+            reference_offset=reference_offset,
+            reference_limit=reference_limit,
+            reference_cursor=reference_cursor,
         )
 
     def search_artifacts(
@@ -4047,6 +4103,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> SpeciesStructureSearchResponse:
         """Structure search: exact, substructure, or similarity.
@@ -4087,6 +4146,9 @@ class TCKDBClient:
             method_http=method_http,
             profile=profile,
             include_reference=include_reference,
+            reference_offset=reference_offset,
+            reference_limit=reference_limit,
+            reference_cursor=reference_cursor,
         )
 
     def search_conformers(
@@ -4588,6 +4650,9 @@ class TCKDBClient:
         cursor: str | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> KineticsAnalyticsResponse:
         """``GET /scientific/analytics/kinetics`` — flat kinetics rows.
 
@@ -4630,7 +4695,7 @@ class TCKDBClient:
             "limit": limit,
             "cursor": cursor,
             "profile": profile,
-            "include_reference": include_reference,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -4669,6 +4734,9 @@ class TCKDBClient:
         cursor: str | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> ThermoAnalyticsResponse:
         """``GET /scientific/analytics/thermo`` — flat thermo rows.
 
@@ -4703,7 +4771,7 @@ class TCKDBClient:
             "limit": limit,
             "cursor": cursor,
             "profile": profile,
-            "include_reference": include_reference,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -4743,6 +4811,9 @@ class TCKDBClient:
         cursor: str | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> StatmechAnalyticsResponse:
         """``GET /scientific/analytics/statmech`` — flat statmech rows.
 
@@ -4779,7 +4850,7 @@ class TCKDBClient:
             "limit": limit,
             "cursor": cursor,
             "profile": profile,
-            "include_reference": include_reference,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -4863,144 +4934,179 @@ class TCKDBClient:
             authenticated=False,
         ).data
 
-    def iter_species(self, *, include_reference: bool | None = None, **parameters: Any) -> Iterator[SpeciesRecord]:
-        """Lazily yield every species record matching ``search_species``."""
+    def iter_species(self, *, reference: bool = False, **parameters: Any) -> Iterator[SpeciesRecord]:
+        """Lazily yield every species record matching ``search_species``.
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_species, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_species, parameters, reference)
 
     def iter_species_browse(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[SpeciesRecord]:
         """Lazily yield every species record matching ``browse_species``.
 
         Named ``iter_species_browse`` rather than ``iter_species`` --
         already taken by :meth:`search_species`'s iterator -- even
         though the two yield the identical ``SpeciesRecord`` shape.
+
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
         """
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.browse_species, parameters)
+        return _iterate_records(self.browse_species, parameters, reference)
 
-    def iter_reactions(self, *, include_reference: bool | None = None, **parameters: Any) -> Iterator[ReactionRecord]:
-        """Lazily yield every reaction record matching ``search_reactions``."""
+    def iter_reactions(self, *, reference: bool = False, **parameters: Any) -> Iterator[ReactionRecord]:
+        """Lazily yield every reaction record matching ``search_reactions``.
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_reactions, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
 
-    def iter_thermo(self, *, include_reference: bool | None = None, **parameters: Any) -> Iterator[ThermoRecord]:
-        """Lazily yield every thermo record matching ``search_thermo``."""
+        return _iterate_records(self.search_reactions, parameters, reference)
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_thermo, parameters)
+    def iter_thermo(self, *, reference: bool = False, **parameters: Any) -> Iterator[ThermoRecord]:
+        """Lazily yield every thermo record matching ``search_thermo``.
 
-    def iter_kinetics(self, *, include_reference: bool | None = None, **parameters: Any) -> Iterator[KineticsRecord]:
-        """Lazily yield every kinetics record matching ``search_kinetics``."""
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_kinetics, parameters)
+        return _iterate_records(self.search_thermo, parameters, reference)
+
+    def iter_kinetics(self, *, reference: bool = False, **parameters: Any) -> Iterator[KineticsRecord]:
+        """Lazily yield every kinetics record matching ``search_kinetics``.
+
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_kinetics, parameters, reference)
 
     def iter_species_calculations(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, **parameters: Any
     ) -> Iterator[SpeciesCalculationRecord]:
         """Lazily yield matching species-calculation records."""
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_species_calculations, parameters)
+        return iter_keyset_records(self.search_species_calculations, _records_only(parameters))
 
-    def iter_networks(self, *, include_reference: bool | None = None, **parameters: Any) -> Iterator[NetworkRecord]:
+    def iter_networks(self, **parameters: Any) -> Iterator[NetworkRecord]:
         """Lazily yield every network matching ``search_networks``."""
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_networks, parameters)
+        return iter_keyset_records(self.search_networks, _records_only(parameters))
 
     def iter_network_solves(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[NetworkSolveRecord]:
-        """Lazily yield network-solve records matching the supplied filters."""
+        """Lazily yield network-solve records matching the supplied filters.
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_network_solves, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_network_solves, parameters, reference)
 
     def iter_network_kinetics(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[NetworkKineticsRecord]:
-        """Lazily yield PDep kinetics records matching the supplied filters."""
+        """Lazily yield PDep kinetics records matching the supplied filters.
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_network_kinetics, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
 
-    def iter_statmech(self, *, include_reference: bool | None = None, **parameters: Any) -> Iterator[StatmechRecord]:
-        """Lazily yield statmech records matching the supplied filters."""
+        return _iterate_records(self.search_network_kinetics, parameters, reference)
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_statmech, parameters)
+    def iter_statmech(self, *, reference: bool = False, **parameters: Any) -> Iterator[StatmechRecord]:
+        """Lazily yield statmech records matching the supplied filters.
 
-    def iter_transport(self, *, include_reference: bool | None = None, **parameters: Any) -> Iterator[TransportRecord]:
-        """Lazily yield transport records matching the supplied filters."""
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_transport, parameters)
+        return _iterate_records(self.search_statmech, parameters, reference)
 
-    def iter_artifacts(self, *, include_reference: bool | None = None, **parameters: Any) -> Iterator[ArtifactRecord]:
+    def iter_transport(self, *, reference: bool = False, **parameters: Any) -> Iterator[TransportRecord]:
+        """Lazily yield transport records matching the supplied filters.
+
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_transport, parameters, reference)
+
+    def iter_artifacts(self, **parameters: Any) -> Iterator[ArtifactRecord]:
         """Lazily yield artifact metadata records matching the filters."""
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_artifacts, parameters)
+        return iter_keyset_records(self.search_artifacts, _records_only(parameters))
 
     def iter_species_structures(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[SpeciesStructureRecord]:
-        """Lazily yield every structure-search hit matching the filters."""
+        """Lazily yield every structure-search hit matching the filters.
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_species_structures, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
 
-    def iter_conformers(self, *, include_reference: bool | None = None, **parameters: Any) -> Iterator[ConformerRecord]:
+        return _iterate_records(self.search_species_structures, parameters, reference)
+
+    def iter_conformers(self, **parameters: Any) -> Iterator[ConformerRecord]:
         """Lazily yield conformer groups matching the supplied filters."""
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_conformers, parameters)
+        return iter_keyset_records(self.search_conformers, _records_only(parameters))
 
     def iter_transition_states(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, **parameters: Any
     ) -> Iterator[TransitionStateEntryRecord]:
         """Lazily yield transition-state entries matching the filters."""
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_transition_states, parameters)
+        return iter_keyset_records(self.search_transition_states, _records_only(parameters))
 
     def iter_energy_correction_schemes(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, **parameters: Any
     ) -> Iterator[EnergyCorrectionSchemeRecord]:
         """Lazily yield energy-correction schemes matching the filters."""
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_energy_correction_schemes, parameters)
+        return iter_keyset_records(self.search_energy_correction_schemes, _records_only(parameters))
 
     def iter_frequency_scale_factors(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, **parameters: Any
     ) -> Iterator[FrequencyScaleFactorRecord]:
         """Lazily yield frequency scale factors matching the filters."""
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_frequency_scale_factors, parameters)
+        return iter_keyset_records(self.search_frequency_scale_factors, _records_only(parameters))
 
     def iter_levels_of_theory(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, **parameters: Any
     ) -> Iterator[LevelOfTheoryRecord]:
         """Lazily yield levels of theory matching the filters."""
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_levels_of_theory, parameters)
+        return iter_keyset_records(self.search_levels_of_theory, _records_only(parameters))
 
     def iter_literature_records(
-        self, literature_ref_or_id: int | str, *, include_reference: bool | None = None, **parameters: Any
+        self, literature_ref_or_id: int | str, *, reference: bool = False, **parameters: Any
     ) -> Iterator[LiteratureLinkedRecord]:
         """Lazily yield every record linked to one literature reference.
 
         The reference is a path segment, not a filter, so it is bound here
         and stays fixed across pages.
+
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
         """
 
         def fetch_page(**page_parameters: Any) -> Any:
@@ -5008,44 +5114,54 @@ class TCKDBClient:
                 literature_ref_or_id, **page_parameters
             )
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(fetch_page, parameters)
+        return _iterate_records(fetch_page, parameters, reference)
 
     # Keyset iterators. These follow ``next_cursor`` rather than counting
     # offsets, so a dataset build over a corpus that is still being written
     # to neither skips nor duplicates rows.
 
     def iter_kinetics_analytics(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[KineticsAnalyticsRecord]:
-        """Lazily yield kinetics analytics rows, traversing by cursor."""
+        """Lazily yield kinetics analytics rows, traversing by cursor.
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_kinetics_analytics, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_kinetics_analytics, parameters, reference)
 
     def iter_thermo_analytics(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[ThermoAnalyticsRecord]:
-        """Lazily yield thermo analytics rows, traversing by cursor."""
+        """Lazily yield thermo analytics rows, traversing by cursor.
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_thermo_analytics, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_thermo_analytics, parameters, reference)
 
     def iter_statmech_analytics(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, *, reference: bool = False, **parameters: Any
     ) -> Iterator[StatmechAnalyticsRecord]:
-        """Lazily yield statmech analytics rows, traversing by cursor."""
+        """Lazily yield statmech analytics rows, traversing by cursor.
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_statmech_analytics, parameters)
+        ``reference=True`` yields the reference-tier records (``reference_records`` or ``reference_entries``)
+        instead of the records, following ``reference_pagination.next_cursor``; ``reference_offset`` starts it
+        part-way and ``reference_limit`` sizes its pages.
+        """
+
+        return _iterate_records(self.search_statmech_analytics, parameters, reference)
 
     def iter_calculation_analytics(
-        self, *, include_reference: bool | None = None, **parameters: Any
+        self, **parameters: Any
     ) -> Iterator[CalculationAnalyticsRecord]:
         """Lazily yield calculation analytics rows, traversing by cursor."""
 
-        parameters = _with_reference_switch(parameters, include_reference)
-        return iter_keyset_records(self.search_calculation_analytics, parameters)
+        return iter_keyset_records(self.search_calculation_analytics, _records_only(parameters))
 
     def get_reaction_full(
         self,
@@ -5433,6 +5549,9 @@ class TCKDBClient:
         limit: int | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
+        reference_offset: int | None = None,
+        reference_limit: int | None = None,
+        reference_cursor: str | None = None,
     ) -> LiteratureRecordsResponse:
         """``GET /scientific/literature/{ref_or_id}/records``.
 
@@ -5450,7 +5569,7 @@ class TCKDBClient:
             "cursor": cursor,
             "limit": limit,
             "profile": profile,
-            "include_reference": include_reference,
+            **_reference_query(include_reference, reference_offset, reference_limit, reference_cursor),
         }
         return self.request_json(
             "GET",
@@ -6092,11 +6211,50 @@ def _iter_ndjson(payload: str) -> Iterator[JSONDict]:
         yield _json.loads(stripped)
 
 
-def _with_reference_switch(parameters: Mapping[str, Any], include_reference: bool | None) -> dict[str, Any]:
-    """An iterator's query with ``include_reference`` added only when the caller set it."""
-    if include_reference is None:
-        return dict(parameters)
-    return {**parameters, "include_reference": include_reference}
+def _records_only(parameters: Mapping[str, Any]) -> dict[str, Any]:
+    """An iterator's filters, refusing the reference-tier switch: an iterator yields records, not the reference list."""
+    for name in ("include_reference", "reference"):
+        if name in parameters:
+            raise TypeError(
+                f"{name} is not an argument of this iterator. It yields records; where the route lists reference "
+                "records, pass reference=True to iterate those instead."
+            )
+    return dict(parameters)
+
+
+def _iterate_records(fetch_page: Any, parameters: Mapping[str, Any], reference: bool) -> Iterator[Any]:
+    """Walk the records of a search, or with ``reference`` the reference-tier records it lists apart."""
+    filters = _records_only(parameters)
+    if reference:
+        return iter_reference_records(fetch_page, filters)
+    return iter_keyset_records(fetch_page, filters)
+
+
+def _reference_tier_hint(path: str | None) -> str:
+    """What to do about a refused reference-tier read: where the record comes depends on the kind of route."""
+    if path is None:
+        return "Repeat the read with include_reference=True."
+    if "/scientific/" in path and not path.rstrip("/").endswith("/evaluate"):
+        return "Repeat the read with include_reference=True to get it under reference_record."
+    return (
+        "Repeat the read with include_reference=True; the record is then served in the normal body and the "
+        "X-TCKDB-Record-Tier response header says it is reference tier."
+    )
+
+
+def _reference_query(
+    include_reference: bool | None,
+    reference_offset: int | None,
+    reference_limit: int | None,
+    reference_cursor: str | None,
+) -> dict[str, Any]:
+    """The query keys of the reference-tier switch and the paging of the list it lifts."""
+    return {
+        "include_reference": include_reference,
+        "reference_offset": reference_offset,
+        "reference_limit": reference_limit,
+        "reference_cursor": reference_cursor,
+    }
 
 
 def _clean_params(params: Mapping[str, Any]) -> dict[str, Any]:

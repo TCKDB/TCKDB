@@ -50,13 +50,33 @@ records only, and `response["request"]["reference_tier"]["not_shown"]`
 counts what was left out. Every method over such a route takes
 `include_reference=True`, which lists the reference-tier records under their
 own key: `reference_records` (or `reference_entries` on a species or reaction
-search), paged by `reference_pagination`. They are never mixed into `records`.
-The `iter_*` iterators take the switch too and still yield `records` only.
+search). They are never mixed into `records`. Some routes accept the switch and
+only count (`request["reference_tier"]["not_shown"]`): networks, transition
+states and the composed reaction and network documents. The record lists they
+compose are their own routes.
 
 ```python
 page = client.search_thermo(species_entry_ref=ref, include_reference=True)
 page["records"]            # calculation-backed
 page["reference_records"]  # reference tier, listed apart
+```
+
+The reference list pages on its own parameters, `reference_offset`,
+`reference_limit` (default 50, at most 200) and `reference_cursor`, each sent
+only when set and refused by the server without `include_reference=True`.
+`reference_pagination` carries the totals and `next_cursor`.
+
+```python
+second = client.search_thermo(species_entry_ref=ref, include_reference=True, reference_offset=50)
+```
+
+An `iter_*` iterator yields `records` and takes no `include_reference`. Where
+the route lists reference records, `reference=True` iterates those instead,
+following `reference_pagination.next_cursor`:
+
+```python
+for record in client.iter_thermo(species_entry_ref=ref, reference=True):
+    ...
 ```
 
 A by-ref read of a reference-tier record raises `TCKDBReferenceTierError`

@@ -122,15 +122,15 @@ class TCKDBReferenceTierError(TCKDBHTTPError):
 
 
 __all__ = [
-    "TCKDBError",
-    "TCKDBConnectionError",
-    "TCKDBPaginationError",
-    "TCKDBHTTPError",
-    "TCKDBUnexpectedResponseError",
     "TCKDBAuthenticationError",
-    "TCKDBForbiddenError",
-    "TCKDBValidationError",
     "TCKDBConflictError",
+    "TCKDBConnectionError",
+    "TCKDBError",
+    "TCKDBForbiddenError",
+    "TCKDBHTTPError",
     "TCKDBIdempotencyConflictError",
+    "TCKDBPaginationError",
     "TCKDBReferenceTierError",
+    "TCKDBUnexpectedResponseError",
+    "TCKDBValidationError",
 ]

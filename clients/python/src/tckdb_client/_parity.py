@@ -1236,21 +1236,11 @@ _RESERVED_QUERY = (
     "Reserved by the server: scoping a general read to one release is not implemented and any value is refused "
     "with a 422. The client has no argument for it."
 )
-_REFERENCE_PAGING_QUERY = (
-    "Pages the reference list past its first page. Not a typed argument yet; reachable through get_json() with the "
-    "parameter in the path's query string."
-)
 _UNTYPED_QUERY = (
     "Declared by the operation and not a typed argument of this method. Reachable through get_json() with the "
     "parameter in the path's query string."
 )
 
-_REFERENCE_PAGED_METHODS = (
-    "browse_reactions", "browse_species", "get_literature_records", "get_reaction_kinetics", "get_species_thermo",
-    "search_kinetics", "search_kinetics_analytics", "search_network_kinetics", "search_network_solves",
-    "search_reactions", "search_species", "search_species_structures", "search_statmech",
-    "search_statmech_analytics", "search_thermo", "search_thermo_analytics", "search_transport",
-)
 _SORTED_METHODS = (
     "browse_species", "get_reaction_full", "get_reaction_kinetics", "get_species_observations", "get_species_thermo",
     "search_artifacts", "search_kinetics", "search_network_kinetics", "search_network_solves", "search_networks",
@@ -1261,9 +1251,6 @@ _LEVEL_METHODS = ("browse_levels_of_theory", "search_levels_of_theory")
 
 _UNEXPOSED_QUERY: tuple[UnexposedQueryParameter, ...] = (
     UnexposedQueryParameter("release", _RESERVED_QUERY),
-    UnexposedQueryParameter("reference_offset", _REFERENCE_PAGING_QUERY, _REFERENCE_PAGED_METHODS),
-    UnexposedQueryParameter("reference_limit", _REFERENCE_PAGING_QUERY, _REFERENCE_PAGED_METHODS),
-    UnexposedQueryParameter("reference_cursor", _REFERENCE_PAGING_QUERY, _REFERENCE_PAGED_METHODS),
     UnexposedQueryParameter("sort", _UNTYPED_QUERY, _SORTED_METHODS),
     UnexposedQueryParameter("basis", _UNTYPED_QUERY, ("browse_species",)),
     UnexposedQueryParameter("core_treatment", _UNTYPED_QUERY, _LEVEL_METHODS),

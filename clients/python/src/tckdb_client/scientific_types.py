@@ -159,26 +159,38 @@ class _ScientificListEnvelope(TypedDict, Generic[RecordT], total=False):
     pagination: Required[Pagination]
     next_cursor: str | None
     watermark: WatermarkEcho | None
-    reference_pagination: ReferencePagination | None
 
 
 class ScientificSearchResponse(_ScientificListEnvelope[RecordT], Generic[RecordT], total=False):
-    """A list envelope. ``next_cursor`` is the stable traversal: pass it back as ``cursor``; it is ``None`` on the last
-    page. ``iter_*`` follows it. ``offset`` is random access and is deterministic only for a static corpus.
+    """A list envelope that lists no reference-tier record. ``next_cursor`` is the stable traversal: pass it back as
+    ``cursor``; it is ``None`` on the last page. ``iter_*`` follows it. ``offset`` is random access and is
+    deterministic only for a static corpus.
+
+    The route accepts ``include_reference`` and counts what it leaves out in ``request["reference_tier"]``, but never
+    lists it.
+    """
+
+
+class ScientificProductSearchResponse(_ScientificListEnvelope[RecordT], Generic[RecordT], total=False):
+    """A list envelope over product records (thermo, kinetics, statmech, transport, network solves and fits).
 
     ``records`` holds calculation-backed records only. With ``include_reference=True`` the reference-tier records
-    that match come under ``reference_records``, paged by ``reference_pagination``; without it,
-    ``request["reference_tier"]["not_shown"]`` counts what was left out.
+    that match come under ``reference_records``, paged by ``reference_pagination`` on ``reference_offset``,
+    ``reference_limit`` and ``reference_cursor``; without it, ``request["reference_tier"]["not_shown"]`` counts what
+    was left out.
     """
 
     reference_records: list[RecordT]
+    reference_pagination: ReferencePagination | None
 
 
 class ScientificEntrySearchResponse(_ScientificListEnvelope[RecordT], Generic[RecordT], total=False):
     """A species or reaction list. The reference-tier wall works on entries here: with ``include_reference=True``
-    the entries that exist only for reference records come under ``reference_entries``, never inside ``records``."""
+    the entries that exist only for reference records come under ``reference_entries``, never inside ``records``;
+    ``reference_pagination`` pages them."""
 
     reference_entries: list[RecordT]
+    reference_pagination: ReferencePagination | None
 
 
 class ScientificDetailResponse(TypedDict, Generic[RecordT]):
@@ -1334,10 +1346,10 @@ SpeciesSearchResponse: TypeAlias = ScientificEntrySearchResponse[SpeciesRecord]
 # separately".
 SpeciesBrowseResponse: TypeAlias = ScientificEntrySearchResponse[SpeciesRecord]
 ReactionSearchResponse: TypeAlias = ScientificEntrySearchResponse[ReactionRecord]
-ThermoSearchResponse: TypeAlias = ScientificSearchResponse[ThermoSearchRecord]
+ThermoSearchResponse: TypeAlias = ScientificProductSearchResponse[ThermoSearchRecord]
 
 
-class SpeciesThermoResponse(ScientificSearchResponse[ThermoDetailRecord]):
+class SpeciesThermoResponse(ScientificProductSearchResponse[ThermoDetailRecord]):
     species_entry_ref: str
     species_entry_id: NotRequired[int]
 
@@ -1871,10 +1883,10 @@ class ObservationRecord(TypedDict, total=False):
 SpeciesObservationsResponse: TypeAlias = ScientificSearchResponse[ObservationRecord]
 
 
-KineticsSearchResponse: TypeAlias = ScientificSearchResponse[KineticsSearchRecord]
+KineticsSearchResponse: TypeAlias = ScientificProductSearchResponse[KineticsSearchRecord]
 
 
-class ReactionKineticsResponse(ScientificSearchResponse[KineticsDetailRecord]):
+class ReactionKineticsResponse(ScientificProductSearchResponse[KineticsDetailRecord]):
     reaction_entry_ref: str
     reaction_entry_id: NotRequired[int]
 
@@ -1884,13 +1896,13 @@ SpeciesCalculationsSearchResponse: TypeAlias = ScientificSearchResponse[
 ]
 CalculationSearchResponse: TypeAlias = ScientificSearchResponse[CalculationRecord]
 NetworkSearchResponse: TypeAlias = ScientificSearchResponse[NetworkRecord]
-NetworkSolveSearchResponse: TypeAlias = ScientificSearchResponse[NetworkSolveRecord]
+NetworkSolveSearchResponse: TypeAlias = ScientificProductSearchResponse[NetworkSolveRecord]
 NetworkSolveDetailResponse: TypeAlias = ScientificReferenceDetailResponse[NetworkSolveRecord]
-NetworkKineticsSearchResponse: TypeAlias = ScientificSearchResponse[
+NetworkKineticsSearchResponse: TypeAlias = ScientificProductSearchResponse[
     NetworkKineticsRecord
 ]
-StatmechSearchResponse: TypeAlias = ScientificSearchResponse[StatmechRecord]
-TransportSearchResponse: TypeAlias = ScientificSearchResponse[TransportRecord]
+StatmechSearchResponse: TypeAlias = ScientificProductSearchResponse[StatmechRecord]
+TransportSearchResponse: TypeAlias = ScientificProductSearchResponse[TransportRecord]
 ArtifactSearchResponse: TypeAlias = ScientificSearchResponse[ArtifactRecord]
 SpeciesStructureSearchResponse: TypeAlias = ScientificEntrySearchResponse[
     SpeciesStructureRecord
@@ -1933,7 +1945,7 @@ CompositeSchemeDetailResponse: TypeAlias = ScientificDetailResponse[
 MethodCatalogueDetailResponse: TypeAlias = ScientificDetailResponse[MethodCatalogueRecord]
 BasisSetCatalogueDetailResponse: TypeAlias = ScientificDetailResponse[BasisSetCatalogueRecord]
 LiteratureDetailResponse: TypeAlias = ScientificDetailResponse[LiteratureRecord]
-LiteratureRecordsResponse: TypeAlias = ScientificSearchResponse[
+LiteratureRecordsResponse: TypeAlias = ScientificProductSearchResponse[
     LiteratureLinkedRecord
 ]
 KineticsAnalyticsResponse: TypeAlias = ProductAnalyticsResponse[KineticsAnalyticsRecord]
@@ -2055,6 +2067,7 @@ __all__ = [
     "OrderEcho",
     "OrderKeyEcho",
     "ScientificRequestEcho",
+    "ScientificProductSearchResponse",
     "ScientificSearchResponse",
     "ScientificSoftwareReleaseIdentity",
     "SpeciesBrowseResponse",

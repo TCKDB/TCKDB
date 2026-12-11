@@ -19,9 +19,11 @@ response body, status code, and headers:
 
 `TCKDBReferenceTierError` (a `TCKDBHTTPError`) means the record exists but
 is reference tier: not backed by calculations with output files. Repeat the
-read with `include_reference=True`; the record then comes under
-`reference_record`. `record_type` and `include_with` carry the server's
-context.
+read with `include_reference=True`. On a `/scientific/` read the record then
+comes under `reference_record`; on a legacy by-id read and on `evaluate` it is
+served in the normal body and the `X-TCKDB-Record-Tier: reference` response
+header marks it. The message says which. `record_type` and `include_with` carry
+the server's context.
 
 `TCKDBUnexpectedResponseError` (a `TCKDBHTTPError`) almost always means
 `base_url` names the web site rather than the API: use

@@ -77,7 +77,9 @@ def test_the_paging_arguments_are_sent_only_when_set(name):
 # ---------------------------------------------------------------------------
 
 
-def _reference_server(total: int, *, key: str = "reference_records", prefix: str = "thm", repeat_cursor: bool = False):
+def _reference_server(
+    total: int, *, key: str = "reference_records", ref: str = "thermo_ref", prefix: str = "thm", repeat_cursor: bool = False
+):
     """A mock server holding ``total`` reference records, paged by offset or by the cursor it issued."""
     seen: list[httpx.Request] = []
 
@@ -89,7 +91,7 @@ def _reference_server(total: int, *, key: str = "reference_records", prefix: str
         limit = int(query.get("reference_limit", 50))
         cursor = query.get("reference_cursor")
         offset = int(cursor.split(":")[1]) if cursor else int(query.get("reference_offset", 0))
-        items = [{f"{prefix}_ref": f"{prefix}_{i}"} for i in range(offset, min(offset + limit, total))]
+        items = [{ref: f"{prefix}_{i}"} for i in range(offset, min(offset + limit, total))]
         following = offset + limit
         token = None if following >= total else ("c:0" if repeat_cursor else f"c:{following}")
         body = {
@@ -147,7 +149,7 @@ def test_the_reference_iterator_passes_the_page_size_and_a_starting_offset():
 
 def test_an_entry_list_iterates_reference_entries():
     """Kills: the iterator looking for ``reference_records`` on a species search that serves ``reference_entries``."""
-    _, handler = _reference_server(3, key="reference_entries", prefix="spc")
+    _, handler = _reference_server(3, key="reference_entries", ref="spc_ref", prefix="spc")
     client, _ = make_client(handler)
     assert [r["spc_ref"] for r in client.iter_species(reference=True)] == ["spc_0", "spc_1", "spc_2"]
 
