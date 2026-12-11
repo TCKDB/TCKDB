@@ -25,6 +25,10 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: statmech torsions and applied corrections read back (Unreleased)
+
+- `GET /statmech` and `GET /species-entries/{id}/statmech` no longer answer 500 for a record with torsions (`StatmechTorsionRead` required a `created_at` the table does not have); `GET /applied-energy-corrections` no longer answers 500 for a transition-state target, a scale-factor correction with no source calculation or a role/source pairing the write path would refuse, and now returns `target_transition_state_entry_id` and accepts it as a filter. A stored torsion coordinate with a repeated atom, a thermo point at a non-positive temperature and an energy-transfer row with a non-positive `t_ref_k` read back too: the read schemas no longer enforce rules the tables do not. No migration.
+
 ## Backend: approving a product requires approved sources (Unreleased)
 
 - A statmech, thermo, kinetics, transport or network solve record is refused a move to `approved` unless every source it rests on is approved at that moment. The sources are the calculations in the roles its evidence reads (thermo and statmech: every role except `imported`, and a statmech's torsion scan sources; kinetics: reactant energy, product energy, TS energy and frequency; transport: full transport; network solve: well and barrier energies and frequencies, and the sources of its state energies and channel barriers), the statmech it cites, and its transition-state entry. A network solve also requires the high-pressure-limit kinetics its channel treatments cite. A kinetics record fitted from a network solve is gated by that solve. Composite inputs and identity records (species entry, conformer group, reaction entry, network, and the transport records a solve cites, which can be library values that are never approvable) never gate. A record resting on a source that can never be approved (a reference-only statmech, a reported network solve) stays unapproved.

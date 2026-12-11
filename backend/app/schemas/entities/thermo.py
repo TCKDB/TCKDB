@@ -47,6 +47,7 @@ class ThermoPointUpdate(SchemaBase):
 class ThermoPointRead(ThermoPointBase, ORMBaseSchema):
     """Read schema for a thermo data point."""
 
+    temperature_k: float
     thermo_id: int
 
 

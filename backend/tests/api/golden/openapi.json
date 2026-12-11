@@ -1892,6 +1892,7 @@
         "type": "object"
       },
       "AppliedEnergyCorrectionRead": {
+        "description": "Read schema for an applied correction.",
         "properties": {
           "application_role": {
             "$ref": "#/components/schemas/EnergyCorrectionApplicationRole-Output"
@@ -1999,6 +2000,17 @@
               }
             ],
             "title": "Target Species Entry Id"
+          },
+          "target_transition_state_entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Transition State Entry Id"
           },
           "temperature_k": {
             "anyOf": [
@@ -70224,8 +70236,7 @@
         "type": "object"
       },
       "StatmechTorsionCoordinateRead": {
-        "additionalProperties": false,
-        "description": "Read schema for one torsional coordinate.\n\nInherits the five atom indices from the single coordinate class rather\nthan restating them; the only thing a read adds is the parent id.",
+        "description": "Read schema for one torsional coordinate; the table does not require the atoms to differ.",
         "properties": {
           "atom1_index": {
             "minimum": 1.0,
@@ -70258,12 +70269,12 @@
           }
         },
         "required": [
+          "torsion_id",
           "coordinate_index",
           "atom1_index",
           "atom2_index",
           "atom3_index",
-          "atom4_index",
-          "torsion_id"
+          "atom4_index"
         ],
         "title": "StatmechTorsionCoordinateRead",
         "type": "object"
@@ -70492,22 +70503,6 @@
             "title": "Coordinates",
             "type": "array"
           },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "created_by": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created By"
-          },
           "dimension": {
             "default": 1,
             "minimum": 1.0,
@@ -70595,9 +70590,8 @@
           }
         },
         "required": [
-          "id",
-          "created_at",
           "torsion_index",
+          "id",
           "statmech_id"
         ],
         "title": "StatmechTorsionRead",
@@ -77574,7 +77568,6 @@
             "title": "S J Mol K"
           },
           "temperature_k": {
-            "exclusiveMinimum": 0.0,
             "title": "Temperature K",
             "type": "number"
           },
@@ -92500,6 +92493,22 @@
                 }
               ],
               "title": "Target Reaction Entry Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_transition_state_entry_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Transition State Entry Id"
             }
           },
           {
