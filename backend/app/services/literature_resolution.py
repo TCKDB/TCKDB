@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import re
+import unicodedata
 from collections.abc import Iterable
 
 from sqlalchemy import ColumnElement, select
@@ -90,13 +91,13 @@ _MARKUP_RE = re.compile(r"</?[A-Za-z][^<>]*>")
 def _title_comparison_key(title: str) -> str:
     """Fold a title to what two renderings of the same work share.
 
-    Entities are unescaped and JATS/HTML tags dropped; whitespace is removed altogether because Crossref
-    indents around ``<sub>`` ("N\\n  <sub>2</sub>\\n  H") where the depositor writes "N2H"; then case and
-    trailing punctuation fold as in :func:`_normalize_title_for_comparison`. Only the comparison uses this, the
-    stored title is untouched.
+    Entities are unescaped, Unicode sub/superscripts folded to plain digits (NFKC) and JATS/HTML tags dropped.
+    Whitespace is removed altogether because Crossref indents around ``<sub>`` ("N\\n  <sub>2</sub>\\n  H") where
+    the depositor writes "N2H"; then case and trailing punctuation fold as in
+    :func:`_normalize_title_for_comparison`. Only the comparison uses this, the stored title is untouched.
     """
 
-    text = _MARKUP_RE.sub("", html.unescape(title))
+    text = _MARKUP_RE.sub("", unicodedata.normalize("NFKC", html.unescape(title)))
     return "".join(_normalize_title_for_comparison(text).split())
 
 
