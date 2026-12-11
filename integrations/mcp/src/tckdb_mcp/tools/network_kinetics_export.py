@@ -50,7 +50,7 @@ PROFILES = ("exploratory", "curated")
 _ACCEPTED_FIELDS: frozenset[str] = frozenset(
     {
         "network_ref", "manifest", "node_ref", "representation_refs", "format", "allow_administrative_choice",
-        "energy_units", "naming_policy", "include_reported", "profile",
+        "energy_units", "naming_policy", "profile",
     }
 )
 _REJECTED_INTEGER_FIELDS: frozenset[str] = frozenset(
@@ -96,14 +96,6 @@ INPUT_SCHEMA: dict[str, Any] = {
             ),
         },
         "energy_units": {"type": "string", "enum": list(ENERGY_UNITS), "default": "cal/mol", "description": "CHEMKIN only."},
-        "include_reported": {
-            "type": "boolean",
-            "default": False,
-            "description": (
-                "CHEMKIN only: a solve of kind 'reported' (rates transcribed from a publication) is written only when "
-                "true, and then annotated with its literature (ADR 0010)."
-            ),
-        },
         "naming_policy": {"type": "string", "enum": list(NAMING_POLICIES), "default": "formula"},
         "profile": {"type": "string", "enum": list(PROFILES), "default": "exploratory"},
     },
@@ -159,10 +151,6 @@ def run(client: TCKDBHttpClient, config: Config, arguments: dict[str, Any] | Non
         if args["energy_units"] not in ENERGY_UNITS:
             raise invalid_input(f"energy_units must be one of {list(ENERGY_UNITS)!r}; got {args['energy_units']!r}")
         body["energy_units"] = args["energy_units"]
-    if "include_reported" in args:
-        if not isinstance(args["include_reported"], bool):
-            raise invalid_input(f"include_reported must be a boolean; got {args['include_reported']!r}")
-        body["include_reported"] = args["include_reported"]
     if "naming_policy" in args:
         if args["naming_policy"] not in NAMING_POLICIES:
             raise invalid_input(f"naming_policy must be one of {list(NAMING_POLICIES)!r}; got {args['naming_policy']!r}")

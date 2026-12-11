@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.23.0 - 2026-12-11
+
+Needs a server with the reference-tier wall.
+
+- Every tool except `tckdb_health` takes `include_reference` (boolean, default false), sent on the query string only when set. A non-boolean value is refused before a request is sent.
+- A result that counts reference-tier records gains `reference_tier_note`: how many were left out, or how many were listed. Reference items stay under `reference_records`, `reference_entries` or `reference_record`, never inside `records`.
+- A by-ref read of a reference-tier record returns the server's `record_is_reference_tier` message with a hint to pass `include_reference`.
+- Breaking: `tckdb_export_selected_network_kinetics` no longer takes `include_reported`.
+
 ## 0.22.0 - 2026-12-03
 
 - The README states that a reaction record's `entry_orientation` is null when the search names no side.

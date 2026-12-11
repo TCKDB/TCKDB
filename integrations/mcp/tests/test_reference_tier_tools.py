@@ -15,7 +15,6 @@ from urllib.parse import unquote
 
 import httpx
 import pytest
-
 from tckdb_mcp.config import Config
 from tckdb_mcp.errors import MCPToolError
 from tckdb_mcp.http_client import TCKDBHttpClient
@@ -322,7 +321,7 @@ def test_reference_entries_of_a_species_search_keep_their_own_key():
         "reference_entries": [{"species_ref": "spc_ref"}],
         "reference_pagination": {"offset": 0, "limit": 25, "returned": 1, "total": 1},
     }
-    seen, handler = _recorder(answer)
+    _, handler = _recorder(answer)
     result = dispatch_tool("tckdb_search_species", {"formula": "CH4", SWITCH: True}, _client(handler), _config())
     assert result["records"] == [{"species_ref": "spc_a"}]
     assert result["reference_entries"] == [{"species_ref": "spc_ref"}]
@@ -332,7 +331,7 @@ def test_reference_entries_of_a_species_search_keep_their_own_key():
 def test_a_selection_says_it_never_considers_reference_records():
     """Kills: a selection note that tells the agent the switch would list what a selection never ranks."""
     answer = {"outcome": "no_eligible_candidate", "reference_tier": {"not_shown": 2, "counted": "records", "include_reference": "not_applicable"}}
-    seen, handler = _recorder(answer)
+    _, handler = _recorder(answer)
     args = {"species_entry_ref": SPE, "target": {"kind": "equilibrium_ensemble"}}
     result = dispatch_tool("tckdb_select_species_entry_thermo", args, _client(handler), _config())
     assert result[NOTE].startswith("2 reference records not shown; a selection never considers them")
@@ -359,7 +358,7 @@ _REFUSAL = {
 
 def test_a_by_ref_refusal_gives_the_servers_message_and_the_hint():
     """Kills: a refusal that crashes the tool, or drops the server's message, or never says what to pass."""
-    seen, handler = _recorder(_REFUSAL, status=404)
+    _, handler = _recorder(_REFUSAL, status=404)
     with pytest.raises(MCPToolError) as raised:
         dispatch_tool("tckdb_statmech_detail", {"statmech_ref": "sm_x"}, _client(handler), _config())
     error = raised.value
@@ -374,7 +373,7 @@ def test_a_by_ref_refusal_gives_the_servers_message_and_the_hint():
 def test_another_404_gets_no_hint():
     """Kills: the hint on every not-found."""
     body = {"code": "statmech_not_found", "detail": "no such record", "context": {}}
-    seen, handler = _recorder(body, status=404)
+    _, handler = _recorder(body, status=404)
     with pytest.raises(MCPToolError) as raised:
         dispatch_tool("tckdb_statmech_detail", {"statmech_ref": "sm_x"}, _client(handler), _config())
     assert SWITCH not in raised.value.detail

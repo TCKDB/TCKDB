@@ -347,6 +347,22 @@ Typical chain: `tckdb_search_reactions` → pick an `rxe_*` ref →
 `tckdb_get_reaction_entry_full` to expand species, kinetics, and
 transition states in a single follow-up.
 
+## Reference-tier records: `include_reference`
+
+A reference-tier record is a product record (thermo, kinetics, statmech, transport, network solve) that is not backed
+by calculations with output files. Reads leave them out. Every tool except `tckdb_health` takes
+`include_reference` (boolean, default false), sent on the query string only when you pass it.
+
+- **Default call:** the result gains `reference_tier_note`, for example `3 reference records not shown; pass
+  include_reference to list them`. No reference item is listed.
+- **`include_reference: true`:** reference items come back under their own key, `reference_records` (or
+  `reference_entries` on a species or reaction search, with `reference_pagination`), never inside `records`. A by-ref
+  detail tool serves the record under `reference_record` and leaves `record` null.
+- **By-ref read of a reference-tier record:** answered with the server's code `record_is_reference_tier`, its message
+  and a hint to repeat the call with `include_reference`. It is not a crash.
+- **Selections and selection exports:** they never consider a reference-tier record, so the switch changes nothing
+  there; the note counts the ones left out.
+
 ## Current Examples
 
 Species structure search:

@@ -22,6 +22,7 @@ from .tools import kinetics_search as kinetics_search_tool
 from .tools import network_kinetics_export as network_kinetics_export_tool
 from .tools import network_kinetics_selection as network_kinetics_selection_tool
 from .tools import reaction_full as reaction_full_tool
+from .tools import reference_tier
 from .tools import reaction_kinetics as reaction_kinetics_tool
 from .tools import reaction_kinetics_selection as reaction_kinetics_selection_tool
 from .tools import reactions as reactions_tool
@@ -39,6 +40,10 @@ logger = logging.getLogger("tckdb_mcp")
 
 def list_tools_payload() -> list[dict[str, Any]]:
     """Tool catalogue exposed to the MCP host. Closed set."""
+    return reference_tier.extend_catalogue(_catalogue())
+
+
+def _catalogue() -> list[dict[str, Any]]:
     return [
         {
             "name": health_tool.TOOL_NAME,
@@ -125,7 +130,22 @@ def dispatch_tool(
     Returns the tool's JSON-serializable result. Raises
     :class:`MCPToolError` for tool errors; the caller (stdio loop or
     test) is responsible for rendering it.
+
+    ``include_reference`` is taken off the arguments here and sent on the query
+    string of every request the tool makes; the result gains a note counting the
+    reference-tier records the read left out or listed.
     """
+    arguments, switch = reference_tier.take_switch(name, arguments)
+    routed: Any = client if switch is None else reference_tier.SwitchedClient(client, switch)
+    return reference_tier.annotate(_route_tool(name, arguments, routed, config))
+
+
+def _route_tool(
+    name: str,
+    arguments: dict[str, Any] | None,
+    client: TCKDBHttpClient,
+    config: Config,
+) -> dict[str, Any]:
     if name == health_tool.TOOL_NAME:
         return health_tool.run(client, arguments)
     if name == species_tool.TOOL_NAME:
