@@ -107,10 +107,15 @@ def test_rejected_source_sets_withdrawn_exploratory(client, db_session):
 
 
 def test_curated_shows_withheld_count_and_no_ref(client, db_session):
-    thermo, freq = _withdrawn_world(db_session)
+    statmech = make_statmech(db_session, species_entry=entry(db_session))
+    (freq_id,) = approve_calculations(db_session, T.statmech, statmech.id, leave_roles=frozenset({"freq"}))
+    approve(db_session, T.statmech, statmech.id)
+    set_review(db_session, record_type=T.calculation, record_id=freq_id, status=RecordReviewStatus.rejected)
+    freq = db_session.get(Calculation, freq_id)
 
-    response = client.get(_thermo_url(thermo, "?profile=curated"))
-    rests_on = _rests_on(response)
+    response = client.get(f"{BASE}/statmech/{statmech.public_ref}?profile=curated")
+    assert response.status_code == 200, response.text[:800]
+    rests_on = _review_holder(response.json()["record"])["review"]["rests_on"]
 
     assert rests_on["required"]["withheld"] == 1
     assert rests_on["required"]["rejected"] is None

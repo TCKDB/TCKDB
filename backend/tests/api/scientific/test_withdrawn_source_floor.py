@@ -1,0 +1,304 @@
+"""Under ``profile=curated`` an approved product record with a rejected or deprecated required source is not listed."""
+
+from __future__ import annotations
+
+import json
+from contextlib import contextmanager
+
+import pytest
+from sqlalchemy import event
+
+from app.db.models.calculation import Calculation
+from app.db.models.common import RecordReviewStatus, ScientificOriginKind
+from app.db.models.network_pdep import NetworkSolveTransport
+from app.db.models.record_review import RecordReview
+from tests._approval_sources_world import T, approve, approve_calculations, entry, reaction_world
+from tests.services.scientific_read._factories import (
+    make_kinetics,
+    make_literature,
+    make_network,
+    make_network_solve,
+    make_species,
+    make_species_entry,
+    make_statmech,
+    make_thermo_scalar,
+    make_transport,
+    next_inchi_key,
+    set_review,
+)
+
+BASE = "/api/v1/scientific"
+MARKER = "withdrawn_source"
+WITHDRAWN = (RecordReviewStatus.rejected, RecordReviewStatus.deprecated)
+
+
+@contextmanager
+def marked_statements(session, marker=MARKER):
+    seen: list[str] = []
+
+    def hook(conn, cursor, statement, *args):
+        if marker in statement:
+            seen.append(statement)
+
+    bind = session.get_bind()
+    event.listen(bind, "before_cursor_execute", hook)
+    try:
+        yield seen
+    finally:
+        event.remove(bind, "before_cursor_execute", hook)
+
+
+def _approve_identities(session, *records):
+    """Approve the identities a curated read of a product record needs to reach it."""
+    for owner in records:
+        approve(session, T.species_entry, owner.id)
+        approve(session, T.species, owner.species_id)
+
+
+def _withdrawn_thermo(session, status=RecordReviewStatus.rejected):
+    """An approved thermo whose freq calculation was never approved and is now ``status``: ``(thermo, freq)``."""
+    owner = entry(session)
+    thermo = make_thermo_scalar(session, species_entry=owner)
+    (freq_id,) = approve_calculations(session, T.thermo, thermo.id, leave_roles=frozenset({"freq"}))
+    approve(session, T.thermo, thermo.id)
+    _approve_identities(session, owner)
+    set_review(session, record_type=T.calculation, record_id=freq_id, status=status)
+    return thermo, session.get(Calculation, freq_id)
+
+
+def _thermo_url(thermo, profile: str) -> str:
+    return f"{BASE}/species-entries/{thermo.species_entry.public_ref}/thermo?profile={profile}"
+
+
+@pytest.mark.parametrize("status", WITHDRAWN, ids=lambda s: s.value)
+def test_curated_list_omits_thermo_with_withdrawn_source(client, db_session, status):
+    thermo, freq = _withdrawn_thermo(db_session, status)
+
+    body = client.get(_thermo_url(thermo, "curated")).json()
+
+    assert body["records"] == []
+    assert body["pagination"]["total"] == 0
+    assert body["review_summary"]["total"] == 0
+    assert freq.public_ref not in json.dumps(body)
+
+
+def test_curated_list_keeps_thermo_whose_sources_are_approved(client, db_session):
+    thermo, freq = _withdrawn_thermo(db_session)
+    approve(db_session, T.calculation, freq.id)
+
+    body = client.get(_thermo_url(thermo, "curated")).json()
+
+    assert [r["thermo_ref"] for r in body["records"]] == [thermo.public_ref]
+    assert body["records"][0]["review"]["rests_on"]["sources_withdrawn"] is False
+
+
+def test_exploratory_lists_it_with_sources_withdrawn(client, db_session):
+    thermo, _ = _withdrawn_thermo(db_session)
+
+    response = client.get(_thermo_url(thermo, "exploratory"))
+
+    (record,) = response.json()["records"]
+    assert record["review"]["rests_on"]["sources_withdrawn"] is True
+    assert record["review"]["rests_on"]["required"]["rejected"] == 1
+    assert response.json()["pagination"]["total"] == 1
+
+
+def test_curated_thermo_search_omits_it(client, db_session):
+    thermo, freq = _withdrawn_thermo(db_session)
+
+    response = client.get(f"{BASE}/thermo/search?species_ref={thermo.species_entry.species.public_ref}&profile=curated")
+
+    assert response.status_code == 200, response.text[:800]
+    assert response.json()["records"] == []
+    assert freq.public_ref not in response.text
+
+
+def test_legacy_thermo_list_curated_omits(client, db_session):
+    thermo, _ = _withdrawn_thermo(db_session)
+    other = make_thermo_scalar(db_session, species_entry=entry(db_session))
+    approve_calculations(db_session, T.thermo, other.id)
+    approve(db_session, T.thermo, other.id)
+
+    curated = client.get("/api/v1/thermo?profile=curated")
+    exploratory = client.get("/api/v1/thermo?profile=exploratory")
+
+    assert curated.status_code == exploratory.status_code == 200, curated.text[:800]
+    curated_ids = {item["id"] for item in curated.json()["items"]}
+    assert other.id in curated_ids and thermo.id not in curated_ids
+    assert thermo.id in {item["id"] for item in exploratory.json()["items"]}
+
+
+def test_curated_kinetics_list_omits_it(client, db_session):
+    reaction_entry, _ts, _tse = reaction_world(db_session)
+    kinetics = make_kinetics(db_session, reaction_entry=reaction_entry)
+    left = approve_calculations(db_session, T.kinetics, kinetics.id, leave_roles=frozenset({"freq"}))
+    approve(db_session, T.kinetics, kinetics.id)
+    approve(db_session, T.reaction_entry, reaction_entry.id)
+    approve(db_session, T.reaction, reaction_entry.reaction_id)
+    for calculation_id in left:
+        set_review(db_session, record_type=T.calculation, record_id=calculation_id, status=RecordReviewStatus.rejected)
+    assert left, "the world has a freq calculation to withdraw"
+    url = f"{BASE}/reaction-entries/{reaction_entry.public_ref}/kinetics"
+
+    curated = client.get(f"{url}?profile=curated")
+    exploratory = client.get(f"{url}?profile=exploratory")
+
+    assert curated.json()["records"] == []
+    assert [r["kinetics_ref"] for r in exploratory.json()["records"]] == [kinetics.public_ref]
+    legacy = client.get("/api/v1/kinetics?profile=curated")
+    assert kinetics.id not in {item["id"] for item in legacy.json()["items"]}
+
+
+def _withdrawn_statmech(session):
+    owner = entry(session)
+    statmech = make_statmech(session, species_entry=owner)
+    left = approve_calculations(session, T.statmech, statmech.id, leave_roles=frozenset({"freq"}))
+    approve(session, T.statmech, statmech.id)
+    _approve_identities(session, owner)
+    for calculation_id in left:
+        set_review(session, record_type=T.calculation, record_id=calculation_id, status=RecordReviewStatus.rejected)
+    return statmech, [session.get(Calculation, i) for i in left]
+
+
+def test_curated_statmech_lists_omit_it_and_detail_serves_it_with_the_flag(client, db_session):
+    statmech, calculations = _withdrawn_statmech(db_session)
+    assert calculations
+
+    searched = client.get(f"{BASE}/statmech/search?species_entry_ref={statmech.species_entry.public_ref}&profile=curated")
+    per_entry = client.get(f"{BASE}/species-entries/{statmech.species_entry.public_ref}/statmech?profile=curated")
+    detail = client.get(f"{BASE}/statmech/{statmech.public_ref}?profile=curated")
+
+    for listed in (searched, per_entry):
+        assert listed.status_code == 200, listed.text[:800]
+        assert listed.json()["records"] == []
+        assert listed.json()["pagination"]["total"] == 0
+    assert detail.status_code == 200, detail.text[:800]
+    rests_on = detail.json()["record"]["review"]["rests_on"]
+    assert rests_on["sources_withdrawn"] is True
+    assert rests_on["required"]["withheld"] >= 1
+    assert rests_on["required"]["rejected"] is None
+    assert all(c.public_ref not in detail.text for c in calculations)
+
+
+def test_curated_transport_list_omits_it(client, db_session):
+    owner = entry(db_session)
+    transport = make_transport(db_session, species_entry=owner)
+    left = approve_calculations(db_session, T.transport, transport.id, leave_roles=frozenset({"full_transport"}))
+    approve(db_session, T.transport, transport.id)
+    _approve_identities(db_session, owner)
+    for calculation_id in left:
+        set_review(db_session, record_type=T.calculation, record_id=calculation_id, status=RecordReviewStatus.rejected)
+    if not left:
+        pytest.skip("the transport factory cites no full_transport calculation")
+
+    searched = client.get(f"{BASE}/transport/search?species_entry_ref={owner.public_ref}&profile=curated")
+    per_entry = client.get(f"{BASE}/species-entries/{owner.public_ref}/transport?profile=curated")
+
+    assert searched.json()["records"] == [] and per_entry.json()["records"] == []
+
+
+def test_curated_solve_search_omits_a_solve_with_a_withdrawn_calculation(client, db_session):
+    network = make_network(db_session)
+    solve = make_network_solve(db_session, network=network)
+    assert approve_calculations(db_session, T.network_solve, solve.id) == []
+    approve(db_session, T.network_solve, solve.id)
+    approve(db_session, T.network, network.id)
+    calculation_id = _calculations(db_session, solve)[0]
+    set_review(db_session, record_type=T.calculation, record_id=calculation_id, status=RecordReviewStatus.deprecated)
+    url = f"{BASE}/network-solves/search?network_ref={network.public_ref}"
+
+    curated = client.get(f"{url}&profile=curated")
+    exploratory = client.get(f"{url}&profile=exploratory")
+
+    assert curated.json()["records"] == []
+    assert len(exploratory.json()["records"]) == 1
+
+
+def _calculations(session, solve):
+    from tests._approval_sources_world import linked_calculations
+
+    return sorted({c for c, _ in linked_calculations(session, T.network_solve, solve.id)})
+
+
+def test_solve_with_rejected_transport_is_not_withdrawn(client, db_session):
+    network = make_network(db_session)
+    solve = make_network_solve(db_session, network=network)
+    literature = make_literature(db_session, title="Library of transport values")
+    lj_entry = make_species_entry(db_session, make_species(db_session, inchi_key=next_inchi_key("WSX")))
+    library = make_transport(
+        db_session,
+        species_entry=lj_entry,
+        scientific_origin=ScientificOriginKind.estimated,
+        literature_id=literature.id,
+        backed=False,
+    )
+    db_session.add(NetworkSolveTransport(solve_id=solve.id, species_entry_id=lj_entry.id, transport_id=library.id))
+    db_session.flush()
+    approve_calculations(db_session, T.network_solve, solve.id)
+    approve(db_session, T.network_solve, solve.id)
+    approve(db_session, T.network, network.id)
+    set_review(db_session, record_type=T.transport, record_id=library.id, status=RecordReviewStatus.rejected)
+
+    response = client.get(f"{BASE}/network-solves/search?network_ref={network.public_ref}&profile=curated")
+
+    assert response.status_code == 200, response.text[:800]
+    (record,) = response.json()["records"]
+    assert _review_holder(record)["review"]["rests_on"]["sources_withdrawn"] is False
+
+
+def _review_holder(record: dict) -> dict:
+    return record if "review" in record else next(v for v in record.values() if isinstance(v, dict) and "review" in v)
+
+
+def test_curated_responses_name_no_withheld_ref(client, db_session):
+    thermo, freq = _withdrawn_thermo(db_session)
+    statmech, calculations = _withdrawn_statmech(db_session)
+
+    bodies = [
+        client.get(_thermo_url(thermo, "curated")).text,
+        client.get(f"{BASE}/statmech/{statmech.public_ref}?profile=curated").text,
+        client.get(f"{BASE}/statmech/search?species_entry_ref={statmech.species_entry.public_ref}&profile=curated").text,
+    ]
+
+    banned = [freq.public_ref, *(c.public_ref for c in calculations)]
+    for body in bodies:
+        for ref in banned:
+            assert ref not in body
+
+
+def test_floor_costs_one_statement_per_page(client, db_session):
+    owner = entry(db_session)
+    for _ in range(5):
+        thermo = make_thermo_scalar(db_session, species_entry=owner)
+        approve_calculations(db_session, T.thermo, thermo.id)
+        approve(db_session, T.thermo, thermo.id)
+    _approve_identities(db_session, owner)
+    url = f"{BASE}/species-entries/{owner.public_ref}/thermo?profile=curated"
+
+    counts = {}
+    for limit in (1, 5):
+        with marked_statements(db_session) as seen:
+            response = client.get(f"{url}&limit={limit}")
+        assert response.status_code == 200, response.text[:800]
+        assert len(response.json()["records"]) == limit
+        counts[limit] = len(seen)
+
+    assert counts[1] == counts[5] == 1
+
+
+def test_exploratory_runs_no_withdrawn_statement(client, db_session):
+    thermo, _ = _withdrawn_thermo(db_session)
+
+    with marked_statements(db_session) as seen:
+        client.get(_thermo_url(thermo, "exploratory"))
+
+    assert seen == []
+
+
+def test_the_review_status_of_a_record_is_not_touched(client, db_session):
+    thermo, _ = _withdrawn_thermo(db_session)
+    client.get(_thermo_url(thermo, "curated"))
+
+    db_session.expire_all()
+    review = db_session.query(RecordReview).filter_by(record_type=T.thermo, record_id=thermo.id).one()
+    assert review.status is RecordReviewStatus.approved
