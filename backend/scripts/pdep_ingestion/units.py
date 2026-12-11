@@ -66,8 +66,8 @@ def ea_to_kj_mol(value: float, units: str) -> float:
     raise ValueError(f"Unexpected Ea units {units!r} (expected kJ/mol, J/mol, kcal/mol, cal/mol).")
 
 
-# Molar gas constant in J/(mol K) (CODATA 2018, exact).
-GAS_CONSTANT_J_MOL_K: float = 8.31446261815324
+# R as Arkane multiplies epsilon/k by it: rmgpy/constants.py at RMG-Py 3.2.0, line 78 (not CODATA).
+GAS_CONSTANT_J_MOL_K: float = 8.314472
 
 # 1 debye = 3.33564e-30 C m.
 COULOMB_METRE_PER_DEBYE: float = 3.33564e-30
