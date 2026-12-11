@@ -30,6 +30,7 @@ from app.db.models.common import (
     AppUserRole,
     KineticsCalculationRole,
     RecordReviewStatus,
+    StatmechCalculationRole,
     SubmissionKind,
     SubmissionRecordType,
 )
@@ -50,9 +51,15 @@ from app.services.scientific_record_supersession import supersede_scientific_rec
 from app.services.submission import approve_submission, create_submission, link_record
 from tests._approval_sample import check_required_records
 from tests.api.test_api_reference_approval import _entry, _reaction_entry, _statmech
-from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._backing import approve_required_sources, back_with_outputs
+from tests.services.scientific_read._factories import (
+    attach_artifact,
+    attach_statmech_source_calculation,
+    make_calculation,
+    make_kinetics,
+    make_thermo_scalar,
+)
 from tests.services.scientific_read._factories import bare as bare_factory
-from tests.services.scientific_read._factories import make_kinetics, make_thermo_scalar
 
 make_kinetics = bare_factory(make_kinetics)
 make_thermo_scalar = bare_factory(make_thermo_scalar)
@@ -401,6 +408,8 @@ def cross_type(scratch_engine) -> dict:
         statmech = _statmech(session, _entry(session), logged=True)
         kinetics = make_kinetics(session, reaction_entry=_reaction_entry(session))
         back_with_outputs(session, T.kinetics, kinetics.id)
+        approve_required_sources(session, T.kinetics, kinetics.id)
+        approve_required_sources(session, T.statmech, statmech.id)
         # Review rows made in the order that separates the two former lock orders.
         for record_type, record in ((T.statmech, statmech), (T.kinetics, kinetics)):
             ensure_record_review(session, record_type=record_type, record_id=record.id)
@@ -441,6 +450,7 @@ def same_type(scratch_engine) -> dict:
         old, new = (make_thermo_scalar(session, species_entry=entry) for _ in range(2))
         for thermo in (new, old):
             back_with_outputs(session, T.thermo, thermo.id)
+            approve_required_sources(session, T.thermo, thermo.id)
             set_record_review_status(
                 session, record_type=T.thermo, record_id=thermo.id, status=RecordReviewStatus.approved, actor=curator
             )
@@ -566,6 +576,7 @@ def approved_thermo(scratch_engine) -> dict:
         session.flush()
         thermo = make_thermo_scalar(session, species_entry=_entry(session))
         back_with_outputs(session, T.thermo, thermo.id)
+        approve_required_sources(session, T.thermo, thermo.id)
         set_record_review_status(
             session, record_type=T.thermo, record_id=thermo.id, status=RecordReviewStatus.approved, actor=curator
         )
@@ -601,13 +612,19 @@ def shared_calculation(scratch_engine) -> dict:
         tag = uuid.uuid4().hex[:10]
         curator = AppUser(username=f"lock-curator-{tag}", role=AppUserRole.curator)
         session.add(curator)
-        statmech = _statmech(session, _entry(session), logged=True)
+        entry = _entry(session)
+        statmech = _statmech(session, entry, logged=True)
         kinetics = make_kinetics(session, reaction_entry=_reaction_entry(session))
         back_with_outputs(session, T.kinetics, kinetics.id)
-        calculation = session.scalar(
-            text("SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :s LIMIT 1"),
-            {"s": statmech.id},
+        approve_required_sources(session, T.kinetics, kinetics.id)
+        approve_required_sources(session, T.statmech, statmech.id)
+        # The shared calculation gates neither record, so it stays open to the upload.
+        shared = make_calculation(session, species_entry_id=entry.id, energy=True)
+        attach_artifact(session, calculation=shared)
+        attach_statmech_source_calculation(
+            session, statmech=statmech, calculation=shared, role=StatmechCalculationRole.imported
         )
+        calculation = shared.id
         session.add(
             KineticsSourceCalculation(
                 kinetics_id=kinetics.id, calculation_id=calculation, role=KineticsCalculationRole.irc
@@ -680,6 +697,7 @@ def correction(scratch_engine) -> dict:
         new_thermo = make_thermo_scalar(session, species_entry=subject)
         for record_type, record in ((T.thermo, old_thermo), (T.kinetics, old_kinetics), (T.thermo, new_thermo)):
             back_with_outputs(session, record_type, record.id)
+            approve_required_sources(session, record_type, record.id)
 
         def deposit(records, supersedes=None):
             submission = create_submission(

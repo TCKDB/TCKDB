@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.259.0 - 2026-12-10
+
+`RejectionCode` gains `REQUIRED_SOURCES_NOT_APPROVED`. No client behaviour changed.
+
 ## 0.258.0
 
 `RejectionCode` gains `RELEASE_SELECTION_REFERENCE_TIER`. No client behaviour changed.

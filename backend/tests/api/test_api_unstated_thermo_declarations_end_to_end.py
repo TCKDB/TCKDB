@@ -22,7 +22,7 @@ from tests.api.scientific.test_export_thermo_target_guard import (
     _thermo_gaps,
     _written,
 )
-from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._backing import approve_required_sources, back_with_outputs
 
 pytestmark = pytest.mark.usefixtures("backed_deposits")
 
@@ -134,11 +134,13 @@ def test_an_unstated_declaration_is_warned_read_unapprovable_and_left_out_of_a_m
     original, restated = _rows(db_session, entry.id)
     assert original.id == thermo.id and getattr(restated, case.column) is not None
     back_with_outputs(db_session, T.thermo, restated.id)
+    approve_required_sources(db_session, T.thermo, restated.id)
     assert _approve(client, restated).status_code == 200
     assert _approve(client, original).status_code == 409
 
     # Stating the field on the original row itself makes that one approvable too.
     _state_in_the_database(db_session, original, case)
+    approve_required_sources(db_session, T.thermo, original.id)
     approved = _approve(client, original)
     assert approved.status_code == 200, approved.text
     db_session.expire_all()

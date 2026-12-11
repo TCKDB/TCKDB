@@ -92,7 +92,7 @@ EXPECTED: dict[str, int] = {
 #: The ML export is at 5 and the dataset release at 3: each record states the ``license`` it is shared
 #: under. The export is at 6: a mechanism package's manifest maps each record to its licence, and an export counts
 #: the reference-tier records it left out. The dataset release is at 3 and keeps version 2 readable (see ``READABLE_NON_CURRENT``). Its version 2 stated a
-#: record's seeded reaction family apart from the depositor's text, and a network's ``surface_key``. The rate-vs-thermo rubric is at 2: it skips participants without one shared enthalpy reference.
+#: record's seeded reaction family apart from the depositor's text, and a network's ``surface_key``. The rate-vs-thermo rubric is at 2: it skips participants without one shared enthalpy reference. The review policy is at 2: an approval needs every source the record rests on approved.
 EXPECTED_REF: dict[tuple[str, str], int] = {
     ("rubrics", "computed_calculation"): 2,
     ("rubrics", "computed_kinetics"): 2,
@@ -105,6 +105,7 @@ EXPECTED_REF: dict[tuple[str, str], int] = {
     ("document_formats", "tckdb.export"): 6,
     ("document_formats", "tckdb.ml"): 5,
     ("document_formats", "tckdb.dataset_release"): 4,
+    ("document_formats", "record_review"): 2,
     ("release_manifest_renderers", "tckdb.dataset_release"): 4,
 }
 

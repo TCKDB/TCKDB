@@ -39,7 +39,7 @@ from app.db.models.species import SpeciesEntry
 from app.db.models.transport import Transport
 from app.services.network_solve_links import persist_solve_transport_links
 from app.services.record_review import ensure_record_review, set_record_review_status
-from tests.services.scientific_read._backing import back_before_approval
+from tests.services.scientific_read._backing import approve_with_open_sources, back_before_approval, back_if_product
 from tests.services.scientific_read._factories import make_kinetics
 from tests.workflows.test_network_pdep_upload import _full_payload, _parallel_path_payload, _reported_payload
 
@@ -635,12 +635,17 @@ _REJECTED = (RecordReviewStatus.rejected,)
 _DEPRECATED = (RecordReviewStatus.approved, RecordReviewStatus.deprecated)
 
 
-def _move(db_session, record_type: SubmissionRecordType, record_id: int, *statuses: RecordReviewStatus) -> None:
+def _actor(db_session) -> AppUser:
     actor = db_session.scalars(select(AppUser).where(AppUser.username == "solve-links-status")).first()
     if actor is None:
         actor = AppUser(username="solve-links-status", role=AppUserRole.curator)
         db_session.add(actor)
         db_session.flush()
+    return actor
+
+
+def _move(db_session, record_type: SubmissionRecordType, record_id: int, *statuses: RecordReviewStatus) -> None:
+    actor = _actor(db_session)
     ensure_record_review(db_session, record_type=record_type, record_id=record_id)
     for status in statuses:
         back_before_approval(db_session, record_type, record_id, status)
@@ -697,7 +702,9 @@ def _solve_citing_one_link_and_one_rate(client, db_session):
     _post(client, payload)
     solve = _solve(db_session)
     (link,) = db_session.scalars(select(NetworkSolveTransport).where(NetworkSolveTransport.solve_id == solve.id)).all()
-    _move(db_session, SubmissionRecordType.network_solve, solve.id, RecordReviewStatus.approved)
+    # The cited rate is approved only for the solve's approval, so the caller can move it afterwards.
+    back_if_product(db_session, SubmissionRecordType.network_solve, solve.id)
+    approve_with_open_sources(db_session, SubmissionRecordType.network_solve, solve.id, _actor(db_session))
     return solve, db_session.get(Transport, link.transport_id), kinetics
 
 

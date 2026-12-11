@@ -48,8 +48,14 @@ from app.services.submission import approve_submission, create_submission, link_
 from tests._approval_sample import check_required_records
 from tests.api.test_api_reference_approval import _entry, _reaction_entry, _statmech
 from tests.api.test_api_reference_approval_committed import scratch_engine  # noqa: F401 (the module's fixture)
-from tests.services.scientific_read._backing import back_with_outputs
-from tests.services.scientific_read._factories import make_kinetics, make_thermo_scalar
+from tests.services.scientific_read._backing import approve_required_sources, back_with_outputs
+from tests.services.scientific_read._factories import (
+    attach_artifact,
+    attach_statmech_source_calculation,
+    make_calculation,
+    make_kinetics,
+    make_thermo_scalar,
+)
 
 T = SubmissionRecordType
 APPROVED = RecordReviewStatus.approved
@@ -66,6 +72,7 @@ def _review(session, record_type, record) -> None:
 
 def _backed(session, record_type, record):
     back_with_outputs(session, record_type, record.id)
+    approve_required_sources(session, record_type, record.id)
     _review(session, record_type, record)
     return record
 
@@ -100,13 +107,15 @@ def build_world(engine) -> dict:
         # One calculation cited by a statmech and by two kinetics records.
         entry = _entry(session)
         s1 = _statmech(session, entry, logged=True)
+        approve_required_sources(session, T.statmech, s1.id)
         _review(session, T.statmech, s1)
-        calculation = session.scalar(
-            text(
-                "SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :s ORDER BY calculation_id LIMIT 1"
-            ),
-            {"s": s1.id},
+        # The shared calculation gates none of the records citing it, so it stays open to the upload.
+        shared = make_calculation(session, species_entry_id=entry.id, energy=True)
+        attach_artifact(session, calculation=shared)
+        attach_statmech_source_calculation(
+            session, statmech=s1, calculation=shared, role=StatmechCalculationRole.imported
         )
+        calculation = shared.id
         reaction_entry = _reaction_entry(session)
         k1 = _backed(session, T.kinetics, make_kinetics(session, reaction_entry=reaction_entry))
         kd = _backed(session, T.kinetics, make_kinetics(session, reaction_entry=_reaction_entry(session)))
@@ -118,6 +127,7 @@ def build_world(engine) -> dict:
             )
         session.flush()
         s2 = _statmech(session, _entry(session), logged=True)
+        approve_required_sources(session, T.statmech, s2.id)
         _review(session, T.statmech, s2)
         # The same calculation is also cited by a second statmech, which a submission approves with k1.
         session.add(

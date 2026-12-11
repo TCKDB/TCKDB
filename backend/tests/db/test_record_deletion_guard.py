@@ -15,7 +15,7 @@ from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionRecordType
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_record_supersession import supersede_scientific_record
-from tests.services.scientific_read._backing import back_if_product, back_with_outputs
+from tests.services.scientific_read._backing import approve_required_sources, back_if_product, back_with_outputs
 from tests.services.scientific_read._factories import (
     attach_dependency,
     make_calculation,
@@ -58,6 +58,7 @@ def _kinetics(session, *, approve: bool = True):
         session.add(curator)
         session.flush()
         back_with_outputs(session, SubmissionRecordType.kinetics, kinetics.id)
+        approve_required_sources(session, SubmissionRecordType.kinetics, kinetics.id)
         ensure_record_review(session, record_type=SubmissionRecordType.kinetics, record_id=kinetics.id)
         set_record_review_status(
             session,
@@ -185,6 +186,7 @@ def _approve_any(session, record_type: SubmissionRecordType, record_id: int) -> 
     session.add(curator)
     session.flush()
     back_if_product(session, record_type, record_id)
+    approve_required_sources(session, record_type, record_id)
     ensure_record_review(session, record_type=record_type, record_id=record_id)
     set_record_review_status(
         session, record_type=record_type, record_id=record_id, status=RecordReviewStatus.approved, actor=curator

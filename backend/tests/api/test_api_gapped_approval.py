@@ -22,7 +22,7 @@ from app.services.record_review import ensure_record_review, get_record_review
 from app.services.submission import create_submission, link_record
 from tests._approval_sample import check_required_records
 from tests.api.test_api_reference_approval import _log, _queue, _stub_store  # noqa: F401
-from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._backing import approve_required_sources, back_with_outputs
 from tests.services.scientific_read._factories import (
     bare,
     make_species,
@@ -96,6 +96,7 @@ def test_a_gapped_thermo_cannot_be_approved_until_the_target_is_set(
 ) -> None:
     login_as(_api_curator_user)
     thermo = _gapped_thermo(db_session)
+    approve_required_sources(db_session, T.thermo, thermo.id)
 
     refused = client.patch(f"/api/v1/record-reviews/thermo/{thermo.id}", json={"status": "approved"})
 
@@ -147,6 +148,7 @@ def test_the_gap_is_stamped_again_by_the_approval_before_it_is_judged(
 ) -> None:
     login_as(_api_curator_user)
     thermo = _gapped_thermo(db_session)
+    approve_required_sources(db_session, T.thermo, thermo.id)
     ensure_record_review(db_session, record_type=T.thermo, record_id=thermo.id)
     # The target is filled outside the service, so the stored gap list is behind the row.
     _set_target(db_session, thermo)
@@ -165,6 +167,7 @@ def test_submission_approval_skips_a_gapped_record(
     entry = _entry(db_session)
     clean = make_thermo_scalar(db_session, species_entry=_entry(db_session))
     back_with_outputs(db_session, T.thermo, clean.id)
+    approve_required_sources(db_session, T.thermo, clean.id)
     gapped = _gapped_thermo(db_session, entry=entry)
     submission = _submission(db_session, _api_test_user, [(T.species_entry, entry), (T.thermo, clean), (T.thermo, gapped)])
     skipped = [
@@ -177,12 +180,13 @@ def test_submission_approval_skips_a_gapped_record(
             "superseded_record_refs": [],
         }
     ]
+    listed = [{**entry_, "required_sources": []} for entry_ in skipped]
 
     check_required_records(db_session, submission.id, _api_curator_user)
     resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
 
     assert resp.status_code == 200, resp.text
-    assert resp.json()["skipped_records"] == skipped
+    assert resp.json()["skipped_records"] == listed
     assert _review(db_session, clean).status is RecordReviewStatus.approved
     assert _review(db_session, gapped).status is RecordReviewStatus.not_reviewed
     event = db_session.scalar(
@@ -251,6 +255,7 @@ def test_the_queue_counts_a_gapped_record_as_reference_tier_and_lists_it_with_it
     login_as(_api_curator_user)
     clean = make_thermo_scalar(db_session, species_entry=_entry(db_session))
     back_with_outputs(db_session, T.thermo, clean.id)
+    approve_required_sources(db_session, T.thermo, clean.id)
     gapped = _gapped_thermo(db_session)
     submission = _submission(db_session, _api_test_user, [(T.thermo, clean), (T.thermo, gapped)])
     gap = {

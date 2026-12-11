@@ -41,7 +41,7 @@ from app.db.models.thermo import Thermo
 from app.services.machine_review.schemas import MachineReviewSeverity
 from tests._approval_sample import check_required_records
 from tests.api import _machine_review_seed as _mr
-from tests.services.scientific_read._backing import back_with_outputs, review_basis
+from tests.services.scientific_read._backing import approve_required_sources, back_with_outputs, review_basis
 from tests.services.scientific_read._factories import (
     bare,
     make_applied_energy_correction,
@@ -339,6 +339,7 @@ class TestSubmissionApprovalFlipsReviewState:
             )
         ).all():
             back_with_outputs(db_session, SubmissionRecordType.thermo, thermo_id)
+            approve_required_sources(db_session, SubmissionRecordType.thermo, thermo_id)
 
         login_as(_api_curator_user)
         check_required_records(db_session, submission_id, _api_curator_user)
@@ -423,6 +424,7 @@ class TestRecordReviewApi:
         assert resp.status_code == 201
         if backed:
             back_with_outputs(client._db_session, SubmissionRecordType.thermo, resp.json()["id"])
+            approve_required_sources(client._db_session, SubmissionRecordType.thermo, resp.json()["id"])
         return resp.json()["id"]
 
     # The review queue is a curator surface: the flat list and the

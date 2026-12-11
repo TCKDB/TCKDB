@@ -28,8 +28,10 @@ REVIEW_POLICY = "record_review"
 
 #: ``(name, version)`` -> the :class:`VersionRef` itself, for every format this release can read.
 FORMATS: VersionRegistry[VersionRef] = VersionRegistry("document_formats", startup_checked=True)
-for _name in (ARCHIVE, DEPOSIT, REVIEW_POLICY):
+for _name in (ARCHIVE, DEPOSIT):
     FORMATS.register(_name, 1, VersionRef(name=_name, version=1), current=True)
+# Version 2 of the review policy: an approval needs every source the record rests on approved. Version 1 is not kept.
+FORMATS.register(REVIEW_POLICY, 2, VersionRef(name=REVIEW_POLICY, version=2), current=True)
 # Version 2 of the dataset release: a record's reaction states the seeded family under ``reaction_family`` and the
 # family text the depositor typed under ``depositor_supplied``, and a network's record states its ``surface_key``.
 # Version 3: each record line states the ``license`` it ships under, and the ``rights`` block counts records per

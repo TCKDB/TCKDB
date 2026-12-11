@@ -457,7 +457,11 @@ def approve(
     A linked statmech, thermo, kinetics, transport or network solve record that
     is not backed by calculations with output files for every required role is
     not approved; it is left as it is and listed in ``skipped_records``, and
-    every other linked record is approved. When nothing the submission links
+    every other linked record is approved. Records are approved in dependency
+    order, sources first: a record is left as it is, and listed in
+    ``skipped_records`` with its ``required_sources``, when a calculation,
+    statmech, transition-state entry or network solve it rests on is neither
+    approved nor approved by this call. When nothing the submission links
     can be approved, the approval is refused: 409
     ``submission_has_no_approvable_record``.
 

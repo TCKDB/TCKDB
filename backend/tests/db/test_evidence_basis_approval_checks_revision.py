@@ -670,6 +670,7 @@ def test_the_preflight_names_a_withdrawn_record_and_the_record_it_superseded_whi
     from app.db.models.app_user import AppUser
     from app.db.models.common import RecordReviewStatus, SubmissionRecordType
     from app.services.record_review import set_record_review_status
+    from tests.services.scientific_read._backing import approve_required_sources
 
     engine, env = scratch_db
     _alembic("upgrade", PREVIOUS, env)
@@ -712,6 +713,7 @@ def test_the_preflight_names_a_withdrawn_record_and_the_record_it_superseded_whi
     # The service reads the current review columns, so the schema moves on to head first.
     _alembic("upgrade", "head", env)
     with Session(engine) as session:
+        approve_required_sources(session, SubmissionRecordType.statmech, world["old"])
         set_record_review_status(
             session,
             record_type=SubmissionRecordType.statmech,

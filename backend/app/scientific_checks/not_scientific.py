@@ -57,6 +57,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'reference_paging_requires_include_reference': _R12,
     'include_reference_needs_scientific_route': _R06,
     'evidence_gaps_open': 'Review workflow: which records may be approved, by the fields they state.',
+    'required_sources_not_approved': 'Review workflow: which records may be approved, by the sources they rest on.',
     'record_has_evidence_gaps': 'Release workflow: which records a release may select, by the fields they state.',
     'submission_has_no_approvable_record': 'Review workflow: no record of the submission may be approved.',
     'record_not_found': 'Review workflow: the record does not exist.',
