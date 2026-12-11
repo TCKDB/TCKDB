@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a solve read no longer times out on tables the planner believes are empty (Unreleased)
+
+- `GET /scientific/network-solves/{ref}` and `/search` under `profile=curated` could be cancelled by `statement_timeout` (503 `query_timeout`) when the planner held no statistics for `calculation` and `record_review`, as on a freshly written table. The state-energy sources, the single-slot state-energy source and a channel treatment's cited rate each joined their record to `record_review` inside the join condition, so the planner built the whole visible-record set before joining; the cost grew with the square of the table. They now read the rows by id and judge the evidence rule on those ids, so the cost follows the solve, not the table. With every table believed to hold one row and 2,000 extra calculations, the state-energy source read took over 3 s (cancelled) and now takes about 2 ms; the answers are unchanged.
+- The same read issues a fixed two to four more statements per solve, independent of its number of states. No schema change, no migration and no new environment variable.
+- Tests: statement-count ceilings for a solve detail and per search record, a read under zero-row statistics, and a test harness that rolls a failed read back to its own savepoint so one cancelled statement no longer turns the rest of a test's requests into 500s.
+
 ## PDep ingester: epsilon/k round-trips, IRC logs are attached; literature titles compare without markup (Unreleased)
 
 - `scripts/pdep_ingestion` divided Arkane's Lennard-Jones epsilon (J/mol) by CODATA R (8.31446...) where Arkane multiplied by RMG-Py's R (8.314472, `rmgpy/constants.py`), so a library value of 80 K was stored as 80.00036 K. It now uses 8.314472; an epsilon deposited earlier by the ingester is off by 1.1e-6 relative.
