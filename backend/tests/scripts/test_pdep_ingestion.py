@@ -1581,7 +1581,8 @@ def test_a_declared_species_gets_its_declared_origin_note_and_literature_and_the
             "the input gives sigma to three significant figures (3.62, library 3.617)."
         ),
     }
-    assert transport["N2H4"]["epsilon_over_k_k"] == pytest.approx(344.7222, abs=1e-4)
+    # OneDMinN2 states 344.722 K; the input prints J/mol to 0.01, which is 6e-4 K.
+    assert transport["N2H4"]["epsilon_over_k_k"] == pytest.approx(344.722, abs=6e-4)
     assert transport["H2NN"] == {
         "scientific_origin": "computed",
         "sigma_angstrom": 3.47,
