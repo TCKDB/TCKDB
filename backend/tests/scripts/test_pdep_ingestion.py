@@ -518,6 +518,17 @@ def test_fixture_artifacts_resolve_local_log_paths() -> None:
     assert sp_calc["artifacts"][0]["filename"] == "sp.out"
 
 
+def test_arkane_joules_per_mole_convert_back_to_the_hartree_in_the_log() -> None:
+    # Arkane writes J/mol with RMG-Py's E_h (4.35974434e-18 J) and N_A (6.02214179e23): the cN2H2 value of the
+    # N2H3 run is its Molpro CCSD(T)-F12a energy times that product.
+    from scripts.pdep_ingestion.units import HARTREE_TO_KJ_MOL, j_mol_to_hartree
+
+    assert j_mol_to_hartree(-290175359.6085845) == pytest.approx(-110.521948300355, abs=1e-8)
+    from app.chemistry.units import HARTREE_TO_KJ_MOL as APP_HARTREE_TO_KJ_MOL
+
+    assert HARTREE_TO_KJ_MOL == pytest.approx(APP_HARTREE_TO_KJ_MOL, rel=1e-12)
+
+
 def _fixture_copy(tmp_path: Path) -> Path:
     import shutil
 
