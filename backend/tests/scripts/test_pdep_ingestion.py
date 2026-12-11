@@ -883,6 +883,46 @@ def test_an_irc_log_is_not_taken_from_the_data_root_that_every_ts_shares(tmp_pat
     assert [f for f in gap.followups if f.startswith("TS1: IRC logs not looked for") and "data root" in f]
 
 
+def test_an_irc_log_is_not_taken_from_a_directory_two_transition_states_share(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log()})
+    (run / "Data" / "ts2.py").write_text(
+        "frequencies = Log('/home/user/run/Data/TS1/freq.out')\n"
+        "geometry = Log('/home/user/run/Data/TS1/freq.out')\n"
+        "energy = Log('/home/user/run/Data/TS1/sp.out')\n"
+    )
+    _rewrite(run / "input.py", "transitionState('TS1', 'Data/ts1.py')\n",
+             "transitionState('TS1', 'Data/ts1.py')\ntransitionState('TS2', 'Data/ts2.py')\n")
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert _ircs(payload) == []
+    assert [f for f in gap.followups if f.startswith("TS1: IRC logs not looked for") and "another transition state" in f]
+
+
+def test_a_transition_state_with_a_directory_of_its_own_keeps_its_irc_log_beside_another(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log()})
+    (run / "Data" / "TS2").mkdir()
+    (run / "Data" / "ts2.py").write_text("frequencies = Log('/home/user/run/Data/TS2/freq.out')\n")
+    _rewrite(run / "input.py", "transitionState('TS1', 'Data/ts1.py')\n",
+             "transitionState('TS1', 'Data/ts1.py')\ntransitionState('TS2', 'Data/ts2.py')\n")
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert len(_ircs(payload)) == 1
+
+
+def test_routes_that_differ_only_in_case_are_one_level(tmp_path) -> None:
+    log = _irc_log("UB2PLYPD3/aug-cc-pvtz", extra_route="ub2plypd3/AUG-CC-PVTZ")
+    run = _staged_irc_run(tmp_path, {"irc.out": log})
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    (irc,) = _ircs(payload)
+    assert irc["level_of_theory"] == {"method": "B2PLYPD3", "basis": "aug-cc-pvtz", "spin_treatment": "unrestricted"}
+
+
+def test_routes_that_differ_in_spin_are_two_levels(tmp_path) -> None:
+    log = _irc_log("ub2plypd3/aug-cc-pvtz", extra_route="rb2plypd3/aug-cc-pvtz")
+    run = _staged_irc_run(tmp_path, {"irc.out": log})
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert _ircs(payload) == []
+    assert [f for f in gap.followups if "different levels" in f]
+
+
 def test_an_irc_log_that_is_a_symlink_out_of_the_data_directory_is_refused(tmp_path) -> None:
     run = _fixture_copy(tmp_path)
     outside = tmp_path / "outside.out"
