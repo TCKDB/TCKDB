@@ -224,7 +224,10 @@ def _listed(result: Mapping[str, Any]) -> str | None:
             paging = result.get("reference_pagination")
             total = paging.get("total") if isinstance(paging, Mapping) else None
             if isinstance(total, int) and total > len(items):
-                return f"{len(items)} of {total} reference {plural} listed under {key}, apart from records"
+                return (
+                    f"{len(items)} of {total} reference {plural} listed under {key}, apart from records; "
+                    "pass reference_pagination.next_cursor back as reference_cursor for the next page"
+                )
             noun = singular if len(items) == 1 else plural
             return f"{len(items)} reference {noun} listed under {key}, apart from records"
     if result.get("reference_record"):

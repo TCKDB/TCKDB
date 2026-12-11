@@ -287,7 +287,7 @@ def iter_reference_records(
     start = stable_parameters.pop("reference_offset", None)
     stable_parameters["include_reference"] = True
 
-    seen_cursors: set[str] = set()
+    seen_cursors: set[str] = set() if cursor is None else {cursor}
     while True:
         position: dict[str, Any] = {"reference_cursor": cursor} if cursor is not None else {}
         if cursor is None and start:
