@@ -14,8 +14,8 @@ from app.schemas.entities.energy_correction import EnergyCorrectionSchemeRead
 from tests.services.scientific_read._factories import (
     make_energy_correction_scheme,
     make_frequency_scale_factor,
-    make_species,
     make_software_release,
+    make_species,
     make_species_entry,
     make_statmech,
     next_inchi_key,
