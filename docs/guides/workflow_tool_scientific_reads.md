@@ -386,6 +386,16 @@ Each record carries:
   calculation references
 - `review` — direct review badge for the thermo record
 
+`review.rests_on` counts what the record rests on, by review status. `required`
+counts the records its approval waits for (its source calculations, the statmech
+and transition-state entries it cites), `identities` counts the records it is
+shown with, and a source reached twice counts once. A source with no review row
+counts as `not_reviewed`. `not_approved_required` is how many required sources
+are not approved, and `sources_withdrawn` is true when any is rejected or
+deprecated. Under `profile=curated`, `rejected` and `deprecated` are null and
+`withheld` is their sum. The counts name no record. Statmech, thermo, kinetics,
+transport and network-solve reads carry it, and it is null elsewhere.
+
 The search returns every matching record in TCKDB's documented deterministic
 display order (approved first, `under_review` and `not_reviewed` together, then
 newest deposited, then highest id).

@@ -25,6 +25,10 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: product reads count what a record rests on (Unreleased)
+
+- The review badge of a thermo, statmech, kinetics, transport or network solve record on the scientific detail, list and search reads gains `rests_on`: `required` and `identities` counts of its sources by review status, `not_approved_required`, and `sources_withdrawn`. Under `profile=curated`, rejected and deprecated sources are one `withheld` count. No ref appears in it. The counts come from one statement per page. Other badges and routes carry `rests_on: null`. No schema change.
+
 ## Backend: species search names the records of a section by public ref (Unreleased)
 
 - `GET /scientific/species/search` with `include=thermo`, `statmech`, `transport`, `conformers` or `all` returned `thermo_summary`, `statmech_summary`, `transport_summary` and `conformers_summary` as `{"ids": [<integer primary keys>]}`, which the internal-id filter did not strip. They are now `{"refs": [<public refs>]}`, ordered oldest first, under the same review floor and reference-tier rules. The response schema `SpeciesEntrySectionIds` is `SpeciesEntrySectionRefs`. A new sweep test calls every scientific read and fails if any key named `id`, `ids` or ending `_id` / `_ids` holds an integer without `include=internal_ids`.
