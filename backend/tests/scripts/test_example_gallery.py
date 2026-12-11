@@ -17,6 +17,7 @@ import io
 import itertools
 import json
 import math
+import re
 import sys
 import zipfile
 from dataclasses import dataclass
@@ -155,7 +156,8 @@ def run_stub(routes: dict, out_dir, **kwargs):
     stub = StubClient(routes)
     module = load_script()
     kwargs.setdefault("post_delay", 0)
-    result = module.run_gallery(stub, out_dir, openapi=golden_openapi(), delay=0, sleep=lambda _s: None, **kwargs)
+    kwargs.setdefault("openapi", golden_openapi())
+    result = module.run_gallery(stub, out_dir, delay=0, sleep=lambda _s: None, **kwargs)
     return stub, module, result
 
 
@@ -891,6 +893,167 @@ def test_the_selection_routes_use_a_solve_that_states_what_a_request_needs(tmp_p
     selects = stub.posts("/kinetics/select")
     assert selects and all(call.body["channel_key"] == "assoc" for call in selects)
     assert not skipped(result, "/kinetics/select", within="/networks/")
+
+
+SOLVE_DETAIL = f"{SCI}/network-solves/{{network_solve_ref_or_id}}"
+SOLVE_WITH_SECTIONS = {**FULL_SOLVE, "collision_parameters": [{"epsilon_over_k_k": 344.7}], "state_energies": [{"state_key": "w1"}]}
+
+
+def solve_answering(on_include) -> dict:
+    """The solve world whose detail read answers ``on_include`` to the gallery's include_all request and the plain record otherwise."""
+
+    def answer(params, _body):
+        # Discovery also reads the solve with include=all, without include_reference; only the gallery's variant sends both.
+        asked = (params or {}).get("include") == ["all"] and "include_reference" in (params or {})
+        if not asked:
+            return {"record": FULL_SOLVE}
+        return on_include if isinstance(on_include, Fail) else {"record": on_include}
+
+    world = solve_world({SOLVE_FULL: FULL_SOLVE})
+    world[("GET", f"{SCI}/network-solves/{SOLVE_FULL}")] = answer
+    return world
+
+
+def include_all_examples(result) -> list[dict]:
+    return [e for e in result.examples if e["variant"] == "include_all"]
+
+
+def refused_notes(result) -> list[dict]:
+    return [c for c in result.coverage if c["reason_code"].startswith("include_all")]
+
+
+def test_a_route_with_include_gets_an_include_all_example_that_sends_include_all(tmp_path):
+    """Kills: no include_all variant; a variant that lists tokens or sends internal_ids; one without include_reference."""
+    stub, _, result = run_stub(solve_answering(SOLVE_WITH_SECTIONS), tmp_path)
+    (example,) = include_all_examples(result)
+    assert example["path_template"] == SOLVE_DETAIL
+    assert example["query"]["include"] == ["all"]
+    assert example["query"]["include_reference"] is True
+    assert example["response_body"]["record"]["collision_parameters"]
+    assert "every optional section" in example["title"].lower() and "every optional section" in example["description"].lower()
+    assert {"include": ["all"], "include_reference": "true"} in [c.params for c in stub.calls]
+    assert not [c for c in stub.calls if "internal_ids" in str((c.params or {}).get("include"))]
+    assert not refused_notes(result)
+
+
+def test_an_include_all_that_is_refused_is_a_coverage_note_and_no_example(tmp_path):
+    """Kills: recording the 4xx answer as an example; a refusal that leaves no trace in coverage."""
+    refusal = Fail(422, {"code": "unknown_include_token", "detail": "x", "context": {}})
+    _, _, result = run_stub(solve_answering(refusal), tmp_path)
+    assert not include_all_examples(result)
+    (entry,) = [c for c in refused_notes(result) if c["path"] == SOLVE_DETAIL]
+    assert entry["reason_code"] == "include_all_refused" and "422" in entry["reason"]
+
+
+def test_an_include_all_that_answers_as_the_base_does_is_not_recorded(tmp_path):
+    """Kills: recording include_all examples that show nothing the default example does not."""
+    _, _, result = run_stub(solve_answering(FULL_SOLVE), tmp_path)
+    assert not include_all_examples(result)
+    assert not [c for c in refused_notes(result) if c["path"] == SOLVE_DETAIL]
+
+
+def test_a_route_without_include_gets_no_include_all(tmp_path):
+    """Kills: an include_all variant on a route that takes no include parameter."""
+    document = golden_openapi()
+    stub, _, result = run_stub(solve_answering(SOLVE_WITH_SECTIONS), tmp_path, openapi=document)
+    takes_include = {
+        path for path, verbs in document["paths"].items() if any(p["name"] == "include" for p in verbs.get("get", {}).get("parameters", []))
+    }
+    answered = {e["path_template"] for e in result.examples if e["method"] == "GET" and e["status"] == 200 and e["variant"] is None}
+    without = answered - takes_include
+    assert without, "the run should answer some route that takes no include"
+    assert {e["path_template"] for e in include_all_examples(result)} <= takes_include
+    assert not [c for c in refused_notes(result) if c["path"] in without]
+    patterns = [re.compile("^" + re.sub(r"\{[^}]+\}", "[^/]+", template) + "$") for template in without]
+    sent = [c for c in stub.calls if any(p.match(c.path) for p in patterns)]
+    assert sent, "a route that takes no include was called"
+    assert not [c for c in sent if (c.params or {}).get("include") == ["all"]]
+
+
+def species_browse_that_walls_its_reference_list(include_adds: bool) -> dict:
+    """A walled list: asked for the reference tier it always adds an empty ``reference_entries`` and its pagination."""
+    base = species_page_world()
+    plain = base[("GET", f"{SCI}/species/browse")]
+
+    def answer(params, _body):
+        params = params or {}
+        body = dict(plain)
+        if params.get("include_reference") == "true":
+            body = {**body, "reference_entries": [], "reference_pagination": {"returned": 0, "total": 0}}
+            if include_adds and params.get("include") == ["all"]:
+                body["records"] = [{**plain["records"][0], "sections": ["everything"]}]
+        return body
+
+    return {**base, ("GET", f"{SCI}/species/browse"): answer}
+
+
+def test_include_all_on_a_walled_list_that_adds_nothing_is_not_recorded(tmp_path):
+    """Kills: comparing include_all, sent with include_reference, against a default answer that lacks the reference keys."""
+    _, _, result = run_stub(species_browse_that_walls_its_reference_list(False), tmp_path)
+    assert not [e for e in include_all_examples(result) if e["path_template"] == f"{SCI}/species/browse"]
+
+
+def test_include_all_on_a_walled_list_that_adds_a_section_is_recorded(tmp_path):
+    """Kills: the walled-list comparison hiding an include_all answer that does differ."""
+    _, _, result = run_stub(species_browse_that_walls_its_reference_list(True), tmp_path)
+    assert [e for e in include_all_examples(result) if e["path_template"] == f"{SCI}/species/browse"]
+
+
+def test_include_all_is_compared_with_the_default_answer_when_the_reference_variant_failed(tmp_path):
+    """Kills: comparing include_all with a failed include_reference reply instead of falling back to the default answer."""
+    world = species_page_world()
+    plain = world[("GET", f"{SCI}/species/browse")]
+
+    def answer(params, _body):
+        params = params or {}
+        # Discovery asks with limit 50; only the gallery's include_reference variant asks with limit 5 and no include.
+        if params.get("include_reference") == "true" and "include" not in params and params.get("limit") == 5:
+            return Fail(422, {"code": "include_reference_refused", "detail": "x", "context": {}})
+        return plain
+
+    world[("GET", f"{SCI}/species/browse")] = answer
+    _, _, result = run_stub(world, tmp_path)
+    variants = {e["variant"] for e in result.examples if e["path_template"] == f"{SCI}/species/browse"}
+    assert "include_reference" in variants, "the reference variant should have been asked and recorded as refused"
+    assert "include_all" not in variants
+
+
+def test_include_all_is_not_asked_of_a_list_with_no_rows(tmp_path):
+    """Kills: asking include=all of a route whose default answer holds nothing to expand."""
+    world = species_page_world()
+    world[("GET", f"{SCI}/species/browse")] = lambda params, _body: {"records": [], "note": "asked"} if "include" in (params or {}) else {"records": []}
+    _, _, result = run_stub(world, tmp_path)
+    assert not [e for e in include_all_examples(result) if e["path_template"] == f"{SCI}/species/browse"]
+    assert not [c for c in refused_notes(result) if c["path"] == f"{SCI}/species/browse"]
+
+
+@pytest.mark.parametrize("failure", [Fail(500, {"code": "internal_error", "detail": "x", "context": {}}), Fail(503, {})])
+def test_an_include_all_that_fails_server_side_is_noted_as_failed_not_refused(tmp_path, failure):
+    """Kills: a 5xx reported as the server refusing include=all; a failed answer recorded as an example."""
+    _, _, result = run_stub(solve_answering(failure), tmp_path)
+    assert not include_all_examples(result)
+    (entry,) = [c for c in refused_notes(result) if c["path"] == SOLVE_DETAIL]
+    assert entry["reason_code"] == "include_all_failed" and str(failure.status) in entry["reason"]
+
+
+def test_variants_not_recorded_are_listed_under_their_own_heading(tmp_path):
+    """Kills: listing a route that has a default example under "Routes without an example"."""
+    refusal = Fail(422, {"code": "unknown_include_token", "detail": "x", "context": {}})
+    run_stub(solve_answering(refusal), tmp_path)
+    text = (tmp_path / "coverage.md").read_text()
+    line = f"`GET {SOLVE_DETAIL}` [include_all_refused]"
+    before, _, after = text.partition("## Variants not recorded")
+    assert line in after and line not in before
+    assert after.index(line) < after.index("## Not called")
+
+
+def test_include_all_asks_for_geometry_on_the_routes_that_know_only_that_token():
+    """Kills: sending include=all to the lookup routes, which expand ``geometry`` alone and ignore ``all``."""
+    module = load_script()
+    routes = {route.path: route for route in module.list_routes(golden_openapi()) if route.method == "GET"}
+    for path in ("/api/v1/lookup/calculations", "/api/v1/lookup/species-calculation"):
+        assert module.include_all_tokens(routes[path]) == ["geometry"], path
+    assert module.include_all_tokens(routes[SOLVE_DETAIL]) == ["all"]
 
 
 RXE_FIRST, RXE_KINETICS = mkref("rxe", "f"), mkref("rxe", "k")
