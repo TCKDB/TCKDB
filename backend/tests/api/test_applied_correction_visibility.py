@@ -58,6 +58,7 @@ def _world(db_session, *, ts_status: S) -> World:
     on_species = make_applied_energy_correction(db_session, target_species_entry=reactant_entry, scheme=scheme)
     for row in (on_ts, on_species):
         set_review(db_session, record_type=SubmissionRecordType.applied_energy_correction, record_id=row.id, status=S.approved)
+    set_review(db_session, record_type=SubmissionRecordType.transition_state_entry, record_id=ts_entry.id, status=S.approved)
     set_review(db_session, record_type=SubmissionRecordType.transition_state, record_id=transition_state.id, status=ts_status)
     return World(on_ts, on_species, transition_state)
 
@@ -92,10 +93,11 @@ def test_the_default_list_hides_and_counts_a_correction_on_a_withheld_transition
     world = _world(db_session, ts_status=ts_status)
     body = client.get(URL).json()
     assert _ids(body) == [world.on_species_entry.id]
-    assert body["hidden_by_default"]["counts"] == {ts_status.value: 1}
-    switch = f"include_{ts_status.value}=true"
-    assert body["hidden_by_default"]["include_with"][ts_status.value] == switch
-    shown = client.get(URL, params={f"include_{ts_status.value}": "true"}).json()
+    assert body["total"] == 1
+    assert body["hidden_by_default"]["counts"] == {"rejected": int(ts_status is S.rejected), "deprecated": int(ts_status is S.deprecated)}
+    assert body["hidden_by_default"]["include_with"][ts_status.value] == f"include_{ts_status.value}=true"
+    both = {"include_rejected": "true", "include_deprecated": "true"}
+    shown = client.get(URL, params=both).json()
     assert sorted(_ids(shown)) == sorted([world.on_transition_state.id, world.on_species_entry.id])
     assert shown["hidden_by_default"] is None
     # The exploratory detail read is addressable, as the record's own sibling reads are.

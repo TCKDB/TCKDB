@@ -199,14 +199,27 @@ class LegacyVisibility:
         if not excluded:
             return None
         own = aliased(RecordReview)
-        parent = aliased(RecordReview)
-        row = session.execute(
-            select(*(func.count().filter(or_(own.status == status, parent.status == status)) for status in excluded))
-            .select_from(model)
-            .outerjoin(own, and_(own.record_type == record_type, own.record_id == model.id))
-            .outerjoin(parent, and_(parent.record_type == parent_type, parent.record_id == getattr(model, fk)))
-            .where(model.id.in_(ids))
-        ).one()
+        reviews = [own]
+        joins: list[tuple[Any, Any]] = [(own, and_(own.record_type == record_type, own.record_id == model.id))]
+        # Every ancestor's review counts: the chain follows :data:`PARENT_OF` up to a record with no parent.
+        key: Any = getattr(model, fk)
+        kind = parent_type
+        while True:
+            ancestor = aliased(RecordReview)
+            reviews.append(ancestor)
+            joins.append((ancestor, and_(ancestor.record_type == kind, ancestor.record_id == key)))
+            link = PARENT_OF.get(kind)
+            if link is None:
+                break
+            parent_model, parent_fk, kind = (aliased(link[0]), link[1], link[2])
+            joins.append((parent_model, parent_model.id == key))
+            key = getattr(parent_model, parent_fk)
+        statement = select(*(func.count().filter(or_(*(r.status == status for r in reviews))) for status in excluded)).select_from(
+            model
+        )
+        for target, on in joins:
+            statement = statement.outerjoin(target, on)
+        row = session.execute(statement.where(model.id.in_(ids))).one()
         return hidden_by_default_from_counts(
             dict(zip(excluded, row, strict=True)),
             include_rejected=self.include_rejected,
@@ -402,12 +415,16 @@ def _evidence_statuses() -> set[RecordReviewStatus]:
 
 
 def _parent_of() -> dict:
+    from app.db.models.energy_correction import AppliedEnergyCorrection
     from app.db.models.species import ConformerObservation
     from app.db.models.transition_state import TransitionStateEntry
 
     return {
         T.conformer_observation: (ConformerObservation, "conformer_group_id", T.conformer_group),
         T.transition_state_entry: (TransitionStateEntry, "transition_state_id", T.transition_state),
+        # A correction targets one entry; only a transition-state entry is review-gated (species and reaction entries
+        # are scoping parents), and a null foreign key names no parent.
+        T.applied_energy_correction: (AppliedEnergyCorrection, "target_transition_state_entry_id", T.transition_state_entry),
     }
 
 
