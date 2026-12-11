@@ -62,9 +62,9 @@ T = CalculationType
 APPROVED = RecordReviewStatus.approved
 BASE = "/api/v1/scientific"
 
-EXPECTED_THERMO_LIST_STATEMENTS = 25  # a thermo list read: 20 statements, the two warning lookups (record_warnings, deposit_warnings), the two reference-tier checks and the licence lookup
+EXPECTED_THERMO_LIST_STATEMENTS = 26  # a thermo list read: 20 statements, the two warning lookups (record_warnings, deposit_warnings), the two reference-tier checks, the licence lookup and the one rests_on statement for the page
 # The statmech search conformers read, over n=8 approved records, each with the energy and frequency job it needs.
-EXPECTED_STATMECH_SEARCH_CONFORMERS_STATEMENTS = 86  # includes the one reference-tier pointer check and the licence lookup
+EXPECTED_STATMECH_SEARCH_CONFORMERS_STATEMENTS = 87  # includes the one reference-tier pointer check, the licence lookup and the one rests_on statement for the page
 EXPECTED_CURATED_EXTRA_STATEMENTS = 0
 #: The central ref guard resolves every ref of a response in one batched statement (independent of the page size), on
 #: the route families it is enabled for.

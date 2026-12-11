@@ -51,6 +51,7 @@ from app.schemas.reads.scientific_transport import (
 )
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.scientific_read.common import (
+    attach_rests_on,
     fetch_review_badges,
     ids_withheld_as_evidence,
     review_summary,
@@ -639,8 +640,9 @@ def _load_review_badge(
         session,
         record_type=SubmissionRecordType.transport,
         record_ids=[transport_id],
-        with_sources=with_sources,
     )
+    if with_sources:
+        attach_rests_on(session, SubmissionRecordType.transport, badges)
     return badges.get(
         transport_id, RecordReviewBadge(status=RecordReviewStatus.not_reviewed)
     )

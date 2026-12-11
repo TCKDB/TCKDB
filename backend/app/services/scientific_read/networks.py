@@ -103,6 +103,7 @@ from app.schemas.reads.scientific_network import (
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
+    attach_rests_on,
     cited_input_predicate,
     fetch_review_badges,
     linked_evidence_predicate,
@@ -1759,8 +1760,9 @@ def _load_solve_review_badge(
         session,
         record_type=SubmissionRecordType.network_solve,
         record_ids=[solve_id],
-        with_sources=with_sources,
     )
+    if with_sources:
+        attach_rests_on(session, SubmissionRecordType.network_solve, badges)
     return badges.get(
         solve_id, RecordReviewBadge(status=RecordReviewStatus.not_reviewed)
     )

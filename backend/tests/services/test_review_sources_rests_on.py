@@ -11,7 +11,7 @@ from app.db.models.common import RecordReviewStatus, SubmissionRecordType, Therm
 from app.db.models.network_pdep import NetworkSolveTransport
 from app.services import review_sources
 from app.services.review_sources import required_sources
-from app.services.scientific_read.common import fetch_review_badges
+from app.services.scientific_read.common import attach_rests_on, fetch_review_badges
 from tests._approval_sources_world import (
     T,
     approve,
@@ -144,9 +144,9 @@ def test_fetch_review_badges_default_has_no_rests_on(db_session) -> None:
     assert plain == []
 
     with marked_statements(db_session) as opted:
-        badge = fetch_review_badges(
-            db_session, record_type=SubmissionRecordType.thermo, record_ids=[thermo.id], with_sources=True
-        )[thermo.id]
+        badges = fetch_review_badges(db_session, record_type=SubmissionRecordType.thermo, record_ids=[thermo.id])
+        attach_rests_on(db_session, SubmissionRecordType.thermo, badges)
+        badge = badges[thermo.id]
     assert badge.rests_on is not None
     assert len(opted) == 1
 
@@ -154,9 +154,9 @@ def test_fetch_review_badges_default_has_no_rests_on(db_session) -> None:
 def test_a_non_product_badge_has_no_rests_on_even_when_asked(db_session) -> None:
     other = entry(db_session)
     with marked_statements(db_session) as seen:
-        badge = fetch_review_badges(
-            db_session, record_type=SubmissionRecordType.species_entry, record_ids=[other.id], with_sources=True
-        )[other.id]
+        badges = fetch_review_badges(db_session, record_type=SubmissionRecordType.species_entry, record_ids=[other.id])
+        attach_rests_on(db_session, SubmissionRecordType.species_entry, badges)
+        badge = badges[other.id]
     assert badge.rests_on is None
     assert seen == []
 
@@ -165,9 +165,8 @@ def test_badges_for_a_page_cost_one_statement(db_session) -> None:
     ids = [_thermo(db_session).id for _ in range(6)]
 
     with marked_statements(db_session) as seen:
-        badges = fetch_review_badges(
-            db_session, record_type=SubmissionRecordType.thermo, record_ids=ids, with_sources=True
-        )
+        badges = fetch_review_badges(db_session, record_type=SubmissionRecordType.thermo, record_ids=ids)
+        attach_rests_on(db_session, SubmissionRecordType.thermo, badges)
 
     assert len(seen) == 1
     assert all(badge.rests_on is not None for badge in badges.values())

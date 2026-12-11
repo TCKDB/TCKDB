@@ -467,14 +467,12 @@ def fetch_review_badges(
     *,
     record_type: SubmissionRecordType,
     record_ids: Iterable[int],
-    with_sources: bool = False,
 ) -> dict[int, RecordReviewBadge]:
     """Bulk-load review badges for ``(record_type, record_id)`` pairs.
 
     Returns a mapping from record_id → RecordReviewBadge. IDs without a
     RecordReview row map to a ``not_reviewed`` badge so every record always
-    gets a deterministic status. ``with_sources`` also fills ``rests_on`` of a product record's badge, in one
-    more statement (see :func:`attach_rests_on`).
+    gets a deterministic status.
     """
     record_ids = list(record_ids)
     if not record_ids:
@@ -502,8 +500,6 @@ def fetch_review_badges(
         badges.setdefault(
             rid, RecordReviewBadge(status=RecordReviewStatus.not_reviewed)
         )
-    if with_sources:
-        attach_rests_on(session, record_type, badges)
     return badges
 
 
