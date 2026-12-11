@@ -15,6 +15,7 @@ from tests.services.scientific_read._factories import (
     make_energy_correction_scheme,
     make_frequency_scale_factor,
     make_species,
+    make_software_release,
     make_species_entry,
     make_statmech,
     next_inchi_key,
@@ -76,3 +77,13 @@ def test_a_scheme_read_carries_no_version_or_software_id(client, db_session):
     scheme = make_energy_correction_scheme(db_session)
     body = client.get(f"/api/v1/energy-correction-schemes/{scheme.id}").json()
     assert "version" not in body and "software_id" not in body
+
+
+def test_a_scheme_read_carries_its_stored_software_release(client, db_session):
+    """Kills: a scheme read that drops the stored ``software_release_id`` (the old ``software_id`` named no column)."""
+    release = make_software_release(db_session, name="gaussian", version="16")
+    scheme = make_energy_correction_scheme(db_session, software_release=release)
+    body = client.get(f"/api/v1/energy-correction-schemes/{scheme.id}").json()
+    assert body["software_release_id"] == release.id
+    listed = client.get("/api/v1/energy-correction-schemes").json()["items"]
+    assert [item["software_release_id"] for item in listed] == [release.id]
