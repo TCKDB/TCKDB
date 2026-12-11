@@ -3155,6 +3155,7 @@ the gap.
 | `actor_user_id` | BIGINT | yes | — | app_user.id | — | not documented |
 | `reason` | TEXT | yes | — | — | — | not documented |
 | `details_json` | JSONB | yes | — | — | — | not documented |
+| `submission_audit_event_id` | BIGINT | yes | — | submission_audit_event.id | — | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 
 ### `release_artifact`

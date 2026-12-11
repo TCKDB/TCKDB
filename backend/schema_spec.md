@@ -680,6 +680,9 @@ Notes:
 - historical state changes are not persisted in this MVP — submission
   audit events remain the longitudinal record for moderated paths
 - indexes exist on `(status, record_type)` and on `submission_id`
+- `record_review_event.submission_audit_event_id` — nullable foreign key to
+  the `curator_approved` `submission_audit_event` of the submission approval
+  that wrote the event; NULL for every other writer
 
 #### Three review/moderation concepts (do not conflate)
 
