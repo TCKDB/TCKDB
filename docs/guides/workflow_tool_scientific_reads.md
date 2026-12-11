@@ -867,7 +867,7 @@ workflow adapter can decide whether the calculation is reusable. The
   workflow decides.
 - Some rich nested sections may currently be summaries (e.g. the
   per-section `*_summary` fields under species-search entries return
-  `{ids: [...]}` ID lists rather than fully embedded records).
+  `{refs: [...]}` lists of public refs rather than fully embedded records).
 
 ## Checklist for workflow-tool integrations
 

@@ -451,7 +451,7 @@ def test_availability_reports_thermo_when_attached(db_session):
     assert avail.has_statmech is False
 
 
-def test_include_thermo_populates_thermo_summary_with_ids(db_session):
+def test_include_thermo_populates_thermo_summary_with_refs(db_session):
     species = make_species(
         db_session, smiles="CCCC", inchi_key=next_inchi_key("INCT")
     )
@@ -465,7 +465,7 @@ def test_include_thermo_populates_thermo_summary_with_ids(db_session):
 
     summary = response.records[0].entries[0].thermo_summary
     assert summary is not None
-    assert summary.ids == [thermo.id]
+    assert summary.refs == [thermo.public_ref]
 
 
 # ---------------------------------------------------------------------------

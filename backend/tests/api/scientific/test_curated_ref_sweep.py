@@ -271,6 +271,10 @@ USAGE_RECORDS = (
     "the usage of a conformer lists the thermo records that state a target, which are records of the read, so the record "
     "floor decides which it lists"
 )
+SECTION_SUMMARY_RECORDS = (
+    "an entry's section summary lists the thermo, statmech, transport and conformer-group RECORDS it holds, and the "
+    "record floor decides which it lists, as it does for the availability flags beside it"
+)
 COMPARED_RECORDS = (
     "a relative-energy request compares conformer GROUPS, which are records, so the record floor decides the compared set; "
     "the observations and calculations inside a group are evidence and follow the evidence rule (step 5)"
@@ -289,6 +293,7 @@ KEEPS_THE_RECORD_FLOOR: dict[tuple[str, str], tuple[set[str], str]] = {
     ("GET", "/api/v1/scientific/frequency-scale-factors/search"): ({'sm', 'tse'}, DERIVED),
     ("GET", "/api/v1/scientific/species-entries/{species_entry_ref}/conformer-usage"): ({'thm'}, USAGE_RECORDS),
     ("GET", "/api/v1/scientific/reaction-entries/{reaction_entry_ref}/energy-profile"): ({'kin', 'tse'}, PROFILE_ENTRIES),
+    ("GET", "/api/v1/scientific/species/search"): ({'cg', 'sm', 'thm', 'trn'}, SECTION_SUMMARY_RECORDS),
     ("GET", "/api/v1/scientific/level-of-theories/browse"): ({'calc'}, DERIVED),
     ("GET", "/api/v1/scientific/level-of-theories/search"): ({'calc'}, DERIVED),
     ("GET", "/api/v1/scientific/networks/browse"): ({'nsolve'}, SERVICE_FLOOR),

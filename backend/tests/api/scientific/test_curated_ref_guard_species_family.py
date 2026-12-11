@@ -11,7 +11,7 @@ every route):
 * **No cascading hide.** A visible conformer observation whose group is hidden stays visible with ``conformer_group`` null. Widening
   the field alone is not enough: the guard also needs the block registered as a pointer, or the request fails closed.
 * **Fail closed.** A hidden ref the guard cannot place still fails closed.
-* **Counts follow the floor.** Availability flags, ``calculation_count`` and ``*_summary.ids`` on a species entry follow the curated
+* **Counts follow the floor.** Availability flags, ``calculation_count`` and ``*_summary.refs`` on a species entry follow the curated
   floor, and are unchanged under exploratory.
 """
 
@@ -36,7 +36,7 @@ from app.services.scientific_read.profile import (
     reset_current_read_profile,
     set_current_read_profile,
 )
-from app.services.scientific_read.species import _compute_availability, _compute_section_ids
+from app.services.scientific_read.species import _compute_availability, _compute_section_refs
 from tests.api.scientific._curated_families import SPECIES_SIDE_PREFIXES
 from tests.api.scientific._curated_sweep_analysis import (
     id_leaks,
@@ -216,7 +216,7 @@ def test_widening_the_owner_field_alone_still_fails_closed(client, db_session, l
 
 
 # ---------------------------------------------------------------------------
-# Availability flags, counts and summary ids follow the floor
+# Availability flags, counts and summary refs follow the floor
 # ---------------------------------------------------------------------------
 
 
@@ -246,19 +246,19 @@ def _under(profile, fn):
         reset_current_read_profile(token)
 
 
-def test_availability_counts_and_summary_ids_follow_the_curated_floor(client, db_session):
+def test_availability_counts_and_summary_refs_follow_the_curated_floor(client, db_session):
     """A species entry whose only records are hidden reports none under curated, and everything under exploratory.
 
     The exploratory expectation is computed here with plain queries, independent of the function under test, so it is
     the unguarded behaviour and not a restatement of the guarded code.
 
     Kills: counting hidden records under curated; filtering under exploratory (the default profile must stay
-    byte-identical); a floor applied to only some of the five counts; summary ids that still list hidden records; a
+    byte-identical); a floor applied to only some of the five counts; summary refs that still list hidden records; a
     missing review row read as visible.
     """
     hidden_entry, hidden_rows = _entry_with(db_session, approved=False)
     shown_entry, shown_rows = _entry_with(db_session, approved=True)
-    # A mixed entry: one approved and one hidden thermo; the flag stays true, the id list holds only the approved one.
+    # A mixed entry: one approved and one hidden thermo; the flag stays true, the ref list holds only the approved one.
     mixed = make_species_entry(db_session, make_species(db_session, inchi_key=next_inchi_key("D5M")))
     t_ok = make_thermo_scalar(db_session, species_entry=mixed)
     t_hid = make_thermo_scalar(db_session, species_entry=mixed, h298_kj_mol=-99.0)
@@ -272,7 +272,7 @@ def test_availability_counts_and_summary_ids_follow_the_curated_floor(client, db
     includes = {"thermo", "statmech", "transport", "conformers"}
 
     def compute():
-        return _compute_availability(db_session, entries), _compute_section_ids(db_session, entries, includes)
+        return _compute_availability(db_session, entries), _compute_section_refs(db_session, entries, includes)
 
     # Exploratory: what the plain unfiltered queries say.
     def plain_count(model, entry):
@@ -287,7 +287,7 @@ def test_availability_counts_and_summary_ids_follow_the_curated_floor(client, db
         assert a.has_conformers == bool(plain_count(ConformerGroup, entry))
         assert a.calculation_count == plain_count(Calculation, entry)
     assert hidden_entry.id in availability and availability[hidden_entry.id].calculation_count == 1
-    assert sections[mixed.id]["thermo"].ids == sorted([t_ok.id, t_hid.id])
+    assert sections[mixed.id]["thermo"].refs == [t_ok.public_ref, t_hid.public_ref]
 
     availability, sections = _under(CURATED, compute)
     gone = availability[hidden_entry.id]
@@ -298,7 +298,7 @@ def test_availability_counts_and_summary_ids_follow_the_curated_floor(client, db
         False,
         0,
     )
-    assert all(sections[hidden_entry.id][k].ids == [] for k in includes)
+    assert all(sections[hidden_entry.id][k].refs == [] for k in includes)
     kept = availability[shown_entry.id]
     assert (kept.has_thermo, kept.has_statmech, kept.has_transport, kept.has_conformers, kept.calculation_count) == (
         True,
@@ -307,10 +307,10 @@ def test_availability_counts_and_summary_ids_follow_the_curated_floor(client, db
         True,
         1,
     )
-    assert sections[shown_entry.id]["thermo"].ids == [shown_rows["thermo"].id]
-    assert sections[shown_entry.id]["conformers"].ids == [shown_rows["conformers"].id]
+    assert sections[shown_entry.id]["thermo"].refs == [shown_rows["thermo"].public_ref]
+    assert sections[shown_entry.id]["conformers"].refs == [shown_rows["conformers"].public_ref]
     assert availability[mixed.id].has_thermo is True
-    assert sections[mixed.id]["thermo"].ids == [t_ok.id]
+    assert sections[mixed.id]["thermo"].refs == [t_ok.public_ref]
     barely = availability[bare.id]
     assert (barely.has_thermo, barely.calculation_count) == (False, 0)
     assert hidden_rows  # the hidden entry really owns records
@@ -339,7 +339,7 @@ def test_species_search_flags_follow_the_floor_over_http(client, db_session, log
     exploratory = availability("exploratory")
     assert exploratory["availability"]["has_thermo"] is True
     assert exploratory["availability"]["calculation_count"] == 1
-    assert len(exploratory["thermo_summary"]["ids"]) == 1
+    assert len(exploratory["thermo_summary"]["refs"]) == 1
     curated = availability("curated")
     assert curated["availability"] == {
         "has_thermo": False,
@@ -348,7 +348,7 @@ def test_species_search_flags_follow_the_floor_over_http(client, db_session, log
         "has_conformers": False,
         "calculation_count": 0,
     }
-    assert curated["thermo_summary"]["ids"] == [] and curated["conformers_summary"]["ids"] == []
+    assert curated["thermo_summary"]["refs"] == [] and curated["conformers_summary"]["refs"] == []
 
 
 # ---------------------------------------------------------------------------

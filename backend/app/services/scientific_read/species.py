@@ -65,7 +65,7 @@ from app.schemas.reads.scientific_species import (
     SpeciesBrowseRequestEcho,
     SpeciesEntryAvailability,
     SpeciesEntryScientificRecord,
-    SpeciesEntrySectionIds,
+    SpeciesEntrySectionRefs,
     SpeciesFilterRequest,
     SpeciesScientificRecord,
     SpeciesSearchRequest,
@@ -138,33 +138,9 @@ _LEGAL_INCLUDE_TOKENS: set[str] = {
 }
 _INTERNAL_INCLUDE_TOKENS: set[str] = {"internal_ids"}
 
-#: /species/browse's own include vocabulary -- deliberately missing
-#: ``thermo``/``statmech``/``transport``/``conformers``.
-#:
-#: Those four tokens gate a :class:`~app.schemas.reads.scientific_species.
-#: SpeciesEntrySectionIds` block whose payload is a bare integer-id array
-#: (``{"ids": [...]}``). ``is_internal_id_key()`` in
-#: ``app/services/scientific_read/internal_ids.py`` only matches keys
-#: ending in ``_id``/``_ids`` or on its literal deny-list, so a field
-#: named plain ``ids`` sails through the strip untouched -- on
-#: ``/species/search`` that is a pre-existing, unfixed gap (out of scope
-#: here; a caller must already have an identifier to reach it), but on an
-#: identifier-free, unauthenticated, whole-corpus listing the same gap
-#: turns ``GET /species/browse?include=all&limit=200`` into a way to
-#: harvest every thermo/statmech/transport/conformer-group primary key in
-#: the archive anonymously, in one request. Sequential primary keys leak
-#: the total count of objects and roughly the upload schedule, and bare
-#: integer-id arrays are hidden by default.
-#:
-#: Dropping the tokens rather than adding ``"ids"`` to the
-#: deny-list: the deny-list is global, so widening it is a separate,
-#: wider-blast-radius change this endpoint should not force. Availability
-#: already tells a browse caller whether a section exists
-#: (``SpeciesEntryAvailability.has_thermo`` etc., plus
-#: ``calculation_count``); a caller who wants the actual thermo/statmech/
-#: transport/conformer rows navigates by ``species_entry_ref``, which is
-#: the handle this surface hands out, not by an id an anonymous listing
-#: should never have handed them in the first place.
+#: /species/browse's own include vocabulary: no ``thermo``/``statmech``/``transport``/``conformers``.
+#: A whole-corpus listing names no records; ``SpeciesEntryAvailability`` says whether a section exists, and
+#: ``species_entry_ref`` is the handle to read it by.
 _BROWSE_LEGAL_INCLUDE_TOKENS: set[str] = {"review", "internal_ids", "all"}
 
 _DEFAULT_SORT_ECHO = browse_order("review_rank", "created_at", "id")
@@ -1710,7 +1686,7 @@ def _build_page_records(
         record_ids=[entry.id for entry in entries],
     )
     availability_per_entry = _compute_availability(session, entries)
-    section_ids = _compute_section_ids(session, entries, includes)
+    section_refs = _compute_section_refs(session, entries, includes)
 
     records: list[SpeciesScientificRecord] = []
     for species_id in page_species_ids:
@@ -1730,7 +1706,7 @@ def _build_page_records(
                         entry,
                         badges[entry.id],
                         availability_per_entry[entry.id],
-                        section_ids.get(entry.id, {}),
+                        section_refs.get(entry.id, {}),
                     )
                     for entry in entries_by_species[species_id]
                 ],
@@ -1742,7 +1718,7 @@ def _build_page_records(
 def _within_review_floor(stmt: Any, model: Any, record_type: Any) -> Any:
     """Restrict a ``select`` over ``model`` to the rows the active read profile's review floor leaves visible.
 
-    The availability flags, ``calculation_count`` and the ``*_summary.ids`` lists on a species
+    The availability flags, ``calculation_count`` and the ``*_summary.refs`` lists on a species
     entry answer "what would the list endpoint return", so under ``?profile=curated`` they count only what the
     floor shows, and under either profile only scientific records (not reference tier). Without a floor and
     without the wall the statement is returned untouched. A missing review row reads as ``not_reviewed``, as everywhere else.
@@ -1839,80 +1815,45 @@ def _compute_availability(
     }
 
 
-def _compute_section_ids(
+#: ``include=`` token -> the model whose rows it lists and the review record type that floors them.
+_SECTION_MODELS: dict[str, tuple[Any, SubmissionRecordType]] = {
+    "thermo": (Thermo, SubmissionRecordType.thermo),
+    "statmech": (Statmech, SubmissionRecordType.statmech),
+    "transport": (Transport, SubmissionRecordType.transport),
+    "conformers": (ConformerGroup, SubmissionRecordType.conformer_group),
+}
+
+
+def _compute_section_refs(
     session: Session,
     entries: list[SpeciesEntry],
     includes: set[str],
-) -> dict[int, dict[str, SpeciesEntrySectionIds]]:
-    """Bulk-fetch ID lists per entry for any include= sections requested."""
+) -> dict[int, dict[str, SpeciesEntrySectionRefs]]:
+    """Bulk-fetch the public refs per entry for any include= sections requested."""
     if not entries or not includes:
         return {}
     entry_ids = [e.id for e in entries]
-    result: dict[int, dict[str, SpeciesEntrySectionIds]] = {
-        eid: {} for eid in entry_ids
-    }
+    result: dict[int, dict[str, SpeciesEntrySectionRefs]] = {eid: {} for eid in entry_ids}
 
-    if "thermo" in includes:
-        thermo_pairs = session.execute(
+    for token, (model, record_type) in _SECTION_MODELS.items():
+        if token not in includes:
+            continue
+        rows = session.execute(
             _within_review_floor(
-                select(Thermo.species_entry_id, Thermo.id).where(Thermo.species_entry_id.in_(entry_ids)),
-                Thermo,
-                SubmissionRecordType.thermo,
+                select(model.species_entry_id, model.public_ref)
+                .where(model.species_entry_id.in_(entry_ids))
+                .order_by(model.id),
+                model,
+                record_type,
             )
         ).all()
-        per_entry: dict[int, list[int]] = {eid: [] for eid in entry_ids}
-        for eid, tid in thermo_pairs:
-            per_entry[eid].append(tid)
-        for eid, ids in per_entry.items():
-            result[eid]["thermo"] = SpeciesEntrySectionIds(ids=sorted(ids))
+        per_entry: dict[int, list[str]] = {eid: [] for eid in entry_ids}
+        for eid, ref in rows:
+            per_entry[eid].append(ref)
+        for eid, refs in per_entry.items():
+            result[eid][token] = SpeciesEntrySectionRefs(refs=refs)
 
-    if "statmech" in includes:
-        pairs = session.execute(
-            _within_review_floor(
-                select(Statmech.species_entry_id, Statmech.id).where(Statmech.species_entry_id.in_(entry_ids)),
-                Statmech,
-                SubmissionRecordType.statmech,
-            )
-        ).all()
-        per_entry = {eid: [] for eid in entry_ids}
-        for eid, sid in pairs:
-            per_entry[eid].append(sid)
-        for eid, ids in per_entry.items():
-            result[eid]["statmech"] = SpeciesEntrySectionIds(ids=sorted(ids))
-
-    if "transport" in includes:
-        pairs = session.execute(
-            _within_review_floor(
-                select(Transport.species_entry_id, Transport.id).where(Transport.species_entry_id.in_(entry_ids)),
-                Transport,
-                SubmissionRecordType.transport,
-            )
-        ).all()
-        per_entry = {eid: [] for eid in entry_ids}
-        for eid, tid in pairs:
-            per_entry[eid].append(tid)
-        for eid, ids in per_entry.items():
-            result[eid]["transport"] = SpeciesEntrySectionIds(ids=sorted(ids))
-
-    if "conformers" in includes:
-        pairs = session.execute(
-            _within_review_floor(
-                select(ConformerGroup.species_entry_id, ConformerGroup.id).where(
-                    ConformerGroup.species_entry_id.in_(entry_ids)
-                ),
-                ConformerGroup,
-                SubmissionRecordType.conformer_group,
-            )
-        ).all()
-        per_entry = {eid: [] for eid in entry_ids}
-        for eid, cid in pairs:
-            per_entry[eid].append(cid)
-        for eid, ids in per_entry.items():
-            result[eid]["conformers"] = SpeciesEntrySectionIds(ids=sorted(ids))
-
-    # include=review is a no-op at the data-shape level here — every entry
-    # already carries a RecordReviewBadge by default. The token is accepted
-    # for consistency with the L4 vocabulary.
+    # include=review gates nothing here: every entry already carries a RecordReviewBadge.
     return result
 
 
@@ -1927,7 +1868,7 @@ def _build_entry_record(
     entry: SpeciesEntry,
     badge: RecordReviewBadge,
     availability: SpeciesEntryAvailability,
-    section_ids: dict[str, SpeciesEntrySectionIds],
+    section_refs: dict[str, SpeciesEntrySectionRefs],
 ) -> SpeciesEntryScientificRecord:
     elements = stereo_elements(
         entry.species.smiles,
@@ -1957,10 +1898,10 @@ def _build_entry_record(
         species_entry_label=species_entry_label_for(entry),
         review=badge,
         availability=availability,
-        thermo_summary=section_ids.get("thermo"),
-        statmech_summary=section_ids.get("statmech"),
-        transport_summary=section_ids.get("transport"),
-        conformers_summary=section_ids.get("conformers"),
+        thermo_summary=section_refs.get("thermo"),
+        statmech_summary=section_refs.get("statmech"),
+        transport_summary=section_refs.get("transport"),
+        conformers_summary=section_refs.get("conformers"),
     )
 
 
