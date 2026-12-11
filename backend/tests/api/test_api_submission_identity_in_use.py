@@ -33,6 +33,7 @@ from app.db.models.submission import (
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_record_supersession import supersede_scientific_record
 from app.services.submission import create_submission, link_record
+from tests._approval_plan_world import without_act_keys
 from tests.api.test_api_admin_record_deletion import _release
 from tests.api.test_api_kfir_rxn import _BUNDLE as _COMPUTED_REACTION_BUNDLE
 from tests.api.test_api_kinetics_bath_gas import _APPARENT
@@ -338,7 +339,7 @@ def test_approving_a_correction_leaves_a_species_entry_other_records_use(
             SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
         )
     ).one()
-    assert event.details_json == {
+    assert without_act_keys(event.details_json) == {
         "skipped_in_use_records": [
             {"record_type": "species_entry", "record_ref": _ref(db_session, entry), "reason": REUSED}
         ]

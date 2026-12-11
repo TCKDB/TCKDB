@@ -4033,10 +4033,12 @@ Table record_review_event {
   actor_user_id bigint [ref: > app_user.id]
   reason text
   details_json jsonb
+  submission_audit_event_id bigint [ref: > submission_audit_event.id]
   created_at timestamp [not null, default: 'now']
 
   indexes {
     record_review_id [name: 'ix_record_review_event_record_review_id']
+    submission_audit_event_id [name: 'ix_record_review_event_submission_audit_event_id']
   }
 
   Note: 'Append-only history event for one :class:`RecordReview` row.'

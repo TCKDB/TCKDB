@@ -27,8 +27,10 @@ approver.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Iterable, Optional
+from typing import TYPE_CHECKING, Any, Iterable, NamedTuple, Optional
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
@@ -58,29 +60,31 @@ from app.db.models.submission import (
     SubmissionAuditEvent,
     SubmissionRecordLink,
 )
-from app.services.evidence_basis import PRODUCT_RECORD_TYPES
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES, Evidence
 from app.services.evidence_basis_recheck import calculations_read_by
 from app.services.identity_dependents import identity_records_in_use
 from app.services.public_refs import PREFIXES
 from app.services.record_refs import resolve_record_public_refs
 from app.services.record_review import (
     RecordRef,
+    approval_order,
     approved_among,
     blocked_transitions,
     bulk_set_record_review_status,
     lock_review_chains,
     records_replaced_through_submissions,
+    review_chains,
     split_sources_unapproved_targets,
     split_superseded_targets,
     split_unapprovable_targets,
     unapprovable_entry,
 )
-from app.services.review_sources import required_source_keys, required_sources
+from app.services.review_sources import dependency_depth, required_source_keys, required_sources
 from app.services.scientific_read.handles import (
     handle_type_mismatch_error,
     is_ref_handle,
 )
-from app.services.submission_approval_sample import approval_sample, record_sample, refuse_incomplete
+from app.services.submission_approval_sample import ApprovalSample, approval_sample, record_sample, refuse_incomplete
 
 if TYPE_CHECKING:
     from app.services.machine_review.schemas import MachineReviewProviderResult
@@ -749,6 +753,188 @@ def _refuse_blocked(submission: Submission, blocking: list[dict[str, str]], mess
         )
 
 
+_Key = tuple[SubmissionRecordType, int]
+
+#: The 409 message of ``submission_approval_blocked``.
+_BLOCKED_MESSAGE = (
+    "submission_approval_blocked: approving this submission would move records "
+    "whose review status does not allow it; change the review status of each "
+    "blocking record, then approve the submission."
+)
+
+#: The 409 message of ``submission_has_no_approvable_record``.
+_NO_APPROVABLE_MESSAGE = (
+    "submission_has_no_approvable_record: nothing this submission links can be approved: its statmech, "
+    "thermo, kinetics, transport or network solve records are not backed by calculations with output "
+    "files for every required role, leave a field unstated that approval needs, or rest on records that "
+    "are not approved; reject the submission or leave it as it is."
+)
+
+
+@dataclass(frozen=True)
+class SubmissionApprovalPlan:
+    """What approving a submission does, as :func:`plan_submission_approval` classifies it.
+
+    ``approve_targets`` are the records the approval hands to the bulk approval, without duplicates, in the
+    order it approves them: ``would_approve`` are those whose status changes, in the order they are approved (a
+    source before the record resting on it), and ``already_approved`` those that already stand approved.
+    ``would_refuse`` are the product records left as they are, each with its ``reason`` and, for a source
+    refusal, its ``required_sources``; ``unapprovable`` is the same list as the refusal 409 gives it.
+    ``skipped_superseded`` are the records a later approved record replaces. ``would_deprecate`` are the records of
+    the superseded submission the approval deprecates; ``skipped_in_use``, ``kept`` and ``left`` those it leaves
+    as they are, and why. ``blocking`` are the records whose status cannot move as the approval needs, and
+    ``refusal_code`` the code the approval is refused with, ``None`` when it is not. ``sample`` is what the
+    approval requires checked. ``refs`` holds the public ref of each record the plan names.
+    """
+
+    submission_ref: str
+    approve_targets: list[RecordRef]
+    would_approve: list[RecordRef]
+    already_approved: list[RecordRef]
+    would_refuse: list[dict[str, Any]]
+    unapprovable: list[dict[str, Any]]
+    skipped_superseded: list[dict[str, str]]
+    would_deprecate: list[RecordRef]
+    skipped_in_use: list[dict[str, str]]
+    kept: list[dict[str, str]]
+    left: list[dict[str, str]]
+    blocking: list[dict[str, str]]
+    refusal_code: str | None
+    sample: ApprovalSample
+    refs: Mapping[_Key, str]
+
+    def entries(self, targets: Iterable[RecordRef]) -> list[dict[str, str]]:
+        """``{record_type[, record_ref]}`` of each target, in order; public refs only."""
+        out: list[dict[str, str]] = []
+        for target in targets:
+            entry = {"record_type": target.record_type.value}
+            ref = self.refs.get((target.record_type, target.record_id))
+            if ref is not None:
+                entry["record_ref"] = ref
+            out.append(entry)
+        return out
+
+
+def require_approvable_state(submission: Submission) -> None:
+    """Raise the 400 an approval answers with when the submission is not in a state it can be approved from."""
+    if submission.status not in _APPROVABLE_FROM:
+        raise DomainError(
+            "Submission is not in an approvable state "
+            f"(current status: {submission.status.value})"
+        )
+
+
+class _ApprovalInputs(NamedTuple):
+    """What a plan and its approval read from the submission before judging it."""
+
+    targets: list[RecordRef]
+    superseded: Submission | None
+    deprecable: list[RecordRef]
+    skipped_in_use: list[dict[str, str]]
+    sources: dict[_Key, set[tuple[SubmissionRecordType, int, str]]]
+
+
+def _approval_inputs(session: Session, submission: Submission) -> _ApprovalInputs:
+    """The targets, the superseded submission, its movable records, the in-use ones left and the required sources."""
+    targets = list(dict.fromkeys(_record_links_as_targets(submission)))
+    deprecable: list[RecordRef] = []
+    skipped_in_use: list[dict[str, str]] = []
+    old: Submission | None = None
+    if submission.supersedes_submission_id is not None:
+        old = _require_submission(session, submission.supersedes_submission_id)
+        deprecable, skipped_in_use = _split_in_use(session, old)
+    product_keys = [
+        (t.record_type, t.record_id) for t in targets if t.record_type in PRODUCT_RECORD_TYPES
+    ]
+    return _ApprovalInputs(targets, old, deprecable, skipped_in_use, required_sources(session, product_keys))
+
+
+def plan_submission_approval(
+    session: Session,
+    submission: Submission,
+    *,
+    stamp_basis: bool = False,
+    inputs: _ApprovalInputs | None = None,
+) -> SubmissionApprovalPlan:
+    """Classify every record an approval of ``submission`` touches, and what it would refuse with.
+
+    Without ``stamp_basis`` this reads and nothing more: no lock is taken, no review row or event is written
+    and no stored basis is replaced; the evidence of each product record is derived and judged as it stands.
+    With it, the stored basis of each product record is derived again and stamped first, as the approval does.
+    The plan judges neither the actor, nor self-approval, nor the submission's status. ``inputs`` is the
+    :func:`_approval_inputs` result the caller has already read and locked; it is read again when not given.
+    """
+    read = inputs if inputs is not None else _approval_inputs(session, submission)
+    targets, old, deprecable, skipped_in_use, found = read
+    # A member that a correction has already replaced stays deprecated: the single-record path refuses to
+    # approve it again, and refusing the whole submission would leave it pending forever (the edge cannot be undone).
+    approvable, skipped = split_superseded_targets(session, targets)
+    linked = approvable
+    evidence: dict[_Key, Evidence] = {}
+    approvable, unapprovable = split_unapprovable_targets(
+        session, approvable, recheck=stamp_basis, evidence_out=evidence
+    )
+    basis_approvable = approvable
+    approvable, source_refused = split_sources_unapproved_targets(
+        session, approvable, sources=found, evidence=evidence
+    )
+    unapprovable = _in_link_order(linked, basis_approvable, approvable, unapprovable, source_refused)
+    blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
+    kept_standing: list[_Key] = []
+    calculations_left: list[dict[str, str]] = []
+    if old is not None:
+        kept, kept_standing = _kept_by_skipped_replacements(
+            session, submission, linked, approvable, unapprovable, deprecable, skipped_superseded=bool(skipped)
+        )
+        deprecable = _without_kept(session, deprecable, kept)
+        deprecable, calculations_left = _split_calculations_that_stay(session, deprecable)
+        blocking += _blocking_records(session, deprecable, RecordReviewStatus.deprecated)
+    sample = approval_sample(session, submission)
+
+    keys = [(t.record_type, t.record_id) for t in approvable]
+    held = approved_among(session, keys)
+    depth, _blocked = dependency_depth(session, keys, found)
+    # The submission's own records replace the earlier ones as they will once it is approved.
+    order = approval_order(keys, depth, review_chains(session, keys, through_submissions=[submission.id]))
+    ordered = [approvable[index] for index in order]
+    would_approve = [t for t in ordered if (t.record_type, t.record_id) not in held]
+    already_approved = [t for t in approvable if (t.record_type, t.record_id) in held]
+
+    skipped_unapprovable = [
+        {"superseded_record_refs": [], **entry, "reason": _skipped_reason(entry)} for entry in unapprovable
+    ]
+    kept_refs = resolve_record_public_refs(session, kept_standing)
+    superseded_kept = [
+        {"record_type": key[0].value, **({"record_ref": kept_refs[key]} if key in kept_refs else {})}
+        for key in kept_standing
+    ]
+    refusal_code = None
+    if blocking:
+        refusal_code = "submission_approval_blocked"
+    elif unapprovable and not approvable:
+        refusal_code = "submission_has_no_approvable_record"
+    elif sample.unchecked:
+        refusal_code = "submission_review_incomplete"
+    named = [*would_approve, *already_approved, *deprecable]
+    return SubmissionApprovalPlan(
+        submission_ref=submission.public_ref,
+        approve_targets=ordered,
+        would_approve=would_approve,
+        already_approved=already_approved,
+        would_refuse=skipped_unapprovable,
+        unapprovable=unapprovable,
+        skipped_superseded=skipped,
+        would_deprecate=deprecable,
+        skipped_in_use=skipped_in_use,
+        kept=superseded_kept,
+        left=calculations_left,
+        blocking=blocking,
+        refusal_code=refusal_code,
+        sample=sample,
+        refs=resolve_record_public_refs(session, [(t.record_type, t.record_id) for t in named]),
+    )
+
+
 def approve_submission(
     session: Session,
     *,
@@ -825,7 +1011,10 @@ def approve_submission(
         rest). Nothing is written.
 
     A successful approval stores the rule and the records it required in
-    ``submission_approval_sample``.
+    ``submission_approval_sample``. It carries out exactly the plan
+    :func:`plan_submission_approval` gives under its locks. Its ``curator_approved`` event names the scope, the
+    records approved and the records refused with their reasons, and every ``created`` and ``status_change``
+    review event the approval writes points at it by ``submission_audit_event_id``.
     """
     _require_curator(actor)
     submission = _require_submission(session, submission_id)
@@ -841,105 +1030,38 @@ def approve_submission(
             ),
         )
 
-    if submission.status not in _APPROVABLE_FROM:
-        raise DomainError(
-            "Submission is not in an approvable state "
-            f"(current status: {submission.status.value})"
-        )
+    require_approvable_state(submission)
 
-    # A member that a correction has already replaced stays deprecated: the
-    # single-record path refuses to approve it again, and refusing the whole
-    # submission would leave it pending forever (the edge cannot be undone).
-    targets = _record_links_as_targets(submission)
-    deprecable: list[RecordRef] = []
-    skipped_in_use: list[dict[str, str]] = []
-    old: Submission | None = None
-    if submission.supersedes_submission_id is not None:
-        old = _require_submission(session, submission.supersedes_submission_id)
-        deprecable, skipped_in_use = _split_in_use(session, old)
     # The roots and review rows of every chain and of every record the approval will deprecate, locked together
     # before anything is judged: a second locking step later would take rows out of order.
+    inputs = _approval_inputs(session, submission)
+    targets, _old, deprecable, _in_use, found = inputs
     target_keys = [(t.record_type, t.record_id) for t in targets]
-    product_keys = [key for key in target_keys if key[0] in PRODUCT_RECORD_TYPES]
-    found = required_sources(session, product_keys)
     lock_review_chains(
         session,
         target_keys,
         through_submissions=[submission.id],
         also=[
             *((t.record_type, t.record_id) for t in deprecable),
-            *required_source_keys(session, product_keys, found),
+            *required_source_keys(session, [key for key in target_keys if key[0] in PRODUCT_RECORD_TYPES], found),
         ],
     )
-    approvable, skipped = split_superseded_targets(session, targets)
-    linked = approvable
-    approvable, unapprovable = split_unapprovable_targets(session, approvable)
-    basis_approvable = approvable
-    approvable, source_refused = split_sources_unapproved_targets(session, approvable, sources=found)
-    unapprovable = _in_link_order(linked, basis_approvable, approvable, unapprovable, source_refused)
-    blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
-    kept_standing: list[tuple[SubmissionRecordType, int]] = []
-    calculations_left: list[dict[str, str]] = []
-    if old is not None:
-        kept, kept_standing = _kept_by_skipped_replacements(
-            session, submission, linked, approvable, unapprovable, deprecable, skipped_superseded=bool(skipped)
-        )
-        deprecable = _without_kept(session, deprecable, kept)
-        deprecable, calculations_left = _split_calculations_that_stay(session, deprecable)
-        blocking += _blocking_records(session, deprecable, RecordReviewStatus.deprecated)
-    _refuse_blocked(
-        submission,
-        blocking,
-        "submission_approval_blocked: approving this submission would move records "
-        "whose review status does not allow it; change the review status of each "
-        "blocking record, then approve the submission.",
-    )
-    if unapprovable and not approvable:
+    plan = plan_submission_approval(session, submission, stamp_basis=True, inputs=inputs)
+    _refuse_blocked(submission, plan.blocking, _BLOCKED_MESSAGE)
+    if plan.refusal_code == "submission_has_no_approvable_record":
         raise RecordReviewConflict(
-            "submission_has_no_approvable_record: nothing this submission links can be approved: its statmech, "
-            "thermo, kinetics, transport or network solve records are not backed by calculations with output "
-            "files for every required role, leave a field unstated that approval needs, or rest on records that "
-            "are not approved; reject the submission or leave it as it is.",
-            context={"submission_ref": submission.public_ref, "blocking_records": unapprovable},
+            _NO_APPROVABLE_MESSAGE,
+            context={"submission_ref": submission.public_ref, "blocking_records": plan.unapprovable},
         )
-    sample = approval_sample(session, submission)
-    refuse_incomplete(submission, sample)
-    skipped_unapprovable = [
-        {"superseded_record_refs": [], **entry, "reason": _skipped_reason(entry)} for entry in unapprovable
-    ]
+    refuse_incomplete(submission, plan.sample)
     if skipped_out is not None:
-        skipped_out.extend(skipped_unapprovable)
-    kept_refs = resolve_record_public_refs(session, kept_standing)
-    superseded_kept = [
-        {"record_type": key[0].value, **({"record_ref": kept_refs[key]} if key in kept_refs else {})}
-        for key in kept_standing
-    ]
+        skipped_out.extend(plan.would_refuse)
     if kept_out is not None:
-        kept_out.extend(superseded_kept)
+        kept_out.extend(plan.kept)
     if left_out is not None:
-        left_out.extend(calculations_left)
-
-    standing = (
-        set(
-            session.execute(
-                select(RecordReview.record_type, RecordReview.record_id).where(
-                    RecordReview.status == RecordReviewStatus.approved,
-                    or_(
-                        *(
-                            and_(RecordReview.record_type == t.record_type, RecordReview.record_id == t.record_id)
-                            for t in approvable
-                        )
-                    ),
-                )
-            ).all()
-        )
-        if approvable
-        else set()
-    )
+        left_out.extend(plan.left)
     if approved_out is not None:
-        approved_out.extend(
-            t for t in dict.fromkeys(approvable) if (t.record_type, t.record_id) not in {tuple(row) for row in standing}
-        )
+        approved_out.extend(plan.would_approve)
 
     from_status = submission.status
     submission.status = SubmissionStatus.approved
@@ -947,27 +1069,7 @@ def approve_submission(
     submission.approved_at = _now_naive_utc()
     session.flush()
 
-    bulk_set_record_review_status(
-        session,
-        targets=approvable,
-        status=RecordReviewStatus.approved,
-        actor=actor,
-        submission_id=submission.id,
-    )
-
-    if deprecable:
-        bulk_set_record_review_status(
-            session,
-            targets=deprecable,
-            status=RecordReviewStatus.deprecated,
-            actor=actor,
-            submission_id=submission.id,
-            note=(
-                f"Deprecated by approval of superseding submission "
-                f"#{submission.id}."
-            ),
-        )
-
+    # The event comes first: every review event of the act names it.
     approval_event = append_audit_event(
         session,
         submission=submission,
@@ -977,22 +1079,52 @@ def approve_submission(
         from_status=from_status,
         to_status=SubmissionStatus.approved,
         summary=summary,
-        details_json=(
-            {
+        details_json={
+            "scope": {"kind": "submission", "submission_ref": submission.public_ref},
+            "approved_records": plan.entries(plan.would_approve),
+            "refused_records": [
+                {key: entry[key] for key in ("record_type", "record_ref", "reason") if key in entry}
+                for entry in plan.would_refuse
+            ],
+            **{
                 key: value
                 for key, value in (
-                    ("skipped_superseded_records", skipped),
-                    ("skipped_in_use_records", skipped_in_use),
-                    ("skipped_unapprovable_records", skipped_unapprovable),
-                    ("superseded_records_kept", superseded_kept),
-                    ("calculations_left_in_place", calculations_left),
+                    ("skipped_superseded_records", plan.skipped_superseded),
+                    ("skipped_in_use_records", plan.skipped_in_use),
+                    ("skipped_unapprovable_records", plan.would_refuse),
+                    ("superseded_records_kept", plan.kept),
+                    ("calculations_left_in_place", plan.left),
                 )
                 if value
-            }
-            or None
-        ),
+            },
+        },
     )
-    record_sample(session, submission=submission, audit_event=approval_event, sample=sample, approved_by=actor.id)
+
+    bulk_set_record_review_status(
+        session,
+        targets=plan.approve_targets,
+        status=RecordReviewStatus.approved,
+        actor=actor,
+        submission_id=submission.id,
+        submission_audit_event_id=approval_event.id,
+        keep_order=True,
+    )
+
+    if plan.would_deprecate:
+        bulk_set_record_review_status(
+            session,
+            targets=plan.would_deprecate,
+            status=RecordReviewStatus.deprecated,
+            actor=actor,
+            submission_id=submission.id,
+            note=(
+                f"Deprecated by approval of superseding submission "
+                f"#{submission.id}."
+            ),
+            submission_audit_event_id=approval_event.id,
+        )
+
+    record_sample(session, submission=submission, audit_event=approval_event, sample=plan.sample, approved_by=actor.id)
     return submission
 
 

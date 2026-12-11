@@ -37,6 +37,7 @@ from app.services.record_review import (
     get_record_review,
 )
 from app.services.submission import create_submission, link_record
+from tests._approval_plan_world import without_act_keys
 from tests._approval_sample import check_required_as_logged_in_user
 from tests.services.scientific_read._backing import approve_required_sources, back_with_outputs, stamped_basis
 from tests.services.scientific_read._factories import (
@@ -414,7 +415,7 @@ def test_submission_approval_skips_unbacked_records_and_reports_them(
             SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
         )
     )
-    assert event.details_json == {"skipped_unapprovable_records": skipped}
+    assert without_act_keys(event.details_json) == {"skipped_unapprovable_records": skipped}
     assert event.to_status is SubmissionStatus.approved
 
 
@@ -438,7 +439,7 @@ def test_submission_approval_with_every_record_backed_skips_nothing(
             SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
         )
     )
-    assert event.details_json is None
+    assert without_act_keys(event.details_json) is None
 
 
 NOTHING_APPROVABLE = (
@@ -945,7 +946,7 @@ def test_a_skipped_replacement_leaves_the_record_it_would_replace_approved(
             SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
         )
     )
-    assert event.details_json == {"skipped_unapprovable_records": skipped}
+    assert without_act_keys(event.details_json) == {"skipped_unapprovable_records": skipped}
 
 
 def test_a_replacement_approved_later_by_patch_deprecates_the_record_it_replaces(
@@ -1168,7 +1169,7 @@ def test_approving_the_superseded_submission_after_its_replacement_leaves_the_re
             SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
         )
     )
-    assert event.details_json == {
+    assert without_act_keys(event.details_json) == {
         "skipped_superseded_records": [
             {"record_type": "statmech", "record_ref": first.public_ref, "superseded_by_ref": second.public_ref}
         ]

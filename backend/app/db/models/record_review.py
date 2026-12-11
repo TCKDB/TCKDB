@@ -224,6 +224,18 @@ class RecordReviewEvent(Base):
         JSONB, nullable=True
     )
 
+    # The submission approval that made this change; NULL for any other writer.
+    submission_audit_event_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger,
+        ForeignKey(
+            "submission_audit_event.id",
+            name="fk_record_review_event_submission_audit_event_id",
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False),
         server_default=func.now(),
@@ -240,4 +252,5 @@ class RecordReviewEvent(Base):
 
     __table_args__ = (
         Index("ix_record_review_event_record_review_id", "record_review_id"),
+        Index("ix_record_review_event_submission_audit_event_id", "submission_audit_event_id"),
     )

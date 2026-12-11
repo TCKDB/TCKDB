@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.260.0
+
+The parity ledger lists `GET /api/v1/submissions/{submission_id}/approval-plan` as a curator route with no client method. No client behaviour changed.
+
 ## 0.259.0 - 2026-12-10
 
 `RejectionCode` gains `REQUIRED_SOURCES_NOT_APPROVED`. No client behaviour changed.

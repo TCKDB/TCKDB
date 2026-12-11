@@ -31,6 +31,13 @@ dataset must never require a code release.
 - The transport record's own detail read still answers 404 `record_is_reference_tier` without `include_reference=true`, and transport search, the transport lists, selections and exports still leave reference-tier records out. A cited record that is rejected or deprecated is withheld under `profile=curated`, as before. The solve's `request.reference_tier` count is unchanged: a cited input is not a hidden record.
 - No migration and no new environment variable.
 
+## Backend: submission approval is a recorded act with a dry run (Unreleased)
+
+- `GET /submissions/{id}/approval-plan` (curator or admin) returns what approving the submission would do now, and writes nothing: `would_approve` in approval order (a source before the record resting on it), `already_approved`, `would_refuse` (each with `reason` and, for a source refusal, `required_sources`), `skipped_superseded_records`, `would_deprecate`, `skipped_in_use_records`, `superseded_records_kept`, `calculations_left_in_place`, `blocking_records` and `refusal_code`. Records are named by public ref only. `POST /submissions/{id}/approve` carries out that plan under its locks.
+- The `curator_approved` audit event's `details_json` gains `scope` (`{kind: "submission", submission_ref}`), `approved_records` and `refused_records` (`record_type`, `record_ref`, `reason`); the existing keys stay, each only when not empty.
+- `record_review_event.submission_audit_event_id` points at the `curator_approved` event, and is set on every `created` and `status_change` event a submission approval writes, deprecations included. It is NULL for single-record and bulk reviews, for rejections and for every earlier event.
+- One new revision, `c3d9a5e1f7b4`: a nullable foreign key column, its index, and no backfill. No new environment variable. `tckdb-schemas` 0.207.7, `tckdb-client` 0.260.0.
+
 ## Backend: PDep ingester reads a run with a tagged data directory (Unreleased)
 
 - `scripts/pdep_ingestion` re-roots `Log()` paths under a directory named `data_<tag>` or `Data-<tag>` onto the run's `Data/`, and gives an atom whose data file states its energy as a number the single-point log its `geometry` entry names, so `--artifacts` attaches the outputs of such a run.

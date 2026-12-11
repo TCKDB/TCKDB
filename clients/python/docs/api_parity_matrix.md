@@ -13,8 +13,8 @@ Every operation in the backend's OpenAPI document (`backend/tests/api/golden/ope
 |---|---|
 | typed | 133 |
 | raw_only | 109 |
-| not_applicable | 65 |
-| **total** | **307** |
+| not_applicable | 66 |
+| **total** | **308** |
 
 ## Typed coverage
 
@@ -416,6 +416,7 @@ Admin, auth, and curator-internal surface that a producer/consumer client is not
 | `POST /api/v1/species-entries/{species_entry_id}/reviews` | yes | — | — | — | — |
 | `GET /api/v1/submissions/for-review` | yes | — | — | — | — |
 | `GET /api/v1/submissions/machine-review-overview` | yes | — | — | — | — |
+| `GET /api/v1/submissions/{submission_id}/approval-plan` | yes | — | — | — | — |
 | `GET /api/v1/submissions/{submission_id}/approval-sample` | yes | — | — | — | — |
 | `POST /api/v1/submissions/{submission_id}/approve` | yes | — | — | — | — |
 | `POST /api/v1/submissions/{submission_id}/reject` | yes | — | — | — | — |
