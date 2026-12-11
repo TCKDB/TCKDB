@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { speciesEntryNodes, reactionEntryNodes, type NeighbourNode, type SpeciesEntryProbes } from "./neighbourNodes"
 
-const probe = (total: number, row: Record<string, unknown> | null = null) => ({ total, row })
+const probe = (total: number, row: Record<string, unknown> | null = null) => ({ total, row, rows: row ? [row] : [] })
 const probes = (over: Partial<SpeciesEntryProbes>): SpeciesEntryProbes => ({
     molecule: null, conformers: null, calculations: null, networks: null, reactions: null, ...over,
 })
@@ -16,13 +16,10 @@ const several: SpeciesEntryProbes = probes({
 })
 
 describe("speciesEntryNodes", () => {
-    it("links every node of a species entry with several records of each kind, except networks (listed nowhere)", () => {
+    it("links every node of a species entry with several records of each kind", () => {
         const nodes = speciesEntryNodes("spe_1", several, new Set(), "[CH2]C=C")
         expect(nodes.map((node) => node.id)).toEqual(["molecule", "conformers", "calculations", "networks", "reactions"])
-        for (const node of nodes) {
-            if (node.id === "networks") continue
-            expect(node.to, node.id).not.toBeNull()
-        }
+        for (const node of nodes) expect(node.to, node.id).not.toBeNull()
     })
 
     it("opens the shape calculations section for the calculations, and says they are listed by shape", () => {
@@ -53,10 +50,20 @@ describe("speciesEntryNodes", () => {
         expect(byId(nodes, "reactions")?.to).toBe("/reaction-entries/rxe_1")
     })
 
-    it("leaves several networks as text with a visible hint, because no page lists them", () => {
+    it("leaves the networks node out when the entry is in no network", () => {
+        const nodes = speciesEntryNodes("spe_1", probes({ networks: probe(0) }), new Set(), "C")
+        expect(byId(nodes, "networks")).toBeUndefined()
+    })
+
+    it("opens the network itself, saying \"1 found\", when the entry is in exactly one network", () => {
+        const node = byId(speciesEntryNodes("spe_1", probes({ networks: probe(1, { network: { network_ref: "net_1" } }) }), new Set(), "C"), "networks")!
+        expect(node).toMatchObject({ to: "/networks/net_1", found: "1 found" })
+    })
+
+    it("opens the entry page's Networks section, saying \"N found\", when the entry is in several networks", () => {
         const node = byId(speciesEntryNodes("spe_1", several, new Set(), "C"), "networks")!
-        expect(node.to).toBeNull()
-        expect(node.found).toBe("2 found, not listed yet")
+        expect(node).toMatchObject({ to: "#entry-networks", found: "2 found" })
+        expect(node.found).not.toContain("not listed yet")
     })
 
     it("keeps a failed read as text saying it is not available", () => {

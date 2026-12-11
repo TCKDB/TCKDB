@@ -32,6 +32,10 @@ dataset must never require a code release.
 - `StatmechRead.freq_scale_factor` is the value of the scale factor row `frequency_scale_factor_id` names; it read null on every record. `EnergyCorrectionSchemeRead` no longer declares `version`, which no column stores (`data_revision` is the stored revision), and `software_id`, which is now `software_release_id` and is filled from the stored column. The create and update schemas for a scheme lose `version`; the update schema's `software_id` is `software_release_id`.
 - No migration and no new environment variable. OpenAPI golden regenerated; the producer contract, rejection-code client and API vocabulary are unchanged.
 
+## Backend: a reference-tier statmech no longer sets the tran.dat geometry index (Unreleased)
+
+- A CHEMKIN or Cantera export takes a transport record's linearity from a statmech record that shares a source calculation with it. A reference-tier statmech passed that check, so its `is_linear` could decide the `tran.dat` geometry index and its ref was written in the line's comment, whatever the transport's own calculations said. Only a scientific statmech is a witness now, under every profile. Without one the index is written as assumed nonlinear, with the existing gap. A reference-tier statmech next to a scientific one no longer makes a conflict.
+
 ## Backend: species search names the records of a section by public ref (Unreleased)
 
 - `GET /scientific/species/search` with `include=thermo`, `statmech`, `transport`, `conformers` or `all` returned `thermo_summary`, `statmech_summary`, `transport_summary` and `conformers_summary` as `{"ids": [<integer primary keys>]}`, which the internal-id filter did not strip. They are now `{"refs": [<public refs>]}`, ordered oldest first, under the same review floor and reference-tier rules. The response schema `SpeciesEntrySectionIds` is `SpeciesEntrySectionRefs`. A new sweep test calls every scientific read and fails if any key named `id`, `ids` or ending `_id` / `_ids` holds an integer without `include=internal_ids`.

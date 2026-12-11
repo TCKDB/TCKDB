@@ -361,7 +361,7 @@ describe("half-typed and unusual input", () => {
 
     it("submits an equation on the Molecules tab exactly as before", async () => {
         page()
-        typeText("[CH3],[OH] <> CO")
+        typeText("C,[OH] <> [CH3],O")
         fireEvent.submit(box().closest("form") as HTMLFormElement)
         await advance(10)
         expect(calls).toHaveLength(0)
