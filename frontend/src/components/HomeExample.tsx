@@ -3,6 +3,7 @@ import "../home.css"
 import type { HomeExampleState } from "../hooks/useHomeExample"
 import { EntryNumbers } from "./EntryNumbers"
 import { SpeciesFace } from "./Formula"
+import { HomeExampleKinetics } from "./HomeExampleKinetics"
 import { ReactionEquation } from "./ReactionEquation"
 import { RecordGlyph } from "./RecordGlyph"
 
@@ -15,7 +16,10 @@ export function SeeExample({ state }: { state: HomeExampleState }) {
     if (state.status !== "molecule" && state.status !== "reaction") return null
     const name = state.status === "molecule" && state.smiles
         ? <><span>See an example: </span><code className="data">{state.smiles}</code></>
-        : <span>{state.status === "reaction" ? "See an example reaction" : "See an example"}</span>
+        : state.status === "reaction" && state.record.species
+            // One link names the whole reaction, so its participants are text here, never links of their own.
+            ? <><span>See an example: </span><ReactionEquation reactants={state.record.species.reactants} products={state.record.species.products} linkParticipants={false} /></>
+            : <span>{state.status === "reaction" ? "See an example reaction" : "See an example"}</span>
     return <p className="home-see-example"><Link to={examplePath(state)}>{name}<span> →</span></Link></p>
 }
 
@@ -44,6 +48,7 @@ export function HomeExample({ state }: { state: HomeExampleState }) {
                     <Link className="home-example-open" to={path}>{state.status === "molecule" ? "Open this molecule" : "Open this reaction"}</Link>
                 </header>
                 {state.status === "molecule" && <EntryNumbers entryRef={state.ref} entryPath={path} conformerQuery="" conformers={[]} compact />}
+                {state.status === "reaction" && <HomeExampleKinetics kinetics={state.record.kinetics ?? []} path={path} />}
             </article>
         </section>
     )

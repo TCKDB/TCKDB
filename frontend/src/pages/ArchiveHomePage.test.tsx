@@ -585,7 +585,7 @@ describe("ArchiveHomePage: keyboard order", () => {
         for (let step = 0; step < 80; step += 1) {
             await user.tab()
             const active = document.activeElement as HTMLElement
-            const label = active.id === "identifier" ? "search box" : active.classList.contains("skip-link") ? "skip link" : (active.textContent ?? "").trim()
+            const label = active.id === "identifier" ? "search box" : active.classList.contains("skip-link") ? "skip link" : (active.textContent ?? "").replace(/\s+/g, " ").trim()
             order.push(label)
         }
         const expected = ["skip link", "search box", "CH4", "[OH]", "O=O", "C,[OH] <> [CH3],O", "See an example: C + [OH] = [CH3] + O →", "Open this reaction"]

@@ -78,7 +78,7 @@ describe("every map node opens something", () => {
     it("a single network links to that network", () => {
         const nodes = speciesEntryNodes("spe_1", {
             molecule: null, conformers: null, calculations: null, reactions: null,
-            networks: { total: 1, row: { network: { network_ref: "net_1" } } },
+            networks: { total: 1, row: { network: { network_ref: "net_1" } }, rows: [{ network: { network_ref: "net_1" } }] },
         })
         expect(nodes).toHaveLength(1)
         expect(nodes[0]).toMatchObject({ id: "networks", to: "/networks/net_1" })

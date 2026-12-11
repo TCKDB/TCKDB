@@ -160,7 +160,7 @@ describe("EntryNetworks", () => {
         await screen.findByRole("heading", { name: "Networks" })
         // The map's node for two networks points at this section.
         await waitFor(() => expect(screen.getAllByRole("link", { name: /^Networks/ }).length).toBeGreaterThan(0))
-        for (const link of screen.getAllByRole("link", { name: /^Networks/ })) expect(link).toHaveAttribute("href", "#entry-networks")
+        for (const link of screen.getAllByRole("link", { name: /^Networks/ })) expect(link.getAttribute("href")).toMatch(/#entry-networks$/)
         expect(seen).toHaveLength(1)
         expect(Number(seen[0].get("limit") ?? "50")).toBeGreaterThan(1)
     })

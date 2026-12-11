@@ -16,7 +16,7 @@ const TRY_EXAMPLES: { label: string; query: string }[] = [
     { label: "water", query: "water" },
     { label: "[OH]", query: "[OH]" },
     { label: "O=O", query: "O=O" },
-    { label: "[CH3],[OH] <> CO", query: "[CH3],[OH] <> CO" },
+    { label: "C,[OH] <> [CH3],O", query: "C,[OH] <> [CH3],O" },
 ]
 
 const BROWSE_CARDS: { title: string; detail: string; to: string; glyph: RecordKind; count: CountKey; unit: string }[] = [

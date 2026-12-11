@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { speciesEntryNodes, reactionEntryNodes, type NeighbourNode, type SpeciesEntryProbes } from "./neighbourNodes"
 
-const probe = (total: number, row: Record<string, unknown> | null = null) => ({ total, row })
+const probe = (total: number, row: Record<string, unknown> | null = null) => ({ total, row, rows: row ? [row] : [] })
 const probes = (over: Partial<SpeciesEntryProbes>): SpeciesEntryProbes => ({
     molecule: null, conformers: null, calculations: null, networks: null, reactions: null, ...over,
 })

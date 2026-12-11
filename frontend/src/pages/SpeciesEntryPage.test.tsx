@@ -908,6 +908,49 @@ describe("species-entry page: tabs are a real, keyboard-operable ARIA tablist", 
     })
 })
 
+describe("species-entry page: the Networks section", () => {
+    const networkRow = (ref: string, surfaceKey: string) => ({
+        network: { network_ref: ref, name: "typed by the depositor", surface_key: surfaceKey, review: { status: "not_reviewed" } },
+        evidence_summary: { species_count: 11, reaction_count: 6, state_count: 7, channel_count: 21, solve_count: 1, kinetics_count: 21 },
+    })
+
+    it("lists the networks the entry is in, and the map node says N found and opens the section", async () => {
+        server.use(...handlers())
+        server.use(http.get("/api/v1/scientific/networks/search", () => HttpResponse.json({
+            records: [networkRow("net_one", "H3N2.q0"), networkRow("net_two", "H4N2.q0")],
+            pagination: { offset: 0, limit: 50, returned: 2, total: 2 },
+        })))
+        window.history.replaceState({}, "", `/species-entries/${entryRef}`)
+        render(<App />)
+        const first = await screen.findByRole("link", { name: "Network H3N2" })
+        const section = screen.getByRole("heading", { name: "Networks" }).closest("section") as HTMLElement
+        expect(first).toHaveAttribute("href", "/networks/net_one")
+        expect(within(section).getByRole("link", { name: "Network H4N2" })).toHaveAttribute("href", "/networks/net_two")
+        expect(document.body.textContent).not.toContain("typed by the depositor")
+        const nodeLinks = await waitFor(() => {
+            const found = screen.getAllByRole("list", { name: "Connected records" })
+                .flatMap((list) => within(list).queryAllByRole("link", { name: /^Networks/ }))
+            expect(found.length).toBeGreaterThan(0)
+            return found
+        })
+        for (const link of nodeLinks) {
+            expect(link.getAttribute("href")).toMatch(/#entry-networks$/)
+            expect(link.closest("li")).toHaveTextContent("2 found")
+            expect(link.closest("li")).not.toHaveTextContent("not listed yet")
+        }
+        expect(document.getElementById("entry-networks")).not.toBeNull()
+    })
+
+    it("has no Networks section for an entry in no network", async () => {
+        server.use(...handlers())
+        window.history.replaceState({}, "", `/species-entries/${entryRef}`)
+        render(<App />)
+        await screen.findByRole("heading", { name: "Its 3D shapes" })
+        await waitFor(() => expect(screen.queryByRole("status", { name: /networks/i })).not.toBeInTheDocument())
+        expect(screen.queryByRole("heading", { name: "Networks" })).not.toBeInTheDocument()
+    })
+})
+
 describe("species-entry page: selecting a conformer scopes geometry, single-point, thermo and statmech to it", () => {
     it("keeps a link fragment when the page picks its default shape, and drops it when the reader picks another shape", async () => {
         const user = userEvent.setup()
