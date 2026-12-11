@@ -28,6 +28,9 @@ const record = (value: unknown): Record<string, unknown> | null =>
     value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null
 const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null)
 
+/** The id of the Networks section of the species entry page (`components/EntryNetworks.tsx`). */
+export const ENTRY_NETWORKS_SECTION = "entry-networks"
+
 /** The count line for a group: "1 found" or "N found", straight from the read's own total. */
 const foundText = (total: number) => `${total} found`
 
@@ -58,8 +61,7 @@ const FAILED_NODES: Record<ProbeName, Pick<NeighbourNode, "kind" | "label" | "re
  * Nodes for a species entry. A probe that found nothing leaves its node out; one that failed (`failed`) stays as plain
  * text saying it is not available. A group opens its record's page when the read found exactly one; otherwise it opens
  * the place that lists them: conformer groups the geometry section, calculations the per-shape calculations section of
- * this page, reactions the reactions listing filtered to this molecule's SMILES. Several networks have no list, so
- * that node is plain text and says "not listed yet".
+ * this page, networks the Networks section of this page, reactions the reactions listing filtered to this molecule's SMILES.
  */
 export function speciesEntryNodes(
     entryRef: string,
@@ -104,8 +106,8 @@ export function speciesEntryNodes(
         const ref = text(record(probes.networks.row?.network)?.network_ref)
         nodes.push({
             id: "networks", ...FAILED_NODES.networks,
-            to: probes.networks.total === 1 && ref ? `/networks/${encodeURIComponent(ref)}` : null,
-            found: probes.networks.total === 1 && ref ? foundText(1) : `${foundText(probes.networks.total)}, not listed yet`,
+            to: probes.networks.total === 1 && ref ? `/networks/${encodeURIComponent(ref)}` : `#${ENTRY_NETWORKS_SECTION}`,
+            found: foundText(probes.networks.total),
         })
     }
     if (failed.has("reactions")) unavailable("reactions")

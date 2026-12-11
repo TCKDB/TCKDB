@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { loadMoleculeProbe } from "../api/neighbourApi"
-import { loadReactionEntry, type ReactionFullRecord } from "../api/reactionEntryApi"
+import { loadReactionEntryExample, type ReactionFullRecord } from "../api/reactionEntryApi"
 import { loadHomeExample } from "../config/siteConfig"
 import { useLoaded } from "./useLoaded"
 
@@ -15,7 +15,7 @@ export type HomeExampleState =
     | { status: "loading" }
     | { status: "none" }
     | { status: "molecule"; ref: string; smiles: string | null }
-    | { status: "reaction"; ref: string; record: ReactionFullRecord }
+    | { status: "reaction"; ref: string; record: Pick<ReactionFullRecord, "species" | "kinetics"> }
 
 /**
  * Reads the operator's `/site-config.json`, then one light read of the named record. Anything that is not a
@@ -25,7 +25,7 @@ export function useHomeExample(): HomeExampleState {
     const config = useLoaded(loadHomeExample, "site-config")
     const example = config.status === "ready" ? config.data : null
     const molecule = useLoaded(loadMoleculeProbe, example?.kind === "molecule" ? example.ref : null)
-    const reaction = useLoaded(loadReactionEntry, example?.kind === "reaction" ? example.ref : null)
+    const reaction = useLoaded(loadReactionEntryExample, example?.kind === "reaction" ? example.ref : null)
 
     if (config.status === "idle" || config.status === "loading") return { status: "loading" }
     if (!example) return { status: "none" }
