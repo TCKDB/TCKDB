@@ -118,6 +118,54 @@ def test_energy_j_mol_to_hartree() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Lennard-Jones epsilon: the inverse of the multiplication that wrote the J/mol
+# ---------------------------------------------------------------------------
+
+# rmgpy/constants.py at RMG-Py 3.2.0, line 78, the R that rmgpy/transport.py:67 multiplies epsilon/k by.
+_ARKANE_R = 8.314472
+
+# (label, epsilon in J/mol as input.py states it, epsilon/k in K in the RMG-database library the input names).
+# OneDMinN2 entries N2H2, H2NN(S), N2H3, NNH; NOx2018 entries H2, H, NH2, NH, N, NH3.
+_N2H3_RUN_EPSILON = [
+    ("cN2H2", 2685.64, 323.008),
+    ("tN2H2", 2685.64, 323.008),
+    ("H2NN", 3222.33, 387.557),
+    ("N2H3", 2725.46, 327.797),
+    ("NH3N", 2725.46, 327.797),
+    ("NNH", 2428.56, 292.088),
+    ("H2", 315.95, 38.0),
+    ("H", 1205.60, 145.0),
+    ("NH2", 665.16, 80.0),
+    ("NH", 665.16, 80.0),
+    ("N", 593.65, 71.4),
+    ("NH3", 3999.26, 481.0),
+]
+
+
+@pytest.mark.parametrize(("label", "joules_per_mol", "library_k"), _N2H3_RUN_EPSILON)
+def test_n2h3_epsilon_over_k_is_the_library_value_to_the_printed_precision(label, joules_per_mol, library_k) -> None:
+    from scripts.pdep_ingestion.units import epsilon_to_kelvin
+
+    # input.py prints J/mol to 0.01, so the library's K is recoverable only to half of that, divided by R.
+    printed_precision_k = 0.005 / _ARKANE_R
+    assert abs(epsilon_to_kelvin(joules_per_mol, "J/mol") - library_k) <= printed_precision_k, label
+
+
+@pytest.mark.parametrize("library_k", sorted({k for _label, _j, k in _N2H3_RUN_EPSILON}))
+def test_epsilon_over_k_inverts_the_multiplication_arkane_made(library_k) -> None:
+    from scripts.pdep_ingestion.units import epsilon_to_kelvin
+
+    assert epsilon_to_kelvin(library_k * _ARKANE_R, "J/mol") == pytest.approx(library_k, rel=1e-12)
+
+
+def test_a_library_epsilon_of_80_k_is_not_stored_as_80_00036() -> None:
+    from scripts.pdep_ingestion.units import epsilon_to_kelvin
+
+    assert epsilon_to_kelvin(80.0 * _ARKANE_R, "J/mol") == pytest.approx(80.0, rel=1e-12)
+    assert epsilon_to_kelvin(80.0 * _ARKANE_R / 1000.0, "kJ/mol") == pytest.approx(80.0, rel=1e-12)
+
+
+# ---------------------------------------------------------------------------
 # Parser: commented pdepreaction blocks are ignored
 # ---------------------------------------------------------------------------
 
@@ -643,6 +691,272 @@ def test_logs_named_by_a_data_directory_with_a_suffix_are_attached_to_every_calc
     sp_calc = next(c for c in n2h4["calculations"] if c["type"] == "sp")
     assert [a["kind"] for a in sp_calc["artifacts"]] == ["output_log"]
     assert sp_calc["artifacts"][0]["filename"] == "sp.out"
+
+
+# ---------------------------------------------------------------------------
+# Transition-state IRC logs staged beside the TS's own logs
+# ---------------------------------------------------------------------------
+
+_DASHES = " " + "-" * 70 + "\n"
+_BANNER = " Gaussian 09:  ES64L-G09RevD.01 24-Apr-2013\n"
+
+
+def _irc_log(route: str = "ub2plypd3/aug-cc-pvtz", *, banner: str = _BANNER, extra_route: str | None = None) -> str:
+    """A trimmed Gaussian IRC log: banner, echoed route, and the closing line."""
+    routes = "".join(
+        f"{_DASHES} #P irc=(CalcAll, forward, maxpoints=50, stepsize=7) guess=mix {r}\n{_DASHES}"
+        for r in [route, *([extra_route] if extra_route else [])]
+    )
+    return f" Entering Gaussian System, Link 0=/Local/ce_dana/g09/g09\n{banner}{routes} Reaction path calculation complete.\n"
+
+
+def _staged_irc_run(tmp_path: Path, logs: dict[str, str]) -> Path:
+    run = _fixture_copy(tmp_path)
+    for name, text in logs.items():
+        (run / "Data" / "TS1" / name).write_text(text)
+    return run
+
+
+def _ts1(payload: dict) -> dict:
+    return next(ts for ts in payload["transition_states"] if ts["label"] == "TS1")
+
+
+def _ircs(payload: dict) -> list[dict]:
+    return [c for c in _ts1(payload)["calculations"] if c["type"] == "irc"]
+
+
+def test_an_irc_log_is_attached_at_the_program_and_level_it_states_itself(tmp_path) -> None:
+    import hashlib
+
+    log = _irc_log("ub2plypd3/aug-cc-pvtz")
+    run = _staged_irc_run(tmp_path, {"irc.out": log})
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
+    ts = _ts1(payload)
+    (irc,) = _ircs(payload)
+    freq = next(c for c in ts["calculations"] if c["type"] == "freq")
+    assert freq["level_of_theory"] == {"method": "wb97xd", "basis": "def2tzvp"}
+    assert irc["key"] == "TS1_irc"
+    assert irc["level_of_theory"] == {"method": "b2plypd3", "basis": "aug-cc-pvtz", "spin_treatment": "unrestricted"}
+    assert irc["software_release"] == {"name": "Gaussian", "version": "09"}
+    assert "geometry_key" not in irc, "the log's start geometry is not parsed, so none is claimed"
+    (artifact,) = irc["artifacts"]
+    assert (artifact["kind"], artifact["filename"]) == ("output_log", "irc.out")
+    assert artifact["sha256"] == hashlib.sha256(log.encode()).hexdigest()
+    assert "validation_evidence" not in ts, "a log is not a verdict"
+    assert gap.ts_irc_logs == ["TS1/irc.out"]
+
+
+def test_a_wb97xd_irc_log_beside_a_b2plypd3_frequency_log_is_stored_at_wb97xd(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log("wB97X-D/aug-cc-pVTZ")})
+    _rewrite(
+        run / "input.py",
+        'freq=LevelOfTheory(method="wb97xd", basis="def2tzvp", software="gaussian")',
+        'freq=LevelOfTheory(method="b2plypd3", basis="aug-cc-pvtz", software="gaussian")',
+    )
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    freq = next(c for c in _ts1(payload)["calculations"] if c["type"] == "freq")
+    (irc,) = _ircs(payload)
+    assert freq["level_of_theory"] == {"method": "b2plypd3", "basis": "aug-cc-pvtz"}
+    assert irc["level_of_theory"] == {"method": "wB97X-D", "basis": "aug-cc-pVTZ"}
+
+
+def test_a_bare_method_in_an_irc_route_states_no_spin(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log("wb97xd/aug-cc-pvtz")})
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    (irc,) = _ircs(payload)
+    assert irc["level_of_theory"] == {"method": "wb97xd", "basis": "aug-cc-pvtz"}
+
+
+@pytest.mark.parametrize(
+    ("route_method", "method", "spin"),
+    [
+        ("ub2plypd3", "b2plypd3", "unrestricted"),
+        ("UB3LYP", "B3LYP", "unrestricted"),
+        ("rb3lyp", "b3lyp", "restricted"),
+        ("rob3lyp", "b3lyp", "restricted_open"),
+        ("uhf", "hf", "unrestricted"),
+        ("rpbe", "rpbe", None),
+        ("revtpss", "revtpss", None),
+        ("uxyz12", "uxyz12", None),
+    ],
+    ids=["u", "u-upper", "r", "ro", "uhf", "rpbe-keeps-its-name", "revtpss-keeps-its-name", "unknown-rest"],
+)
+def test_a_spin_prefix_on_an_irc_route_method_becomes_spin_treatment(tmp_path, route_method, method, spin) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log(f"{route_method}/aug-cc-pvtz")})
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    (irc,) = _ircs(payload)
+    expected = {"method": method, "basis": "aug-cc-pvtz"}
+    if spin:
+        expected["spin_treatment"] = spin
+    assert irc["level_of_theory"] == expected
+
+
+def test_an_irc_route_wrapped_mid_token_at_70_columns_is_read_whole(tmp_path) -> None:
+    wrapped = (
+        f"{_DASHES} #P irc=(CalcAll, forward, maxpoints=50, stepsize=7) guess=read ub2plyp\n"
+        f" d3/aug-cc-pvtz IOp(2/9=2000)\n{_DASHES}"
+    )
+    log = " Entering Gaussian System, Link 0=/Local/ce_dana/g09/g09\n" + _BANNER + wrapped
+    assert len(wrapped.splitlines()[1]) == 71  # the blank column plus 70 of route
+    run = _staged_irc_run(tmp_path, {"irc.out": log})
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    (irc,) = _ircs(payload)
+    assert irc["level_of_theory"] == {"method": "b2plypd3", "basis": "aug-cc-pvtz", "spin_treatment": "unrestricted"}
+
+
+def test_forward_and_reverse_irc_logs_are_two_irc_calculations_each_at_its_own_level(tmp_path) -> None:
+    run = _staged_irc_run(
+        tmp_path,
+        {"irc_reverse.out": _irc_log("wb97xd/cc-pvtz"), "irc_forward.out": _irc_log("ub2plypd3/aug-cc-pvtz")},
+    )
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert [(c["artifacts"][0]["filename"], c["level_of_theory"]["method"]) for c in _ircs(payload)] == [
+        ("irc_forward.out", "b2plypd3"),
+        ("irc_reverse.out", "wb97xd"),
+    ]
+    assert len({c["key"] for c in _ircs(payload)}) == 2
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("no banner, no route\n", "none recognised"),
+        (" O   R   C   A \n  * O   R   C   A *\n", "found orca"),
+        (_irc_log(banner=" Entering Gaussian System, Link 0=/g09/g09\n"), "no Gaussian version banner"),
+        (_irc_log("ub2plypd3/aug-cc-pvtz").replace("irc=(", "opt=("), "no irc route"),
+        (_irc_log("ub2plypd3 aug-cc-pvtz"), "an irc route states no method/basis"),
+        (
+            _irc_log("ub2plypd3/aug-cc-pvtz", extra_route="ub2plypd3 aug-cc-pvtz"),
+            "an irc route states no method/basis",
+        ),
+        (_irc_log("ub2plypd3/aug-cc-pvtz", extra_route="wb97xd/aug-cc-pvtz"), "different levels"),
+    ],
+    ids=["unrecognised", "other-program", "no-version", "no-irc-route", "no-method-basis", "one-route-no-level", "two-levels"],
+)
+def test_an_irc_log_that_does_not_state_its_level_is_left_out_and_named(tmp_path, text, reason) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": text})
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert _ircs(payload) == []
+    assert gap.ts_irc_logs == []
+    (note,) = [f for f in gap.followups if f.startswith("TS1/irc.out: IRC log not attached")]
+    assert reason in note
+
+
+def test_a_log_left_out_does_not_stop_the_next_one_being_attached(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"irc_a.out": "unreadable\n", "irc_b.out": _irc_log("wb97xd/aug-cc-pvtz")})
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert [c["artifacts"][0]["filename"] for c in _ircs(payload)] == ["irc_b.out"]
+
+
+def test_a_file_beside_the_ts_logs_that_is_not_named_irc_is_not_taken_for_one(tmp_path) -> None:
+    names = ("scan.out", "circular.out", "irc.chk", "old_irc.out", "irc_old.chk", "my.irc.out")
+    run = _staged_irc_run(tmp_path, {name: _irc_log() for name in names})
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert _ircs(payload) == []
+    assert not [f for f in gap.followups if "IRC" in f]
+
+
+def test_two_logs_with_the_same_stem_are_two_calculations_with_distinct_keys(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"IRC.out": _irc_log("wb97xd/aug-cc-pvtz"), "irc.log": _irc_log("wb97xd/cc-pvtz")})
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    ircs = _ircs(payload)
+    assert [c["artifacts"][0]["filename"] for c in ircs] == ["IRC.out", "irc.log"]
+    assert [c["key"] for c in ircs] == ["TS1_irc", "TS1_irc_"]
+
+
+def test_irc_logs_are_attached_only_when_artifacts_are_asked_for(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log()})
+    payload, _gap = build_network_pdep_payload(run)
+    assert _ircs(payload) == []
+
+
+def test_an_irc_log_is_not_taken_from_the_data_root_that_every_ts_shares(tmp_path) -> None:
+    import shutil
+
+    run = _staged_irc_run(tmp_path, {})
+    shutil.copy(run / "Data" / "TS1" / "freq.out", run / "Data" / "freq.out")
+    (run / "Data" / "irc.out").write_text(_irc_log())
+    ts_file = run / "Data" / "ts1.py"
+    ts_file.write_text(ts_file.read_text().replace("/Data/TS1/freq.out", "/Data/freq.out"))
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert _ircs(payload) == []
+    assert [f for f in gap.followups if f.startswith("TS1: IRC logs not looked for") and "data root" in f]
+
+
+def test_an_irc_log_is_not_taken_from_a_directory_two_transition_states_share(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log()})
+    (run / "Data" / "ts2.py").write_text(
+        "frequencies = Log('/home/user/run/Data/TS1/freq.out')\n"
+        "geometry = Log('/home/user/run/Data/TS1/freq.out')\n"
+        "energy = Log('/home/user/run/Data/TS1/sp.out')\n"
+    )
+    _rewrite(run / "input.py", "transitionState('TS1', 'Data/ts1.py')\n",
+             "transitionState('TS1', 'Data/ts1.py')\ntransitionState('TS2', 'Data/ts2.py')\n")
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert _ircs(payload) == []
+    assert [f for f in gap.followups if f.startswith("TS1: IRC logs not looked for") and "another transition state" in f]
+
+
+def test_a_transition_state_with_a_directory_of_its_own_keeps_its_irc_log_beside_another(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log()})
+    (run / "Data" / "TS2").mkdir()
+    (run / "Data" / "ts2.py").write_text("frequencies = Log('/home/user/run/Data/TS2/freq.out')\n")
+    _rewrite(run / "input.py", "transitionState('TS1', 'Data/ts1.py')\n",
+             "transitionState('TS1', 'Data/ts1.py')\ntransitionState('TS2', 'Data/ts2.py')\n")
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert len(_ircs(payload)) == 1
+
+
+def test_routes_that_differ_only_in_case_are_one_level(tmp_path) -> None:
+    log = _irc_log("UB2PLYPD3/aug-cc-pvtz", extra_route="ub2plypd3/AUG-CC-PVTZ")
+    run = _staged_irc_run(tmp_path, {"irc.out": log})
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    (irc,) = _ircs(payload)
+    assert irc["level_of_theory"] == {"method": "B2PLYPD3", "basis": "aug-cc-pvtz", "spin_treatment": "unrestricted"}
+
+
+def test_routes_that_differ_in_spin_are_two_levels(tmp_path) -> None:
+    log = _irc_log("ub2plypd3/aug-cc-pvtz", extra_route="rb2plypd3/aug-cc-pvtz")
+    run = _staged_irc_run(tmp_path, {"irc.out": log})
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert _ircs(payload) == []
+    assert [f for f in gap.followups if "different levels" in f]
+
+
+def test_an_irc_log_that_is_a_symlink_out_of_the_data_directory_is_refused(tmp_path) -> None:
+    run = _fixture_copy(tmp_path)
+    outside = tmp_path / "outside.out"
+    outside.write_text(_irc_log())
+    (run / "Data" / "TS1" / "irc.out").symlink_to(outside)
+    with pytest.raises(ValueError, match="escapes the run data directory"):
+        build_network_pdep_payload(run, include_artifacts=True)
+
+
+def test_a_deposit_with_an_irc_log_stores_it_at_its_own_level_and_still_warns_of_no_passing_evidence(
+    db_engine, tmp_path, monkeypatch
+) -> None:
+    from app.db.models.level_of_theory import LevelOfTheory
+    from app.db.models.transition_state import TransitionStateValidationEvidence
+
+    monkeypatch.setattr(
+        "app.services.artifact_persistence.store_artifact", lambda content, sha256: f"s3://test-bucket/{sha256}"
+    )
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log("ub2plypd3/aug-cc-pvtz")})
+    request = build_network_pdep_request(run, include_artifacts=True)
+    warnings: list = []
+    with _rolled_back_session(db_engine) as session:
+        persist_network_pdep_upload(session, request, created_by=None, warnings=warnings)
+        session.flush()
+        (irc,) = session.scalars(select(Calculation).where(Calculation.type == CalculationType.irc)).all()
+        assert irc.transition_state_entry_id is not None
+        level = session.get(LevelOfTheory, irc.lot_id)
+        assert (level.method, level.basis, level.spin_treatment.value) == ("b2plypd3", "aug-cc-pvtz", "unrestricted")
+        (artifact,) = session.scalars(
+            select(CalculationArtifact).where(CalculationArtifact.calculation_id == irc.id)
+        ).all()
+        assert artifact.uri.startswith("s3://test-bucket/")
+        assert session.scalars(select(TransitionStateValidationEvidence)).all() == []
+    assert "transition_state_missing_irc_evidence" in {w.code for w in warnings}
 
 
 # ---------------------------------------------------------------------------
@@ -1286,7 +1600,8 @@ def test_a_rotor_treatment_without_a_scan_calculation_is_left_unstated(tmp_path)
 # ---------------------------------------------------------------------------
 
 _RMG_PY_COMMIT = "b53f63bf7826440c1e410e311136fa606167c332"
-_GAS_CONSTANT = 8.31446261815324
+# R as Arkane multiplies by it: rmgpy/constants.py at RMG-Py 3.2.0, line 78.
+_GAS_CONSTANT = 8.314472
 
 
 def _copied_run(tmp_path: Path) -> Path:
@@ -1440,7 +1755,8 @@ def test_a_declared_species_gets_its_declared_origin_note_and_literature_and_the
             "the input gives sigma to three significant figures (3.62, library 3.617)."
         ),
     }
-    assert transport["N2H4"]["epsilon_over_k_k"] == pytest.approx(344.7222, abs=1e-4)
+    # OneDMinN2 states 344.722 K; the input prints J/mol to 0.01, which is 6e-4 K.
+    assert transport["N2H4"]["epsilon_over_k_k"] == pytest.approx(344.722, abs=6e-4)
     assert transport["H2NN"] == {
         "scientific_origin": "computed",
         "sigma_angstrom": 3.47,

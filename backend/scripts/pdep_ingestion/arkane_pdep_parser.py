@@ -23,6 +23,7 @@ from __future__ import annotations
 import ast
 import csv
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -812,19 +813,127 @@ def resolve_log_path(embedded_path: str, run_dir: Path) -> Path:
     tail = "/".join(parts[named[-1] + 1:]) if named else Path(embedded_path).name
     # Prefer whichever data directory exists on disk (Data then data); default
     # to capitalised ``Data`` so behaviour is unchanged for the common layout.
+    data_root = _data_root(run_dir)
+    return _inside(data_root, (data_root / tail).resolve())
+
+
+def _data_root(run_dir: Path) -> Path:
     data_root = (run_dir / "Data").resolve()
     if not data_root.exists():
         lowercase_root = (run_dir / "data").resolve()
         if lowercase_root.exists():
             data_root = lowercase_root
-    resolved = (data_root / tail).resolve()
-    # Containment guard: a crafted ``..`` tail must not escape the data root.
+    return data_root
+
+
+def _inside(data_root: Path, resolved: Path) -> Path:
+    # Containment guard: a crafted ``..`` tail or a symlink must not escape the data root.
     if data_root not in resolved.parents and resolved != data_root:
         raise ValueError(
             f"Resolved Log() path {resolved} escapes the run data directory "
             f"{data_root}; refusing to read."
         )
     return resolved
+
+
+_IRC_LOG_NAME = re.compile(r"irc([_-][^/]*)?\.(out|log)", re.IGNORECASE)
+
+
+def find_irc_logs(
+    frequencies_log: str, run_dir: Path, *, other_frequency_logs: Iterable[str] = ()
+) -> tuple[list[Path], str | None]:
+    """IRC logs staged in a transition state's data directory, sorted by name, and why none were looked for.
+
+    That directory is the one holding its frequency log; a log is ``irc.out`` or ``irc_<tag>.out`` (``.log`` too).
+    Each is held to the same containment guard as :func:`resolve_log_path`. A frequency log directly in the data
+    root, or in a directory that holds another transition state's frequency log (``other_frequency_logs``), has no
+    directory of its own, so nothing is taken from it and the reason is returned.
+    """
+    ts_dir = resolve_log_path(frequencies_log, run_dir).parent
+    data_root = _data_root(run_dir)
+    if ts_dir == data_root:
+        return [], "its frequency log is in the data root, shared by every transition state"
+    if any(resolve_log_path(other, run_dir).parent == ts_dir for other in other_frequency_logs):
+        return [], "its frequency log's directory also holds another transition state's frequency log"
+    if not ts_dir.is_dir():
+        return [], None
+    logs = []
+    for candidate in sorted(ts_dir.iterdir()):
+        if _IRC_LOG_NAME.fullmatch(candidate.name):
+            _inside(data_root, candidate.resolve())
+            if candidate.is_file():
+                logs.append(candidate)
+    return logs, None
+
+
+@dataclass(frozen=True)
+class IrcLogLevel:
+    """What an IRC log states about itself: the program, its version, and the method, basis and spin of its route."""
+
+    software: str
+    software_version: str
+    method: str
+    basis: str
+    spin_treatment: str | None = None
+
+
+_IRC_KEYWORD = re.compile(r"\birc\b", re.IGNORECASE)
+
+
+def split_spin_prefix(method: str) -> tuple[str, str | None]:
+    """``("ub2plypd3")`` -> ``("b2plypd3", "unrestricted")``; a bare or not-prefixed method is returned as it is.
+
+    A ``ro`` / ``r`` / ``u`` prefix is a spin treatment only when what is left is a known method and the whole is not
+    one that merely starts that way (``RPBE``), as :func:`app.services.parameter_reconciliation._method_keys` reads it.
+    """
+    from tckdb_schemas.method_families import CLASSIFICATION, SPIN_PREFIXES
+    from tckdb_schemas.method_names import method_identity_key
+
+    from app.services.parameter_reconciliation import _NOT_SPIN_PREFIXED
+
+    key = method_identity_key(method)
+    if key in _NOT_SPIN_PREFIXED:
+        return method, None
+    spin = {"ro": "restricted_open", "r": "restricted", "u": "unrestricted"}
+    for prefix in SPIN_PREFIXES:
+        if key.startswith(prefix) and method_identity_key(method[len(prefix) :]) in CLASSIFICATION:
+            return method[len(prefix) :], spin[prefix]
+    return method, None
+
+
+def read_irc_log_level(text: str) -> tuple[IrcLogLevel | None, str | None]:
+    """Read a Gaussian IRC log's program, version, method, basis and spin from the log itself.
+
+    Returns ``(level, None)``, or ``(None, reason)`` when the log does not state all four: another program, no
+    version banner, no ``irc`` route, an ``irc`` route without ``method/basis`` (Gaussian would run it at its default
+    level, which the log does not name), or IRC routes at different levels. A spin prefix on the method
+    (``ub2plypd3``) is split off as ``spin_treatment``. Nothing is taken from the transition state's other
+    calculations. Imports the backend's Gaussian parser.
+    """
+    from tckdb_schemas.ess_software_detection import detect_software_from_text
+
+    from app.services import gaussian_parameter_parser as gaussian
+
+    program = detect_software_from_text(text)
+    if program != "gaussian":
+        return None, f"program not read (only Gaussian IRC logs are; found {program or 'none recognised'})"
+    banner = gaussian.parse_software_version(text)
+    if not banner:
+        return None, "no Gaussian version banner"
+    routes = [route for route in gaussian.all_route_texts(text) if _IRC_KEYWORD.search(route)]
+    if not routes:
+        return None, "no irc route"
+    levels = [gaussian.parse_method_basis(route) for route in routes]
+    if not all(levels):
+        return None, "an irc route states no method/basis"
+    found: dict[tuple[str, str, str | None], tuple[str, str, str | None]] = {}
+    for level in levels:
+        method, spin = split_spin_prefix(level["method"])
+        found.setdefault((method.lower(), level["basis"].lower(), spin), (method, level["basis"], spin))
+    if len(found) > 1:
+        return None, "irc routes state different levels"
+    method, basis, spin = next(iter(found.values()))
+    return IrcLogLevel("Gaussian", banner["version"], method, basis, spin), None
 
 
 # ---------------------------------------------------------------------------
