@@ -238,6 +238,7 @@ def get_statmech(
     *,
     statmech_handle: str,
     include: list[str] | None = None,
+    with_sources: bool = False,
 ) -> ScientificStatmechDetailResponse:
     """Resolve a statmech handle and return its scientific projection.
 
@@ -277,7 +278,7 @@ def get_statmech(
     if sm is None:  # pragma: no cover — defended by resolver 404
         raise not_found("statmech", row_id=sm_id, code="handle_not_found")
 
-    badge = _load_review_badge(session, sm.id)
+    badge = _load_review_badge(session, sm.id, with_sources=with_sources)
     # Unconditional correction notice: a reader who cited this statmech must
     # be told it was replaced without having to ask.
     supersessions = fetch_supersession_notices(
@@ -1352,11 +1353,12 @@ def _build_review_history(
     ]
 
 
-def _load_review_badge(session: Session, statmech_id: int) -> RecordReviewBadge:
+def _load_review_badge(session: Session, statmech_id: int, *, with_sources: bool = False) -> RecordReviewBadge:
     badges = fetch_review_badges(
         session,
         record_type=SubmissionRecordType.statmech,
         record_ids=[statmech_id],
+        with_sources=with_sources,
     )
     return badges.get(
         statmech_id, RecordReviewBadge(status=RecordReviewStatus.not_reviewed)

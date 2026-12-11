@@ -141,6 +141,7 @@ def reaction_kinetics(
         session,
         reaction_entry_id=resolved_reaction_entry_id,
         request=request,
+        with_sources=True,
     )
     payload = attach_reference_list(
         payload,
@@ -150,6 +151,7 @@ def reaction_kinetics(
             session,
             reaction_entry_id=resolved_reaction_entry_id,
             request=request.model_copy(update=page.as_update()),
+            with_sources=True,
         ),
     )
     visibility = prepare_assessment_response(

@@ -119,12 +119,12 @@ def scientific_transport_search_get(
         cursor=cursor,
         limit=limit,
     )
-    payload = search_transport(session, request_obj)
+    payload = search_transport(session, request_obj, with_sources=True)
     payload = attach_reference_list(
         payload,
         session,
         reference_page,
-        lambda page: search_transport(session, request_obj.model_copy(update=page.as_update())),
+        lambda page: search_transport(session, request_obj.model_copy(update=page.as_update()), with_sources=True),
     )
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_transport_assessments
@@ -156,12 +156,12 @@ def scientific_transport_search_post(
                 "all search fields in the JSON body."
             ),
         )
-    payload = search_transport(session, body)
+    payload = search_transport(session, body, with_sources=True)
     payload = attach_reference_list(
         payload,
         session,
         reference_page,
-        lambda page: search_transport(session, body.model_copy(update=page.as_update())),
+        lambda page: search_transport(session, body.model_copy(update=page.as_update()), with_sources=True),
     )
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_transport_assessments
@@ -195,6 +195,7 @@ def scientific_transport_detail(
         session,
         transport_handle=transport_ref_or_id,
         include=parse_include(include),
+        with_sources=True,
     )
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_transport_assessments, check_inputs=True

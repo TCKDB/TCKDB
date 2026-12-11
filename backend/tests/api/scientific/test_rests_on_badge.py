@@ -11,10 +11,10 @@ from sqlalchemy import event
 from app.db.models.calculation import Calculation
 from app.db.models.common import RecordReviewStatus, ScientificOriginKind
 from app.db.models.network_pdep import NetworkSolveTransport
-from tests._approval_sources_world import T, approve, approve_calculations, entry, reaction_world
+from tests._approval_sources_world import T, approve, approve_calculations, entry, linked_calculations, reaction_world
 from tests.services.scientific_read._factories import (
-    attach_statmech_source_calculation,
     make_calculation,
+    make_kinetics,
     make_literature,
     make_network,
     make_network_solve,
@@ -23,7 +23,6 @@ from tests.services.scientific_read._factories import (
     make_statmech,
     make_thermo_scalar,
     make_transport,
-    make_kinetics,
     next_inchi_key,
     set_review,
 )
@@ -138,10 +137,12 @@ def test_solve_reference_tier_lj_is_identity_not_gap(client, db_session):
 
     response = client.get(f"{BASE}/network-solves/{solve.public_ref}")
     assert response.status_code == 200, response.text[:800]
-    rests_on = response.json()["record"]["review"]["rests_on"]
+    rests_on = _review_holder(response.json()["record"])["review"]["rests_on"]
 
-    assert rests_on["not_approved_required"] == 0
-    assert sum(v or 0 for v in rests_on["required"].values()) == 0
+    calculations = {c for c, _ in linked_calculations(db_session, T.network_solve, solve.id)}
+    assert calculations
+    assert rests_on["not_approved_required"] == len(calculations)
+    assert sum(v or 0 for v in rests_on["required"].values()) == len(calculations)
     assert rests_on["identities"]["not_reviewed"] == 2
     assert library.public_ref not in json.dumps(rests_on)
 
@@ -214,6 +215,7 @@ def test_statement_count_constant_in_page_size(client, db_session, kind):
 
 
 def _review_holder(record: dict) -> dict:
+    """The part of a record that carries its review badge: the record itself or its one named block."""
     return record if "review" in record else next(v for v in record.values() if isinstance(v, dict) and "review" in v)
 
 
@@ -257,7 +259,7 @@ def test_detail_reads_carry_rests_on(client, db_session):
     ):
         response = client.get(url)
         assert response.status_code == 200, response.text[:800]
-        assert response.json()["record"]["review"]["rests_on"] is not None, url
+        assert _review_holder(response.json()["record"])["review"]["rests_on"] is not None, url
 
 
 def test_legacy_entity_reads_are_unchanged(client, db_session):

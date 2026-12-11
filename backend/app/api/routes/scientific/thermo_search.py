@@ -138,12 +138,12 @@ def thermo_search_get(
         cursor=cursor,
         limit=limit,
     )
-    payload = search_thermo(session, request)
+    payload = search_thermo(session, request, with_sources=True)
     payload = attach_reference_list(
         payload,
         session,
         reference_page,
-        lambda page: search_thermo(session, request.model_copy(update=page.as_update())),
+        lambda page: search_thermo(session, request.model_copy(update=page.as_update()), with_sources=True),
     )
     visibility = prepare_assessment_response(
         session,
@@ -183,12 +183,12 @@ def thermo_search_post(
                 "all search fields in the JSON body."
             ),
         )
-    payload = search_thermo(session, body)
+    payload = search_thermo(session, body, with_sources=True)
     payload = attach_reference_list(
         payload,
         session,
         reference_page,
-        lambda page: search_thermo(session, body.model_copy(update=page.as_update())),
+        lambda page: search_thermo(session, body.model_copy(update=page.as_update()), with_sources=True),
     )
     visibility = prepare_assessment_response(
         session,

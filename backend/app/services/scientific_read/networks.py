@@ -1142,6 +1142,7 @@ def get_network_solve(
     *,
     network_solve_handle: str,
     include: list[str] | None = None,
+    with_sources: bool = False,
 ) -> ScientificNetworkSolveDetailResponse:
     """Resolve a network-solve handle and return its scientific projection.
 
@@ -1175,7 +1176,7 @@ def get_network_solve(
     if s is None:  # pragma: no cover — defended by resolver 404
         raise not_found("network_solve", row_id=solve_id, code="handle_not_found")
 
-    badge = _load_solve_review_badge(session, s.id)
+    badge = _load_solve_review_badge(session, s.id, with_sources=with_sources)
     record = build_network_solve_record(
         session, s=s, badge=badge, includes=includes, detail=True
     )
@@ -1752,12 +1753,13 @@ def _build_solve_review_history(
 
 
 def _load_solve_review_badge(
-    session: Session, solve_id: int
+    session: Session, solve_id: int, *, with_sources: bool = False
 ) -> RecordReviewBadge:
     badges = fetch_review_badges(
         session,
         record_type=SubmissionRecordType.network_solve,
         record_ids=[solve_id],
+        with_sources=with_sources,
     )
     return badges.get(
         solve_id, RecordReviewBadge(status=RecordReviewStatus.not_reviewed)
