@@ -1237,6 +1237,17 @@ class Context:
                 return [v for v in option["enum"] if isinstance(v, str)]
         return []
 
+    def include_tokens(self, route: Route) -> list[str]:
+        """The values the route's ``include`` parameter allows, from an array of enum items in the OpenAPI document; none if it states no enum."""
+        param = next((p for p in route.query_params if p["name"] == "include"), None)
+        schema = (param or {}).get("schema", {})
+        for option in [schema, *schema.get("anyOf", [])]:
+            if "$ref" in option:
+                option = self.schemas.get(option["$ref"].rsplit("/", 1)[-1], {})
+            if option.get("type") == "array" and isinstance(option.get("items"), dict):
+                return list(dict.fromkeys(self.enum_values(option["items"])))
+        return []
+
     def search_filters(self, declared: set[str], params: list[dict] | None = None) -> list[dict]:
         out: list[dict] = []
         for name, kind in SEARCH_REF_PARAMS:
@@ -1810,6 +1821,22 @@ class Gallery:
             variants.append(("min_review_status", {"min_review_status": "not_reviewed"}, attempt.body, None))
         if "profile" in route.query_names:
             variants.append(("profile_curated", {"profile": "curated"}, attempt.body, "curated"))
+        if "include" in route.query_names:
+            tokens = self.ctx.include_tokens(route)
+            if tokens:
+                extra = {"include": tokens}
+                if "include_reference" in route.query_names:
+                    extra["include_reference"] = True
+                variants.append(("include_all", extra, attempt.body, None))
+            else:
+                self.coverage.append(
+                    {
+                        "method": route.method,
+                        "path": route.path,
+                        "reason_code": "include_unresolved",
+                        "reason": "the include parameter declares no enum of allowed values in the OpenAPI document, so no include_all example was asked",
+                    }
+                )
         base_reply = reply
         for label, extra, body, profile in variants:
             query = {**attempt.query, **extra}
@@ -1824,7 +1851,18 @@ class Gallery:
                 continue
             if label == "include_reference":
                 self.ctx.note_route_reply(route, reply, variant=True)
-            self.record(route, values, varied, reply, variant=label)
+            if label == "include_all":
+                self.record(
+                    route,
+                    values,
+                    varied,
+                    reply,
+                    variant=label,
+                    title=f"{route.title} (every optional section requested)",
+                    description=f"{route.sentence} Every optional section was requested.",
+                )
+            else:
+                self.record(route, values, varied, reply, variant=label)
 
     @staticmethod
     def same_answer(left: Reply, right: Reply) -> bool:
@@ -1998,7 +2036,7 @@ def uninterpretable(method: str, path: str, exception: str) -> dict:
 
 
 def variant_rank(variant: str | None) -> int:
-    return {None: 0, "include_reference": 1, "min_review_status": 2, "profile_curated": 3}.get(variant, 9)
+    return {None: 0, "include_reference": 1, "min_review_status": 2, "profile_curated": 3, "include_all": 4}.get(variant, 9)
 
 
 def example_sort_key(example: dict) -> tuple:
