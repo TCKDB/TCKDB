@@ -1777,8 +1777,8 @@ def _require_sources_first(
             source_index = position.get((source_type, source_id))
             if source_index is not None and source_index >= index and (source_type, source_id) != key:
                 raise RuntimeError(
-                    f"keep_order: {key[0].value} {key[1]} is ordered before {source_type.value} {source_id} "
-                    "that it rests on"
+                    f"the order given with keep_order puts {key[0].value} {key[1]} before "
+                    f"{source_type.value} {source_id}, which it rests on"
                 )
 
 
