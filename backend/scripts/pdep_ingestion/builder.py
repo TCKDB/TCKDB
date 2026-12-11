@@ -931,7 +931,12 @@ def build_network_pdep_payload(
         # IRC logs staged beside the TS's own: stored as irc calculations at the level the log states, with no
         # geometry link and no verdict. A log that does not state its level is left out and named.
         if include_artifacts and data and data.frequencies_log:
-            irc_logs, not_looked = find_irc_logs(data.frequencies_log, run.run_dir)
+            others = [
+                other.frequencies_log
+                for label, other in run.data_files.items()
+                if label != ts_label and label in inp.transition_states and other.frequencies_log
+            ]
+            irc_logs, not_looked = find_irc_logs(data.frequencies_log, run.run_dir, other_frequency_logs=others)
             if not_looked:
                 gap.followups.append(f"{ts_label}: IRC logs not looked for; {not_looked}")
             irc_keys: set[str] = set()

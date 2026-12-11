@@ -23,6 +23,7 @@ from __future__ import annotations
 import ast
 import csv
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -838,17 +839,22 @@ def _inside(data_root: Path, resolved: Path) -> Path:
 _IRC_LOG_NAME = re.compile(r"irc([_-][^/]*)?\.(out|log)", re.IGNORECASE)
 
 
-def find_irc_logs(frequencies_log: str, run_dir: Path) -> tuple[list[Path], str | None]:
+def find_irc_logs(
+    frequencies_log: str, run_dir: Path, *, other_frequency_logs: Iterable[str] = ()
+) -> tuple[list[Path], str | None]:
     """IRC logs staged in a transition state's data directory, sorted by name, and why none were looked for.
 
     That directory is the one holding its frequency log; a log is ``irc.out`` or ``irc_<tag>.out`` (``.log`` too).
     Each is held to the same containment guard as :func:`resolve_log_path`. A frequency log directly in the data
-    root has no directory of its own, so nothing is taken from it and the reason is returned.
+    root, or in a directory that holds another transition state's frequency log (``other_frequency_logs``), has no
+    directory of its own, so nothing is taken from it and the reason is returned.
     """
     ts_dir = resolve_log_path(frequencies_log, run_dir).parent
     data_root = _data_root(run_dir)
     if ts_dir == data_root:
         return [], "its frequency log is in the data root, shared by every transition state"
+    if any(resolve_log_path(other, run_dir).parent == ts_dir for other in other_frequency_logs):
+        return [], "its frequency log's directory also holds another transition state's frequency log"
     if not ts_dir.is_dir():
         return [], None
     logs = []
@@ -920,11 +926,13 @@ def read_irc_log_level(text: str) -> tuple[IrcLogLevel | None, str | None]:
     levels = [gaussian.parse_method_basis(route) for route in routes]
     if not all(levels):
         return None, "an irc route states no method/basis"
-    found = {(level["method"], level["basis"]) for level in levels}
+    found: dict[tuple[str, str, str | None], tuple[str, str, str | None]] = {}
+    for level in levels:
+        method, spin = split_spin_prefix(level["method"])
+        found.setdefault((method.lower(), level["basis"].lower(), spin), (method, level["basis"], spin))
     if len(found) > 1:
         return None, "irc routes state different levels"
-    method, basis = found.pop()
-    method, spin = split_spin_prefix(method)
+    method, basis, spin = next(iter(found.values()))
     return IrcLogLevel("Gaussian", banner["version"], method, basis, spin), None
 
 
