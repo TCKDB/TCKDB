@@ -30,7 +30,6 @@ from app.services.release.manifest import (
     verify_release,
 )
 from app.services.scientific_read import profile as profile_module
-from app.services.submission import link_records
 from tests._approval_sources_world import T, linked_calculations
 from tests.services.release._attest import deposit_and_attest
 from tests.services.release._earlier_format import freeze_under_format_four
@@ -306,7 +305,9 @@ def test_bytes_do_not_depend_on_the_profile_the_caller_renders_under(db_session,
     for name in ("exploratory", "curated"):
         token = profile_module.set_current_read_profile(getattr(profile_module, name.upper()))
         try:
-            rendered[name] = [a for a in render_artifacts(db_session, draft_release) if a.path == "selected_records.ndjson"][0]
+            rendered[name] = next(
+                a for a in render_artifacts(db_session, draft_release) if a.path == "selected_records.ndjson"
+            )
         finally:
             profile_module.reset_current_read_profile(token)
 

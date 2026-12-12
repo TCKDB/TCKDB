@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 450 | `backend/app/api/code_catalogue.py` |
-| **total** | **791** | |
+| Refusal codes a caller can receive | 451 | `backend/app/api/code_catalogue.py` |
+| **total** | **792** | |
 
 ## How a record is named
 
@@ -848,7 +848,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (350 codes)
+### HTTP 422 (351 codes)
 
 | Code | Names |
 | --- | --- |
@@ -1089,6 +1089,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `scf_stability_source_cycle` | a relationship — read `context` |
 | `scf_stability_source_geometry_mismatch` | a relationship — read `context` |
 | `selection_no_longer_approved` | a thing |
+| `selection_source_withdrawn` | a thing |
 | `smiles_too_long` | a relationship — read `context` |
 | `sp_energy_component_derived` | a thing |
 | `sp_energy_component_duplicate` | a thing |

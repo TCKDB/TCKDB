@@ -2635,6 +2635,13 @@ CATALOGUE: tuple[ApiCode, ...] = (
             )),
     ApiCode("selection_no_longer_approved", 422, Surface.message_prefix,
             "backend/app/services/release/curation.py"),
+    ApiCode("selection_source_withdrawn", 422, Surface.message_prefix,
+            "backend/app/services/release/curation.py",
+            note=(
+                "Raised when a record is selected and again when the release is published. It names the record and "
+                "each rejected or deprecated required source by public ref and status. A source that was never "
+                "approved or was reopened for review does not raise it."
+            )),
     ApiCode("server_response_invalid", 500, Surface.response_literal,
             "backend/app/api/errors.py",
             note=(

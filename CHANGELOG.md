@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a release refuses a record resting on a withdrawn source, and its lines say what they rest on (Unreleased)
+
+- Selecting a record, and publishing a release that holds one, is refused with 422 `selection_source_withdrawn` when a required source of the record is rejected or deprecated. The message names the record and each source by public ref and status. The publish check is one statement for the whole selection. A source that was never approved or was reopened for review is a label only and does not refuse; a solve's cited transport never refuses. A published release is not checked again.
+- Each line of `selected_records.ndjson` carries `review.rests_on` in the review badge's shape (`null` for a transition-state entry), built in one statement per product type under the curated profile. The dataset-release format is version 5; version 4 stays readable.
+- No migration and no new environment variable. `tckdb-schemas` 0.207.9, `tckdb-client` 0.263.0. Producer contract, rejection-code client and API vocabulary regenerated.
+
 ## Backend: a withdrawn source takes its products below the curated floor and opens curator tasks (Unreleased)
 
 - Under `profile=curated`, an approved thermo, statmech, kinetics, transport or network solve record with a rejected or deprecated required source is below the review floor: lists, searches and exports omit it, summaries and totals agree with the omission, and the four product selections drop it with the exclusion reason `required_source_withdrawn`. A detail read is still served, with `review.rests_on.sources_withdrawn` true. Exploratory reads are unchanged. Identities (species entry, conformer group, reaction entry, network, a solve's cited transport) never withdraw a record. One predicate, generated from the source edges, serves every read.

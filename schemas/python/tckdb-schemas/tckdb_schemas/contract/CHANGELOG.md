@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.9 - 2026-12-12
+
+No schema changed. The refusal-code list gains `selection_source_withdrawn` (422: a release selection, or a publish of a release holding one, names a record with a rejected or deprecated required source; the message names the record and each source by public ref and status). A source that was never approved or was reopened for review does not raise it.
+
 ## 0.207.8 - 2026-12-11
 
 No schema changed. `GET /record-source-tasks`, `GET /record-source-tasks/{task_ref}` and `POST /record-source-tasks/{task_ref}/resolve` (curator or admin) list and close the tasks a withdrawn source opens: when a record becomes `rejected` or `deprecated`, each approved record that requires it gets one open task, named by public ref. Under `profile=curated`, a product record with a rejected or deprecated required source is no longer listed, searched or exported, and its detail read is served with `review.rests_on.sources_withdrawn` true. Selection under `curated` leaves it out of the candidates.
