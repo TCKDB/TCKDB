@@ -737,6 +737,30 @@ def approve_required_sources(
     return approved
 
 
+def approve_sources_of_approved_products(session: Session) -> list[tuple[SubmissionRecordType, int]]:
+    """Approve every source that an approved product record in the session rests on.
+
+    For a fixture that commits: the database refuses, at commit, an approved record over an unapproved source.
+    """
+    from sqlalchemy import select
+
+    from app.db.models.record_review import RecordReview
+
+    session.flush()
+    products = session.execute(
+        select(RecordReview.record_type, RecordReview.record_id)
+        .where(
+            RecordReview.status == RecordReviewStatus.approved,
+            RecordReview.record_type.in_(PRODUCT_RECORD_TYPES),
+        )
+        .order_by(RecordReview.record_type, RecordReview.record_id)
+    ).all()
+    approved: list[tuple[SubmissionRecordType, int]] = []
+    for record_type, record_id in products:
+        approved.extend(approve_required_sources(session, record_type, record_id))
+    return approved
+
+
 def approve_with_open_sources(
     session: Session, record_type: SubmissionRecordType, record_id: int, actor
 ) -> list[tuple[SubmissionRecordType, int]]:

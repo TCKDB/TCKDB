@@ -23,6 +23,7 @@ from app.services.read_snapshot import SnapshotNotConsistentError
 from app.services.statmech_selection.service import qualify_target
 from tests import conftest
 from tests.conftest import scratch_database_name
+from tests.services.scientific_read._backing import approve_sources_of_approved_products
 from tests.services.statmech_selection._support import THERMAL, make, req
 from tests.services.statmech_selection.test_service import build
 
@@ -53,6 +54,7 @@ def committed(scratch_engine):
     with Session(scratch_engine) as session:
         scene = build(session)
         refs = SimpleNamespace(entry=scene.world.entry.public_ref, entry_id=scene.world.entry.id, group=scene.group.public_ref)
+        approve_sources_of_approved_products(session)
         session.commit()
     return refs
 

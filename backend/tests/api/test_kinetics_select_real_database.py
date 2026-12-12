@@ -29,6 +29,7 @@ from app.db.models.common import RecordReviewStatus as S
 from tests import conftest
 from tests.conftest import scratch_database_name
 from tests.services.kinetics_selection.test_service import declared, determination
+from tests.services.scientific_read._backing import approve_sources_of_approved_products
 from tests.services.scientific_read._factories import (
     make_chem_reaction,
     make_literature,
@@ -82,6 +83,7 @@ def committed_entry(scratch_engine):
         record = declared(session, world, det, status=S.approved)
         refs = SimpleNamespace(entry=entry.public_ref, record=record.public_ref, determination=det.public_ref)
         reactant_side = [h.public_ref, ch4.public_ref]
+        approve_sources_of_approved_products(session)
         session.commit()
     # Every request in this module asks for the rate that consumes the entry's reactants as written.
     QUESTION["reactant_side"] = reactant_side

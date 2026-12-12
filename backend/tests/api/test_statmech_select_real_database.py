@@ -34,6 +34,7 @@ from app.services.statmech_selection import manifest as manifest_module
 from app.services.statmech_selection import public
 from tests import conftest
 from tests.conftest import scratch_database_name
+from tests.services.scientific_read._backing import approve_sources_of_approved_products
 from tests.services.statmech_selection.test_request import THERMAL, make
 from tests.services.statmech_selection.test_service import build
 
@@ -77,6 +78,7 @@ def committed(scratch_engine):
             target__scope__conformer_group_ref=scene.group.public_ref,
         )
         refs = SimpleNamespace(entry=scene.world.entry.public_ref, body=body)
+        approve_sources_of_approved_products(session)
         session.commit()
     return refs
 
