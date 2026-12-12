@@ -146,6 +146,7 @@ def test_apply_repoints_rows_and_keeps_old_blob(world) -> None:
     assert legacy["freq"][0].storage_encoding is ZSTD
     identities = [(r.id, r.public_ref, r.filename, r.calculation_id, r.created_at) for rows in legacy.values() for r in rows]
     old_keys = set(world.store.buckets[BUCKET])
+    writes_before = len(world.store.writes)
 
     code, lines = _run(world)
 
@@ -168,7 +169,7 @@ def test_apply_repoints_rows_and_keeps_old_blob(world) -> None:
         assert row.sha256 == _sha(original) and row.original_sha256 is None and row.masking_rule is None
     assert [(r.id, r.public_ref, r.filename, r.calculation_id, r.created_at) for rows in legacy.values() for r in rows] == identities
     assert old_keys <= set(world.store.buckets[BUCKET]), "an old object was deleted"
-    assert not [w for w in world.store.writes if w[0] == "delete_object"]
+    assert not [w for w in world.store.writes[writes_before:] if w[0] == "delete_object"]
     assert set(world.session.scalars(select(ArtifactCompressionQueue.sha256))) >= {
         _sha(mask_for_storage(OPT)[0]),
         _sha(mask_for_storage(FREQ)[0]),
@@ -310,6 +311,8 @@ def test_digest_with_recorded_break_is_skipped(world) -> None:
         finding=ArtifactIntegrityFinding.digest_mismatch,
         detected_during=ArtifactIntegrityDetectionContext.download,
         expected_bytes=len(FREQ),
+        observed_sha256="1" * 64,
+        observed_bytes=len(FREQ),
         session_factory=world.factory,
         storage_client=world.store,
         bucket=BUCKET,

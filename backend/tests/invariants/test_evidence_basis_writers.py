@@ -145,6 +145,12 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         "switches how an existing artifact's object is stored (storage_encoding, stored_bytes); creates no row and "
         "changes no column a basis reads",
     ),
+    "scripts/ops/mask_stored_gaussian_logs.py": (
+        DATA_STEP,
+        frozenset({"calculation_artifact"}),
+        "repoints an existing artifact row at its masked object (uri, sha256, bytes, the storage columns and the "
+        "masking record); creates no row and leaves calculation_id and kind, the only columns a basis reads, as they are",
+    ),
     "app/services/conformer_basin_store.py": (
         RECHECK,
         frozenset({"conformer_observation"}),
