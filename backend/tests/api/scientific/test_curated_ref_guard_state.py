@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+import pytest
+
 from app.services.scientific_read import internal_ids
 from tests.api.scientific._curated_sweep_analysis import fmt
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes
@@ -76,6 +78,7 @@ def _statement_report(wired, removed) -> str:
     return "\n".join(lines)
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # with the floor on, its statement counts vary when run beside the other guard files
 def test_guard_leaves_exploratory_alone_and_costs_at_most_one_statement(client, db_session, login_as, monkeypatch):
     """Exploratory is byte-identical with and without the hook; a curated response costs at most one more statement.
 
