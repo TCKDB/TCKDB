@@ -775,26 +775,44 @@ def test_molpro_density_fitting_is_not_a_level_or_run_parameter(fixture) -> None
 # Level of theory is what it was for every real Molpro log
 # ---------------------------------------------------------------------------
 
-# (methods, basis, open-shell variant) of the level, and (method, basis, aux basis, CABS basis) of the stated pair.
+_CC = ["ccsd(t)-f12", "ccsd(t)-f12a", "ccsd(t)-f12b"]
+_UCC = ["uccsd(t)-f12", "uccsd(t)-f12a", "uccsd(t)-f12b"]
+_MRCI = ["mrci", "mrci+q"]
+
+
+def _lot(methods, basis, open_shell=None) -> dict:
+    return {"methods": methods, "basis": basis, "open_shell_variant": open_shell}
+
+
+def _mb(method, basis, *, refs=None) -> dict:
+    return {"method": method, "basis": basis, "aux_basis": None, "cabs_basis": None, "reference_methods": refs}
+
+
+_MRCI_REFS = ["rhf", "casscf"]
+
+# ``parse_level_of_theory`` and ``parse_method_basis`` as returned for each log, whole.
 _LEVEL_AND_PAIR = {
-    'c4h6o/input.out': ((['ccsd(t)-f12', 'ccsd(t)-f12a', 'ccsd(t)-f12b'], 'cc-pvtz-f12', None), ('ccsd(t)-f12', 'cc-pvtz-f12', None, None)),
-    'ccsd_t_n2h4/input.out': ((['ccsd(t)'], 'aug-cc-pvqz', None), (None, 'aug-cc-pvqz', None, None)),
-    'ch2co_ketene/input.out': ((['ccsd(t)-f12', 'ccsd(t)-f12a', 'ccsd(t)-f12b'], 'cc-pvtz-f12', None), ('ccsd(t)-f12', 'cc-pvtz-f12', None, None)),
-    'ch3_radical/input.out': ((['uccsd(t)-f12', 'uccsd(t)-f12a', 'uccsd(t)-f12b'], 'cc-pvtz-f12', 'u'), ('uccsd(t)-f12', 'cc-pvtz-f12', None, None)),
-    'ch4_closed_shell/input.out': ((['ccsd(t)-f12', 'ccsd(t)-f12a', 'ccsd(t)-f12b'], 'cc-pvtz-f12', None), ('ccsd(t)-f12', 'cc-pvtz-f12', None, None)),
-    'hcco_radical/input.out': ((['uccsd(t)-f12', 'uccsd(t)-f12a', 'uccsd(t)-f12b'], 'cc-pvtz-f12', 'u'), ('uccsd(t)-f12', 'cc-pvtz-f12', None, None)),
-    'molpro_TS_freq.out': (None, (None, 'aug-cc-pvtz', None, None)),
-    'mrci/h_atom/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
-    'mrci/hydrazine_closed/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
-    'mrci/n2h2c_closed/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
-    'mrci/n2h3_radical/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
-    'mrci/nh2_radical/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
-    'mrci/ts2/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
-    'mrci_f12_nh2/input.out': ((['mrci-f12', 'mrci-f12+q'], 'aug-cc-pvtz-f12', None), ('mrci-f12', 'aug-cc-pvtz-f12', None, None)),
-    'thf_ring/input.out': ((['ccsd(t)-f12', 'ccsd(t)-f12a', 'ccsd(t)-f12b'], 'cc-pvtz-f12', None), ('ccsd(t)-f12', 'cc-pvtz-f12', None, None)),
-    'uccsd_t_optg/input.out': ((['uccsd(t)'], 'aug-cc-pvtz', 'u'), (None, 'aug-cc-pvtz', None, None)),
-    'pdep/hydrazine_mrci/Data/N2H4/sp.out': (None, ('mrci', None, None, None)),
-    'pdep/hydrazine_mrci/Data/TS1/sp.out': (None, ('mrci', None, None, None)),
+    "c4h6o/input.out": (_lot(_CC, "cc-pvtz-f12"), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
+    "ccsd_t_n2h4/input.out": (_lot(["ccsd(t)"], "aug-cc-pvqz"), _mb(None, "aug-cc-pvqz")),
+    "ch2co_ketene/input.out": (_lot(_CC, "cc-pvtz-f12"), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
+    "ch3_radical/input.out": (_lot(_UCC, "cc-pvtz-f12", "u"), _mb("uccsd(t)-f12", "cc-pvtz-f12")),
+    "ch4_closed_shell/input.out": (_lot(_CC, "cc-pvtz-f12"), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
+    "hcco_radical/input.out": (_lot(_UCC, "cc-pvtz-f12", "u"), _mb("uccsd(t)-f12", "cc-pvtz-f12")),
+    "molpro_TS_freq.out": (None, _mb(None, "aug-cc-pvtz")),
+    "mrci/h_atom/input.out": (_lot(_MRCI, "cc-pvtz"), _mb("mrci", "cc-pvtz", refs=_MRCI_REFS)),
+    "mrci/hydrazine_closed/input.out": (_lot(_MRCI, "cc-pvtz"), _mb("mrci", "cc-pvtz", refs=_MRCI_REFS)),
+    "mrci/n2h2c_closed/input.out": (_lot(_MRCI, "cc-pvtz"), _mb("mrci", "cc-pvtz", refs=_MRCI_REFS)),
+    "mrci/n2h3_radical/input.out": (_lot(_MRCI, "cc-pvtz"), _mb("mrci", "cc-pvtz", refs=_MRCI_REFS)),
+    "mrci/nh2_radical/input.out": (_lot(_MRCI, "cc-pvtz"), _mb("mrci", "cc-pvtz", refs=_MRCI_REFS)),
+    "mrci/ts2/input.out": (_lot(_MRCI, "cc-pvtz"), _mb("mrci", "cc-pvtz", refs=_MRCI_REFS)),
+    "mrci_f12_nh2/input.out": (
+        _lot(["mrci-f12", "mrci-f12+q"], "aug-cc-pvtz-f12"),
+        _mb("mrci-f12", "aug-cc-pvtz-f12", refs=["hf", "casscf"]),
+    ),
+    "thf_ring/input.out": (_lot(_CC, "cc-pvtz-f12"), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
+    "uccsd_t_optg/input.out": (_lot(["uccsd(t)"], "aug-cc-pvtz", "u"), _mb(None, "aug-cc-pvtz")),
+    "pdep/hydrazine_mrci/Data/N2H4/sp.out": (None, _mb("mrci", None)),
+    "pdep/hydrazine_mrci/Data/TS1/sp.out": (None, _mb("mrci", None)),
 }
 
 
@@ -810,6 +828,6 @@ def _log_of(key: str) -> str:
 @pytest.mark.parametrize("key", sorted(_LEVEL_AND_PAIR))
 def test_level_of_theory_and_method_basis_are_unchanged_for_every_molpro_fixture(key) -> None:
     text = _log_of(key)
-    level = parse_level_of_theory(text)
-    pair = molpro.parse_method_basis(text)
-    assert (None if level is None else (level["methods"], level["basis"], level["open_shell_variant"]), (pair["method"], pair["basis"], pair["aux_basis"], pair["cabs_basis"])) == _LEVEL_AND_PAIR[key]
+    lot, pair = _LEVEL_AND_PAIR[key]
+    assert parse_level_of_theory(text) == lot
+    assert molpro.parse_method_basis(text) == pair

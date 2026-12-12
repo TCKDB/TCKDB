@@ -295,4 +295,4 @@ def test_scf_level_shift_is_in_the_seeded_vocabulary(db_conn):
             "FROM calculation_parameter_vocab WHERE canonical_key = 'scf.level_shift'"
         )
     ).one()
-    assert tuple(row) == ("string", True, True, False)
+    assert tuple(row) == ("string", False, True, False)

@@ -294,7 +294,6 @@ def test_parse_molpro_sp_returns_ess_sp_result() -> None:
     assert parse_molpro_sp(_read("c4h6o")) is None
 
 
-
 # ---------------------------------------------------------------------------
 # gprint
 # ---------------------------------------------------------------------------
@@ -321,10 +320,29 @@ def test_gprint_is_output_verbosity(fixture) -> None:
     ]
 
 
+_PDEP_DATA = os.path.join(FIXTURES_DIR, "..", "pdep", "hydrazine_mrci", "Data")
+# Logs outside ``<fixture>/input.out``: the other Molpro files that carry no ``gprint``.
+_NO_GPRINT_FILES = (
+    os.path.join(FIXTURES_DIR, "molpro_TS_freq.out"),
+    os.path.join(_PDEP_DATA, "N2H4", "sp.out"),
+    os.path.join(_PDEP_DATA, "TS1", "sp.out"),
+)
+
+
+def _no_verbosity_row(text: str) -> bool:
+    params = parse_molpro_log(text=text)["parameters"]
+    return [p for p in params if p["canonical_key"] == "output.verbosity" or p["raw_key"] == "gprint"] == []
+
+
 @pytest.mark.parametrize("fixture", _NO_GPRINT)
 def test_no_verbosity_row_without_gprint(fixture) -> None:
-    params = parse_molpro_log(text=_read(fixture))["parameters"]
-    assert [p for p in params if p["canonical_key"] == "output.verbosity" or p["raw_key"] == "gprint"] == []
+    assert _no_verbosity_row(_read(fixture))
+
+
+@pytest.mark.parametrize("path", _NO_GPRINT_FILES, ids=lambda path: os.path.basename(os.path.dirname(path)))
+def test_no_verbosity_row_without_gprint_in_the_other_logs(path) -> None:
+    with open(path) as f:
+        assert _no_verbosity_row(f.read())
 
 
 def test_gprint_is_read_whatever_its_case_and_trailing_comment() -> None:
