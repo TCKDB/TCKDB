@@ -18,6 +18,7 @@ import "../design-system.css"
 import ReactionEntryPage from "./ReactionEntryPage"
 import { ADVERSARIAL, expectDepositorTextOnlyInNotes, expectNoAdversarialText, expectNoDepositorText, expectPlanted, plantSentinels, setAt } from "../test/depositorSentinel"
 import { titleHasKind } from "../test/routeTitleKinds"
+import { CALC_REF, restsOnNotApproved, restsOnWithdrawn } from "../test/restsOnFixtures"
 import { rankingWords, textOf } from "../test/rankingWords"
 
 const ENTRY_REF = "rxe_test1"
@@ -1569,5 +1570,36 @@ describe("ReactionEntryPage -- kinetics trust, reproducibility and deposit warni
         page()
         expect(await screen.findByText("Trust, reproducibility and deposit warnings were not returned for this record.")).toBeVisible()
         expect(screen.queryByText("4 of 5 weighted checks passed")).toBeNull()
+    })
+})
+
+describe("ReactionEntryPage -- what a kinetics record rests on", () => {
+    function withRestsOn(restsOnBlock: unknown) {
+        const record = kineticsRecordFixture(undefined) as Record<string, unknown>
+        record.review = { ...(record.review as object), rests_on: restsOnBlock }
+        handleFull(mockFull({ kinetics: [record] }))
+    }
+
+    it("shows the withdrawn label beside the review status, naming the root", async () => {
+        withRestsOn(restsOnWithdrawn([{ ref: CALC_REF, kind: "calculation", status: "rejected", direct: true }]))
+        const { container } = page()
+        await screen.findAllByText("Model kind")
+        const section = container.querySelector('section[aria-labelledby="kinetics-heading"]') as HTMLElement
+        expect(within(section).getByText("A source was withdrawn")).toBeInTheDocument()
+        expect(within(section).getByRole("link", { name: CALC_REF })).toHaveAttribute("href", `/calculations/${CALC_REF}`)
+    })
+
+    it("shows the quieter label when a source is not approved", async () => {
+        withRestsOn(restsOnNotApproved())
+        page()
+        await screen.findAllByText("Model kind")
+        expect(screen.getByText(/Rests on 2 sources not yet approved/)).toBeInTheDocument()
+    })
+
+    it("shows no label when the record has no rests_on", async () => {
+        handleFull(mockFull())
+        const { container } = page()
+        await screen.findAllByText("Model kind")
+        expect(container.querySelector("[data-rests-on]")).toBeNull()
     })
 })

@@ -1,3 +1,4 @@
+import { RestsOnLabel } from "./RestsOnLabel"
 import { createContext, useContext, useMemo, type ReactNode } from "react"
 import { RecordNumbersProvider } from "./RecordNumbers"
 import { numberedWords, numberRefs, recordOwnerName, type RecordNumbering } from "../domain/recordNumbers"
@@ -346,6 +347,7 @@ function ThermoRecordCard({ record, sectionLabel }: { record: ThermoRecord; sect
             <div className="science-record-heading">
                 <h3 id={`thermo-heading-${record.thermo_ref}`}>{numberedWords(`${modelKindLabel(record.model_kind)} thermo record`, record.thermo_ref, numbers)}</h3>
                 <span className="value-pill value-pill--muted">{statusLabel(record.review.status)}</span>
+                <RestsOnLabel restsOn={record.review.rests_on} />
                 <LicenceLabel license={record.license} />
                 <HardFailFlag trust={record.trust} />
             </div>

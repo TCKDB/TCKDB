@@ -1,3 +1,4 @@
+import { restsOnSchema } from "../types/restsOn"
 import { z } from "zod"
 import { levelOfTheorySchema } from "./scientificSchemas"
 import { listRequestEchoSchema, paginationSchema, withReferenceList } from "./listEnvelope"
@@ -47,6 +48,7 @@ const reviewBadgeSchema = z.object({
     status: z.string(),
     reviewed_at: z.string().nullable().optional(),
     reviewer_kind: z.string().nullable().optional(),
+    rests_on: restsOnSchema.nullable().optional(),
 }).passthrough()
 
 const supersessionSchema = z.object({

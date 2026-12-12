@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router-dom"
 import CuratorQueuePage from "./CuratorQueuePage"
 import { AuthProvider } from "../components/AuthProvider"
 import * as fx from "../test/machineReviewFixtures"
+import { CALC_REF, sourceTask, taskPage } from "../test/restsOnFixtures"
 
 /**
  * Machine findings is the first surface in this app where a person acts
@@ -38,6 +39,7 @@ afterEach(() => {
 afterAll(() => server.close())
 
 const QUEUE = "/api/v1/admin/machine-review/curator-tasks"
+const SOURCE_TASKS = "/api/v1/record-source-tasks"
 
 const admin = {
     id: 1,
@@ -59,6 +61,7 @@ function meIs(who: Record<string, unknown>) {
         http.get(OVERVIEW, () => HttpResponse.json(fx.overviewPage([fx.overviewRow()]))),
         http.get(USERS, () => HttpResponse.json({ items: [admin, bea].map((u) => ({ ...u, affiliation: null, created_at: "2026-01-01T00:00:00Z" })), total: 2, skip: 0, limit: 200 })),
         http.get("/api/v1/auth/me", () => HttpResponse.json(who)),
+        http.get(SOURCE_TASKS, () => HttpResponse.json(taskPage([]))),
         http.get("/api/v1/submissions/:id", ({ params }) => HttpResponse.json(fx.submission({ id: Number(params.id) }))),
     )
 }
@@ -1948,5 +1951,93 @@ describe("reading the view and acting without losing the place", () => {
         await user.type(screen.getByLabelText(/Why/), "dealt with")
         await user.click(screen.getByRole("button", { name: "Close task" }))
         await waitFor(() => expect(document.getElementById("task-details-btn-42")).toHaveFocus())
+    })
+})
+
+describe("records resting on a withdrawn source", () => {
+    const curator = { ...admin, id: 3, username: "cora", role: "curator" }
+    const heading = () => screen.findByRole("heading", { name: "Records resting on a withdrawn source" })
+
+    it("lists the open tasks for an admin, beside the machine findings", async () => {
+        meIs(admin)
+        queueIs([])
+        server.use(http.get(SOURCE_TASKS, () => HttpResponse.json(taskPage([sourceTask()]))))
+        renderPage()
+        await heading()
+        expect(await screen.findByRole("link", { name: CALC_REF })).toBeInTheDocument()
+        expect(screen.getByRole("heading", { name: "Machine findings", level: 1 })).toBeInTheDocument()
+    })
+
+    it("puts the source tasks after the findings, so the findings filters stay under their own heading", async () => {
+        meIs(admin)
+        queueIs([])
+        server.use(http.get(SOURCE_TASKS, () => HttpResponse.json(taskPage([sourceTask()]))))
+        renderPage()
+        const tasks = await heading()
+        const filters = screen.getByLabelText("State")
+        expect(filters.compareDocumentPosition(tasks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(tasks.closest("section")?.contains(filters)).toBe(false)
+    })
+
+    it("shows the empty sentence for an admin when no task is open", async () => {
+        meIs(admin)
+        queueIs([])
+        renderPage()
+        await heading()
+        expect(await screen.findByText(/No record rests on a withdrawn source/i)).toBeInTheDocument()
+    })
+
+    it("lets a curator in to the source tasks only, and never reads the machine findings", async () => {
+        meIs(curator)
+        server.use(http.get(SOURCE_TASKS, () => HttpResponse.json(taskPage([sourceTask()]))))
+        const requested: string[] = []
+        server.events.on("request:start", ({ request }) => requested.push(new URL(request.url).pathname))
+        renderPage()
+        await heading()
+        expect(await screen.findByRole("link", { name: CALC_REF })).toBeInTheDocument()
+        expect(screen.queryByRole("heading", { name: "Machine findings" })).toBeNull()
+        expect(requested.filter((path) => path.includes("machine-review"))).toEqual([])
+    })
+
+    it("tells a plain user the queue is not theirs and never reads the source tasks", async () => {
+        meIs(plainUser)
+        const requested: string[] = []
+        server.events.on("request:start", ({ request }) => requested.push(new URL(request.url).pathname))
+        renderPage()
+        expect(await screen.findByRole("alert")).toHaveTextContent(/for administrators/i)
+        expect(screen.queryByRole("heading", { name: "Records resting on a withdrawn source" })).toBeNull()
+        expect(requested.filter((path) => path.includes("record-source-tasks"))).toEqual([])
+    })
+
+    it("resolves a task from the page", async () => {
+        meIs(admin)
+        queueIs([])
+        let items = [sourceTask()]
+        let body: unknown = null
+        server.use(
+            http.get(SOURCE_TASKS, () => HttpResponse.json(taskPage(items))),
+            http.post(`${SOURCE_TASKS}/:ref/resolve`, async ({ request }) => {
+                body = await request.json()
+                items = []
+                return HttpResponse.json(sourceTask({ state: "resolved" }))
+            }),
+        )
+        renderPage()
+        const user = userEvent.setup()
+        await user.click(await screen.findByRole("button", { name: "Resolve…" }))
+        await user.click(screen.getByRole("radio", { name: /The record is affected/ }))
+        await user.click(screen.getByRole("button", { name: "Resolve task" }))
+        await waitFor(() => expect(body).toEqual({ outcome: "affected" }))
+        expect(await screen.findByText(/No record rests on a withdrawn source/i)).toBeInTheDocument()
+    })
+
+    it("shows no integer id", async () => {
+        meIs(admin)
+        queueIs([])
+        server.use(http.get(SOURCE_TASKS, () => HttpResponse.json(taskPage([sourceTask()]))))
+        renderPage()
+        await screen.findByRole("link", { name: CALC_REF })
+        const section = screen.getByRole("heading", { name: "Records resting on a withdrawn source" }).closest("section") as HTMLElement
+        expect(section.innerHTML).not.toMatch(/\b\d{5,}\b/)
     })
 })

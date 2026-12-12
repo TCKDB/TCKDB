@@ -32,6 +32,12 @@ dataset must never require a code release.
 - Migration `882e5f6646ca` adds a function and two deferred constraint triggers on `record_review`; it scans and changes no data.
 - Approving a submission or a replacing record keeps a superseded record that an approved record rests on, directly or through other sources, instead of deprecating it, and lists it as kept: `superseded_records_kept` on the submission approval and plan, and now on the `PATCH /record-reviews/{record_type}/{record_id}` response, each by public ref.
 
+## Backend: a timeout on a page resumed from a cursor is a timeout, not a bad cursor (Unreleased)
+
+- A statement timeout or other database failure while reading a page from a `cursor` now answers as it does without one
+  (503 `query_timeout` for a timeout). Only a cursor whose values do not fit the sort still answers 422 `invalid_cursor`.
+  This covers the keyset reads and exact, substructure and similarity structure search.
+
 ## Backend: a rejected source withdraws the whole chain above it, and a curator can stop the chain (Unreleased)
 
 - Under `profile=curated`, a rejected record withdraws every approved product record that rests on it through any number of required edges (a freq calculation, the statmech built on it, the thermo built on that statmech). A deprecated record withdraws its direct dependents only. An identity edge never carries a withdrawal.

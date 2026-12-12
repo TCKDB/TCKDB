@@ -56,3 +56,24 @@ describe("ReviewChip", () => {
         expect(screen.queryByRole("button")).toBeNull()
     })
 })
+
+describe("ReviewChip rests-on label", () => {
+    it("shows the label after the chip when given what the record rests on", async () => {
+        const { restsOnSchema } = await import("../types/restsOn")
+        const { restsOnWithdrawn } = await import("../test/restsOnFixtures")
+        const { MemoryRouter } = await import("react-router-dom")
+        render(
+            <MemoryRouter>
+                <ReviewChip status="approved" restsOn={restsOnSchema.parse(restsOnWithdrawn([]))} />
+            </MemoryRouter>,
+        )
+        const chip = document.querySelector(".review-chip") as HTMLElement
+        const label = screen.getByText("A source was withdrawn")
+        expect(chip.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it("leaves the markup as it was when no restsOn is given", () => {
+        const { container } = render(<ReviewChip status="approved" />)
+        expect(container.querySelector("[data-rests-on]")).toBeNull()
+    })
+})
