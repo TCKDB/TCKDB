@@ -19,6 +19,9 @@ real fixtures in ``tests/fixtures/molpro/``:
 * **Plain CCSD(T)** (``ccsd(t)`` and ``uccsd(t)``).  SP energy is the one
   ``!CCSD(T) total energy`` / ``!RHF-UCCSD(T) energy`` line of a single-geometry job.
 
+Deck settings read: ``memory``, ``maxit`` and ``gprint`` (requested). Log lines read as used: the core
+treatment and the SCF level shifts (reported).
+
 Parse only what appears in these real jobs — the canonical vocabulary grows
 from observed outputs, never from the Molpro manual.
 """
@@ -351,6 +354,8 @@ _MEMORY_RE = re.compile(
 )
 # maxit,999;   (SCF max iterations)
 _MAXIT_RE = re.compile(r"^maxit\s*,\s*(\d+)", re.IGNORECASE)
+# gprint,orbitals;   (print options)
+_GPRINT_RE = re.compile(r"^gprint\s*,\s*([^;!]*?)\s*(?:;|!|$)", re.IGNORECASE)
 
 #: Molpro memory unit letter → recorded unit tag.  ``m`` is mega-*words*
 #: (8 bytes/word), NOT megabytes — so it maps to ``memory.raw`` (a
@@ -393,6 +398,16 @@ def _parse_deck_parameters(deck_lines: list[str], family: str) -> list[dict]:
                 "value_type": "int",
             })
             continue
+        gprint = _GPRINT_RE.match(line)
+        if gprint and gprint.group(1):
+            params.append({
+                "raw_key": "gprint",
+                "canonical_key": "output.verbosity",
+                "raw_value": gprint.group(1),
+                "canonical_value": gprint.group(1).lower(),
+                "section": "general",
+                "value_type": "enum",
+            })
     return params
 
 
@@ -876,6 +891,37 @@ def parse_reported_parameters(text: str) -> list[dict]:
         "value_type": "enum",
         "statement_kind": "reported",
     }]
+
+
+_LEVEL_SHIFTS = re.compile(r"^\s*level shifts:\s*((?:-?\d+\.\d+\s*\(\w+\)\s*)+)$", re.IGNORECASE | re.MULTILINE)
+_SHIFT_PAIR = re.compile(r"(-?\d+\.\d+)\s*\((\w+)\)")
+
+
+def _reported_level_shift(text: str) -> list[dict]:
+    """The SCF level shifts the log prints, one row when every printed line gives the same pairs.
+
+    Molpro prints the shift of the closed-shell and open-shell orbitals, and from 2022 the minimum gap too.
+    """
+    printed = {" ".join(m.group(1).split()) for m in _LEVEL_SHIFTS.finditer(text)}
+    if len(printed) != 1:
+        return []
+    (line,) = printed
+    pairs = _SHIFT_PAIR.findall(line)
+    return [{
+        "raw_key": "Level shifts",
+        "raw_value": line,
+        "canonical_key": "scf.level_shift",
+        "canonical_value": ",".join(f"{label.lower()}={float(value)!r}" for value, label in pairs),
+        "section": "scf",
+        "value_type": "string",
+        "unit": "Eh",
+        "statement_kind": "reported",
+    }]
+
+
+def parse_reported_settings(text: str) -> list[dict]:
+    """Every setting the log prints as used: the core treatment and the SCF level shifts."""
+    return parse_reported_parameters(text) + _reported_level_shift(text)
 
 
 # ---------------------------------------------------------------------------

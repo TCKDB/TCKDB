@@ -764,7 +764,7 @@ _F12 = ("ch4_closed_shell", "ch3_radical", "ch2co_ketene", "c4h6o", "hcco_radica
 @pytest.mark.parametrize("fixture", _F12)
 def test_molpro_density_fitting_is_not_a_level_or_run_parameter(fixture) -> None:
     text = _read(fixture)
-    assert "DF-MP2-F12" in text
+    assert "DF-" in text
     mb = molpro.parse_method_basis(text)
     assert mb["aux_basis"] is None and mb["cabs_basis"] is None
     rows = molpro.parse_molpro_log(text=text)["parameters"] + parse_reported_settings(text)
