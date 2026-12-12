@@ -12,6 +12,7 @@ import subprocess
 import sys
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -21,22 +22,30 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models.app_user import AppUser
-from app.db.models.common import AppUserRole, NetworkEnergyTransferScope, RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import (
+    AppUserRole,
+    NetworkEnergyTransferScope,
+    RecordReviewStatus,
+    SubmissionRecordType,
+)
 from app.db.models.network_pdep import NetworkSolveEnergyTransfer, NetworkSolveTransport
+from app.db.models.record_review import RecordReview
 from app.db.models.species import SpeciesEntry
 from app.services.archive import restore_archive, write_archive
 from app.services.submission import approve_submission
 from tests._approval_plan_world import make_submission
 from tests._approval_sample import check_required_records
 from tests._approval_sources_world import (
-    approve_calculations,
     entry,
     linked_calculations,
     solve_with_path,
 )
 from tests.services.scientific_read._backing import (
     back_before_approval,
+    back_with_outputs,
     log_calculations,
+    stamped_basis,
+    stamped_gaps,
     store_backing_logs,
 )
 from tests.services.scientific_read._factories import (
@@ -286,17 +295,26 @@ def test_archive_round_trip_with_grandfathered_row_restores(committed_engine, re
 
 
 def test_restore_exemption_ends_with_the_review_insert(committed_engine, restore_target) -> None:
-    with Session(committed_engine) as session:
-        user_id = _reviewer(session)
-        thermo = make_thermo_scalar(session, species_entry=entry(session))
-        approve_calculations(session, T.thermo, thermo.id, leave_roles=frozenset({"freq"}))
-        thermo_id = thermo.id
-        session.commit()
+    _grandfathered_thermo(committed_engine)
     archive = _write_archive(committed_engine)
 
     with Session(restore_target) as session:
         restore_archive(session, io.BytesIO(archive))
-        session.execute(_APPROVE, {"user": user_id, "type": "thermo", "id": thermo_id})
+        user_id = _reviewer(session)
+        thermo = make_thermo_scalar(session, species_entry=entry(session), backed=None)
+        back_with_outputs(session, T.thermo, thermo.id)
+        session.add(
+            RecordReview(
+                record_type=T.thermo,
+                record_id=thermo.id,
+                status=RecordReviewStatus.approved,
+                reviewed_by=user_id,
+                reviewed_at=datetime.now(timezone.utc),
+                evidence_basis=stamped_basis(session, T.thermo, thermo.id),
+                evidence_gaps=stamped_gaps(session, T.thermo, thermo.id),
+                basis_checked_at=datetime.now(timezone.utc),
+            )
+        )
         with pytest.raises(IntegrityError) as raised:
             session.commit()
 
