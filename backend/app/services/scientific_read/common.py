@@ -34,10 +34,12 @@ from app.schemas.reads.scientific_common import (
     ReviewStatusSummary,
     ReviewVisibilityEcho,
     TemperatureCoverage,
+    WithdrawnRoot,
     default_visible_statuses,
     status_at_or_above,
 )
 from app.services import review_sources
+from app.services.record_refs import resolve_record_public_refs
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.profile import current_read_profile
 
@@ -525,14 +527,18 @@ def attach_rests_on(
     """Fill ``rests_on`` on the badges of ``ids`` (default all of ``badges``), in one statement for the page.
 
     A product record that rests on nothing reads zero counts. Under a profile with a review floor, rejected and
-    deprecated sources are counted only together, as ``withheld``. Other record types are left null and
-    run no statement. Counts only: no ref of a source is read.
+    deprecated sources are counted only together, as ``withheld``, and no root is named. ``sources_withdrawn`` follows
+    the withdrawal rule, chain included. Other record types are left null and run no statement. Two statements for the
+    page, and one more to name the roots when any record of it has one.
     """
     wanted = list(badges if ids is None else dict.fromkeys(ids))
     found = review_sources.rests_on(session, record_type, wanted)
     if not wanted or record_type not in review_sources.PRODUCT_TYPES:
         return
     withhold = current_read_profile().review_floor is not None
+    roots = review_sources.withdrawn_roots(session, record_type, wanted)
+    named = sorted({(kind, root_id) for found_roots in roots.values() for kind, root_id, _ in found_roots}, key=lambda k: (k[0].value, k[1]))
+    refs = {} if withhold else resolve_record_public_refs(session, named)
     for record_id in wanted:
         by_kind = found.get(record_id, {})
         required = by_kind.get("required", {})
@@ -540,7 +546,10 @@ def attach_rests_on(
             required=_counts(required, withhold=withhold),
             identities=_counts(by_kind.get("identity", {}), withhold=withhold),
             not_approved_required=sum(required.values()) - required.get(RecordReviewStatus.approved, 0),
-            sources_withdrawn=any(required.get(status, 0) for status in WITHHELD_EVIDENCE_STATUSES),
+            sources_withdrawn=record_id in roots,
+            withdrawn_roots=[]
+            if withhold
+            else [WithdrawnRoot(ref=refs.get((t, i)), kind=t, status=status) for t, i, status in roots.get(record_id, [])],
         )
 
 

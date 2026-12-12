@@ -25,6 +25,14 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a rejected source withdraws the whole chain above it, and a curator can stop the chain (Unreleased)
+
+- Under `profile=curated`, a rejected record withdraws every approved product record that rests on it through any number of required edges (a freq calculation, the statmech built on it, the thermo built on that statmech). A deprecated record withdraws its direct dependents only. An identity edge never carries a withdrawal.
+- `POST /record-source-tasks/{task_ref}/resolve` requires `outcome`: `stands` exempts the record from withdrawal by that root, so nothing resting on it is withdrawn through it; `affected` keeps it withdrawn. A body without `outcome` is a 422. A task read returns `outcome`, `via_type` and `via_ref`; `source_*` is the withdrawn root and `via_*` the direct source the record reaches it through.
+- A rejection opens one task per approved record the chain withdraws, still in two statements however many there are or how deep the chain runs. A deprecation opens tasks for direct dependents.
+- `review.rests_on` gains `withdrawn_roots` (`ref`, `kind`, `status`), empty under profiles with a review floor; `sources_withdrawn` follows the chain.
+- One new revision, `b7d3f1a9c5e2`: `record_source_task.outcome` (resolved rows read `affected`), `via_type` and `via_id` (each row names its own source), and the partial index the exemption lookup reads. Its downgrade drops them. No new environment variable. `tckdb-schemas` 0.207.9. OpenAPI golden regenerated.
+
 ## Backend: a withdrawn source takes its products below the curated floor and opens curator tasks (Unreleased)
 
 - Under `profile=curated`, an approved thermo, statmech, kinetics, transport or network solve record with a rejected or deprecated required source is below the review floor: lists, searches and exports omit it, summaries and totals agree with the omission, and the four product selections drop it with the exclusion reason `required_source_withdrawn`. A detail read is still served, with `review.rests_on.sources_withdrawn` true. Exploratory reads are unchanged. Identities (species entry, conformer group, reaction entry, network, a solve's cited transport) never withdraw a record. One predicate, generated from the source edges, serves every read.

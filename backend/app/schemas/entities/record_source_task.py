@@ -7,12 +7,21 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from app.db.models.common import RecordReviewStatus, RecordSourceTaskState, SubmissionRecordType
+from app.db.models.common import (
+    RecordReviewStatus,
+    RecordSourceTaskOutcome,
+    RecordSourceTaskState,
+    SubmissionRecordType,
+)
 from app.services.record_source_tasks import MAX_NOTE_LENGTH
 
 
 class RecordSourceTaskRead(BaseModel):
-    """One task. Both records are named by public ref; a record that no longer exists has a null ref."""
+    """One task. Records are named by public ref; a record that no longer exists has a null ref.
+
+    ``source`` is the withdrawn root; ``via`` is the direct source the record rests on to reach it, the root itself for
+    a direct dependent. ``outcome`` is null while the task is open.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -21,18 +30,27 @@ class RecordSourceTaskRead(BaseModel):
     record_ref: str | None
     source_type: SubmissionRecordType
     source_ref: str | None
+    via_type: SubmissionRecordType
+    via_ref: str | None
     #: The status the source moved to when the task was opened, and its status now.
     source_status_at_open: RecordReviewStatus
     source_status_now: RecordReviewStatus
     state: RecordSourceTaskState
+    outcome: RecordSourceTaskOutcome | None
     opened_at: datetime
     resolved_at: datetime | None
     resolution_note: str | None
 
 
 class RecordSourceTaskResolve(BaseModel):
-    """The optional note a curator leaves when closing a task."""
+    """How a curator closes a task: the outcome, and an optional note.
+
+    ``stands``: the record is sound despite the withdrawn source, so it is no longer withdrawn by it and nothing resting
+    on it is withdrawn through it. ``affected``: the source hits the record, which stays withdrawn.
+    """
 
     model_config = ConfigDict(extra="forbid")
+
+    outcome: RecordSourceTaskOutcome
 
     note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NOTE_LENGTH)] | None = None

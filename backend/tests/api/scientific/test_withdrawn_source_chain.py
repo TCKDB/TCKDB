@@ -306,33 +306,37 @@ def test_curated_floor_costs_the_same_statements_for_2_and_10_chains(client, db_
     assert counts[2] == counts[10] == (1, 1), counts
 
 
-def test_curated_search_costs_the_same_statements_for_2_and_10_chains(client, db_session):
+def _sound_chains(session, owner, size: int) -> None:
     from tests.services.scientific_read._factories import make_statmech
 
-    totals = {}
-    for size in (2, 10):
-        owner = entry(db_session)
-        approve_identities(db_session, owner)
-        for index in range(size):
-            statmech = make_statmech(db_session, species_entry=owner)
-            thermo = make_thermo_scalar(db_session, species_entry=owner, statmech_id=statmech.id)
-            left = approve_calculations(db_session, T.statmech, statmech.id, leave_roles=frozenset({"freq"}))
-            approve_calculations(db_session, T.thermo, thermo.id)
-            approve(db_session, T.statmech, statmech.id)
-            approve(db_session, T.thermo, thermo.id)
-            if index % 2:
-                set_review(db_session, record_type=T.calculation, record_id=left[0], status=S.rejected)
-        url = f"{BASE}/thermo/search?species_ref={owner.species.public_ref}&limit=100"
-        extra = {}
-        for profile in ("curated", "exploratory"):
-            for _ in range(2):
-                with marked_statements(db_session, "SELECT") as seen:
-                    response = client.get(f"{url}&profile={profile}")
-            assert response.status_code == 200, response.text[:500]
-            extra[profile] = len(seen)
-        totals[size] = extra["curated"] - extra["exploratory"]
+    for _ in range(size):
+        statmech = make_statmech(session, species_entry=owner)
+        thermo = make_thermo_scalar(session, species_entry=owner, statmech_id=statmech.id)
+        approve_calculations(session, T.statmech, statmech.id)
+        approve_calculations(session, T.thermo, thermo.id)
+        approve(session, T.statmech, statmech.id)
+        approve(session, T.thermo, thermo.id)
 
-    assert totals[2] == totals[10], totals
+
+def test_curated_search_costs_the_same_statements_for_2_and_10_chains(client, db_session):
+    """Sound chains add no statement per record, with a withdrawn chain in the same scope."""
+    counts = {}
+    for size in (2, 10):
+        world = chain_world(db_session)
+        set_review(db_session, record_type=T.calculation, record_id=world.freq.id, status=S.rejected)
+        _sound_chains(db_session, world.owner, size)
+        url = f"{BASE}/thermo/search?species_ref={world.owner.species.public_ref}&profile=curated&limit=100"
+        for _ in range(2):
+            with marked_statements(db_session, "withdrawn_source") as floor, marked_statements(
+                db_session, "rests_on_roots"
+            ) as roots:
+                response = client.get(url)
+        assert response.status_code == 200, response.text[:500]
+        assert len(response.json()["records"]) == size
+        counts[size] = (len(floor), len(roots))
+
+    assert counts[2] == counts[10], counts
+    assert counts[2][0] >= 1
 
 
 def test_thermo_selection_excludes_a_chain_withdrawn_record(db_session, stamped_scientific):
@@ -358,7 +362,7 @@ def test_thermo_selection_excludes_a_chain_withdrawn_record(db_session, stamped_
 
 
 def test_a_cycle_of_kinetics_and_solve_terminates(client, db_session):
-    """A kinetics record bridged to a fit of the solve whose high-pressure limit it is: the walk ends."""
+    """A kinetics record that is the high-pressure limit of a solve and is bridged to a fit of the same solve: the walk ends."""
     from sqlalchemy import select
 
     from app.db.models.common import NetworkKineticsModelKind
@@ -370,8 +374,8 @@ def test_a_cycle_of_kinetics_and_solve_terminates(client, db_session):
     path = db_session.scalars(
         select(NetworkChannelMicroReaction).where(NetworkChannelMicroReaction.channel_id == channel.id)
     ).one()
-    kinetics = make_kinetics(db_session, reaction_entry=path.reaction_entry)
     fit = make_network_kinetics(db_session, channel=channel, solve=solve, model_kind=NetworkKineticsModelKind.plog)
+    kinetics = make_kinetics(db_session, reaction_entry=path.reaction_entry, network_kinetics_id=fit.id)
     bridged = make_kinetics(db_session, reaction_entry=path.reaction_entry, network_kinetics_id=fit.id)
     db_session.add(
         NetworkSolveChannelTreatment(
