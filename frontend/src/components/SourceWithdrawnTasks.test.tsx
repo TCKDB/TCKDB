@@ -56,6 +56,8 @@ const second = () =>
         record_ref: STATMECH_REF,
         source_type: "calculation",
         source_ref: "calc_other_source",
+        root_source_type: "calculation",
+        root_source_ref: "calc_other_source",
         source_status_at_open: "deprecated",
         source_status_now: "rejected",
     })
@@ -77,6 +79,29 @@ describe("the list", () => {
         expect(within(row).getByRole("link", { name: CALC_REF })).toHaveAttribute("href", `/calculations/${CALC_REF}`)
         expect(row).toHaveTextContent(/rejected/)
         expect(row).toHaveTextContent(/2026/)
+    })
+
+    it("shows only the direct source when it is the root", async () => {
+        serve([sourceTask()])
+        renderTasks()
+        const row = await screen.findByRole("listitem")
+        expect(within(row).getAllByRole("link", { name: CALC_REF })).toHaveLength(1)
+        expect(row).not.toHaveTextContent(/through/i)
+    })
+
+    it("shows the direct source and the root when the root is further down the chain", async () => {
+        serve([sourceTask({
+            source_type: "statmech",
+            source_ref: STATMECH_REF,
+            root_source_type: "calculation",
+            root_source_ref: CALC_REF,
+        })])
+        renderTasks()
+        const row = await screen.findByRole("listitem")
+        expect(row).toHaveTextContent(STATMECH_REF)
+        expect(within(row).getByRole("link", { name: CALC_REF })).toHaveAttribute("href", `/calculations/${CALC_REF}`)
+        expect(row).toHaveTextContent(/rejected/)
+        expect(row).toHaveTextContent(/further down the chain/i)
     })
 
     it("shows the status now beside the status at open when they differ", async () => {
@@ -165,6 +190,7 @@ describe("resolving", () => {
         const seen = serve([sourceTask()])
         renderTasks()
         const { user } = await open(seen)
+        for (const radio of screen.getAllByRole("radio")) expect(radio).not.toBeChecked()
         expect(screen.getByRole("button", { name: "Resolve task" })).toBeDisabled()
         await user.click(screen.getByRole("radio", { name: /The record stands/ }))
         expect(screen.getByRole("button", { name: "Resolve task" })).toBeEnabled()

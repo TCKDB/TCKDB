@@ -77,6 +77,8 @@ export function sourceTask(over: Record<string, unknown> = {}) {
         record_ref: "thm_9c2m7q4x8ta3ndrwe5hvzbj6y1",
         source_type: "calculation",
         source_ref: CALC_REF,
+        root_source_type: "calculation",
+        root_source_ref: CALC_REF,
         source_status_at_open: "rejected",
         source_status_now: "rejected",
         state: "open",
