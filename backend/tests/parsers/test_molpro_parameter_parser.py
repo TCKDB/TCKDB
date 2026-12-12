@@ -293,3 +293,65 @@ def test_parse_molpro_sp_returns_ess_sp_result() -> None:
     # Failed/truncated job → no SP result.
     assert parse_molpro_sp(_read("c4h6o")) is None
 
+
+# ---------------------------------------------------------------------------
+# gprint
+# ---------------------------------------------------------------------------
+
+_GPRINT = ("c4h6o", "ch2co_ketene", "ch3_radical", "ch4_closed_shell", "hcco_radical", "thf_ring", "uccsd_t_optg")
+_NO_GPRINT = (
+    "ccsd_t_n2h4", "mrci_f12_nh2", "mrci/h_atom", "mrci/hydrazine_closed", "mrci/n2h2c_closed",
+    "mrci/n2h3_radical", "mrci/nh2_radical", "mrci/ts2",
+)  # fmt: skip
+
+
+@pytest.mark.parametrize("fixture", _GPRINT)
+def test_gprint_is_a_raw_row_with_no_canonical_key(fixture) -> None:
+    rows = [p for p in parse_molpro_log(text=_read(fixture))["parameters"] if p["raw_key"] == "gprint"]
+    assert rows == [
+        {
+            "raw_key": "gprint",
+            "raw_value": "orbitals",
+            "canonical_key": None,
+            "canonical_value": None,
+            "section": "output",
+            "value_type": "string",
+        }
+    ]
+
+
+@pytest.mark.parametrize("fixture", _GPRINT + _NO_GPRINT)
+def test_no_molpro_row_carries_output_verbosity(fixture) -> None:
+    params = parse_molpro_log(text=_read(fixture))["parameters"]
+    assert [p for p in params if p["canonical_key"] == "output.verbosity"] == []
+
+
+_PDEP_DATA = os.path.join(FIXTURES_DIR, "..", "pdep", "hydrazine_mrci", "Data")
+# Logs outside ``<fixture>/input.out``: the other Molpro files that carry no ``gprint``.
+_NO_GPRINT_FILES = (
+    os.path.join(FIXTURES_DIR, "molpro_TS_freq.out"),
+    os.path.join(_PDEP_DATA, "N2H4", "sp.out"),
+    os.path.join(_PDEP_DATA, "TS1", "sp.out"),
+)
+
+
+def _no_gprint_row(text: str) -> bool:
+    params = parse_molpro_log(text=text)["parameters"]
+    return [p for p in params if p["canonical_key"] == "output.verbosity" or p["raw_key"] == "gprint"] == []
+
+
+@pytest.mark.parametrize("fixture", _NO_GPRINT)
+def test_no_gprint_row_without_gprint(fixture) -> None:
+    assert _no_gprint_row(_read(fixture))
+
+
+@pytest.mark.parametrize("path", _NO_GPRINT_FILES, ids=lambda path: os.path.basename(os.path.dirname(path)))
+def test_no_gprint_row_without_gprint_in_the_other_logs(path) -> None:
+    with open(path) as f:
+        assert _no_gprint_row(f.read())
+
+
+def test_gprint_is_read_whatever_its_case_and_trailing_comment() -> None:
+    deck = " Variables initialized (1), CPU\n GPRINT, Orbitals ; ! orbitals\n Commands initialized (1), CPU\n"
+    (row,) = [p for p in parse_molpro_log(text=deck)["parameters"] if p["raw_key"] == "gprint"]
+    assert (row["raw_value"], row["canonical_key"], row["canonical_value"]) == ("Orbitals", None, None)
