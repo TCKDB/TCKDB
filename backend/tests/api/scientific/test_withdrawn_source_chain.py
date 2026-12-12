@@ -441,3 +441,39 @@ def test_the_predicate_and_the_batch_read_agree(db_session):
         roots = review_sources.withdrawn_roots(db_session, record_type, ids)
         assert by_predicate == review_sources.withdrawn_products(db_session, record_type, ids) == set(roots)
         assert roots[ids[0]] == [(T.calculation, world.freq.id, S.rejected)]
+
+
+@pytest.mark.parametrize("status", [S.rejected, S.deprecated], ids=lambda s: s.value)
+@pytest.mark.parametrize("stood", [(), ("statmech",), ("thermo",), ("statmech", "thermo")])
+def test_the_predicate_the_batch_read_and_the_roots_read_agree_under_exemptions(db_session, curator, status, stood):
+    """Every read of the rule gives one answer, whichever records a curator found unaffected."""
+    from sqlalchemy import select
+
+    from app.db.models.common import RecordSourceTaskOutcome
+    from app.db.models.record_source_task import RecordSourceTask
+    from app.db.models.statmech import Statmech
+    from app.db.models.thermo import Thermo
+    from app.services import record_source_tasks, review_sources
+
+    world = chain_world(db_session)
+    _withdraw(db_session, curator, world.freq, status)
+    for task in db_session.scalars(select(RecordSourceTask)):
+        if task.record_type.value in stood:
+            record_source_tasks.resolve_task(
+                db_session, task.public_ref, actor=curator, outcome=RecordSourceTaskOutcome.stands, note=None
+            )
+    db_session.flush()
+
+    expected = {
+        T.statmech: set() if "statmech" in stood else {world.statmech.id},
+        T.thermo: {world.thermo.id} if status is S.rejected and "statmech" not in stood and "thermo" not in stood else set(),
+    }
+    for model, record_type, record_id in (
+        (Statmech, T.statmech, world.statmech.id),
+        (Thermo, T.thermo, world.thermo.id),
+    ):
+        predicate = review_sources.withdrawn_predicate(model.id, record_type)
+        by_predicate = set(db_session.scalars(select(model.id).where(model.id == record_id, predicate)))
+        by_batch = review_sources.withdrawn_products(db_session, record_type, [record_id])
+        by_roots = set(review_sources.withdrawn_roots(db_session, record_type, [record_id]))
+        assert by_predicate == by_batch == by_roots == expected[record_type], (record_type, stood, status)
