@@ -459,15 +459,25 @@ _WITHDRAWN_STATUS_SQL = ", ".join(f"'{status.value}'" for status in sorted(WITHD
 Root = tuple[SubmissionRecordType, int, RecordReviewStatus]
 
 
-def _required_edge_rows() -> str:
-    """Every required edge as ``(product_type, product_id, source_type, source_id)`` rows, one ``UNION ALL`` branch each.
+def _dependents_of(type_expr: str, id_expr: str) -> str:
+    """The ``(product_type, product_id)`` rows resting on the record ``type_expr`` / ``id_expr`` through a required edge.
 
-    ``UNION ALL`` keeps each branch a plain select, so a join qual on the id columns reaches the link table's index.
+    One ``UNION ALL`` branch per edge, each gated on the source type and joined on its source column, so a lateral
+    caller reaches the link table by index for the one record it holds.
     """
     return " UNION ALL ".join(
-        f"SELECT '{edge.product_type.value}' AS product_type, {edge.product_col} AS product_id, "
-        f"'{edge.source_type.value}' AS source_type, {edge.source_col} AS source_id "
-        f"FROM {edge.from_sql}{' WHERE ' + edge.where if edge.where else ''}"
+        f"SELECT '{edge.product_type.value}' AS product_type, {edge.product_col} AS product_id "
+        f"FROM {edge.from_sql} WHERE '{edge.source_type.value}' = {type_expr} AND {edge.source_col} = {id_expr}{edge.and_where()}"
+        for edge in SOURCE_EDGES
+        if edge.kind == "required"
+    )
+
+
+def _sources_of(type_expr: str, id_expr: str) -> str:
+    """The ``(source_type, source_id)`` rows the record ``type_expr`` / ``id_expr`` rests on through a required edge."""
+    return " UNION ALL ".join(
+        f"SELECT '{edge.source_type.value}' AS source_type, {edge.source_col} AS source_id "
+        f"FROM {edge.from_sql} WHERE '{edge.product_type.value}' = {type_expr} AND {edge.product_col} = {id_expr}{edge.and_where()}"
         for edge in SOURCE_EDGES
         if edge.kind == "required"
     )
@@ -492,20 +502,19 @@ def _chain_sql(seed_ctes: str, *, with_via: bool = False) -> str:
     node rests on one step above it. ``UNION`` ends the walk on a cycle.
     """
     via_cols = ", via_type, via_id" if with_via else ""
-    edges = _required_edge_rows()
-    first = _exempt_sql("e.product_type", "e.product_id", "s.root_type", "s.root_id", "s.root_status")
-    step = _exempt_sql("e.product_type", "e.product_id", "c.root_type", "c.root_id", "c.root_status")
+    first = _exempt_sql("e.product_type", "e.product_id", "sd.root_type", "sd.root_id", "sd.root_status")
+    step = _exempt_sql("e.product_type", "e.product_id", "ch.root_type", "ch.root_id", "ch.root_status")
     return (
         f"WITH RECURSIVE {seed_ctes}, "
         f"chain(root_type, root_id, root_status, node_type, node_id{via_cols}) AS ("
-        f"SELECT s.root_type, s.root_id, s.root_status, e.product_type, e.product_id{', s.root_type, s.root_id' if with_via else ''} "
-        f"FROM seed s JOIN ({edges}) e ON e.source_type = s.root_type AND e.source_id = s.root_id "
-        f"WHERE NOT (e.product_type = s.root_type AND e.product_id = s.root_id) AND NOT {first} "
+        f"SELECT sd.root_type, sd.root_id, sd.root_status, e.product_type, e.product_id{', sd.root_type, sd.root_id' if with_via else ''} "
+        f"FROM seed sd CROSS JOIN LATERAL ({_dependents_of('sd.root_type', 'sd.root_id')}) e "
+        f"WHERE NOT (e.product_type = sd.root_type AND e.product_id = sd.root_id) AND NOT {first} "
         "UNION "
-        f"SELECT c.root_type, c.root_id, c.root_status, e.product_type, e.product_id{', c.node_type, c.node_id' if with_via else ''} "
-        f"FROM chain c JOIN ({edges}) e ON e.source_type = c.node_type AND e.source_id = c.node_id "
-        "WHERE c.root_status = 'rejected' "
-        f"AND NOT (e.product_type = c.root_type AND e.product_id = c.root_id) AND NOT {step})"
+        f"SELECT ch.root_type, ch.root_id, ch.root_status, e.product_type, e.product_id{', ch.node_type, ch.node_id' if with_via else ''} "
+        f"FROM chain ch CROSS JOIN LATERAL ({_dependents_of('ch.node_type', 'ch.node_id')}) e "
+        "WHERE ch.root_status = 'rejected' "
+        f"AND NOT (e.product_type = ch.root_type AND e.product_id = ch.root_id) AND NOT {step})"
     )
 
 
@@ -521,10 +530,9 @@ def _reachable_seeds(type_param: str, ids_param: str) -> str:
     """
     return (
         f"up(node_type, node_id) AS (SELECT CAST(:{type_param} AS text), unnest(CAST(:{ids_param} AS bigint[])) "
-        f"UNION SELECT e.source_type, e.source_id FROM up u JOIN ({_required_edge_rows()}) e "
-        "ON e.product_type = u.node_type AND e.product_id = u.node_id), "
-        "seed(root_type, root_id, root_status) AS (SELECT r.record_type::text, r.record_id, r.status::text FROM up u "
-        "JOIN record_review r ON r.record_type = CAST(u.node_type AS submission_record_type) AND r.record_id = u.node_id "
+        f"UNION SELECT e.source_type, e.source_id FROM up CROSS JOIN LATERAL ({_sources_of('up.node_type', 'up.node_id')}) e), "
+        "seed(root_type, root_id, root_status) AS (SELECT r.record_type::text, r.record_id, r.status::text FROM up "
+        "JOIN record_review r ON r.record_type = CAST(up.node_type AS submission_record_type) AND r.record_id = up.node_id "
         f"WHERE r.status IN ({_WITHDRAWN_STATUS_SQL}))"
     )
 
