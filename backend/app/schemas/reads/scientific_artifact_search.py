@@ -143,6 +143,7 @@ class ScientificArtifactSearchRequest(BaseModel):
     artifact_kind: ArtifactKind | None = None
     filename: str | None = Field(default=None, max_length=512)
     filename_contains: str | None = Field(default=None, max_length=512)
+    #: Matches the stored digest or the digest of the file as uploaded when masking changed it.
     sha256: str | None = Field(default=None, max_length=64)
     has_sha256: bool | None = None
     has_bytes: bool | None = None

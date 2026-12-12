@@ -129,6 +129,7 @@ EXPOSED_RESPONSE_HEADERS: tuple[str, ...] = (
     "X-TCKDB-Direction-Gaps",
     "X-TCKDB-Artifact-SHA256",
     "X-TCKDB-Served-SHA256",
+    "X-TCKDB-Original-SHA256",
     "X-TCKDB-Masking",
     "Retry-After",
 )

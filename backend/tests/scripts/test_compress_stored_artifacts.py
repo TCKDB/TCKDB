@@ -17,6 +17,7 @@ from app.db.models.common import ArtifactIntegrityFinding, ArtifactKind, Artifac
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services import artifact_compression as compression
 from app.services import artifact_storage
+from app.services.artifact_masking import mask_for_storage
 from app.services.artifact_persistence import persist_artifact_batch
 from app.services.artifact_storage import load_artifact_bytes, stored_object_key
 from tests._fakes.s3 import FakeS3
@@ -29,7 +30,8 @@ IDENTITY = ArtifactStorageEncoding.identity
 ZSTD = ArtifactStorageEncoding.zstd
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 LOGS = {
-    "gaussian": (FIXTURES / "gaussian" / "freq_g09.log").read_bytes(),
+    # The fixture as stored: an upload masks a Gaussian log, so the digest is that of the masked file.
+    "gaussian": mask_for_storage((FIXTURES / "gaussian" / "freq_g09.log").read_bytes())[0],
     "orca": (FIXTURES / "orca" / "opt_orca.out").read_bytes(),
 }
 

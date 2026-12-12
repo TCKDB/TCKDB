@@ -305,6 +305,23 @@ python backend/scripts/ops/compress_stored_artifacts.py --apply --i-know-this-is
 - A digest whose stored object does not match its SHA-256 is left as it is, recorded as an integrity finding, and makes the run exit 1.
 - Before a downgrade past this revision run it with `--to-raw --apply --i-know-this-is-deployed`; the downgrade refuses while any row is stored compressed.
 
+**`backend/scripts/ops/mask_stored_gaussian_logs.py`** masks the Gaussian output logs stored before upload masking (revision `c2e8a5d7f419`). It writes each masked object, repoints every artifact row of the old digest at it, and records the old digest as `original_sha256` with the rule and its version. Row ids, public refs and filenames do not change, and the old object stays in the store, unreferenced.
+
+```bash
+python backend/scripts/ops/mask_stored_gaussian_logs.py --dry-run         # reads each object; reports what would change, writes nothing
+python backend/scripts/ops/mask_stored_gaussian_logs.py --apply --i-know-this-is-deployed   # safe to interrupt and repeat
+python backend/scripts/ops/mask_stored_gaussian_logs.py --apply --i-know-this-is-deployed --limit 100
+```
+
+- Back up the database and the object store first. Run it after the upgrade and before the artifacts are exported or a release is cut.
+- One transaction per digest. The masked object is written and verified before the rows switch, so an interrupted run leaves every row pointing at an object that exists, and a repeat finishes it.
+- The report ends with `masked`, `rows`, `unchanged` (not Gaussian, or no timing values), `failed` and `accepted_calculations`. A digest whose latest integrity observation is a break, or whose object cannot be read, is skipped and makes the run exit 1.
+- A digest recorded as a custody break is not masked, so its row keeps the unmasked digest. Re-uploading the file cannot repair it: the upload masks the file and lands under the masked digest. Restore the object, then run the script again.
+- After the digests, the script removes the uploaded file bodies (`content_base64`) from the stored request of every finished upload job (`complete` or `failed`) and prints `job_payloads scrubbed=N` (`would_scrub=N` on a dry run). Queued and running jobs keep theirs. A worker does the same when a job finishes. Not done with `--sha256`. A backup taken before the run still holds the unmasked bodies.
+- A calculation that was ever approved is repointed under a declared `accepted_science_repair` (revision `c2e8a5d7f419`), which needs the database owner role; each changed row is recorded in `accepted_science_repair_change`. The stored reviews and reproducibility assessments of those calculations read stale afterwards, because the artifact's digest is part of what they cover. `--dry-run` reports how many.
+- Restoring an archive made before upload masking, or running `migrate_object_store.py` from such a store, brings the unmasked logs back. Run this script afterwards. The old objects the script leaves behind hold the timing values until the orphan sweep (`verify_artifact_integrity.py --reclaim-orphans`) and its purge remove them.
+- Before a downgrade past this revision, clear `original_sha256`, `masking_rule` and `masking_rule_version`; the downgrade refuses while any row records an original.
+
 **`backend/scripts/check_evidence_basis.py --approval-preflight`** prints what revision `c9f3b7a1e5d2` will do to this database and writes nothing: how many review rows of statmech, thermo, kinetics, transport and network solve records get their evidence basis stamped, and how many approved rows return to `not_reviewed` because the record is not backed by calculations with an output log for every required role. `--list` names each by public ref. Run it before upgrading. It also prints:
 
 - `superseding_pairs` (with `--list`): each withdrawn record that superseded another, with the superseded record's ref, review status and evidence basis. After the upgrade no approved record stands for that subject until one of the two is approved.

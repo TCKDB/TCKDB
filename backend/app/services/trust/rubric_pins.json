@@ -4,31 +4,31 @@
   "algorithm": 6,
   "pins": {
     "computed_calculation": {
-      "2": "c92cdf7954281a6c6bc396fc5a88cd0ea0d2bf0f03028b06923f412ccd359843"
+      "2": "5323b004a5edd5a2b2283c13bd1325a9e282c1b6528a6ee16c0ad03a7b6086e1"
     },
     "computed_kinetics": {
-      "2": "716d801f767888e3254238c6608a1325536f9a7d53a4cf9d6057884618f76945"
+      "2": "55423a6216f8ee865bd1b86efae25973ca3276563f5e2ca18fc11a9e4224f88f"
     },
     "computed_statmech": {
-      "2": "a012bb47649885b9ce4e7d601d0436ac6d73e47b4ca331c825d633a4b9bfb621"
+      "2": "9ad8556de6abee0de17c70e848402a9fda5b00f38d3ef529282d788f57dd0b8c"
     },
     "computed_thermo": {
-      "2": "3e6dd6155c392565336e1f1350b86e6a06651ae150811ebe1c6db116002737b2"
+      "2": "6746dc23b80b0e6e1661277c85c0cf5151ada1ca5d517a6380b71c0dc86bf81a"
     },
     "computed_transition_state": {
-      "3": "5213ff16317f0fac98d775391bcba07dd79925540ba6a1bd49b5507efd5a4ab8"
+      "3": "01fbbac08217a0e1fec1897a9ac6fa1fc33910f37a5a13e44ff143a33ea720f6"
     },
     "computed_transport": {
-      "2": "68b38aaf3830d666acc3572322005521fb0fb602d5132ae6f2efc107efc33c52"
+      "2": "f14035ab3ceb774c20e0869ac3a99419b51a82f3a14184e58c0db216a673cefa"
     },
     "computed_ts_statmech": {
-      "2": "c8213f52ae9c7f62c217dffb114c166f0c573477b6a9aa491afda38d67c3c070"
+      "2": "514b8cc7ff3dea6150482bdfeb3d7e6b2546fbc2393c933c9e22a28984700c96"
     },
     "tckdb_reproducibility": {
-      "1": "ea43433aa939220d9b6bdc5b86bddc73c5eb9e6e5f0fe7b2a5f99205b189e926"
+      "1": "30e2f7dcd49290c82f57d64e8676286c4d35744b1df8c4f36b8cae3e789cc43e"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "ebcdb4d5c22289e033c257af0920e743eb71d3469fbaa2e26884926ba0d58c72"
+      "1": "e09796e26aa2969b93a6126e8830098919826014ce0b11c67dd00e13f9cad832"
     }
   },
   "unbumped_overrides": [
@@ -852,6 +852,51 @@
       "name": "computed_transition_state",
       "version": 3,
       "reason": "RecordReviewBadge gains a null-by-default rests_on summary; no check or grade reads it"
+    },
+    {
+      "name": "computed_calculation",
+      "version": 2,
+      "reason": "calculation_artifact gained original_sha256, masking_rule and masking_rule_version, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "calculation_artifact gained original_sha256, masking_rule and masking_rule_version, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "calculation_artifact gained original_sha256, masking_rule and masking_rule_version, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_thermo",
+      "version": 2,
+      "reason": "calculation_artifact gained original_sha256, masking_rule and masking_rule_version, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "calculation_artifact gained original_sha256, masking_rule and masking_rule_version, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_transport",
+      "version": 2,
+      "reason": "calculation_artifact gained original_sha256, masking_rule and masking_rule_version, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "calculation_artifact gained original_sha256, masking_rule and masking_rule_version, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "calculation_artifact gained original_sha256, masking_rule and masking_rule_version, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "calculation_artifact gained original_sha256, masking_rule and masking_rule_version, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
     }
   ]
 }

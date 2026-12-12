@@ -18,6 +18,7 @@ from tckdb_schemas.structure_declarations import ActualProtocolDeclaration
 from app.db.models.common import (
     AppliedCorrectionComponentKind,
     ArtifactKind,
+    ArtifactMaskingRule,
     CalculationDependencyRole,
     CalculationGeometryRole,
     CalculationInputGeometrySource,
@@ -754,6 +755,10 @@ class CalculationArtifactSummary(BaseModel):
     filename: str | None = None
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     bytes: int = Field(gt=0)
+    #: SHA-256 of the file as uploaded when masking changed it; ``sha256`` and ``bytes`` describe the stored copy.
+    original_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    masking_rule: ArtifactMaskingRule | None = None
+    masking_rule_version: int | None = None
     created_at: datetime | None = None
 
 

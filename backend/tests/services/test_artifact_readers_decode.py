@@ -22,7 +22,7 @@ from app.db.models.common import ArtifactIntegrityFinding, ArtifactKind, Artifac
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services import artifact_compression as compression
 from app.services import artifact_storage
-from app.services.artifact_egress import mask_for_egress
+from app.services.artifact_masking import mask_for_storage
 from app.services.artifact_persistence import persist_artifact_batch
 from app.services.artifact_storage import stored_object_key
 from tests._fakes.s3 import FakeS3
@@ -32,7 +32,9 @@ from tests.services.test_artifact_integrity import _SessionProxy
 BUCKET = artifact_storage.S3_BUCKET
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 ZSTD = ArtifactStorageEncoding.zstd
-LOG = (FIXTURES / "gaussian" / "freq_g09.log").read_bytes()
+UPLOADED = (FIXTURES / "gaussian" / "freq_g09.log").read_bytes()
+#: What is stored for the upload: the Gaussian log with its timing masked.
+LOG = mask_for_storage(UPLOADED)[0]
 SHA = hashlib.sha256(LOG).hexdigest()
 
 
@@ -46,7 +48,7 @@ def world(db_session, monkeypatch) -> SimpleNamespace:
         calculation_id=calculation.id,
         artifacts=[
             ArtifactIn(
-                kind=ArtifactKind.output_log, filename="freq.log", content_base64=base64.b64encode(LOG).decode()
+                kind=ArtifactKind.output_log, filename="freq.log", content_base64=base64.b64encode(UPLOADED).decode()
             )
         ],
     )
@@ -71,12 +73,11 @@ def world(db_session, monkeypatch) -> SimpleNamespace:
 def _download(client, world) -> bytes:
     response = client.get(f"/api/v1/scientific/artifacts/{SHA}/download")
     assert response.status_code == 200, response.text
-    served = mask_for_egress(LOG)[0]
     assert response.headers["x-tckdb-artifact-sha256"] == SHA
-    assert response.headers["x-tckdb-served-sha256"] == hashlib.sha256(served).hexdigest()
-    assert response.headers["etag"] == f'"{hashlib.sha256(served).hexdigest()}"'
-    assert int(response.headers["content-length"]) == len(served)
-    assert response.content == served
+    assert response.headers["x-tckdb-served-sha256"] == SHA
+    assert response.headers["etag"] == f'"{SHA}"'
+    assert int(response.headers["content-length"]) == len(LOG)
+    assert response.content == LOG
     return LOG
 
 
@@ -282,7 +283,7 @@ def test_a_download_after_a_concurrent_conversion_is_not_a_custody_break(client,
         db_session,
         calculation_id=calculation.id,
         artifacts=[
-            ArtifactIn(kind=ArtifactKind.output_log, filename="a.log", content_base64=base64.b64encode(LOG).decode())
+            ArtifactIn(kind=ArtifactKind.output_log, filename="a.log", content_base64=base64.b64encode(UPLOADED).decode())
         ],
     )
     real_get = store.get_object
@@ -302,7 +303,7 @@ def test_a_download_after_a_concurrent_conversion_is_not_a_custody_break(client,
 
     assert converted == [compression.CompactionOutcome.converted], "the conversion never ran"
     assert response.status_code == 200, response.text
-    assert response.content == mask_for_egress(LOG)[0]
+    assert response.content == LOG
     assert db_session.scalars(select(ArtifactIntegrityEvent)).all() == []
 
 
@@ -358,7 +359,7 @@ def test_old_uncompressed_rows_still_read_and_download(client, db_session, monke
 
     response = client.get(f"/api/v1/scientific/artifacts/{SHA}/download")
 
-    assert response.status_code == 200 and response.content == mask_for_egress(LOG)[0]
+    assert response.status_code == 200 and response.content == LOG
 
 
 # ---------------------------------------------------------------------------

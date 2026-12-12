@@ -1545,6 +1545,9 @@ def test_detail_include_artifacts_no_body_or_content_fields(
         "sha256",
         "bytes",
         "created_at",
+        "original_sha256",
+        "masking_rule",
+        "masking_rule_version",
     }
     for row in body["record"]["artifacts"]:
         assert set(row.keys()).issubset(legal_keys), set(row.keys()) - legal_keys

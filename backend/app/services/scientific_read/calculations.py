@@ -1884,6 +1884,9 @@ def _build_artifacts(
             filename=row.filename,
             sha256=row.sha256,
             bytes=row.bytes,
+            original_sha256=row.original_sha256,
+            masking_rule=row.masking_rule,
+            masking_rule_version=row.masking_rule_version,
             created_at=row.created_at,
         )
         for row in rows

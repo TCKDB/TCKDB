@@ -28,6 +28,7 @@ from app.schemas.fragments.artifact import ArtifactIn
 from app.services import artifact_compression as compression
 from app.services import artifact_storage
 from app.services.artifact_compression import CompactionOutcome, compact_digest, compact_next_queued
+from app.services.artifact_masking import mask_for_storage
 from app.services.artifact_persistence import persist_artifact_batch
 from app.services.artifact_storage import ArtifactStorageUnavailable, load_artifact_bytes, stored_object_key
 from tests._fakes.s3 import FakeS3
@@ -38,7 +39,8 @@ BUCKET = artifact_storage.S3_BUCKET
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 IDENTITY = ArtifactStorageEncoding.identity
 ZSTD = ArtifactStorageEncoding.zstd
-GAUSSIAN_LOG = (FIXTURES / "gaussian" / "freq_g09.log").read_bytes()
+#: The fixture as stored: an upload masks a Gaussian log, so the digest is that of the masked file.
+GAUSSIAN_LOG = mask_for_storage((FIXTURES / "gaussian" / "freq_g09.log").read_bytes())[0]
 
 
 def _key(sha: str, encoding: ArtifactStorageEncoding) -> str:

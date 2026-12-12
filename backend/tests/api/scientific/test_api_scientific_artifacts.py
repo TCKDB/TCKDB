@@ -625,6 +625,24 @@ def test_artifact_ref_is_populated_and_matches_prefix(client, db_session):
     assert re.fullmatch(r"art_[a-z2-7]{26}", rec["artifact"]["artifact_ref"])
 
 
+def test_a_masked_artifact_is_found_by_either_digest_and_reports_the_original(client, db_session):
+    from app.db.models.common import ArtifactMaskingRule
+
+    _, _, calc = _make_species_owned_calc(db_session)
+    art = attach_artifact(db_session, calculation=calc, filename="masked.log")
+    art.sha256, art.original_sha256 = "a" * 64, "b" * 64
+    art.masking_rule, art.masking_rule_version = ArtifactMaskingRule.gaussian_timing, 1
+    db_session.flush()
+
+    for digest in ("a" * 64, "b" * 64):
+        records = client.get(SEARCH_URL + f"?sha256={digest}").json()["records"]
+        assert [r["artifact"]["artifact_ref"] for r in records] == [art.public_ref]
+    artifact = records[0]["artifact"]
+    assert (artifact["sha256"], artifact["original_sha256"]) == ("a" * 64, "b" * 64)
+    assert (artifact["masking_rule"], artifact["masking_rule_version"]) == ("gaussian_timing", 1)
+    assert client.get(SEARCH_URL + f"?sha256={'c' * 64}").json()["records"] == []
+
+
 # ---------------------------------------------------------------------------
 # Parity with calculation include=artifacts
 # ---------------------------------------------------------------------------

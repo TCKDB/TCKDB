@@ -2791,6 +2791,14 @@
         "title": "ArtifactKind",
         "type": "string"
       },
+      "ArtifactMaskingRule": {
+        "description": "A masking rule applied to an artifact's bytes when it was uploaded; ``version`` is stored beside it.",
+        "enum": [
+          "gaussian_timing"
+        ],
+        "title": "ArtifactMaskingRule",
+        "type": "string"
+      },
       "ArtifactsUploadRequest": {
         "description": "Inline batch artifact upload payload.\n\nAll artifacts in the batch are validated end-to-end before any\nstorage write fires. A single per-artifact failure rejects the\nwhole batch with no DB rows and no S3 writes.",
         "examples": [
@@ -5452,6 +5460,27 @@
           "kind": {
             "$ref": "#/components/schemas/ArtifactKind"
           },
+          "masking_rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArtifactMaskingRule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "masking_rule_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Masking Rule Version"
+          },
           "note": {
             "anyOf": [
               {
@@ -5462,6 +5491,17 @@
               }
             ],
             "title": "Note"
+          },
+          "original_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Sha256"
           },
           "public_ref": {
             "anyOf": [
@@ -5556,6 +5596,39 @@
           },
           "kind": {
             "$ref": "#/components/schemas/ArtifactKind"
+          },
+          "masking_rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArtifactMaskingRule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "masking_rule_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Masking Rule Version"
+          },
+          "original_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Sha256"
           },
           "sha256": {
             "pattern": "^[0-9a-f]{64}$",
@@ -110672,7 +110745,7 @@
     },
     "/api/v1/scientific/artifacts/{sha256}/download": {
       "get": {
-        "description": "Download stored artifact bytes by content digest.\n\nUnlike the metadata search endpoints, which are part of the public\nread surface, raw-artifact bytes are served only to authenticated\ncallers (any valid API key or session): unredacted logs may embed\nproducer-side scratch paths, usernames, and cluster hostnames that\nmust never reach anonymous clients. This gate is unconditional (no\nopt-out flag) so no deployment can accidentally re-expose the bytes.\nAny authenticated caller may fetch any stored artifact; review status\nand ownership do not narrow the result. Anonymous callers get 401.\n\nThe digest is re-verified against the stored bytes below, on every\nrequest, because integrity is a claim about the store, not about who\nis asking.\n\nA Gaussian output log is served with its timing values replaced by a\nfixed placeholder; every other byte is unchanged and stored bytes are\nnever altered. ``X-TCKDB-Artifact-SHA256`` is the stored digest,\n``X-TCKDB-Served-SHA256`` (and ``ETag``) the digest of the body, and\n``X-TCKDB-Masking`` names the rule or ``none``. The masked copy cannot\nrestore or re-deposit the record under its digest; keep the original.\n\nWhen that verification fails, this route does more than answer: it\nwrites an ``artifact_integrity_event``, which hard-fails the owning\ncalculation at read time for every subsequent reader. A 502 here is\ntherefore not a private incident between one caller and the store —\nit is a recorded break in TCKDB's custody of the evidence.\n\nAn unknown digest is 404.",
+        "description": "Download stored artifact bytes by content digest.\n\nUnlike the metadata search endpoints, which are part of the public\nread surface, raw-artifact bytes are served only to authenticated\ncallers (any valid API key or session): unredacted logs may embed\nproducer-side scratch paths, usernames, and cluster hostnames that\nmust never reach anonymous clients. This gate is unconditional (no\nopt-out flag) so no deployment can accidentally re-expose the bytes.\nAny authenticated caller may fetch any stored artifact; review status\nand ownership do not narrow the result. Anonymous callers get 401.\n\nThe digest is re-verified against the stored bytes below, on every\nrequest, because integrity is a claim about the store, not about who\nis asking.\n\nThe body is the stored bytes, unchanged. A Gaussian output log had its\ntiming values replaced with a fixed placeholder when it was uploaded, so\nthe stored file is the masked one. ``X-TCKDB-Artifact-SHA256``,\n``X-TCKDB-Served-SHA256`` and ``ETag`` are the digest of the body.\n``X-TCKDB-Original-SHA256`` lists the digest of each file as uploaded and\n``X-TCKDB-Masking`` names the rule, both ``none`` when nothing was masked.\nBoth cover every row that points at this object, whoever uploaded it, as\nthe bytes themselves are served to any authenticated caller.\n\nWhen that verification fails, this route does more than answer: it\nwrites an ``artifact_integrity_event``, which hard-fails the owning\ncalculation at read time for every subsequent reader. A 502 here is\ntherefore not a private incident between one caller and the store —\nit is a recorded break in TCKDB's custody of the evidence.\n\nAn unknown digest is 404.",
         "operationId": "download_approved_artifact_api_v1_scientific_artifacts__sha256__download_get",
         "parameters": [
           {
@@ -110773,13 +110846,19 @@
                 }
               },
               "X-TCKDB-Masking": {
-                "description": "`none`, or `<rule>; version=<n>` when values were replaced with a fixed placeholder (a Gaussian output log has its timing values masked).",
+                "description": "`none`, or `<rule>; version=<n>` recorded when the file was uploaded and values were replaced with a fixed placeholder (a Gaussian output log has its timing values masked).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-TCKDB-Original-SHA256": {
+                "description": "`none`, or the SHA-256 of each file as uploaded that masking changed into these bytes, comma-separated.",
                 "schema": {
                   "type": "string"
                 }
               },
               "X-TCKDB-Served-SHA256": {
-                "description": "SHA-256 of the bytes in this response body; `ETag` carries the same digest.",
+                "description": "SHA-256 of the bytes in this response body; the same digest, and `ETag` carries it.",
                 "schema": {
                   "type": "string"
                 }

@@ -541,6 +541,12 @@ class ArtifactStorageEncoding(str, Enum):
     zstd = "zstd"
 
 
+class ArtifactMaskingRule(str, Enum):
+    """A masking rule applied to an artifact's bytes when it was uploaded; ``version`` is stored beside it."""
+
+    gaussian_timing = "gaussian_timing"
+
+
 class ArtifactIntegrityFinding(str, Enum):
     """What was observed when stored bytes were checked against their digest.
 
