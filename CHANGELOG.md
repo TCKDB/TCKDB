@@ -25,6 +25,16 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a Gaussian log is masked when it is uploaded, and only the masked copy is stored (Unreleased)
+
+- Every upload path that stores an artifact (`POST /calculations/{ref}/artifacts` and the inline artifacts of the bundle uploads) replaces the timing values of a Gaussian output log with `<masked>` before the file is stored: the `Leave Link` timestamp, `cpu:` and `elap:` values, `Job cpu time`, `Elapsed time`, `Time for triples` and the `Normal`/`Error termination` timestamp. Labels and line count are kept. Detection is by the `Entering Gaussian System` banner, whatever the artifact kind. Any other file is stored as sent.
+- A declared `sha256` and `bytes` are checked against the file as sent, and every reader of the upload (settings, energy, charge and multiplicity, version, geometry, Hessian, composite summary) parses the file as sent. The stored object, the row's `sha256`, `bytes` and `uri`, the dedupe key and the integrity check are those of the masked bytes; the same file uploaded twice still stores one object.
+- `calculation_artifact` gains `original_sha256` (the digest of the file as sent), `masking_rule` and `masking_rule_version`, all NULL when nothing was masked. The artifact upload response, `include=artifacts` on a calculation and the artifact search return them. The artifact search `sha256` filter and a tunneling application's artifact locator match either digest.
+- `GET /scientific/artifacts/{sha256}/download` returns the stored bytes with no masking step. `X-TCKDB-Artifact-SHA256`, `X-TCKDB-Served-SHA256` and `ETag` are the digest of the body; the new `X-TCKDB-Original-SHA256` lists the digest of each file as sent that was masked into it (`none` when no row records one) and `X-TCKDB-Masking` is the recorded rule (`none` or `gaussian_timing; version=1`). Archive exports, releases and backups hold the masked copy.
+- `tckdb-client` 0.250.0 `download_artifact_with_digests` and `tckdb download artifact` check the body against the served digest, which now equals the stored one.
+- One new revision, `c2e8a5d7f419`: the three columns, two check constraints, a partial index on `original_sha256`, and the accepted-science guard on `calculation_artifact` recreated to cover the new columns. `downgrade` stops while any row records an original. No new environment variable. `tckdb-schemas` 0.207.13 rewords the `artifact_integrity_failed` escape hatch; producer contract regenerated.
+- Logs stored before this change are masked by `backend/scripts/ops/mask_stored_gaussian_logs.py` (`--dry-run`, then `--apply`; see `backend/docs/deployment/migrations.md`). It writes the masked object, repoints every row of the old digest, records the old digest as `original_sha256` and leaves the old object in the store. A calculation that was ever approved is repointed under a declared `accepted_science_repair`, which marks its stored reviews and reproducibility assessments stale. An archive restored from before this change brings the unmasked logs back; run the script afterwards.
+
 ## Backend: the database refuses an approval whose sources are not approved (Unreleased)
 
 - An approval of a thermo, statmech, kinetics, transport or network solve record whose required sources are not all approved is now also refused by the database at commit, as `required_sources_not_approved` (409), for a writer that bypasses the service. Sources approved in the same transaction count, in either order; identity records such as a solve's cited transport never gate.
@@ -310,14 +320,6 @@ dataset must never require a code release.
 - `GET /scientific/analytics/thermo` returns `enthalpy_reference_kind` and `thermodynamic_target_kind` with `h298_kj_mol`, null when the record declares none. An `h298_min_kj_mol` or `h298_max_kj_mol` range matches only records that declare `formation_298k`; a record with no declared reference is left out of a range-filtered result and still listed without one.
 - `GET /lookup/thermo` summaries that include `h298_kj_mol` also include `enthalpy_reference_kind` and `thermodynamic_target_kind`, null when the record declares none.
 - No migration and no new environment variable. `tckdb-client` 0.251.0 (`ThermoAnalyticsRecord`); the `tckdb-schemas` window is unchanged.
-
-## A Gaussian log is downloaded with its timing masked (Unreleased)
-
-- `GET /scientific/artifacts/{sha256}/download` replaces the timing values of a Gaussian output log with `<masked>`: the `Leave Link` timestamp, `cpu:` and `elap:` values, `Job cpu time`, `Elapsed time`, `Time for triples` and the `Normal`/`Error termination` timestamp. Labels and line count are kept. Detection is by the `Entering Gaussian System` banner. Any other file is served as stored.
-- Stored objects, `calculation_artifact.sha256` and every internal reader are unchanged; the record digest is still the SHA-256 of the stored bytes. The archive export still holds the stored bytes.
-- Headers: `X-TCKDB-Artifact-SHA256` (stored digest), `X-TCKDB-Served-SHA256` (digest of the body, also the `ETag`) and `X-TCKDB-Masking` (`none` or `gaussian_timing; version=1`). `X-Content-SHA256` is removed.
-- `tckdb-client` 0.250.0: `download_artifact_with_digests`; `tckdb download artifact` checks a masked body against the served digest. Earlier clients refuse a masked log with a digest mismatch. `tckdb-schemas` 0.206.0 rewords the `artifact_integrity_failed` check.
-- No migration and no new environment variable.
 
 ## Uploaded artifacts are stored zstd-compressed (Unreleased)
 
