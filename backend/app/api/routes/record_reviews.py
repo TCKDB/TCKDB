@@ -38,6 +38,7 @@ from app.schemas.entities.record_review import (
     RecordReviewCheckRequest,
     RecordReviewRead,
     RecordReviewSetStatusRequest,
+    RecordReviewStatusChangeRead,
     ReviewQueueMachineFindingsRead,
     ReviewQueuePageRead,
     ReviewQueueReactionEquation,
@@ -374,7 +375,7 @@ def read_review(
 
 @router.patch(
     "/{record_type}/{record_id}",
-    response_model=RecordReviewRead,
+    response_model=RecordReviewStatusChangeRead,
     dependencies=[Depends(require_supported_tckdb_client)],
 )
 def set_status(
@@ -383,12 +384,13 @@ def set_status(
     body: RecordReviewSetStatusRequest,
     session: Session = Depends(get_write_db, scope="function"),
     actor: AppUser = Depends(require_curator_or_admin),
-) -> RecordReviewRead:
+) -> RecordReviewStatusChangeRead:
     """Curator/admin: manually transition a record's review status.
 
     The transition policy and self-approval guard live in the service
     layer; route-side authorisation is the curator/admin role check
-    only.
+    only. An approval keeps a record it replaces when the approved record
+    rests on it, and lists it in ``superseded_records_kept`` by public ref.
 
     An artifact never has a review row (``record_type_not_reviewable``, 422),
     and a record that does not exist is a 404 (``record_not_found``) rather
@@ -409,6 +411,7 @@ def set_status(
             code="record_not_found",
             context={"record_type": record_type.value},
         )
+    kept: list[dict[str, str]] = []
     row = set_record_review_status(
         session,
         record_type=record_type,
@@ -417,8 +420,11 @@ def set_status(
         actor=actor,
         submission_id=body.submission_id,
         note=body.note,
+        kept_out=kept,
     )
-    return _read_one(session, row)
+    return RecordReviewStatusChangeRead.model_validate(
+        {**_read_one(session, row).model_dump(), "superseded_records_kept": kept}
+    )
 
 
 @router.post(

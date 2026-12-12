@@ -20,6 +20,7 @@ from app.schemas.common import (
     SchemaBase,
     TimestampedCreatedByReadSchema,
 )
+from app.schemas.entities.submission import SubmissionKeptRecordRead
 from app.schemas.reads.evidence_gaps import EvidenceGapRead, evidence_gap_reads
 from app.schemas.reads.scientific_check_results import ScientificCheckResultRead
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
@@ -139,6 +140,16 @@ class RecordReviewRead(TimestampedCreatedByReadSchema):
     @classmethod
     def _gap_codes(cls, value):
         return evidence_gap_reads(value) if value and isinstance(value[0], str) else (value or [])
+
+
+class RecordReviewStatusChangeRead(RecordReviewRead):
+    """A review row after a status change.
+
+    ``superseded_records_kept`` lists the replaced records an approval left approved because the approved record
+    rests on them, by public ref.
+    """
+
+    superseded_records_kept: list[SubmissionKeptRecordRead] = Field(default_factory=list)
 
 
 class RecordReviewSetStatusRequest(SchemaBase):

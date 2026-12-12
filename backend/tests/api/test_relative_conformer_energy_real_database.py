@@ -32,6 +32,7 @@ from app.db.models.common import StructureDeterminationTargetKind
 from app.services.relative_conformer_energy import public as public_module
 from tests import conftest
 from tests.conftest import scratch_database_name
+from tests.services.scientific_read._backing import approve_sources_of_approved_products
 from tests.services.scientific_read._factories import make_conformer_group, make_conformer_observation
 from tests.services.structure_selection._support import make_world
 from tests.services.structure_selection.test_service import build_basin
@@ -75,6 +76,7 @@ def committed(scratch_engine):
             groups.append(group.public_ref)
         world.settle()
         refs = SimpleNamespace(entry=world.entry.public_ref, groups=groups, lot=world.lot.public_ref)
+        approve_sources_of_approved_products(session)
         session.commit()
     return refs
 

@@ -45,6 +45,22 @@ logger = logging.getLogger(__name__)
 CALCULATION_DEPENDENCY_CYCLE_CONSTRAINT = "calculation_dependency_acyclic"
 
 
+def _approval_sources_constraint() -> str:
+    from app.services.review_sources import APPROVAL_SOURCES_FUNCTION
+
+    return APPROVAL_SOURCES_FUNCTION
+
+
+def _approval_refs(orig: Any) -> dict[str, str]:
+    """The record type and public reference the approval-sources trigger put in ``DETAIL``.
+
+    Only a ``public_ref`` travels; the trigger never selects a row id.
+    """
+    detail = getattr(getattr(orig, "diag", None), "message_detail", None) or ""
+    pairs = dict(part.split("=", 1) for part in detail.split(";") if "=" in part)
+    return {key: pairs[key] for key in ("record_type", "record_ref") if pairs.get(key)}
+
+
 def _cycle_refs(orig: Any) -> dict[str, str]:
     """Public references the trigger put in ``DETAIL`` (``parent=...;child=...``).
 
@@ -564,6 +580,13 @@ def public_integrity_error(exc: IntegrityError) -> tuple[str, str, dict[str, Any
                 if len(context) == 2
                 else "."
             )
+        )
+    elif constraint == _approval_sources_constraint():
+        code = "required_sources_not_approved"
+        context = _approval_refs(orig)
+        message = (
+            "This record rests on a required source that is not approved when the change is committed, "
+            "so it cannot be approved."
         )
     elif constraint == IDEMPOTENCY_UNIQUE_CONSTRAINT:
         code = "idempotency_conflict"

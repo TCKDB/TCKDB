@@ -20,6 +20,7 @@ from app.services.evidence_basis_recheck import CALCULATION_LINKS
 from app.services.review_sources import (
     SOURCE_EDGES,
     dependency_depth,
+    required_source_closure,
     required_source_keys,
     required_sources,
     unapproved_required,
@@ -268,6 +269,17 @@ def test_required_sources_lists_calculations_and_never_identities(db_session) ->
 
     assert {source_type for source_type, _, _ in found[key]} == {T.calculation}
     assert required_source_keys(db_session, [key]) == {(T.calculation, c) for c, _ in linked_calculations(db_session, T.thermo, thermo.id)}
+
+
+def test_required_source_closure_follows_sources_of_sources(db_session) -> None:
+    solve, hp = solve_with_hp_kinetics(db_session)
+    solve_key, hp_key = (T.network_solve, solve.id), (T.kinetics, hp.id)
+
+    assert hp_key in required_source_keys(db_session, [solve_key])
+    closure = required_source_closure(db_session, [solve_key])
+    assert required_source_keys(db_session, [hp_key]) <= closure
+    assert required_source_keys(db_session, [hp_key])
+    assert required_source_closure(db_session, []) == set()
 
 
 def test_a_record_that_is_not_a_product_has_no_required_sources(db_session) -> None:

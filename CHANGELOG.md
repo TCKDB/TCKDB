@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: the database refuses an approval whose sources are not approved (Unreleased)
+
+- An approval of a thermo, statmech, kinetics, transport or network solve record whose required sources are not all approved is now also refused by the database at commit, as `required_sources_not_approved` (409), for a writer that bypasses the service. Sources approved in the same transaction count, in either order; identity records such as a solve's cited transport never gate.
+- Archive restore is exempt. Records that are already approved are not checked, and a write that leaves a record approved queues nothing.
+- Migration `882e5f6646ca` adds a function and two deferred constraint triggers on `record_review`; it scans and changes no data.
+- Approving a submission or a replacing record keeps a superseded record that an approved record rests on, directly or through other sources, instead of deprecating it, and lists it as kept: `superseded_records_kept` on the submission approval and plan, and now on the `PATCH /record-reviews/{record_type}/{record_id}` response, each by public ref.
+
 ## Backend: a release refuses a record resting on a withdrawn source, and its lines say what they rest on (Unreleased)
 
 - Selecting a record, and publishing a release that holds one, is refused with 422 `selection_source_withdrawn` when a required source of the record is rejected or deprecated. The message names the record and each source by public ref and status. A rejected source withdraws through any number of required edges and a deprecated one its direct dependents, as the curated floor reads them; a record a curator resolved `stands` is not refused. Superseding a selection is checked the same way, and the message names the withdrawing record whatever its depth. The publish check is one statement for the whole selection, and the standing-approval check reads the review rows in one statement and the evidence once per product type. A source that was never approved or was reopened for review is a label only and does not refuse; a solve's cited transport never refuses. A published release is not checked again.

@@ -34,7 +34,7 @@ from tests import conftest
 from tests.conftest import scratch_database_name
 from tests.services.network_selection._protocol import protocol
 from tests.services.network_selection._world import add_solve, build_world, fit_spec, set_review
-from tests.services.scientific_read._backing import back_before_approval
+from tests.services.scientific_read._backing import approve_sources_of_approved_products, back_before_approval
 
 pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
@@ -106,6 +106,7 @@ def committed(scratch_engine):
             bath=world.ar.public_ref,
             hashes=sorted(world.hashes.values()),
         )
+        approve_sources_of_approved_products(session)
         session.commit()
     return refs
 

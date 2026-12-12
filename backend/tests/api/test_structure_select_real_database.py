@@ -32,6 +32,7 @@ from app.api.app import create_app
 from app.api.routes.scientific import structure_selection as routes
 from tests import conftest
 from tests.conftest import scratch_database_name
+from tests.services.scientific_read._backing import approve_sources_of_approved_products
 from tests.services.structure_selection._support import declaration, make_ts_world, make_world
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -75,6 +76,7 @@ def committed(scratch_engine):
         ts.freq("f", frequencies=(-1500.0, 100.0))
         ts.settle()
         refs = SimpleNamespace(entry=world.entry.public_ref, ts_entry=ts.entry.public_ref)
+        approve_sources_of_approved_products(session)
         session.commit()
     return refs
 

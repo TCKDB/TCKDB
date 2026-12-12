@@ -99,6 +99,7 @@ from app.services.review_sources import (
     WITHDRAWN_STATUSES,
     dependency_depth,
     describe_sources,
+    required_source_closure,
     required_source_keys,
     required_sources,
     review_statuses,
@@ -870,14 +871,21 @@ def _deprecate_replaced(
     actor: AppUser,
     *,
     submission_audit_event_id: Optional[int] = None,
-) -> None:
+    rests_from: Iterable[_RecordKey] | None = None,
+) -> list[_RecordKey]:
     """Deprecate every approved record that one of the newly ``approved`` records replaces.
 
-    ``submission_audit_event_id`` is set on each event the deprecations write.
+    ``submission_audit_event_id`` is set on each event the deprecations write. A replaced record that a record of
+    ``rests_from`` (default ``approved``) requires as a source, directly or through other sources, is kept
+    approved; those are returned, with the approved calculations of a replaced record's basis that such a
+    record also requires.
 
     A record replaced through a submission takes with it the calculations of that submission that its basis
     reads, unless another record that is not deprecated reads them too, as a submission approval does.
     """
+    approved = list(approved)
+    # An approved record of the call rests on its sources, so they are not deprecated here.
+    resting = required_source_closure(session, approved if rests_from is None else rests_from)
     candidates: set[_RecordKey] = set()
     through: set[_RecordKey] = set()
     for key in approved:
@@ -885,7 +893,7 @@ def _deprecate_replaced(
         through |= {(key[0], record_id) for record_id in chains.replaced.get(key, [])}
     grouped = _by_type(candidates)
     if not grouped:
-        return
+        return []
     standing = session.execute(
         select(RecordReview.record_type, RecordReview.record_id)
         .where(
@@ -899,6 +907,8 @@ def _deprecate_replaced(
         )
         .order_by(RecordReview.record_type, RecordReview.record_id)
     ).all()
+    kept = [(record_type, record_id) for record_type, record_id in standing if (record_type, record_id) in resting]
+    standing = [key for key in standing if tuple(key) not in resting]
     leaving = {(record_type, record_id) for record_type, record_id in standing} & through
     calculations = set().union(*(chains.carried.get(key, set()) for key in leaving)) if leaving else set()
     movable: set[int] = set()
@@ -922,6 +932,10 @@ def _deprecate_replaced(
             ).all()
         )
         for calculation_id, current in statuses.items():
+            if (SubmissionRecordType.calculation, calculation_id) in resting:
+                if current is RecordReviewStatus.approved:
+                    kept.append((SubmissionRecordType.calculation, calculation_id))
+                continue
             if RecordReviewStatus.deprecated in _ALLOWED_TRANSITIONS.get(current, frozenset()):
                 movable.add(calculation_id)
             elif current is not RecordReviewStatus.deprecated:
@@ -963,6 +977,14 @@ def _deprecate_replaced(
         session,
         [*standing, *((SubmissionRecordType.calculation, calculation_id) for calculation_id in sorted(movable))],
     )
+    return kept
+
+
+def _kept_entries(session: Session, kept: Iterable[_RecordKey]) -> list[dict[str, str]]:
+    """``{record_type, record_ref}`` of each kept record, by public ref."""
+    kept = sorted(kept, key=lambda key: (key[0].value, key[1]))
+    refs = resolve_record_public_refs(session, kept)
+    return [{"record_type": key[0].value, **({"record_ref": refs[key]} if key in refs else {})} for key in kept]
 
 
 def approved_or_open(session: Session, keys: Iterable[_RecordKey]) -> set[_RecordKey]:
@@ -1513,6 +1535,7 @@ def set_record_review_status(
     sources_checked: bool = False,
     submission_audit_event_id: Optional[int] = None,
     tasks_deferred: bool = False,
+    kept_out: Optional[list[dict[str, str]]] = None,
 ) -> RecordReview:
     """Curator/admin-gated transition of one record's review status.
 
@@ -1542,7 +1565,8 @@ def set_record_review_status(
     that makes the change; it is set on the ``created`` and ``status_change`` events written here. A change into
     ``rejected`` or ``deprecated`` opens a curator task for each approved record resting on this one
     (:func:`~app.services.record_source_tasks.open_tasks_for_withdrawn`); ``tasks_deferred`` says the caller opens them
-    once for its whole batch. Other
+    once for its whole batch. An approval keeps a replaced record that the approved record rests on; it is
+    appended to ``kept_out`` as ``{record_type, record_ref}``. Other
     transitions are allowed for the creator if they meet the role check --
     self-deprecation and self-reopening are different trust problems than
     self-approval and are not blocked here.
@@ -1667,7 +1691,9 @@ def set_record_review_status(
     if status in WITHDRAWN_STATUSES and previous_status is not status and not tasks_deferred:
         open_tasks_for_withdrawn(session, [(record_type, record_id)])
     if own_chains is not None and previous_status is not RecordReviewStatus.approved:
-        _deprecate_replaced(session, [(record_type, record_id)], own_chains, actor)
+        kept = _deprecate_replaced(session, [(record_type, record_id)], own_chains, actor)
+        if kept_out is not None:
+            kept_out.extend(_kept_entries(session, kept))
 
     return existing
 
@@ -1808,6 +1834,7 @@ def bulk_set_record_review_status(
     refused_out: Optional[list[dict[str, Any]]] = None,
     submission_audit_event_id: Optional[int] = None,
     keep_order: bool = False,
+    kept_out: Optional[list[dict[str, str]]] = None,
 ) -> list[RecordReview]:
     """Apply :func:`set_record_review_status` across many records.
 
@@ -1827,7 +1854,8 @@ def bulk_set_record_review_status(
     ``created`` and ``status_change`` event the call writes, deprecations of replaced records included.
     ``keep_order`` approves the targets in the order given instead of sorting them. Every source that is itself a
     target must come before the record resting on it; otherwise ``RuntimeError`` is raised before anything is
-    written.
+    written. An approval keeps a replaced record that an approved target, or a target already approved, rests on,
+    directly or through other sources; it is appended to ``kept_out`` as ``{record_type, record_ref}``.
     """
     targets = list(targets)
     keys = [(target.record_type, target.record_id) for target in targets]
@@ -1893,13 +1921,16 @@ def bulk_set_record_review_status(
         # Once every target has changed, so a record withdrawn in this call has no task of its own.
         open_tasks_for_withdrawn(session, [key for key in keys if before.get(key) is not status])
     if chains is not None:
-        _deprecate_replaced(
+        kept = _deprecate_replaced(
             session,
             [key for key in keys if key not in already_approved],
             chains,
             actor,
             submission_audit_event_id=submission_audit_event_id,
+            rests_from=keys,
         )
+        if kept_out is not None:
+            kept_out.extend(_kept_entries(session, kept))
     return [out[index] for index in range(len(targets))]
 
 
