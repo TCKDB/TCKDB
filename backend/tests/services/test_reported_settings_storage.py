@@ -22,6 +22,7 @@ from app.schemas.fragments.calculation import (
     SPResultPayload,
 )
 from app.schemas.reads.scientific_calculation import EffectiveSettingState
+from app.services.artifact_masking import mask_for_storage
 from app.services.calculation_parameter_extraction import (
     extract_and_store_calculation_parameters,
     refresh_output_log_rows,
@@ -608,10 +609,11 @@ _SCF = {"scf.tol_rms_density", "scf.tol_max_density", "scf.tol_energy_eh"}
 def _upload(session, calc, text, kind=ArtifactKind.output_log):
     """What an upload does: store the artifact row and its bytes, then read it (so a deck can be found again)."""
     content = text.encode()
-    sha = hashlib.sha256(content).hexdigest()
+    stored = mask_for_storage(content)[0]
+    sha = hashlib.sha256(stored).hexdigest()
     session.add(
         CalculationArtifact(
-            calculation_id=calc.id, kind=kind, uri=f"s3://t/{sha}", sha256=sha, bytes=len(content), filename="a.txt"
+            calculation_id=calc.id, kind=kind, uri=f"s3://t/{sha}", sha256=sha, bytes=len(stored), filename="a.txt"
         )
     )
     session.flush()
