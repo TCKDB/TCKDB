@@ -26,7 +26,7 @@ from tests._approval_sources_world import (
     solve_with_path,
 )
 from tests.api.scientific.test_withdrawn_source_floor import BASE, _review_holder, marked_statements
-from tests.services.scientific_read._factories import make_kinetics, make_thermo_scalar, set_review
+from tests.services.scientific_read._factories import make_kinetics, make_statmech, make_thermo_scalar, set_review
 
 S = RecordReviewStatus
 TASKS = "/api/v1/record-source-tasks"
@@ -216,6 +216,42 @@ def test_a_root_status_other_than_the_stood_one_is_not_exempt(client, db_session
 
     assert _listed(client, _statmech_url(world, "curated"), "statmech_ref") == []
     assert _listed(client, _thermo_url(world, "curated"), "thermo_ref") == []
+
+
+def test_stands_resolved_after_the_root_moved_to_the_other_withdrawn_status_applies(client, db_session, curator):
+    world = chain_world(db_session)
+    _withdraw(db_session, curator, world.freq, S.rejected)
+    _withdraw(db_session, curator, world.freq, S.deprecated)
+    assert _listed(client, _statmech_url(world, "curated"), "statmech_ref") == []
+
+    _resolve(client, world.statmech.public_ref, "stands")
+
+    assert _listed(client, _statmech_url(world, "curated"), "statmech_ref") == [world.statmech.public_ref]
+    assert _listed(client, _thermo_url(world, "curated"), "thermo_ref") == [world.thermo.public_ref]
+
+
+def test_stands_resolved_after_a_reopened_deprecated_root_was_rejected_applies(client, db_session, curator):
+    world = chain_world(db_session)
+    _withdraw(db_session, curator, world.freq, S.deprecated)
+    _withdraw(db_session, curator, world.freq, S.under_review)
+    _withdraw(db_session, curator, world.freq, S.rejected)
+    assert _listed(client, _thermo_url(world, "curated"), "thermo_ref") == []
+
+    _resolve(client, world.statmech.public_ref, "stands")
+
+    assert _listed(client, _statmech_url(world, "curated"), "statmech_ref") == [world.statmech.public_ref]
+    assert _listed(client, _thermo_url(world, "curated"), "thermo_ref") == [world.thermo.public_ref]
+
+
+def test_a_task_follows_the_status_of_its_root_while_it_is_open(client, db_session, curator):
+    world = chain_world(db_session)
+    _withdraw(db_session, curator, world.freq, S.rejected)
+    _withdraw(db_session, curator, world.freq, S.deprecated)
+
+    task = _task_of(client, world.statmech.public_ref)
+
+    assert task["state"] == "open" and task["source_status_at_open"] == "deprecated"
+    assert client.get(f"{TASKS}?state=open").json()["total"] == 2
 
 
 def test_curated_names_no_root_ref(client, db_session):
@@ -489,3 +525,112 @@ def test_the_predicate_the_batch_read_and_the_roots_read_agree_under_exemptions(
         by_batch = review_sources.withdrawn_products(db_session, record_type, [record_id])
         by_roots = set(review_sources.withdrawn_roots(db_session, record_type, [record_id]))
         assert by_predicate == by_batch == by_roots == expected[record_type], (record_type, stood, status)
+
+
+class _OnStatmechs:
+    """A hook for the world builders: rest each kinetics record on an approved statmech citing a freq calculation.
+
+    Every other freq calculation is rejected, so every other kinetics record is withdrawn at depth 2 (freq, statmech,
+    kinetics) and the rest are sound; with ``reject_every_other`` false every one is sound.
+    """
+
+    def __init__(self, reject_every_other: bool = True) -> None:
+        self.count = 0
+        self.reject_every_other = reject_every_other
+
+    def __call__(self, session, kinetics) -> None:
+        from app.db.models.kinetics import KineticsInterpretationAssignment
+        from tests.services.scientific_read._factories import (
+            attach_conformer_selection,
+            make_conformer_group,
+            make_statmech,
+        )
+
+        owner = entry(session)
+        statmech = make_statmech(session, species_entry=owner)
+        selection = attach_conformer_selection(session, conformer_group=make_conformer_group(session, owner))
+        session.add(
+            KineticsInterpretationAssignment(
+                kinetics_id=kinetics.id,
+                subject_key="reactant:1",
+                role="reactant",
+                statmech_id=statmech.id,
+                conformer_selection_id=selection.id,
+                ensemble_policy="lowest_energy_conformer",
+                standard_state_convention="ideal_gas_1_bar",
+                degeneracy_interpretation="reaction_path_degeneracy",
+            )
+        )
+        session.flush()
+        (freq,) = approve_calculations(session, T.statmech, statmech.id, leave_roles=frozenset({"freq"}))
+        approve(session, T.statmech, statmech.id)
+        approve_identities(session, owner)
+        self.count += 1
+        if self.reject_every_other and self.count % 2 == 0:
+            set_review(session, record_type=T.calculation, record_id=freq, status=S.rejected)
+
+
+def test_a_curated_kinetics_search_costs_the_same_statements_for_2_and_10_chains_of_depth_2(
+    client, db_session, login_as, _api_curator_user
+):
+    from tests.api.scientific.test_withdrawn_source_floor import _OneReaction
+
+    login_as(_api_curator_user)
+    world = _OneReaction(db_session)
+    hook = _OnStatmechs()
+    counts = {}
+    for size in (2, 8):
+        world.grow(size, hook)
+        url = f"{BASE}/kinetics/search?reaction_ref={world.reaction.public_ref}&profile=curated&limit=100"
+        for _ in range(2):
+            with marked_statements(db_session, "withdrawn_source") as floor, marked_statements(
+                db_session, "rests_on_roots"
+            ) as roots:
+                response = client.get(url)
+        assert response.status_code == 200, response.text[:500]
+        counts[world.count] = (len(floor), len(roots))
+        assert len(response.json()["records"]) == world.count // 2
+
+    assert counts[2] == counts[10], counts
+    assert counts[2][0] >= 1
+
+
+def _withdrawn_chain_elsewhere(session) -> None:
+    """An approved statmech and thermo of a species of their own, resting on a rejected freq calculation."""
+    from tests.api.scientific.test_withdrawn_source_floor import next_inchi_key
+    from tests.services.scientific_read._factories import make_species, make_species_entry
+
+    owner = make_species_entry(session, make_species(session, smiles="NNNNN", inchi_key=next_inchi_key("ELSE")))
+    statmech = make_statmech(session, species_entry=owner)
+    thermo = make_thermo_scalar(session, species_entry=owner, statmech_id=statmech.id)
+    (freq,) = approve_calculations(session, T.statmech, statmech.id, leave_roles=frozenset({"freq"}))
+    approve_calculations(session, T.thermo, thermo.id)
+    approve(session, T.statmech, statmech.id)
+    approve(session, T.thermo, thermo.id)
+    set_review(session, record_type=T.calculation, record_id=freq, status=S.rejected)
+
+
+def test_a_curated_chemkin_export_costs_the_same_extra_statements_for_2_and_10_chains_of_depth_2(
+    client, db_session, login_as, _api_curator_user
+):
+    """Curated minus exploratory is the same for 2 and 10 reactions whose kinetics rest through a statmech."""
+    from tests.api.scientific.test_withdrawn_source_floor import _mechanism_world
+
+    login_as(_api_curator_user)
+    extra = {}
+    for size in (2, 10):
+        refs = _mechanism_world(db_session, size, _OnStatmechs(reject_every_other=False))
+        # A withdrawn chain outside the export: the floor walks it, the export's records are the same under both profiles.
+        _withdrawn_chain_elsewhere(db_session)
+        body = {"seed": {"reaction_refs": refs}, "min_review_status": "not_reviewed"}
+        counts = {}
+        for profile in ("curated", "exploratory"):
+            warm = client.post(f"{BASE}/export/chemkin", params={"profile": profile}, json=body)
+            assert warm.status_code == 200, warm.text[:2500]
+            with marked_statements(db_session, "SELECT") as seen:
+                response = client.post(f"{BASE}/export/chemkin", params={"profile": profile}, json=body)
+            assert response.status_code == 200, response.text[:500]
+            counts[profile] = len(seen)
+        extra[size] = counts["curated"] - counts["exploratory"]
+
+    assert extra[2] == extra[10], extra
