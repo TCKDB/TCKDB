@@ -279,3 +279,57 @@ def test_a_superseding_submission_opens_tasks_in_constant_statements(
         assert opened == {d.id for d in dependents}
 
     assert counts[2] == counts[6] > 0
+
+
+def test_a_supersession_deprecating_calculations_opens_tasks_in_constant_statements(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+):
+    """The calculations a superseding submission deprecates add no statements; one task opens per record and source.
+
+    The superseded submission holds one statmech with no dependents, whose calculations leave with it, and one with
+    two approved thermos, whose calculations stay because those thermos still read them.
+    """
+    from tests.services.test_submission_approval_sources import _approve, _calculations_of, _submission
+
+    login_as(_api_curator_user)
+    counts = {}
+    for size in (2, 6):
+        owner = entry(db_session)
+        alone, held = (make_statmech(db_session, species_entry=owner) for _ in range(2))
+        for _ in range(size):
+            extra = make_calculation(db_session, species_entry_id=owner.id)
+            db_session.flush()
+            attach_statmech_source_calculation(
+                db_session, statmech=alone, calculation=extra, role=StatmechCalculationRole.freq
+            )
+        leaving = _calculations_of(db_session, (T.statmech, alone.id))
+        staying = _calculations_of(db_session, (T.statmech, held.id))
+        old = _submission(db_session, _api_test_user, [(T.statmech, alone.id), (T.statmech, held.id), *leaving, *staying])
+        assert _approve(client, db_session, old, _api_curator_user).status_code == 200
+        dependents = []
+        for _ in range(2):
+            thermo = make_thermo_scalar(db_session, species_entry=owner, statmech_id=held.id)
+            approve_calculations(db_session, T.thermo, thermo.id)
+            approve(db_session, T.thermo, thermo.id)
+            dependents.append(thermo)
+        replacement = make_statmech(db_session, species_entry=owner)
+        records = [(T.statmech, replacement.id), *_calculations_of(db_session, (T.statmech, replacement.id))]
+        new = _submission(db_session, _api_test_user, records, supersedes=old)
+
+        with marked_statements(db_session, WALK, "INSERT INTO record_source_task") as seen:
+            response = _approve(client, db_session, new, _api_curator_user)
+
+        assert response.status_code == 200, response.text
+        assert [review_status(db_session, *key) for key in leaving] == ["deprecated"] * len(leaving)
+        assert len(leaving) >= size
+        counts[size] = len(seen)
+        superseded = {(T.statmech, alone.id), (T.statmech, held.id), *leaving, *staying}
+        opened = [
+            (t.record_type, t.record_id, t.source_type, t.source_id)
+            for t in _tasks(db_session)
+            if (t.source_type, t.source_id) in superseded
+        ]
+        expected = [(T.thermo, d.id, T.statmech, held.id) for d in dependents]
+        assert sorted(opened, key=str) == sorted(expected, key=str), "one task per record and source"
+
+    assert counts[2] == counts[6] > 0

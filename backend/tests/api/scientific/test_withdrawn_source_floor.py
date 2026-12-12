@@ -378,3 +378,32 @@ def test_the_floor_predicate_raises_no_sqlalchemy_warning(client, db_session, su
         response = client.get(urls[surface])
 
     assert response.status_code == 200, response.text[:800]
+
+
+def _export_text(client, thermo, profile: str) -> str:
+    response = client.get(
+        f"{BASE}/export/ndjson",
+        params={"species_ref": thermo.species_entry.public_ref, "min_review_status": "not_reviewed", "profile": profile},
+    )
+    assert response.status_code == 200, response.text[:500]
+    return response.text
+
+
+def test_a_curated_export_drops_a_thermo_with_a_withdrawn_source(client, db_session, login_as, _api_curator_user):
+    thermo, freq = _withdrawn_thermo(db_session)
+    login_as(_api_curator_user)
+
+    curated = _export_text(client, thermo, "curated")
+    exploratory = _export_text(client, thermo, "exploratory")
+
+    assert thermo.public_ref in exploratory, "the record is exported when nothing is floored"
+    assert thermo.public_ref not in curated
+    assert freq.public_ref not in curated
+
+
+def test_a_curated_export_keeps_a_thermo_whose_source_is_approved(client, db_session, login_as, _api_curator_user):
+    thermo, freq = _withdrawn_thermo(db_session)
+    approve(db_session, T.calculation, freq.id)
+    login_as(_api_curator_user)
+
+    assert thermo.public_ref in _export_text(client, thermo, "curated")
