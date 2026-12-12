@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.db.models.common import (
     RecordReviewStatus,
@@ -32,9 +32,15 @@ class RecordSourceTaskRead(BaseModel):
     source_ref: str | None
     root_source_type: SubmissionRecordType
     root_source_ref: str | None
-    #: The status the root moved to when the task was opened, and its status now.
-    source_status_at_open: RecordReviewStatus
-    source_status_now: RecordReviewStatus
+    source_status_at_open: RecordReviewStatus = Field(
+        description=(
+            "The withdrawn status of the root source (root_source_ref), not of source_ref, when the task was opened; "
+            "while the task is open it follows the root between rejected and deprecated."
+        )
+    )
+    source_status_now: RecordReviewStatus = Field(
+        description="The review status of the root source (root_source_ref) now, not of source_ref."
+    )
     state: RecordSourceTaskState
     outcome: RecordSourceTaskOutcome | None
     opened_at: datetime

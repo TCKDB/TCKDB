@@ -410,7 +410,8 @@ withdraws the statmech built on it and the thermo built on that statmech. A depr
 dependents only. A curator sees one open task per withdrawn record and root at `GET /record-source-tasks`, naming the
 direct source it rests on (`source_ref`) and the withdrawn root (`root_source_ref`). Resolving a task with
 `outcome: "stands"` exempts that record from withdrawal by that root while the root keeps its status, and nothing
-resting on it is withdrawn through it; `"affected"` keeps it withdrawn. A solve's cited transport is an identity, never
+resting on it is withdrawn through it; `"affected"` keeps it withdrawn. An open task follows its root between
+`rejected` and `deprecated`, so a `stands` applies to the status the root holds when the task is resolved. A solve's cited transport is an identity, never
 a link of the chain.
 
 The search returns every matching record in TCKDB's documented deterministic

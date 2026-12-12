@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, literal_column, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -38,12 +38,13 @@ MAX_NOTE_LENGTH = 2000
 
 
 def open_tasks_for_withdrawn(session: Session, sources: Iterable[_Key]) -> int:
-    """Open one task per approved product record a withdrawn one of ``sources`` withdraws; an open task is kept as it is.
+    """Open one task per approved product record a withdrawn one of ``sources`` withdraws; an open task is kept.
 
     Two statements for the whole batch, however many records rest on the sources or how deep the chain runs: one walk
     of the required edges backwards and one insert. A source that is not rejected or deprecated, a record that is not
-    approved, a record exempt from the source, and a record with an open task for the source open nothing. Returns the
-    number of tasks opened.
+    approved and a record exempt from the source open nothing. A record with an open task for the source keeps it, and the
+    task takes the source's current status, so that resolving it ``stands`` exempts the record at the status the source
+    holds now. Returns the number of tasks opened.
     """
     found = review_sources.approved_dependents(session, sources)
     if not found:
@@ -62,15 +63,14 @@ def open_tasks_for_withdrawn(session: Session, sources: Iterable[_Key]) -> int:
         }
         for record_type, record_id, source_type, source_id, status, via_type, via_id in found
     ]
-    statement = (
-        insert(RecordSourceTask)
-        .on_conflict_do_nothing(
-            index_elements=["record_type", "record_id", "source_type", "source_id"],
-            index_where=text("state = 'open'"),
-        )
-        .returning(RecordSourceTask.id)
-    )
-    return len(session.execute(statement, rows).all())
+    statement = insert(RecordSourceTask)
+    statement = statement.on_conflict_do_update(
+        index_elements=["record_type", "record_id", "source_type", "source_id"],
+        index_where=text("state = 'open'"),
+        set_={"source_status": statement.excluded.source_status},
+        where=RecordSourceTask.source_status != statement.excluded.source_status,
+    ).returning(literal_column("xmax = 0"))
+    return sum(1 for (inserted,) in session.execute(statement, rows) if inserted)
 
 
 @dataclass(frozen=True)

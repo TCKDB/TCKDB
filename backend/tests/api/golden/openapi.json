@@ -49775,10 +49775,12 @@
             "title": "Source Ref"
           },
           "source_status_at_open": {
-            "$ref": "#/components/schemas/RecordReviewStatus"
+            "$ref": "#/components/schemas/RecordReviewStatus",
+            "description": "The withdrawn status of the root source (root_source_ref), not of source_ref, when the task was opened; while the task is open it follows the root between rejected and deprecated."
           },
           "source_status_now": {
-            "$ref": "#/components/schemas/RecordReviewStatus"
+            "$ref": "#/components/schemas/RecordReviewStatus",
+            "description": "The review status of the root source (root_source_ref) now, not of source_ref."
           },
           "source_type": {
             "$ref": "#/components/schemas/SubmissionRecordType"
