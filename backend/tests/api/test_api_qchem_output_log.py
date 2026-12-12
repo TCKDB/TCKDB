@@ -11,16 +11,23 @@ import re
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.db.models.calculation import (
     Calculation,
+    CalculationArtifact,
     CalculationHessian,
     CalculationInputGeometry,
     CalculationParameter,
     CalculationSPResult,
 )
-from app.db.models.common import ArtifactKind, HessianSource, ParameterSource, ParameterStatementKind
+from app.db.models.common import (
+    ArtifactKind,
+    CalculationInputGeometrySource,
+    HessianSource,
+    ParameterSource,
+    ParameterStatementKind,
+)
 from app.db.models.geometry import GeometryAtom
 from app.services import qchem_parameter_parser as q
 from app.services.hessian_reanalysis import HessianPrintFormat, reanalyse_calculation
@@ -295,25 +302,48 @@ def test_the_nitrate_log_is_stored_and_its_hessian_binds(client):
 
 def test_the_nitrate_frequencies_are_refused_as_a_minimum_not_a_server_error(client):
     modes = [-390.08, -389.96, 822.75, 1113.23, 1115.24, 1195.35]
-    payload = _conformer(
-        xyz=_frame_xyz("NO3_freq_QChem_fails_on_cclib.out"),
-        smiles="[O-][N+](=O)[O]",
-        multiplicity=2,
-        calc_type="freq",
-        method="wB97X-D3",
-        basis="6-311+G(d,p)",
-        extra={
-            "freq_result": {
-                "n_imag": 2,
-                "modes": [
-                    {"mode_index": i, "frequency_cm1": f, "is_imaginary": f < 0} for i, f in enumerate(modes, start=1)
+    release = {"name": "Q-Chem", "version": "4.4"}
+    level = {"method": "wB97X-D3", "basis": "6-311+G(d,p)"}
+    bundle = {
+        "species_entry": {"smiles": "[O-][N+](=O)[O]", "charge": 0, "multiplicity": 2},
+        "conformers": [
+            {
+                "key": "c0",
+                "geometry": {"xyz_text": _frame_xyz("NO3_freq_QChem_fails_on_cclib.out")},
+                "primary_calculation": {
+                    "key": "opt0",
+                    "type": "opt",
+                    "software_release": release,
+                    "level_of_theory": level,
+                    "opt_result": {"converged": True},
+                },
+                "additional_calculations": [
+                    {
+                        "key": "freq0",
+                        "type": "freq",
+                        "software_release": release,
+                        "level_of_theory": level,
+                        "freq_result": {
+                            "n_imag": 2,
+                            "modes": [
+                                {"mode_index": i, "frequency_cm1": f, "is_imaginary": f < 0}
+                                for i, f in enumerate(modes, start=1)
+                            ],
+                        },
+                        "artifacts": [_artifact("NO3_freq_QChem_fails_on_cclib.out")],
+                    }
                 ],
             }
-        },
-    )
-    resp = client.post("/api/v1/uploads/conformers", json=payload)
+        ],
+    }
+    session = client._db_session
+    before = session.scalar(select(func.count()).select_from(CalculationArtifact))
+    resp = client.post("/api/v1/uploads/computed-species", json=bundle)
     assert resp.status_code == 422, resp.text
     assert resp.json()["code"] == "n_imag_contradicts_minimum"
+    # The log the cclib-failing reader cannot parse is refused with the record, not stored beside a 500.
+    session.expire_all()
+    assert session.scalar(select(func.count()).select_from(CalculationArtifact)) == before
 
 
 # ---------------------------------------------------------------------------
@@ -435,6 +465,64 @@ def test_a_log_that_holds_two_jobs_of_the_calculations_kind_is_not_bound_and_rea
 # ---------------------------------------------------------------------------
 # A starting geometry the log cannot give
 # ---------------------------------------------------------------------------
+
+
+def _links(client, calc_id: int) -> list[CalculationInputGeometry]:
+    client._db_session.expire_all()
+    return list(
+        client._db_session.scalars(
+            select(CalculationInputGeometry).where(CalculationInputGeometry.calculation_id == calc_id)
+        )
+    )
+
+
+def _ts_opt_of_qchem_output(client) -> int:
+    """An optimisation whose recorded geometry is the TS job's converged structure, not its starting guess."""
+    job = q.qchem_jobs((FIXTURES / "qchem_output.out").read_text())[0]
+    atoms = q.standard_orientations(job)[-1]
+    xyz = "\n".join([str(len(atoms)), "converged", *(f"{e} {x:.8f} {y:.8f} {z:.8f}" for e, x, y, z in atoms)])
+    return _create(
+        client,
+        xyz=xyz,
+        smiles=_smiles_for(xyz),
+        multiplicity=_multiplicity_for(xyz),
+        calc_type="opt",
+        method="wB97X-D3",
+        basis="6-311++G(3df,3pd)",
+        extra={"opt_result": {"converged": True}},
+    )
+
+
+def test_the_deck_of_an_optimisation_gives_its_starting_geometry(client):
+    # A deck carries no banner: the declared program ("Q-Chem") is what picks the reader.
+    calc_id = _ts_opt_of_qchem_output(client)
+    assert _links(client, calc_id) == []
+    _attach(client, calc_id, _artifact("qchem.in", kind="input"))
+    (link,) = _links(client, calc_id)
+    assert link.source is CalculationInputGeometrySource.extracted_from_artifact
+    start = client._db_session.scalars(
+        select(GeometryAtom).where(GeometryAtom.geometry_id == link.geometry_id).order_by(GeometryAtom.atom_index)
+    ).all()
+    assert [(a.element.strip(), a.x, a.y) for a in start][:2] == [("N", -0.6951872, 0.8467023), ("H", -0.76386542, 1.84533561)]
+
+
+def test_the_log_and_the_deck_of_one_job_link_the_same_starting_geometry(client):
+    from_deck = _ts_opt_of_qchem_output(client)
+    _attach(client, from_deck, _artifact("qchem.in", kind="input"))
+    from_log = _ts_opt_of_qchem_output(client)
+    _attach(client, from_log, _artifact("qchem_output.out"))
+    (deck_link,) = _links(client, from_deck)
+    (log_link,) = _links(client, from_log)
+    assert deck_link.geometry_id == log_link.geometry_id
+
+
+def test_a_deck_of_another_molecule_is_not_linked_as_a_starting_geometry(client):
+    xyz = _frame_xyz("C2H6_freq_QChem.out")
+    calc_id = _create(
+        client, xyz=xyz, smiles="CC", multiplicity=1, calc_type="freq", method="wB97X-D3", basis="6-311+G(d,p)"
+    )
+    _attach(client, calc_id, _artifact("qchem.in", kind="input"))
+    assert CalculationInputGeometrySource.extracted_from_artifact not in {link.source for link in _links(client, calc_id)}
 
 
 def test_an_optimisation_that_reads_its_geometry_from_an_earlier_job_gets_none_from_that_log(client):

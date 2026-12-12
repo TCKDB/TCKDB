@@ -76,3 +76,12 @@ def test_a_qchem_log_reports_its_method_to_the_tau_of_the_calculation():
     tau = resolve_tau_for_calculation(calc)
     assert (tau.basis, tau.tau_cm1) == (TauBasis.analytic_default, 30.0)
 
+
+
+def test_the_qchem_sg3_grid_counts_as_a_tight_grid_like_its_equal_ultrafine():
+    from tckdb_schemas.stationary_point import resolve_tau
+
+    sg3 = resolve_tau(HessianMethod.analytic, "sg3", "tight")
+    assert sg3.basis is TauBasis.analytic_tight
+    assert resolve_tau(HessianMethod.analytic, "ultrafine", "tight").tau_cm1 == sg3.tau_cm1
+    assert resolve_tau(HessianMethod.analytic, "sg2", "tight").basis is TauBasis.analytic_default

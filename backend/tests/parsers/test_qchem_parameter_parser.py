@@ -385,6 +385,17 @@ def test_a_correlated_single_point_is_declined():
     assert q.parse_sp_energy(text) is None
 
 
+@pytest.mark.parametrize("method", ["b2plyp", "DSD-PBEP86", "pbe0-dh", "B2GP-PLYP"])
+def test_a_double_hybrid_single_point_is_declined_because_its_final_energy_lacks_the_pt2_term(method):
+    text = _text("CH4_sp.out").replace("METHOD        wb97x-d3", f"METHOD        {method}")
+    assert q.parse_sp_energy(text) is None
+
+
+def test_a_hybrid_that_is_not_a_double_hybrid_is_still_read():
+    text = _text("CH4_sp.out").replace("METHOD        wb97x-d3", "METHOD        b3lyp")
+    assert q.parse_sp_energy(text) == -40.5091377925
+
+
 def test_a_hartree_fock_single_point_is_read():
     text = _text("CH4_sp.out").replace("METHOD        wb97x-d3", "METHOD        hf")
     assert q.parse_sp_energy(text) == -40.5091377925
@@ -420,6 +431,19 @@ def test_a_ts_job_of_a_multi_job_log_and_of_its_deck_gives_the_same_guess():
     from_deck = q.parse_starting_geometry(_text("qchem.in"))
     assert from_log == from_deck
     assert _first_atom(from_log) == (("N", -0.69518720, 0.84670230, 0.0), 6)
+
+
+def test_two_optimisation_jobs_are_not_told_apart_so_no_starting_geometry_is_given():
+    # The extraction hook reads the whole text, so a later optimisation would be linked to the first job's input.
+    text = _text("H2_opt.out") + _text("H2_opt.out")
+    atoms, reason = q.parse_starting_geometry(text)
+    assert atoms is None and "more than one" in reason
+    deck = _text("qchem.in") + "\n@@@\n" + _text("qchem.in")
+    assert q.parse_starting_geometry(deck)[0] is None
+
+
+def test_an_optimisation_and_a_frequency_job_still_give_the_optimisation_its_geometry():
+    assert q.parse_starting_geometry(_text("co.out"))[0] is not None
 
 
 def test_a_geometry_read_from_an_earlier_job_is_not_determinable():
