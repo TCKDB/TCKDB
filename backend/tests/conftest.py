@@ -187,6 +187,18 @@ def pytest_runtest_teardown(item) -> None:
 
 
 @pytest.fixture
+def keep_withheld_roles(monkeypatch):
+    """Leave the calculations a test withholds in the roles they were linked in.
+
+    For a test that reads before and after withholding and compares the two: moving a link to a role no approval waits
+    for would change the value read, not only hide it.
+    """
+    from tests.services.scientific_read import _backing
+
+    monkeypatch.setattr(_backing, "RELEASE_ENABLED", False)
+
+
+@pytest.fixture
 def evidence_rule_only(monkeypatch):
     """Read under ``curated`` without the withdrawn-source floor.
 
@@ -196,8 +208,10 @@ def evidence_rule_only(monkeypatch):
     instead and keep the floor on.
     """
     from app.services.scientific_read import common
+    from tests.services.scientific_read import _backing
 
     monkeypatch.setattr(common, "_withdrawn_applies", lambda record_type, profile: False)
+    monkeypatch.setattr(_backing, "RELEASE_ENABLED", False)  # the roles stay as linked: the rule, not the floor, is read
 
 
 @pytest.fixture(autouse=True)

@@ -289,7 +289,7 @@ def _gated_refs_in(text: str) -> dict[str, set[str]]:
     return out
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 @pytest.mark.parametrize("withheld", [False, True], ids=["unlisted", "withheld"])
 def test_every_ref_a_curated_response_names_resolves_under_curated(client, db_session, login_as, monkeypatch, withheld):
     """The ref guard's job: a curated response never names a record whose detail route answers 404.

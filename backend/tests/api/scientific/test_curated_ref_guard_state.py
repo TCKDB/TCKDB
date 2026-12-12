@@ -78,7 +78,7 @@ def _statement_report(wired, removed) -> str:
     return "\n".join(lines)
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_guard_leaves_exploratory_alone_and_costs_at_most_one_statement(client, db_session, login_as, monkeypatch):
     """Exploratory is byte-identical with and without the hook; a curated response costs at most one more statement.
 

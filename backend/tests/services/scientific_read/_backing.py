@@ -29,6 +29,7 @@ from app.db.models.common import (
     TransportCalculationRole,
 )
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES, derive_basis, derive_evidence
+from app.services.evidence_basis_recheck import CALCULATION_LINKS
 from app.services.network_energy_sources import accepted_energy_source_types
 
 TOP = EvidenceBasis.calculations_with_outputs
@@ -565,7 +566,58 @@ def withhold_added(
     added = ADDED.get((record_type.value, record_id), [])
     for calculation_id in added:
         set_review(session, record_type=SubmissionRecordType.calculation, record_id=calculation_id, status=status)
+    release_from_gate(session, record_type, record_id, added)
     return list(added)
+
+
+#: Per link table, a role no approval waits for: a link in it does not make the record rest on its calculation.
+_UNGATED_ROLE = {
+    "thermo_source_calculation": "imported",
+    "statmech_source_calculation": "imported",
+    "kinetics_source_calculation": "irc",
+    "transport_source_calculation": "supporting_geometry",
+    "network_solve_source_calculation": "master_equation_run",
+}
+
+
+#: Off while a test reads without the withdrawn-source floor (``evidence_rule_only``): the calculations then stay in their roles.
+RELEASE_ENABLED = True
+
+#: Link tables without a role whose calculation column is not null: the row goes instead.
+_NOT_NULL_LINKS = frozenset({"network_solve_state_energy_source"})
+
+
+def release_from_gate(session: Session, record_type: SubmissionRecordType, record_id: int, calculation_ids) -> None:
+    """Move the links of ``calculation_ids`` on a record to a role no approval waits for.
+
+    Withholding the calculations an approval added would otherwise take the record below the curated floor, since each
+    sits in a role the approval waited for. A link that has no role (a solve's state energy, state energy source and
+    channel barrier) cites no calculation afterwards, or is gone. The record keeps its stored basis. The links of an approved
+    record are frozen, so the update runs with the table triggers off, as the constraint tests do.
+    """
+    ids = sorted(set(calculation_ids))
+    if not RELEASE_ENABLED:
+        return
+    links = [edge for edge in CALCULATION_LINKS if edge.record_type is record_type]
+    if not links or not ids:
+        return
+    session.flush()
+    session.execute(text("SET LOCAL session_replication_role = replica"))
+    try:
+        for link in links:
+            where = f"WHERE {link.record_column} = :record_id AND {link.calculation_column} = ANY(:ids)"
+            params: dict = {"record_id": record_id, "ids": ids}
+            if link.table in _UNGATED_ROLE:
+                statement = f"UPDATE {link.table} SET role = :role {where}"
+                params["role"] = _UNGATED_ROLE[link.table]
+            elif link.table in _NOT_NULL_LINKS:
+                statement = f"DELETE FROM {link.table} {where}"
+            else:
+                statement = f"UPDATE {link.table} SET {link.calculation_column} = NULL {where}"
+            session.execute(text(statement), params)
+    finally:
+        session.execute(text("SET LOCAL session_replication_role = DEFAULT"))
+    session.expire_all()
 
 
 def back_if_product(session: Session, record_type: SubmissionRecordType, record_id: int) -> None:

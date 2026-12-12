@@ -111,7 +111,7 @@ def test_every_ref_a_curated_response_names_has_a_badge_and_exploratory_has_none
             assert body["review_status_by_ref"] is None, f"{route} {label}: exploratory carries a badge map"
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_no_withheld_ref_is_a_key_of_any_badge_map(client, db_session, swept, monkeypatch):
     """Kills: filling the map before withholding, or from the lookup rather than from what the response still names."""
     world, specs, spy = swept

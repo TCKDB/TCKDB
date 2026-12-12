@@ -112,7 +112,6 @@ def _hidden(w) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
 def test_native_ndjson_names_no_hidden_record_and_keeps_the_visible_ones(client, db_session, world):
     """Kills: no withhold on /export/ndjson; a withheld linearity witness or conflict member; a withheld thermo candidate.
 
@@ -279,7 +278,7 @@ def test_ml_reactions_barrier_comes_from_shown_energies_and_a_hidden_owner_is_nu
     assert _by(_lines(curated), "reaction_entry_ref", all_hidden)["transition_states"] == []
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_chemkin_files_and_manifest_name_no_hidden_record(client, db_session, world):
     """Kills: no withhold on /export/chemkin; the CHEMKIN transport comment naming a withheld witness."""
     w = world
@@ -351,7 +350,7 @@ def _tampered(monkeypatch, serializer: str, tamper):
     monkeypatch.setattr(export_routes, serializer, leaky)
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 @_SERIALIZERS
 def test_the_route_refuses_a_mechanism_file_that_names_a_hidden_record(
     client, db_session, world, monkeypatch, fmt, serializer
@@ -375,7 +374,7 @@ def test_the_route_refuses_a_mechanism_file_that_names_a_hidden_record(
     assert client.post(url, params={"profile": "exploratory"}, json=_named_body(w)).status_code == 200
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 @_SERIALIZERS
 def test_the_route_withholds_a_hidden_record_named_in_the_manifest(
     client, db_session, world, monkeypatch, fmt, serializer

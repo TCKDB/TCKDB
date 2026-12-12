@@ -216,7 +216,7 @@ def seam_off(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_every_nested_position_holds_a_token_and_the_real_ref_is_nowhere(client, world, monkeypatch):
     """The sweep world has the shape in every position. At an identity position the curated document carries the token
     and not the ref; at an evidence position it carries neither (the evidence reads as unavailable).
@@ -390,7 +390,6 @@ def _replay(name, manifest):
     }[name](manifest)
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("name", ["thermo", "kinetics", "network", "structure", "statmech", "relative_energy"])
 def test_a_curated_manifest_replays_and_reproduces_its_decision_byte_for_byte(client, world, name):
     route = next(r for r in _routes(world) if r.name == name)
@@ -433,7 +432,7 @@ def test_a_curated_comparison_manifest_replays_both_runs(client, world):
     assert relative_manifest.replay_comparison_matches(copy.deepcopy(manifest))
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_the_export_of_a_curated_selection_is_accepted_and_names_no_hidden_ref(client, world):
     """The saved curated manifest (tokens in it) is what the server holds now, so the export proceeds."""
     from tests.api.scientific import _curated_sweep_inputs as inputs
@@ -603,7 +602,6 @@ def test_an_exploratory_document_is_byte_identical_and_costs_the_same_with_the_s
     assert not TOKEN.search(json.dumps(with_seam))
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("name", ["thermo", "kinetics", "network", "structure", "statmech"])
 def test_a_curated_selection_costs_exactly_one_statement_more_for_the_seam(client, world, db_session, seam_off, name):
     route = next(r for r in _routes(world) if r.name == name)
@@ -618,7 +616,6 @@ def test_a_curated_selection_costs_exactly_one_statement_more_for_the_seam(clien
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
 def test_two_identical_requests_make_the_same_tokens_and_the_same_digest(client, world, monkeypatch):
     spy = install_spy(monkeypatch)
     route = next(r for r in _routes(world) if r.name == "statmech")

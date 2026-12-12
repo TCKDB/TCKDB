@@ -639,7 +639,7 @@ def kinetics_scene(session, hidden: bool) -> Scene:
     return Scene(run=run, labels=labels, hidden_refs=hidden_refs)
 
 
-@pytest.mark.usefixtures("evidence_rule_only")  # the hidden solve is a source approval waits for
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld record on a required edge no role can move
 def test_kinetics_hidden_equals_absent(db_session, captured):
     """Kills: ``unavailable_evidence`` removed from the kinetics loader (a hidden supporting calculation, source link or
     solve counts again); the network context kept when its solve is hidden; the trust evidence view removed."""
@@ -1051,7 +1051,7 @@ def hidden_entry_determination_scene(session, hidden: bool) -> Scene:
     return Scene(run=run, labels=labels, hidden_refs=[], collapse=frozenset({"spe"}))
 
 
-@pytest.mark.usefixtures("evidence_rule_only")  # the hidden entry is a source approval waits for
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld record on a required edge no role can move
 def test_a_determination_hidden_only_by_its_transition_state_entry_blocks_nothing(db_session, captured):
     """Kills: the entry condition removed from ``_determinations_the_profile_shows`` (the finding on D blocks K)."""
     assert_hidden_equals_absent(db_session, hidden_entry_determination_scene, captured, None, tokens_expected=False)

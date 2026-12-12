@@ -20,6 +20,7 @@ from app.db.models.common import (
     RecordReviewStatus,
     StatmechCalculationRole,
     SubmissionRecordType,
+    TransportCalculationRole,
 )
 from tests.services.scientific_read._backing import withhold_added_if_product
 from tests.services.scientific_read._factories import (
@@ -105,7 +106,9 @@ def _assert_matches(curated, ref, matches, label=""):
 # ---------------------------------------------------------------------------
 
 
-def _statmech_world(db_session, link_status):
+def _statmech_world(db_session, link_status, link_role=StatmechCalculationRole.imported):
+    """``link_role`` is the other link's role; ``imported`` is one no approval waits for, so a withheld link leaves the
+    record above the curated floor."""
     entry = _entry(db_session, "HLS")
     lot_a, lot_b, gaussian, orca = _levels(db_session, "hls")
     sm = make_statmech(db_session, species_entry=entry)
@@ -120,19 +123,18 @@ def _statmech_world(db_session, link_status):
         db_session, type=CalculationType.freq, species_entry_id=entry.id, lot_id=lot_b.id, software_release_id=orca.id
     )
     attach_statmech_source_calculation(db_session, statmech=sm, calculation=shown, role=StatmechCalculationRole.opt)
-    attach_statmech_source_calculation(db_session, statmech=sm, calculation=other, role=StatmechCalculationRole.freq)
+    attach_statmech_source_calculation(db_session, statmech=sm, calculation=other, role=link_role)
     _approve(db_session, T.calculation, shown.id)
     _set(db_session, T.calculation, other.id, link_status)
     _approve(db_session, T.statmech, sm.id)
     return sm, lot_a, lot_b
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 @pytest.mark.parametrize(
     "extra",
-    [{"software": "orca"}, {"software": "orca", "software_version": "6"}, {"has_freq_calculation": "true"}],
-    ids=["software", "software_version", "has_freq_calculation"],
+    [{"software": "orca"}, {"software": "orca", "software_version": "6"}],
+    ids=["software", "software_version"],
 )
 def test_statmech_search_matches_through_evidence_the_rule_leaves_visible(
     client, db_session, extra, link_status, matches
@@ -146,7 +148,19 @@ def test_statmech_search_matches_through_evidence_the_rule_leaves_visible(
     assert _found(exploratory, sm.public_ref)  # exploratory is unchanged: nothing is withheld as evidence
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
+@pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
+def test_statmech_search_has_freq_calculation_matches_through_visible_evidence(
+    client, db_session, link_status, matches
+):
+    """The frequency flag reads the ``freq`` role, which an approval waits for, so a withheld link needs the fixture."""
+    sm, _, _ = _statmech_world(db_session, link_status, link_role=StatmechCalculationRole.freq)
+    params = {"statmech_ref": sm.public_ref, "has_freq_calculation": "true"}
+    curated = client.get(f"{API}/statmech/search", params={**params, "profile": "curated"})
+    _assert_matches(curated, sm.public_ref, matches)
+    assert _found(client.get(f"{API}/statmech/search", params={**params, "profile": "exploratory"}), sm.public_ref)
+
+
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_statmech_search_method_filter(client, db_session, link_status, matches):
     """Kills: the method filter matching the level of withheld evidence / not matching visible evidence."""
@@ -159,14 +173,13 @@ def test_statmech_search_method_filter(client, db_session, link_status, matches)
     assert _found(shown, sm.public_ref)  # non-vacuous: the approved link always matches
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_statmech_has_source_calculations(client, db_session, link_status, matches):
     """Kills: has_source_calculations counting withheld evidence, or ignoring visible not-reviewed evidence."""
     entry = _entry(db_session, "HLS2")
     sm = make_statmech(db_session, species_entry=entry)
     link = make_calculation(db_session, type=CalculationType.freq, species_entry_id=entry.id)
-    attach_statmech_source_calculation(db_session, statmech=sm, calculation=link, role=StatmechCalculationRole.freq)
+    attach_statmech_source_calculation(db_session, statmech=sm, calculation=link, role=StatmechCalculationRole.imported)
     _set(db_session, T.calculation, link.id, link_status)
     _approve(db_session, T.statmech, sm.id)
     base = {"statmech_ref": sm.public_ref, "profile": "curated"}
@@ -176,7 +189,6 @@ def test_statmech_has_source_calculations(client, db_session, link_status, match
     assert _found(none, sm.public_ref) is (not matches)
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_statmech_has_rotor_scans(client, db_session, link_status, matches):
     """Kills: has_rotor_scans counting a torsion whose scan calculation is withheld."""
@@ -207,14 +219,15 @@ def _transport_world(db_session, link_status):
         db_session, type=CalculationType.sp, species_entry_id=entry.id, lot_id=lot_b.id, software_release_id=orca.id
     )
     attach_transport_source_calculation(db_session, transport=tr, calculation=shown)
-    attach_transport_source_calculation(db_session, transport=tr, calculation=other)
+    attach_transport_source_calculation(
+        db_session, transport=tr, calculation=other, role=TransportCalculationRole.supporting_geometry
+    )
     _approve(db_session, T.calculation, shown.id)
     _set(db_session, T.calculation, other.id, link_status)
     _approve(db_session, T.transport, tr.id)
     return tr, lot_a, lot_b
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_transport_search_provenance(client, db_session, link_status, matches):
     """Kills: the transport provenance filter reading withheld source calculations / refusing visible ones."""
@@ -232,14 +245,15 @@ def test_transport_search_provenance(client, db_session, link_status, matches):
         assert _found(exploratory, tr.public_ref), hidden_filter
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_transport_has_source_calculations(client, db_session, link_status, matches):
     """Kills: has_source_calculations counting a withheld link."""
     entry = _entry(db_session, "HLT2")
     tr = make_transport(db_session, species_entry=entry)
     link = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
-    attach_transport_source_calculation(db_session, transport=tr, calculation=link)
+    attach_transport_source_calculation(
+        db_session, transport=tr, calculation=link, role=TransportCalculationRole.supporting_geometry
+    )
     _set(db_session, T.calculation, link.id, link_status)
     _approve(db_session, T.transport, tr.id)
     base = {"transport_ref": tr.public_ref, "profile": "curated"}

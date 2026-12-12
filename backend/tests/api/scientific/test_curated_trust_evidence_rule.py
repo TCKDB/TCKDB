@@ -50,7 +50,8 @@ def _kinetics_with_one_source(db_session, *, source_status):
     calc = make_calculation(
         db_session, type=CalculationType.sp, species_entry_id=ea.id, lot_id=make_lot(db_session, method="ktlot").id
     )
-    db_session.add(KineticsSourceCalculation(kinetics_id=kin.id, calculation_id=calc.id, role=KineticsCalculationRole.ts_energy))
+    # ``irc``: no approval waits for it, so a withheld source leaves the record above the curated floor.
+    db_session.add(KineticsSourceCalculation(kinetics_id=kin.id, calculation_id=calc.id, role=KineticsCalculationRole.irc))
     db_session.flush()
     if source_status is not None:
         set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=calc.id, status=source_status)
@@ -72,7 +73,6 @@ def _checks(client, rxe, kin, profile):
     return record["trust"]["evidence"]["checks"]
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("status", [None, RecordReviewStatus.not_reviewed, RecordReviewStatus.under_review])
 def test_a_kinetics_checklist_reads_an_unreviewed_source_calculation_under_curated(client, db_session, status):
     """Kills: ``kinetics_without_hidden_calculations`` keeping the record floor (the check reading ``missing`` for a
@@ -83,7 +83,6 @@ def test_a_kinetics_checklist_reads_an_unreviewed_source_calculation_under_curat
     assert _checks(client, rxe, kin, "curated")[CHECK] == "passed"
 
 
-@pytest.mark.usefixtures("evidence_rule_only")
 @WITHHELD
 def test_a_kinetics_checklist_leaves_out_a_withheld_source_calculation_under_curated(client, db_session, status):
     """Kills: the checklist reading a rejected or deprecated source calculation (the evidence rule not applied)."""
