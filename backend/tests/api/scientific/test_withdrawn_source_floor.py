@@ -11,15 +11,20 @@ from sqlalchemy import event
 from sqlalchemy.exc import SAWarning
 
 from app.db.models.calculation import Calculation
-from app.db.models.common import RecordReviewStatus, ScientificOriginKind
+from app.db.models.common import RecordReviewStatus, ScientificOriginKind, ThermoTargetKind
+from app.db.models.kinetics import KineticsInterpretationAssignment
 from app.db.models.network_pdep import NetworkSolveTransport
 from app.db.models.record_review import RecordReview
 from tests._approval_sources_world import T, approve, approve_calculations, entry, reaction_world
 from tests.services.scientific_read._factories import (
+    attach_conformer_selection,
+    make_chem_reaction,
+    make_conformer_group,
     make_kinetics,
     make_literature,
     make_network,
     make_network_solve,
+    make_reaction_entry,
     make_species,
     make_species_entry,
     make_statmech,
@@ -407,3 +412,82 @@ def test_a_curated_export_keeps_a_thermo_whose_source_is_approved(client, db_ses
     login_as(_api_curator_user)
 
     assert thermo.public_ref in _export_text(client, thermo, "curated")
+
+
+def _usage_refs(client, owner, profile: str) -> str:
+    response = client.get(f"{BASE}/species-entries/{owner.public_ref}/conformer-usage?profile={profile}")
+    assert response.status_code == 200, response.text[:500]
+    return json.dumps(response.json())
+
+
+def test_conformer_usage_names_no_thermo_with_a_withdrawn_source(client, db_session):
+    owner = entry(db_session)
+    group = make_conformer_group(db_session, owner)
+    thermo = make_thermo_scalar(db_session, species_entry=owner)
+    thermo.thermodynamic_target_kind = ThermoTargetKind.single_conformer
+    thermo.target_conformer_group_id = group.id
+    left = approve_calculations(db_session, T.thermo, thermo.id, leave_roles=frozenset({"freq"}))
+    approve(db_session, T.conformer_group, group.id)
+    approve(db_session, T.thermo, thermo.id)
+    _approve_identities(db_session, owner)
+    assert thermo.public_ref in _usage_refs(client, owner, "curated"), "named while its sources stand"
+    for calculation_id in left:
+        set_review(db_session, record_type=T.calculation, record_id=calculation_id, status=RecordReviewStatus.rejected)
+    assert left, "the world has a freq calculation to withdraw"
+
+    assert thermo.public_ref not in _usage_refs(client, owner, "curated")
+    assert thermo.public_ref in _usage_refs(client, owner, "exploratory")
+
+
+def test_conformer_usage_names_no_kinetics_with_a_withdrawn_source(client, db_session):
+    owner, other, product = entry(db_session), entry(db_session), entry(db_session)
+    reaction = make_chem_reaction(db_session, reactants=[owner.species, other.species], products=[product.species])
+    reaction_entry = make_reaction_entry(
+        db_session, reaction=reaction, reactant_entries=[owner, other], product_entries=[product]
+    )
+    group = make_conformer_group(db_session, owner)
+    selection = attach_conformer_selection(db_session, conformer_group=group)
+    statmech = make_statmech(db_session, species_entry=owner)
+    kinetics = make_kinetics(db_session, reaction_entry=reaction_entry)
+    db_session.add(
+        KineticsInterpretationAssignment(
+            kinetics_id=kinetics.id,
+            subject_key="reactant:1",
+            role="reactant",
+            statmech_id=statmech.id,
+            conformer_selection_id=selection.id,
+            ensemble_policy="lowest_energy_conformer",
+            standard_state_convention="ideal_gas_1_bar",
+            degeneracy_interpretation="reaction_path_degeneracy",
+        )
+    )
+    db_session.flush()
+    approve_calculations(db_session, T.statmech, statmech.id)
+    approve(db_session, T.statmech, statmech.id)
+    left = approve_calculations(db_session, T.kinetics, kinetics.id, leave_roles=frozenset({"freq"}))
+    approve(db_session, T.conformer_group, group.id)
+    approve(db_session, T.kinetics, kinetics.id)
+    approve(db_session, T.reaction_entry, reaction_entry.id)
+    approve(db_session, T.reaction, reaction_entry.reaction_id)
+    _approve_identities(db_session, owner)
+    assert kinetics.public_ref in _usage_refs(client, owner, "curated"), "named while its sources stand"
+    for calculation_id in left:
+        set_review(db_session, record_type=T.calculation, record_id=calculation_id, status=RecordReviewStatus.rejected)
+    assert left, "the world has a freq calculation to withdraw"
+
+    assert kinetics.public_ref not in _usage_refs(client, owner, "curated")
+    assert kinetics.public_ref in _usage_refs(client, owner, "exploratory")
+
+
+def test_lookup_thermo_does_not_find_a_thermo_with_a_withdrawn_source(client, db_session):
+    thermo, _freq = _withdrawn_thermo(db_session)
+    params = {"species_entry_id": thermo.species_entry_id}
+
+    curated = client.get("/api/v1/lookup/thermo", params={**params, "profile": "curated"})
+    exploratory = client.get("/api/v1/lookup/thermo", params={**params, "profile": "exploratory"})
+
+    assert curated.status_code == exploratory.status_code == 200, curated.text[:500]
+    assert curated.json()["match"]["status"] == "none"
+    assert [r for r in curated.json()["results"] if r["resource_type"] == "thermo"] == []
+    assert exploratory.json()["match"]["status"] == "exact"
+    assert [r["id"] for r in exploratory.json()["results"] if r["resource_type"] == "thermo"] == [thermo.id]

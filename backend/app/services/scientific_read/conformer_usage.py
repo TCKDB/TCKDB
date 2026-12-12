@@ -18,7 +18,7 @@ from app.schemas.reads.scientific_conformer_usage import (
     ConformerUsageResponse,
     ConformerUsageThermo,
 )
-from app.services.scientific_read.common import visible_statuses
+from app.services.scientific_read.common import visible_statuses, withdrawn_under_profile
 from app.services.scientific_read.hidden_by_default import (
     forwarded_ref,
     hidden_by_default_from_statuses,
@@ -53,6 +53,7 @@ def get_conformer_usage(
 
     thermo_stmt = _with_review(
         select(
+            Thermo.id,
             Thermo.public_ref,
             Thermo.thermodynamic_target_kind,
             Thermo.thermodynamic_target_declared_by,
@@ -73,6 +74,7 @@ def get_conformer_usage(
     )
     kinetics_stmt = _with_review(
         select(
+            Kinetics.id,
             Kinetics.public_ref,
             ReactionEntry.public_ref,
             KineticsInterpretationAssignment.role,
@@ -103,7 +105,11 @@ def get_conformer_usage(
     thermo_by_group: dict[str, list[ConformerUsageThermo]] = {}
     ensemble: list[str] = []
     candidate_statuses: list[RecordReviewStatus] = []
-    for ref, kind, declared_by, group_ref, merged_ref, status in session.execute(thermo_stmt).all():
+    thermo_rows = session.execute(thermo_stmt).all()
+    withdrawn_thermo = withdrawn_under_profile(session, SubmissionRecordType.thermo, [row[0] for row in thermo_rows])
+    for thermo_id, ref, kind, declared_by, group_ref, merged_ref, status in thermo_rows:
+        if thermo_id in withdrawn_thermo:
+            continue
         is_ensemble = kind is ThermoTargetKind.equilibrium_ensemble
         if not is_ensemble and group_ref is None:
             continue
@@ -118,9 +124,24 @@ def get_conformer_usage(
 
     kinetics_by_group: dict[str, list[ConformerUsageKinetics]] = {}
     kinetics_status: dict[str, RecordReviewStatus] = {}
-    for ref, reaction_entry_ref, role, subject_key, selection_kind, policy, group_ref, merged_ref, status in session.execute(
-        kinetics_stmt
-    ).all():
+    kinetics_rows = session.execute(kinetics_stmt).all()
+    withdrawn_kinetics = withdrawn_under_profile(
+        session, SubmissionRecordType.kinetics, [row[0] for row in kinetics_rows]
+    )
+    for (
+        kinetics_id,
+        ref,
+        reaction_entry_ref,
+        role,
+        subject_key,
+        selection_kind,
+        policy,
+        group_ref,
+        merged_ref,
+        status,
+    ) in kinetics_rows:
+        if kinetics_id in withdrawn_kinetics:
+            continue
         kinetics_status[ref] = status_of(status)
         if status_of(status) in visible:
             merged_of[group_ref] = merged_ref
