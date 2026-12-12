@@ -236,3 +236,7 @@
 .rests-on-sources a {
     color: var(--accent);
 }
+
+.kv-list dd > .rests-on {
+    margin-top: .25rem;
+}
