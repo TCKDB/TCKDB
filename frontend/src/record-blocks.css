@@ -195,3 +195,44 @@
     color: var(--muted);
     font: var(--type-note-font);
 }
+
+/* What a product record rests on, beside its review status. */
+.rests-on {
+    display: block;
+    max-width: var(--measure-prose);
+    padding: .15rem .55rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font: var(--type-note-font);
+    overflow-wrap: anywhere;
+}
+
+.rests-on--unapproved {
+    background: var(--surface-sunken);
+    color: var(--muted);
+}
+
+.rests-on--withdrawn {
+    border-color: var(--warning);
+    background: var(--surface-sunken);
+    color: var(--warning);
+}
+
+.rests-on-headline {
+    font-weight: 600;
+}
+
+.rests-on--unapproved .rests-on-headline {
+    font-weight: 400;
+}
+
+.rests-on-sources {
+    margin: .25rem 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--ink-2);
+}
+
+.rests-on-sources a {
+    color: var(--accent);
+}

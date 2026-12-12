@@ -69,3 +69,23 @@ export async function listSubmissionMachineReviewOverview(options: {
         await readJson(`${BASE}/machine-review-overview${query ? `?${query}` : ""}`),
     )
 }
+
+/** The records an approval would leave unapproved because a source they rest on is not approved, by record. */
+const ApprovalPlanSchema = z.object({
+    would_refuse: z
+        .array(
+            z.object({
+                record_type: z.string(),
+                record_ref: z.string().nullable().default(null),
+                reason: z.string(),
+                required_sources: z.array(z.unknown()).default([]),
+            }),
+        )
+        .default([]),
+})
+export type ApprovalPlanRefusals = z.infer<typeof ApprovalPlanSchema>["would_refuse"]
+
+/** `GET /submissions/{id}/approval-plan`, reduced to what would be refused. Writes nothing; refused with 400 for a submission that cannot be approved. */
+export async function fetchApprovalRefusals(id: number): Promise<ApprovalPlanRefusals> {
+    return ApprovalPlanSchema.parse(await readJson(`${BASE}/${id}/approval-plan`)).would_refuse
+}

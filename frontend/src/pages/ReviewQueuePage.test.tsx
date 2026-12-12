@@ -2377,6 +2377,7 @@ describe("an approval refused because its sources are not approved", () => {
         const user = userEvent.setup()
         await user.click(reviewButtonIn(await subjectFor("spe_h2o")))
         await user.selectOptions(screen.getByLabelText(/New review state/), "approved")
+        await user.type(screen.getByLabelText(/Why/), "checked")
         await user.click(screen.getByRole("button", { name: "Record this judgement" }))
     }
 
@@ -2440,9 +2441,13 @@ describe("the approval plan under a Submission filter", () => {
         return asked
     }
 
+    async function chooseSubmission() {
+        await userEvent.setup().selectOptions(await screen.findByRole("combobox", { name: "Submission" }), String(fx.SUBMISSION_ID))
+    }
+
     it("reads the plan once and marks the rows it would refuse", async () => {
         meIs(curator)
-        queueIs([subject([record({ record_public_ref: THM }), record({ id: 12, record_id: 5, record_public_ref: OTHER })])])
+        queueIs([subject([record({ record_public_ref: THM }), record({ id: 12, record_id: 5, record_type: "statmech", record_public_ref: OTHER })])])
         const asked = planIs([{
             record_type: "thermo", record_ref: THM, reason: "required_sources_not_approved",
             required_sources: [
@@ -2451,28 +2456,37 @@ describe("the approval plan under a Submission filter", () => {
                 { record_type: "statmech", record_ref: STATMECH_REF, role: "composite", review_status: "under_review" },
             ],
         }])
-        renderPage("?submission=7")
+        renderPage()
+        await screen.findByText("spe_h2o")
+        await chooseSubmission()
         expect(await screen.findByText("Waiting on 2 sources")).toBeInTheDocument()
         expect(screen.getAllByText(/Waiting on/)).toHaveLength(1)
-        expect(asked).toEqual(["7"])
+        expect(asked).toEqual([String(fx.SUBMISSION_ID)])
     })
 
     it("ignores a row the plan refuses for another reason", async () => {
         meIs(curator)
         queueIs([subject([record({ record_public_ref: THM })])])
-        planIs([{ record_type: "thermo", record_ref: THM, reason: "evidence_gaps_open", required_sources: [] }])
-        renderPage("?submission=7")
+        const asked = planIs([{ record_type: "thermo", record_ref: THM, reason: "evidence_gaps_open", required_sources: [] }])
+        renderPage()
         await screen.findByText("spe_h2o")
-        await waitFor(() => expect(screen.queryByText(/Waiting on/)).toBeNull())
+        await chooseSubmission()
+        await waitFor(() => expect(asked).toHaveLength(1))
+        expect(screen.queryByText(/Waiting on/)).toBeNull()
     })
 
     it("shows nothing extra and no error when the plan is refused", async () => {
         meIs(curator)
         queueIs([subject([record({ record_public_ref: THM })])])
-        renderPage("?submission=7")
+        const requested: string[] = []
+        server.events.on("request:start", ({ request }) => requested.push(new URL(request.url).pathname))
+        renderPage()
         await screen.findByText("spe_h2o")
+        await chooseSubmission()
+        await waitFor(() => expect(requested.filter((path) => path.includes("approval-plan"))).toHaveLength(1))
         expect(screen.queryByText(/Waiting on/)).toBeNull()
         expect(screen.queryByRole("alert")).toBeNull()
+        server.events.removeAllListeners()
     })
 
     it("asks for no plan when no submission is chosen", async () => {

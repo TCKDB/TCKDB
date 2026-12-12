@@ -36,7 +36,8 @@ describe("listRecordSourceTasks", () => {
     })
 
     it("reads a task whose outcome the server does not send", async () => {
-        const { outcome: _omitted, ...bare } = sourceTask()
+        const bare: Record<string, unknown> = sourceTask()
+        delete bare.outcome
         server.use(http.get(LIST, () => HttpResponse.json(taskPage([bare]))))
         expect((await listRecordSourceTasks()).items[0].outcome).toBeNull()
     })

@@ -1,3 +1,4 @@
+import { RestsOnLabel } from "./RestsOnLabel"
 import type { ReactNode } from "react"
 import { RecordNumbersProvider } from "./RecordNumbers"
 import { numberedWords, recordOwnerName } from "../domain/recordNumbers"
@@ -242,6 +243,7 @@ function TransportRecordCard({ record }: { record: TransportRecord }) {
             <div className="science-record-heading">
                 <h3 id={`transport-heading-${core.transport_ref}`}>{numberedWords(`${statusLabel(core.scientific_origin)} transport record`, core.transport_ref, numbers)}</h3>
                 <span className="value-pill value-pill--muted">{statusLabel(core.review.status)}</span>
+                <RestsOnLabel restsOn={core.review.rests_on} />
                 <LicenceLabel license={core.license} />
                 <HardFailFlag trust={record.trust} />
             </div>

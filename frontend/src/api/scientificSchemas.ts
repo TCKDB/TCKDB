@@ -1,3 +1,4 @@
+import { restsOnSchema } from "../types/restsOn"
 import { z } from "zod"
 
 /**
@@ -119,6 +120,7 @@ export type ProductLevelsWire = z.infer<typeof productLevelsSchema>
 export const recordReviewSchema = z.object({
     status: z.string(),
     note: z.string().nullable().optional(),
+    rests_on: restsOnSchema.nullable().optional(),
 }).passthrough()
 
 export const geometrySummarySchema = z.object({

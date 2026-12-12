@@ -4,7 +4,9 @@ import "../auth.css"
 import "../admin.css"
 import { AuthApiError } from "../api/authApi"
 import { listProviders, requestMachineReview } from "../api/machineReviewJobsApi"
-import { listSubmissionMachineReviewOverview } from "../api/submissionsApi"
+import { fetchApprovalRefusals, listSubmissionMachineReviewOverview } from "../api/submissionsApi"
+import { RequiredSourcesRefusal, WaitingOnMarker } from "../components/RequiredSourcesRefusal"
+import { requiredSourcesRefusal } from "../domain/restsOnWording"
 import {
     RecordReviewResponseError,
     listReviewQueue,
@@ -137,7 +139,7 @@ type Draft = { rowId: number; status: RecordReviewStatus; note: string }
  * curator pressed the button, the row disappeared, and nothing was ever
  * said. Carrying the label lets the message survive its row.
  */
-type RowError = { message: string; recordLabel: string }
+type RowError = { message: string; recordLabel: string; sourcesRefusal?: Record<string, unknown> }
 
 const PAGE_LIMIT = 50
 
@@ -456,6 +458,30 @@ export default function ReviewQueuePage() {
         setRowErrors(new Map())
     }, [statusFilter, offset, recordTypeFilter, submissionFilter])
 
+    // Records the approval plan of the chosen submission would leave unapproved for want of sources, by type and ref.
+    const [planWaits, setPlanWaits] = useState<ReadonlyMap<string, number>>(new Map())
+    useEffect(() => {
+        setPlanWaits(new Map())
+        const id = Number(submissionFilter)
+        if (!canReview || !submissionFilter || !Number.isInteger(id)) return
+        let live = true
+        fetchApprovalRefusals(id)
+            .then((refusals) => {
+                if (!live) return
+                const waits = new Map<string, number>()
+                for (const entry of refusals) {
+                    if (entry.reason !== "required_sources_not_approved" || entry.record_ref === null) continue
+                    const count = requiredSourcesRefusal({ required_sources: entry.required_sources }).count
+                    if (count > 0) waits.set(`${entry.record_type}:${entry.record_ref}`, count)
+                }
+                setPlanWaits(waits)
+            })
+            .catch(() => {})
+        return () => {
+            live = false
+        }
+    }, [canReview, submissionFilter])
+
     const requestSeq = useRef(0)
 
     const refresh = useCallback(async () => {
@@ -639,12 +665,14 @@ export default function ReviewQueuePage() {
             await refresh()
         } catch (caught) {
             const saved = caught instanceof RecordReviewResponseError
+            const unapprovedSources = caught instanceof AuthApiError && caught.code === "required_sources_not_approved"
             setRowError(rowId, {
                 message:
                     saved || caught instanceof AuthApiError
                         ? caught.message
                         : "That did not go through. Nothing was changed.",
                 recordLabel: labelOf(row),
+                ...(unapprovedSources ? { sourcesRefusal: caught.context ?? {} } : {}),
             })
             if (saved) {
                 setDraft((current) => (current?.rowId === rowId ? null : current))
@@ -807,6 +835,9 @@ export default function ReviewQueuePage() {
                         </span>
                         <RecordOwnLink row={row} subject={subject} />
                         {renderMachineFindings(row)}
+                        {row.record_public_ref !== null && planWaits.has(`${row.record_type}:${row.record_public_ref}`) && (
+                            <WaitingOnMarker count={planWaits.get(`${row.record_type}:${row.record_public_ref}`) ?? 0} />
+                        )}
                         {row.note && (
                             <span className="review-record-note">{row.note}</span>
                         )}
@@ -850,9 +881,13 @@ export default function ReviewQueuePage() {
                     </div>
                 </div>
                 {rowErrors.has(rowId) && (
-                    <p className="auth-error admin-row-error" role="alert">
-                        {rowErrors.get(rowId)?.message}
-                    </p>
+                    <div className="auth-error admin-row-error" role="alert">
+                        {rowErrors.get(rowId)?.sourcesRefusal ? (
+                            <RequiredSourcesRefusal context={rowErrors.get(rowId)?.sourcesRefusal} />
+                        ) : (
+                            rowErrors.get(rowId)?.message
+                        )}
+                    </div>
                 )}
                 {reproOpen.has(rowId) && (
                     <div id={`repro-${rowId}`} className="review-repro-panel">
@@ -1123,10 +1158,11 @@ export default function ReviewQueuePage() {
                         // this filter. Saying nothing here is how a curator
                         // presses a button, watches a row vanish, and never
                         // learns why.
-                        <p key={rowId} className="auth-error" role="alert">
-                            {error.recordLabel}: {error.message} It is no longer
-                            in this view.
-                        </p>
+                        <div key={rowId} className="auth-error" role="alert">
+                            {error.recordLabel}:{" "}
+                            {error.sourcesRefusal ? <RequiredSourcesRefusal context={error.sourcesRefusal} /> : error.message}{" "}
+                            It is no longer in this view.
+                        </div>
                     ))}
 
 

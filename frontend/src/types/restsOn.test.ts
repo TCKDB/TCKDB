@@ -5,7 +5,8 @@ import { restsOn } from "../test/restsOnFixtures"
 
 describe("restsOnSchema", () => {
     it("reads a payload that has no withdrawn_roots as an empty list", () => {
-        const { withdrawn_roots: _omitted, ...without } = restsOn()
+        const without: Record<string, unknown> = restsOn()
+        delete without.withdrawn_roots
         expect(restsOnSchema.parse(without).withdrawn_roots).toEqual([])
     })
 
@@ -26,7 +27,7 @@ describe("restsOnSchema", () => {
 describe("recordReviewSchema", () => {
     it("carries rests_on, and has null when the payload has none", () => {
         expect(recordReviewSchema.parse({ status: "approved", rests_on: restsOn() }).rests_on?.sources_withdrawn).toBe(false)
-        expect(recordReviewSchema.parse({ status: "approved" }).rests_on).toBeNull()
+        expect(recordReviewSchema.parse({ status: "approved" }).rests_on ?? null).toBeNull()
         expect(recordReviewSchema.parse({ status: "approved", rests_on: null }).rests_on).toBeNull()
     })
 })

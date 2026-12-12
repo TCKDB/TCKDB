@@ -1575,8 +1575,8 @@ describe("ReactionEntryPage -- kinetics trust, reproducibility and deposit warni
 
 describe("ReactionEntryPage -- what a kinetics record rests on", () => {
     function withRestsOn(restsOnBlock: unknown) {
-        const record = kineticsRecordFixture(undefined)
-        record.review = { ...record.review, rests_on: restsOnBlock }
+        const record = kineticsRecordFixture(undefined) as Record<string, unknown>
+        record.review = { ...(record.review as object), rests_on: restsOnBlock }
         handleFull(mockFull({ kinetics: [record] }))
     }
 

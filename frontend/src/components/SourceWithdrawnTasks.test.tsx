@@ -93,7 +93,7 @@ describe("the list", () => {
         renderTasks()
         expect(await screen.findAllByRole("listitem")).toHaveLength(50)
         expect(screen.getByText(/60 tasks/)).toBeInTheDocument()
-        await userEvent.setup().click(screen.getByRole("button", { name: "Next" }))
+        await userEvent.setup().click(screen.getByRole("button", { name: "Next tasks" }))
         await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(10))
     })
 
