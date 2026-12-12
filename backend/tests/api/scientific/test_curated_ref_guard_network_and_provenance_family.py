@@ -617,7 +617,6 @@ def test_fit_detail_counts_agree_with_its_source_calculations(client, db_session
         ("/network-kinetics/search", [("has_source_calculations", "evidence_summary", "source_calculation_count")]),
     ],
 )
-@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_every_network_search_filter_agrees_with_the_flag_each_served_record_carries(
     client, db_session, login_as, path, filters
 ):

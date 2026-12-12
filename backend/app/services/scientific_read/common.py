@@ -709,7 +709,7 @@ def ids_below_review_floor(
 ) -> set[int]:
     """Which of ``record_ids`` the active read profile's review floor hides from a LIST.
 
-    A product record with a withdrawn required source is hidden too (:func:`withdrawn_under_profile`). The record floor only: the detail-by-ref gate (``handles.py``) does not mirror it, and answers
+    The record floor only: the detail-by-ref gate (``handles.py``) does not mirror it, and answers
     404 for the withheld set alone. For the RECORD floor on a count or a matching filter: a count of
     records must not include a record the profile hides. A count or level of a returned record's linked EVIDENCE uses the
     evidence rule instead (``ids_withheld_as_evidence``). It is not a ref rule: refs are withheld at the
@@ -728,7 +728,7 @@ def ids_below_review_floor(
         rid
         for rid, b in badges.items()
         if status_hidden_under_profile(b.status) or (wall and b.reference_tier)
-    } | withdrawn_under_profile(session, record_type, ids, profile=profile)
+    }
 
 
 def review_floor_predicate(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
@@ -776,6 +776,7 @@ def _floor_exists(id_column: Any, record_type: SubmissionRecordType, *, profile:
 
 def _withdrawn_applies(record_type: SubmissionRecordType, profile: Any) -> bool:
     """Whether the profile leaves out a product record whose required source is rejected or deprecated."""
+    # A reference listing is the separate list of reference-tier records and applies no review floor.
     return profile.review_floor is not None and profile.listing != "reference" and record_type in review_sources.PRODUCT_TYPES
 
 
