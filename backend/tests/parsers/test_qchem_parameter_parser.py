@@ -244,6 +244,52 @@ def test_formyl_azide_settings_cover_the_canonical_map():
         assert rows[raw]["canonical_key"] is None, raw
 
 
+def _rem_with(job: str, algorithm: str | None, convergence: str = "8") -> dict[str, dict]:
+    """``job`` with its ``SCF_ALGORITHM`` line set (or removed) and ``SCF_CONVERGENCE`` added, as an edited copy."""
+    lines = [line for line in job.splitlines(keepends=True) if not line.startswith("SCF_ALGORITHM")]
+    index = next(i for i, line in enumerate(lines) if line.startswith("$rem")) + 1
+    added = ([f"SCF_ALGORITHM {algorithm}\n"] if algorithm else []) + [f"SCF_CONVERGENCE {convergence}\n"]
+    return _rows(q.parse_qchem_log("".join(lines[:index] + added + lines[index:])))
+
+
+def _scf_canonical(rows: dict[str, dict]) -> tuple[str | None, str | None]:
+    return rows["SCF_CONVERGENCE"]["canonical_key"], rows["SCF_CONVERGENCE"]["canonical_value"]
+
+
+def test_scf_convergence_under_diis_gdm_is_the_orbital_gradient():
+    job = _job("npropyl.out", 1)
+    assert "SCF_ALGORITHM DIIS_GDM" in job
+    assert _scf_canonical(_rem_with(job, "DIIS_GDM")) == ("scf.tol_orbital_gradient", "1e-08")
+
+
+@pytest.mark.parametrize("algorithm", ["GDM", "gdm", "DM", "DIIS_DM", "RCA"])
+def test_scf_convergence_under_the_other_gradient_algorithms_is_the_orbital_gradient(algorithm):
+    assert _scf_canonical(_rem_with(_job("npropyl.out", 1), algorithm))[0] == "scf.tol_orbital_gradient"
+
+
+@pytest.mark.parametrize("algorithm", ["DIIS", None])
+def test_scf_convergence_under_diis_or_the_default_algorithm_is_the_diis_error(algorithm):
+    assert _scf_canonical(_rem_with(_job("npropyl.out", 1), algorithm)) == ("scf.tol_diis_error", "1e-08")
+
+
+@pytest.mark.parametrize("algorithm", ["ROOTHAAN", "RCA_DIIS", "ADIIS_DIIS", "GDM_LS"])
+def test_scf_convergence_under_an_algorithm_not_placed_stays_a_raw_row(algorithm):
+    rows = _rem_with(_job("npropyl.out", 1), algorithm)
+    assert _scf_canonical(rows) == (None, None)
+    assert rows["SCF_CONVERGENCE"]["raw_value"] == "8"
+
+
+def test_scf_convergence_reads_only_its_own_jobs_algorithm():
+    # npropyl job 1 is DIIS_GDM; job 2 states no algorithm, so its convergence is the DIIS error.
+    assert _scf_canonical(_rem_with(_job("npropyl.out", 2), None)) == ("scf.tol_diis_error", "1e-08")
+
+
+def test_the_deck_and_the_log_name_the_same_key_for_a_gdm_job():
+    job = _job("npropyl.out", 1)
+    reported = {row["canonical_key"] for row in q.parse_reported_parameters(job) if row["raw_key"] == "RMS gradient"}
+    assert reported == {_scf_canonical(_rem_with(job, "DIIS_GDM"))[0]}
+
+
 def test_a_second_job_that_reads_its_guess_states_it():
     rows = _rows(q.parse_qchem_log(_job("qchem_output.out", 2)))
     assert (rows["SCF_GUESS"]["canonical_key"], rows["SCF_GUESS"]["canonical_value"]) == ("guess.strategy", "read")
@@ -317,14 +363,22 @@ def test_a_default_grid_is_reported_where_the_deck_said_nothing():
     assert _reported("formyl_azide.out", 1)["quadrature grid"]["canonical_value"] == "sg2"
 
 
-def test_an_rms_gradient_threshold_is_not_a_mapped_statement():
+def test_an_rms_gradient_threshold_is_the_orbital_gradient_row():
     # npropyl's single-point job converges on the RMS gradient; its frequency job on the DIIS error.
-    assert "DIIS error" not in _reported("npropyl.out", 1)
+    first = _reported("npropyl.out", 1)
+    assert "DIIS error" not in first
+    gradient = first["RMS gradient"]
+    assert (gradient["canonical_key"], gradient["canonical_value"], gradient["raw_value"]) == (
+        "scf.tol_orbital_gradient",
+        "1e-05",
+        "1.0E-05",
+    )
     assert _reported("npropyl.out", 2)["DIIS error"]["canonical_value"] == "1e-08"
 
 
 def test_a_setting_the_jobs_of_a_file_do_not_all_print_is_not_reported():
-    assert "DIIS error" not in _reported("npropyl.out")
+    rows = _reported("npropyl.out")
+    assert "DIIS error" not in rows and "RMS gradient" not in rows
 
 
 def test_a_job_that_prints_two_different_statements_reports_neither():

@@ -233,7 +233,24 @@ def _section_of(key: str) -> str:
     return "general"
 
 
-def _canonical(key: str, value: str) -> tuple[str | None, str | None]:
+#: ``SCF_ALGORITHM`` values whose ``SCF_CONVERGENCE`` is the RMS orbital gradient: the direct minimisers and the DIIS
+#: hybrids that finish in one. A job on ``DIIS_GDM`` prints ``SCF converges when RMS gradient is below`` (npropyl.out).
+_GRADIENT_ALGORITHMS = frozenset({"GDM", "DIIS_GDM", "DM", "DIIS_DM", "RCA"})
+#: Values whose ``SCF_CONVERGENCE`` is the DIIS error; an absent ``SCF_ALGORITHM`` is the default ``DIIS``.
+_DIIS_ALGORITHMS = frozenset({"DIIS"})
+
+
+def _scf_convergence_key(rem: dict[str, str]) -> str | None:
+    """The canonical key ``SCF_CONVERGENCE`` sets under the job's own ``SCF_ALGORITHM``, or ``None`` when unplaced."""
+    algorithm = rem.get("SCF_ALGORITHM", "DIIS").upper()
+    if algorithm in _GRADIENT_ALGORITHMS:
+        return "scf.tol_orbital_gradient"
+    if algorithm in _DIIS_ALGORITHMS:
+        return "scf.tol_diis_error"
+    return None
+
+
+def _canonical(key: str, value: str, rem: dict[str, str]) -> tuple[str | None, str | None]:
     """The canonical ``(key, value)`` a ``$rem`` setting stands for, or ``(None, None)``."""
     upper = value.upper()
     if key == "XC_GRID" and value in _GRID_BY_CODE:
@@ -249,7 +266,9 @@ def _canonical(key: str, value: str) -> tuple[str | None, str | None]:
     if key == "SCF_GUESS":
         return "guess.strategy", value.lower()
     if key == "SCF_CONVERGENCE" and re.fullmatch(r"\d{1,2}", value) and int(value) > 0:
-        return "scf.tol_diis_error", repr(10.0 ** -int(value))
+        convergence_key = _scf_convergence_key(rem)
+        if convergence_key is not None:
+            return convergence_key, repr(10.0 ** -int(value))
     return None, None
 
 
@@ -258,7 +277,7 @@ def _parameter_rows(rem: dict[str, str]) -> list[dict]:
     for key, value in rem.items():
         if key in _NOT_SETTINGS:
             continue
-        canonical_key, canonical_value = _canonical(key, value)
+        canonical_key, canonical_value = _canonical(key, value, rem)
         rows.append(
             {
                 "raw_key": key,
@@ -297,6 +316,9 @@ _SG_GRID = re.compile(r"^[ \t]*Using SG-(\d) standard quadrature grid[ \t]*$", r
 _SCF_THRESHOLD = re.compile(r"^[ \t]*SCF converges when (.+?) is below (\S+)[ \t]*$", re.MULTILINE)
 
 
+_REPORTED_SCF_KEYS = {"DIIS error": "scf.tol_diis_error", "RMS gradient": "scf.tol_orbital_gradient"}
+
+
 def _reported_row(raw_key, raw_value, canonical_key, canonical_value, section, value_type, unit=None) -> dict:
     return {
         "raw_key": raw_key,
@@ -324,15 +346,14 @@ def _reported_of_job(job: str) -> dict[str, dict]:
     thresholds = set(_SCF_THRESHOLD.findall(job))
     if len(thresholds) == 1:
         statement, value = thresholds.pop()
-        if statement == "DIIS error":
+        canonical_key = _REPORTED_SCF_KEYS.get(statement)
+        if canonical_key is not None:
             try:
                 number = float(value)
             except ValueError:
                 number = None
             if number is not None and math.isfinite(number):
-                rows["DIIS error"] = _reported_row(
-                    "DIIS error", value, "scf.tol_diis_error", repr(number), "scf", "float"
-                )
+                rows[statement] = _reported_row(statement, value, canonical_key, repr(number), "scf", "float")
     return rows
 
 
