@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 
 import pytest
@@ -333,3 +334,44 @@ def test_a_supersession_deprecating_calculations_opens_tasks_in_constant_stateme
         assert sorted(opened, key=str) == sorted(expected, key=str), "one task per record and source"
 
     assert counts[2] == counts[6] > 0
+
+
+def test_withdrawing_a_transport_a_solve_cites_opens_no_task(client, db_session, curator):
+    """A transport a solve cites is identity, not a source an approval waits for: no task opens and the solve stays listed."""
+    from app.db.models.common import ScientificOriginKind
+    from app.db.models.network_pdep import NetworkSolveTransport
+    from tests.services.scientific_read._factories import (
+        make_literature,
+        make_network,
+        make_network_solve,
+        make_species,
+        make_species_entry,
+        make_transport,
+        next_inchi_key,
+    )
+
+    network = make_network(db_session)
+    solve = make_network_solve(db_session, network=network)
+    lj_entry = make_species_entry(db_session, make_species(db_session, inchi_key=next_inchi_key("RST")))
+    library = make_transport(
+        db_session,
+        species_entry=lj_entry,
+        scientific_origin=ScientificOriginKind.estimated,
+        literature_id=make_literature(db_session, title="Library of transport values").id,
+        backed=False,
+    )
+    db_session.add(NetworkSolveTransport(solve_id=solve.id, species_entry_id=lj_entry.id, transport_id=library.id))
+    db_session.flush()
+    approve_calculations(db_session, T.network_solve, solve.id)
+    approve(db_session, T.network_solve, solve.id)
+    approve(db_session, T.network, network.id)
+
+    set_record_review_status(
+        db_session, record_type=T.transport, record_id=library.id, status=S.rejected, actor=curator
+    )
+
+    assert _tasks(db_session) == []
+    listed = client.get(f"/api/v1/scientific/network-solves/search?network_ref={network.public_ref}&profile=curated")
+    assert listed.status_code == 200, listed.text[:500]
+    (record,) = listed.json()["records"]
+    assert solve.public_ref in json.dumps(record)
