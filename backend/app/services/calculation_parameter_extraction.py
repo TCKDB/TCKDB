@@ -189,7 +189,7 @@ def _observations_of(
         reporter = {
             "gaussian": parse_gaussian_reported,
             "orca": parse_orca_reported,
-            "molpro": molpro_parameter_parser.parse_reported_parameters,
+            "molpro": molpro_parameter_parser.parse_reported_settings,
         }.get(software)
         if reporter is not None:
             reported = reporter(text)
