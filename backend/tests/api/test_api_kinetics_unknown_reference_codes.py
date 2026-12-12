@@ -57,8 +57,11 @@ from __future__ import annotations
 
 import pytest
 
+from app.db.models.calculation import CalculationArtifact
+from app.db.models.common import ArtifactKind, ArtifactMaskingRule
 from app.db.models.statmech import Statmech
 from tests.services.scientific_read._factories import (
+    make_calculation,
     make_chem_reaction,
     make_reaction_entry,
     make_species,
@@ -373,6 +376,51 @@ def test_a_tunneling_artifact_locator_that_matches_nothing_is_a_coded_404(
 
     accepted = client.post(_KINETICS, json=_rate(tunneling_application=tunneling))
     assert accepted.status_code == 201, accepted.text[:800]
+
+
+def test_a_tunneling_artifact_can_be_cited_by_the_digest_of_the_file_that_was_sent(
+    client, corpus, db_session
+):
+    """A masked log is stored under its own digest; its producer cites the digest of what it sent."""
+    ts_entry, _statmechs = corpus
+    calculation = make_calculation(db_session, transition_state_entry_id=ts_entry.id)
+    db_session.add(
+        CalculationArtifact(
+            calculation_id=calculation.id,
+            kind=ArtifactKind.output_log,
+            uri="s3://bucket/masked.log",
+            sha256="b" * 64,
+            bytes=1,
+            filename="ts.log",
+            original_sha256="a" * 64,
+            masking_rule=ArtifactMaskingRule.gaussian_timing,
+            masking_rule_version=1,
+        )
+    )
+    db_session.flush()
+    tunneling = {
+        "model": "wigner",
+        "transition_state_entry_ref": ts_entry.public_ref,
+        "imaginary_frequency_cm1": -1500.0,
+        "result_artifact_calculation_ref": calculation.public_ref,
+    }
+
+    for digest in ("a" * 64, "b" * 64):
+        accepted = client.post(
+            _KINETICS, json=_rate(tunneling_application={**tunneling, "result_artifact_sha256": digest})
+        )
+        assert accepted.status_code == 201, (digest, accepted.text[:800])
+
+    refused = client.post(
+        _KINETICS, json=_rate(tunneling_application={**tunneling, "result_artifact_sha256": "c" * 64})
+    )
+    _missing(
+        refused,
+        code="unknown_calculation_artifact_ref",
+        field="tunneling_application.result_artifact_calculation_ref",
+        kind="calculation_artifact",
+        ref=calculation.public_ref,
+    )
 
 
 def test_a_network_kinetics_ref_that_is_not_there_is_a_coded_404(client, corpus):

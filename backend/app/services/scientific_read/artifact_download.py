@@ -77,6 +77,7 @@ def recorded_masking(session: Session, sha256: str) -> RecordedMasking:
     """The originals and rules recorded on every row that points at the object with this digest.
 
     Rows that differ only in masked values share the object and each records its own original, so this is a set.
+    It spans every such row, whoever uploaded it: the object's bytes are served to any authenticated caller.
     """
     rows = session.execute(
         select(

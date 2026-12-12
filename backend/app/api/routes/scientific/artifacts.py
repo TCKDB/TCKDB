@@ -395,6 +395,8 @@ def download_approved_artifact(
     ``X-TCKDB-Served-SHA256`` and ``ETag`` are the digest of the body.
     ``X-TCKDB-Original-SHA256`` lists the digest of each file as uploaded and
     ``X-TCKDB-Masking`` names the rule, both ``none`` when nothing was masked.
+    Both cover every row that points at this object, whoever uploaded it, as
+    the bytes themselves are served to any authenticated caller.
 
     When that verification fails, this route does more than answer: it
     writes an ``artifact_integrity_event``, which hard-fails the owning
