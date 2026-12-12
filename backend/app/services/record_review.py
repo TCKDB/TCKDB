@@ -99,6 +99,7 @@ from app.services.review_sources import (
     WITHDRAWN_STATUSES,
     dependency_depth,
     describe_sources,
+    required_source_closure,
     required_source_keys,
     required_sources,
     review_statuses,
@@ -878,6 +879,9 @@ def _deprecate_replaced(
     A record replaced through a submission takes with it the calculations of that submission that its basis
     reads, unless another record that is not deprecated reads them too, as a submission approval does.
     """
+    approved = list(approved)
+    # A record the call approves must find its sources approved at commit, so they are not deprecated here.
+    resting = required_source_closure(session, approved)
     candidates: set[_RecordKey] = set()
     through: set[_RecordKey] = set()
     for key in approved:
@@ -899,6 +903,7 @@ def _deprecate_replaced(
         )
         .order_by(RecordReview.record_type, RecordReview.record_id)
     ).all()
+    standing = [key for key in standing if tuple(key) not in resting]
     leaving = {(record_type, record_id) for record_type, record_id in standing} & through
     calculations = set().union(*(chains.carried.get(key, set()) for key in leaving)) if leaving else set()
     movable: set[int] = set()
@@ -922,6 +927,8 @@ def _deprecate_replaced(
             ).all()
         )
         for calculation_id, current in statuses.items():
+            if (SubmissionRecordType.calculation, calculation_id) in resting:
+                continue
             if RecordReviewStatus.deprecated in _ALLOWED_TRANSITIONS.get(current, frozenset()):
                 movable.add(calculation_id)
             elif current is not RecordReviewStatus.deprecated:

@@ -581,6 +581,17 @@ def required_source_keys(session: Session, keys: Iterable[Key], found: dict[Key,
     return {(source_type, source_id) for sources in found.values() for source_type, source_id, _ in sources}
 
 
+def required_source_closure(session: Session, keys: Iterable[Key]) -> set[Key]:
+    """Every record ``keys`` rest on, directly or through the required sources of those sources."""
+    reached: set[Key] = set()
+    frontier = set(keys)
+    while frontier:
+        found = required_source_keys(session, frontier) - reached
+        reached |= found
+        frontier = found
+    return reached
+
+
 def review_statuses(session: Session, keys: Iterable[Key]) -> dict[Key, RecordReviewStatus]:
     """The stored review status of each record of ``keys`` that has a review row."""
     by_type: dict[SubmissionRecordType, list[int]] = defaultdict(list)

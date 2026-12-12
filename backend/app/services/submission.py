@@ -79,7 +79,12 @@ from app.services.record_review import (
     split_unapprovable_targets,
     unapprovable_entry,
 )
-from app.services.review_sources import dependency_depth, required_source_keys, required_sources
+from app.services.review_sources import (
+    dependency_depth,
+    required_source_closure,
+    required_source_keys,
+    required_sources,
+)
 from app.services.scientific_read.handles import (
     handle_type_mismatch_error,
     is_ref_handle,
@@ -899,8 +904,7 @@ def plan_submission_approval(
         )
         # A record the approval moves to approved must find its sources approved at commit, so the superseded
         # records it rests on stay as they are.
-        approving = [(t.record_type, t.record_id) for t in would_approve]
-        resting = required_source_keys(session, [], {key: found[key] for key in approving if key in found})
+        resting = required_source_closure(session, [(t.record_type, t.record_id) for t in would_approve])
         stays = resting & {(t.record_type, t.record_id) for t in deprecable}
         kept_standing = sorted({*kept_standing, *approved_among(session, stays)}, key=lambda key: (key[0].value, key[1]))
         deprecable = _without_kept(session, deprecable, kept | stays)
@@ -980,8 +984,9 @@ def approve_submission(
     as ``{record_type, record_ref}``; a curator deprecates it by hand once the
     replacement is complete.
 
-    A record of the prior submission that a record this call approves requires as a source stays as it is too,
-    and is listed in ``kept_out`` when approved, so the approval commits.
+    A record of the prior submission that a record this call approves requires as a source, directly or through
+    the sources of those sources, stays as it is too, even when a record of this submission replaces it, and is
+    listed in ``kept_out`` when approved, so the approval commits.
 
     A calculation of the prior submission whose review status cannot move to
     ``deprecated`` (it is under review) is left as it is, as the later approval
