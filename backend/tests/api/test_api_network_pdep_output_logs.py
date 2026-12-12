@@ -30,6 +30,7 @@ from tests.api.test_api_artifact_sp_energy_hook import (  # noqa: F401  (stub_st
 from tests.scripts.test_pdep_ingestion import FIXTURE_DIR
 
 CODE = "output_log_not_fully_read"
+ROOT_FIXTURE = Path(__file__).parents[1] / "fixtures" / "pdep" / "hydrazine_data_root"
 _URL = "/api/v1/uploads/networks/pdep"
 NWCHEM_LOG = (
     b"                  Northwest Computational Chemistry Package (NWChem) 7.2.0\n"
@@ -120,6 +121,22 @@ def test_the_warnings_are_stored_on_their_calculations(client, db_session) -> No
             select(CalculationArtifact).where(CalculationArtifact.calculation_id == calculation.id)
         ).all()
         assert len(stored) == 1, key
+
+
+def test_logs_found_under_a_separate_data_root_are_read_by_the_server(client, db_session) -> None:
+    run = ROOT_FIXTURE / "run"
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True, data_root=ROOT_FIXTURE / "data_MRCI")
+
+    body = _deposit(client, copy.deepcopy(payload))
+
+    assert {key: w["context"]["program"] for key, w in _coverage(body).items()} == _LOGGED
+    filled = [w for w in body["warnings"] if w["code"] == "software_release_version_filled_from_artifact"]
+    assert len(filled) == 2
+    assert {w["context"]["version"] for w in filled} == {"2022.2"}
+    assert {w["context"]["depositor_supplied"]["declared_software"] for w in filled} == {"Molpro"}
+    stored = db_session.scalars(select(CalculationArtifact)).all()
+    assert len(stored) == len(_LOGGED)
+    assert {row.filename for row in stored} == {"freq.out", "sp.out", "scan.out"}
 
 
 def test_a_version_the_declared_release_lacked_is_read_from_the_log_of_the_network_deposit(client, db_session) -> None:

@@ -36,6 +36,12 @@ dataset must never require a code release.
 - One new revision, `c2e8a5d7f419`: the three columns, two check constraints, a partial index on `original_sha256`, and the accepted-science guard on `calculation_artifact` recreated to cover the new columns. `downgrade` stops while any row records an original. No new environment variable. `tckdb-schemas` 0.207.13 rewords the `artifact_integrity_failed` escape hatch; producer contract regenerated. The nine rubric pins move with no version bump, each recorded in `unbumped_overrides`, because the fingerprint covers the model and the model gained three columns.
 - Logs stored before this change are masked by `backend/scripts/ops/mask_stored_gaussian_logs.py` (`--dry-run`, then `--apply`; see `backend/docs/deployment/migrations.md`). It writes the masked object, repoints every row of the old digest, records the old digest as `original_sha256` and leaves the old object in the store. A calculation that was ever approved is repointed under a declared `accepted_science_repair`, which marks its stored reviews and reproducibility assessments stale. An archive restored from before this change brings the unmasked logs back; run the script afterwards.
 
+## PDep ingester: a data root outside the run directory (Unreleased)
+
+- `build_network_pdep_payload(..., data_root=DIR)` and `python -m scripts.pdep_ingestion.cli --data-root DIR` find `Log()` files and species data files that are not under `<run_dir>/Data`. The run's own `Data` is searched first and the data root only for what is not there, with the same containment check, so the option adds files and never changes one that already resolves. Without it nothing changes.
+- A data file taken from the data root is refused, with a follow-up naming both directories, when its `Log()` paths name a different data directory than `input.py` does for it; the files taken from the data root are listed in the gap report.
+- A transition state's `irc.out` beside its frequency log in the data root is attached as it is under `Data`. No schema, migration or environment variable change.
+
 ## Backend: the database refuses an approval whose sources are not approved (Unreleased)
 
 - An approval of a thermo, statmech, kinetics, transport or network solve record whose required sources are not all approved is now also refused by the database at commit, as `required_sources_not_approved` (409), for a writer that bypasses the service. Sources approved in the same transaction count, in either order; identity records such as a solve's cited transport never gate.
