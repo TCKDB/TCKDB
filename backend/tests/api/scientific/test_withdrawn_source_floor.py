@@ -491,3 +491,64 @@ def test_lookup_thermo_does_not_find_a_thermo_with_a_withdrawn_source(client, db
     assert [r for r in curated.json()["results"] if r["resource_type"] == "thermo"] == []
     assert exploratory.json()["match"]["status"] == "exact"
     assert [r["id"] for r in exploratory.json()["results"] if r["resource_type"] == "thermo"] == [thermo.id]
+
+
+#: The length of the next alkane: each species of a world has a SMILES of its own.
+_CHAIN = [0]
+
+
+def _mechanism_world(session, size: int) -> list[str]:
+    """``size`` approved reactions, each with two approved species and one approved kinetics: their reaction entry refs."""
+    from app.db.models.common import ThermoTargetKind
+    from tests.services.scientific_read._factories import attach_thermo_nasa, make_chem_reaction
+
+    refs = []
+    for _ in range(size):
+        _CHAIN[0] += 1
+        species_entries = []
+        for smiles in ("C" * _CHAIN[0], "C" * _CHAIN[0] + "O"):
+            species = make_species(session, smiles=smiles, inchi_key=next_inchi_key("MECH"))
+            owner = make_species_entry(session, species)
+            thermo = make_thermo_scalar(session, species_entry=owner)
+            thermo.phase = "gas"
+            thermo.reference_pressure_bar = 1.01325
+            thermo.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
+            attach_thermo_nasa(session, thermo=thermo)
+            approve_calculations(session, T.thermo, thermo.id)
+            approve(session, T.thermo, thermo.id)
+            _approve_identities(session, owner)
+            species_entries.append(owner)
+        reaction = make_chem_reaction(
+            session, reactants=[species_entries[0].species], products=[species_entries[1].species]
+        )
+        reaction_entry = make_reaction_entry(
+            session, reaction=reaction, reactant_entries=[species_entries[0]], product_entries=[species_entries[1]]
+        )
+        kinetics = make_kinetics(session, reaction_entry=reaction_entry, direction="forward")
+        approve_calculations(session, T.kinetics, kinetics.id)
+        approve(session, T.kinetics, kinetics.id)
+        approve(session, T.reaction_entry, reaction_entry.id)
+        approve(session, T.reaction, reaction_entry.reaction_id)
+        refs.append(reaction_entry.public_ref)
+    return refs
+
+
+def test_curated_chemkin_export_costs_the_same_extra_statements_for_any_number_of_records(
+    client, db_session, login_as, _api_curator_user
+):
+    """The floor adds no statement per record: curated minus exploratory is the same for 2 and 10 reactions."""
+    login_as(_api_curator_user)
+    extra = {}
+    for size in (2, 10):
+        refs = _mechanism_world(db_session, size)
+        body = {"seed": {"reaction_refs": refs}, "min_review_status": "not_reviewed"}
+        counts = {}
+        for profile in ("curated", "exploratory"):
+            assert client.post(f"{BASE}/export/chemkin", params={"profile": profile}, json=body).status_code == 200
+            with marked_statements(db_session, "SELECT") as seen:
+                response = client.post(f"{BASE}/export/chemkin", params={"profile": profile}, json=body)
+            assert response.status_code == 200, response.text[:500]
+            counts[profile] = len(seen)
+        extra[size] = counts["curated"] - counts["exploratory"]
+
+    assert extra[2] == extra[10], extra

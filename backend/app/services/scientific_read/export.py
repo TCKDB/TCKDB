@@ -90,6 +90,7 @@ from app.services.scientific_read.common import (
     linked_evidence_predicate,
     visible_statuses,
     where_visible,
+    withdrawn_flag,
     withdrawn_under_profile,
 )
 from app.services.scientific_read.export_withhold import WithheldBatcher
@@ -1014,12 +1015,13 @@ def select_candidate_ids(
     deposition, id. Nothing is picked here. The default trust posture never
     surfaces rejected/deprecated here — export is a clean-by-default artifact.
     """
-    rows = session.execute(
-        select(model.id, model.created_at).where(parent_column == parent_id)
-    ).all()
+    withdrawn_column = withdrawn_flag(model.id, record_type, profile=profile)
+    columns = [model.id, model.created_at] + ([withdrawn_column] if withdrawn_column is not None else [])
+    rows = session.execute(select(*columns).where(parent_column == parent_id)).all()
     if not rows:
         return [], {}
     created_at = {r.id: r.created_at for r in rows}
+    withdrawn = {r.id for r in rows if withdrawn_column is not None and r.withdrawn_source}
     ids = [r.id for r in rows]
     badges = fetch_review_badges(
         session, record_type=record_type, record_ids=ids
@@ -1029,7 +1031,6 @@ def select_candidate_ids(
         badges, ids, record_type=record_type, min_review_status=min_review_status, admit=admit, left_out=left_out
     )
     visible_ids = [i for i in scientific if badges[i].status in visible]
-    withdrawn = withdrawn_under_profile(session, record_type, visible_ids, profile=profile)
     visible_ids = [i for i in visible_ids if i not in withdrawn]
     if not visible_ids:
         return [], {}

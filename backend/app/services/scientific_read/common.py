@@ -794,6 +794,19 @@ def withdrawn_free_predicate(id_column: Any, record_type: SubmissionRecordType, 
     return None if withdrawn is None else ~withdrawn
 
 
+def withdrawn_flag(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
+    """A SQL column true for the rows with a withdrawn required source, for a select that already reads the rows.
+
+    ``None`` when the profile leaves nothing out for the type. Costs no statement of its own, unlike
+    :func:`withdrawn_under_profile`, which a per-parent caller would repeat for every parent.
+    """
+    profile = profile if profile is not None else current_read_profile()
+    if not _withdrawn_applies(record_type, profile):
+        return None
+    withdrawn = review_sources.withdrawn_predicate(id_column, record_type)
+    return None if withdrawn is None else withdrawn.label("withdrawn_source")
+
+
 def withdrawn_under_profile(
     session: Session, record_type: SubmissionRecordType, ids: Iterable[int], *, profile: Any = None
 ) -> set[int]:
