@@ -24,6 +24,7 @@ from urllib.parse import quote
 
 import httpx
 
+from tckdb_client.curation_types import RecordSourceTask, RecordSourceTaskPage, SubmissionApprovalPlan
 from tckdb_client.errors import (
     TCKDBAuthenticationError,
     TCKDBConflictError,
@@ -611,6 +612,9 @@ _UNCODED_413_MESSAGE = (
     "71.5 MiB of files once they are base64-encoded into the JSON body. Send the files separately "
     "(TCKDBClient.upload_artifacts) or split the deposit into smaller requests."
 )
+
+
+_SOURCE_TASK_OUTCOMES = frozenset({"stands", "affected"})
 
 
 class TCKDBClient:
@@ -1702,6 +1706,67 @@ class TCKDBClient:
             "/admin/record-deletions",
             {"record_type": record_type, "public_ref": public_ref, "reason": reason},
         )
+
+    # ------------------------------------------------------------------
+    # Curator methods
+    # ------------------------------------------------------------------
+    #
+    # Server-gated to curators and admins: the client sends the key it holds and surfaces the server's 403.
+    # A rejected source withdraws the records that rest on it through the chain of required sources; a deprecated
+    # source withdraws only its direct dependents.
+
+    def approval_plan(self, submission_id: int) -> SubmissionApprovalPlan:
+        """``GET /submissions/{submission_id}/approval-plan`` — what approving the submission would do.
+
+        Nothing is changed. The plan lists, by public ref, the records it would approve, deprecate or refuse; a
+        refused entry carries its ``reason`` code and the unapproved ``required_sources`` it rests on.
+        """
+        return self.request_json("GET", f"/submissions/{int(submission_id)}/approval-plan").data
+
+    def list_record_source_tasks(
+        self,
+        *,
+        state: Literal["open", "resolved", "all"] | None = None,
+        offset: int | None = None,
+        limit: int | None = None,
+    ) -> RecordSourceTaskPage:
+        """``GET /record-source-tasks`` — tasks for approved records whose required source was withdrawn.
+
+        Only the arguments that are set are sent; the server lists ``open`` tasks by default.
+        """
+        return self.request_json(
+            "GET", "/record-source-tasks", params={"state": state, "offset": offset, "limit": limit}
+        ).data
+
+    def get_record_source_task(self, task_ref: str) -> RecordSourceTask:
+        """``GET /record-source-tasks/{task_ref}`` — one task by its public ref.
+
+        An unknown ref raises a 404 ``handle_not_found``; a ref of another type raises a 422
+        ``handle_type_mismatch``.
+        """
+        return self.request_json("GET", f"/record-source-tasks/{quote(task_ref, safe='')}").data
+
+    def resolve_record_source_task(
+        self,
+        task_ref: str,
+        outcome: Literal["stands", "affected"],
+        note: str | None = None,
+    ) -> RecordSourceTask:
+        """``POST /record-source-tasks/{task_ref}/resolve`` — close a task with the curator's answer.
+
+        ``outcome`` is required. ``stands`` stops the withdrawal at this record: it is no longer withdrawn by that
+        source, and nothing above it is withdrawn through it. ``affected`` leaves it withdrawn. Any other value
+        raises :class:`ValueError` before a request is sent. ``note`` is sent only when given.
+
+        The server refuses an unknown ref with 404 ``handle_not_found``, a ref of another type or a missing
+        ``outcome`` with 422 (``handle_type_mismatch`` for the former), and a caller who is not a curator with 403.
+        """
+        if outcome not in _SOURCE_TASK_OUTCOMES:
+            raise ValueError(f"outcome must be one of {sorted(_SOURCE_TASK_OUTCOMES)}; got {outcome!r}")
+        body: dict[str, Any] = {"outcome": outcome}
+        if note is not None:
+            body["note"] = note
+        return self.request_json("POST", f"/record-source-tasks/{quote(task_ref, safe='')}/resolve", json=body).data
 
     # ------------------------------------------------------------------
     # Scientific read/query methods (/api/v1/scientific/*)

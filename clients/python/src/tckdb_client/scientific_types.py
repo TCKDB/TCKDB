@@ -125,6 +125,56 @@ class ReferencePagination(TypedDict):
     next_cursor: NotRequired[str | None]
 
 
+class RestsOnCounts(TypedDict):
+    """Sources of one class, counted by review status.
+
+    ``withheld`` counts rejected plus deprecated sources under every profile. Under ``curated``, ``rejected`` and
+    ``deprecated`` are ``None``, so ``withheld`` is then the only count of them.
+    """
+
+    approved: int
+    under_review: int
+    not_reviewed: int
+    rejected: int | None
+    deprecated: int | None
+    withheld: int
+
+
+class WithdrawnRoot(TypedDict):
+    """A source that withdraws a record: ``ref`` is its public ref, ``kind`` its record type."""
+
+    ref: str
+    kind: str
+    status: Literal["rejected", "deprecated"]
+
+
+class RestsOn(TypedDict):
+    """What a product record's approval rests on, as counts of its sources by review status.
+
+    ``sources_withdrawn`` is true when a required source is withdrawing the record and no curator has resolved the
+    record as standing. A rejected source withdraws through the chain of required sources at any depth; a deprecated
+    one withdraws only its direct dependents. ``withdrawn_roots`` names those sources, and is empty when
+    ``sources_withdrawn`` is false.
+    """
+
+    required: RestsOnCounts
+    identities: RestsOnCounts
+    not_approved_required: int
+    sources_withdrawn: bool
+    withdrawn_roots: list[WithdrawnRoot]
+
+
+class RecordReviewBadge(TypedDict):
+    """The review badge a record carries. ``rests_on`` is set on product records only."""
+
+    status: Literal["not_reviewed", "under_review", "approved", "rejected", "deprecated"]
+    reviewed_at: NotRequired[str | None]
+    reviewer_kind: NotRequired[Literal["human", "automated", "system"] | None]
+    note: NotRequired[str | None]
+    evidence_gaps: NotRequired[list[JSONDict]]
+    rests_on: NotRequired[RestsOn | None]
+
+
 class ScientificRequestEcho(TypedDict, total=False):
     filter: JSONDict
     sort: OrderEcho
@@ -1957,6 +2007,10 @@ CalculationAnalyticsResponse: TypeAlias = AnalyticsResponse[
 
 
 __all__ = [
+    "RecordReviewBadge",
+    "RestsOn",
+    "RestsOnCounts",
+    "WithdrawnRoot",
     "AnalyticsRecord",
     "AnalyticsRequestEcho",
     "AnalyticsResponse",
