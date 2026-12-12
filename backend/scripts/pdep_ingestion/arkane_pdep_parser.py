@@ -798,7 +798,7 @@ def parse_data_file(text: str) -> DataFile:
     )
 
 
-def resolve_log_path(embedded_path: str, run_dir: Path) -> Path:
+def resolve_log_path(embedded_path: str, run_dir: Path, *, data_root: Path | None = None) -> Path:
     """Resolve an embedded ``Log('/home/.../Data/<x>/<f>')`` path onto disk.
 
     Gotcha #3: the embedded paths point at the author's home directory. We
@@ -807,14 +807,35 @@ def resolve_log_path(embedded_path: str, run_dir: Path) -> Path:
     ``Data-<tag>``, else only the file name. Both the capitalised ``Data``
     (older runs) and lowercase ``data`` (newer runs) layouts are honoured:
     whichever directory actually exists under ``run_dir`` is used as the root.
+    With ``data_root``, a file not found under the run's data directory is looked for under it, with the same
+    containment guard.
     """
+    return _resolve_log(embedded_path, run_dir, data_root)[1]
+
+
+_DATA_DIRECTORY = re.compile(r"data([_-].*)?", re.IGNORECASE)
+
+
+def named_data_directory(embedded_path: str) -> str | None:
+    """The innermost ``Data``/``data``/``data_<tag>``/``Data-<tag>`` directory an embedded path names, if any."""
+    named = [part for part in embedded_path.split("/")[:-1] if _DATA_DIRECTORY.fullmatch(part)]
+    return named[-1] if named else None
+
+
+def _resolve_log(embedded_path: str, run_dir: Path, data_root: Path | None) -> tuple[Path, Path]:
+    """The directory a log's tail is rooted at, and the log's path under it."""
     parts = embedded_path.split("/")
-    named = [i for i, part in enumerate(parts[:-1]) if re.fullmatch(r"data([_-].*)?", part, re.IGNORECASE)]
+    named = [i for i, part in enumerate(parts[:-1]) if _DATA_DIRECTORY.fullmatch(part)]
     tail = "/".join(parts[named[-1] + 1:]) if named else Path(embedded_path).name
     # Prefer whichever data directory exists on disk (Data then data); default
     # to capitalised ``Data`` so behaviour is unchanged for the common layout.
-    data_root = _data_root(run_dir)
-    return _inside(data_root, (data_root / tail).resolve())
+    run_root = _data_root(run_dir)
+    in_run = _inside(run_root, (run_root / tail).resolve())
+    if data_root is None or in_run.exists():
+        return run_root, in_run
+    extra_root = Path(data_root).resolve()
+    in_extra = _inside(extra_root, (extra_root / tail).resolve())
+    return (extra_root, in_extra) if in_extra.exists() else (run_root, in_run)
 
 
 def _data_root(run_dir: Path) -> Path:
@@ -840,7 +861,11 @@ _IRC_LOG_NAME = re.compile(r"irc([_-][^/]*)?\.(out|log)", re.IGNORECASE)
 
 
 def find_irc_logs(
-    frequencies_log: str, run_dir: Path, *, other_frequency_logs: Iterable[str] = ()
+    frequencies_log: str,
+    run_dir: Path,
+    *,
+    other_frequency_logs: Iterable[str] = (),
+    data_root: Path | None = None,
 ) -> tuple[list[Path], str | None]:
     """IRC logs staged in a transition state's data directory, sorted by name, and why none were looked for.
 
@@ -849,18 +874,18 @@ def find_irc_logs(
     root, or in a directory that holds another transition state's frequency log (``other_frequency_logs``), has no
     directory of its own, so nothing is taken from it and the reason is returned.
     """
-    ts_dir = resolve_log_path(frequencies_log, run_dir).parent
-    data_root = _data_root(run_dir)
-    if ts_dir == data_root:
+    root, frequencies_path = _resolve_log(frequencies_log, run_dir, data_root)
+    ts_dir = frequencies_path.parent
+    if ts_dir == root:
         return [], "its frequency log is in the data root, shared by every transition state"
-    if any(resolve_log_path(other, run_dir).parent == ts_dir for other in other_frequency_logs):
+    if any(resolve_log_path(other, run_dir, data_root=data_root).parent == ts_dir for other in other_frequency_logs):
         return [], "its frequency log's directory also holds another transition state's frequency log"
     if not ts_dir.is_dir():
         return [], None
     logs = []
     for candidate in sorted(ts_dir.iterdir()):
         if _IRC_LOG_NAME.fullmatch(candidate.name):
-            _inside(data_root, candidate.resolve())
+            _inside(root, candidate.resolve())
             if candidate.is_file():
                 logs.append(candidate)
     return logs, None

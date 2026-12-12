@@ -30,7 +30,9 @@ The three parser gotchas are handled here (see ``units.py``):
    ``output.py`` and take bar directly -- no atm->bar conversion is applied,
    and the Chebyshev coefficients are unit-invariant under that relabelling.
 3. ``Log(...)`` paths re-rooted at ``<run_dir>/Data`` (``resolve_log_path``), also when the author's directory is
-   named ``data_<tag>``.
+   named ``data_<tag>``. With ``data_root``, a log or data file not under ``<run_dir>/Data`` is looked for there.
+A data file from there whose ``Log()`` paths name another data directory than ``input.py`` does is refused and named in
+the follow-ups; the files taken from there are listed in ``GapReport.data_files_from_data_root``.
 
 With ``include_artifacts``, a transition state's ``irc.out`` / ``irc_<tag>.out`` files beside its frequency log are
 attached as ``irc`` calculations (``find_irc_logs``), at the program, version, method and basis the log itself
@@ -65,6 +67,7 @@ from .arkane_pdep_parser import (
     PlogFit,
     SupportingInfo,
     find_irc_logs,
+    named_data_directory,
     parse_all_conformers,
     parse_arkane_log,
     parse_data_file,
@@ -290,6 +293,9 @@ class _ParsedRun:
     csv: dict[str, SupportingInfo]
     data_files: dict[str, DataFile]
     arkane: ArkaneLogHeader | None = None
+    data_root: Path | None = None
+    data_root_files: list[str] = field(default_factory=list)
+    data_root_refused: list[str] = field(default_factory=list)
 
 
 #: Treatments that claim hindered rotors; a statmech record stating one lists its torsions.
@@ -318,6 +324,7 @@ class GapReport:
     transport_declared: list[str] = field(default_factory=list)
     transport_undeclared: list[str] = field(default_factory=list)
     followups: list[str] = field(default_factory=list)
+    data_files_from_data_root: list[str] = field(default_factory=list)
 
 
 def _fit_bounds_bar_kelvin(fit: ChebyshevFit) -> tuple[float, float]:
@@ -340,31 +347,41 @@ def _fit_bounds_bar_kelvin(fit: ChebyshevFit) -> tuple[float, float]:
     )
 
 
-def _resolve_data_file(run_dir: Path, data_file: str) -> Path | None:
-    """Resolve a declared species/TS ``Data/<x>.py`` data-file onto disk.
+def _resolve_data_file(run_dir: Path, data_file: str, data_root: Path | None = None) -> tuple[Path | None, bool]:
+    """Resolve a declared species/TS ``Data/<x>.py`` data-file onto disk, and whether it came from ``data_root``.
 
     Mirrors :func:`resolve_log_path`'s re-rooting idea for the *data-file*
     reference itself: many runs record an absolute author-home path
     (``/home/.../PES.../data/NN.py``) that does not exist on this box. Tried in
     order: the path as given relative to ``run_dir``; the path as an existing
     absolute path; then the basename under ``<run_dir>/Data`` or
-    ``<run_dir>/data``. Returns ``None`` when nothing resolves.
+    ``<run_dir>/data``, then under ``data_root``. Returns ``None`` when nothing resolves.
     """
     as_given = run_dir / data_file
     if as_given.exists():
-        return as_given
+        return as_given, False
     absolute = Path(data_file)
     if absolute.is_absolute() and absolute.exists():
-        return absolute
+        return absolute, False
     base = Path(data_file).name
     for sub in ("Data", "data"):
         candidate = run_dir / sub / base
         if candidate.exists():
-            return candidate
-    return None
+            return candidate, False
+    if data_root is not None and (candidate := Path(data_root) / base).exists():
+        return candidate, True
+    return None, False
 
 
-def _load_run(run_dir: Path) -> _ParsedRun:
+def _data_directories_disagree(declared: str, data_file: DataFile) -> list[str]:
+    """The data directories a file's ``Log()`` paths name that differ from the one the input declared for it."""
+    declared_directory = named_data_directory(declared)
+    logs = [data_file.energy_log, data_file.geometry_log, data_file.frequencies_log, *data_file.scan_logs]
+    named = {named_data_directory(log) for log in logs if log}
+    return sorted(name for name in named - {None} if declared_directory is not None and name != declared_directory)
+
+
+def _load_run(run_dir: Path, data_root: Path | None = None) -> _ParsedRun:
     run_dir = Path(run_dir)
     inp = parse_input_file((run_dir / "input.py").read_text())
     out_text = (run_dir / "output.py").read_text()
@@ -376,20 +393,35 @@ def _load_run(run_dir: Path) -> _ParsedRun:
     # Only ``.py`` data-files carry the regex/Log statmech this parser reads;
     # ``.yml`` (Arkane YAML statmech) references are recognised at the input
     # level but not parsed here (recorded fail-loud in the builder instead).
+    # A file taken from ``data_root`` is refused when its Log() paths name a data directory other than the one
+    # the input names for it: sibling roots for other levels of theory share file names.
     data_files: dict[str, DataFile] = {}
-    for label, sp in inp.species.items():
-        if sp.data_file and sp.data_file.endswith(".py"):
-            p = _resolve_data_file(run_dir, sp.data_file)
-            if p is not None:
-                data_files[label] = parse_data_file(p.read_text())
-    for label, ts in inp.transition_states.items():
-        if ts.data_file and ts.data_file.endswith(".py"):
-            p = _resolve_data_file(run_dir, ts.data_file)
-            if p is not None:
-                data_files[label] = parse_data_file(p.read_text())
+    from_root: list[str] = []
+    refused: list[str] = []
+    declared = [(label, sp.data_file) for label, sp in inp.species.items()]
+    declared += [(label, ts.data_file) for label, ts in inp.transition_states.items()]
+    for label, data_file in declared:
+        if not (data_file and data_file.endswith(".py")):
+            continue
+        p, in_root = _resolve_data_file(run_dir, data_file, data_root)
+        if p is None:
+            continue
+        parsed = parse_data_file(p.read_text())
+        if in_root:
+            others = _data_directories_disagree(data_file, parsed)
+            if others:
+                refused.append(
+                    f"{label}: data file {p.name} in the data root not used; the input names data directory "
+                    f"{named_data_directory(data_file)}, the file's Log() paths name {', '.join(others)}"
+                )
+                continue
+            from_root.append(f"{label}: {p.name}")
+        data_files[label] = parsed
     log_path = run_dir / "arkane.log"
     arkane = parse_arkane_log(log_path.read_text(errors="replace")) if log_path.exists() else None
-    return _ParsedRun(run_dir, inp, conformers, fits, pdep_skips, csv, data_files, arkane)
+    return _ParsedRun(
+        run_dir, inp, conformers, fits, pdep_skips, csv, data_files, arkane, data_root, from_root, refused
+    )
 
 
 def _lot_opt(inp) -> dict:
@@ -534,6 +566,7 @@ def build_network_pdep_request(
     *,
     include_artifacts: bool = False,
     transport_declaration: Mapping[str, TransportDeclaration] | None = None,
+    data_root: Path | None = None,
 ):
     """Build a validated ``NetworkPDepUploadRequest`` from an Arkane run dir.
 
@@ -544,10 +577,14 @@ def build_network_pdep_request(
         large files (e.g. the 3 MB hindered-rotor ``scan.out``) are not read.
     :param transport_declaration: Origin of each species' collision parameters; see
         :func:`build_network_pdep_payload`.
+    :param data_root: Directory searched for ``Log()`` files and data files not found under ``<run_dir>/Data``.
     :returns: A ``NetworkPDepUploadRequest`` (schema-validated).
     """
     request_dict, gap = build_network_pdep_payload(
-        run_dir, include_artifacts=include_artifacts, transport_declaration=transport_declaration
+        run_dir,
+        include_artifacts=include_artifacts,
+        transport_declaration=transport_declaration,
+        data_root=data_root,
     )
     # Imported lazily so the parser modules stay importable without the app.
     from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
@@ -587,8 +624,12 @@ def build_network_pdep_payload(
     include_artifacts: bool = False,
     network_only: bool = False,
     transport_declaration: Mapping[str, TransportDeclaration] | None = None,
+    data_root: Path | None = None,
 ) -> tuple[dict, GapReport]:
     """Build the request as a plain dict plus a :class:`GapReport`.
+
+    ``data_root`` is a directory searched for ``Log()`` files and data files not found under
+    ``<run_dir>/Data``; it never replaces one that is. It must be a directory.
 
     With ``network_only``, a species ``input.py`` declares but the network does not name
     (:func:`network_species`) is skipped and listed in ``GapReport.species_skipped``; the request
@@ -602,9 +643,11 @@ def build_network_pdep_payload(
     Split out from :func:`build_network_pdep_request` so callers (the CLI and
     tests) can inspect coverage without importing the app / validating.
     """
-    run = _load_run(run_dir)
+    if data_root is not None and not Path(data_root).is_dir():
+        raise ValueError(f"data root {data_root} is not a directory")
+    run = _load_run(run_dir, data_root)
     inp = run.inp
-    gap = GapReport()
+    gap = GapReport(data_files_from_data_root=list(run.data_root_files), followups=list(run.data_root_refused))
     declarations = dict(transport_declaration or {})
     unknown = sorted(set(declarations) - set(inp.species))
     if unknown:
@@ -730,7 +773,7 @@ def build_network_pdep_payload(
             if zpe_ha is not None:
                 freq_calc["freq_zpe_hartree"] = zpe_ha
             if include_artifacts and data and data.frequencies_log:
-                art = _artifact(resolve_log_path(data.frequencies_log, run.run_dir))
+                art = _artifact(resolve_log_path(data.frequencies_log, run.run_dir, data_root=run.data_root))
                 if art:
                     freq_calc["artifacts"] = [art]
             calculations.append(freq_calc)
@@ -755,7 +798,7 @@ def build_network_pdep_payload(
             if data and energy_log is None and atom_count_of_xyz(info.xyz_text) == 1:
                 energy_log = data.geometry_log
             if include_artifacts and energy_log:
-                art = _artifact(resolve_log_path(energy_log, run.run_dir))
+                art = _artifact(resolve_log_path(energy_log, run.run_dir, data_root=run.data_root))
                 if art:
                     sp_calc["artifacts"] = [art]
             if atom_count_of_xyz(info.xyz_text) == 1:
@@ -782,7 +825,7 @@ def build_network_pdep_payload(
                 "level_of_theory": _lot_opt(inp),
             }
             if include_artifacts:
-                art = _artifact(resolve_log_path(data.scan_logs[0], run.run_dir))
+                art = _artifact(resolve_log_path(data.scan_logs[0], run.run_dir, data_root=run.data_root))
                 if art:
                     scan_calc["artifacts"] = [art]
             calculations.append(scan_calc)
@@ -906,7 +949,7 @@ def build_network_pdep_payload(
         if zpe_ha is not None:
             freq_calc["freq_zpe_hartree"] = zpe_ha
         if include_artifacts and data and data.frequencies_log:
-            art = _artifact(resolve_log_path(data.frequencies_log, run.run_dir))
+            art = _artifact(resolve_log_path(data.frequencies_log, run.run_dir, data_root=run.data_root))
             if art:
                 freq_calc["artifacts"] = [art]
         ts_calcs.append(freq_calc)
@@ -924,7 +967,7 @@ def build_network_pdep_payload(
                 ),
             }
             if include_artifacts and data and data.energy_log:
-                art = _artifact(resolve_log_path(data.energy_log, run.run_dir))
+                art = _artifact(resolve_log_path(data.energy_log, run.run_dir, data_root=run.data_root))
                 if art:
                     sp_calc["artifacts"] = [art]
             ts_calcs.append(sp_calc)
@@ -936,7 +979,9 @@ def build_network_pdep_payload(
                 for label, other in run.data_files.items()
                 if label != ts_label and label in inp.transition_states and other.frequencies_log
             ]
-            irc_logs, not_looked = find_irc_logs(data.frequencies_log, run.run_dir, other_frequency_logs=others)
+            irc_logs, not_looked = find_irc_logs(
+                data.frequencies_log, run.run_dir, other_frequency_logs=others, data_root=run.data_root
+            )
             if not_looked:
                 gap.followups.append(f"{ts_label}: IRC logs not looked for; {not_looked}")
             irc_keys: set[str] = set()
