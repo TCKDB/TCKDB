@@ -238,9 +238,9 @@ def test_released_records_state_the_family_the_depositor_text_and_the_surface_ke
 
 def test_the_frozen_release_is_the_current_format_and_its_bytes_match_their_checksums(db_session, released) -> None:
     manifest = load_manifest(db_session, released["release"])
-    assert (manifest.manifest_format_name, manifest.manifest_format_version) == (DATASET_RELEASE, 4)
-    assert manifest.document_json["format"] == {"name": DATASET_RELEASE, "version": 4}
-    assert FORMATS.current(DATASET_RELEASE).version == 4
+    assert (manifest.manifest_format_name, manifest.manifest_format_version) == (DATASET_RELEASE, 5)
+    assert manifest.document_json["format"] == {"name": DATASET_RELEASE, "version": 5}
+    assert FORMATS.current(DATASET_RELEASE).version == 5
     for row in manifest.artifacts:
         assert hashlib.sha256(row.content).hexdigest() == row.sha256
     report = verify_release(db_session, released["release"])
