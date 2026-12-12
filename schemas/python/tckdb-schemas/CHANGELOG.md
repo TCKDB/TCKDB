@@ -2,7 +2,7 @@
 
 ## 0.207.9 - 2026-12-12
 
-No schema changed. An output log is detected as Q-Chem from its `Welcome to Q-Chem` banner, so a Q-Chem log attached to a calculation is read for its settings, version, charge and multiplicity, level of theory, single-point energy, starting geometry and Hessian, and the `output_log_not_fully_read` warning no longer names it. `Q-Chem` and `qchem` are the same program wherever a declared program is compared with a detected one.
+No schema changed. A Q-Chem output log (banner `Welcome to Q-Chem`) attached to a calculation is read for its settings, version, charge and multiplicity, level of theory, single-point energy, starting geometry and Hessian, and `output_log_not_fully_read` no longer names it. `Q-Chem` and `qchem` are one program. Its reported Hessian method sets a frequency deposit's tolerance.
 
 ## 0.207.8 - 2026-12-11
 

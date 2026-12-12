@@ -1,4 +1,4 @@
-"""Read the Hessian method an ORCA output log REPORTS the frequency job ran.
+"""Read the Hessian method an ORCA or Q-Chem output log REPORTS the frequency job ran.
 
 A deck or the input a log echoes says what was *requested* (``NumFreq``, ``AnFreq``); an unqualified ``Freq`` names
 nothing. The log itself prints which routine produced the Hessian, at default print level, and that is the better
@@ -33,6 +33,11 @@ Rules, all deliberate:
 * **Several jobs in one file report nothing.** ``$new_job`` and ``%compound`` print one banner for several jobs, so a
   listing cannot be bound to one calculation. Several banners (concatenated runs) must each report the same method.
 
+Q-Chem (``qchem_reported_hessian``) follows the same rules, per ``Welcome to Q-Chem`` job and for frequency jobs
+only (an optimiser's own Hessian is not a result): ``Calculating analytic Hessian of the SCF energy`` is analytic, and
+``Starting finite difference calculation for IDERIV`` followed by an analytic gradient is a finite difference of
+gradients. A job that prints both, or neither, reports nothing, and every frequency job of the file must agree.
+
 DB-free and Pydantic-free: text in, :class:`HessianMethod` out.
 """
 
@@ -55,6 +60,7 @@ __all__ = [
     "split_orca_runs",
     "orca_reported_hessian",
     "orca_reported_hessian_method",
+    "qchem_reported_hessian",
     "reported_hessian_method",
     "reported_method_of_artifacts",
 ]
@@ -150,14 +156,71 @@ def orca_reported_hessian_method(text: str) -> HessianMethod | None:
     return found.method if found is not None else None
 
 
+# --- Q-Chem -----------------------------------------------------------------
+
+_QCHEM_WELCOME = re.compile(r"^[ \t]*Welcome to Q-Chem[ \t]*$", re.M)
+_QCHEM_RULE = re.compile(r"^-{20,}\s*$")
+_QCHEM_JOBTYPE = re.compile(r"^JOBTYPE\s*(?:=\s*|\s+)(\S+)", re.I)
+_QCHEM_ANALYTIC = re.compile(r"^[ \t]*(Calculating analytic Hessian of the SCF energy)[ \t]*$", re.M)
+_QCHEM_FD = re.compile(r"^[ \t#]*(Starting finite difference calculation for IDERIV)[ \t#]*$", re.M)
+_QCHEM_ANALYTIC_GRADIENT = re.compile(r"^[ \t]*Calculating analytic gradient of the SCF energy", re.M)
+
+
+def _qchem_job_type(job: str) -> str | None:
+    """The ``JOBTYPE`` of the ``$rem`` section the job echoes under ``User input:``, lower case."""
+    lines = job.splitlines()
+    for index, line in enumerate(lines):
+        if line.strip() != "User input:" or index + 1 >= len(lines) or not _QCHEM_RULE.match(lines[index + 1]):
+            continue
+        in_rem = False
+        for following in lines[index + 2 :]:
+            if _QCHEM_RULE.match(following):
+                return None
+            stripped = following.split("!", 1)[0].strip()
+            if stripped.lower() == "$end":
+                in_rem = False
+            elif stripped.lower().startswith("$rem"):
+                in_rem = True
+            elif in_rem and (match := _QCHEM_JOBTYPE.match(stripped)):
+                return match.group(1).lower()
+        return None
+    return None
+
+
+def _qchem_job(job: str) -> ReportedHessianMethod | None:
+    analytic = _QCHEM_ANALYTIC.search(job)
+    finite = _QCHEM_FD.search(job)
+    if analytic and not finite:
+        return ReportedHessianMethod(HessianMethod.analytic, analytic.group(1))
+    if finite and not analytic and _QCHEM_ANALYTIC_GRADIENT.search(job, finite.end()):
+        return ReportedHessianMethod(HessianMethod.finite_difference_gradient, finite.group(1))
+    return None
+
+
+def qchem_reported_hessian(text: str) -> ReportedHessianMethod | None:
+    """The Hessian method a Q-Chem log reports for its frequency job(s), or ``None`` (see the module rules)."""
+    text = text.replace("\r\n", "\n")
+    starts = [m.start() for m in _QCHEM_WELCOME.finditer(text)]
+    jobs = [text[a:b] for a, b in zip(starts, [*starts[1:], len(text)], strict=True)]
+    per_job = [_qchem_job(job) for job in jobs if _qchem_job_type(job) == "freq"]
+    if not per_job or any(j is None for j in per_job) or len({j.method for j in per_job if j}) != 1:
+        return None
+    return per_job[0]
+
+
 def reported_hessian_method(software: str | None, text: str) -> HessianMethod | None:
     """The Hessian method ``text`` (an output log) reports for ``software``, or ``None``.
 
-    Only ORCA is read: Gaussian's logs name no Hessian method that holds across the logs measured (the nuclear
+    Only ORCA and Q-Chem are read (a declared ``Q-Chem`` or ``QChem`` is the detector's ``qchem``): Gaussian's logs name no Hessian method that holds across the logs measured (the nuclear
     coupled-perturbed block is absent from some analytic frequency jobs and present in optimisations that
     compute a Hessian), so nothing is reported for it.
     """
-    return orca_reported_hessian_method(text) if software == "orca" else None
+    if software == "orca":
+        return orca_reported_hessian_method(text)
+    if software is not None and re.sub(r"[\s_-]+", "", software.lower()) == "qchem":
+        found = qchem_reported_hessian(text)
+        return found.method if found is not None else None
+    return None
 
 
 def agreed_method(methods: Iterable[HessianMethod | None]) -> HessianMethod | None:

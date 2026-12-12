@@ -115,6 +115,7 @@ from app.services.ess_software_detection import SoftwareName, detect_software_fr
 from app.services.gaussian_output_parser import extract_first_geometry
 from app.services.geometry_resolution import resolve_geometry_payload
 from app.services.output_log_coverage import note_output_log_not_applicable, note_output_log_read
+from app.services.software_reconciliation import program_key
 
 logger = logging.getLogger(__name__)
 
@@ -616,21 +617,30 @@ def parse_molpro_log_input_geometry(text: str) -> ParsedInputGeometry:
     return _extracted(atoms, origin="molpro_log")
 
 
-# --- Q-Chem output log: the echoed $molecule of the first optimisation -------
+# --- Q-Chem: the $molecule of the file's one optimisation job ----------------
+
+
+def _qchem_input_geometry(text: str, *, origin: str, what: str) -> ParsedInputGeometry:
+    from app.services.qchem_parameter_parser import parse_starting_geometry
+
+    atoms, reason = parse_starting_geometry(text)
+    if atoms is None:
+        return _not_determinable(reason or f"{what} geometry is not determinable")
+    return _extracted(atoms, origin=origin)
 
 
 def parse_qchem_log_input_geometry(text: str) -> ParsedInputGeometry:
     """Parse the starting geometry a Q-Chem output log echoes with its input.
 
     Delegates to :func:`app.services.qchem_parameter_parser.parse_starting_geometry`: the Cartesian ``$molecule`` of
-    the first optimisation job, in angstrom.
+    the file's one optimisation job, in angstrom.
     """
-    from app.services.qchem_parameter_parser import parse_starting_geometry
+    return _qchem_input_geometry(text, origin="qchem_log", what="Q-Chem log")
 
-    atoms, reason = parse_starting_geometry(text)
-    if atoms is None:
-        return _not_determinable(reason or "Q-Chem log geometry is not determinable")
-    return _extracted(atoms, origin="qchem_log")
+
+def parse_qchem_input_geometry(text: str) -> ParsedInputGeometry:
+    """Parse the starting geometry of a Q-Chem input deck (the same reading as the log's echo of it)."""
+    return _qchem_input_geometry(text, origin="qchem_input", what="Q-Chem input")
 
 
 # --- Dispatch ---------------------------------------------------------------
@@ -646,13 +656,15 @@ def extract_input_geometry(
     a program/kind pair with no wired parser returns ``not_determinable``
     rather than falling through to another program's parser. Psi4 and xtb
     are recognised by :mod:`app.services.ess_software_detection` but have no
-    input-geometry parser wired here; Molpro and Q-Chem have one for their output log only.
+    input-geometry parser wired here; Molpro has one for its output log only.
     """
     if artifact_kind == ArtifactKind.input:
         if software == "gaussian":
             return parse_gaussian_input_geometry(text)
         if software == "orca":
             return parse_orca_input_geometry(text)
+        if software == "qchem":
+            return parse_qchem_input_geometry(text)
         return _not_determinable(
             f"no input-file geometry parser wired for {software}"
         )
@@ -729,7 +741,7 @@ def _resolve_software_for_extraction(
     :func:`app.services.calculation_parameter_extraction._resolve_software`):
     real evidence in the bytes outranks a declared label. An ``output_log``
     artifact virtually always sniffs cleanly. A raw ``input`` deck (``.gjf``/
-    ``.inp``) carries no program banner at all -- Gaussian's and ORCA's
+    ``.inp``/``.in``) carries no program banner at all -- Gaussian's, ORCA's and Q-Chem's
     banners are things the *program* prints when it runs, not text a human
     or a workflow tool writes into a deck -- so the calculation's own declared
     ``software_release`` is the fallback there. ``None`` when neither is
@@ -741,8 +753,8 @@ def _resolve_software_for_extraction(
         return sniffed
     release = calculation.software_release
     if release is not None and release.software is not None:
-        name = (release.software.name or "").strip().lower()
-        if name in ("gaussian", "orca"):
+        name = program_key(release.software.name)
+        if name in ("gaussian", "orca", "qchem"):
             return name  # type: ignore[return-value]
     return None
 

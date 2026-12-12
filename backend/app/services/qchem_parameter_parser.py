@@ -19,6 +19,8 @@ from collections.abc import Iterable
 from itertools import pairwise
 from pathlib import Path
 
+from tckdb_schemas.hessian_method_reported import qchem_reported_hessian
+
 from app.chemistry.method_families import MethodFamily, classify_method
 from app.parser_registry import PARSERS
 from app.services.parameter_closed_values import canonical_or_none
@@ -291,9 +293,6 @@ def parse_software_version(text: str) -> dict | None:
 
 _SG_GRID = re.compile(r"^[ \t]*Using SG-(\d) standard quadrature grid[ \t]*$", re.MULTILINE)
 _SCF_THRESHOLD = re.compile(r"^[ \t]*SCF converges when (.+?) is below (\S+)[ \t]*$", re.MULTILINE)
-_ANALYTIC_HESSIAN = re.compile(r"^[ \t]*(Calculating analytic Hessian of the SCF energy)[ \t]*$", re.MULTILINE)
-_FD_START = re.compile(r"^[ \t#]*(Starting finite difference calculation for IDERIV)[ \t#]*$", re.MULTILINE)
-_ANALYTIC_GRADIENT = re.compile(r"^[ \t]*Calculating analytic gradient of the SCF energy", re.MULTILINE)
 
 
 def _reported_row(raw_key, raw_value, canonical_key, canonical_value, section, value_type, unit=None) -> dict:
@@ -332,29 +331,27 @@ def _reported_of_job(job: str) -> dict[str, dict]:
                 rows["DIIS error"] = _reported_row(
                     "DIIS error", value, "scf.tol_diis_error", repr(number), "scf", "float"
                 )
-    if job_type(job) == "freq":
-        analytic = _ANALYTIC_HESSIAN.search(job)
-        finite = _FD_START.search(job)
-        if analytic and not finite:
-            header, method = analytic.group(1), "analytic"
-        elif finite and not analytic and _ANALYTIC_GRADIENT.search(job, finite.end()):
-            header, method = finite.group(1), "finite_difference_gradient"
-        else:
-            return rows
-        rows["hessian_method"] = _reported_row("hessian_method", header, "freq.hessian_method", method, "freq", "enum")
     return rows
 
 
 def parse_reported_parameters(text: str) -> list[dict]:
     """Settings the log prints as the ones the program used: the quadrature grid, the SCF threshold, the Hessian method.
 
-    Each belongs to its own job. A setting a job prints one value for is reported; a setting the jobs of the text do
-    not all print identically is not reported at all, never taken from one job for another.
+    The grid and the threshold belong to their own job: one a job prints a single value for is reported, and one the
+    jobs of the text do not all print identically is not reported at all, never taken from one job for another. The
+    Hessian method is read by :func:`tckdb_schemas.hessian_method_reported.qchem_reported_hessian`, the reading upload
+    validation uses, so the stored row and the tau basis cannot disagree.
     """
     per_job = [_reported_of_job(job) for job in qchem_jobs(text) if _is_log(job)]
     if not per_job:
         return []
-    return [row for key, row in per_job[0].items() if all(job.get(key) == row for job in per_job)]
+    rows = [row for key, row in per_job[0].items() if all(job.get(key) == row for job in per_job)]
+    hessian = qchem_reported_hessian(text)
+    if hessian is not None:
+        rows.append(
+            _reported_row("hessian_method", hessian.header, "freq.hessian_method", hessian.method.value, "freq", "enum")
+        )
+    return rows
 
 
 # ---------------------------------------------------------------------------
@@ -367,12 +364,20 @@ _CORRELATED_ENERGY = re.compile(
 )
 
 
+_DOUBLE_HYBRID_RUNG = 5
+
+
 def _is_scf_energy_job(rem: dict[str, str]) -> bool:
-    """Whether the job's final energy is a Hartree-Fock or density-functional SCF energy."""
+    """Whether the job's final energy is a Hartree-Fock or density-functional SCF energy.
+
+    A double hybrid (rung 5) is declined: its ``Total energy in the final basis set`` is the SCF part without the
+    second-order term.
+    """
     method, exchange, correlation = rem.get("METHOD"), rem.get("EXCHANGE"), rem.get("CORRELATION")
     if method:
+        kind = classify_method(method)
         return not (exchange or correlation) and (
-            method.lower() == "hf" or classify_method(method).family is MethodFamily.dft
+            method.lower() == "hf" or (kind.family is MethodFamily.dft and kind.dft_rung != _DOUBLE_HYBRID_RUNG)
         )
     return bool(exchange) and (correlation is None or correlation.upper() == "NONE")
 
@@ -440,7 +445,7 @@ def standard_orientations(job: str) -> list[list[Atom]]:
 
 
 def parse_starting_geometry(text: str) -> tuple[list[Atom] | None, str | None]:
-    """``(atoms in angstrom, None)`` from the echoed ``$molecule`` of the first optimisation job, else ``(None, reason)``.
+    """``(atoms in angstrom, None)`` from the echoed ``$molecule`` of the file's one optimisation job, else ``(None, reason)``.
 
     Read only from a Cartesian block of ``element x y z`` rows in angstrom that the job's first standard orientation
     repeats atom for atom in element and count. A molecule that is read from an earlier job, a Z-matrix, labelled
@@ -449,6 +454,8 @@ def parse_starting_geometry(text: str) -> tuple[list[Atom] | None, str | None]:
     optimisations = [job for job in qchem_jobs(text) if job_type(job) in ("opt", "ts")]
     if not optimisations:
         return None, "the Q-Chem file has no optimisation job"
+    if len(optimisations) > 1:
+        return None, "the Q-Chem file has more than one optimisation job, so the calculation's own is not told apart"
     job = optimisations[0]
     rem = _job_rem(job)
     if rem.get("INPUT_BOHR", "").lower() == "true":

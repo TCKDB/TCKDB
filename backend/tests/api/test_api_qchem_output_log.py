@@ -516,7 +516,7 @@ def test_the_log_and_the_deck_of_one_job_link_the_same_starting_geometry(client)
     assert deck_link.geometry_id == log_link.geometry_id
 
 
-def test_a_deck_of_another_molecule_is_not_linked_as_a_starting_geometry(client):
+def test_a_frequency_calculation_takes_no_starting_geometry_from_a_deck(client):
     xyz = _frame_xyz("C2H6_freq_QChem.out")
     calc_id = _create(
         client, xyz=xyz, smiles="CC", multiplicity=1, calc_type="freq", method="wB97X-D3", basis="6-311+G(d,p)"
