@@ -637,8 +637,6 @@ export default function CuratorQueuePage() {
                 separately.
             </p>
 
-            <SourceWithdrawnTasks />
-
             <div className="admin-filters">
                 <div className="admin-filter">
                     <label htmlFor="queue-filter">State</label>{" "}
@@ -1040,6 +1038,8 @@ export default function CuratorQueuePage() {
                     </button>
                 </div>
             )}
+
+            <SourceWithdrawnTasks />
         </section>
     )
 }

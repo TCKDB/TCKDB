@@ -2464,6 +2464,39 @@ describe("the approval plan under a Submission filter", () => {
         expect(asked).toEqual([String(fx.SUBMISSION_ID)])
     })
 
+    it("reads the plan again after a status is saved, so a marker does not outlive its sources", async () => {
+        meIs(curator)
+        queueIs([subject([record({ record_public_ref: THM })])])
+        let wouldRefuse: Record<string, unknown>[] = [{
+            record_type: "thermo", record_ref: THM, reason: "required_sources_not_approved",
+            required_sources: [{ record_type: "calculation", record_ref: CALC_REF, role: "opt", review_status: "not_reviewed" }],
+        }]
+        const asked: string[] = []
+        server.use(
+            http.get(PLAN, () => {
+                asked.push("plan")
+                return HttpResponse.json({ submission_ref: "sub_x", refusal_code: null, would_refuse: wouldRefuse })
+            }),
+            http.patch(`${PATCH_BASE}/:type/:id`, () => {
+                wouldRefuse = []
+                return HttpResponse.json(record({ status: "under_review", note: "checked" }))
+            }),
+        )
+        renderPage()
+        await screen.findByText("spe_h2o")
+        await chooseSubmission()
+        expect(await screen.findByText("Waiting on 1 source")).toBeInTheDocument()
+
+        const user = userEvent.setup()
+        await user.click(reviewButtonIn(await subjectFor("spe_h2o")))
+        await user.selectOptions(screen.getByLabelText(/New review state/), "under_review")
+        await user.type(screen.getByLabelText(/Why/), "checked")
+        await user.click(screen.getByRole("button", { name: "Record this judgement" }))
+
+        await waitFor(() => expect(asked).toHaveLength(2))
+        await waitFor(() => expect(screen.queryByText(/Waiting on/)).toBeNull())
+    })
+
     it("ignores a row the plan refuses for another reason", async () => {
         meIs(curator)
         queueIs([subject([record({ record_public_ref: THM })])])

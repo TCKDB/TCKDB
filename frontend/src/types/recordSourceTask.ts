@@ -54,6 +54,6 @@ export const OUTCOME_MEANING: Readonly<Record<RecordSourceTaskOutcome, { label: 
     },
     affected: {
         label: "The record is affected",
-        meaning: "It stays withdrawn under curated. Its review status does not change.",
+        meaning: "It stays out of curated reads. Its review status does not change.",
     },
 }

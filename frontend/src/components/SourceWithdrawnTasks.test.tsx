@@ -135,7 +135,7 @@ describe("resolving", () => {
         expect(screen.getByRole("radio", { name: /The record stands/ })).toBeInTheDocument()
         expect(screen.getByRole("radio", { name: /The record is affected/ })).toBeInTheDocument()
         expect(screen.getByText(/back in curated reads/i)).toBeInTheDocument()
-        expect(screen.getByText(/stays withdrawn under curated/i)).toBeInTheDocument()
+        expect(screen.getByText(/stays out of curated reads/i)).toBeInTheDocument()
     })
 
     it("sends exactly the outcome when there is no note, then re-reads the list", async () => {
@@ -194,5 +194,69 @@ describe("resolving", () => {
         await user.click(screen.getByRole("radio", { name: /The record stands/ }))
         await user.click(screen.getByRole("button", { name: "Resolve task" }))
         expect(await screen.findByRole("alert")).toHaveTextContent(/saved/i)
+    })
+})
+
+describe("keyboard and screen-reader use of the resolve form", () => {
+    it("keeps the Resolve button in place, says it expanded the form, and names its record", async () => {
+        const seen = serve([sourceTask()])
+        renderTasks()
+        const user = userEvent.setup()
+        const button = await screen.findByRole("button", { name: "Resolve…" })
+        expect(button).toHaveAttribute("aria-expanded", "false")
+        button.focus()
+        await user.keyboard("{Enter}")
+        const open = screen.getByRole("button", { name: "Resolve…" })
+        expect(open).toBe(button)
+        expect(open).toHaveFocus()
+        expect(open).toHaveAttribute("aria-expanded", "true")
+        const form = document.getElementById(open.getAttribute("aria-controls") as string)
+        expect(form?.tagName).toBe("FORM")
+        const described = document.getElementById(open.getAttribute("aria-describedby") as string)
+        expect(described).toHaveTextContent("thm_9c2m7q4x8ta3ndrwe5hvzbj6y1")
+        expect(seen.bodies).toEqual([])
+    })
+
+    it("returns focus to the Resolve button on Cancel", async () => {
+        serve([sourceTask()])
+        renderTasks()
+        const user = userEvent.setup()
+        await user.click(await screen.findByRole("button", { name: "Resolve…" }))
+        await user.click(screen.getByRole("button", { name: "Cancel" }))
+        const button = screen.getByRole("button", { name: "Resolve…" })
+        await waitFor(() => expect(button).toHaveFocus())
+        expect(button).toHaveAttribute("aria-expanded", "false")
+    })
+
+    it("moves focus to the section heading when the resolved row goes", async () => {
+        serve([sourceTask()])
+        renderTasks()
+        const user = userEvent.setup()
+        await user.click(await screen.findByRole("button", { name: "Resolve…" }))
+        await user.click(screen.getByRole("radio", { name: /The record stands/ }))
+        await user.click(screen.getByRole("button", { name: "Resolve task" }))
+        const heading = screen.getByRole("heading", { name: "Records resting on a withdrawn source" })
+        await waitFor(() => expect(heading).toHaveFocus())
+    })
+
+    it("shows the count after a resolve, apart from the announcement", async () => {
+        serve([sourceTask(), second()])
+        renderTasks()
+        const user = userEvent.setup()
+        expect(await screen.findByText("2 tasks open")).toBeInTheDocument()
+        const rows = await screen.findAllByRole("listitem")
+        await user.click(within(rows[0]).getByRole("button", { name: "Resolve…" }))
+        await user.click(screen.getByRole("radio", { name: /The record stands/ }))
+        await user.click(screen.getByRole("button", { name: "Resolve task" }))
+        expect(await screen.findByText("1 task open")).toBeInTheDocument()
+        expect(screen.getByRole("status")).toHaveTextContent("Task resolved.")
+        expect(screen.getByRole("status")).not.toHaveTextContent("open")
+    })
+
+    it("does not print a count when nothing is open", async () => {
+        serve([])
+        renderTasks()
+        await screen.findByText(/No record rests on a withdrawn source/i)
+        expect(screen.queryByText(/tasks? open/)).toBeNull()
     })
 })

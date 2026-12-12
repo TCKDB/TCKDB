@@ -24,6 +24,11 @@ type Load =
 
 type Draft = { taskRef: string; outcome: RecordSourceTaskOutcome | null; note: string }
 
+const HEADING_ID = "source-tasks-heading"
+const buttonId = (taskRef: string) => `source-task-resolve-${taskRef}`
+const formId = (taskRef: string) => `source-task-form-${taskRef}`
+const recordId = (taskRef: string) => `source-task-record-${taskRef}`
+
 /** The sentence for a refused or unreadable resolve; never the server's own text. */
 function failureSentence(caught: unknown): string {
     if (caught instanceof CuratorTaskResponseError) return caught.message
@@ -45,6 +50,9 @@ export function SourceWithdrawnTasks() {
     const [busy, setBusy] = useState<string | null>(null)
     const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map())
     const [announcement, setAnnouncement] = useState("")
+    // Where focus goes once the next render has the element: a row's Resolve button, else the section heading.
+    const [focusTask, setFocusTask] = useState<string | null>(null)
+    const headingRef = useRef<HTMLHeadingElement>(null)
     const seq = useRef(0)
     const offsetRef = useRef(offset)
     useEffect(() => {
@@ -72,9 +80,17 @@ export function SourceWithdrawnTasks() {
         void refresh()
     }, [refresh, offset])
 
+    useEffect(() => {
+        if (focusTask === null) return
+        const target = document.getElementById(buttonId(focusTask)) ?? headingRef.current
+        target?.focus()
+        setFocusTask(null)
+    }, [focusTask, load])
+
     async function resolve(task: RecordSourceTask, current: Draft) {
         if (current.outcome === null) return
         setBusy(task.task_ref)
+        setAnnouncement("")
         setErrors((before) => {
             const next = new Map(before)
             next.delete(task.task_ref)
@@ -94,6 +110,7 @@ export function SourceWithdrawnTasks() {
         } finally {
             setBusy(null)
             await refresh()
+            setFocusTask(task.task_ref)
         }
     }
 
@@ -101,19 +118,22 @@ export function SourceWithdrawnTasks() {
     const summary =
         load.status === "loading"
             ? "Loading tasks…"
-            : page
+            : page && page.total > 0
               ? `${page.total} ${page.total === 1 ? "task" : "tasks"} open`
               : ""
 
     return (
-        <section className="source-tasks" aria-labelledby="source-tasks-heading">
-            <h2 id="source-tasks-heading">Records resting on a withdrawn source</h2>
+        <section className="source-tasks" aria-labelledby={HEADING_ID}>
+            <h2 id={HEADING_ID} ref={headingRef} tabIndex={-1}>
+                Records resting on a withdrawn source
+            </h2>
             <p className="admin-lede">
                 An approved record rests on a source that was rejected or deprecated. Settling a task says whether the record
                 still stands. It changes no review status.
             </p>
-            <p role="status" className={announcement || summary ? "admin-count" : "admin-visually-hidden"}>
-                {announcement || summary}
+            {summary !== "" && <p className="admin-count">{summary}</p>}
+            <p role="status" className={announcement ? "admin-hint" : "admin-visually-hidden"}>
+                {announcement}
             </p>
 
             {load.status === "error" && (
@@ -139,7 +159,7 @@ export function SourceWithdrawnTasks() {
                         const failure = errors.get(task.task_ref)
                         return (
                             <li key={task.task_ref} className="source-task">
-                                <div>
+                                <div id={recordId(task.task_ref)}>
                                     <SourceRef type={task.record_type} refValue={task.record_ref} />
                                 </div>
                                 <div className="admin-hint">
@@ -157,17 +177,21 @@ export function SourceWithdrawnTasks() {
                                         {failure}
                                     </p>
                                 )}
-                                {!open && (
-                                    <button
-                                        type="button"
-                                        aria-expanded={false}
-                                        onClick={() => setDraft({ taskRef: task.task_ref, outcome: null, note: "" })}
-                                    >
-                                        Resolve…
-                                    </button>
-                                )}
+                                <button
+                                    type="button"
+                                    id={buttonId(task.task_ref)}
+                                    aria-expanded={open}
+                                    aria-controls={formId(task.task_ref)}
+                                    aria-describedby={recordId(task.task_ref)}
+                                    onClick={() =>
+                                        setDraft(open ? null : { taskRef: task.task_ref, outcome: null, note: "" })
+                                    }
+                                >
+                                    Resolve…
+                                </button>
                                 {open && draft && (
                                     <form
+                                        id={formId(task.task_ref)}
                                         className="admin-resolve source-task-form"
                                         onSubmit={(event) => {
                                             event.preventDefault()
@@ -175,7 +199,7 @@ export function SourceWithdrawnTasks() {
                                         }}
                                     >
                                         <fieldset className="source-task-outcomes" disabled={rowBusy}>
-                                            <legend>How was it settled</legend>
+                                            <legend>How should this be settled?</legend>
                                             {OUTCOMES.map((outcome) => (
                                                 <label key={outcome} className="source-task-outcome">
                                                     <input
@@ -201,7 +225,14 @@ export function SourceWithdrawnTasks() {
                                             <button type="submit" disabled={draft.outcome === null || rowBusy}>
                                                 Resolve task
                                             </button>{" "}
-                                            <button type="button" disabled={rowBusy} onClick={() => setDraft(null)}>
+                                            <button
+                                                type="button"
+                                                disabled={rowBusy}
+                                                onClick={() => {
+                                                    setDraft(null)
+                                                    setFocusTask(task.task_ref)
+                                                }}
+                                            >
                                                 Cancel
                                             </button>
                                         </div>

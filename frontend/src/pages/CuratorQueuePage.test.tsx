@@ -1968,6 +1968,17 @@ describe("records resting on a withdrawn source", () => {
         expect(screen.getByRole("heading", { name: "Machine findings", level: 1 })).toBeInTheDocument()
     })
 
+    it("puts the source tasks after the findings, so the findings filters stay under their own heading", async () => {
+        meIs(admin)
+        queueIs([])
+        server.use(http.get(SOURCE_TASKS, () => HttpResponse.json(taskPage([sourceTask()]))))
+        renderPage()
+        const tasks = await heading()
+        const filters = screen.getByLabelText("State")
+        expect(filters.compareDocumentPosition(tasks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(tasks.closest("section")?.contains(filters)).toBe(false)
+    })
+
     it("shows the empty sentence for an admin when no task is open", async () => {
         meIs(admin)
         queueIs([])

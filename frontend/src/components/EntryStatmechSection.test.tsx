@@ -1863,8 +1863,10 @@ describe("EntryStatmechSection -- no depositor-typed text", () => {
 
 describe("EntryStatmechSection: what a record rests on", () => {
     function withRestsOn(restsOn: unknown) {
-        const [one, two] = mockRecords() as Record<string, any>[]
-        return [{ ...one, statmech: { ...one.statmech, review: { ...one.statmech.review, rests_on: restsOn } } }, two]
+        type Loose = Record<string, unknown>
+        const [one, two] = mockRecords() as unknown as Loose[]
+        const statmech = one.statmech as Loose
+        return [{ ...one, statmech: { ...statmech, review: { ...(statmech.review as Loose), rests_on: restsOn } } }, two]
     }
 
     it("shows the withdrawn label on the card of the affected record only", async () => {

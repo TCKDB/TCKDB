@@ -460,8 +460,12 @@ export default function ReviewQueuePage() {
 
     // Records the approval plan of the chosen submission would leave unapproved for want of sources, by type and ref.
     const [planWaits, setPlanWaits] = useState<ReadonlyMap<string, number>>(new Map())
+    // Bumped after a status is saved, so the markers are re-read against the approvals just made.
+    const [planTick, setPlanTick] = useState(0)
     useEffect(() => {
         setPlanWaits(new Map())
+    }, [submissionFilter])
+    useEffect(() => {
         const id = Number(submissionFilter)
         if (!canReview || !submissionFilter || !Number.isInteger(id)) return
         let live = true
@@ -480,7 +484,7 @@ export default function ReviewQueuePage() {
         return () => {
             live = false
         }
-    }, [canReview, submissionFilter])
+    }, [canReview, submissionFilter, planTick])
 
     const requestSeq = useRef(0)
 
@@ -662,6 +666,7 @@ export default function ReviewQueuePage() {
                 note: draftNow.note.trim() || undefined,
             })
             setDraft((current) => (current?.rowId === rowId ? null : current))
+            setPlanTick((tick) => tick + 1)
             await refresh()
         } catch (caught) {
             const saved = caught instanceof RecordReviewResponseError
@@ -676,6 +681,7 @@ export default function ReviewQueuePage() {
             })
             if (saved) {
                 setDraft((current) => (current?.rowId === rowId ? null : current))
+                setPlanTick((tick) => tick + 1)
             }
             // A refusal is usually a disallowed transition or a
             // self-approval block, both of which mean the row on screen

@@ -440,8 +440,10 @@ describe("EntryTransportSection -- no depositor-typed text", () => {
 
 describe("EntryTransportSection: what a record rests on", () => {
     function withRestsOn(restsOn: unknown) {
-        const record = mockRecord() as Record<string, any>
-        return [{ ...record, transport: { ...record.transport, review: { ...record.transport.review, rests_on: restsOn } } }]
+        type Loose = Record<string, unknown>
+        const record = mockRecord() as unknown as Loose
+        const transport = record.transport as Loose
+        return [{ ...record, transport: { ...transport, review: { ...(transport.review as Loose), rests_on: restsOn } } }]
     }
 
     it("shows the withdrawn label on the card", async () => {
