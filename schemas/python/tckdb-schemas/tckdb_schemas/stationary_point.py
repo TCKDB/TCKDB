@@ -156,7 +156,9 @@ TAU_PARAMETER_KEYS: tuple[str, ...] = (
 
 #: ``grid.quality`` values that count as a tight integration grid. Values
 #: are whatever the parsers emit — Gaussian passes its raw grid token
-#: through, ORCA emits its ``DefGridN`` / ``GridN`` keyword.
+#: through, ORCA emits its ``DefGridN`` / ``GridN`` keyword. Q-Chem's ``sg3`` (the (99,590) grid, equal to
+#: ``ultrafine``) is deliberately not listed: listing it changes the transition-state rubric's grading, which is
+#: versioned, so a Q-Chem SG-3 deposit is judged on the non-tight grid until the rubric is next versioned.
 _TIGHT_GRID_VALUES = frozenset(
     {
         "ultrafine",

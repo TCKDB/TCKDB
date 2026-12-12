@@ -364,6 +364,9 @@ def test_family_and_rung_are_never_an_order_key_a_tie_break_or_a_select_default(
         # Checks that a catalogue seed entry names a member of the family enum; it filters and orders nothing.
         "services/method_catalogue_seed.py",
         "services/parameter_reconciliation.py",
+        # Asks whether a Q-Chem EXCHANGE/CORRELATION pair names a method it can read (declines double hybrids);
+        # it filters and orders no records.
+        "services/qchem_parameter_parser.py",
         "services/scientific_read/calculation_provenance_filters.py",
         "services/scientific_read/calculations_search.py",
         "services/scientific_read/level_of_theory_search.py",

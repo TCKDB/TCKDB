@@ -70,6 +70,7 @@ from app.db.models.calculation import Calculation, CalculationParameter, Calcula
 from app.db.models.common import ArtifactKind, ParameterSource, ParameterStatementKind
 from app.schemas.fragments.calculation import CalculationParameterObservation
 from app.services.parameter_closed_values import normalise_typed_value
+from app.services.software_reconciliation import program_key
 
 logger = logging.getLogger(__name__)
 
@@ -216,7 +217,7 @@ def declared_software(calculation: Calculation) -> str | None:
     release = calculation.software_release
     if release is None or release.software is None or not release.software.name:
         return None
-    return release.software.name.strip().lower()
+    return program_key(release.software.name)
 
 
 def declared_parameter_warnings(
@@ -233,7 +234,7 @@ def declared_parameter_warnings(
     log's rows), so the judgement is the same whichever artifact of a request is read first.
     """
     declared = declared_software(calculation)
-    if declared is None or declared != parsed_software.strip().lower():
+    if declared is None or declared != program_key(parsed_software):
         return []
     read = _values_by_key(observed)
     keys = set(read) - _NOT_RECONCILED_HERE
@@ -371,7 +372,10 @@ def declared_method_keys(method: str) -> set[str]:
 
 
 def _program_method_keys(keys: set[str], program: str | None) -> set[str]:
-    """``keys`` plus the program's own spellings: Molpro's multireference CI names in canonical form and as keyed."""
+    """``keys`` plus the program's own spellings: Molpro's multireference CI names in canonical form and as keyed,
+    and Q-Chem's functional keywords, which drop the hyphen of a declared name (``M08-SO`` is ``M08SO``)."""
+    if program == "qchem":
+        return keys | {key.replace("-", "") for key in keys}
     if program != "molpro":
         return keys
     from app.services.molpro_parameter_parser import canonical_declared_method
@@ -524,6 +528,46 @@ def bind_gaussian_job(
     return matches[0][0] if len(matches) == 1 else None
 
 
+#: The Q-Chem job types that fit each calculation type; a type not listed here is told apart by level alone.
+_QCHEM_JOB_TYPES = {"opt": {"opt", "ts"}, "freq": {"freq"}, "sp": {"sp"}}
+
+
+def bind_qchem_job(calculation: Calculation, text: str) -> str | None:
+    """The job of a Q-Chem log or deck that is this calculation, or ``None`` when no single job is.
+
+    A text of one job is that job. Otherwise the candidates are the jobs whose echoed input has the calculation's job
+    type (``opt`` fits ``JOBTYPE opt`` and ``ts``) and its level of theory (method and basis equal the calculation's,
+    compared as the declared-level check compares them; a general basis matches any); exactly one is the job. Jobs
+    that cannot be told apart, or none, give ``None``: nothing is read from the text and no other job's value
+    stands in.
+    """
+    from app.services.qchem_parameter_parser import job_type, parse_method_basis_jobs, qchem_jobs
+
+    jobs = qchem_jobs(text)
+    if len(jobs) == 1:
+        return text
+    lot = calculation.lot
+    if lot is None or not lot.method:
+        return None
+    calc_type = getattr(calculation.type, "value", calculation.type)
+    declared_keys = _program_method_keys(_method_keys(lot.method), "qchem")
+    matches = []
+    for job in jobs:
+        kind = job_type(job)
+        if kind is None or (calc_type in _QCHEM_JOB_TYPES and kind not in _QCHEM_JOB_TYPES[calc_type]):
+            continue
+        (level,) = parse_method_basis_jobs(job) or [None]
+        if level is None or not level["methods"]:
+            continue
+        if not any(declared_keys & _program_method_keys(_method_keys(m), "qchem") for m in level["methods"]):
+            continue
+        basis = level["basis"]
+        if lot.basis and basis and basis.strip().lower() not in _NO_BASIS and _basis_key(lot.basis) != _basis_key(basis):
+            continue
+        matches.append(job)
+    return matches[0] if len(matches) == 1 else None
+
+
 def level_of_theory_is_compared(
     calculation: Calculation, method_basis: dict | None, jobs: list[dict] | None = None, *, parsed_software: str
 ) -> bool:
@@ -533,7 +577,7 @@ def level_of_theory_is_compared(
         bool(_jobs(method_basis, jobs))
         and calculation.lot is not None
         and declared is not None
-        and declared == parsed_software.strip().lower()
+        and declared == program_key(parsed_software)
     )
 
 
@@ -636,7 +680,7 @@ def level_of_theory_qualifier_warnings(
     """
     lot = calculation.lot
     declared = declared_software(calculation)
-    if lot is None or declared is None or declared != parsed_software.strip().lower():
+    if lot is None or declared is None or declared != program_key(parsed_software):
         return []
     is_bound_gaussian_log = declared == "gaussian" and artifact_kind is ArtifactKind.output_log
     if is_bound_gaussian_log and unbound_log:
