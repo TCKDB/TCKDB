@@ -456,7 +456,7 @@ def _required_edges(product_type: SubmissionRecordType) -> list[SourceEdge]:
 
 _WITHDRAWN_STATUS_SQL = ", ".join(f"'{status.value}'" for status in sorted(WITHDRAWN_STATUSES, key=lambda s: s.value))
 
-Root = tuple[SubmissionRecordType, int, RecordReviewStatus]
+Root = tuple[SubmissionRecordType, int, RecordReviewStatus, bool]
 
 
 def _dependents_of(type_expr: str, id_expr: str) -> str:
@@ -494,24 +494,24 @@ def _exempt_sql(product_type: str, product_id: str, root_type: str, root_id: str
 
 
 def _chain_sql(seed_ctes: str, *, with_via: bool = False) -> str:
-    """``WITH RECURSIVE ... chain(root_type, root_id, root_status, node_type, node_id[, via_type, via_id])``.
+    """``WITH RECURSIVE ... chain(root_type, root_id, root_status, node_type, node_id, direct[, via_type, via_id])``.
 
     ``seed_ctes`` define ``seed(root_type, root_id, root_status)``, the withdrawn roots to walk from. A chain row is a
     record withdrawn by a root. Its first step is the direct dependents of every seed; further steps follow only from a
     rejected root, and never pass through a record exempt from that root or back to the root. ``via`` is the record the
-    node rests on one step above it. ``UNION`` ends the walk on a cycle.
+    node rests on one step above it; ``direct`` is true for the first step. ``UNION`` ends the walk on a cycle.
     """
     via_cols = ", via_type, via_id" if with_via else ""
     first = _exempt_sql("e.product_type", "e.product_id", "sd.root_type", "sd.root_id", "sd.root_status")
     step = _exempt_sql("e.product_type", "e.product_id", "ch.root_type", "ch.root_id", "ch.root_status")
     return (
         f"WITH RECURSIVE {seed_ctes}, "
-        f"chain(root_type, root_id, root_status, node_type, node_id{via_cols}) AS ("
-        f"SELECT sd.root_type, sd.root_id, sd.root_status, e.product_type, e.product_id{', sd.root_type, sd.root_id' if with_via else ''} "
+        f"chain(root_type, root_id, root_status, node_type, node_id, direct{via_cols}) AS ("
+        f"SELECT sd.root_type, sd.root_id, sd.root_status, e.product_type, e.product_id, true{', sd.root_type, sd.root_id' if with_via else ''} "
         f"FROM seed sd CROSS JOIN LATERAL ({_dependents_of('sd.root_type', 'sd.root_id')}) e "
         f"WHERE NOT (e.product_type = sd.root_type AND e.product_id = sd.root_id) AND NOT {first} "
         "UNION "
-        f"SELECT ch.root_type, ch.root_id, ch.root_status, e.product_type, e.product_id{', ch.node_type, ch.node_id' if with_via else ''} "
+        f"SELECT ch.root_type, ch.root_id, ch.root_status, e.product_type, e.product_id, false{', ch.node_type, ch.node_id' if with_via else ''} "
         f"FROM chain ch CROSS JOIN LATERAL ({_dependents_of('ch.node_type', 'ch.node_id')}) e "
         "WHERE ch.root_status = 'rejected' "
         f"AND NOT (e.product_type = ch.root_type AND e.product_id = ch.root_id) AND NOT {step})"
@@ -590,15 +590,15 @@ def withdrawn_predicate(id_column: Any, record_type: SubmissionRecordType) -> An
 
 
 def _chain_rows(session: Session, record_type: SubmissionRecordType, ids: Iterable[int], marker: str) -> list[Any]:
-    """``(product id, root type, root id, root status)`` of the records of ``ids`` withdrawn by a root, one statement."""
+    """``(product id, root type, root id, root status, direct)`` of the records of ``ids`` withdrawn by a root, one statement."""
     wanted = sorted(set(ids))
     if not wanted or not _required_edges(record_type):
         return []
     session.flush()
     statement = text(
         f"/* {marker} */ {_chain_sql(_reachable_seeds('t', 'ids'))} "
-        "SELECT DISTINCT node_id, root_type, root_id, root_status FROM chain WHERE node_type = :t AND node_id = ANY(:ids) "
-        "ORDER BY 1, 2, 3"
+        "SELECT node_id, root_type, root_id, root_status, bool_or(direct) FROM chain "
+        "WHERE node_type = :t AND node_id = ANY(:ids) GROUP BY node_id, root_type, root_id, root_status ORDER BY 1, 2, 3"
     )
     return list(session.execute(statement, {"t": record_type.value, "ids": wanted}))
 
@@ -614,13 +614,15 @@ def withdrawn_products(session: Session, record_type: SubmissionRecordType, ids:
 def withdrawn_roots(
     session: Session, record_type: SubmissionRecordType, ids: Iterable[int]
 ) -> dict[int, list[Root]]:
-    """Per record of ``ids``, the ``(root type, root id, root status)`` that withdraw it, sorted; withdrawn records only.
+    """Per record of ``ids``, the ``(root type, root id, root status, direct)`` that withdraw it, sorted; withdrawn records only.
+
+    ``direct`` is true when the root is one of the record's own required sources.
 
     One statement for the whole batch, whatever its size. Same rule as :func:`withdrawn_products`.
     """
     found: dict[int, list[Root]] = defaultdict(list)
-    for record_id, root_type, root_id, status in _chain_rows(session, record_type, ids, "rests_on_roots"):
-        found[record_id].append((SubmissionRecordType(root_type), root_id, RecordReviewStatus(status)))
+    for record_id, root_type, root_id, status, direct in _chain_rows(session, record_type, ids, "rests_on_roots"):
+        found[record_id].append((SubmissionRecordType(root_type), root_id, RecordReviewStatus(status), direct))
     return dict(found)
 
 

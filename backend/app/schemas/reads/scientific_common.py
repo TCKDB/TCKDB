@@ -373,6 +373,8 @@ class WithdrawnRoot(BaseModel):
     ref: str | None
     kind: SubmissionRecordType
     status: RecordReviewStatus
+    #: True when the root is one of the record's own required sources, false when it is reached further down the chain.
+    direct: bool
 
 
 class RestsOn(BaseModel):

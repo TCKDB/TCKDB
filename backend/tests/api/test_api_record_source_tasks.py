@@ -9,7 +9,7 @@ from app.api.app import create_app
 from app.api.deps import get_db, get_write_db
 from app.db.models.common import RecordReviewStatus
 from app.services.record_review import set_record_review_status
-from tests._approval_sources_world import T, approve
+from tests._approval_sources_world import T, approve, chain_world
 from tests.api.scientific._integer_id_keys import integer_id_leaks
 from tests.services.test_record_source_tasks import _shared_world
 
@@ -63,8 +63,25 @@ def test_a_curator_lists_open_tasks_by_ref(client, db_session, curator):
     assert item["source_status_at_open"] == "rejected" and item["source_status_now"] == "rejected"
     assert item["task_ref"].startswith("rstk_")
     assert item["outcome"] is None
-    assert item["via_type"] == "calculation" and item["via_ref"] == shared.public_ref
+    assert item["root_source_type"] == "calculation" and item["root_source_ref"] == shared.public_ref
     assert integer_id_leaks(body) == []
+
+
+def test_a_chain_task_names_the_direct_source_and_the_root(client, db_session, curator):
+    world = chain_world(db_session)
+    set_record_review_status(
+        db_session, record_type=T.calculation, record_id=world.freq.id, status=RecordReviewStatus.rejected, actor=curator
+    )
+
+    items = {item["record_type"]: item for item in client.get(URL).json()["items"]}
+
+    assert set(items) == {"statmech", "thermo"}
+    direct, through = items["statmech"], items["thermo"]
+    assert (direct["source_type"], direct["source_ref"]) == ("calculation", world.freq.public_ref)
+    assert (direct["root_source_type"], direct["root_source_ref"]) == ("calculation", world.freq.public_ref)
+    assert (through["source_type"], through["source_ref"]) == ("statmech", world.statmech.public_ref)
+    assert (through["root_source_type"], through["root_source_ref"]) == ("calculation", world.freq.public_ref)
+    assert integer_id_leaks(items) == []
 
 
 def test_the_source_status_now_follows_the_source(client, db_session, curator):

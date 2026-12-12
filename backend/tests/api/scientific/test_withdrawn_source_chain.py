@@ -120,9 +120,19 @@ def test_exploratory_names_the_root_in_withdrawn_roots(client, db_session):
     (statmech,) = client.get(_statmech_url(world, "exploratory")).json()["records"]
 
     root = {"ref": world.freq.public_ref, "kind": "calculation", "status": "rejected"}
-    for record in (thermo, statmech):
-        assert _review_holder(record)["review"]["rests_on"]["sources_withdrawn"] is True
-        assert _roots(record) == [root]
+    assert _review_holder(statmech)["review"]["rests_on"]["sources_withdrawn"] is True
+    assert _review_holder(thermo)["review"]["rests_on"]["sources_withdrawn"] is True
+    assert _roots(statmech) == [{**root, "direct": True}]
+    assert _roots(thermo) == [{**root, "direct": False}]
+
+
+def test_a_root_the_record_cites_and_reaches_through_the_chain_is_direct(client, db_session):
+    world = chain_world(db_session, thermo_cites_freq=True)
+    set_review(db_session, record_type=T.calculation, record_id=world.freq.id, status=S.rejected)
+
+    (thermo,) = client.get(_thermo_url(world, "exploratory")).json()["records"]
+
+    assert _roots(thermo) == [{"ref": world.freq.public_ref, "kind": "calculation", "status": "rejected", "direct": True}]
 
 
 def test_deprecated_freq_withdraws_only_the_statmech(client, db_session):
@@ -134,7 +144,9 @@ def test_deprecated_freq_withdraws_only_the_statmech(client, db_session):
     (thermo,) = client.get(_thermo_url(world, "exploratory")).json()["records"]
     (statmech,) = client.get(_statmech_url(world, "exploratory")).json()["records"]
     assert thermo["review"]["rests_on"]["sources_withdrawn"] is False and _roots(thermo) == []
-    assert _roots(statmech) == [{"ref": world.freq.public_ref, "kind": "calculation", "status": "deprecated"}]
+    assert _roots(statmech) == [
+        {"ref": world.freq.public_ref, "kind": "calculation", "status": "deprecated", "direct": True}
+    ]
 
 
 def test_stands_brings_the_chain_back(client, db_session, curator):
@@ -180,7 +192,7 @@ def test_one_exempted_path_of_two_roots_stays_withdrawn(client, db_session, cura
 
     assert _listed(client, _thermo_url(world, "curated"), "thermo_ref") == []
     (thermo,) = client.get(_thermo_url(world, "exploratory")).json()["records"]
-    assert _roots(thermo) == [{"ref": other.public_ref, "kind": "calculation", "status": "rejected"}]
+    assert _roots(thermo) == [{"ref": other.public_ref, "kind": "calculation", "status": "rejected", "direct": True}]
 
 
 def test_reapproving_the_root_clears_the_chain_and_leaves_tasks_open(client, db_session, curator):
@@ -440,7 +452,7 @@ def test_the_predicate_and_the_batch_read_agree(db_session):
         by_predicate = set(db_session.scalars(select(model.id).where(model.id.in_(ids), predicate)))
         roots = review_sources.withdrawn_roots(db_session, record_type, ids)
         assert by_predicate == review_sources.withdrawn_products(db_session, record_type, ids) == set(roots)
-        assert roots[ids[0]] == [(T.calculation, world.freq.id, S.rejected)]
+        assert roots[ids[0]] == [(T.calculation, world.freq.id, S.rejected, record_type is T.statmech)]
 
 
 @pytest.mark.parametrize("status", [S.rejected, S.deprecated], ids=lambda s: s.value)

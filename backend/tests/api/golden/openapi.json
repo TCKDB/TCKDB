@@ -49695,7 +49695,7 @@
       },
       "RecordSourceTaskRead": {
         "additionalProperties": false,
-        "description": "One task. Records are named by public ref; a record that no longer exists has a null ref.\n\n``source`` is the withdrawn root; ``via`` is the direct source the record rests on to reach it, the root itself for\na direct dependent. ``outcome`` is null while the task is open.",
+        "description": "One task. Records are named by public ref; a record that no longer exists has a null ref.\n\n``source`` is the direct source the record rests on; ``root_source`` is the withdrawn record the task was opened for,\nthe same record for a direct dependent. The two statuses are the root's. ``outcome`` is null while the task is open.",
         "properties": {
           "opened_at": {
             "format": "date-time",
@@ -49749,6 +49749,20 @@
             ],
             "title": "Resolved At"
           },
+          "root_source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Source Ref"
+          },
+          "root_source_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          },
           "source_ref": {
             "anyOf": [
               {
@@ -49775,20 +49789,6 @@
           "task_ref": {
             "title": "Task Ref",
             "type": "string"
-          },
-          "via_ref": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Via Ref"
-          },
-          "via_type": {
-            "$ref": "#/components/schemas/SubmissionRecordType"
           }
         },
         "required": [
@@ -49797,8 +49797,8 @@
           "record_ref",
           "source_type",
           "source_ref",
-          "via_type",
-          "via_ref",
+          "root_source_type",
+          "root_source_ref",
           "source_status_at_open",
           "source_status_now",
           "state",
@@ -86347,6 +86347,10 @@
       "WithdrawnRoot": {
         "description": "A rejected or deprecated record that withdraws a product record, directly or through the chain.",
         "properties": {
+          "direct": {
+            "title": "Direct",
+            "type": "boolean"
+          },
           "kind": {
             "$ref": "#/components/schemas/SubmissionRecordType"
           },
@@ -86368,7 +86372,8 @@
         "required": [
           "ref",
           "kind",
-          "status"
+          "status",
+          "direct"
         ],
         "title": "WithdrawnRoot",
         "type": "object"

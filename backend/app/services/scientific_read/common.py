@@ -537,7 +537,7 @@ def attach_rests_on(
         return
     withhold = current_read_profile().review_floor is not None
     roots = review_sources.withdrawn_roots(session, record_type, wanted)
-    named = sorted({(kind, root_id) for found_roots in roots.values() for kind, root_id, _ in found_roots}, key=lambda k: (k[0].value, k[1]))
+    named = sorted({(kind, root_id) for found_roots in roots.values() for kind, root_id, _, _ in found_roots}, key=lambda k: (k[0].value, k[1]))
     refs = {} if withhold else resolve_record_public_refs(session, named)
     for record_id in wanted:
         by_kind = found.get(record_id, {})
@@ -549,7 +549,10 @@ def attach_rests_on(
             sources_withdrawn=record_id in roots,
             withdrawn_roots=[]
             if withhold
-            else [WithdrawnRoot(ref=refs.get((t, i)), kind=t, status=status) for t, i, status in roots.get(record_id, [])],
+            else [
+                WithdrawnRoot(ref=refs.get((t, i)), kind=t, status=status, direct=direct)
+                for t, i, status, direct in roots.get(record_id, [])
+            ],
         )
 
 

@@ -19,8 +19,8 @@ from app.services.record_source_tasks import MAX_NOTE_LENGTH
 class RecordSourceTaskRead(BaseModel):
     """One task. Records are named by public ref; a record that no longer exists has a null ref.
 
-    ``source`` is the withdrawn root; ``via`` is the direct source the record rests on to reach it, the root itself for
-    a direct dependent. ``outcome`` is null while the task is open.
+    ``source`` is the direct source the record rests on; ``root_source`` is the withdrawn record the task was opened for,
+    the same record for a direct dependent. The two statuses are the root's. ``outcome`` is null while the task is open.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -30,9 +30,9 @@ class RecordSourceTaskRead(BaseModel):
     record_ref: str | None
     source_type: SubmissionRecordType
     source_ref: str | None
-    via_type: SubmissionRecordType
-    via_ref: str | None
-    #: The status the source moved to when the task was opened, and its status now.
+    root_source_type: SubmissionRecordType
+    root_source_ref: str | None
+    #: The status the root moved to when the task was opened, and its status now.
     source_status_at_open: RecordReviewStatus
     source_status_now: RecordReviewStatus
     state: RecordSourceTaskState

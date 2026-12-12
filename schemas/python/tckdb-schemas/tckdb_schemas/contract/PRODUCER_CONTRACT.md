@@ -234,7 +234,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.207.9 - 2026-12-12
 
-No schema changed. A rejected source now withdraws, under `profile=curated`, every approved record that rests on it through required edges, not only its direct dependents; a deprecated source withdraws its direct dependents only. Each task names the withdrawn root (`source_type`, `source_ref`) and the direct source the record reaches it through (`via_type`, `via_ref`), and one task opens for each record the chain withdraws. `POST /record-source-tasks/{task_ref}/resolve` requires `outcome`: `stands` (the record is sound despite the source: it is no longer withdrawn by it and nothing resting on it is withdrawn through it) or `affected`; `note` stays optional, and a body without `outcome` is a 422. A task read returns `outcome`, null while open. `review.rests_on` gains `withdrawn_roots` (`ref`, `kind`, `status` of each rejected or deprecated record that withdraws the record; empty under `profile=curated`, where `withheld` counts them), and `sources_withdrawn` follows the chain.
+No schema changed. Under `profile=curated`, a rejected source withdraws every approved record resting on it through required edges; a deprecated one, its direct dependents. `POST /record-source-tasks/{task_ref}/resolve` requires `outcome` (`stands` or `affected`). A task names its direct source and the withdrawn root (`root_source_*`). `rests_on.withdrawn_roots` lists `ref`, `kind`, `status`, `direct`.
 
 ### 0.207.8 - 2026-12-11
 

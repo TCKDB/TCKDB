@@ -401,13 +401,14 @@ transport and network-solve reads carry it, and it is null elsewhere.
 Under `profile=curated` a record with `sources_withdrawn` true is below the
 review floor: lists and searches omit it, their totals and summaries agree with the
 omission, and a detail read is still served with the label. Exploratory reads show it with the label and
-`rests_on.withdrawn_roots`, the `{ref, kind, status}` of each rejected or deprecated record that withdraws it; under
+`rests_on.withdrawn_roots`, the `{ref, kind, status, direct}` of each rejected or deprecated record that withdraws it
+(`direct`: the root is one of the record's own required sources); under
 `curated` that list is empty and `withheld` counts them.
 
 A rejected source withdraws every record that rests on it through any number of required edges: a freq calculation
 withdraws the statmech built on it and the thermo built on that statmech. A deprecated source withdraws its direct
 dependents only. A curator sees one open task per withdrawn record and root at `GET /record-source-tasks`, naming the
-root (`source_ref`) and the direct source the record reaches it through (`via_ref`). Resolving a task with
+direct source it rests on (`source_ref`) and the withdrawn root (`root_source_ref`). Resolving a task with
 `outcome: "stands"` exempts that record from withdrawal by that root while the root keeps its status, and nothing
 resting on it is withdrawn through it; `"affected"` keeps it withdrawn. A solve's cited transport is an identity, never
 a link of the chain.
