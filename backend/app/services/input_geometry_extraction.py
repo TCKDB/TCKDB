@@ -616,6 +616,23 @@ def parse_molpro_log_input_geometry(text: str) -> ParsedInputGeometry:
     return _extracted(atoms, origin="molpro_log")
 
 
+# --- Q-Chem output log: the echoed $molecule of the first optimisation -------
+
+
+def parse_qchem_log_input_geometry(text: str) -> ParsedInputGeometry:
+    """Parse the starting geometry a Q-Chem output log echoes with its input.
+
+    Delegates to :func:`app.services.qchem_parameter_parser.parse_starting_geometry`: the Cartesian ``$molecule`` of
+    the first optimisation job, in angstrom.
+    """
+    from app.services.qchem_parameter_parser import parse_starting_geometry
+
+    atoms, reason = parse_starting_geometry(text)
+    if atoms is None:
+        return _not_determinable(reason or "Q-Chem log geometry is not determinable")
+    return _extracted(atoms, origin="qchem_log")
+
+
 # --- Dispatch ---------------------------------------------------------------
 
 
@@ -629,7 +646,7 @@ def extract_input_geometry(
     a program/kind pair with no wired parser returns ``not_determinable``
     rather than falling through to another program's parser. Psi4 and xtb
     are recognised by :mod:`app.services.ess_software_detection` but have no
-    input-geometry parser wired here; Molpro has one for its output log only.
+    input-geometry parser wired here; Molpro and Q-Chem have one for their output log only.
     """
     if artifact_kind == ArtifactKind.input:
         if software == "gaussian":
@@ -646,6 +663,8 @@ def extract_input_geometry(
             return parse_orca_log_input_geometry(text)
         if software == "molpro":
             return parse_molpro_log_input_geometry(text)
+        if software == "qchem":
+            return parse_qchem_log_input_geometry(text)
         return _not_determinable(
             f"no output-log geometry parser wired for {software}"
         )

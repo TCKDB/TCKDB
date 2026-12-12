@@ -177,7 +177,7 @@ def test_term_one_is_the_frequency_print_half_ulp():
 def test_element_half_ulps_follow_the_print_format():
     """Six significant figures in D-format: ``0.410282D-01`` is good to
     5e-8; ``0.432137D+00`` to 5e-7; a printed zero to 5e-7. Molpro's seven
-    decimals are flat; ORCA's eleven figures are five orders finer."""
+    decimals, like Q-Chem's, are flat; ORCA's eleven figures are five orders finer."""
 
     matrix = np.array([[0.0410282, 0.432137], [0.432137, 0.0]])
     gaussian = element_half_ulps(matrix, HessianPrintFormat.gaussian_log)
@@ -186,6 +186,7 @@ def test_element_half_ulps_follow_the_print_format():
     assert gaussian[1, 1] == pytest.approx(5e-7)
     molpro = element_half_ulps(matrix, HessianPrintFormat.molpro_log)
     assert np.all(molpro == 5e-8)
+    assert np.all(element_half_ulps(matrix, HessianPrintFormat.qchem_log) == 5e-8)
     orca = element_half_ulps(matrix, HessianPrintFormat.orca_hess)
     assert orca[0, 1] == pytest.approx(5e-12)
     assert np.all(orca < gaussian)
@@ -260,6 +261,8 @@ def test_a_flat_omega_squared_override_replaces_the_per_mode_term():
         (HessianSource.parsed_hess, "ORCA", HessianPrintFormat.orca_hess, False),
         (HessianSource.parsed_log, "Molpro", HessianPrintFormat.molpro_log, False),
         (HessianSource.parsed_log, "gaussian", HessianPrintFormat.gaussian_log, False),
+        (HessianSource.parsed_log, "Q-Chem", HessianPrintFormat.qchem_log, False),
+        (HessianSource.parsed_log, "qchem", HessianPrintFormat.qchem_log, False),
         (HessianSource.parsed_log, "psi4", COARSEST_PRINT_FORMAT, True),
         (HessianSource.parsed_fchk, "gaussian", COARSEST_PRINT_FORMAT, True),
         (HessianSource.uploaded, None, COARSEST_PRINT_FORMAT, True),

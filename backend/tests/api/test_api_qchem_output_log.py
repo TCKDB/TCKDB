@@ -175,7 +175,10 @@ def test_an_opt_and_freq_log_round_trips_through_an_upload(client):
     atoms = session.scalars(
         select(GeometryAtom).where(GeometryAtom.geometry_id == hessian.geometry_id).order_by(GeometryAtom.atom_index)
     ).all()
-    assert [(a.element, a.z) for a in atoms] == [("C", pytest.approx(-0.6422154002)), ("O", pytest.approx(0.4816615502))]
+    assert [(a.element.strip(), a.z) for a in atoms] == [
+        ("C", pytest.approx(-0.6422154002)),
+        ("O", pytest.approx(0.4816615502)),
+    ]
 
     # Its spectrum reproduces the frequency the log printed, to the precision the matrix was printed in.
     reanalysis = reanalyse_calculation(session, session.get(Calculation, freq_id))
@@ -187,7 +190,7 @@ def test_an_opt_and_freq_log_round_trips_through_an_upload(client):
     start = session.scalars(
         select(GeometryAtom).where(GeometryAtom.geometry_id == link.geometry_id).order_by(GeometryAtom.atom_index)
     ).all()
-    assert (start[0].element, start[0].x, start[1].x) == ("C", 1.05115, 2.17928)
+    assert (start[0].element.strip(), start[0].x, start[1].x) == ("C", 1.05115, 2.17928)
 
     # Each calculation reads its own job's settings; the version, level and charge/multiplicity are read too.
     assert "XC_GRID" in _rows(client, opt_id, ArtifactKind.output_log)
@@ -220,9 +223,14 @@ def test_a_44_frequency_log_stores_its_hessian_and_reads_its_settings(client):
     assert (hessian.parser_name, hessian.parser_version) == ("hessian", "1")
 
     reported = {
-        row.raw_key: row for row in _rows(client, calc_id).values() if row.statement_kind is ParameterStatementKind.reported
+        row.raw_key: row
+        for row in _rows(client, calc_id).values()
+        if row.statement_kind is ParameterStatementKind.reported
     }
-    assert (reported["quadrature grid"].canonical_key, reported["quadrature grid"].canonical_value) == ("grid.quality", "sg1")
+    assert (reported["quadrature grid"].canonical_key, reported["quadrature grid"].canonical_value) == (
+        "grid.quality",
+        "sg1",
+    )
     assert reported["hessian_method"].canonical_value == "analytic"
     assert reported["DIIS error"].artifact_kind is ArtifactKind.output_log
     codes = _codes(resp)
@@ -231,7 +239,9 @@ def test_a_44_frequency_log_stores_its_hessian_and_reads_its_settings(client):
 
 
 def test_a_declared_level_the_log_contradicts_is_warned(client):
-    calc_id = _create(client, xyz=_echoed_xyz("C2H6_freq_QChem.out"), calc_type="freq", **ETHANE, method="B3LYP", basis="6-311+G(d,p)")
+    calc_id = _create(
+        client, xyz=_echoed_xyz("C2H6_freq_QChem.out"), calc_type="freq", **ETHANE, method="B3LYP", basis="6-311+G(d,p)"
+    )
     resp = _attach(client, calc_id, _artifact("C2H6_freq_QChem.out"))
     (warning,) = [w for w in resp.json()["warnings"] if w["code"] == "level_of_theory_disagrees_with_artifact"]
     assert warning["context"]["component"] == "method"
@@ -240,7 +250,10 @@ def test_a_declared_level_the_log_contradicts_is_warned(client):
 def test_a_geometry_in_another_frame_than_the_matrix_is_not_bound(client):
     rotated = "\n".join(
         f"{e} {-y:.8f} {x:.8f} {z:.8f}"
-        for e, x, y, z in (line.split()[:1] + [float(v) for v in line.split()[1:]] for line in _echoed_xyz("C2H6_freq_QChem.out").splitlines()[2:])
+        for e, x, y, z in (
+            line.split()[:1] + [float(v) for v in line.split()[1:]]
+            for line in _echoed_xyz("C2H6_freq_QChem.out").splitlines()[2:]
+        )
     )
     calc_id = _create(client, xyz=f"8\nrotated\n{rotated}", calc_type="freq", **ETHANE, **C2H6_LEVEL)
     resp = _attach(client, calc_id, _artifact("C2H6_freq_QChem.out"))

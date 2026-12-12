@@ -21,6 +21,11 @@ from dataclasses import dataclass, field
 from app.schemas.fragments.refs import SoftwareReleaseRef
 
 
+def program_key(name: str | None) -> str:
+    """A program's name folded for comparison: ``Q-Chem``, ``QChem`` and the detector's ``qchem`` are one program."""
+    return re.sub(r"[\s_-]+", "", (name or "").strip().lower())
+
+
 @dataclass
 class SoftwareReconciliationResult:
     """Outcome of reconciling declared vs observed software provenance."""
@@ -147,9 +152,9 @@ def _compare_refs(
     """
     mismatches: dict[str, tuple[str | None, str | None]] = {}
 
-    # Compare name (case-insensitive)
-    d_name = (declared.name or "").strip().lower()
-    p_name = (parsed.name or "").strip().lower()
+    # Compare name (case-insensitive, ignoring spaces and hyphens)
+    d_name = program_key(declared.name)
+    p_name = program_key(parsed.name)
     if d_name and p_name and d_name != p_name:
         mismatches["name"] = (declared.name, parsed.name)
 

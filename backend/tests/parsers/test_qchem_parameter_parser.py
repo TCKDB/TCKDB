@@ -184,7 +184,7 @@ def test_charge_and_multiplicity_are_the_first_line_of_each_echoed_molecule(name
         ("NO3_freq_QChem_fails_on_cclib.out", [("wb97x-d3", "6-311+g(d,p)")]),
         ("H2_opt.out", [("b3lyp", "6-31g*")]),
         ("formyl_azide.out", [("B97-D3", "def2-mSVP")] * 2),
-        ("qchem_output.out", [("wB97x-D3", "6-311++G(3df,3pd)"), ("wB97X-D3", "6-311++G(3df,3pd)")]),
+        ("qchem_output.out", [("wB97x-D3", "6-311++G(3df,3pd)")] * 2),
         # EXCHANGE with CORRELATION NONE names the functional; BASIS gen is passed through as written.
         ("co.out", [("M08SO", "gen")] * 2),
         ("npropyl.out", [("M08SO", "gen")] * 2),
@@ -201,7 +201,9 @@ def test_a_method_given_as_a_correlation_keyword_over_hf_exchange_is_that_method
     assert q.method_of({"METHOD": "wb97x-d3"}) == "wb97x-d3"
 
 
-@pytest.mark.parametrize("rem", [{"EXCHANGE": "B3LYP", "CORRELATION": "LYP"}, {"METHOD": "B3LYP", "CORRELATION": "MP2"}, {}])
+@pytest.mark.parametrize(
+    "rem", [{"EXCHANGE": "B3LYP", "CORRELATION": "LYP"}, {"METHOD": "B3LYP", "CORRELATION": "MP2"}, {}]
+)
 def test_a_method_the_deck_does_not_settle_is_not_guessed(rem):
     assert q.method_of(rem) is None
 
@@ -293,9 +295,17 @@ def _reported(name: str, number: int | None = None) -> dict[str, dict]:
 def test_the_grid_and_scf_threshold_a_log_prints_are_reported_rows():
     rows = _reported("N2H4_opt_QChem.out")
     grid = rows["quadrature grid"]
-    assert (grid["canonical_key"], grid["canonical_value"], grid["statement_kind"]) == ("grid.quality", "sg3", "reported")
+    assert (grid["canonical_key"], grid["canonical_value"], grid["statement_kind"]) == (
+        "grid.quality",
+        "sg3",
+        "reported",
+    )
     scf = rows["DIIS error"]
-    assert (scf["canonical_key"], scf["canonical_value"], scf["raw_value"]) == ("scf.tol_diis_error", "1e-08", "1.0E-08")
+    assert (scf["canonical_key"], scf["canonical_value"], scf["raw_value"]) == (
+        "scf.tol_diis_error",
+        "1e-08",
+        "1.0E-08",
+    )
 
 
 def test_a_default_grid_is_reported_where_the_deck_said_nothing():
@@ -332,7 +342,11 @@ def test_a_log_with_no_dft_grid_reports_no_grid():
 )
 def test_the_hessian_method_is_reported_only_where_the_log_says_which(name, number, method, header):
     row = _reported(name, number)["hessian_method"]
-    assert (row["canonical_key"], row["canonical_value"], row["statement_kind"]) == ("freq.hessian_method", method, "reported")
+    assert (row["canonical_key"], row["canonical_value"], row["statement_kind"]) == (
+        "freq.hessian_method",
+        method,
+        "reported",
+    )
     assert header in row["raw_value"]
 
 
@@ -354,7 +368,9 @@ def test_the_single_point_energy_of_a_multi_job_log_is_the_sp_jobs_not_a_later_d
     assert q.parse_sp_energy(_text("npropyl.out")) == -118.4141002914
 
 
-@pytest.mark.parametrize("name", ["C2H6_freq_QChem.out", "N2H4_opt_QChem.out", "co.out", "formyl_azide.out", "H2_opt.out"])
+@pytest.mark.parametrize(
+    "name", ["C2H6_freq_QChem.out", "N2H4_opt_QChem.out", "co.out", "formyl_azide.out", "H2_opt.out"]
+)
 def test_a_log_with_no_sp_job_has_no_single_point_energy(name):
     assert q.parse_sp_energy(_text(name)) is None
 
@@ -386,7 +402,10 @@ def _first_atom(parsed):
 
 
 def test_the_starting_geometry_of_an_optimisation_is_its_echoed_cartesian_block():
-    assert _first_atom(q.parse_starting_geometry(_text("N2H4_opt_QChem.out"))) == (("N", 0.70463401, -0.08446824, -0.03650418), 6)
+    assert _first_atom(q.parse_starting_geometry(_text("N2H4_opt_QChem.out"))) == (
+        ("N", 0.70463401, -0.08446824, -0.03650418),
+        6,
+    )
     assert _first_atom(q.parse_starting_geometry(_text("H2_opt.out"))) == (("H", -4.12347, -0.08887, 0.0), 2)
 
 

@@ -255,7 +255,7 @@ def _extract_and_store(
             return _Outcome(
                 _not_stored(W_HESSIAN_NOT_STORED_UNPARSEABLE, artifact_in.filename, "sent_as_hessian", field)
             )
-        if GAUSSIAN_HESSIAN_MARKER in text or MOLPRO_HESSIAN_MARKER in text:
+        if GAUSSIAN_HESSIAN_MARKER in text or MOLPRO_HESSIAN_MARKER in text or _qchem_block_printed(text):
             # The program printed a force-constant block and no complete matrix came out of it: a
             # truncated block, or one the parser declines on purpose. Not the same as a log with no block.
             return _Outcome(
@@ -273,6 +273,15 @@ def _extract_and_store(
         return _Outcome(refusal)
 
     return _Outcome(_insert(session, calculation, geometry_id, parsed, artifact_in.filename, field, written_by))
+
+
+def _qchem_block_printed(text: str) -> bool:
+    """Whether a Q-Chem log prints a Hessian label in a frequency job, so a miss is a block that was declined."""
+    if detect_software_from_text(text) != "qchem":
+        return False
+    from app.services.qchem_parameter_parser import log_prints_hessian_block
+
+    return log_prints_hessian_block(text)
 
 
 def _archive_refusal(text: str) -> str | None:

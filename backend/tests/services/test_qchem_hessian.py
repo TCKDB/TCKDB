@@ -20,7 +20,6 @@ def _text(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8", errors="replace")
 
 
-
 def test_the_analytic_hessian_of_a_44_log_is_read_verbatim():
     natoms, packed = q.parse_hessian(_text("C2H6_freq_QChem.out"))
     assert natoms == 8
@@ -163,7 +162,11 @@ def test_a_malformed_value_in_the_block_gives_none():
 def test_an_asymmetric_matrix_gives_none():
     text = _text("C2H6_freq_QChem.out")
     # Row 1 column 4 is -0.0800393 and row 4 column 1 prints the same number; change only one of them.
-    changed = text.replace("   1   0.5730729  -0.0000004   0.0001096  -0.0800393", "   1   0.5730729  -0.0000004   0.0001096  -0.0900393", 1)
+    changed = text.replace(
+        "   1   0.5730729  -0.0000004   0.0001096  -0.0800393",
+        "   1   0.5730729  -0.0000004   0.0001096  -0.0900393",
+        1,
+    )
     assert changed != text
     assert q.parse_hessian(changed) is None
 
