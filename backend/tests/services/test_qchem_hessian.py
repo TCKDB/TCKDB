@@ -5,6 +5,7 @@ Real logs only (``tests/fixtures/qchem/README.md``); the truncated and edited co
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -88,6 +89,45 @@ def test_a_later_optimisation_does_not_hide_the_frequency_job():
 def test_a_frequency_job_that_prints_no_recognised_block_reads_no_matrix():
     text = _text("C2H6_freq_QChem.out").replace("Hessian of the SCF Energy", "Hessian of the Other Energy")
     assert q.parse_hessian(text) is None
+
+
+# ---------------------------------------------------------------------------
+# VIBMAN_PRINT >= 4 prints mass-weighted matrices, which are never the Cartesian Hessian
+# ---------------------------------------------------------------------------
+
+#: The manual's names for the two matrices ``VIBMAN_PRINT 4`` adds; no fixture prints them, so the blocks below are
+#: synthetic: the real block's layout with other numbers under these labels.
+_MASS_WEIGHTED_LABELS = ("Mass-Weighted Hessian Matrix", "Projected Mass-Weighted Hessian Matrix")
+
+
+def _with_mass_weighted_blocks(text: str, *, real_label: str = "Hessian of the SCF Energy") -> str:
+    """The C2H6 log with synthetic mass-weighted blocks inserted after its real Hessian block."""
+    lines = text.splitlines(keepends=True)
+    start = next(i for i, line in enumerate(lines) if line.strip() == real_label)
+    end = next(i for i in range(start, len(lines)) if lines[i].startswith(" Gradient time"))
+    block = lines[start + 1 : end]
+    synthetic = []
+    for label in _MASS_WEIGHTED_LABELS:
+        synthetic.append(f" {label}\n")
+        synthetic.extend(re.sub(r"-?\d+\.\d{7}", "1.2345678", line) for line in block)
+    return "".join(lines[:end] + synthetic + lines[end:])
+
+
+def test_a_mass_weighted_block_after_the_real_hessian_is_not_taken_for_it():
+    real = _text("C2H6_freq_QChem.out")
+    text = _with_mass_weighted_blocks(real)
+    assert text.count("Mass-Weighted Hessian Matrix") == 2
+    assert q.parse_hessian(text) == q.parse_hessian(real)
+    assert q.parse_hessian(text)[1][0] == 0.5730729
+
+
+def test_a_log_that_prints_only_mass_weighted_blocks_reads_no_hessian():
+    text = _with_mass_weighted_blocks(_text("C2H6_freq_QChem.out")).replace(
+        "Hessian of the SCF Energy", "Hessian of the Other Energy"
+    )
+    assert "Mass-Weighted Hessian Matrix" in text
+    assert q.parse_hessian(text) is None
+    assert not q.log_prints_hessian_block(text)
 
 
 # ---------------------------------------------------------------------------
