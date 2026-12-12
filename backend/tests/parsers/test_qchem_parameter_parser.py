@@ -236,7 +236,11 @@ def test_formyl_azide_settings_cover_the_canonical_map():
         "300",
     )
     assert (rows["SYMMETRY"]["canonical_key"], rows["SYMMETRY"]["canonical_value"]) == ("symmetry.disabled", "true")
-    for raw in ("SCF_CONVERGENCE", "SCF_ALGORITHM", "SYM_IGNORE", "WAVEFUNCTION_ANALYSIS"):
+    assert (rows["SCF_CONVERGENCE"]["canonical_key"], rows["SCF_CONVERGENCE"]["canonical_value"]) == (
+        "scf.tol_diis_error",
+        "1e-08",
+    )
+    for raw in ("SCF_ALGORITHM", "SYM_IGNORE", "WAVEFUNCTION_ANALYSIS"):
         assert rows[raw]["canonical_key"] is None, raw
 
 
@@ -389,6 +393,17 @@ def test_a_correlated_single_point_is_declined():
 def test_a_double_hybrid_single_point_is_declined_because_its_final_energy_lacks_the_pt2_term(method):
     text = _text("CH4_sp.out").replace("METHOD        wb97x-d3", f"METHOD        {method}")
     assert q.parse_sp_energy(text) is None
+
+
+@pytest.mark.parametrize("exchange", ["b2plyp", "DSD-PBEP86", "B2GP-PLYP"])
+def test_a_double_hybrid_named_by_exchange_is_declined_too(exchange):
+    text = _text("CH4_sp.out").replace("METHOD        wb97x-d3", f"EXCHANGE      {exchange}")
+    assert q.parse_sp_energy(text) is None
+
+
+def test_a_hybrid_named_by_exchange_is_still_read():
+    text = _text("CH4_sp.out").replace("METHOD        wb97x-d3", "EXCHANGE      b3lyp")
+    assert q.parse_sp_energy(text) == -40.5091377925
 
 
 def test_a_hybrid_that_is_not_a_double_hybrid_is_still_read():

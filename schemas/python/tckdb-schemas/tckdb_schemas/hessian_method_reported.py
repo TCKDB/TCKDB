@@ -37,6 +37,8 @@ Q-Chem (``qchem_reported_hessian``) follows the same rules, per ``Welcome to Q-C
 only (an optimiser's own Hessian is not a result): ``Calculating analytic Hessian of the SCF energy`` is analytic, and
 ``Starting finite difference calculation for IDERIV`` followed by an analytic gradient is a finite difference of
 gradients. A job that prints both, or neither, reports nothing, and every frequency job of the file must agree.
+Validation reads the whole file: it cannot know which job a calculation is bound to, so a file whose frequency jobs
+agree reports their method even where the backend binds no job and stores no reported row.
 
 DB-free and Pydantic-free: text in, :class:`HessianMethod` out.
 """
@@ -201,6 +203,8 @@ def qchem_reported_hessian(text: str) -> ReportedHessianMethod | None:
     """The Hessian method a Q-Chem log reports for its frequency job(s), or ``None`` (see the module rules)."""
     text = text.replace("\r\n", "\n")
     starts = [m.start() for m in _QCHEM_WELCOME.finditer(text)]
+    if not starts:
+        return None
     jobs = [text[a:b] for a, b in zip(starts, [*starts[1:], len(text)], strict=True)]
     per_job = [_qchem_job(job) for job in jobs if _qchem_job_type(job) == "freq"]
     if not per_job or any(j is None for j in per_job) or len({j.method for j in per_job if j}) != 1:

@@ -248,6 +248,8 @@ def _canonical(key: str, value: str) -> tuple[str | None, str | None]:
         return "symmetry.disabled", "true"
     if key == "SCF_GUESS":
         return "guess.strategy", value.lower()
+    if key == "SCF_CONVERGENCE" and re.fullmatch(r"\d{1,2}", value) and int(value) > 0:
+        return "scf.tol_diis_error", repr(10.0 ** -int(value))
     return None, None
 
 
@@ -379,7 +381,9 @@ def _is_scf_energy_job(rem: dict[str, str]) -> bool:
         return not (exchange or correlation) and (
             method.lower() == "hf" or (kind.family is MethodFamily.dft and kind.dft_rung != _DOUBLE_HYBRID_RUNG)
         )
-    return bool(exchange) and (correlation is None or correlation.upper() == "NONE")
+    if not exchange or not (correlation is None or correlation.upper() == "NONE"):
+        return False
+    return classify_method(exchange).dft_rung != _DOUBLE_HYBRID_RUNG
 
 
 def parse_sp_energy(text: str, declared_method: object = None) -> float | None:

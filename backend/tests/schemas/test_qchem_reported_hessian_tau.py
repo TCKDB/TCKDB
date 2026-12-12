@@ -83,3 +83,15 @@ def test_the_qchem_sg3_grid_is_not_counted_as_tight_until_the_rubric_is_versione
 
     assert resolve_tau(HessianMethod.analytic, "sg3", "tight").basis is TauBasis.analytic_default
     assert resolve_tau(HessianMethod.analytic, "ultrafine", "tight").basis is TauBasis.analytic_tight
+
+
+def test_a_text_without_a_qchem_banner_reports_nothing():
+    launcher_only = "You are running Q-Chem version: 5.1.0\nqchem: license check failed\n"
+    assert qchem_reported_hessian(launcher_only) is None
+    assert qchem_reported_hessian("") is None
+    assert reported_hessian_method("Q-Chem", launcher_only) is None
+
+
+def test_a_declared_qchem_calculation_whose_log_lacks_the_banner_has_no_reported_method():
+    calc = _calc("You are running Q-Chem version: 5.1.0\nqchem: license check failed\n")
+    assert calculation_reported_method(calc) is None
