@@ -1,8 +1,16 @@
 # Changelog
 
-## 0.207.9 - 2026-12-12
+## 0.207.11 - 2026-12-12
 
 No schema changed. The refusal-code list gains `selection_source_withdrawn` (422: a release selection, or a publish of a release holding one, names a record with a rejected or deprecated required source; the message names the record and each source by public ref and status). A source that was never approved or was reopened for review does not raise it.
+
+## 0.207.10 - 2026-12-12
+
+No schema changed. Under `profile=curated`, a rejected source withdraws every approved record resting on it through required edges; a deprecated one, its direct dependents. `POST /record-source-tasks/{task_ref}/resolve` requires `outcome` (`stands` or `affected`). A task names its direct source and the withdrawn root (`root_source_*`). `rests_on.withdrawn_roots` lists `ref`, `kind`, `status`, `direct`.
+
+## 0.207.9 - 2026-12-12
+
+No schema changed. A Q-Chem output log (banner `Welcome to Q-Chem`) attached to a calculation is read for its settings, version, charge and multiplicity, level of theory, single-point energy, starting geometry and Hessian, and `output_log_not_fully_read` no longer names it. `Q-Chem` and `qchem` are one program. Its reported Hessian method sets a frequency deposit's tolerance.
 
 ## 0.207.8 - 2026-12-11
 

@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy import select
 
 from app.db.models.calculation import CalculationInputGeometry, CalculationParameter, CalculationSPResult
-from app.db.models.common import CalculationInputGeometrySource, ParameterStatementKind
+from app.db.models.common import ArtifactKind, CalculationInputGeometrySource, ParameterStatementKind
 from app.db.models.geometry import GeometryAtom
 from tests.api.artifact_urls import artifacts_url
 from tests.api.test_api_artifact_sp_energy_hook import (  # noqa: F401  (stub_store_artifact is a fixture)
@@ -283,6 +283,42 @@ def test_frozen_core_is_stored_as_a_reported_setting(client) -> None:
         )
     ).all()
     assert (row.canonical_value, row.statement_kind) == ("frozen_core", ParameterStatementKind.reported)
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+def test_level_shift_and_print_option_are_stored_from_a_molpro_log(client) -> None:
+    calc_id = _create(client, "sp", method="CCSD(T)-F12a", basis="cc-pVTZ-F12", sp_energy=CH4_ENERGY)
+    warnings = _attach(client, calc_id, CH4_LOG)
+    rows = client._db_session.scalars(
+        select(CalculationParameter).where(
+            CalculationParameter.calculation_id == calc_id,
+            CalculationParameter.canonical_key.in_(("scf.level_shift", "output.verbosity")),
+        )
+    ).all()
+    assert [r.canonical_key for r in rows] == ["scf.level_shift"]
+    (shift,) = rows
+    assert (shift.canonical_value, shift.statement_kind, shift.artifact_kind) == (
+        "closed=0.0,open=0.0,gap_min=0.3",
+        ParameterStatementKind.reported,
+        ArtifactKind.output_log,
+    )
+    (gprint,) = client._db_session.scalars(
+        select(CalculationParameter).where(
+            CalculationParameter.calculation_id == calc_id, CalculationParameter.raw_key == "gprint"
+        )
+    ).all()
+    assert (gprint.raw_value, gprint.canonical_key, gprint.section, gprint.statement_kind, gprint.artifact_kind) == (
+        "orbitals",
+        None,
+        "output",
+        ParameterStatementKind.requested,
+        ArtifactKind.output_log,
+    )
+    assert {w["code"] for w in warnings} & {
+        "parameter_disagrees_with_artifact",
+        "input_deck_disagrees_with_output_log",
+        DISAGREES,
+    } == set()
 
 
 # ---------------------------------------------------------------------------

@@ -74,6 +74,7 @@ from app.services import (
     gaussian_parameter_parser,
     molpro_parameter_parser,
     orca_parameter_parser,
+    qchem_parameter_parser,
     xtb_banner,
 )
 from app.services.best_effort import isolated_best_effort
@@ -84,7 +85,7 @@ from app.services.calculation_resolution import (
 )
 from app.services.ess_software_detection import detect_software_from_text
 from app.services.output_log_coverage import note_output_log_read
-from app.services.software_reconciliation import parsed_dict_to_ref
+from app.services.software_reconciliation import parsed_dict_to_ref, program_key
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +96,7 @@ VERSION_PARSERS: dict[str, Callable[[str], dict | None]] = {
     "gaussian": gaussian_parameter_parser.parse_software_version,
     "orca": orca_parameter_parser.parse_software_version,
     "molpro": molpro_parameter_parser.parse_software_version,
+    "qchem": qchem_parameter_parser.parse_software_version,
     "xtb": xtb_banner.parse_software_version,
 }
 
@@ -188,7 +190,7 @@ def _reconcile(
     same_program: list[tuple[str, dict]] = []
     for artifact_in in sorted(logs, key=lambda a: a.filename):
         parsed, program = _banner(artifact_in)
-        if parsed is not None and (program or "").lower() == declared_name.lower():
+        if parsed is not None and program_key(program) == program_key(declared_name):
             same_program.append((artifact_in.filename, parsed))
     if not same_program:
         return None

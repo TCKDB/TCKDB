@@ -286,3 +286,13 @@ def test_a_canonical_value_outside_its_closed_set_is_dropped_to_a_raw_row():
     assert canonical_or_none("dispersion.correction", "pfd") == (None, None)
     assert canonical_or_none("dispersion.correction", None) == (None, None)
     assert canonical_or_none("scf.max_cycles", "512") == ("scf.max_cycles", "512")
+
+
+def test_scf_level_shift_is_in_the_seeded_vocabulary(db_conn):
+    row = db_conn.execute(
+        text(
+            "SELECT expected_value_type, affects_scientific_result, affects_numerics, affects_resources "
+            "FROM calculation_parameter_vocab WHERE canonical_key = 'scf.level_shift'"
+        )
+    ).one()
+    assert tuple(row) == ("string", False, True, False)
