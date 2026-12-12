@@ -1,0 +1,134 @@
+"""Curator tasks for approved records whose required source was withdrawn.
+
+A source that becomes rejected or deprecated opens one task per approved record resting on it
+(:func:`open_tasks_for_withdrawn`). A task never changes a review status and stays open until a curator resolves it,
+whatever later happens to the source.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.api.errors import not_found
+from app.db.models.app_user import AppUser
+from app.db.models.common import RecordReviewStatus, RecordSourceTaskState, SubmissionRecordType
+from app.db.models.record_source_task import PUBLIC_REF_PREFIX, RecordSourceTask
+from app.services import review_sources
+from app.services.public_refs import make_opaque_ref
+from app.services.record_refs import resolve_record_public_refs
+from app.services.scientific_read.handles import handle_type_mismatch_error, parse_handle
+
+_Key = tuple[SubmissionRecordType, int]
+
+PREFIX = PUBLIC_REF_PREFIX
+#: The longest resolution note a request may carry.
+MAX_NOTE_LENGTH = 2000
+
+
+def open_tasks_for_withdrawn(session: Session, sources: Iterable[_Key]) -> int:
+    """Open one task per approved product record resting on one of ``sources``; a record's open task is kept as it is.
+
+    Two statements for the whole batch, however many records rest on the sources: one walk of the required edges
+    backwards and one insert. A source that is not rejected or deprecated, a record that is not approved, and a record
+    with an open task for the source open nothing. Returns the number of tasks opened.
+    """
+    found = review_sources.approved_dependents(session, sources)
+    if not found:
+        return 0
+    rows = [
+        {
+            "public_ref": make_opaque_ref(PREFIX),
+            "record_type": record_type,
+            "record_id": record_id,
+            "source_type": source_type,
+            "source_id": source_id,
+            "source_status": status,
+            "state": RecordSourceTaskState.open,
+        }
+        for record_type, record_id, source_type, source_id, status in found
+    ]
+    statement = (
+        insert(RecordSourceTask)
+        .on_conflict_do_nothing(
+            index_elements=["record_type", "record_id", "source_type", "source_id"],
+            index_where=text("state = 'open'"),
+        )
+        .returning(RecordSourceTask.id)
+    )
+    return len(session.execute(statement, rows).all())
+
+
+@dataclass(frozen=True)
+class TaskRow:
+    """A task with the public refs of the record and the source, and the source's status now."""
+
+    task: RecordSourceTask
+    record_ref: str | None
+    source_ref: str | None
+    source_status_now: RecordReviewStatus
+
+
+def present(session: Session, tasks: list[RecordSourceTask]) -> list[TaskRow]:
+    """``tasks`` with the public refs of their records and the current status of their sources."""
+    keys = {(t.record_type, t.record_id) for t in tasks} | {(t.source_type, t.source_id) for t in tasks}
+    refs = resolve_record_public_refs(session, sorted(keys, key=lambda key: (key[0].value, key[1])))
+    now = review_sources.review_statuses(session, {(t.source_type, t.source_id) for t in tasks})
+    return [
+        TaskRow(
+            task,
+            refs.get((task.record_type, task.record_id)),
+            refs.get((task.source_type, task.source_id)),
+            now.get((task.source_type, task.source_id), RecordReviewStatus.not_reviewed),
+        )
+        for task in tasks
+    ]
+
+
+def list_tasks(
+    session: Session, *, state: RecordSourceTaskState | None, offset: int, limit: int
+) -> tuple[list[TaskRow], int]:
+    """The tasks in ``state`` (every state for ``None``), oldest first, and how many there are in all."""
+    filters = [] if state is None else [RecordSourceTask.state == state]
+    total = session.scalar(select(func.count()).select_from(RecordSourceTask).where(*filters)) or 0
+    tasks = list(
+        session.scalars(
+            select(RecordSourceTask).where(*filters).order_by(RecordSourceTask.id).offset(offset).limit(limit)
+        )
+    )
+    return present(session, tasks), total
+
+
+def get_task(session: Session, task_ref: str) -> RecordSourceTask:
+    """The task a public ref names.
+
+    :raises CodedValueError: ``handle_type_mismatch`` (422) for a ref of another resource.
+    :raises NotFoundError: ``handle_not_found`` (404) for an unknown ref or a row id.
+    """
+    kind, parsed = parse_handle(task_ref)
+    if kind == "ref":
+        prefix = parsed.split("_", 1)[0]
+        if prefix != PREFIX:
+            raise handle_type_mismatch_error("record_source_task", PREFIX, prefix, noun="handle")
+        task = session.scalar(select(RecordSourceTask).where(RecordSourceTask.public_ref == parsed))
+        if task is not None:
+            return task
+    raise not_found("record_source_task", code="handle_not_found")
+
+
+def resolve_task(session: Session, task_ref: str, *, actor: AppUser, note: str | None) -> RecordSourceTask:
+    """Close a task. Resolving a resolved task returns it as it is."""
+    task = get_task(session, task_ref)
+    if task.state is RecordSourceTaskState.resolved:
+        return task
+    task.state = RecordSourceTaskState.resolved
+    task.resolved_at = datetime.now(UTC).replace(tzinfo=None)
+    task.resolved_by = actor.id
+    task.resolution_note = note or None
+    session.flush()
+    return task

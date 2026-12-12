@@ -479,6 +479,7 @@ OVERLAY_ROWS: tuple[OverlayTable, ...] = (
     OverlayTable("record_review"),
     OverlayTable("record_machine_review"),
     OverlayTable("machine_review_curator_task"),
+    OverlayTable("record_source_task"),
     OverlayTable("record_reproducibility_assessment"),
     OverlayTable("deposit_warning_retirement", ("deposit_warning_id", "deposit_warning")),
     OverlayTable("deposit_warning"),
@@ -518,6 +519,11 @@ HISTORY_LINKS: tuple[HistoryLink, ...] = (
         "scientific_record_supersession",
         "record_type = CAST(:record_type AS submission_record_type) "
         "AND (superseded_record_id = :id OR superseding_record_id = :id)",
+        None,
+    ),
+    HistoryLink(
+        "record_source_task",
+        "source_type = CAST(:record_type AS submission_record_type) AND source_id = :id",
         None,
     ),
     HistoryLink(

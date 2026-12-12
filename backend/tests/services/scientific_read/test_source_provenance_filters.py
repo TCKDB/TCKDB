@@ -75,7 +75,11 @@ def _calculation(session, spec, *, species_entry_id=None):
 
 
 class _Thermo:
-    """A thermo record with one source calculation per spec."""
+    """A thermo record with one source calculation per spec.
+
+    A calculation in ``rejected_calcs`` is linked as imported, a role no approval waits for, so the record stays above
+    the curated floor while the calculation is hidden.
+    """
 
     name = "thermo"
 
@@ -86,8 +90,9 @@ class _Thermo:
         self.calcs, self.lots = [], []
         for i, spec in enumerate(specs):
             calc, lot = _calculation(session, spec, species_entry_id=self.entry.id)
+            role = ThermoCalculationRole.sp if i == 0 else ThermoCalculationRole.freq
             attach_thermo_source_calculation(
-                session, thermo=self.record, calculation=calc, role=ThermoCalculationRole.sp if i == 0 else ThermoCalculationRole.freq
+                session, thermo=self.record, calculation=calc, role=ThermoCalculationRole.imported if i in rejected_calcs else role
             )
             self.calcs.append(calc)
             self.lots.append(lot)
@@ -113,6 +118,8 @@ class _Thermo:
 
 
 class _Kinetics:
+    """A kinetics record with one source calculation per spec; one in ``rejected_calcs`` is linked as an irc."""
+
     name = "kinetics"
 
     def build(self, session, specs, *, approved_calcs=(), rejected_calcs=(), bad_status=RecordReviewStatus.rejected, origin=ScientificOriginKind.computed, approve=False):
@@ -127,11 +134,12 @@ class _Kinetics:
         self.calcs, self.lots = [], []
         for i, spec in enumerate(specs):
             calc, lot = _calculation(session, spec, species_entry_id=reactant_entry.id)
+            role = KineticsCalculationRole.ts_energy if i == 0 else KineticsCalculationRole.freq
             session.add(
                 KineticsSourceCalculation(
                     kinetics_id=self.record.id,
                     calculation_id=calc.id,
-                    role=KineticsCalculationRole.ts_energy if i == 0 else KineticsCalculationRole.freq,
+                    role=KineticsCalculationRole.irc if i in rejected_calcs else role,
                 )
             )
             self.calcs.append(calc)

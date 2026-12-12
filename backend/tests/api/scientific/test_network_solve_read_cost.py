@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import time
 
+import pytest
 from sqlalchemy import event, text
 
 from tests.api.scientific._curated_sweep_world import build_sweep_world
@@ -62,6 +63,7 @@ def test_a_solve_detail_read_issues_a_bounded_number_of_statements(client, db_se
     assert len(seen) <= DETAIL_STATEMENT_CEILING, f"{len(seen)} statements for one solve detail"
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_a_search_page_adds_a_bounded_number_of_statements_per_record(client, db_session, login_as):
     """The per-record cost of a page, measured as the difference between a page of all records and a page of one.
 

@@ -18,7 +18,7 @@ import uuid
 from collections.abc import Callable
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import event, select, text
 from sqlalchemy.orm import Session
 
 from app.api.errors import DomainError, RecordReviewConflict
@@ -137,6 +137,9 @@ def build_world(engine) -> dict:
         )
         session.flush()
         set_record_review_status(session, record_type=T.statmech, record_id=s1.id, status=APPROVED, actor=curator)
+        # An approved thermo that rests on s1: withdrawing s1 or one of its calculations opens a task for it.
+        dependent = _backed(session, T.thermo, make_thermo_scalar(session, species_entry=entry, statmech_id=s1.id))
+        set_record_review_status(session, record_type=T.thermo, record_id=dependent.id, status=APPROVED, actor=curator)
 
         # A thermo chain: an edge from the deprecated old record to the new one, which is under review.
         chain_entry = _entry(session)
@@ -217,6 +220,23 @@ def single_deprecate(session, world) -> None:
     )
 
 
+def single_withdraw_source(session, world) -> None:
+    """Deprecate a calculation an approved statmech rests on: a status change that opens a task."""
+    calculation = session.scalar(
+        select(StatmechSourceCalculation.calculation_id).where(
+            StatmechSourceCalculation.statmech_id == world["s1"],
+            StatmechSourceCalculation.role == StatmechCalculationRole.freq,
+        )
+    )
+    set_record_review_status(
+        session,
+        record_type=T.calculation,
+        record_id=calculation,
+        status=RecordReviewStatus.deprecated,
+        actor=_actor(session, world),
+    )
+
+
 def bulk_approve(session, world) -> None:
     bulk_set_record_review_status(
         session,
@@ -283,6 +303,7 @@ def record_deletion(session, world) -> None:
 LOCKERS: dict[str, Callable] = {
     "single_approve": single_approve,
     "single_deprecate": single_deprecate,
+    "single_withdraw_source": single_withdraw_source,
     "bulk_approve": bulk_approve,
     "submission_approve": submission_approve,
     "superseding_submission_approve": superseding_submission_approve,

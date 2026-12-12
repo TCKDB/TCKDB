@@ -106,6 +106,7 @@ from app.services.scientific_read.common import (
     validate_temperature_range,
     visible_statuses,
     where_visible,
+    withdrawn_free_predicate,
 )
 from app.services.scientific_read.handles import level_of_theory_ref_clause
 from app.services.scientific_read.hidden_by_default import hidden_by_default_block, record_hidden_by_default
@@ -257,13 +258,12 @@ def _run_page(
         record_class, record_class.id == candidates.c.id
     )
     ranked_base, review = join_review(ranked_base, candidates.c.id, record_type)
-    ranked = (
-        ranked_base.add_columns(
-            review_rank_expr(review).label("review_rank"),
-            review_status_expr(review).label("review_status"),
-        )
-        .where(visible_review_filter(review, visible, record_type=record_type))
-        .subquery("analytics_visible")
+    ranked_visible = ranked_base.add_columns(
+        review_rank_expr(review).label("review_rank"),
+        review_status_expr(review).label("review_status"),
+    ).where(visible_review_filter(review, visible, record_type=record_type))
+    ranked = where_visible(ranked_visible, withdrawn_free_predicate(candidates.c.id, record_type)).subquery(
+        "analytics_visible"
     )
 
     total = session.scalar(select(func.count()).select_from(ranked)) or 0

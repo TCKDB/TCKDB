@@ -1720,11 +1720,13 @@ def _within_review_floor(stmt: Any, model: Any, record_type: Any) -> Any:
 
     The availability flags, ``calculation_count`` and the ``*_summary.refs`` lists on a species
     entry answer "what would the list endpoint return", so under ``?profile=curated`` they count only what the
-    floor shows, and under either profile only scientific records (not reference tier). Without a floor and
+    floor shows (a product record with a withdrawn required source is left out), and under either profile only
+    scientific records (not reference tier). Without a floor and
     without the wall the statement is returned untouched. A missing review row reads as ``not_reviewed``, as everywhere else.
     """
     from app.db.models.common import RecordReviewStatus
     from app.db.models.record_review import RecordReview
+    from app.services.scientific_read.common import where_visible, withdrawn_free_predicate
     from app.services.scientific_read.handles import status_hidden_under_profile
     from app.services.scientific_read.profile import current_read_profile
     from app.services.scientific_read.reference_tier import scientific_predicate
@@ -1740,10 +1742,11 @@ def _within_review_floor(stmt: Any, model: Any, record_type: Any) -> Any:
     visible = RecordReview.status.not_in(hidden)
     if not status_hidden_under_profile(RecordReviewStatus.not_reviewed, profile=profile):
         visible = or_(visible, RecordReview.id.is_(None))
-    return stmt.outerjoin(
+    stmt = stmt.outerjoin(
         RecordReview,
         and_(RecordReview.record_type == record_type, RecordReview.record_id == model.id),
     ).where(visible)
+    return where_visible(stmt, withdrawn_free_predicate(model.id, record_type, profile=profile))
 
 
 def _compute_availability(

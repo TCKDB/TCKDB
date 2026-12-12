@@ -48,6 +48,9 @@ INPUTS = {
     "rejected": RecordReviewStatus.rejected,
     "deprecated": RecordReviewStatus.deprecated,
 }
+#: Inputs a thermo or kinetics record links in a role no approval waits for, so withdrawing them leaves it above the
+#: curated floor.
+WITHDRAWN = ("rejected", "deprecated")
 CASES = [None, "rejected", "deprecated", "no_row", "not_reviewed"]
 
 
@@ -81,8 +84,9 @@ def _thermo(db_session):
     entry = _species_entry(db_session)
     record = make_thermo_scalar(db_session, species_entry=entry)
     calcs = _inputs(db_session, entry_kw={"species_entry_id": entry.id})
-    for calc in calcs.values():
-        attach_thermo_source_calculation(db_session, thermo=record, calculation=calc, role=ThermoCalculationRole.sp)
+    for name, calc in calcs.items():
+        role = ThermoCalculationRole.imported if name in WITHDRAWN else ThermoCalculationRole.sp
+        attach_thermo_source_calculation(db_session, thermo=record, calculation=calc, role=role)
     _finish(db_session, SubmissionRecordType.thermo, record)
     url = f"{API}/species-entries/{entry.public_ref}/thermo?include=assessments&check_inputs=true&limit=10"
     return calcs, url, lambda body: body["records"][0]["assessments"]["reproducibility"]
@@ -97,10 +101,9 @@ def _kinetics(db_session):
     set_review(db_session, record_type=SubmissionRecordType.reaction_entry, record_id=rxe.id, status=A)
     record = make_kinetics(db_session, reaction_entry=rxe)
     calcs = _inputs(db_session, entry_kw={"species_entry_id": rse.id})
-    for calc in calcs.values():
-        db_session.add(
-            KineticsSourceCalculation(kinetics_id=record.id, calculation_id=calc.id, role=KineticsCalculationRole.freq)
-        )
+    for name, calc in calcs.items():
+        role = KineticsCalculationRole.irc if name in WITHDRAWN else KineticsCalculationRole.freq
+        db_session.add(KineticsSourceCalculation(kinetics_id=record.id, calculation_id=calc.id, role=role))
     db_session.flush()
     _finish(db_session, SubmissionRecordType.kinetics, record)
     url = f"{API}/reaction-entries/{rxe.public_ref}/kinetics?include=assessments&check_inputs=true&limit=10"

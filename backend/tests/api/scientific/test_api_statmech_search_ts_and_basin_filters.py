@@ -263,9 +263,9 @@ def test_curated_approved_statmech_under_a_not_approved_ts_entry_is_returned(cli
         assert context is not None and context["transition_state_entry_ref"] == ts.public_ref
 
 
-def test_curated_approved_statmech_under_a_withheld_ts_entry_is_returned_without_it(client, db_session):
-    """The twin: once the entry is rejected the statmech still comes back and the context naming the entry is withheld by
-    the ref guard (the caller's own filter ref is echoed under ``request`` only)."""
+def test_curated_approved_statmech_under_a_withheld_ts_entry_is_left_out(client, db_session):
+    """The twin: once the entry is rejected the statmech that rests on it is below the curated floor, and nothing names
+    the entry (the caller's own filter ref is echoed under ``request`` only)."""
     ts = _ts_entry(db_session)
     sm = _ts_statmech(db_session, ts)
     set_review(
@@ -277,6 +277,5 @@ def test_curated_approved_statmech_under_a_withheld_ts_entry_is_returned_without
     )
     for resp in _both_verbs(client, "transition_state_entry_ref", ts.public_ref):
         assert resp.status_code == 200, resp.text
-        assert _refs(resp.json()) == {sm.public_ref}
-        assert [r["transition_state"] for r in resp.json()["records"]] == [None]
+        assert _refs(resp.json()) == set()
         assert ts.public_ref not in json.dumps(resp.json()["records"])

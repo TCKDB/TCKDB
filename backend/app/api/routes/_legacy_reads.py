@@ -56,7 +56,13 @@ from app.schemas.reads.scientific_common import (
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 from app.services.record_models import RECORD_MODELS as RECORD_MODELS_BY_TYPE
 from app.services.scientific_read import reference_tier
-from app.services.scientific_read.common import evidence_visible_statuses, fetch_review_badges, visible_statuses
+from app.services.scientific_read.common import (
+    evidence_visible_statuses,
+    fetch_review_badges,
+    visible_statuses,
+    where_visible,
+    withdrawn_free_predicate,
+)
 from app.services.scientific_read.hidden_by_default import hidden_by_default_block
 from app.services.scientific_read.profile import current_read_profile
 from app.services.scientific_read.ref_guard import (
@@ -149,7 +155,8 @@ class LegacyVisibility:
     def restrict(self, stmt: Any, id_column: Any, record_type: SubmissionRecordType) -> Any:
         """``stmt`` limited to the rows of ``record_type`` this request shows (a missing review row is ``not_reviewed``)."""
         stmt, review = join_review(stmt, id_column, record_type)
-        return stmt.where(visible_review_filter(review, self.statuses, record_type=record_type))
+        stmt = stmt.where(visible_review_filter(review, self.statuses, record_type=record_type))
+        return where_visible(stmt, withdrawn_free_predicate(id_column, record_type))
 
     def hidden(
         self, session: Session, record_type: SubmissionRecordType, ids: Any, *, counted: str = "records"

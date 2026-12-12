@@ -3158,6 +3158,32 @@ the gap.
 | `submission_audit_event_id` | BIGINT | yes | — | submission_audit_event.id | — | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 
+### `record_source_task`
+
+**Role:** role not stated on the model
+
+**Purpose:** A curator task for one approved record whose required source was withdrawn.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `id` | BIGINT | no | — | — | — | not documented |
+| `public_ref` | VARCHAR(40) | no | — | — | — | not documented |
+| `record_type` | SubmissionRecordType (enum) | no | — | — | `species`, `species_entry`, `conformer_group`, `conformer_observation`, `reaction`, `reaction_entry`, `transition_state`, `transition_state_entry`, `calculation`, `statmech`, `thermo`, `kinetics`, `transport`, `network`, `network_solve`, `applied_energy_correction`, `artifact`, `molecular_property_observation` | not documented |
+| `record_id` | BIGINT | no | — | — | — | not documented |
+| `source_type` | SubmissionRecordType (enum) | no | — | — | `species`, `species_entry`, `conformer_group`, `conformer_observation`, `reaction`, `reaction_entry`, `transition_state`, `transition_state_entry`, `calculation`, `statmech`, `thermo`, `kinetics`, `transport`, `network`, `network_solve`, `applied_energy_correction`, `artifact`, `molecular_property_observation` | not documented |
+| `source_id` | BIGINT | no | — | — | — | not documented |
+| `source_status` | RecordReviewStatus (enum) | no | — | — | `not_reviewed`, `under_review`, `approved`, `rejected`, `deprecated` | not documented |
+| `state` | RecordSourceTaskState (enum) | no | open | — | `open`, `resolved` | not documented |
+| `resolved_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
+| `resolved_by` | BIGINT | yes | — | app_user.id | — | not documented |
+| `resolution_note` | TEXT | yes | — | — | — | not documented |
+| `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_record_source_task_resolution_matches_state`: `(state = 'resolved') = (resolved_at IS NOT NULL AND resolved_by IS NOT NULL)`
+- `ck_record_source_task_source_withdrawn`: `source_status IN ('rejected', 'deprecated')`
+
 ### `release_artifact`
 
 **Role:** role not stated on the model

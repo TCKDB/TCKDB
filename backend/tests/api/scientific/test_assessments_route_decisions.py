@@ -23,6 +23,8 @@ API = "/api/v1/scientific"
 def _approved_thermo_with_a_second_source(db_session, second_status: RecordReviewStatus | None):
     """An approved thermo stamped over an approved calculation and a second one whose review row is stated here.
 
+    The second is an imported link, a role no approval waits for, so a rejected one leaves the record above the curated floor.
+
     ``second_status`` None means no review row at all (reads as ``not_reviewed``).
     """
     entry = make_species_entry(db_session, make_species(db_session))
@@ -35,7 +37,7 @@ def _approved_thermo_with_a_second_source(db_session, second_status: RecordRevie
     if second_status is not None:
         set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=second.id, status=second_status)
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=visible, role=ThermoCalculationRole.opt)
-    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=second, role=ThermoCalculationRole.sp)
+    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=second, role=ThermoCalculationRole.imported)
     # Backed first: the assessment is made over the inputs the approved record keeps.
     back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
     evaluate_and_append_reproducibility(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id)

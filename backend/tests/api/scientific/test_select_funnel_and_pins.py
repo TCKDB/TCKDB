@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from app.db.models.common import RecordReviewStatus as S
-from app.db.models.common import SubmissionRecordType
+from app.db.models.common import SubmissionRecordType, ThermoCalculationRole
 from app.services.thermo_selection.manifest import ReplayError, replay_decision
 from tests.api.scientific import test_select_filters_eligibility_kinetics as kin
 from tests.api.scientific import test_select_filters_eligibility_network as net
@@ -131,9 +131,14 @@ def test_thermo_filter_match_follows_the_evidence_rule_under_curated(client, db_
     """An approved record whose only orca source is rejected or deprecated matches nothing under
     curated; a not-reviewed or under-review one is evidence like any other and matches. Exploratory withholds nothing.
 
+    The source is an imported link, a role no approval waits for, so the record stays above the curated floor.
+
     Kills: matching through withheld evidence (the funnel would count it), or refusing not-reviewed evidence.
     """
-    kept = th.g4(db_session, methane, status=S.approved, sources=[{"software": "orca", "calc_status": calc_status}])
+    kept = th.g4(
+        db_session, methane, status=S.approved,
+        sources=[{"software": "orca", "calc_status": calc_status, "role": ThermoCalculationRole.imported}],
+    )
     exploratory = th.post(client, methane, {"filters": {"software": "orca"}}).json()
     assert [c["thermo_ref"] for c in exploratory["candidates"]] == [kept.public_ref]
     curated = th.post(client, methane, {"filters": {"software": "orca"}}, profile="curated").json()

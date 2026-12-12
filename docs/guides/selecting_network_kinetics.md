@@ -82,7 +82,8 @@ nothing about the rest. Only solves visible to the caller's read profile are cou
 
 The read is one read-only REPEATABLE READ snapshot, opened before the network ref is resolved. Under the `curated`
 profile a solve below the review floor is neither listed nor counted (`excluded_by_review_withheld` is true), whether
-or not any exist. The manifest holds the normalised request, every captured solve with its normalised facts, every
+or not any exist. An approved solve whose required source is rejected or deprecated is below the curated floor in the same
+way (exclusion reason `required_source_withdrawn`, listed nowhere). The manifest holds the normalised request, every captured solve with its normalised facts, every
 assessment and the administrative order, as public refs only, with a SHA-256 digest. It can be replayed
 with no database at two levels: the assessments are recomputed from the captured facts, then the decision from those
 assessments, and both are compared with what the manifest records.

@@ -154,6 +154,7 @@ def test_a_composite_recipe_level_is_marked_and_the_composite_answers_the_energy
     assert roles["energy"]["calculation_type"] == "composite" and roles["energy"]["calculation_ref"]
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 def test_thermo_follows_the_same_suppliers_under_curated(client, db_session):
     """Same repro on the thermo read. Kills: a thermo-only copy of the pick rule."""
     entry, x, y = _world(db_session)

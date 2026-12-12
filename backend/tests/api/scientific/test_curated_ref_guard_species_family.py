@@ -104,6 +104,7 @@ def _request_text(spec, world, label, *, ids):
     return ""
 
 
+@pytest.mark.usefixtures("keep_withheld_roles")
 def test_species_side_routes_name_no_hidden_record_under_curated(client, db_session, login_as, monkeypatch):
     """The crawl finds no ref or id leak on a world that holds every response shape.
 

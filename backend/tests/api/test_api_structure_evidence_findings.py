@@ -555,12 +555,14 @@ def test_under_curated_a_finding_on_a_withheld_source_is_not_applied_and_its_ref
     finding neither blocks nor is named. The exploratory run in the same test is the positive control: there the same
     finding blocks and the manifest records its effect. The manifest names the effect, not the refs, so the effect is what
     must be absent when the source is withheld."""
+    # The hidden source is linked as ``imported``: no approval waits for it, so a rejected one does not take the record
+    # below the curated floor and the finding rule is what is read.
     world = make_world(db_session)
     visible_calc = world.sp("v", -76.4, declared=declaration())
     hidden_calc = world.sp("h", -76.9, status=hidden_status)  # no review (unlisted), or rejected (withheld)
     thermo = make_thermo(db_session, world.entry, proto=protocol("g4"))
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=visible_calc, role=ThermoCalculationRole.sp)
-    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=hidden_calc, role=ThermoCalculationRole.freq)
+    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=hidden_calc, role=ThermoCalculationRole.imported)
     world.settle()
     set_review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=RecordReviewStatus.approved)
     finding = ref_of(post(client, scope="calculation", subject_ref=hidden_calc.public_ref, kind="identity_incompatibility"))
@@ -573,7 +575,7 @@ def test_under_curated_a_finding_on_a_withheld_source_is_not_applied_and_its_ref
     exploratory, exploratory_text = run()
     (open_assessment,) = exploratory.assessments
     assert open_assessment.blocking, "positive control: the finding blocks the record when its subject is visible"
-    assert "source_finding:freq:finding_invalidates" in exploratory_text  # the manifest records the finding's effect
+    assert "source_finding:imported:finding_invalidates" in exploratory_text  # the manifest records the finding's effect
 
     token = curated()
     try:
@@ -583,7 +585,7 @@ def test_under_curated_a_finding_on_a_withheld_source_is_not_applied_and_its_ref
     (curated_assessment,) = hidden_view.assessments
     if hidden_status is None:
         assert curated_assessment.blocking, "an unreviewed source is evidence: its finding applies"
-        assert "source_finding:freq:finding_invalidates" in hidden_text
+        assert "source_finding:imported:finding_invalidates" in hidden_text
         return
     assert curated_assessment.blocking == () and hidden_view.selected_ref == thermo.public_ref
     assert "source_finding:" not in hidden_text, "the withheld subject's finding left a trace in the curated document"

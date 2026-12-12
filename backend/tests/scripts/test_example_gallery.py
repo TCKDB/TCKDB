@@ -233,6 +233,7 @@ def _row_counts(db_session) -> dict[str, int]:
     from app.db.models.network import Network
     from app.db.models.network_pdep import NetworkSolve
     from app.db.models.reaction import ReactionEntry
+    from app.db.models.record_source_task import RecordSourceTask
     from app.db.models.software import Software
     from app.db.models.species import ConformerGroup, Species, SpeciesEntry
     from app.db.models.species_name import SpeciesName
@@ -244,6 +245,7 @@ def _row_counts(db_session) -> dict[str, int]:
 
     models = {
         "release": DatasetRelease,
+        "record_source_tasks": RecordSourceTask,
         "network": Network,
         "network_solve": NetworkSolve,
         "calculation_with_artifacts": CalculationArtifact,

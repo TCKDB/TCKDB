@@ -54,6 +54,7 @@ from app.services.scientific_read.common import (
     evidence_visible_statuses,
     fetch_review_badges,
     visible_statuses,
+    withdrawn_under_profile,
 )
 from app.services.scientific_read.ref_guard import unavailable_refs
 from app.services.scientific_read.reference_tier import selection_reference_count, split_reference
@@ -103,6 +104,7 @@ CODE_UNKNOWN_CANDIDATE = "unknown_statmech_candidate_ref"
 MAX_EXCLUDED_LISTED = 100
 REASON_TERMINAL = "terminal_review_status"
 REASON_BELOW_FLOOR = "below_review_floor"
+REASON_SOURCE_WITHDRAWN = "required_source_withdrawn"
 REASON_OWNER_BELOW_FLOOR = "owner_below_review_floor"
 
 _TERMINAL = frozenset({RecordReviewStatus.rejected, RecordReviewStatus.deprecated})
@@ -358,6 +360,8 @@ def scan_population(session: Session, *, request: StatmechRequest, owner_id: int
     # A reference-tier record is never a candidate: an explicit ``model_refs`` naming one reads as an unknown candidate.
     scientific, reference = split_reference(badges, all_ids)
     ids = [i for i in scientific if badges[i].status in profile]
+    withdrawn = withdrawn_under_profile(session, SubmissionRecordType.statmech, ids)
+    ids = [i for i in ids if i not in withdrawn]
     considered = len(ids)
 
     if request.population.kind is PopulationKind.model_revisions:
@@ -379,7 +383,9 @@ def scan_population(session: Session, *, request: StatmechRequest, owner_id: int
     status = {i: badges[i].status for i in ids}
     kept = apply_filters(session, ids, request.filters)
     population: list[int] = []
-    excluded: list[tuple[int, RecordReviewStatus | None, str]] = []
+    excluded: list[tuple[int, RecordReviewStatus | None, str]] = [
+        (i, badges[i].status, REASON_SOURCE_WITHDRAWN) for i in sorted(withdrawn)
+    ]
     terminal_excluded: dict[str, int] = {}
     below_floor = 0
     for i in kept:

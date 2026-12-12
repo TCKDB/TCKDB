@@ -352,6 +352,21 @@ def _mechanism_export_body(w) -> dict:
     }
 
 
+def _mechanism_export_variants(w: SweepWorld) -> list[dict[str, Any]]:
+    """The mechanism export under each profile. Under curated, a record named by ``_mechanism_export_body`` that rests on a
+    withheld source is below the floor and is not named: a rate on the same reaction stands in for the kinetics, and the
+    species' other visible thermo and transport records are its only candidates."""
+    withdrawn = w.withdrawn_visible(w.extra["session"])
+    exploratory = _mechanism_export_body(w)
+    curated = {
+        **exploratory,
+        "thermo_refs": [] if "thm_v" in withdrawn else exploratory["thermo_refs"],
+        "transport_refs": [] if "trn_v" in withdrawn else exploratory["transport_refs"],
+        "kinetics_refs": [w.visible["kin_vt" if "kin_v" in withdrawn else "kin_v"].public_ref],
+    }
+    return [{"json_by_profile": {"exploratory": exploratory, "curated": curated}}]
+
+
 ROUTE_INPUTS: dict[tuple[str, str], Callable[[SweepWorld], list[dict[str, Any]]]] = {
     **{(m, f"{BASE}/{name}/search"): _search(*makers) for name, makers in _SEARCHES.items() for m in ("GET", "POST")},
     **{
@@ -396,8 +411,8 @@ ROUTE_INPUTS: dict[tuple[str, str], Callable[[SweepWorld], list[dict[str, Any]]]
     ("GET", f"{BASE}/export/ml/reactions.ndjson"): lambda w: [
         {"query": {"all": True, "min_review_status": "not_reviewed"}}
     ],
-    ("POST", f"{BASE}/export/chemkin"): _post(_mechanism_export_body),
-    ("POST", f"{BASE}/export/cantera"): _post(_mechanism_export_body),
+    ("POST", f"{BASE}/export/chemkin"): _mechanism_export_variants,
+    ("POST", f"{BASE}/export/cantera"): _mechanism_export_variants,
     ("POST", f"{BASE}/reaction-entries/{{reaction_entry_ref}}/kinetics/select"): _KINETICS_SELECT,
     ("POST", f"{BASE}/reaction-entries/{{reaction_entry_ref}}/kinetics/select/manifest"): _KINETICS_SELECT,
     ("POST", f"{BASE}/networks/{{network_ref}}/kinetics/select"): _NETWORK_SELECT,

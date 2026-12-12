@@ -23,6 +23,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.db.models.common import SubmissionRecordType
+from app.db.models.thermo import Thermo
 from app.schemas.reads._method_family import echo_source_provenance
 from app.schemas.reads.scientific_common import (
     REVIEW_RANK,
@@ -47,6 +48,7 @@ from app.services.scientific_read.common import (
     validate_includes,
     validate_pagination,
     validate_temperature_range,
+    withdrawn_among_parents,
 )
 from app.services.scientific_read.internal_ids import (
     filter_internal_ids_from_resolved,
@@ -197,6 +199,9 @@ def search_thermo(
     # endpoint does not accept directly).
     inner_includes = sorted(includes & _THERMO_LEGAL_INCLUDES_PASSTHROUGH)
 
+    withdrawn_ids = withdrawn_among_parents(
+        session, Thermo, Thermo.species_entry_id, [entry_id for _, entry_id in entry_contexts], SubmissionRecordType.thermo
+    )
     flat: list[ThermoSearchRecord] = []
     for ctx, entry_id in entry_contexts:
         def fetch_thermo_page(
@@ -230,6 +235,7 @@ def search_thermo(
                     offset=page_offset,
                     limit=page_limit,
                 ),
+                withdrawn_ids=withdrawn_ids,
             )
 
         thermo_records = collect_bounded_pages(

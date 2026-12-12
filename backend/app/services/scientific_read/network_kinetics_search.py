@@ -60,6 +60,7 @@ from app.services.scientific_read.common import (
     validate_pagination,
     visible_statuses,
     where_visible,
+    without_withdrawn,
 )
 from app.services.scientific_read.handles import resolve_filter_ref
 from app.services.scientific_read.hidden_by_default import (
@@ -222,6 +223,9 @@ def search_network_kinetics(
     visible_ids = [
         cid for cid in candidate_ids if shown_in_list(badges[cid], visible, SubmissionRecordType.network_solve)
     ]
+    visible_ids = without_withdrawn(
+        session, SubmissionRecordType.network_solve, visible_ids, id_of=lambda cid: parent_solve_by_kinetics[cid]
+    )
     if not visible_ids:
         return _empty_response(request, includes, offset, limit)
 

@@ -65,7 +65,7 @@ BASE = "/api/v1/scientific"
 EXPECTED_THERMO_LIST_STATEMENTS = 26  # a thermo list read: 20 statements, the two warning lookups (record_warnings, deposit_warnings), the two reference-tier checks, the licence lookup and the one rests_on statement for the page
 # The statmech search conformers read, over n=8 approved records, each with the energy and frequency job it needs.
 EXPECTED_STATMECH_SEARCH_CONFORMERS_STATEMENTS = 87  # includes the one reference-tier pointer check, the licence lookup and the one rests_on statement for the page
-EXPECTED_CURATED_EXTRA_STATEMENTS = 0
+EXPECTED_CURATED_EXTRA_STATEMENTS = 1  # the withdrawn-source lookup for the page
 #: The central ref guard resolves every ref of a response in one batched statement (independent of the page size), on
 #: the route families it is enabled for.
 EXPECTED_REF_GUARD_STATEMENTS = 1
@@ -317,6 +317,7 @@ def test_thermo_curated_names_its_own_unreviewed_source_calculation(client, db_s
     assert prov["freq_calculation_ref"] == shown_freq.public_ref
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 def test_thermo_curated_does_not_name_its_own_withheld_source_calculation(client, db_session):
     """Kills: filtering only the statmech fallback and not the thermo's own source rows. The calculation is rejected."""
     entry, hidden_sp, shown_freq = _own_sources_world(db_session, hidden_status=RecordReviewStatus.rejected)
@@ -342,6 +343,7 @@ def test_thermo_own_sources_exploratory_unchanged_and_levels_do_not_vary(client,
     assert curated["levels"]["energy"] is not None  # the hidden sp's level still describes the record
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 def test_thermo_search_surface_is_filtered_too(client, db_session):
     """Kills: filtering only the species thermo list and not the search surface that reuses the builder (rejected)."""
     entry, hidden_sp, shown_freq = _own_sources_world(db_session, hidden_status=RecordReviewStatus.rejected)
@@ -391,6 +393,7 @@ def test_thermo_curated_names_an_unreviewed_target_group_statmech_and_traced_con
     assert prov["conformer_group_ref"] == group.public_ref
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld record on a required edge no role can move
 def test_thermo_curated_does_not_name_a_withheld_target_group_statmech_or_traced_conformer(client, db_session):
     """Kills: leaving thermodynamic_target / provenance.statmech_ref / provenance conformer refs unfiltered. All three are
     rejected."""
@@ -491,6 +494,7 @@ BELOW_FLOOR = [RecordReviewStatus.under_review, RecordReviewStatus.rejected, Rec
 WITHHELD = {RecordReviewStatus.rejected, RecordReviewStatus.deprecated}
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 @pytest.mark.parametrize("status", BELOW_FLOOR)
 def test_thermo_own_source_follows_the_evidence_rule_for_every_status_below_the_floor(client, db_session, status):
     """Kills: hiding only one status, or hiding all of them (the evidence rule withholds rejected and deprecated)."""
@@ -542,6 +546,7 @@ def _substitution_world(db_session):
     return entry, own_sp, own_freq, sm_sp
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 def test_thermo_curated_does_not_substitute_another_calculation_for_a_hidden_pick(client, db_session):
     """Kills: filtering the links BEFORE the picker (it falls through to the next, shown, candidate). The primary is
     rejected: withheld, left unnamed, and nothing else promoted into its place; its level goes with it."""

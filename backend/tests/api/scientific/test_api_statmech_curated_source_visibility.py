@@ -42,15 +42,16 @@ R = StatmechCalculationRole
 URL = "/api/v1/scientific/statmech/"
 
 
-def _world(db_session, hidden_status=None):
+def _world(db_session, hidden_status=None, hidden_role=R.freq):
     """An approved statmech linking an approved opt, an approved energy job (``sm.energy``) and a freq calculation
-    that is not reviewed (or ``hidden_status``)."""
+    that is not reviewed (or ``hidden_status``). ``hidden_role`` is its link role; ``imported`` is one no approval
+    waits for, so a withheld one leaves the record above the curated floor."""
     entry = make_species_entry(db_session, make_species(db_session, inchi_key=next_inchi_key("CSRC")))
     sm = make_statmech(db_session, species_entry=entry)
     shown = make_calculation(db_session, type=CalculationType.opt, species_entry_id=entry.id)
     hidden = make_calculation(db_session, type=CalculationType.freq, species_entry_id=entry.id)
     attach_statmech_source_calculation(db_session, statmech=sm, calculation=shown, role=R.opt)
-    attach_statmech_source_calculation(db_session, statmech=sm, calculation=hidden, role=R.freq)
+    attach_statmech_source_calculation(db_session, statmech=sm, calculation=hidden, role=hidden_role)
     energy = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
     attach_statmech_source_calculation(db_session, statmech=sm, calculation=energy, role=R.sp)
     set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=energy.id, status=RecordReviewStatus.approved)
@@ -154,7 +155,7 @@ def test_approved_calculations_stay_visible_under_curated(client, db_session):
 
 def test_species_statmech_read_is_filtered_too(client, db_session):
     """Kills: filtering only in the detail route instead of the shared record builder."""
-    entry, sm, shown, hidden = _world(db_session, RecordReviewStatus.rejected)
+    entry, sm, shown, hidden = _world(db_session, RecordReviewStatus.rejected, hidden_role=R.imported)
     r = client.get(
         f"/api/v1/scientific/species-entries/{entry.public_ref}/statmech",
         params={"include": "source_calculations,frequencies", "profile": "curated"},
@@ -168,7 +169,7 @@ def test_species_statmech_read_is_filtered_too(client, db_session):
 
 def test_search_read_is_filtered_too(client, db_session):
     """Kills: filtering only the detail/species routes."""
-    _, sm, shown, hidden = _world(db_session, RecordReviewStatus.rejected)
+    _, sm, shown, hidden = _world(db_session, RecordReviewStatus.rejected, hidden_role=R.imported)
     r = client.post(
         "/api/v1/scientific/statmech/search?profile=curated",
         json={"statmech_ref": sm.public_ref, "include": ["source_calculations", "frequencies"]},

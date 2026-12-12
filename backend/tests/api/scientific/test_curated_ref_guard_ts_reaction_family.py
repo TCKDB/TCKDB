@@ -67,6 +67,7 @@ def _request_text(spec, world, label, *, ids):
     return ""
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_ts_and_reaction_routes_name_no_hidden_record_under_curated(client, db_session, login_as, monkeypatch):
     """The crawl finds none of the family's leaks, on a world that holds every response shape.
 
@@ -267,6 +268,7 @@ def _shapes(world):
     ]
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_every_block_the_family_registers_is_reached_and_matters(client, db_session, login_as, monkeypatch):
     """Each pointer registered for this family is built by the world, answers 200 with it, and changes the answer
     (a different body, or a request that fails closed) when it is unregistered.
@@ -303,6 +305,7 @@ def test_the_saddle_point_block_stays_registered_behind_the_source_filter():
     assert tsr.TransitionStateSaddlePointEvidence in ref_guard.POINTER_MODELS
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_the_untyped_irc_block_of_a_kinetics_provenance_goes_whole(client, db_session, login_as, monkeypatch):
     """A hidden IRC calculation takes the whole ``provenance.irc`` block with it, not just its ref.
 
@@ -323,6 +326,7 @@ def test_the_untyped_irc_block_of_a_kinetics_provenance_goes_whole(client, db_se
     assert any(r["provenance"]["irc"] for r in left), "without the field registered a skeleton is left behind"
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_a_determination_aimed_at_a_hidden_record_is_not_served(client, db_session, login_as):
     """A determination whose target entry (or network channel) is hidden is withheld whole: a ``resolved_channel`` with
     no target would say a hidden record exists.
@@ -532,6 +536,7 @@ def test_the_review_rows_of_a_full_read_do_not_list_hidden_records(client, db_se
     )
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_levels_of_theory_name_only_the_calculation_types_the_profile_shows(client, db_session, login_as):
     """The keys of a ``levels_of_theory`` map are calculation types, so a hidden IRC would print ``"irc": []`` beside
     ``has_irc: false``. Entry, concept and kinetics levels come only from calculations the profile shows.
@@ -740,6 +745,7 @@ def test_the_subject_of_every_enabled_route_sits_at_record_or_records():
     assert not offenders, offenders
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 def test_trust_verdicts_rest_only_on_the_evidence_the_profile_shows(client, db_session, login_as):
     """A trust fragment is a checklist over the evidence graph. Under curated a hidden optimisation, IRC or geometry
     validation counts for nothing: ``tse_vw`` has only hidden calculations, and ``kin_v`` cites only hidden ones. The

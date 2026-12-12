@@ -284,7 +284,7 @@ class NetworkSolveChannelBarrier(Base):
     solve_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("network_solve.id", deferrable=True, initially="IMMEDIATE"), primary_key=True)
     channel_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("network_channel.id", deferrable=True, initially="IMMEDIATE"), primary_key=True)
     reaction_entry_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("reaction_entry.id", name="fk_network_solve_channel_barrier_reaction_entry", deferrable=True, initially="IMMEDIATE"), primary_key=True)
-    transition_state_entry_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("transition_state_entry.id", name="fk_network_solve_channel_barrier_ts_entry", deferrable=True, initially="IMMEDIATE"), primary_key=True)
+    transition_state_entry_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("transition_state_entry.id", name="fk_network_solve_channel_barrier_ts_entry", deferrable=True, initially="IMMEDIATE"), primary_key=True, index=True)
     forward_barrier_kj_mol: Mapped[float] = mapped_column(Double, nullable=False)
     reverse_barrier_kj_mol: Mapped[float] = mapped_column(Double, nullable=False)
     energy_zero_convention: Mapped[EnergyZeroConvention] = mapped_column(

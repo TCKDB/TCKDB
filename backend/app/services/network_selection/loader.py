@@ -65,7 +65,7 @@ from app.services.network_selection.models import (
     SolveFacts,
     StateFact,
 )
-from app.services.scientific_read.common import fetch_review_badges, visible_statuses
+from app.services.scientific_read.common import fetch_review_badges, visible_statuses, withdrawn_under_profile
 from app.services.scientific_read.network_declarations import solve_ref_is_visible
 from app.services.scientific_read.reference_tier import selection_reference_count, split_reference
 from app.services.selection_filters import filter_by_provenance
@@ -75,6 +75,7 @@ from app.services.selection_kernel.requested import review_default
 MAX_EXCLUDED_LISTED = 100
 REASON_TERMINAL = "terminal_review_status"
 REASON_BELOW_FLOOR = "below_review_floor"
+REASON_SOURCE_WITHDRAWN = "required_source_withdrawn"
 
 _TERMINAL = frozenset({RecordReviewStatus.rejected, RecordReviewStatus.deprecated})
 
@@ -171,10 +172,14 @@ def scan_population(session: Session, *, request: NetworkRequest) -> PopulationS
     visible = _profile_visible()
     scientific, reference = split_reference(badges, all_ids)
     ids = [i for i in scientific if badges[i].status in visible]
+    withdrawn = withdrawn_under_profile(session, SubmissionRecordType.network_solve, ids)
+    ids = [i for i in ids if i not in withdrawn]
     status = {i: badges[i].status for i in ids}
     kept = apply_filters(session, ids, request.filters)
     population_list: list[int] = []
-    excluded_list: list[tuple[int, RecordReviewStatus, str]] = []
+    excluded_list: list[tuple[int, RecordReviewStatus, str]] = [
+        (i, badges[i].status, REASON_SOURCE_WITHDRAWN) for i in sorted(withdrawn)
+    ]
     terminal_excluded: dict[str, int] = {}
     below_floor = 0
     for i in kept:

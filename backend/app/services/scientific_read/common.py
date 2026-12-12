@@ -751,7 +751,7 @@ def review_floor_predicate(id_column: Any, record_type: SubmissionRecordType, *,
     profile = profile if profile is not None else current_read_profile()
     tier = reference_tier.scientific_predicate(id_column, record_type, profile=profile)
     floor = _floor_exists(id_column, record_type, profile=profile, hidden_of=status_hidden_under_profile)
-    parts = [part for part in (floor, tier) if part is not None]
+    parts = [part for part in (floor, tier, withdrawn_free_predicate(id_column, record_type, profile=profile)) if part is not None]
     if not parts:
         return None
     return parts[0] if len(parts) == 1 else and_(*parts)
@@ -772,6 +772,90 @@ def _floor_exists(id_column: Any, record_type: SubmissionRecordType, *, profile:
     if hidden_of(RecordReviewStatus.not_reviewed, profile=profile):
         return review_of(RecordReview.status.not_in(hidden)).exists()
     return ~review_of(RecordReview.status.in_(hidden)).exists()
+
+
+def _withdrawn_applies(record_type: SubmissionRecordType, profile: Any) -> bool:
+    """Whether the profile leaves out a product record whose required source is rejected or deprecated."""
+    # A reference listing is the separate list of reference-tier records and applies no review floor.
+    return profile.review_floor is not None and profile.listing != "reference" and record_type in review_sources.PRODUCT_TYPES
+
+
+def withdrawn_free_predicate(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
+    """A SQL condition true for the rows with no withdrawn required source; ``None`` when the profile has no floor.
+
+    A product record resting on a rejected or deprecated record is below the floor of a profile with a review floor.
+    Composed by :func:`review_floor_predicate`; a caller that builds a product list with another review filter adds it
+    with :func:`where_visible`.
+    """
+    profile = profile if profile is not None else current_read_profile()
+    if not _withdrawn_applies(record_type, profile):
+        return None
+    withdrawn = review_sources.withdrawn_predicate(id_column, record_type)
+    return None if withdrawn is None else ~withdrawn
+
+
+def withdrawn_flag(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
+    """A SQL column true for the rows with a withdrawn required source, for a select that already reads the rows.
+
+    ``None`` when the profile leaves nothing out for the type. Costs no statement of its own, unlike
+    :func:`withdrawn_under_profile`, which a per-parent caller would repeat for every parent.
+    """
+    profile = profile if profile is not None else current_read_profile()
+    if not _withdrawn_applies(record_type, profile):
+        return None
+    withdrawn = review_sources.withdrawn_predicate(id_column, record_type)
+    return None if withdrawn is None else withdrawn.label("withdrawn_source")
+
+
+def withdrawn_under_profile(
+    session: Session, record_type: SubmissionRecordType, ids: Iterable[int], *, profile: Any = None
+) -> set[int]:
+    """Which of ``ids`` the profile leaves out of a list because a required source is rejected or deprecated.
+
+    Empty, without a statement, when the profile has no review floor or the type is not a product type; otherwise one
+    statement for all of ``ids``.
+    """
+    profile = profile if profile is not None else current_read_profile()
+    if not _withdrawn_applies(record_type, profile):
+        return set()
+    return review_sources.withdrawn_products(session, record_type, ids)
+
+
+def withdrawn_among_parents(
+    session: Session, model: Any, parent_column: Any, parent_ids: Iterable[int], record_type: SubmissionRecordType
+) -> set[int] | None:
+    """The ids of every ``model`` row under ``parent_ids`` that has a withdrawn required source, in one statement.
+
+    For a caller that reads many parents (a search): it passes the result down as ``known`` to
+    :func:`without_withdrawn`, so each parent costs no statement of its own. ``None`` when the profile leaves
+    nothing out for the type, so that ``known=None`` reads as "ask as usual".
+    """
+    if not _withdrawn_applies(record_type, current_read_profile()):
+        return None
+    withdrawn = review_sources.withdrawn_predicate(model.id, record_type)
+    parents = sorted(set(parent_ids))
+    if withdrawn is None or not parents:
+        return set()
+    statement = select(model.id).where(parent_column.in_(parents), withdrawn).prefix_with("/* withdrawn_source */")
+    return set(session.scalars(statement))
+
+
+def without_withdrawn(
+    session: Session,
+    record_type: SubmissionRecordType,
+    items: Iterable[Any],
+    *,
+    id_of: Callable[[Any], int] = lambda item: item,
+    known: set[int] | None = None,
+) -> list[Any]:
+    """``items`` without those whose record has a withdrawn required source under the profile (one statement per call).
+
+    ``known`` is the withdrawn set a caller already read for a wider batch (:func:`withdrawn_among_parents`); no
+    statement is made then.
+    """
+    kept = list(items)
+    withdrawn = known if known is not None else withdrawn_under_profile(session, record_type, [id_of(item) for item in kept])
+    return [item for item in kept if id_of(item) not in withdrawn] if withdrawn else kept
 
 
 def where_visible(stmt: Any, predicate: Any) -> Any:

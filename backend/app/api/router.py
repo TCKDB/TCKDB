@@ -35,6 +35,7 @@ from app.api.routes import (
     reactions,
     record_deletions,
     record_reviews,
+    record_source_tasks,
     releases_admin,
     software,
     species,
@@ -142,6 +143,12 @@ api_router.include_router(
 )
 api_router.include_router(
     curation.router, prefix="/curation", tags=["curation"]
+)
+api_router.include_router(
+    record_source_tasks.router,
+    prefix="/record-source-tasks",
+    tags=["record-source-tasks"],
+    dependencies=_write_compat_dependency,
 )
 
 # Legacy entity-read routers. Wrapped with the auth gate so a hosted

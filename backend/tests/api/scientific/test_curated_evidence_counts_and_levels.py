@@ -421,6 +421,7 @@ def test_thermo_levels_and_primary_level_include_an_unreviewed_calculation(clien
     assert rec["levels"] == _thermo(client, entry, "exploratory")["levels"]
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 @WITHHELD
 def test_thermo_levels_and_primary_level_leave_out_a_withheld_single_point(client, db_session, status):
     """Kills: deriving the energy level from a withheld sp; the opt level taking its place; the primary's level surviving
@@ -485,6 +486,7 @@ def test_kinetics_levels_include_an_unreviewed_single_point(client, db_session):
     assert rec["levels"] == _kinetics(client, rxe, "exploratory")["levels"]
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 @WITHHELD
 def test_kinetics_levels_leave_out_a_withheld_single_point(client, db_session, status):
     """Kills: keeping the level of a rejected/deprecated sp; or filling the energy level from another calculation."""
@@ -501,6 +503,7 @@ def test_kinetics_levels_leave_out_a_withheld_single_point(client, db_session, s
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld record on a required edge no role can move
 @pytest.mark.parametrize("status,expected", [(None, True), (RecordReviewStatus.rejected, False), (RecordReviewStatus.deprecated, False)])
 def test_thermo_analytics_statmech_flag_follows_the_evidence_rule(client, db_session, status, expected):
     """Kills: flooring the flag (an unreviewed statmech reads false); or counting a withheld statmech."""
@@ -683,6 +686,7 @@ def test_thermo_checklist_counts_an_unreviewed_source_calculation(client, db_ses
     assert checklist["has_source_calculations"] is True and checklist["has_frequency_evidence"] is True
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 @WITHHELD
 def test_thermo_checklist_leaves_out_a_withheld_source_calculation(client, db_session, status):
     """Kills: counting a rejected/deprecated source calculation in the thermo checklist."""
@@ -750,6 +754,7 @@ def test_a_validation_reference_solve_is_known_unless_it_is_withheld(db_session,
         reset_current_read_profile(token)
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 @WITHHELD
 def test_kinetics_checklist_leaves_out_withheld_cited_source_calculations(client, db_session, status):
     """Kills: the kinetics checklist counting its own cited source calculations when every one is rejected/deprecated."""
@@ -836,6 +841,7 @@ def _thermo_substitution_world(db_session, *, own_status=None):
     return entry
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld record on a required edge no role can move
 @WITHHELD
 def test_thermo_checklist_does_not_fill_a_withheld_role_from_the_linked_statmech(client, db_session, status):
     """Kills: passing the checklist only the shown links, so the statmech's opt/sp stand in for a withheld own opt/sp
@@ -874,6 +880,7 @@ def test_a_not_reviewed_linked_statmech_still_feeds_the_thermo(client, db_sessio
     assert rec["provenance"]["primary_calculation"] is not None
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld record on a required edge no role can move
 @WITHHELD
 def test_a_withheld_linked_statmech_contributes_no_flag_level_or_primary(client, db_session, status):
     """Kills: ``has_statmech_source`` from the bare FK, and levels / primary calculation read through a withheld statmech."""
@@ -911,6 +918,7 @@ def test_the_traced_conformer_is_named_through_a_not_reviewed_primary(client, db
     assert prov["conformer_group_ref"] == group.public_ref and prov["conformer_observation_ref"] == obs.public_ref
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 @WITHHELD
 def test_the_traced_conformer_does_not_come_from_a_withheld_primary(client, db_session, status):
     """Kills: tracing the conformer through a primary calculation the rule withholds."""
@@ -934,6 +942,7 @@ def test_kinetics_scf_stability_counts_a_not_reviewed_single_point(client, db_se
     assert _kinetics(client, rxe, "curated")["evidence_completeness"]["checklist"]["has_scf_stability"] is True
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 @WITHHELD
 def test_kinetics_scf_stability_does_not_read_a_withheld_single_point(client, db_session, status):
     """Kills: ``has_scf_stability`` reading the SCF row of a withheld ts_energy calculation beside ``has_ts_sp_evidence``
@@ -985,7 +994,8 @@ def _traced_entry_world(db_session, *, entry_status=None, sp_status=None):
     tse = make_transition_state_entry(db_session, transition_state=ts)
     sp = make_calculation(db_session, type=T.sp, transition_state_entry_id=tse.id)
     k = make_kinetics(db_session, reaction_entry=rxe)
-    db_session.add(KineticsSourceCalculation(kinetics_id=k.id, calculation_id=sp.id, role=KineticsCalculationRole.ts_energy))
+    # ``irc``: no approval waits for it, so a withheld one leaves the record above the curated floor.
+    db_session.add(KineticsSourceCalculation(kinetics_id=k.id, calculation_id=sp.id, role=KineticsCalculationRole.irc))
     db_session.flush()
     if entry_status is not None:
         _review(db_session, SubmissionRecordType.transition_state_entry, tse, entry_status)
@@ -1112,6 +1122,7 @@ def test_kinetics_analytics_flags_count_not_reviewed_assignment_targets(client, 
     assert row["has_statmech_provenance"] is True and row["has_transition_state_provenance"] is True
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld record on a required edge no role can move
 @WITHHELD
 def test_kinetics_analytics_flags_leave_out_withheld_assignment_targets(client, db_session, status):
     """Kills: counting a rejected/deprecated statmech or transition-state entry in the analytics flags."""
@@ -1145,6 +1156,7 @@ def test_thermo_validation_flags_count_not_reviewed_own_calculations(client, db_
     assert checklist["has_geometry_validation"] is True and checklist["has_scf_stability"] is True
 
 
+@pytest.mark.usefixtures("evidence_rule_only")  # a withheld source is read through a role an approval waits for
 @WITHHELD
 def test_thermo_validation_flags_do_not_read_withheld_own_calculations(client, db_session, status):
     """Kills: reading the validation rows of a withheld opt / sp target."""
@@ -1170,7 +1182,8 @@ def _opt_source_kinetics(db_session, *, status=None):
     opt = make_calculation(db_session, type=T.opt, species_entry_id=ea.id)
     _validated(db_session, opt)
     k = make_kinetics(db_session, reaction_entry=rxe)
-    db_session.add(KineticsSourceCalculation(kinetics_id=k.id, calculation_id=opt.id, role=KineticsCalculationRole.ts_energy))
+    # ``irc``: no approval waits for it, so a withheld one leaves the record above the curated floor.
+    db_session.add(KineticsSourceCalculation(kinetics_id=k.id, calculation_id=opt.id, role=KineticsCalculationRole.irc))
     db_session.flush()
     if status is not None:
         _review(db_session, SubmissionRecordType.calculation, opt, status)

@@ -190,7 +190,8 @@ def test_a_curated_thermo_names_unreviewed_calculations_and_not_rejected_ones(cl
     rejected = make_calculation(db_session, species_entry_id=entry.id)
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=shown, role=ThermoCalculationRole.sp)
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=hidden, role=ThermoCalculationRole.freq)
-    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=rejected)
+    # ``imported``: no approval waits for it, so the rejected link does not take the thermo below the curated floor.
+    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=rejected, role=ThermoCalculationRole.imported)
     set_review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=S.approved)
     set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=shown.id, status=S.approved)
     set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=rejected.id, status=S.rejected)

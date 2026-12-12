@@ -157,17 +157,25 @@ class SweepWorld:
     def kind_of(self, key: str) -> str:
         return key.split("_", 1)[0]
 
-    def withhold_hidden(self, session) -> dict[str, RecordReviewStatus]:
+    def withhold_hidden(self, session, *, visible_backing: bool = True) -> dict[str, RecordReviewStatus]:
         """Turn every hidden record from unlisted into withheld: ``rejected`` and ``deprecated`` alternately, in key order.
 
         A record reviewed through a parent (a network-kinetics fit, through its solve) has no review row of its own and is
-        left to its solve. Returns what each record was set to, so a test can pin both statuses are in use.
+        left to its solve. ``visible_backing`` says whether the calculations an approval added to a visible product are
+        withheld too; a test of the withdrawn-source floor passes ``False``, so a visible product rests on no withheld
+        source of its own making. Returns what each record was set to, so a test can pin both statuses are in use.
         """
         from app.services.scientific_read.ref_guard import GATED_TYPES
 
+        hidden_products = {
+            (gated.record_type.value, row.id)
+            for row in self.hidden.values()
+            if (gated := GATED_TYPES[row.public_ref.split("_", 1)[0]]).parent_fk is None
+        }
         # The calculations an approval added are withheld with the hidden records: the world's own evidence is read.
         for record_type, record_id in self.backed:
-            withhold_added(session, SubmissionRecordType(record_type), record_id)
+            if visible_backing or (record_type, record_id) in hidden_products:
+                withhold_added(session, SubmissionRecordType(record_type), record_id)
         out: dict[str, RecordReviewStatus] = {}
         curator_id = self.extra["curator"].id  # read before a row is half-written: loading it would flush that row
         for i, (key, row) in enumerate(sorted(self.hidden.items())):
@@ -188,6 +196,23 @@ class SweepWorld:
                 existing.status = status
             out[key] = status
         session.flush()
+        return out
+
+    def withdrawn_visible(self, session) -> dict[str, str]:
+        """``key -> ref`` of the visible products that rest on a withheld record: approved, but below the curated floor.
+
+        Read after :meth:`withhold_hidden`. A visible product that cites a hidden calculation as a required source
+        is withdrawn once that calculation is rejected or deprecated.
+        """
+        from app.services.review_sources import withdrawn_products
+        from app.services.scientific_read.ref_guard import GATED_TYPES as _GATED
+
+        out: dict[str, str] = {}
+        for key, row in self.visible.items():
+            gated = _GATED[row.public_ref.split("_", 1)[0]]
+            record_id = getattr(row, gated.parent_fk) if gated.parent_fk else row.id  # a fit is reviewed through its solve
+            if withdrawn_products(session, gated.record_type, [record_id]):
+                out[key] = row.public_ref
         return out
 
 
@@ -231,7 +256,7 @@ def give_writable_thermo(session, w: SweepWorld) -> None:
         )
 
 
-def build_sweep_world(session, *, withheld: bool = False) -> SweepWorld:
+def build_sweep_world(session, *, withheld: bool = False, visible_backing: bool = True) -> SweepWorld:
     """The world, its hidden records unlisted (as built), or with ``withheld=True`` already rejected / deprecated.
 
     A test of the evidence rule for a record that is merely below the floor takes the default; a test that a record the rule
@@ -242,7 +267,7 @@ def build_sweep_world(session, *, withheld: bool = False) -> SweepWorld:
     w = _build_unlisted_world(session)
     w.backed = sorted(set(ADDED) - before)
     if withheld:
-        w.withhold_hidden(session)
+        w.withhold_hidden(session, visible_backing=visible_backing)
     return w
 
 

@@ -105,7 +105,8 @@ Under `profile=curated`, the candidates are approved records only. A record belo
 appears in no candidate ref, no candidate count and no manifest arithmetic (`excluded_by_review_withheld` is true and the count
 is zero), so a curated answer is the same whether or not such records exist. The evidence behind a candidate is a different
 matter: an unreviewed source calculation is read and shown with its badge, and only a rejected or deprecated one is withheld. Under the exploratory profile, records below the floor are listed with their
-reason (at most 100, with the total in `excluded_count`).
+reason (at most 100, with the total in `excluded_count`). The reason `required_source_withdrawn` (curated only) marks an
+approved record whose required source is rejected or deprecated: it is not a candidate and is listed nowhere.
 
 A reference-tier record (one whose stored evidence basis is not `calculations_with_outputs`, or that has no review row) is never a candidate and is not listed in
 `excluded_by_review`. `reference_tier.not_shown` counts those the request's own filters and review options would have

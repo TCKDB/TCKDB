@@ -51,7 +51,7 @@ from app.services.kinetics_selection.models import (
     SpeciesFact,
 )
 from app.services.reaction_orientation import entry_sides, stoichiometries
-from app.services.scientific_read.common import fetch_review_badges, visible_statuses
+from app.services.scientific_read.common import fetch_review_badges, visible_statuses, withdrawn_under_profile
 from app.services.scientific_read.handles import canonical_level_of_theory_id
 from app.services.scientific_read.kinetics import KINETICS_TRUST_EAGER_LOADS
 from app.services.scientific_read.ref_guard import unavailable_refs
@@ -65,6 +65,7 @@ CODE_POPULATION_TOO_LARGE = "kinetics_selection_population_too_large"
 MAX_EXCLUDED_LISTED = 100
 REASON_TERMINAL = "terminal_review_status"
 REASON_BELOW_FLOOR = "below_review_floor"
+REASON_SOURCE_WITHDRAWN = "required_source_withdrawn"
 
 _TERMINAL = frozenset({RecordReviewStatus.rejected, RecordReviewStatus.deprecated})
 
@@ -186,10 +187,14 @@ def scan_population(session: Session, *, reaction_entry_id: int, request: Kineti
     )
     scientific, reference = split_reference(badges, all_ids)
     ids = [i for i in scientific if badges[i].status in profile_visible]
+    withdrawn = withdrawn_under_profile(session, SubmissionRecordType.kinetics, ids)
+    ids = [i for i in ids if i not in withdrawn]
     status = {i: badges[i].status for i in ids}
     kept = apply_filters(session, ids, request.filters)
     population: list[int] = []
-    excluded: list[tuple[int, RecordReviewStatus, str]] = []
+    excluded: list[tuple[int, RecordReviewStatus, str]] = [
+        (i, badges[i].status, REASON_SOURCE_WITHDRAWN) for i in sorted(withdrawn)
+    ]
     terminal_excluded: dict[str, int] = {}
     below_floor = 0
     for i in kept:

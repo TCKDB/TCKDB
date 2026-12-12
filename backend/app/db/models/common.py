@@ -2623,3 +2623,10 @@ class CatalogueReferenceRole(str, Enum):
     original = "original"  # defines the method or basis set
     component = "component"  # defines a part the method or basis set is built from
     implementation = "implementation"  # the program the method is defined by
+
+
+class RecordSourceTaskState(str, Enum):
+    """Whether a curator has handled a withdrawn source of an approved record."""
+
+    open = "open"
+    resolved = "resolved"

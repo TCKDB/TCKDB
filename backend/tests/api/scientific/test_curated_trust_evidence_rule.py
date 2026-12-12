@@ -50,7 +50,8 @@ def _kinetics_with_one_source(db_session, *, source_status):
     calc = make_calculation(
         db_session, type=CalculationType.sp, species_entry_id=ea.id, lot_id=make_lot(db_session, method="ktlot").id
     )
-    db_session.add(KineticsSourceCalculation(kinetics_id=kin.id, calculation_id=calc.id, role=KineticsCalculationRole.ts_energy))
+    # ``irc``: no approval waits for it, so a withheld source leaves the record above the curated floor.
+    db_session.add(KineticsSourceCalculation(kinetics_id=kin.id, calculation_id=calc.id, role=KineticsCalculationRole.irc))
     db_session.flush()
     if source_status is not None:
         set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=calc.id, status=source_status)
