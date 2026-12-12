@@ -285,6 +285,32 @@ def test_frozen_core_is_stored_as_a_reported_setting(client) -> None:
     assert (row.canonical_value, row.statement_kind) == ("frozen_core", ParameterStatementKind.reported)
 
 
+@pytest.mark.usefixtures("stub_store_artifact")
+def test_level_shift_and_print_option_are_stored_from_a_molpro_log(client) -> None:
+    calc_id = _create(client, "sp", method="CCSD(T)-F12a", basis="cc-pVTZ-F12", sp_energy=CH4_ENERGY)
+    warnings = _attach(client, calc_id, CH4_LOG)
+    rows = {
+        r.canonical_key: r
+        for r in client._db_session.scalars(
+            select(CalculationParameter).where(
+                CalculationParameter.calculation_id == calc_id,
+                CalculationParameter.canonical_key.in_(("scf.level_shift", "output.verbosity")),
+            )
+        ).all()
+    }
+    shift, verbosity = rows["scf.level_shift"], rows["output.verbosity"]
+    assert (shift.canonical_value, shift.statement_kind) == (
+        "closed=0.0,open=0.0,gap_min=0.3",
+        ParameterStatementKind.reported,
+    )
+    assert (verbosity.canonical_value, verbosity.statement_kind) == ("orbitals", ParameterStatementKind.requested)
+    assert {w["code"] for w in warnings} & {
+        "parameter_disagrees_with_artifact",
+        "input_deck_disagrees_with_output_log",
+        DISAGREES,
+    } == set()
+
+
 # ---------------------------------------------------------------------------
 # starting geometry of an optimisation
 # ---------------------------------------------------------------------------

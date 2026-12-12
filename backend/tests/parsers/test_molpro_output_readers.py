@@ -14,6 +14,7 @@ from app.services import molpro_parameter_parser as molpro
 from app.services.molpro_parameter_parser import (
     parse_level_of_theory,
     parse_reported_parameters,
+    parse_reported_settings,
     parse_sp_energy,
     parse_starting_geometry,
     parse_stated_charge_multiplicity,
@@ -696,3 +697,119 @@ def test_f12_convention_is_read_from_any_compared_form_of_the_declared_method() 
     log = _read("ch4_closed_shell")
     assert parse_sp_energy(log, declared_method={"ccsd(t)-f12b/ri", "ccsd(t)-f12b"}) == pytest.approx(-40.454357142403)
     assert parse_sp_energy(log, declared_method={"ccsd(t)-f12a/ri", "ccsd(t)-f12a"}) == pytest.approx(-40.457885930635)
+
+
+# ---------------------------------------------------------------------------
+# SCF level shift the log prints
+# ---------------------------------------------------------------------------
+
+_SHIFT_2022 = (
+    "ch2co_ketene", "c4h6o", "ch3_radical", "ch4_closed_shell", "hcco_radical", "thf_ring",
+    "mrci/h_atom", "mrci/hydrazine_closed", "mrci/n2h2c_closed", "mrci/n2h3_radical", "mrci/nh2_radical", "mrci/ts2",
+)  # fmt: skip
+_NO_SHIFT = ("ccsd_t_n2h4", "mrci_f12_nh2", "uccsd_t_optg")
+_PDEP = FIXTURES.parent / "pdep" / "hydrazine_mrci" / "Data"
+
+
+def _shift_rows(text: str) -> list[dict]:
+    return [r for r in parse_reported_settings(text) if r["canonical_key"] == "scf.level_shift"]
+
+
+@pytest.mark.parametrize("fixture", _SHIFT_2022)
+def test_level_shift_is_reported_from_every_log_that_prints_it(fixture) -> None:
+    (row,) = _shift_rows(_read(fixture))
+    assert row["canonical_value"] == "closed=0.0,open=0.0,gap_min=0.3"
+    assert row["raw_key"] == "Level shifts"
+    assert (row["section"], row["value_type"], row["unit"], row["statement_kind"]) == (
+        "scf", "string", "Eh", "reported",
+    )  # fmt: skip
+
+
+def test_level_shift_closed_and_open_are_read_in_place() -> None:
+    (row,) = _shift_rows(_read("molpro_TS_freq.out"))
+    assert row["canonical_value"] == "closed=-0.6,open=-0.3"
+
+
+@pytest.mark.parametrize("fixture", _NO_SHIFT)
+def test_no_level_shift_row_when_the_log_prints_none(fixture) -> None:
+    assert _shift_rows(_read(fixture)) == []
+
+
+@pytest.mark.parametrize("name", ["N2H4", "TS1"])
+def test_no_level_shift_row_for_a_pdep_log_that_prints_none(name) -> None:
+    assert _shift_rows((_PDEP / name / "sp.out").read_text()) == []
+
+
+def test_level_shift_lines_that_disagree_give_no_row() -> None:
+    log = _read("ch4_closed_shell")
+    line = " Level shifts:    0.00 (CLOSED)    0.00 (OPEN)    0.30 (GAP_MIN)\n"
+    assert line in log
+    assert len(_shift_rows(log + line)) == 1
+    assert _shift_rows(log + line.replace("0.00 (CLOSED)", "0.50 (CLOSED)")) == []
+
+
+def test_reported_settings_are_core_and_level_shift() -> None:
+    rows = parse_reported_settings(_read("ch4_closed_shell"))
+    assert sorted(r["canonical_key"] for r in rows) == ["core.frozen", "scf.level_shift"]
+    assert [r["canonical_key"] for r in parse_reported_parameters(_read("ch4_closed_shell"))] == ["core.frozen"]
+
+
+# ---------------------------------------------------------------------------
+# Density fitting inside the method names no level-of-theory qualifier
+# ---------------------------------------------------------------------------
+
+_F12 = ("ch4_closed_shell", "ch3_radical", "ch2co_ketene", "c4h6o", "hcco_radical", "thf_ring")
+
+
+@pytest.mark.parametrize("fixture", _F12)
+def test_molpro_density_fitting_is_not_a_level_or_run_parameter(fixture) -> None:
+    text = _read(fixture)
+    assert "DF-MP2-F12" in text
+    mb = molpro.parse_method_basis(text)
+    assert mb["aux_basis"] is None and mb["cabs_basis"] is None
+    rows = molpro.parse_molpro_log(text=text)["parameters"] + parse_reported_settings(text)
+    assert not [r for r in rows if r["canonical_key"] == "ri.approximation"]
+
+
+# ---------------------------------------------------------------------------
+# Level of theory is what it was for every real Molpro log
+# ---------------------------------------------------------------------------
+
+# (methods, basis, open-shell variant) of the level, and (method, basis, aux basis, CABS basis) of the stated pair.
+_LEVEL_AND_PAIR = {
+    'c4h6o/input.out': ((['ccsd(t)-f12', 'ccsd(t)-f12a', 'ccsd(t)-f12b'], 'cc-pvtz-f12', None), ('ccsd(t)-f12', 'cc-pvtz-f12', None, None)),
+    'ccsd_t_n2h4/input.out': ((['ccsd(t)'], 'aug-cc-pvqz', None), (None, 'aug-cc-pvqz', None, None)),
+    'ch2co_ketene/input.out': ((['ccsd(t)-f12', 'ccsd(t)-f12a', 'ccsd(t)-f12b'], 'cc-pvtz-f12', None), ('ccsd(t)-f12', 'cc-pvtz-f12', None, None)),
+    'ch3_radical/input.out': ((['uccsd(t)-f12', 'uccsd(t)-f12a', 'uccsd(t)-f12b'], 'cc-pvtz-f12', 'u'), ('uccsd(t)-f12', 'cc-pvtz-f12', None, None)),
+    'ch4_closed_shell/input.out': ((['ccsd(t)-f12', 'ccsd(t)-f12a', 'ccsd(t)-f12b'], 'cc-pvtz-f12', None), ('ccsd(t)-f12', 'cc-pvtz-f12', None, None)),
+    'hcco_radical/input.out': ((['uccsd(t)-f12', 'uccsd(t)-f12a', 'uccsd(t)-f12b'], 'cc-pvtz-f12', 'u'), ('uccsd(t)-f12', 'cc-pvtz-f12', None, None)),
+    'molpro_TS_freq.out': (None, (None, 'aug-cc-pvtz', None, None)),
+    'mrci/h_atom/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
+    'mrci/hydrazine_closed/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
+    'mrci/n2h2c_closed/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
+    'mrci/n2h3_radical/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
+    'mrci/nh2_radical/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
+    'mrci/ts2/input.out': ((['mrci', 'mrci+q'], 'cc-pvtz', None), ('mrci', 'cc-pvtz', None, None)),
+    'mrci_f12_nh2/input.out': ((['mrci-f12', 'mrci-f12+q'], 'aug-cc-pvtz-f12', None), ('mrci-f12', 'aug-cc-pvtz-f12', None, None)),
+    'thf_ring/input.out': ((['ccsd(t)-f12', 'ccsd(t)-f12a', 'ccsd(t)-f12b'], 'cc-pvtz-f12', None), ('ccsd(t)-f12', 'cc-pvtz-f12', None, None)),
+    'uccsd_t_optg/input.out': ((['uccsd(t)'], 'aug-cc-pvtz', 'u'), (None, 'aug-cc-pvtz', None, None)),
+    'pdep/hydrazine_mrci/Data/N2H4/sp.out': (None, ('mrci', None, None, None)),
+    'pdep/hydrazine_mrci/Data/TS1/sp.out': (None, ('mrci', None, None, None)),
+}
+
+
+def _log_of(key: str) -> str:
+    path = FIXTURES / key
+    if path.is_file():
+        return path.read_text()
+    if (path / "input.out").is_file():
+        return (path / "input.out").read_text()
+    return (FIXTURES.parent / key).read_text()
+
+
+@pytest.mark.parametrize("key", sorted(_LEVEL_AND_PAIR))
+def test_level_of_theory_and_method_basis_are_unchanged_for_every_molpro_fixture(key) -> None:
+    text = _log_of(key)
+    level = parse_level_of_theory(text)
+    pair = molpro.parse_method_basis(text)
+    assert (None if level is None else (level["methods"], level["basis"], level["open_shell_variant"]), (pair["method"], pair["basis"], pair["aux_basis"], pair["cabs_basis"])) == _LEVEL_AND_PAIR[key]
