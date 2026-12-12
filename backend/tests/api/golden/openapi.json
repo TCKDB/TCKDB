@@ -49684,6 +49684,169 @@
         "title": "RecordReviewStatus",
         "type": "string"
       },
+      "RecordReviewStatusChangeRead": {
+        "description": "A review row after a status change.\n\n``superseded_records_kept`` lists the replaced records an approval left approved because the approved record\nrests on them, by public ref.",
+        "properties": {
+          "actor_may_approve": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the signed-in reader may approve this record: false when the self-approval rule would refuse them (record_self_approval). Present on the review queue only; null on an approved or rejected row and on every other route.",
+            "title": "Actor May Approve"
+          },
+          "container_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public handle naming the record given by container_type, resolved at read time. This is what to open to see a record that has no page of its own: an applied_energy_correction cannot be named at all, but 'a correction on species entry spc_...' still says where to look. Null under exactly the conditions container_type is null.",
+            "title": "Container Ref"
+          },
+          "container_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionRecordType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The record type of the record this one belongs to and is displayed inside, e.g. species_entry for a thermo or statmech, reaction_entry for a kinetics or transition state. Null for any of four reasons, all of them normal answers rather than errors: the record type has no owning parent (species, reaction and network are roots of their own trees); the record itself does not exist; the record names no owner (not reachable for any type, since every owning key is NOT NULL or covered by an exclusive-or constraint); or the owner does not exist. Always null or non-null together with container_ref."
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "evidence_gaps": {
+            "description": "What this statmech, thermo, kinetics, transport or network solve record leaves unstated that approval needs, each with its field and TCKDB's sentence. A record with a gap cannot be approved until the field is stated. Empty for a record with no gap and for any other record type.",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceGapRead"
+            },
+            "title": "Evidence Gaps",
+            "type": "array"
+          },
+          "first_approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Approved At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "integer"
+          },
+          "record_public_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public handle naming this record, resolved at read time. Null when the record cannot be named: its table has no public_ref column (applied_energy_correction), or the row does not exist. Prefer this over record_id, which is an internal row id and resolves through no public route.",
+            "title": "Record Public Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          },
+          "submission_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Id"
+          },
+          "superseded_records_kept": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionKeptRecordRead"
+            },
+            "title": "Superseded Records Kept",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "record_type",
+          "record_id",
+          "status"
+        ],
+        "title": "RecordReviewStatusChangeRead",
+        "type": "object"
+      },
       "RecordSourceTaskRead": {
         "additionalProperties": false,
         "description": "One task. Both records are named by public ref; a record that no longer exists has a null ref.",
@@ -105907,7 +106070,7 @@
         ]
       },
       "patch": {
-        "description": "Curator/admin: manually transition a record's review status.\n\nThe transition policy and self-approval guard live in the service\nlayer; route-side authorisation is the curator/admin role check\nonly.\n\nAn artifact never has a review row (``record_type_not_reviewable``, 422),\nand a record that does not exist is a 404 (``record_not_found``) rather\nthan a review row for nothing.",
+        "description": "Curator/admin: manually transition a record's review status.\n\nThe transition policy and self-approval guard live in the service\nlayer; route-side authorisation is the curator/admin role check\nonly. An approval keeps a record it replaces when the approved record\nrests on it, and lists it in ``superseded_records_kept`` by public ref.\n\nAn artifact never has a review row (``record_type_not_reviewable``, 422),\nand a record that does not exist is a 404 (``record_not_found``) rather\nthan a review row for nothing.",
         "operationId": "set_status_api_v1_record_reviews__record_type___record_id__patch",
         "parameters": [
           {
@@ -106007,7 +106170,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecordReviewRead"
+                  "$ref": "#/components/schemas/RecordReviewStatusChangeRead"
                 }
               }
             },

@@ -902,9 +902,11 @@ def plan_submission_approval(
         kept, kept_standing = _kept_by_skipped_replacements(
             session, submission, linked, approvable, unapprovable, deprecable, skipped_superseded=bool(skipped)
         )
-        # A record the approval moves to approved must find its sources approved at commit, so the superseded
-        # records it rests on stay as they are.
-        resting = required_source_closure(session, [(t.record_type, t.record_id) for t in would_approve])
+        # An approved record of this submission, newly or already, rests on its sources, so the superseded records
+        # among them stay as they are.
+        resting = required_source_closure(
+            session, [(t.record_type, t.record_id) for t in (*would_approve, *already_approved)]
+        )
         stays = resting & {(t.record_type, t.record_id) for t in deprecable}
         kept_standing = sorted({*kept_standing, *approved_among(session, stays)}, key=lambda key: (key[0].value, key[1]))
         deprecable = _without_kept(session, deprecable, kept | stays)

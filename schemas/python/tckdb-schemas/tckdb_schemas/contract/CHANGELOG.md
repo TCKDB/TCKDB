@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.10 - 2026-12-12
+
+No schema changed. `PATCH /record-reviews/{record_type}/{record_id}` returns `superseded_records_kept`: the replaced records an approval left approved because the approved record rests on them, each with `record_type` and `record_ref`.
+
 ## 0.207.9 - 2026-12-12
 
 No schema changed. `required_sources_not_approved` (409) is also returned when the database refuses an approval at commit; `context` then holds `record_type` and `record_ref`.

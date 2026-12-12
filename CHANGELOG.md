@@ -30,6 +30,7 @@ dataset must never require a code release.
 - An approval of a thermo, statmech, kinetics, transport or network solve record whose required sources are not all approved is now also refused by the database at commit, as `required_sources_not_approved` (409), for a writer that bypasses the service. Sources approved in the same transaction count, in either order; identity records such as a solve's cited transport never gate.
 - Archive restore is exempt. Records that are already approved are not checked, and a write that leaves a record approved queues nothing.
 - Migration `b7d3f1a9c5e2` adds a function and two deferred constraint triggers on `record_review`; it scans and changes no data.
+- Approving a submission or a replacing record keeps a superseded record that an approved record rests on, directly or through other sources, instead of deprecating it, and lists it as kept: `superseded_records_kept` on the submission approval and plan, and now on the `PATCH /record-reviews/{record_type}/{record_id}` response, each by public ref.
 
 ## Backend: a withdrawn source takes its products below the curated floor and opens curator tasks (Unreleased)
 
