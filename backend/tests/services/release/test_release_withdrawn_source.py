@@ -31,12 +31,13 @@ from app.services.release.manifest import (
     verify_release,
 )
 from app.services.scientific_read import profile as profile_module
-from tests._approval_sources_world import T, linked_calculations, stand
+from tests._approval_sources_world import T, deep_world, linked_calculations, stand
 from tests.services.release._attest import deposit_and_attest
 from tests.services.release._earlier_format import freeze_under_format_four
 from tests.services.release._ts_statmech import make_ts_entry
 from tests.services.scientific_read._backing import BACKING_LOGS, back_before_approval, store_backing_logs
 from tests.services.scientific_read._factories import (
+    make_kinetics,
     make_network,
     make_network_solve,
     make_species,
@@ -254,6 +255,54 @@ def test_publish_approval_check_still_names_the_first_selection_that_lost_approv
     assert "record_not_approved" in message
 
 
+def _attested_kinetics(session, curator):
+    """An approved, backed, licensed kinetics record of a reaction entry of its own."""
+    logs_before = frozenset(BACKING_LOGS)
+    reaction_entry = make_ts_entry(session).transition_state.reaction_entry
+    kinetics = make_kinetics(session, reaction_entry=reaction_entry, backed=None)
+    _approve(session, curator, SubmissionRecordType.kinetics, kinetics.id)
+    deposit_and_attest(session, depositor=curator, records=[(SubmissionRecordType.kinetics, kinetics.id)])
+    store_backing_logs(logs_before)
+    return kinetics
+
+
+def test_approval_refusals_of_a_mixed_batch_equal_those_of_each_record(db_session, policy, curator):
+    kinds = {
+        THERMO: lambda: _attested_thermo(db_session, curator, h298=-20.0),
+        SubmissionRecordType.kinetics: lambda: _attested_kinetics(db_session, curator),
+    }
+    pairs = set()
+    for record_type, build in kinds.items():
+        sound, reopened = build(), build()
+        set_review(db_session, record_type=record_type, record_id=reopened.id, status=RecordReviewStatus.under_review)
+        pairs |= {(record_type, sound.id), (record_type, reopened.id)}
+
+    together = curation_module._approval_refusals(db_session, pairs)
+    one_by_one = {}
+    for pair in pairs:
+        one_by_one.update(curation_module._approval_refusals(db_session, {pair}))
+
+    assert together == one_by_one
+    assert {record_type for record_type, _ in together} == set(kinds)
+    assert len(together) == 2
+    assert all(reason.startswith("record_not_approved:") for reason in together.values())
+
+
+def test_approval_refusals_name_a_record_without_a_review_row_as_not_reviewed(db_session, policy, curator):
+    entry = make_species_entry(db_session, make_species(db_session))
+    thermo = make_thermo_scalar(db_session, species_entry=entry, h298_kj_mol=-10.0, s298_j_mol_k=250.0, backed=None)
+    rows = db_session.scalar(
+        text("SELECT count(*) FROM record_review WHERE record_type = 'thermo' AND record_id = :i"), {"i": thermo.id}
+    )
+    assert rows == 0
+
+    refusals = curation_module._approval_refusals(db_session, {(THERMO, thermo.id)})
+
+    assert set(refusals) == {(THERMO, thermo.id)}
+    assert refusals[(THERMO, thermo.id)].startswith("record_not_approved:")
+    assert "'not_reviewed'" in refusals[(THERMO, thermo.id)]
+
+
 def test_publish_runs_one_withdrawn_statement_whatever_the_selection(db_session, policy, curator):
     counts: dict[int, int] = {}
     for k in (2, 10):
@@ -429,7 +478,7 @@ def test_a_rejected_source_two_steps_down_refuses_naming_the_root(db_session, po
     assert not _word_in(thermo.id, message) and not _word_in(freq_id, message)
 
 
-def test_a_rejected_source_three_steps_down_is_named_at_publish(db_session, policy, curator, draft_release):
+def test_a_rejected_source_two_steps_down_is_named_at_publish(db_session, policy, curator, draft_release):
     _entry, statmech, thermo = _statmech_with_thermo(db_session, curator)
     selection = _select(db_session, draft_release, curator, THERMO, thermo)
     freq_id = _freq_of(db_session, STATMECH, statmech.id)
@@ -442,6 +491,25 @@ def test_a_rejected_source_three_steps_down_is_named_at_publish(db_session, poli
     message = str(refused.value)
     assert message.startswith(f"{CODE}:")
     for named in (selection.public_ref, thermo.public_ref, freq_ref, "rejected"):
+        assert named in message
+    assert "a withdrawn source" not in message
+
+
+def test_a_rejected_source_three_steps_down_is_named_at_publish(db_session, policy, curator, draft_release):
+    world = deep_world(db_session)
+    logs_before = frozenset(BACKING_LOGS)
+    deposit_and_attest(db_session, depositor=curator, records=[(SubmissionRecordType.network_solve, world.solve.id)])
+    store_backing_logs(logs_before)
+    selection = _select(db_session, draft_release, curator, SubmissionRecordType.network_solve, world.solve)
+    freq_ref = _ref_of_calculation(db_session, world.freq.id)
+    set_review(db_session, record_type=T.calculation, record_id=world.freq.id, status=RecordReviewStatus.rejected)
+
+    with pytest.raises(ReleaseCurationError) as refused:
+        publish_release(db_session, draft_release)
+
+    message = str(refused.value)
+    assert message.startswith(f"{CODE}:")
+    for named in (selection.public_ref, world.solve.public_ref, freq_ref, "rejected"):
         assert named in message
     assert "a withdrawn source" not in message
 
@@ -464,7 +532,6 @@ def test_a_stands_resolution_on_the_record_itself_lets_it_through(db_session, po
     freq_id = _freq_of(db_session, STATMECH, statmech.id)
     set_review(db_session, record_type=T.calculation, record_id=freq_id, status=RecordReviewStatus.rejected)
     stand(db_session, THERMO, thermo.id, T.calculation, freq_id, RecordReviewStatus.rejected)
-    stand(db_session, STATMECH, statmech.id, T.calculation, freq_id, RecordReviewStatus.rejected)
 
     _select(db_session, draft_release, curator, THERMO, thermo)
 

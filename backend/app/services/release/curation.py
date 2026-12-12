@@ -320,10 +320,13 @@ def _assert_standing_selections_still_approved(
     for row in standing:
         reason = refusals.get((row.record_type, row.record_id))
         if reason is not None:
-            raise ReleaseCurationError(
-                f"selection_no_longer_approved: selection {row.public_ref} cannot "
-                f"be published -- {reason}"
-            )
+            try:
+                raise ReleaseCurationError(reason)
+            except ReleaseCurationError as exc:
+                raise ReleaseCurationError(
+                    f"selection_no_longer_approved: selection {row.public_ref} cannot "
+                    f"be published -- {exc}"
+                ) from exc
 
 
 _Key = tuple[SubmissionRecordType, int]
@@ -373,9 +376,8 @@ def _withdrawn_roots_named(session: Session, pairs: set[_Key]) -> dict[_Key, lis
     for record_type, ids in sorted(ids_by_type.items(), key=lambda item: item[0].value):
         for record_id, roots in review_sources.withdrawn_roots(session, record_type, ids).items():
             found[(record_type, record_id)] = roots
-    refs = resolve_record_public_refs(
-        session, sorted({(kind, root_id) for roots in found.values() for kind, root_id, _, _ in roots}, key=lambda k: (k[0].value, k[1]))
-    )
+    root_keys = {(kind, root_id) for roots in found.values() for kind, root_id, _, _ in roots}
+    refs = resolve_record_public_refs(session, sorted(root_keys, key=lambda k: (k[0].value, k[1])))
     return {
         key: sorted(
             {
@@ -397,7 +399,8 @@ def _withdrawn_refusal(session: Session, pairs: set[_Key]) -> dict[_Key, str]:
         by_id = public_refs_for(session, record_type=record_type, record_ids=[i for t, i in pairs if t is record_type])
         refs.update({(record_type, record_id): ref for record_id, ref in by_id.items()})
     return {
-        key: f"{refs.get(key) or key[0].value} rests on " + (", ".join(roots[key]) if roots.get(key) else "a withdrawn source")
+        key: f"{refs.get(key) or key[0].value} rests on "
+        + (", ".join(roots[key]) if roots.get(key) else "a withdrawn source")
         for key in pairs
     }
 
