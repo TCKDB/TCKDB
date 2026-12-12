@@ -362,7 +362,7 @@ def _mechanism_export_variants(w: SweepWorld) -> list[dict[str, Any]]:
         **exploratory,
         "thermo_refs": [] if "thm_v" in withdrawn else exploratory["thermo_refs"],
         "transport_refs": [] if "trn_v" in withdrawn else exploratory["transport_refs"],
-        "kinetics_refs": [w.visible["kin_vt" if "kin_v" in withdrawn else "kin_v"].public_ref],
+        "kinetics_refs": [w.visible[next(k for k in ("kin_v", "kin_vt", "kin_vn", "kin_vs") if k not in withdrawn)].public_ref],
     }
     return [{"json_by_profile": {"exploratory": exploratory, "curated": curated}}]
 

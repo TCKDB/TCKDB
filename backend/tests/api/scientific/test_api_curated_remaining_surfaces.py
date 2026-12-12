@@ -31,6 +31,7 @@ from app.db.models.common import (
     ThermoTargetKind,
 )
 from app.db.models.statmech import Statmech
+from tests._approval_sources_world import stand
 from tests.services.scientific_read._backing import withhold_added_if_product
 from tests.services.scientific_read._factories import (
     attach_statmech_source_calculation,
@@ -62,9 +63,9 @@ T = CalculationType
 APPROVED = RecordReviewStatus.approved
 BASE = "/api/v1/scientific"
 
-EXPECTED_THERMO_LIST_STATEMENTS = 26  # a thermo list read: 20 statements, the two warning lookups (record_warnings, deposit_warnings), the two reference-tier checks, the licence lookup and the one rests_on statement for the page
+EXPECTED_THERMO_LIST_STATEMENTS = 27  # a thermo list read: 20 statements, the two warning lookups (record_warnings, deposit_warnings), the two reference-tier checks, the licence lookup and the rests_on and withdrawn-roots statements for the page
 # The statmech search conformers read, over n=8 approved records, each with the energy and frequency job it needs.
-EXPECTED_STATMECH_SEARCH_CONFORMERS_STATEMENTS = 87  # includes the one reference-tier pointer check, the licence lookup and the one rests_on statement for the page
+EXPECTED_STATMECH_SEARCH_CONFORMERS_STATEMENTS = 88  # includes the one reference-tier pointer check, the licence lookup and the rests_on and withdrawn-roots statements for the page
 EXPECTED_CURATED_EXTRA_STATEMENTS = 1  # the withdrawn-source lookup for the page
 #: The central ref guard resolves every ref of a response in one batched statement (independent of the page size), on
 #: the route families it is enabled for.
@@ -231,6 +232,11 @@ def _thermo_world(db_session, *, freq_status):
     _review(db_session, SubmissionRecordType.calculation, sp)
     if freq_status is not None:
         _review(db_session, SubmissionRecordType.calculation, freq, freq_status)
+        # A curator found the statmech unaffected, so the thermo resting on it is not withdrawn by the calculation.
+        if freq_status in (RecordReviewStatus.rejected, RecordReviewStatus.deprecated):
+            stand(
+                db_session, SubmissionRecordType.statmech, sm.id, SubmissionRecordType.calculation, freq.id, freq_status
+            )
     thermo = make_thermo_scalar(db_session, species_entry=entry, statmech_id=sm.id)
     _review(db_session, SubmissionRecordType.statmech, sm)
     _review(db_session, SubmissionRecordType.thermo, thermo)

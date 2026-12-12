@@ -333,3 +333,41 @@ def deep_world(session: Session) -> SimpleNamespace:
     return SimpleNamespace(
         owner=owner, statmech=statmech, thermo=thermo, kinetics=kinetics, solve=solve, freq=session.get(Calculation, left[0])
     )
+
+
+def stand(
+    session: Session,
+    record_type: SubmissionRecordType,
+    record_id: int,
+    source_type: SubmissionRecordType,
+    source_id: int,
+    status: RecordReviewStatus,
+) -> None:
+    """Record that a curator found the record unaffected by the source while it holds ``status``."""
+    from datetime import UTC, datetime
+
+    from app.db.models.app_user import AppUser
+    from app.db.models.common import AppUserRole, RecordSourceTaskOutcome, RecordSourceTaskState
+    from app.db.models.record_source_task import PUBLIC_REF_PREFIX, RecordSourceTask
+    from app.services.public_refs import make_opaque_ref
+
+    curator = AppUser(username=f"stand-curator-{record_type.value}-{record_id}", role=AppUserRole.curator)
+    session.add(curator)
+    session.flush()
+    session.add(
+        RecordSourceTask(
+            public_ref=make_opaque_ref(PUBLIC_REF_PREFIX),
+            record_type=record_type,
+            record_id=record_id,
+            source_type=source_type,
+            source_id=source_id,
+            via_type=source_type,
+            via_id=source_id,
+            source_status=status,
+            state=RecordSourceTaskState.resolved,
+            outcome=RecordSourceTaskOutcome.stands,
+            resolved_at=datetime.now(UTC).replace(tzinfo=None),
+            resolved_by=curator.id,
+        )
+    )
+    session.flush()
