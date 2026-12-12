@@ -138,6 +138,7 @@ from app.services.calculation_resolution import (
 from app.services.software_banner_extraction import observe_software_banner
 from app.services.software_reconciliation import (
     parsed_dict_to_ref,
+    program_key,
     reconcile_software_provenance,
 )
 from app.services.software_resolution import (
@@ -320,7 +321,7 @@ def plan_release_fill(
         )
         # Case-insensitive: the parsers emit lowercase tokens and the
         # alias table does not canonicalise every program ("molpro").
-        if (program or "").lower() != release.software.name.lower():
+        if program_key(program) != program_key(release.software.name):
             plan.outcomes.append(
                 CalculationOutcome(
                     calc.public_ref,
@@ -588,7 +589,7 @@ def plan_attestation(
             )
             continue
         parsed, program, failure = _observe_banner(session, calc, load_bytes)
-        if parsed is not None and (program or "").lower() != release.software.name.lower():
+        if parsed is not None and program_key(program) != program_key(release.software.name):
             plan.outcomes.append(
                 CalculationOutcome(
                     calc.public_ref,

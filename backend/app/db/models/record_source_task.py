@@ -47,7 +47,7 @@ class RecordSourceTask(Base, TimestampMixin):
         SAEnum(SubmissionRecordType, name="submission_record_type", create_type=False), nullable=False
     )
     via_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    #: The status the source moved to when the task was opened.
+    #: The root's withdrawn status, kept current while the task is open and still withdraws the record.
     source_status: Mapped[RecordReviewStatus] = mapped_column(
         SAEnum(RecordReviewStatus, name="record_review_status", create_type=False), nullable=False
     )

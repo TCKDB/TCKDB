@@ -18,7 +18,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "b7d3f1a9c5e2"
-down_revision: Union[str, Sequence[str], None] = "9a4e6c2b8d13"
+down_revision: Union[str, Sequence[str], None] = "b5c9e3a7d1f6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

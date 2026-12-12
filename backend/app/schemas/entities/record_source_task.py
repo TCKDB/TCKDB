@@ -35,7 +35,7 @@ class RecordSourceTaskRead(BaseModel):
     source_status_at_open: RecordReviewStatus = Field(
         description=(
             "The withdrawn status of the root source (root_source_ref), not of source_ref, when the task was opened; "
-            "while the task is open it follows the root between rejected and deprecated."
+            "while the task is open it takes the root's current status whenever that status still withdraws the record."
         )
     )
     source_status_now: RecordReviewStatus = Field(
