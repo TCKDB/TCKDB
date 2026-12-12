@@ -61,6 +61,10 @@ enum ArtifactKind {
   ancillary
 }
 
+enum ArtifactMaskingRule {
+  gaussian_timing
+}
+
 enum ArtifactStorageCapacityObservation {
   refused
   accepted
@@ -1950,6 +1954,9 @@ Table calculation_artifact {
   note text
   storage_encoding ArtifactStorageEncoding [not null, default: 'identity']
   stored_bytes bigint
+  original_sha256 varchar(64)
+  masking_rule ArtifactMaskingRule
+  masking_rule_version int
   created_at timestamp [not null, default: 'now']
   created_by bigint [ref: > app_user.id]
   public_ref string [not null]
@@ -1957,12 +1964,15 @@ Table calculation_artifact {
   indexes {
     calculation_id [name: 'ix_calculation_artifact_calculation_id']
     kind [name: 'ix_calculation_artifact_kind']
+    original_sha256 [name: 'ix_calculation_artifact_original_sha256']
     public_ref [unique, name: 'ix_calculation_artifact_public_ref']
     sha256 [name: 'ix_calculation_artifact_sha256']
   }
 
   checks {
+    `(original_sha256 IS NULL AND masking_rule IS NULL AND masking_rule_version IS NULL) OR (original_sha256 IS NOT NULL AND masking_rule IS NOT NULL AND masking_rule_version IS NOT NULL AND masking_rule_version >= 1 AND original_sha256 <> sha256)` [name: 'ck_calculation_artifact_artifact_masking_shape']
     `bytes > 0` [name: 'ck_calculation_artifact_bytes_gt_0']
+    `original_sha256 ~ '^[0-9a-f]{64}$'` [name: 'ck_calculation_artifact_original_sha256_lower_hex']
     `sha256 ~ '^[0-9a-f]{64}$'` [name: 'ck_calculation_artifact_sha256_lower_hex']
     `(storage_encoding = 'identity' AND stored_bytes IS NULL) OR (storage_encoding = 'zstd' AND stored_bytes IS NOT NULL AND stored_bytes > 0)` [name: 'ck_calculation_artifact_storage_encoding_shape']
   }

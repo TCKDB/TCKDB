@@ -30,6 +30,7 @@ from app.db.models.common import (
     ArtifactIntegrityDetectionContext,
     ArtifactIntegrityFinding,
     ArtifactKind,
+    ArtifactMaskingRule,
     ArtifactStorageEncoding,
     CalculationDependencyRole,
     CalculationGeometryRole,
@@ -759,9 +760,9 @@ class CalculationCompositeLogCheck(Base, TimestampMixin):
     the calculation's (immutable) result, the log's bytes and the parser, so the same bytes
     uploaded twice under one parser conclude the same thing and the second observation is dropped,
     while an upload after a parser fix records a fresh conclusion.
-    ``artifact_sha256`` is the digest of the log, matching how custody
-    observations (``artifact_integrity_event``) are keyed; it is not a foreign key
-    because the content-addressed object may be shared by other calculations.
+    ``artifact_sha256`` is the digest of the log as uploaded: the artifact row's ``original_sha256``
+    when masking changed the file, else its ``sha256``. It is not a foreign key because the
+    content-addressed object may be shared by other calculations.
     """
 
     __tablename__ = "calc_composite_log_check"
@@ -1509,6 +1510,12 @@ class CalculationArtifact(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     meaningful even when the bytes alone are opaque (e.g. binary
     checkpoints).
 
+    ``sha256``, ``bytes`` and ``uri`` describe the stored object. A Gaussian
+    output log is masked at upload (:mod:`app.services.artifact_masking`), so
+    they describe the masked file, and ``original_sha256`` with
+    ``masking_rule`` and ``masking_rule_version`` record what was uploaded and
+    how it was changed. They are all NULL for a file that was stored as it came.
+
     Note: ``checkpoint`` and ``formatted_checkpoint`` are supported
     artifact kinds, but they are opt-in and expensive. Producers should default to ``output_log`` only. Checkpoint-class
     artifacts are mainly useful for curated reanalysis, restart/debug
@@ -1553,6 +1560,16 @@ class CalculationArtifact(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     )
     #: Size of the stored object; NULL while it is held uncompressed.
     stored_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+
+    #: SHA-256 of the file as uploaded, when masking changed it: ``sha256`` is then the digest of the masked bytes
+    #: actually stored. NULL when nothing was masked. Two uploads that differ only in masked values share ``sha256``
+    #: and record different originals.
+    original_sha256: Mapped[Optional[str]] = mapped_column(CHAR(64), nullable=True)
+    #: The rule that masked the upload and its version; NULL exactly when ``original_sha256`` is.
+    masking_rule: Mapped[Optional[ArtifactMaskingRule]] = mapped_column(
+        SAEnum(ArtifactMaskingRule, name="artifact_masking_rule"), nullable=True
+    )
+    masking_rule_version: Mapped[Optional[int]] = mapped_column(SmallInteger, nullable=True)
 
     calculation: Mapped["Calculation"] = relationship(back_populates="artifacts")
 
@@ -1603,6 +1620,19 @@ class CalculationArtifact(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
             "(storage_encoding = 'identity' AND stored_bytes IS NULL) "
             "OR (storage_encoding = 'zstd' AND stored_bytes IS NOT NULL AND stored_bytes > 0)",
             name="storage_encoding_shape",
+        ),
+        CheckConstraint("original_sha256 ~ '^[0-9a-f]{64}$'", name="original_sha256_lower_hex"),
+        CheckConstraint(
+            "(original_sha256 IS NULL AND masking_rule IS NULL AND masking_rule_version IS NULL) "
+            "OR (original_sha256 IS NOT NULL AND masking_rule IS NOT NULL "
+            "AND masking_rule_version IS NOT NULL AND masking_rule_version >= 1 "
+            "AND original_sha256 <> sha256)",
+            name="artifact_masking_shape",
+        ),
+        Index(
+            "ix_calculation_artifact_original_sha256",
+            "original_sha256",
+            postgresql_where=text("original_sha256 IS NOT NULL"),
         ),
     )
 

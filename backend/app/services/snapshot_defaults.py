@@ -35,6 +35,11 @@ UNCHANGED_DEFAULTS: dict[tuple[str, str], Any] = {
     ("level_of_theory", "relativistic_hamiltonian"): None,
     ("level_of_theory", "pno_truncation"): None,
     ("level_of_theory", "ri_approximation"): None,
+    # calculation_artifact.original_sha256 / masking_rule / masking_rule_version: a file stored before upload masking
+    # recorded no original, which is NULL. A file that was masked includes the columns, as its changed sha256 does.
+    ("calculation_artifact", "original_sha256"): None,
+    ("calculation_artifact", "masking_rule"): None,
+    ("calculation_artifact", "masking_rule_version"): None,
     # thermo.thermodynamic_target_kind / target_conformer_group_id /
     # protocol_declaration: a thermo row stored before the columns existed
     # declared no target and no protocol, which is NULL. A record that states

@@ -1708,13 +1708,18 @@ the gap.
 | `note` | TEXT | yes | — | — | — | not documented |
 | `storage_encoding` | ArtifactStorageEncoding (enum) | no | identity | — | `identity`, `zstd` | not documented |
 | `stored_bytes` | BIGINT | yes | — | — | — | not documented |
+| `original_sha256` | CHAR(64) | yes | — | — | — | not documented |
+| `masking_rule` | ArtifactMaskingRule (enum) | yes | — | — | `gaussian_timing` | not documented |
+| `masking_rule_version` | SMALLINT | yes | — | — | — | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
 | `public_ref` | VARCHAR(40) | no | — | — | — | not documented |
 
 **Check constraints:**
 
+- `ck_calculation_artifact_artifact_masking_shape`: `(original_sha256 IS NULL AND masking_rule IS NULL AND masking_rule_version IS NULL) OR (original_sha256 IS NOT NULL AND masking_rule IS NOT NULL AND masking_rule_version IS NOT NULL AND masking_rule_version >= 1 AND original_sha256 <> sha256)`
 - `ck_calculation_artifact_bytes_gt_0`: `bytes > 0`
+- `ck_calculation_artifact_original_sha256_lower_hex`: `original_sha256 ~ '^[0-9a-f]{64}$'`
 - `ck_calculation_artifact_sha256_lower_hex`: `sha256 ~ '^[0-9a-f]{64}$'`
 - `ck_calculation_artifact_storage_encoding_shape`: `(storage_encoding = 'identity' AND stored_bytes IS NULL) OR (storage_encoding = 'zstd' AND stored_bytes IS NOT NULL AND stored_bytes > 0)`
 
