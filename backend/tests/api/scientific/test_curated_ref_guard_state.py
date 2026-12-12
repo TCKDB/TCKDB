@@ -11,7 +11,6 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-import pytest
 from sqlalchemy import event
 
 from app.services.scientific_read import internal_ids
