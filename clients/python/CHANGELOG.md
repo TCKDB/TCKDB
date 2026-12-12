@@ -1,8 +1,19 @@
 # Changelog
 
-## 0.263.0
+## 0.264.0
 
 `RejectionCode` gains `SELECTION_SOURCE_WITHDRAWN`. No client behaviour changed.
+
+## 0.263.0
+
+Needs a server where `resolve` takes `outcome`: an older server answers 422 to it.
+
+- New curator methods, each requiring an API key and gated on the curator or admin role by the server:
+  - `approval_plan(submission_id)` reads what approving a submission would do (`GET /submissions/{submission_id}/approval-plan`).
+  - `list_record_source_tasks(state=None, offset=None, limit=None)`, `get_record_source_task(task_ref)` and `resolve_record_source_task(task_ref, outcome, note=None)` cover `/record-source-tasks`. `outcome` is `stands` or `affected` and has no default; any other value raises `ValueError` before a request is sent. The task list is offset-paged and takes no `cursor`.
+- A rejected source withdraws the records that rest on it through the chain of required sources; a deprecated one withdraws only its direct dependents. Resolving a task with `stands` stops the withdrawal at that record: no record above it is withdrawn by that source through it, while the source keeps the status it had when the task was resolved. A curated detail sends `withdrawn_roots` empty even when `sources_withdrawn` is true.
+- New types: `RestsOn`, `RestsOnCounts`, `WithdrawnRoot` (`ref`, `kind`, `status`, `direct`) and `RecordReviewBadge` (`rests_on`, with `withdrawn_roots`), and in `tckdb_client.curation_types` `RecordSourceTask` (with `root_source_type`, `root_source_ref` and `outcome`), `RecordSourceTaskPage` and `SubmissionApprovalPlan`. The existing `review` fields keep their type.
+- The parity ledger lists the four routes as typed.
 
 ## 0.262.0
 
