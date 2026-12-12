@@ -67,6 +67,7 @@ EXEMPT_PREFIXES = {
     "/api/v1/record-reviews": "curation, authenticated",
     "/api/v1/machine-review": "curator machine-review jobs, authenticated",
     "/api/v1/curation": "curation, authenticated",
+    "/api/v1/record-source-tasks": "curator and admin work queue of approved records whose source was withdrawn",
     "/api/v1/releases": "curator-gated release administration",
 }
 

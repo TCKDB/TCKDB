@@ -44,6 +44,7 @@ EXCLUDED: dict[tuple[str, str], str] = {
     ("GET", "/api/v1/admin/users"): "an authenticated administrative listing, not the browse surface",
     ("GET", "/api/v1/submissions/for-review"): "an authenticated per-user work queue, not the browse surface",
     ("GET", "/api/v1/submissions/machine-review-overview"): "an authenticated operations queue, not the browse surface",
+    ("GET", "/api/v1/record-source-tasks"): "an authenticated curator work queue, not the browse surface",
     ("GET", "/api/v1/machine-review/jobs"): "an authenticated per-submission operations list, not the browse surface",
     ("GET", "/api/v1/submissions/mine"): "an authenticated per-user work queue, not the browse surface",
     ("GET", "/api/v1/submissions/{submission_id}/audit-events"): "an authenticated per-submission audit trail",
