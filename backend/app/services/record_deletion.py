@@ -523,7 +523,8 @@ HISTORY_LINKS: tuple[HistoryLink, ...] = (
     ),
     HistoryLink(
         "record_source_task",
-        "source_type = CAST(:record_type AS submission_record_type) AND source_id = :id",
+        "(source_type = CAST(:record_type AS submission_record_type) AND source_id = :id) "
+        "OR (via_type = CAST(:record_type AS submission_record_type) AND via_id = :id)",
         None,
     ),
     HistoryLink(

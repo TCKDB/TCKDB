@@ -3172,8 +3172,11 @@ the gap.
 | `record_id` | BIGINT | no | — | — | — | not documented |
 | `source_type` | SubmissionRecordType (enum) | no | — | — | `species`, `species_entry`, `conformer_group`, `conformer_observation`, `reaction`, `reaction_entry`, `transition_state`, `transition_state_entry`, `calculation`, `statmech`, `thermo`, `kinetics`, `transport`, `network`, `network_solve`, `applied_energy_correction`, `artifact`, `molecular_property_observation` | not documented |
 | `source_id` | BIGINT | no | — | — | — | not documented |
+| `via_type` | SubmissionRecordType (enum) | no | — | — | `species`, `species_entry`, `conformer_group`, `conformer_observation`, `reaction`, `reaction_entry`, `transition_state`, `transition_state_entry`, `calculation`, `statmech`, `thermo`, `kinetics`, `transport`, `network`, `network_solve`, `applied_energy_correction`, `artifact`, `molecular_property_observation` | not documented |
+| `via_id` | BIGINT | no | — | — | — | not documented |
 | `source_status` | RecordReviewStatus (enum) | no | — | — | `not_reviewed`, `under_review`, `approved`, `rejected`, `deprecated` | not documented |
 | `state` | RecordSourceTaskState (enum) | no | open | — | `open`, `resolved` | not documented |
+| `outcome` | RecordSourceTaskOutcome (enum) | yes | — | — | `stands`, `affected` | not documented |
 | `resolved_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
 | `resolved_by` | BIGINT | yes | — | app_user.id | — | not documented |
 | `resolution_note` | TEXT | yes | — | — | — | not documented |
@@ -3181,6 +3184,7 @@ the gap.
 
 **Check constraints:**
 
+- `ck_record_source_task_outcome_matches_state`: `(state = 'resolved') = (outcome IS NOT NULL)`
 - `ck_record_source_task_resolution_matches_state`: `(state = 'resolved') = (resolved_at IS NOT NULL AND resolved_by IS NOT NULL)`
 - `ck_record_source_task_source_withdrawn`: `source_status IN ('rejected', 'deprecated')`
 

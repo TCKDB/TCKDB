@@ -31,10 +31,9 @@ from tests.scripts.test_pdep_ingestion import FIXTURE_DIR
 
 CODE = "output_log_not_fully_read"
 _URL = "/api/v1/uploads/networks/pdep"
-QCHEM_LOG = (
-    b"                  Welcome to Q-Chem\n"
-    b"     A Quantum Leap Into The Future Of Chemistry\n"
-    b" Total energy in the final basis set =      -40.5183892000\n"
+NWCHEM_LOG = (
+    b"                  Northwest Computational Chemistry Package (NWChem) 7.2.0\n"
+    b"          Total DFT energy =      -40.5183892000\n"
 )
 # Every calculation of the hydrazine fixture that carries a log, with the program that wrote it.
 _LOGGED = {
@@ -167,19 +166,19 @@ def test_an_energy_that_disagrees_with_its_log_is_flagged_and_kept(client, db_se
 def test_a_log_no_reader_handles_is_stored_and_named_in_the_warning(client, db_session) -> None:
     payload = _payload()
     freq = _calculation(payload, "N2H4_freq")
-    freq["artifacts"] = [{"kind": "output_log", "filename": "freq.out", "content_base64": _b64(QCHEM_LOG)}]
+    freq["artifacts"] = [{"kind": "output_log", "filename": "freq.out", "content_base64": _b64(NWCHEM_LOG)}]
 
     body = _deposit(client, payload)
 
     warning = _coverage(body)["N2H4_freq"]
-    assert warning["context"]["program"] == "qchem"
+    assert warning["context"]["program"] == "nwchem"
     assert warning["context"]["not_read"] == sorted(
         ["charge_multiplicity", "hessian", "level_of_theory_check", "program_version", "settings"]
     )
     assert warning["message"] == render_message(CODE, warning["context"])
-    assert "Q-Chem" in warning["message"]
+    assert "NWChem" in warning["message"]
     stored = db_session.scalars(select(CalculationArtifact).where(CalculationArtifact.filename == "freq.out")).all()
-    assert any(row.kind.value == "output_log" and row.bytes == len(QCHEM_LOG) for row in stored)
+    assert any(row.kind.value == "output_log" and row.bytes == len(NWCHEM_LOG) for row in stored)
     (row,) = db_session.scalars(
         select(DepositWarning).where(DepositWarning.code == CODE, DepositWarning.field == warning["field"])
     ).all()

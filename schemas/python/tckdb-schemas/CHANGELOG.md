@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.207.10 - 2026-12-12
+
+No schema changed. Under `profile=curated`, a rejected source withdraws every approved record resting on it through required edges; a deprecated one, its direct dependents. `POST /record-source-tasks/{task_ref}/resolve` requires `outcome` (`stands` or `affected`). A task names its direct source and the withdrawn root (`root_source_*`). `rests_on.withdrawn_roots` lists `ref`, `kind`, `status`, `direct`.
+
+## 0.207.9 - 2026-12-12
+
+No schema changed. A Q-Chem output log (banner `Welcome to Q-Chem`) attached to a calculation is read for its settings, version, charge and multiplicity, level of theory, single-point energy, starting geometry and Hessian, and `output_log_not_fully_read` no longer names it. `Q-Chem` and `qchem` are one program. Its reported Hessian method sets a frequency deposit's tolerance.
+
 ## 0.207.8 - 2026-12-11
 
 No schema changed. `GET /record-source-tasks`, `GET /record-source-tasks/{task_ref}` and `POST /record-source-tasks/{task_ref}/resolve` (curator or admin) list and close the tasks a withdrawn source opens: when a record becomes `rejected` or `deprecated`, each approved record that requires it gets one open task, named by public ref. Under `profile=curated`, a product record with a rejected or deprecated required source is no longer listed, searched or exported, and its detail read is served with `review.rests_on.sources_withdrawn` true. Selection under `curated` leaves it out of the candidates.

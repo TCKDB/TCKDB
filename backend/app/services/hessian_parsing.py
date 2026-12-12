@@ -100,7 +100,7 @@ class ParsedHessian:
     z)`` in Angstrom. The hook cross-checks it against the bound geometry so
     a coincidental atom-count match against a different molecule or a
     different orientation is caught. ``None`` when the artifact carries no
-    coordinates (Gaussian/Molpro logs today).
+    coordinates (a Gaussian or Molpro log).
     """
 
     natoms: int
@@ -423,6 +423,23 @@ def parse_orca_hess_force_constants(text: str) -> tuple[int, list[float]] | None
     return natoms, packed
 
 
+def _parse_qchem_hessian(text: str) -> ParsedHessian | None:
+    """The last frequency job's Hessian of a Q-Chem log, with the standard-orientation frame it is printed in."""
+    from app.services.qchem_parameter_parser import parse_hessian, parse_hessian_reference_atoms
+
+    result = parse_hessian(text)
+    frame = parse_hessian_reference_atoms(text)
+    if result is None or frame is None:
+        return None
+    natoms, packed = result
+    return ParsedHessian(
+        natoms=natoms,
+        lower_triangle_hartree_bohr2=packed,
+        source=HessianSource.parsed_log,
+        reference_coords_angstrom=frame,
+    )
+
+
 def parse_hessian_from_artifact(
     text: str | None, *, from_hess_file: bool
 ) -> ParsedHessian | None:
@@ -430,9 +447,9 @@ def parse_hessian_from_artifact(
 
     ``from_hess_file`` selects the ORCA ``.hess`` path (dispatched by
     artifact *kind* because a ``.hess`` has no program banner). Otherwise
-    the program is sniffed from the output-log banner: Gaussian and Molpro
-    carry the matrix in their logs, ORCA does not (it lives in the separate
-    ``.hess``), and an unrecognised banner yields ``None``.
+    the program is sniffed from the output-log banner: Gaussian, Molpro and
+    Q-Chem carry the matrix in their logs, ORCA does not (it lives in the
+    separate ``.hess``), and an unrecognised banner yields ``None``.
     """
     if not text:
         return None
@@ -460,6 +477,8 @@ def parse_hessian_from_artifact(
         from app.services.gaussian_parameter_parser import parse_hessian
     elif software == "molpro":
         from app.services.molpro_parameter_parser import parse_hessian
+    elif software == "qchem":
+        return _parse_qchem_hessian(text)
     else:
         # ORCA output logs do not carry the matrix (it lives in the .hess,
         # handled above), and Psi4 Hessian extraction is not wired. Either

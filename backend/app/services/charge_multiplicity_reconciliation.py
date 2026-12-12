@@ -148,6 +148,16 @@ def _parse_psi4(text: str) -> tuple[int | None, int | None]:
     return _unanimous(charges), _unanimous(mults)
 
 
+def _parse_qchem(text: str) -> tuple[int | None, int | None]:
+    """The charge and spin the echoed ``$molecule`` of each job states; jobs that disagree state nothing."""
+    from app.services.qchem_parameter_parser import parse_all_charge_multiplicity
+
+    found = parse_all_charge_multiplicity(text)
+    charges: list[int | None] = [c for c, _ in found]
+    mults: list[int | None] = [m for _, m in found]
+    return _unanimous(charges), _unanimous(mults)
+
+
 def _parse_molpro(text: str) -> tuple[int | None, int | None]:
     """The charge a Molpro deck writes or its programs state, and the spin.
 
@@ -181,7 +191,7 @@ def parse_charge_multiplicity_from_log(
     Picks the parser by sniffing the program banner in the log's *content*
     (not its filename), the same dispatch the single-point-energy path uses,
     so the two can never disagree about which program produced a given file.
-    Gaussian, ORCA, Molpro and Psi4 are wired.
+    Gaussian, ORCA, Molpro, Psi4 and Q-Chem are wired.
 
     Returns ``None`` when the program is unrecognised or neither quantity
     could be read, so the caller treats the log as *unverifiable* rather
@@ -208,6 +218,8 @@ def parse_charge_multiplicity_from_log(
         charge, multiplicity = _parse_psi4(text)
     elif software == "gaussian":
         charge, multiplicity = _parse_gaussian(text)
+    elif software == "qchem":
+        charge, multiplicity = _parse_qchem(text)
     else:
         # xtb: recognised, not parsed.
         return None

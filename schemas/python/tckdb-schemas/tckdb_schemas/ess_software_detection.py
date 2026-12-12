@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-SoftwareName = Literal["gaussian", "orca", "molpro", "psi4", "xtb"]
+SoftwareName = Literal["gaussian", "orca", "molpro", "psi4", "xtb", "qchem"]
 
 _GAUSSIAN_MARKERS = re.compile(
     r"Gaussian\s+\d+:|Entering Gaussian System", re.IGNORECASE
@@ -49,6 +49,10 @@ _PSI4_MARKERS = re.compile(
     re.IGNORECASE,
 )
 
+# Q-Chem prints ``Welcome to Q-Chem`` on a line of its own at the head of every job. A passing mention of the
+# program elsewhere in a log is not a banner.
+_QCHEM_MARKERS = re.compile(r"^[ \t]*Welcome to Q-Chem[ \t]*$", re.MULTILINE)
+
 # xtb banner: ``* xtb version 6.7.1 (...)`` and the boxed ``x T B`` title.
 _XTB_MARKERS = re.compile(r"\*\s*xtb version\s+\d|\|\s*x T B\s*\|")
 # xtb's ``g98.out`` opens with a Gaussian header, then names the xtb code; checked before Gaussian.
@@ -58,7 +62,7 @@ _ORCA_STRICT_BANNER = re.compile(r"\*\s*O\s+R\s+C\s+A\s*\*")
 
 
 def detect_software_from_text(text: str) -> SoftwareName | None:
-    """Best-effort sniff for ``"gaussian"``, ``"orca"``, ``"molpro"``, ``"psi4"`` or ``"xtb"``.
+    """Best-effort sniff for ``"gaussian"``, ``"orca"``, ``"molpro"``, ``"psi4"``, ``"qchem"`` or ``"xtb"``.
 
     Returns ``None`` when no recognised marker is found. Order matters: xtb's ``g98.out`` is xtb, not Gaussian;
     ORCA's strict banner precedes xtb, the loose ORCA markers follow it. Molpro's banner
@@ -82,6 +86,8 @@ def detect_software_from_text(text: str) -> SoftwareName | None:
         return "molpro"
     if _PSI4_MARKERS.search(head):
         return "psi4"
+    if _QCHEM_MARKERS.search(head):
+        return "qchem"
     if _ORCA_STRICT_BANNER.search(head):
         return "orca"
     if _XTB_MARKERS.search(head):
