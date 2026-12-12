@@ -29,8 +29,32 @@ dataset must never require a code release.
 
 - An approval of a thermo, statmech, kinetics, transport or network solve record whose required sources are not all approved is now also refused by the database at commit, as `required_sources_not_approved` (409), for a writer that bypasses the service. Sources approved in the same transaction count, in either order; identity records such as a solve's cited transport never gate.
 - Archive restore is exempt. Records that are already approved are not checked, and a write that leaves a record approved queues nothing.
-- Migration `b7d3f1a9c5e2` adds a function and two deferred constraint triggers on `record_review`; it scans and changes no data.
+- Migration `882e5f6646ca` adds a function and two deferred constraint triggers on `record_review`; it scans and changes no data.
 - Approving a submission or a replacing record keeps a superseded record that an approved record rests on, directly or through other sources, instead of deprecating it, and lists it as kept: `superseded_records_kept` on the submission approval and plan, and now on the `PATCH /record-reviews/{record_type}/{record_id}` response, each by public ref.
+
+## Backend: a rejected source withdraws the whole chain above it, and a curator can stop the chain (Unreleased)
+
+- Under `profile=curated`, a rejected record withdraws every approved product record that rests on it through any number of required edges (a freq calculation, the statmech built on it, the thermo built on that statmech). A deprecated record withdraws its direct dependents only. An identity edge never carries a withdrawal.
+- `POST /record-source-tasks/{task_ref}/resolve` requires `outcome`: `stands` exempts the record from withdrawal by that root, so nothing resting on it is withdrawn through it; `affected` keeps it withdrawn. A body without `outcome` is a 422. A task read returns `outcome`; `source_*` names the direct source the record rests on and `root_source_*` the withdrawn root it reaches.
+- A rejection opens one task per approved record the chain withdraws, still in two statements however many there are or how deep the chain runs. A deprecation opens tasks for direct dependents.
+- `review.rests_on` gains `withdrawn_roots` (`ref`, `kind`, `status`, `direct`), empty under profiles with a review floor; `sources_withdrawn` follows the chain.
+- One new revision, `b7d3f1a9c5e2`: `record_source_task.outcome` (resolved rows read `affected`), `via_type` and `via_id` (each row names its own source), and the partial index the exemption lookup reads. Its downgrade drops them. No new environment variable. `tckdb-schemas` 0.207.9. OpenAPI golden regenerated.
+## Q-Chem output logs are read in full (Unreleased)
+
+- A Q-Chem output log, found by its `Welcome to Q-Chem` banner, can now yield every part `output_log_not_fully_read` lists; a part a file does not state unambiguously is declined and stays in the warning. `Q-Chem`, `QChem` and `qchem` are one program wherever a declared program is compared with a detected one.
+- A log of several jobs is cut at each `Welcome to Q-Chem`. A calculation binds the one job with its type (`opt` fits `JOBTYPE opt` and `ts`) and its level of theory; jobs that cannot be told apart bind nothing and the log earns `output_log_job_not_bound`.
+- Settings are read from the `$rem` echoed after `User input:`: the grid (`XC_GRID` 1 to 3 as `sg1` to `sg3`), `DFT_D D3_BJ`, `MAX_SCF_CYCLES`, `GEOM_OPT_MAX_CYCLES`, `SYMMETRY FALSE`, `SCF_GUESS` and `SCF_CONVERGENCE`; any other key is a raw row. `SCF_CONVERGENCE n` is `scf.tol_diis_error` under `DIIS` (the default) and `scf.tol_orbital_gradient` under `GDM`, `DIIS_GDM`, `DM`, `DIIS_DM` and `RCA`; under any other `SCF_ALGORITHM` it is a raw row. `JOBTYPE`, `METHOD`, `EXCHANGE`, `CORRELATION` and `BASIS` name the job and the level and are not settings. A declared `M08-SO` agrees with Q-Chem's `M08SO`.
+- Reported rows: the `Using SG-n standard quadrature grid` line, `SCF converges when DIIS error is below` or `RMS gradient is below` and, for a frequency job, the Hessian method (`analytic`, or `finite_difference_gradient` for a finite-difference job). Upload validation reads the same method, so a Q-Chem frequency deposit is judged at the tolerance its log reports.
+- Single-point energy: `Total energy in the final basis set` of the one `JOBTYPE sp` job, for Hartree-Fock and density functionals; a correlated method or a double hybrid is declined.
+- Charge and multiplicity are the first line of each echoed `$molecule`; `read` states nothing. The starting geometry of an optimisation is its echoed Cartesian `$molecule` (angstrom), from a log or a `qchem.in` deck; a file with more than one optimisation job, a molecule read from an earlier job, a Z-matrix or `INPUT_BOHR` is not determined.
+- The Hessian is the square block under `Hessian of the SCF Energy` or `Final Hessian.` of the last `JOBTYPE freq` job, in hartree/bohr^2, bound to the job's standard orientation (for a finite-difference job, the one before the first displacement). A matrix that is cut off, not symmetric to 1e-6, or not three times the frame's atom count is not stored and earns `hessian_not_stored_unparseable`. A Hessian printed to a `.fchk` (`GUI=2`) or read from a binary `HESS` file is not read.
+- `tckdb-schemas` 0.207.9. Producer contract regenerated.
+## Backend: Molpro logs store `gprint` and the printed SCF level shifts (Unreleased)
+
+- A Molpro deck's `gprint,<options>;` line is stored as a raw row in the `output` section with no canonical key, the option list as written. It lists print options, not a verbosity tier.
+- The `Level shifts:` line a Molpro log prints is stored as a reported `scf.level_shift` row in hartree: `closed=..,open=..`, plus the minimum gap as `gap_min=..` where the program prints it, values as printed. A log whose shift lines disagree gives no row.
+- Molpro's own density fitting inside an F12 method changes no level of theory and stores no row.
+- One new revision, `b5c9e3a7d1f6`: the `scf.level_shift` vocabulary row, a convergence aid that does not mark a result. Its downgrade deletes the rows under the key of calculations never approved, clears the canonical key and value of an approved calculation's rows under a declared repair (the raw statement stays), then deletes the vocabulary row. No new environment variable. Calculations already stored get the rows when their logs are read again.
 
 ## Backend: a withdrawn source takes its products below the curated floor and opens curator tasks (Unreleased)
 

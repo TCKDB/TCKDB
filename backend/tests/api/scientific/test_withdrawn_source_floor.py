@@ -497,8 +497,10 @@ def test_lookup_thermo_does_not_find_a_thermo_with_a_withdrawn_source(client, db
 _CHAIN = [0]
 
 
-def _mechanism_world(session, size: int) -> list[str]:
-    """``size`` approved reactions, each with two approved species and one approved kinetics: their reaction entry refs."""
+def _mechanism_world(session, size: int, on_kinetics=None) -> list[str]:
+    """``size`` approved reactions, each with two approved species and one approved kinetics: their reaction entry refs.
+
+    ``on_kinetics(session, kinetics)`` runs before the kinetics is approved."""
     from app.db.models.common import ThermoTargetKind
     from tests.services.scientific_read._factories import attach_thermo_nasa, make_chem_reaction
 
@@ -525,6 +527,8 @@ def _mechanism_world(session, size: int) -> list[str]:
             session, reaction=reaction, reactant_entries=[species_entries[0]], product_entries=[species_entries[1]]
         )
         kinetics = make_kinetics(session, reaction_entry=reaction_entry, direction="forward")
+        if on_kinetics:
+            on_kinetics(session, kinetics)
         approve_calculations(session, T.kinetics, kinetics.id)
         approve(session, T.kinetics, kinetics.id)
         approve(session, T.reaction_entry, reaction_entry.id)
@@ -563,7 +567,7 @@ class _OneReaction:
         self.reaction = make_chem_reaction(session, reactants=[self.species[0]], products=[self.species[1]])
         self.count = 0
 
-    def grow(self, size: int) -> None:
+    def grow(self, size: int, on_kinetics=None) -> None:
         from app.db.models.common import ThermoTargetKind
         from tests.services.scientific_read._factories import attach_thermo_nasa
 
@@ -585,6 +589,8 @@ class _OneReaction:
                 self.session, reaction=self.reaction, reactant_entries=[entries[0]], product_entries=[entries[1]]
             )
             kinetics = make_kinetics(self.session, reaction_entry=reaction_entry, direction="forward")
+            if on_kinetics:
+                on_kinetics(self.session, kinetics)
             approve_calculations(self.session, T.kinetics, kinetics.id)
             approve(self.session, T.kinetics, kinetics.id)
             approve(self.session, T.reaction_entry, reaction_entry.id)

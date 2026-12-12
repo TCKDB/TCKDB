@@ -49847,14 +49847,33 @@
         "title": "RecordReviewStatusChangeRead",
         "type": "object"
       },
+      "RecordSourceTaskOutcome": {
+        "description": "A curator's verdict on a record whose required source was withdrawn.\n\n``stands``: the record is sound despite the source, so the source no longer withdraws it and nothing resting on it\nis withdrawn through it. ``affected``: the source hits the record, which stays withdrawn.",
+        "enum": [
+          "stands",
+          "affected"
+        ],
+        "title": "RecordSourceTaskOutcome",
+        "type": "string"
+      },
       "RecordSourceTaskRead": {
         "additionalProperties": false,
-        "description": "One task. Both records are named by public ref; a record that no longer exists has a null ref.",
+        "description": "One task. Records are named by public ref; a record that no longer exists has a null ref.\n\n``source`` is the direct source the record rests on; ``root_source`` is the withdrawn record the task was opened for,\nthe same record for a direct dependent. The two statuses are the root's. ``outcome`` is null while the task is open.",
         "properties": {
           "opened_at": {
             "format": "date-time",
             "title": "Opened At",
             "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordSourceTaskOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "record_ref": {
             "anyOf": [
@@ -49893,6 +49912,20 @@
             ],
             "title": "Resolved At"
           },
+          "root_source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Source Ref"
+          },
+          "root_source_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          },
           "source_ref": {
             "anyOf": [
               {
@@ -49905,10 +49938,12 @@
             "title": "Source Ref"
           },
           "source_status_at_open": {
-            "$ref": "#/components/schemas/RecordReviewStatus"
+            "$ref": "#/components/schemas/RecordReviewStatus",
+            "description": "The withdrawn status of the root source (root_source_ref), not of source_ref, when the task was opened; while the task is open it takes the root's current status whenever that status still withdraws the record."
           },
           "source_status_now": {
-            "$ref": "#/components/schemas/RecordReviewStatus"
+            "$ref": "#/components/schemas/RecordReviewStatus",
+            "description": "The review status of the root source (root_source_ref) now, not of source_ref."
           },
           "source_type": {
             "$ref": "#/components/schemas/SubmissionRecordType"
@@ -49927,9 +49962,12 @@
           "record_ref",
           "source_type",
           "source_ref",
+          "root_source_type",
+          "root_source_ref",
           "source_status_at_open",
           "source_status_now",
           "state",
+          "outcome",
           "opened_at",
           "resolved_at",
           "resolution_note"
@@ -49939,7 +49977,7 @@
       },
       "RecordSourceTaskResolve": {
         "additionalProperties": false,
-        "description": "The optional note a curator leaves when closing a task.",
+        "description": "How a curator closes a task: the outcome, and an optional note.\n\n``stands``: the record is sound despite the withdrawn source, so it is no longer withdrawn by it and nothing resting\non it is withdrawn through it. ``affected``: the source hits the record, which stays withdrawn.",
         "properties": {
           "note": {
             "anyOf": [
@@ -49953,8 +49991,14 @@
               }
             ],
             "title": "Note"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RecordSourceTaskOutcome"
           }
         },
+        "required": [
+          "outcome"
+        ],
         "title": "RecordSourceTaskResolve",
         "type": "object"
       },
@@ -55527,7 +55571,7 @@
         "type": "object"
       },
       "RestsOn": {
-        "description": "What a product record rests on: the records its approval waits for and the records that identify it.\n\n``required`` counts the source calculations in the roles that gate approval, plus the other records the\nproduct record cites for approval; other links, such as imported ones, are not counted. ``identities`` are shown\nand never gate. A source reached by two links counts once, and one with no review row reads ``not_reviewed``.\n``not_approved_required`` is the required sources that are not approved, and ``sources_withdrawn`` is true when\nany required source is rejected or deprecated.",
+        "description": "What a product record rests on: the records its approval waits for and the records that identify it.\n\n``required`` counts the source calculations in the roles that gate approval, plus the other records the\nproduct record cites for approval; other links, such as imported ones, are not counted. ``identities`` are shown\nand never gate. A source reached by two links counts once, and one with no review row reads ``not_reviewed``.\n``not_approved_required`` is the required sources that are not approved. ``sources_withdrawn`` is true when a\nrejected or deprecated record withdraws this one: a required source of it, or, for a rejected one, any record it\nrests on through required edges, unless a curator found it unaffected. ``withdrawn_roots`` names those records,\nempty when ``sources_withdrawn`` is false and under a profile with a review floor, where only ``withheld`` counts them.",
         "properties": {
           "identities": {
             "$ref": "#/components/schemas/RestsOnCounts"
@@ -55542,6 +55586,13 @@
           "sources_withdrawn": {
             "title": "Sources Withdrawn",
             "type": "boolean"
+          },
+          "withdrawn_roots": {
+            "items": {
+              "$ref": "#/components/schemas/WithdrawnRoot"
+            },
+            "title": "Withdrawn Roots",
+            "type": "array"
           }
         },
         "required": [
@@ -86458,6 +86509,40 @@
         "title": "WavefunctionDiagnosticPayload",
         "type": "object"
       },
+      "WithdrawnRoot": {
+        "description": "A rejected or deprecated record that withdraws a product record, directly or through the chain.",
+        "properties": {
+          "direct": {
+            "title": "Direct",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          }
+        },
+        "required": [
+          "ref",
+          "kind",
+          "status",
+          "direct"
+        ],
+        "title": "WithdrawnRoot",
+        "type": "object"
+      },
       "WithoutDataEcho": {
         "description": "How many species entries with no data a browse left out, and how to ask for them.\n\nA bare entry has no calculation, conformer group, thermo, statmech or transport record of any tier. Being named by a\nreaction is not data, and neither is a measured molecular property. ``not_shown`` counts the bare entries that pass\nevery other filter of the request and the review statuses it shows, so it is the number\n``include_without_data=true`` adds. It is present whether or not the switch is set, with the same value either way.",
         "properties": {
@@ -106572,7 +106657,7 @@
     },
     "/api/v1/record-source-tasks/{task_ref}/resolve": {
       "post": {
-        "description": "Close a task, with an optional note. Resolving a resolved task returns it unchanged.",
+        "description": "Close a task with its outcome and an optional note. Resolving a resolved task returns it unchanged.",
         "operationId": "resolve_record_source_task_api_v1_record_source_tasks__task_ref__resolve_post",
         "parameters": [
           {
@@ -106656,7 +106741,8 @@
                 "$ref": "#/components/schemas/RecordSourceTaskResolve"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {

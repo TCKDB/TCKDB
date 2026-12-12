@@ -215,6 +215,35 @@ def test_solve_with_unapproved_cited_transport_approves(committed_engine) -> Non
     assert _status(committed_engine, T.transport, transport_id) in (None, "not_reviewed")
 
 
+def test_source_resolved_stands_is_judged_by_its_review_status_alone(committed_engine) -> None:
+    world = _thermo_world(committed_engine, freq=RecordReviewStatus.approved)
+    root = _thermo_world(committed_engine, freq=RecordReviewStatus.approved)
+    _write(committed_engine, _SET_STATUS, status="rejected", type="calculation", id=root.calculations["sp"])
+    _write(
+        committed_engine,
+        text(
+            "INSERT INTO record_source_task (public_ref, record_type, record_id, source_type, source_id, via_type, via_id, "
+            "source_status, state, outcome, resolved_at, resolved_by) "
+            "VALUES ('rstk_stands_probe', 'calculation', :freq, 'calculation', :root, 'calculation', :root, "
+            "'rejected', 'resolved', 'stands', now(), :user)"
+        ),
+        freq=world.calculations["freq"],
+        root=root.calculations["sp"],
+        user=world.user_id,
+    )
+
+    _write(committed_engine, _APPROVE, user=world.user_id, type="thermo", id=world.thermo_id)
+
+    assert _status(committed_engine, T.thermo, world.thermo_id) == "approved"
+    _write(committed_engine, _SET_STATUS, status="under_review", type="calculation", id=world.calculations["freq"])
+    _write(committed_engine, _SET_STATUS, status="under_review", type="thermo", id=world.thermo_id)
+    with committed_engine.connect() as conn:
+        transaction = conn.begin()
+        conn.execute(_APPROVE, {"user": world.user_id, "type": "thermo", "id": world.thermo_id})
+        with pytest.raises(IntegrityError):
+            transaction.commit()
+
+
 def test_unrelated_update_of_grandfathered_row_passes(committed_engine) -> None:
     world = _grandfathered_thermo(committed_engine)
     where = {"type": "thermo", "id": world.thermo_id}

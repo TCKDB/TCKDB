@@ -115,6 +115,7 @@ from app.services.ess_software_detection import SoftwareName, detect_software_fr
 from app.services.gaussian_output_parser import extract_first_geometry
 from app.services.geometry_resolution import resolve_geometry_payload
 from app.services.output_log_coverage import note_output_log_not_applicable, note_output_log_read
+from app.services.software_reconciliation import program_key
 
 logger = logging.getLogger(__name__)
 
@@ -616,6 +617,32 @@ def parse_molpro_log_input_geometry(text: str) -> ParsedInputGeometry:
     return _extracted(atoms, origin="molpro_log")
 
 
+# --- Q-Chem: the $molecule of the file's one optimisation job ----------------
+
+
+def _qchem_input_geometry(text: str, *, origin: str, what: str) -> ParsedInputGeometry:
+    from app.services.qchem_parameter_parser import parse_starting_geometry
+
+    atoms, reason = parse_starting_geometry(text)
+    if atoms is None:
+        return _not_determinable(reason or f"{what} geometry is not determinable")
+    return _extracted(atoms, origin=origin)
+
+
+def parse_qchem_log_input_geometry(text: str) -> ParsedInputGeometry:
+    """Parse the starting geometry a Q-Chem output log echoes with its input.
+
+    Delegates to :func:`app.services.qchem_parameter_parser.parse_starting_geometry`: the Cartesian ``$molecule`` of
+    the file's one optimisation job, in angstrom.
+    """
+    return _qchem_input_geometry(text, origin="qchem_log", what="Q-Chem log")
+
+
+def parse_qchem_input_geometry(text: str) -> ParsedInputGeometry:
+    """Parse the starting geometry of a Q-Chem input deck (the same reading as the log's echo of it)."""
+    return _qchem_input_geometry(text, origin="qchem_input", what="Q-Chem input")
+
+
 # --- Dispatch ---------------------------------------------------------------
 
 
@@ -636,6 +663,8 @@ def extract_input_geometry(
             return parse_gaussian_input_geometry(text)
         if software == "orca":
             return parse_orca_input_geometry(text)
+        if software == "qchem":
+            return parse_qchem_input_geometry(text)
         return _not_determinable(
             f"no input-file geometry parser wired for {software}"
         )
@@ -646,6 +675,8 @@ def extract_input_geometry(
             return parse_orca_log_input_geometry(text)
         if software == "molpro":
             return parse_molpro_log_input_geometry(text)
+        if software == "qchem":
+            return parse_qchem_log_input_geometry(text)
         return _not_determinable(
             f"no output-log geometry parser wired for {software}"
         )
@@ -710,7 +741,7 @@ def _resolve_software_for_extraction(
     :func:`app.services.calculation_parameter_extraction._resolve_software`):
     real evidence in the bytes outranks a declared label. An ``output_log``
     artifact virtually always sniffs cleanly. A raw ``input`` deck (``.gjf``/
-    ``.inp``) carries no program banner at all -- Gaussian's and ORCA's
+    ``.inp``/``.in``) carries no program banner at all -- Gaussian's, ORCA's and Q-Chem's
     banners are things the *program* prints when it runs, not text a human
     or a workflow tool writes into a deck -- so the calculation's own declared
     ``software_release`` is the fallback there. ``None`` when neither is
@@ -722,8 +753,8 @@ def _resolve_software_for_extraction(
         return sniffed
     release = calculation.software_release
     if release is not None and release.software is not None:
-        name = (release.software.name or "").strip().lower()
-        if name in ("gaussian", "orca"):
+        name = program_key(release.software.name)
+        if name in ("gaussian", "orca", "qchem"):
             return name  # type: ignore[return-value]
     return None
 

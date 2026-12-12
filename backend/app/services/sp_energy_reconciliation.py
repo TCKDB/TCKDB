@@ -103,8 +103,8 @@ def parse_sp_energy_from_log(text: str | None, declared_method: str | None = Non
     methods and the declared name says which one the deposit holds; the other programs do not use it.
 
     Picks the right parser for the uploaded log by sniffing the program
-    banner in its *content* (not the filename): Gaussian, ORCA, and Molpro
-    are wired. Any other program, or a log with no recognised single-point
+    banner in its *content* (not the filename): Gaussian, ORCA, Molpro and
+    Q-Chem are wired. Any other program, or a log with no recognised single-point
     energy (e.g. an unsupported Molpro MRCI-F12 or a Gaussian composite
     method), returns ``None`` so the caller treats it as *unverifiable*
     rather than guessing.
@@ -137,6 +137,8 @@ def parse_sp_energy_from_log(text: str | None, declared_method: str | None = Non
         from app.services.orca_parameter_parser import parse_sp_energy
     elif software == "gaussian":
         from app.services.gaussian_parameter_parser import parse_sp_energy
+    elif software == "qchem":
+        from app.services.qchem_parameter_parser import parse_sp_energy
     else:  # psi4 — no single-point energy extraction (see docstring)
         return None
 

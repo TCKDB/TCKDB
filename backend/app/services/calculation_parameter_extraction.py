@@ -52,6 +52,7 @@ from app.services import (
     gaussian_parameter_parser,
     molpro_parameter_parser,
     orca_parameter_parser,
+    qchem_parameter_parser,
 )
 from app.services.artifact_integrity import record_from_error
 from app.services.artifact_storage import (
@@ -75,6 +76,7 @@ from app.services.parameter_observation import ParserObservation
 from app.services.parameter_reconciliation import (
     W_OUTPUT_LOG_JOB_NOT_BOUND,
     bind_gaussian_job,
+    bind_qchem_job,
     declared_parameter_warnings,
     level_of_theory_is_compared,
     level_of_theory_qualifier_warnings,
@@ -84,11 +86,12 @@ from app.services.parameter_reconciliation import (
     reported_setting_warnings,
 )
 from app.services.reported_settings_parser import parse_gaussian_reported, parse_orca_reported
+from app.services.software_reconciliation import program_key
 
 logger = logging.getLogger(__name__)
 
 #: Programs whose parsed method and basis are compared with the declared level of theory (decks and logs alike).
-LEVEL_OF_THEORY_CHECKED_PROGRAMS = ("gaussian", "orca", "molpro")
+LEVEL_OF_THEORY_CHECKED_PROGRAMS = ("gaussian", "orca", "molpro", "qchem")
 
 
 class ParameterExtractionError(RuntimeError):
@@ -127,8 +130,8 @@ def _resolve_software(
 
     release = calculation.software_release
     if release is not None and release.software is not None:
-        name = (release.software.name or "").strip().lower()
-        if name in ("gaussian", "orca", "molpro"):
+        name = program_key(release.software.name)
+        if name in ("gaussian", "orca", "molpro", "qchem"):
             return name  # type: ignore[return-value]
 
     raise ParameterExtractionError(
@@ -189,7 +192,8 @@ def _observations_of(
         reporter = {
             "gaussian": parse_gaussian_reported,
             "orca": parse_orca_reported,
-            "molpro": molpro_parameter_parser.parse_reported_parameters,
+            "molpro": molpro_parameter_parser.parse_reported_settings,
+            "qchem": qchem_parameter_parser.parse_reported_parameters,
         }.get(software)
         if reporter is not None:
             reported = reporter(text)
@@ -245,6 +249,8 @@ def _run_parser(software: SoftwareName, artifact_text: str) -> dict:
             return molpro_parameter_parser.parse_molpro_log(text=artifact_text)
         if software == "orca":
             return orca_parameter_parser.parse_orca_log(text=artifact_text)
+        if software == "qchem":
+            return qchem_parameter_parser.parse_qchem_log(text=artifact_text)
         raise ParameterExtractionError(
             f"No parameter parser is wired for {software}; parameters were "
             "not extracted. The artifact itself is stored unchanged."
@@ -303,14 +309,21 @@ def _the_calculations_job(
     client_box: list | None = None,
     strict: bool = False,
 ) -> tuple[str, bool]:
-    """``(text to read, unbound)``: a Gaussian log is cut to the job that is this calculation (see
-    :func:`app.services.parameter_reconciliation.bind_gaussian_job`).
+    """``(text to read, unbound)``: a Gaussian or Q-Chem log is cut to the job that is this calculation (see
+    :func:`app.services.parameter_reconciliation.bind_gaussian_job` and ``bind_qchem_job``).
 
     When no single job is, the whole text is returned with ``unbound`` set: the caller reads nothing that belongs to a
     job from it (no echoed request, no reported value), so another job's value never stands in. Decks and the other
-    programs' logs pass through. Jobs the log cannot tell apart are told apart by the calculation's stored input deck
-    (``deck``, else the most recent one); a deck that cannot be read leaves them untold (``strict``: raises instead).
+    programs' logs pass through; a Q-Chem deck of several jobs is cut the same way and passes through whole when no
+    single job is the calculation's. Gaussian jobs the log cannot tell apart are told apart by the calculation's stored
+    input deck (``deck``, else the most recent one); a deck that cannot be read leaves them untold (``strict``: raises
+    instead).
     """
+    if software == "qchem":
+        job = bind_qchem_job(calculation, text)
+        if job is not None:
+            return job, False
+        return text, artifact_kind is not ArtifactKind.input
     if software != "gaussian" or artifact_kind is ArtifactKind.input:
         return text, False
     session.flush()

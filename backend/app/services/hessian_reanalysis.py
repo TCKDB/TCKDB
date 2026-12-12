@@ -193,6 +193,7 @@ from app.services.scientific_read.imaginary_mode_projection import (
     ProjectionStatus,
     build_imaginary_mode_projection,
 )
+from app.services.software_reconciliation import program_key
 
 __all__ = [
     "COARSEST_PRINT_FORMAT",
@@ -238,6 +239,10 @@ class HessianPrintFormat(str, Enum):
     #: ``0.3700857``: seven decimals, absolute.
     molpro_log = "molpro_log"
 
+    #: Q-Chem's square ``Hessian of the SCF Energy`` / ``Final Hessian.`` block, ``0.5730729``: seven decimals,
+    #: absolute.
+    qchem_log = "qchem_log"
+
     #: Gaussian archive block, ``0.52772493``: eight decimals, absolute.
     gaussian_archive = "gaussian_archive"
 
@@ -248,7 +253,11 @@ class HessianPrintFormat(str, Enum):
 
 COARSEST_PRINT_FORMAT = HessianPrintFormat.gaussian_log
 _SIGNIFICANT_FIGURES = {HessianPrintFormat.gaussian_log: 6, HessianPrintFormat.orca_hess: 11}
-_ABSOLUTE_DECIMALS = {HessianPrintFormat.molpro_log: 7, HessianPrintFormat.gaussian_archive: 8}
+_ABSOLUTE_DECIMALS = {
+    HessianPrintFormat.molpro_log: 7,
+    HessianPrintFormat.qchem_log: 7,
+    HessianPrintFormat.gaussian_archive: 8,
+}
 
 #: Decimal places every reported cm^-1 quantity is rounded to. Six is two
 #: beyond the finest printed frequency and well above LAPACK's run-to-run
@@ -431,8 +440,8 @@ def resolve_print_format(
 ) -> tuple[HessianPrintFormat, str]:
     """Pick the print format from provenance, falling back to the coarsest.
 
-    ``parsed_hess`` is ORCA's format; ``parsed_log`` is Gaussian's or
-    Molpro's, told apart by the calculation's software name. Anything
+    ``parsed_hess`` is ORCA's format; ``parsed_log`` is Gaussian's, Molpro's or
+    Q-Chem's, told apart by the calculation's software name. Anything
     else -- an fchk, an uploaded or derived matrix, a log from a program
     with no format registered here -- gets the coarsest format, and the
     returned basis string says so.
@@ -446,6 +455,8 @@ def resolve_print_format(
     if source is HessianSource.parsed_log:
         if "molpro" in name:
             return HessianPrintFormat.molpro_log, f"calc_hessian.source=parsed_log software={name}"
+        if program_key(name) == "qchem":
+            return HessianPrintFormat.qchem_log, f"calc_hessian.source=parsed_log software={name}"
         if "gaussian" in name:
             return HessianPrintFormat.gaussian_log, f"calc_hessian.source=parsed_log software={name}"
     return (
@@ -911,6 +922,7 @@ def hessian_reanalysis(
                 "print_formats": {
                     HessianPrintFormat.gaussian_log.value: "6 significant figures",
                     HessianPrintFormat.molpro_log.value: "7 decimals",
+                    HessianPrintFormat.qchem_log.value: "7 decimals",
                     HessianPrintFormat.gaussian_archive.value: "8 decimals",
                     HessianPrintFormat.orca_hess.value: "11 significant figures",
                 },

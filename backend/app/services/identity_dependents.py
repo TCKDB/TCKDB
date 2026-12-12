@@ -218,6 +218,7 @@ TYPED_POINTER_ANNOTATIONS: frozenset[tuple[str, str, str | None]] = frozenset(
         ("machine_review_curator_task", "record_type", "record_id"),
         ("record_source_task", "record_type", "record_id"),
         ("record_source_task", "source_type", "source_id"),
+        ("record_source_task", "via_type", "via_id"),
         ("machine_review_lesson", "record_type", None),
         ("record_reproducibility_assessment", "record_type", "record_id"),
         ("deposit_warning", "record_type", "record_id"),

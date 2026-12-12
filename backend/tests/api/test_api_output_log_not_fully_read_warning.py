@@ -23,10 +23,9 @@ from tests.api.test_api_artifact_sp_energy_hook import (  # noqa: F401  (stub_st
 
 CODE = "output_log_not_fully_read"
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-QCHEM_LOG = (
-    b"                  Welcome to Q-Chem\n"
-    b"     A Quantum Leap Into The Future Of Chemistry\n"
-    b" Total energy in the final basis set =      -40.5183892000\n"
+NWCHEM_LOG = (
+    b"                  Northwest Computational Chemistry Package (NWChem) 7.2.0\n"
+    b"          Total DFT energy =      -40.5183892000\n"
 )
 MOLPRO_MRCI_F12_LOG = (
     b" ***  PROGRAM SYSTEM MOLPRO  ***\n"
@@ -98,14 +97,14 @@ def _stored(client, calc_id: int) -> list[DepositWarning]:
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
-def test_qchem_log_is_stored_and_the_depositor_is_told_nothing_was_read(client) -> None:
-    calc_id = _create(client, "sp", "Q-Chem")
-    (warning,) = _attach(client, calc_id, QCHEM_LOG)
+def test_nwchem_log_is_stored_and_the_depositor_is_told_nothing_was_read(client) -> None:
+    calc_id = _create(client, "sp", "NWChem")
+    (warning,) = _attach(client, calc_id, NWCHEM_LOG)
 
     assert warning["field"] == "artifacts"
-    assert warning["context"] == {"program": "qchem", "not_read": sorted([*EVERYTHING, "single_point_energy"])}
+    assert warning["context"] == {"program": "nwchem", "not_read": sorted([*EVERYTHING, "single_point_energy"])}
     assert warning["message"] == render_message(CODE, warning["context"])
-    assert "Q-Chem" in warning["message"] and "the single-point energy" in warning["message"]
+    assert "NWChem" in warning["message"] and "the single-point energy" in warning["message"]
 
     (stored,) = _stored(client, calc_id)
     assert stored.message == warning["message"]
@@ -129,16 +128,16 @@ def test_qchem_log_is_stored_and_the_depositor_is_told_nothing_was_read(client) 
     ],
 )
 def test_only_what_applies_to_the_calculation_type_is_named(client, calc_type, sp_energy, extra) -> None:
-    calc_id = _create(client, calc_type, "Q-Chem", sp_energy=sp_energy)
-    (warning,) = _attach(client, calc_id, QCHEM_LOG)
+    calc_id = _create(client, calc_type, "NWChem", sp_energy=sp_energy)
+    (warning,) = _attach(client, calc_id, NWCHEM_LOG)
     assert warning["context"]["not_read"] == sorted([*EVERYTHING, *extra])
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
 def test_two_logs_of_one_calculation_earn_one_warning(client) -> None:
-    calc_id = _create(client, "opt", "Q-Chem")
-    (warning,) = _attach(client, calc_id, QCHEM_LOG, QCHEM_LOG + b"second\n")
-    assert warning["context"]["program"] == "qchem"
+    calc_id = _create(client, "opt", "NWChem")
+    (warning,) = _attach(client, calc_id, NWCHEM_LOG, NWCHEM_LOG + b"second\n")
+    assert warning["context"]["program"] == "nwchem"
     assert len(_stored(client, calc_id)) == 1
 
 
@@ -193,7 +192,7 @@ def test_fully_read_programs_earn_no_warning(client, software, fixture, calc_typ
 
 @pytest.mark.usefixtures("stub_store_artifact")
 def test_input_deck_alone_earns_no_warning(client) -> None:
-    calc_id = _create(client, "opt", "Q-Chem")
+    calc_id = _create(client, "opt", "NWChem")
     resp = client.post(
         artifacts_url(client, calc_id),
         json={"artifacts": [{**_log(b"$molecule\n0 1\nC 0 0 0\n$end\n", "job.in"), "kind": "input"}]},
@@ -220,12 +219,12 @@ def _bundle(software: str, log: bytes) -> dict:
 
 @pytest.mark.usefixtures("stub_store_artifact")
 def test_inline_log_in_a_computed_species_upload_is_warned_on_its_calculation(client) -> None:
-    resp = client.post("/api/v1/uploads/computed-species", json=_bundle("Q-Chem", QCHEM_LOG))
+    resp = client.post("/api/v1/uploads/computed-species", json=_bundle("NWChem", NWCHEM_LOG))
     assert resp.status_code == 201, resp.text
     body = resp.json()
     (warning,) = [w for w in body["warnings"] if w["code"] == CODE]
     assert warning["field"] == "calculations['sp0'].artifacts"
-    assert warning["context"] == {"program": "qchem", "not_read": sorted([*EVERYTHING, "single_point_energy"])}
+    assert warning["context"] == {"program": "nwchem", "not_read": sorted([*EVERYTHING, "single_point_energy"])}
     sp_id = body["conformers"][0]["additional_calculations"][0]["calculation_id"]
     (stored,) = _stored(client, sp_id)
     assert stored.message == warning["message"]
@@ -321,7 +320,7 @@ def test_complete_gaussian_optimisation_log_earns_no_warning(client) -> None:
 def test_a_log_that_yields_nothing_after_a_fully_read_one_earns_no_warning(client) -> None:
     calc_id = _create_opt(client, "Gaussian")
     assert _attach(client, calc_id, GAUSSIAN_OPT_LOG) == []
-    assert _attach(client, calc_id, QCHEM_LOG) == []
+    assert _attach(client, calc_id, NWCHEM_LOG) == []
     assert _current(client, calc_id) == []
 
 
@@ -398,13 +397,13 @@ def test_orca_hessian_is_named_until_a_hessian_is_stored(client) -> None:
 def test_later_logs_replace_the_warning_and_a_fully_read_log_retires_it(client) -> None:
     calc_id = _create_opt(client, "Gaussian")
 
-    (first,) = _attach(client, calc_id, QCHEM_LOG)
-    assert first["context"]["program"] == "qchem"
+    (first,) = _attach(client, calc_id, NWCHEM_LOG)
+    assert first["context"]["program"] == "nwchem"
     (current,) = _current(client, calc_id)
     assert current.context == first["context"]
 
     (second,) = _attach(client, calc_id, PSI4_LOG)
-    assert second["context"]["program"] == "psi4+qchem"
+    assert second["context"]["program"] == "nwchem+psi4"
     assert set(second["context"]["not_read"]) == set(first["context"]["not_read"]) - {"charge_multiplicity"}
     (current,) = _current(client, calc_id)
     assert current.context == second["context"]
@@ -417,13 +416,13 @@ def test_later_logs_replace_the_warning_and_a_fully_read_log_retires_it(client) 
 @pytest.mark.usefixtures("stub_store_artifact")
 def test_the_same_logs_in_one_request_give_the_same_result(client) -> None:
     calc_id = _create_opt(client, "Gaussian")
-    assert _attach(client, calc_id, QCHEM_LOG, PSI4_LOG, GAUSSIAN_OPT_LOG) == []
+    assert _attach(client, calc_id, NWCHEM_LOG, PSI4_LOG, GAUSSIAN_OPT_LOG) == []
     assert _current(client, calc_id) == []
 
     other = _create_opt(client, "Gaussian", smiles="C", xyz=XYZ_CH4, multiplicity=1)
-    (together,) = _attach(client, other, QCHEM_LOG, PSI4_LOG)
+    (together,) = _attach(client, other, NWCHEM_LOG, PSI4_LOG)
     apart = _create_opt(client, "Gaussian", smiles="CC", xyz=_ETHANE, multiplicity=1)
-    _attach(client, apart, QCHEM_LOG)
+    _attach(client, apart, NWCHEM_LOG)
     (after,) = _attach(client, apart, PSI4_LOG)
     assert together["context"] == after["context"]
 
@@ -502,22 +501,22 @@ def test_a_log_stored_without_being_read_does_not_vouch_for_a_later_one(client) 
     from app.db.models.calculation import CalculationArtifact
     from app.db.models.common import ArtifactKind
 
-    calc_id = _create(client, "sp", "Q-Chem")
+    calc_id = _create(client, "sp", "NWChem")
     client._db_session.add(
         CalculationArtifact(
             calculation_id=calc_id,
             kind=ArtifactKind.output_log,
             uri="s3://test-bucket/earlier",
-            sha256=hashlib.sha256(QCHEM_LOG).hexdigest(),
-            bytes=len(QCHEM_LOG),
+            sha256=hashlib.sha256(NWCHEM_LOG).hexdigest(),
+            bytes=len(NWCHEM_LOG),
             filename="network.out",
         )
     )
     client._db_session.flush()
     assert _current(client, calc_id) == []
 
-    (warning,) = _attach(client, calc_id, QCHEM_LOG + b"\n")
-    assert warning["context"] == {"program": "qchem", "not_read": sorted([*EVERYTHING, "single_point_energy"])}
+    (warning,) = _attach(client, calc_id, NWCHEM_LOG + b"\n")
+    assert warning["context"] == {"program": "nwchem", "not_read": sorted([*EVERYTHING, "single_point_energy"])}
     (row,) = _current(client, calc_id)
     assert row.context == warning["context"]
 

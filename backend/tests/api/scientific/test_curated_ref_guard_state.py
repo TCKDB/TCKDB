@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-import pytest
+from sqlalchemy import event
 
 from app.services.scientific_read import internal_ids
 from tests.api.scientific._curated_sweep_analysis import fmt
@@ -78,7 +78,6 @@ def _statement_report(wired, removed) -> str:
     return "\n".join(lines)
 
 
-@pytest.mark.usefixtures("evidence_rule_only")  # floor on, the two passes' cached rows differ with hash order: PYTHONHASHSEED=1..3 fail
 def test_guard_leaves_exploratory_alone_and_costs_at_most_one_statement(client, db_session, login_as, monkeypatch):
     """Exploratory is byte-identical with and without the hook; a curated response costs at most one more statement.
 
@@ -108,12 +107,24 @@ def test_guard_leaves_exploratory_alone_and_costs_at_most_one_statement(client, 
     def no_hook(payload):
         return None
 
-    crawl("exploratory")  # warm one-time lookups so the statement counts below compare like with like
-    crawl("curated")
-    exploratory_default = crawl("exploratory")
-    exploratory_no_hook = crawl("exploratory", hook=no_hook)
-    curated_default = crawl("curated")
-    curated_no_hook = crawl("curated", hook=no_hook)
+    # The session's identity map holds weak references, so whether ``session.get`` hits the database depends on which
+    # earlier-loaded objects the garbage collector has freed. Pin every object from the warm-up on, so each measured
+    # pass starts from the same loaded state and the counts differ only by the hook.
+    pinned = list(db_session.identity_map.values())
+    keep = lambda _session, instance: pinned.append(instance)  # noqa: E731
+    for name in ("loaded_as_persistent", "pending_to_persistent"):
+        event.listen(db_session, name, keep)
+    try:
+        crawl("exploratory")  # warm one-time lookups so the statement counts below compare like with like
+        crawl("curated")
+        exploratory_default = crawl("exploratory")
+        exploratory_no_hook = crawl("exploratory", hook=no_hook)
+        curated_default = crawl("curated")
+        curated_no_hook = crawl("curated", hook=no_hook)
+    finally:
+        for name in ("loaded_as_persistent", "pending_to_persistent"):
+            event.remove(db_session, name, keep)
+        pinned.clear()
 
     failures: list[str] = []
     assert exploratory_default and curated_default and len(exploratory_default) == len(curated_default)

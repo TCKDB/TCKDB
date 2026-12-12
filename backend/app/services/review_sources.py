@@ -18,11 +18,17 @@ solve cites for its species are identities: shown, never gating, because a
 library value is a record that can never be approved. A source that can never be
 approved, such as a reference-only statmech or a reported network solve, leaves the
 record resting on it unapproved. Records that rest on each other in a cycle are all
-refused, each naming the other as an unapproved source. A source that is rejected or deprecated withdraws the records that
-rest on it directly; the records resting on those are not withdrawn with them.
+refused, each naming the other as an unapproved source.
+
+A source that is rejected withdraws every record that rests on it through any number of required edges; one that is
+deprecated withdraws its direct dependents only. A record is exempt from a root once a curator resolved its task for
+that root ``stands`` while the root held its current status: the root no longer withdraws it, and nothing resting on it
+is withdrawn through it. Identity edges never carry a withdrawal. The walk passes through a record whatever its own
+review status.
 
 :func:`required_sources` reads every edge of a batch in one statement, and :func:`rests_on`
-counts the sources of a page of one product type by review status.
+counts the sources of a page of one product type by review status. :func:`withdrawn_predicate`,
+:func:`withdrawn_products` and :func:`withdrawn_roots` hold the withdrawal rule.
 :func:`dependency_depth` orders a batch so that a source is approved before the
 record resting on it.
 
@@ -43,6 +49,7 @@ from sqlalchemy.sql.elements import quoted_name
 
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.db.models.record_review import RecordReview
+from app.db.models.record_source_task import RecordSourceTask
 from app.services.evidence_basis_recheck import CALCULATION_LINKS, CalculationLink
 from app.services.record_refs import resolve_record_public_refs
 from app.services.trust.evaluator import (
@@ -450,14 +457,122 @@ def _required_edges(product_type: SubmissionRecordType) -> list[SourceEdge]:
     return [edge for edge in SOURCE_EDGES if edge.kind == "required" and edge.product_type is product_type]
 
 
-def withdrawn_predicate(id_column: Any, record_type: SubmissionRecordType) -> Any:
-    """A SQL condition true for the rows of ``record_type`` with a required source that is rejected or deprecated.
+_WITHDRAWN_STATUS_SQL = ", ".join(f"'{status.value}'" for status in sorted(WITHDRAWN_STATUSES, key=lambda s: s.value))
 
-    ``id_column`` is the column holding the record id. One correlated ``EXISTS`` per required edge, generated from
-    :data:`SOURCE_EDGES`; an identity edge never contributes. ``None`` for a type that is not a product type.
+Root = tuple[SubmissionRecordType, int, RecordReviewStatus, bool]
+
+
+def _dependents_of(type_expr: str, id_expr: str) -> str:
+    """The ``(product_type, product_id)`` rows resting on the record ``type_expr`` / ``id_expr`` through a required edge.
+
+    One ``UNION ALL`` branch per edge, each gated on the source type and joined on its source column, so a lateral
+    caller reaches the link table by index for the one record it holds.
     """
+    return " UNION ALL ".join(
+        f"SELECT '{edge.product_type.value}' AS product_type, {edge.product_col} AS product_id "
+        f"FROM {edge.from_sql} WHERE '{edge.source_type.value}' = {type_expr} AND {edge.source_col} = {id_expr}{edge.and_where()}"
+        for edge in SOURCE_EDGES
+        if edge.kind == "required"
+    )
+
+
+def _sources_of(type_expr: str, id_expr: str) -> str:
+    """The ``(source_type, source_id)`` rows the record ``type_expr`` / ``id_expr`` rests on through a required edge."""
+    return " UNION ALL ".join(
+        f"SELECT '{edge.source_type.value}' AS source_type, {edge.source_col} AS source_id "
+        f"FROM {edge.from_sql} WHERE '{edge.product_type.value}' = {type_expr} AND {edge.product_col} = {id_expr}{edge.and_where()}"
+        for edge in SOURCE_EDGES
+        if edge.kind == "required"
+    )
+
+
+def _exempt_sql(product_type: str, product_id: str, root_type: str, root_id: str, root_status: str) -> str:
+    """A condition true when a curator resolved the task of the product for the root ``stands`` at the root's status."""
+    return (
+        "EXISTS (SELECT 1 FROM record_source_task x WHERE x.state = 'resolved' AND x.outcome = 'stands' "
+        f"AND x.record_type = CAST({product_type} AS submission_record_type) AND x.record_id = {product_id} "
+        f"AND x.source_type = CAST({root_type} AS submission_record_type) AND x.source_id = {root_id} "
+        f"AND x.source_status = CAST({root_status} AS record_review_status))"
+    )
+
+
+def _chain_sql(seed_ctes: str, *, with_via: bool = False) -> str:
+    """``WITH RECURSIVE ... chain(root_type, root_id, root_status, node_type, node_id, direct[, via_type, via_id])``.
+
+    ``seed_ctes`` define ``seed(root_type, root_id, root_status)``, the withdrawn roots to walk from. A chain row is a
+    record withdrawn by a root. Its first step is the direct dependents of every seed; further steps follow only from a
+    rejected root, and never pass through a record exempt from that root or back to the root. ``via`` is the record the
+    node rests on one step above it; ``direct`` is true for the first step. ``UNION`` ends the walk on a cycle.
+    """
+    via_cols = ", via_type, via_id" if with_via else ""
+    first = _exempt_sql("e.product_type", "e.product_id", "sd.root_type", "sd.root_id", "sd.root_status")
+    step = _exempt_sql("e.product_type", "e.product_id", "ch.root_type", "ch.root_id", "ch.root_status")
+    return (
+        f"WITH RECURSIVE {seed_ctes}, "
+        f"chain(root_type, root_id, root_status, node_type, node_id, direct{via_cols}) AS ("
+        f"SELECT sd.root_type, sd.root_id, sd.root_status, e.product_type, e.product_id, true{', sd.root_type, sd.root_id' if with_via else ''} "
+        f"FROM seed sd CROSS JOIN LATERAL ({_dependents_of('sd.root_type', 'sd.root_id')}) e "
+        f"WHERE NOT (e.product_type = sd.root_type AND e.product_id = sd.root_id) AND NOT {first} "
+        "UNION "
+        f"SELECT ch.root_type, ch.root_id, ch.root_status, e.product_type, e.product_id, false{', ch.node_type, ch.node_id' if with_via else ''} "
+        f"FROM chain ch CROSS JOIN LATERAL ({_dependents_of('ch.node_type', 'ch.node_id')}) e "
+        "WHERE ch.root_status = 'rejected' "
+        f"AND NOT (e.product_type = ch.root_type AND e.product_id = ch.root_id) AND NOT {step})"
+    )
+
+
+#: The seeds of a read that is not bound to a batch: every rejected record.
+_REJECTED_SEEDS = "seed(root_type, root_id, root_status) AS (SELECT r.record_type::text, r.record_id, r.status::text FROM record_review r WHERE r.status = 'rejected')"
+
+
+def _reachable_seeds(type_param: str, ids_param: str) -> str:
+    """Seeds for a batch: the withdrawn records among those the batch rests on, through any required edges.
+
+    Walks the required edges forwards from the batch, whatever the statuses, so that the chain walk is bound to the
+    sources a batch can reach. A superset of the roots that withdraw the batch; the chain walk applies the rule.
+    """
+    return (
+        f"up(node_type, node_id) AS (SELECT CAST(:{type_param} AS text), unnest(CAST(:{ids_param} AS bigint[])) "
+        f"UNION SELECT e.source_type, e.source_id FROM up CROSS JOIN LATERAL ({_sources_of('up.node_type', 'up.node_id')}) e), "
+        "seed(root_type, root_id, root_status) AS (SELECT r.record_type::text, r.record_id, r.status::text FROM up "
+        "JOIN record_review r ON r.record_type = CAST(up.node_type AS submission_record_type) AND r.record_id = up.node_id "
+        f"WHERE r.status IN ({_WITHDRAWN_STATUS_SQL}))"
+    )
+
+
+def _stood(id_column: Any, record_type: SubmissionRecordType, edge: SourceEdge) -> Any:
+    """A SQL condition true when the product has a ``stands`` task for the source of ``edge`` at the source's status."""
+    x = RecordSourceTask.__table__.alias("stood")
+    return (
+        select(literal_column("1"))
+        .select_from(x)
+        .where(
+            x.c.state == literal_column("'resolved'"),
+            x.c.outcome == literal_column("'stands'"),
+            x.c.record_type == literal_column(f"CAST('{record_type.value}' AS submission_record_type)"),
+            x.c.record_id == id_column,
+            x.c.source_type == literal_column(f"CAST('{edge.source_type.value}' AS submission_record_type)"),
+            x.c.source_id == literal_column(edge.source_col),
+            x.c.source_status == literal_column("rr.status"),
+        )
+        .exists()
+    )
+
+
+def withdrawn_predicate(id_column: Any, record_type: SubmissionRecordType) -> Any:
+    """A SQL condition true for the rows of ``record_type`` withdrawn by a rejected or deprecated record.
+
+    A row is withdrawn when a required source of it is rejected or deprecated, or when it rests through required
+    edges on a record that a rejected one withdraws; a record exempt from a root (:func:`_stood`) is not withdrawn by
+    it. The direct edges are one correlated ``EXISTS`` each, generated from :data:`SOURCE_EDGES`; the chain is one
+    uncorrelated subquery that the planner computes once per statement. An identity edge never contributes. ``None``
+    for a type that is not a product type.
+    """
+    edges = _required_edges(record_type)
+    if not edges:
+        return None
     clauses = []
-    for edge in _required_edges(record_type):
+    for edge in edges:
         # One FROM element holding the whole join, so the planner linter sees no cartesian product.
         joined = (
             f"{edge.from_sql} JOIN record_review rr ON rr.record_type = CAST('{edge.source_type.value}' AS submission_record_type) "
@@ -466,70 +581,99 @@ def withdrawn_predicate(id_column: Any, record_type: SubmissionRecordType) -> An
         conditions = [literal_column(edge.product_col) == id_column]
         if edge.where:
             conditions.append(text(edge.where))
+        conditions.append(~_stood(id_column, record_type, edge))
         clauses.append(
             select(literal_column("1")).select_from(table(quoted_name(joined, quote=False))).where(*conditions).exists()
         )
-    return or_(*clauses) if clauses else None
+    chain = (
+        f"({_chain_sql(_REJECTED_SEEDS)} SELECT node_id FROM chain WHERE node_type = '{record_type.value}') AS withdrawn_chain"
+    )
+    clauses.append(id_column.in_(select(literal_column("withdrawn_chain.node_id")).select_from(table(quoted_name(chain, quote=False)))))
+    return or_(*clauses)
 
 
-_WITHDRAWN_STATUS_SQL = ", ".join(f"'{status.value}'" for status in sorted(WITHDRAWN_STATUSES, key=lambda s: s.value))
+def _chain_rows(session: Session, record_type: SubmissionRecordType, ids: Iterable[int], marker: str) -> list[Any]:
+    """``(product id, root type, root id, root status, direct)`` of the records of ``ids`` withdrawn by a root, one statement."""
+    wanted = sorted(set(ids))
+    if not wanted or not _required_edges(record_type):
+        return []
+    session.flush()
+    statement = text(
+        f"/* {marker} */ {_chain_sql(_reachable_seeds('t', 'ids'))} "
+        "SELECT node_id, root_type, root_id, root_status, bool_or(direct) FROM chain "
+        "WHERE node_type = :t AND node_id = ANY(:ids) GROUP BY node_id, root_type, root_id, root_status ORDER BY 1, 2, 3"
+    )
+    return list(session.execute(statement, {"t": record_type.value, "ids": wanted}))
 
 
 def withdrawn_products(session: Session, record_type: SubmissionRecordType, ids: Iterable[int]) -> set[int]:
-    """The records of ``ids`` with a required source that is rejected or deprecated.
+    """The records of ``ids`` withdrawn by a rejected or deprecated record, as :func:`withdrawn_predicate` reads them.
 
     One statement for the whole batch; none for no ids or for a type that is not a product type.
     """
-    wanted = sorted(set(ids))
-    edges = _required_edges(record_type) if wanted else []
-    if not edges:
-        return set()
-    session.flush()
-    branches = [
-        f"SELECT {edge.product_col} FROM {edge.from_sql}, record_review rr "
-        f"WHERE {edge.product_col} = ANY(:ids){edge.and_where()} "
-        f"AND rr.record_type = CAST('{edge.source_type.value}' AS submission_record_type) "
-        f"AND rr.record_id = {edge.source_col} AND rr.status IN ({_WITHDRAWN_STATUS_SQL})"
-        for edge in edges
-    ]
-    statement = text("/* withdrawn_source */ " + " UNION ".join(branches))
-    return set(session.scalars(statement, {"ids": wanted}))
+    return {row[0] for row in _chain_rows(session, record_type, ids, "withdrawn_source")}
+
+
+def withdrawn_roots(
+    session: Session, record_type: SubmissionRecordType, ids: Iterable[int]
+) -> dict[int, list[Root]]:
+    """Per record of ``ids``, the ``(root type, root id, root status, direct)`` that withdraw it, sorted; withdrawn records only.
+
+    ``direct`` is true when the root is one of the record's own required sources.
+
+    One statement for the whole batch, whatever its size. Same rule as :func:`withdrawn_products`.
+    """
+    found: dict[int, list[Root]] = defaultdict(list)
+    for record_id, root_type, root_id, status, direct in _chain_rows(session, record_type, ids, "rests_on_roots"):
+        found[record_id].append((SubmissionRecordType(root_type), root_id, RecordReviewStatus(status), direct))
+    return dict(found)
 
 
 def approved_dependents(
     session: Session, sources: Iterable[Key]
-) -> list[tuple[SubmissionRecordType, int, SubmissionRecordType, int, RecordReviewStatus]]:
-    """``(product type, product id, source type, source id, source status)`` of every approved record resting on ``sources``.
+) -> list[tuple[SubmissionRecordType, int, SubmissionRecordType, int, RecordReviewStatus, SubmissionRecordType, int]]:
+    """``(type, id, root type, root id, root status, via type, via id)`` of every approved record a root of ``sources`` withdraws.
 
-    Reads the required edges backwards, in one statement for the whole batch. A product record that is not approved at
-    the time of the call is not returned, and neither is a source that is not rejected or deprecated.
+    A rejected root withdraws through the whole chain, a deprecated one its direct dependents; a record exempt from
+    the root is left out. ``via`` is the direct source the record rests on to reach the root: the root itself for a
+    direct dependent, otherwise the least record one step above it. One row per record and root, in one statement
+    for the whole batch. A record that is not approved at the time of the call is not returned, and neither is a
+    source that is not rejected or deprecated.
     """
     by_type: dict[SubmissionRecordType, list[int]] = defaultdict(list)
     for source_type, source_id in dict.fromkeys(sources):
         by_type[source_type].append(source_id)
-    branches = [
-        f"SELECT '{edge.product_type.value}', e.product_id, '{edge.source_type.value}', e.source_id "
-        f"FROM ({edge.reverse_sql.replace(':ids', f':ids_{edge.source_type.value}')}) AS e(product_id, source_id)"
-        for edge in SOURCE_EDGES
-        if edge.kind == "required" and edge.source_type in by_type
-    ]
-    if not branches:
+    if not by_type:
         return []
     session.flush()
+    chosen = " OR ".join(
+        f"(r.record_type = '{source_type.value}' AND r.record_id = ANY(:ids_{source_type.value}))" for source_type in by_type
+    )
+    seeds = (
+        "seed(root_type, root_id, root_status) AS (SELECT r.record_type::text, r.record_id, r.status::text FROM record_review r "
+        f"WHERE r.status IN ({_WITHDRAWN_STATUS_SQL}) AND ({chosen}))"
+    )
     statement = text(
-        "/* record_source_task_walk */ "
-        f"WITH walk(product_type, product_id, source_type, source_id) AS ({' UNION '.join(branches)}) "
-        "SELECT w.product_type, w.product_id, w.source_type, w.source_id, sr.status::text FROM walk w "
-        "JOIN record_review rr ON rr.record_type = CAST(w.product_type AS submission_record_type) "
-        "AND rr.record_id = w.product_id AND rr.status = 'approved' "
-        "JOIN record_review sr ON sr.record_type = CAST(w.source_type AS submission_record_type) "
-        f"AND sr.record_id = w.source_id AND sr.status IN ({_WITHDRAWN_STATUS_SQL}) "
-        "ORDER BY 1, 2, 3, 4"
+        f"/* record_source_task_walk */ {_chain_sql(seeds, with_via=True)} "
+        "SELECT DISTINCT ON (c.node_type, c.node_id, c.root_type, c.root_id) "
+        "c.node_type, c.node_id, c.root_type, c.root_id, c.root_status, c.via_type, c.via_id "
+        "FROM chain c JOIN record_review pr ON pr.record_type = CAST(c.node_type AS submission_record_type) "
+        "AND pr.record_id = c.node_id AND pr.status = 'approved' "
+        "ORDER BY c.node_type, c.node_id, c.root_type, c.root_id, "
+        "(c.via_type = c.root_type AND c.via_id = c.root_id) DESC, c.via_type, c.via_id"
     )
     params = {f"ids_{source_type.value}": sorted(ids) for source_type, ids in by_type.items()}
     return [
-        (SubmissionRecordType(product_type), product_id, SubmissionRecordType(source_type), source_id, RecordReviewStatus(status))
-        for product_type, product_id, source_type, source_id, status in session.execute(statement, params)
+        (
+            SubmissionRecordType(node_type),
+            node_id,
+            SubmissionRecordType(root_type),
+            root_id,
+            RecordReviewStatus(status),
+            SubmissionRecordType(via_type),
+            via_id,
+        )
+        for node_type, node_id, root_type, root_id, status, via_type, via_id in session.execute(statement, params)
     ]
 
 
@@ -768,4 +912,5 @@ __all__ = [
     "unapproved_required",
     "withdrawn_predicate",
     "withdrawn_products",
+    "withdrawn_roots",
 ]
