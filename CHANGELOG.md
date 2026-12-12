@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: the database refuses an approval whose sources are not approved (Unreleased)
+
+- An approval of a thermo, statmech, kinetics, transport or network solve record whose required sources are not all approved is now also refused by the database at commit, as `required_sources_not_approved` (409), for a writer that bypasses the service. Sources approved in the same transaction count, in either order; identity records such as a solve's cited transport never gate.
+- Archive restore is exempt. Records that are already approved are not checked, and a write that leaves a record approved queues nothing.
+- Migration `b7d3f1a9c5e2` adds a function and two deferred constraint triggers on `record_review`; it scans and changes no data.
+
 ## Backend: a withdrawn source takes its products below the curated floor and opens curator tasks (Unreleased)
 
 - Under `profile=curated`, an approved thermo, statmech, kinetics, transport or network solve record with a rejected or deprecated required source is below the review floor: lists, searches and exports omit it, summaries and totals agree with the omission, and the four product selections drop it with the exclusion reason `required_source_withdrawn`. A detail read is still served, with `review.rests_on.sources_withdrawn` true. Exploratory reads are unchanged. Identities (species entry, conformer group, reaction entry, network, a solve's cited transport) never withdraw a record. One predicate, generated from the source edges, serves every read.
