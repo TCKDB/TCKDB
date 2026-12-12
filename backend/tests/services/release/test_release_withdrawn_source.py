@@ -22,6 +22,7 @@ from app.services.release.curation import (
     create_release,
     publish_release,
     resolve_selectable_record,
+    supersede_selection,
 )
 from app.services.release.manifest import (
     freeze_manifest,
@@ -30,7 +31,7 @@ from app.services.release.manifest import (
     verify_release,
 )
 from app.services.scientific_read import profile as profile_module
-from tests._approval_sources_world import T, linked_calculations
+from tests._approval_sources_world import T, linked_calculations, stand
 from tests.services.release._attest import deposit_and_attest
 from tests.services.release._earlier_format import freeze_under_format_four
 from tests.services.release._ts_statmech import make_ts_entry
@@ -52,7 +53,6 @@ STATMECH = SubmissionRecordType.statmech
 SPECIES = SubmissionRecordType.species_entry
 CODE = "selection_source_withdrawn"
 WITHDRAWN = (RecordReviewStatus.rejected, RecordReviewStatus.deprecated)
-HAS_CHAIN = "withdrawn_roots" in RestsOn.model_fields
 
 
 # ---------------------------------------------------------------------------
@@ -228,6 +228,32 @@ def test_publish_withdrawn_check_statements_constant_2_vs_10(db_session, policy,
     assert marked == {2: 1, 10: 1}
 
 
+def test_publish_approval_check_statements_constant_2_vs_10(db_session, policy, curator):
+    counts: dict[int, int] = {}
+    for k in (2, 10):
+        release, _thermos, _selections = _world(db_session, policy, curator, f"2026.07.{k}", k)
+        with _statements(db_session) as seen:
+            curation_module._assert_standing_selections_still_approved(db_session, release)
+        counts[k] = len(seen)
+    assert counts[2] == counts[10]
+
+
+def test_publish_approval_check_still_names_the_first_selection_that_lost_approval(
+    db_session, policy, curator
+):
+    release, thermos, selections = _world(db_session, policy, curator, "2026.07.30", 4)
+    for index in (3, 1):
+        set_review(db_session, record_type=THERMO, record_id=thermos[index].id, status=RecordReviewStatus.under_review)
+
+    with pytest.raises(ReleaseCurationError) as refused:
+        curation_module._assert_standing_selections_still_approved(db_session, release)
+
+    message = str(refused.value)
+    assert message.startswith("selection_no_longer_approved:")
+    assert selections[1].public_ref in message and selections[3].public_ref not in message
+    assert "record_not_approved" in message
+
+
 def test_publish_runs_one_withdrawn_statement_whatever_the_selection(db_session, policy, curator):
     counts: dict[int, int] = {}
     for k in (2, 10):
@@ -387,7 +413,6 @@ def test_a_deprecated_source_withdraws_one_step_only(db_session, policy, curator
     assert line["record_ref"] == thermo.public_ref
 
 
-@pytest.mark.skipif(not HAS_CHAIN, reason="needs the withdrawal chain: a rejected source withdraws through any depth")
 def test_a_rejected_source_two_steps_down_refuses_naming_the_root(db_session, policy, curator, draft_release):
     _entry, statmech, thermo = _statmech_with_thermo(db_session, curator)
     freq_id = _freq_of(db_session, STATMECH, statmech.id)
@@ -397,8 +422,120 @@ def test_a_rejected_source_two_steps_down_refuses_naming_the_root(db_session, po
     with pytest.raises(ReleaseCurationError) as refused:
         _select(db_session, draft_release, curator, THERMO, thermo)
 
+    message = str(refused.value)
+    assert message.startswith(f"{CODE}:")
+    assert thermo.public_ref in message and freq_ref in message and "rejected" in message
+    assert "a withdrawn source" not in message
+    assert not _word_in(thermo.id, message) and not _word_in(freq_id, message)
+
+
+def test_a_rejected_source_three_steps_down_is_named_at_publish(db_session, policy, curator, draft_release):
+    _entry, statmech, thermo = _statmech_with_thermo(db_session, curator)
+    selection = _select(db_session, draft_release, curator, THERMO, thermo)
+    freq_id = _freq_of(db_session, STATMECH, statmech.id)
+    freq_ref = _ref_of_calculation(db_session, freq_id)
+    set_review(db_session, record_type=T.calculation, record_id=freq_id, status=RecordReviewStatus.rejected)
+
+    with pytest.raises(ReleaseCurationError) as refused:
+        publish_release(db_session, draft_release)
+
+    message = str(refused.value)
+    assert message.startswith(f"{CODE}:")
+    for named in (selection.public_ref, thermo.public_ref, freq_ref, "rejected"):
+        assert named in message
+    assert "a withdrawn source" not in message
+
+
+def test_a_stands_resolution_lets_a_chain_selection_through(db_session, policy, curator, draft_release):
+    _entry, statmech, thermo = _statmech_with_thermo(db_session, curator)
+    freq_id = _freq_of(db_session, STATMECH, statmech.id)
+    set_review(db_session, record_type=T.calculation, record_id=freq_id, status=RecordReviewStatus.rejected)
+    stand(db_session, STATMECH, statmech.id, T.calculation, freq_id, RecordReviewStatus.rejected)
+
+    selection = _select(db_session, draft_release, curator, THERMO, thermo)
+
+    assert selection.record_id == thermo.id
+    publish_release(db_session, draft_release)
+    assert draft_release.status is DatasetReleaseStatus.published
+
+
+def test_a_stands_resolution_on_the_record_itself_lets_it_through(db_session, policy, curator, draft_release):
+    _entry, statmech, thermo = _statmech_with_thermo(db_session, curator)
+    freq_id = _freq_of(db_session, STATMECH, statmech.id)
+    set_review(db_session, record_type=T.calculation, record_id=freq_id, status=RecordReviewStatus.rejected)
+    stand(db_session, THERMO, thermo.id, T.calculation, freq_id, RecordReviewStatus.rejected)
+    stand(db_session, STATMECH, statmech.id, T.calculation, freq_id, RecordReviewStatus.rejected)
+
+    _select(db_session, draft_release, curator, THERMO, thermo)
+
+    publish_release(db_session, draft_release)
+    assert draft_release.status is DatasetReleaseStatus.published
+
+
+def test_a_stands_for_an_earlier_status_does_not_let_a_later_rejection_through(
+    db_session, policy, curator, draft_release
+):
+    _entry, statmech, thermo = _statmech_with_thermo(db_session, curator)
+    freq_id = _freq_of(db_session, STATMECH, statmech.id)
+    set_review(db_session, record_type=T.calculation, record_id=freq_id, status=RecordReviewStatus.rejected)
+    stand(db_session, STATMECH, statmech.id, T.calculation, freq_id, RecordReviewStatus.deprecated)
+
+    with pytest.raises(ReleaseCurationError) as refused:
+        _select(db_session, draft_release, curator, THERMO, thermo)
+
     assert str(refused.value).startswith(f"{CODE}:")
-    assert freq_ref in str(refused.value)
+
+
+def test_supersede_refuses_a_replacement_with_a_withdrawn_source(db_session, policy, curator, draft_release):
+    entry = make_species_entry(db_session, make_species(db_session))
+    first = _attested_thermo(db_session, curator, entry=entry, h298=-10.0)
+    second = _attested_thermo(db_session, curator, entry=entry, h298=-11.0)
+    standing = _select(db_session, draft_release, curator, THERMO, first)
+    freq_id = _freq_of(db_session, THERMO, second.id)
+    freq_ref = _ref_of_calculation(db_session, freq_id)
+    set_review(db_session, record_type=T.calculation, record_id=freq_id, status=RecordReviewStatus.rejected)
+
+    with pytest.raises(ReleaseCurationError) as refused:
+        supersede_selection(
+            db_session,
+            superseded=standing,
+            record_id=second.id,
+            rationale="A better candidate.",
+            selected_by=curator.id,
+        )
+
+    message = str(refused.value)
+    assert message.startswith(f"{CODE}:")
+    assert second.public_ref in message and freq_ref in message
+    assert not _word_in(second.id, message) and not _word_in(freq_id, message)
+
+
+def test_supersede_refuses_a_replacement_resting_on_a_chain_root(db_session, policy, curator, draft_release):
+    entry, statmech, thermo = _statmech_with_thermo(db_session, curator)
+    other = _attested_thermo(db_session, curator, entry=entry, h298=-12.0)
+    standing = _select(db_session, draft_release, curator, THERMO, other)
+    freq_id = _freq_of(db_session, STATMECH, statmech.id)
+    set_review(db_session, record_type=T.calculation, record_id=freq_id, status=RecordReviewStatus.rejected)
+
+    with pytest.raises(ReleaseCurationError) as refused:
+        supersede_selection(
+            db_session, superseded=standing, record_id=thermo.id, rationale="Chain.", selected_by=curator.id
+        )
+
+    assert str(refused.value).startswith(f"{CODE}:")
+
+
+def test_supersede_accepts_a_sound_replacement(db_session, policy, curator, draft_release):
+    entry = make_species_entry(db_session, make_species(db_session))
+    first = _attested_thermo(db_session, curator, entry=entry, h298=-10.0)
+    second = _attested_thermo(db_session, curator, entry=entry, h298=-11.0)
+    standing = _select(db_session, draft_release, curator, THERMO, first)
+
+    replacement = supersede_selection(
+        db_session, superseded=standing, record_id=second.id, rationale="Better.", selected_by=curator.id
+    )
+
+    assert replacement.record_id == second.id
 
 
 # ---------------------------------------------------------------------------
