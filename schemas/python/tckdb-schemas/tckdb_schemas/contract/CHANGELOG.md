@@ -2,7 +2,7 @@
 
 ## 0.207.9 - 2026-12-12
 
-No schema changed. `required_sources_not_approved` (409) is also returned when a write that bypasses the service moves a statmech, thermo, kinetics, transport or network solve record to `approved` while a required source is not approved: the database refuses it at commit, and `context` then holds only `record_type` and `record_ref`.
+No schema changed. `required_sources_not_approved` (409) is also returned when the database refuses an approval at commit; `context` then holds `record_type` and `record_ref`.
 
 ## 0.207.8 - 2026-12-11
 
