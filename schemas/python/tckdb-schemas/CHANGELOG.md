@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.13 - 2026-12-12
+
+No schema changed. The `artifact_integrity_failed` escape hatch no longer names a masked download.
+
 ## 0.207.12 - 2026-12-12
 
 No schema changed. Approving a record returns `superseded_records_kept`; `required_sources_not_approved` (409) also covers an approval the database refuses at commit.

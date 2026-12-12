@@ -6,11 +6,13 @@ authenticated caller may pull it. *Owned* means the caller deposited it,
 so refusing them their own file protects nobody.
 
 The authentication gate is unconditional, because raw logs carry scratch
-paths, usernames and scheduler ids that cannot be scrubbed at rest without
-breaking content-addressing: nothing here becomes anonymous.
+paths, usernames and scheduler ids that TCKDB does not strip: nothing here
+becomes anonymous.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -58,4 +60,34 @@ def resolve_downloadable_artifact_by_sha256(
         # them names the same bytes; the earliest is chosen so the
         # filename and expected byte count are deterministic.
         .order_by(CalculationArtifact.id.asc())
+    )
+
+
+@dataclass(frozen=True)
+class RecordedMasking:
+    """What upload masking recorded for the rows that share one stored object."""
+
+    #: Digests of the files as uploaded, sorted; empty when no row records one.
+    originals: tuple[str, ...]
+    #: ``<rule>; version=<n>`` for each rule recorded, sorted.
+    rules: tuple[str, ...]
+
+
+def recorded_masking(session: Session, sha256: str) -> RecordedMasking:
+    """The originals and rules recorded on every row that points at the object with this digest.
+
+    Rows that differ only in masked values share the object and each records its own original, so this is a set.
+    """
+    rows = session.execute(
+        select(
+            CalculationArtifact.original_sha256,
+            CalculationArtifact.masking_rule,
+            CalculationArtifact.masking_rule_version,
+        )
+        .where(CalculationArtifact.sha256 == sha256, CalculationArtifact.original_sha256.is_not(None))
+        .distinct()
+    ).all()
+    return RecordedMasking(
+        originals=tuple(sorted({original for original, _, _ in rows})),
+        rules=tuple(sorted({f"{rule.value}; version={version}" for _, rule, version in rows})),
     )

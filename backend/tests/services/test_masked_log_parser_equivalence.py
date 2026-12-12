@@ -7,6 +7,7 @@ The covered reads are held to the Gaussian row of ``OUTPUT_LOG_READ_BY_PROGRAM``
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,7 @@ import pytest
 from app.db.models.common import ArtifactKind
 from app.parser_registry import OUTPUT_LOG_READ_BY_PROGRAM
 from app.services import calculation_parameter_extraction, hessian_parsing
-from app.services.artifact_egress import mask_for_egress
+from app.services.artifact_masking import mask_for_storage
 from app.services.artifact_storage import OUTPUT_LOG_SIGNATURES
 from app.services.charge_multiplicity_reconciliation import parse_charge_multiplicity_from_log
 from app.services.composite_energy_reconciliation import reconcile_composite_energy
@@ -91,14 +92,14 @@ EXTRA: dict[str, Callable[[str], Any]] = {
 
 def test_the_fixture_survey_is_not_vacuous() -> None:
     assert len(GAUSSIAN) >= 18
-    changed = [p for p in GAUSSIAN if mask_for_egress(p.read_bytes())[1] is not None]
+    changed = [p for p in GAUSSIAN if mask_for_storage(p.read_bytes())[1] is not None]
     assert len(changed) >= 15, "too few fixtures carry timing lines for the comparison to mean anything"
 
 
 def test_every_read_returns_something_on_some_fixture() -> None:
     empty = {"None", "[]", "{}", "()"}
     for name, read in {**READS, **EXTRA}.items():
-        results = [_outcome(lambda: read(p.read_text(errors="replace"))) for p in GAUSSIAN]
+        results = [_outcome(partial(read, p.read_text(errors="replace"))) for p in GAUSSIAN]
         assert any(kind == "ok" and value not in empty for kind, value in results), name
 
 
@@ -109,11 +110,11 @@ def test_the_covered_reads_are_the_gaussian_row() -> None:
 @pytest.mark.parametrize("path", GAUSSIAN, ids=IDS)
 def test_every_read_agrees_on_original_and_masked_text(path: Path) -> None:
     original = path.read_bytes()
-    masked = mask_for_egress(original)[0]
+    masked = mask_for_storage(original)[0]
     o_text, m_text = original.decode("utf-8", "replace"), masked.decode("utf-8", "replace")
 
     for name, read in {**READS, **EXTRA}.items():
-        assert _outcome(lambda: read(o_text)) == _outcome(lambda: read(m_text)), (name, str(path))
+        assert _outcome(partial(read, o_text)) == _outcome(partial(read, m_text)), (name, str(path))
 
 
 @pytest.mark.parametrize("path", GAUSSIAN, ids=IDS)
@@ -121,14 +122,14 @@ def test_the_filepath_parser_agrees(path: Path, tmp_path: Path) -> None:
     original = path.read_bytes()
     a, b = tmp_path / "original.log", tmp_path / "masked.log"
     a.write_bytes(original)
-    b.write_bytes(mask_for_egress(original)[0])
+    b.write_bytes(mask_for_storage(original)[0])
     assert _outcome(lambda: parse_gaussian_log(a)) == _outcome(lambda: parse_gaussian_log(b))
 
 
 def test_the_comparison_can_fail() -> None:
     """A read that depends on a masked value is told apart from one that does not."""
     original = (FIXTURES / "gaussian" / "opt_g09.log").read_text()
-    masked = mask_for_egress(original.encode())[0].decode()
+    masked = mask_for_storage(original.encode())[0].decode()
     assert original != masked
 
     def reads_the_job_cpu_time(text: str):

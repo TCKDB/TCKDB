@@ -30,13 +30,24 @@ Trust boundary notes:
   against the raw base64 string before pass-1 decode, and the aggregate
   decoded-size cap is computed from real decoded bytes inside pass-1.
 - ``ArtifactIn.sha256``, when supplied, is verified against the
-  computed hash inside :func:`validate_artifact`.
+  computed hash of the file as uploaded inside :func:`validate_artifact`,
+  before any masking.
+
+Masking:
+
+A Gaussian output log is masked once, in :func:`_decode_one`, after it is
+validated. The masked bytes are what is stored: the object, ``sha256``,
+``bytes`` and ``uri`` of the row describe them, and the row records the digest
+of the file as uploaded with the rule and its version. The extraction hooks
+that run after the upload parse the uploaded bytes; no reader uses a masked
+line. The size limits apply to the uploaded file.
 """
 
 from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import logging
 from dataclasses import dataclass
 
@@ -54,6 +65,7 @@ from app.schemas.fragments.artifact import ArtifactIn
 from app.services.artifact_compression import enqueue as enqueue_for_compression
 from app.services.artifact_compression import lock_digest_for_reference
 from app.services.artifact_integrity import record_from_error
+from app.services.artifact_masking import MaskingApplied, mask_for_storage
 from app.services.artifact_storage import (
     ArtifactIntegrityError,
     ArtifactStorageUnavailable,
@@ -82,8 +94,15 @@ class _DecodedArtifact:
     """Pass-1 output: decoded + fully validated, not yet stored."""
 
     artifact_in: ArtifactIn
+    #: The file as uploaded; the size limits and the declared checksum apply to it.
+    uploaded: bytes
+    #: What is stored: the masked bytes, or ``uploaded`` itself when nothing was masked.
     content: bytes
+    #: SHA-256 of ``content``: the object's key and the row's ``sha256``.
     computed_sha256: str
+    #: SHA-256 of ``uploaded`` when masking changed it, else ``None``.
+    original_sha256: str | None
+    masking: MaskingApplied | None
 
 
 def _strict_b64decode(filename: str, content_base64: str) -> bytes:
@@ -98,17 +117,30 @@ def _strict_b64decode(filename: str, content_base64: str) -> bytes:
 
 
 def _decode_one(artifact_in: ArtifactIn) -> _DecodedArtifact:
-    content = _strict_b64decode(artifact_in.filename, artifact_in.content_base64)
-    computed_sha = validate_artifact(
-        content,
+    uploaded = _strict_b64decode(artifact_in.filename, artifact_in.content_base64)
+    uploaded_sha = validate_artifact(
+        uploaded,
         artifact_in.kind,
         declared_sha256=artifact_in.sha256,
         declared_bytes=artifact_in.bytes,
     )
+    content, masking = mask_for_storage(uploaded)
+    if masking is None:
+        return _DecodedArtifact(
+            artifact_in=artifact_in,
+            uploaded=uploaded,
+            content=uploaded,
+            computed_sha256=uploaded_sha,
+            original_sha256=None,
+            masking=None,
+        )
     return _DecodedArtifact(
         artifact_in=artifact_in,
+        uploaded=uploaded,
         content=content,
-        computed_sha256=computed_sha,
+        computed_sha256=hashlib.sha256(content).hexdigest(),
+        original_sha256=uploaded_sha,
+        masking=masking,
     )
 
 
@@ -133,7 +165,7 @@ def validate_and_decode_all_artifacts(
     decoded = [_decode_one(a) for a in artifacts]
 
     # Aggregate cap from real decoded sizes, not declared values.
-    validate_total_upload_size([len(d.content) for d in decoded])
+    validate_total_upload_size([len(d.uploaded) for d in decoded])
     return decoded
 
 
@@ -298,6 +330,9 @@ def _store_and_record(
         filename=decoded.artifact_in.filename,
         note=None,
         created_by=created_by,
+        original_sha256=decoded.original_sha256,
+        masking_rule=decoded.masking.rule if decoded.masking else None,
+        masking_rule_version=decoded.masking.version if decoded.masking else None,
     )
     session.add(artifact)
     enqueue_for_compression(session, decoded.computed_sha256)

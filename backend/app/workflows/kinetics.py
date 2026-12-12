@@ -4,7 +4,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 from tckdb_schemas.fragments.kinetics_evidence import (
     KineticsInterpretationAssignmentUpload,
@@ -859,8 +859,11 @@ def persist_tunneling_application(
             .join(Calculation, Calculation.id == CalculationArtifact.calculation_id)
             .where(
                 Calculation.public_ref == calculation_ref,
-                CalculationArtifact.sha256 == sha256,
+                # A Gaussian log is stored masked; its producer still cites the digest of the file it sent.
+                or_(CalculationArtifact.sha256 == sha256, CalculationArtifact.original_sha256 == sha256),
             )
+            .order_by(CalculationArtifact.id)
+            .limit(1)
         )
         if artifact_id is None:
             raise unknown_reference(

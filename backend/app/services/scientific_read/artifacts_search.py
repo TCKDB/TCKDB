@@ -19,7 +19,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models.calculation import Calculation, CalculationArtifact
@@ -327,6 +327,9 @@ def _build_record(
         filename=artifact.filename,
         sha256=artifact.sha256,
         bytes=artifact.bytes,
+        original_sha256=artifact.original_sha256,
+        masking_rule=artifact.masking_rule,
+        masking_rule_version=artifact.masking_rule_version,
         created_at=artifact.created_at,
     )
 
@@ -444,7 +447,9 @@ def _apply_artifact_filters(stmt, request: ScientificArtifactSearchRequest):
             )
         )
     if request.sha256 is not None:
-        stmt = stmt.where(CalculationArtifact.sha256 == request.sha256)
+        stmt = stmt.where(
+            or_(CalculationArtifact.sha256 == request.sha256, CalculationArtifact.original_sha256 == request.sha256)
+        )
     if request.has_sha256 is not None:
         if request.has_sha256:
             stmt = stmt.where(CalculationArtifact.sha256.is_not(None))

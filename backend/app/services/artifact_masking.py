@@ -1,19 +1,18 @@
-"""The only place stored artifact bytes become served bytes.
+"""Masking applied to artifact bytes when they are uploaded.
 
-Stored objects, digests and every internal reader keep the original. Bytes that
-leave over the API pass through :func:`serve_artifact_bytes`, which replaces the
-timing values of a Gaussian output log with a fixed token.
+:func:`mask_for_storage` replaces the timing values of a Gaussian output log with a fixed token. The masked bytes are
+the only copy TCKDB keeps: the stored object, its digest and every read, download and export are the masked file.
+The digest of the original is recorded on the artifact row, with the rule and its version.
 """
 
 from __future__ import annotations
 
-import hashlib
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from app.db.models.common import ArtifactStorageEncoding
-from app.services.artifact_storage import _SIGNATURE_WINDOW, OUTPUT_LOG_SIGNATURES, load_artifact_bytes
+from app.db.models.common import ArtifactMaskingRule
+from app.services.artifact_storage import _SIGNATURE_WINDOW, OUTPUT_LOG_SIGNATURES
 
 MASK_TOKEN = b"<masked>"
 
@@ -71,7 +70,7 @@ def _is_gaussian_output(content: bytes) -> bool:
 
 @dataclass(frozen=True)
 class MaskingRule:
-    name: str
+    name: ArtifactMaskingRule
     version: int
     detect: Callable[[bytes], bool]
     apply: Callable[[bytes], tuple[bytes, int]]
@@ -79,39 +78,39 @@ class MaskingRule:
 
 @dataclass(frozen=True)
 class MaskingApplied:
-    rule: str
+    rule: ArtifactMaskingRule
     version: int
     lines_masked: int
 
     @property
     def header_value(self) -> str:
-        return f"{self.rule}; version={self.version}"
+        return f"{self.rule.value}; version={self.version}"
 
 
-@dataclass(frozen=True)
-class ServedArtifact:
-    content: bytes
-    original_sha256: str
-    served_sha256: str
-    masking: MaskingApplied | None
-
-
-_RULES: dict[str, dict[int, MaskingRule]] = {
-    "gaussian_timing": {
-        1: MaskingRule(name="gaussian_timing", version=1, detect=_is_gaussian_output, apply=_mask_gaussian_timing),
+_RULES: dict[ArtifactMaskingRule, dict[int, MaskingRule]] = {
+    ArtifactMaskingRule.gaussian_timing: {
+        1: MaskingRule(
+            name=ArtifactMaskingRule.gaussian_timing,
+            version=1,
+            detect=_is_gaussian_output,
+            apply=_mask_gaussian_timing,
+        ),
     },
 }
 
-#: The version served for each rule; a new version is a new registry entry and a change here.
-ACTIVE_RULE_VERSIONS: dict[str, int] = {"gaussian_timing": 1}
+#: The version applied for each rule; a new version is a new registry entry and a change here.
+ACTIVE_RULE_VERSIONS: dict[ArtifactMaskingRule, int] = {ArtifactMaskingRule.gaussian_timing: 1}
 
 
-def resolve_rule(name: str, version: int) -> MaskingRule:
+def resolve_rule(name: ArtifactMaskingRule, version: int) -> MaskingRule:
     return _RULES[name][version]
 
 
-def mask_for_egress(content: bytes) -> tuple[bytes, MaskingApplied | None]:
-    """Return the bytes to serve and the masking applied, or the input untouched and ``None`` when nothing changed."""
+def mask_for_storage(content: bytes) -> tuple[bytes, MaskingApplied | None]:
+    """Return the bytes to store and the masking applied, or the input untouched and ``None`` when nothing changed.
+
+    Deterministic and idempotent: the same input always gives the same bytes, and masked bytes mask to themselves.
+    """
     for name, version in ACTIVE_RULE_VERSIONS.items():
         rule = resolve_rule(name, version)
         if rule.detect(content):
@@ -121,18 +120,3 @@ def mask_for_egress(content: bytes) -> tuple[bytes, MaskingApplied | None]:
             return masked, MaskingApplied(rule=rule.name, version=rule.version, lines_masked=lines)
     return content, None
 
-
-def serve_artifact_bytes(
-    sha256: str,
-    *,
-    encoding: ArtifactStorageEncoding,
-    expected_bytes: int | None = None,
-) -> ServedArtifact:
-    """Load verified stored bytes and return the copy that may leave TCKDB.
-
-    Storage and integrity errors propagate before any masking.
-    """
-    original = load_artifact_bytes(sha256, encoding=encoding, expected_bytes=expected_bytes)
-    content, masking = mask_for_egress(original)
-    served_sha256 = sha256 if content is original else hashlib.sha256(content).hexdigest()
-    return ServedArtifact(content=content, original_sha256=sha256, served_sha256=served_sha256, masking=masking)

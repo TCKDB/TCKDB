@@ -20,6 +20,7 @@ from tckdb_schemas.fragments.scan import (
 
 from app.db.models.common import (
     ArtifactKind,
+    ArtifactMaskingRule,
     CalculationDependencyRole,
     CalculationGeometryRole,
     CalculationInputGeometrySource,
@@ -228,6 +229,10 @@ class CalculationArtifactUpdate(SchemaBase):
 class CalculationArtifactRead(CalculationArtifactBase, TimestampedReadSchema):
     created_by: int | None = None
     public_ref: str | None = None
+    #: SHA-256 of the file as uploaded when masking changed it; ``sha256`` and ``bytes`` describe the stored copy.
+    original_sha256: str | None = None
+    masking_rule: ArtifactMaskingRule | None = None
+    masking_rule_version: int | None = None
 
 
 class CalculationSPResultBase(BaseModel):

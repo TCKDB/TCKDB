@@ -55,6 +55,7 @@ from app.services import (
     qchem_parameter_parser,
 )
 from app.services.artifact_integrity import record_from_error
+from app.services.artifact_masking import mask_for_storage
 from app.services.artifact_storage import (
     ArtifactIntegrityError,
     ArtifactStorageUnavailable,
@@ -531,9 +532,12 @@ def extract_and_store_calculation_parameters(
 
 
 def remember_artifact_bytes(session: Session, content: bytes) -> None:
-    """Keep the bytes of an artifact uploaded in this request, so a re-read in the same request does not go to storage."""
+    """Keep the bytes of an artifact uploaded in this request, so a re-read in the same request does not go to storage.
+
+    Kept under the digest of the bytes TCKDB stores for the upload, which is what the artifact row's ``sha256`` holds.
+    """
     cache = session.info.setdefault("parameter_artifact_bytes", {})
-    cache[hashlib.sha256(content).hexdigest()] = content
+    cache[hashlib.sha256(mask_for_storage(content)[0]).hexdigest()] = content
 
 
 def _short_timeout_client():
