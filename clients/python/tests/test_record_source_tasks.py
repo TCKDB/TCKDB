@@ -30,6 +30,8 @@ TASK = {
     "record_ref": "thm_abc123def456",
     "source_type": "calculation",
     "source_ref": "calc_abc123def456",
+    "root_source_type": "calculation",
+    "root_source_ref": "calc_abc123def456",
     "source_status_at_open": "approved",
     "source_status_now": "rejected",
     "state": "open",
@@ -185,29 +187,24 @@ def test_the_routes_are_typed_in_the_parity_ledger():
 # Typed shapes, read from the OpenAPI golden
 # ---------------------------------------------------------------------------
 
-#: Keys the client types that the golden of an older server does not declare yet.
-_PINNED_EXTRAS = {"RecordSourceTask": {"outcome"}}
-_TODAY = {
-    "RecordSourceTask": {
-        "task_ref", "record_type", "record_ref", "source_type", "source_ref", "source_status_at_open",
-        "source_status_now", "state", "opened_at", "resolved_at", "resolution_note",
-    },
-}
-
-
 def _schema(name: str) -> set[str]:
     path = find_openapi_golden()
     assert path is not None, "the OpenAPI golden was not found; this test must not pass vacuously"
     return set(load_openapi(path)["components"]["schemas"][name]["properties"])
 
 
-def test_the_task_type_holds_every_key_the_golden_task_has_and_the_pinned_outcome():
-    hints = set(get_type_hints(curation_types.RecordSourceTask))
-    golden = _schema("RecordSourceTaskRead")
-    assert _TODAY["RecordSourceTask"] <= golden
-    assert _TODAY["RecordSourceTask"] <= hints
-    assert hints - golden <= _PINNED_EXTRAS["RecordSourceTask"] | (golden - hints)
-    assert "outcome" in hints
+def test_the_task_type_holds_exactly_the_golden_keys_all_required():
+    assert set(get_type_hints(curation_types.RecordSourceTask)) == _schema("RecordSourceTaskRead")
+    assert curation_types.RecordSourceTask.__optional_keys__ == frozenset()
+
+
+def test_a_task_names_its_root_apart_from_its_direct_source():
+    chained = {**TASK, "source_ref": "spe_abc", "source_type": "species_entry", "root_source_ref": "calc_abc123def456"}
+    client, _ = make_client(_ok(chained))
+
+    got = client.get_record_source_task("rstk_abc123def456")
+    assert got["root_source_ref"] == "calc_abc123def456"
+    assert got["source_ref"] == "spe_abc"
 
 
 def test_the_page_type_holds_the_envelope_the_golden_declares():

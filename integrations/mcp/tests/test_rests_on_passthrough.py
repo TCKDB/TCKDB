@@ -22,8 +22,13 @@ REST_SON = {
     "identities": {"approved": 2, "under_review": 0, "not_reviewed": 0, "rejected": 0, "deprecated": 0, "withheld": 0},
     "not_approved_required": 1,
     "sources_withdrawn": True,
-    "withdrawn_roots": [{"ref": "calc_01HZ5K9X2A", "kind": "calculation", "status": "rejected"}],
+    "withdrawn_roots": [
+        {"ref": "calc_01HZ5K9X2A", "kind": "calculation", "status": "rejected", "direct": False},
+        {"ref": "spe_01HZ5K9X2A", "kind": "species_entry", "status": "deprecated", "direct": True},
+    ],
 }
+#: What a curated read sends for a withdrawn record: the flag, and no roots.
+CURATED_REST_SON = {**REST_SON, "withdrawn_roots": []}
 
 #: tool -> (the product key a record carries its badge under, a minimal valid call).
 PRODUCT_TOOLS: dict[str, tuple[str, dict[str, Any]]] = {
@@ -46,8 +51,8 @@ def _config() -> Config:
     return Config(base_url=BASE, api_key=None, default_limit=25, max_limit=200, timeout_seconds=5.0)
 
 
-def _body(key: str) -> dict[str, Any]:
-    badge = {"status": "approved", "reviewer_kind": "human", "evidence_gaps": [], "rests_on": copy.deepcopy(REST_SON)}
+def _body(key: str, rests_on: dict[str, Any] = REST_SON) -> dict[str, Any]:
+    badge = {"status": "approved", "reviewer_kind": "human", "evidence_gaps": [], "rests_on": copy.deepcopy(rests_on)}
     record = {key: {"review": badge}}
     return {
         "request": {},
@@ -73,22 +78,40 @@ def _description(name: str) -> str:
     return tool["description"]
 
 
-@pytest.mark.parametrize("name", sorted(PRODUCT_TOOLS))
-def test_a_product_tool_returns_rests_on_unchanged(name):
-    """Kills: a tool that reshapes the review badge and drops or rewrites ``rests_on`` or ``withdrawn_roots``."""
-    key, arguments = PRODUCT_TOOLS[name]
-    body = _body(key)
+def _call(name: str, body: dict[str, Any]) -> tuple[Any, list[httpx.Request]]:
+    sent: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
         return httpx.Response(200, json=body)
 
     client = TCKDBHttpClient(base_url=BASE, api_key=None, timeout_seconds=5.0, transport=httpx.MockTransport(handler))
-    result = dispatch_tool(name, dict(arguments), client, _config())
+    return dispatch_tool(name, dict(PRODUCT_TOOLS[name][1]), client, _config()), sent
 
+
+@pytest.mark.parametrize("name", sorted(PRODUCT_TOOLS))
+def test_a_product_tool_returns_rests_on_unchanged(name):
+    """Kills: a tool that reshapes the review badge and drops or rewrites ``rests_on`` or ``withdrawn_roots``."""
+    key = PRODUCT_TOOLS[name][0]
+    body = _body(key)
+    result, sent = _call(name, body)
+
+    assert sent, f"{name} sent no request"
     found = _found(result)
     assert found, f"{name} returned no rests_on"
-    assert all(json.dumps(hit, sort_keys=True) == json.dumps(REST_SON, sort_keys=True) for hit in found)
-    assert found[0]["withdrawn_roots"] == REST_SON["withdrawn_roots"]
+    assert all(hit == REST_SON for hit in found)
+    assert [root["direct"] for root in found[0]["withdrawn_roots"]] == [False, True]
+    assert json.dumps(found[0], sort_keys=True) == json.dumps(REST_SON, sort_keys=True)
+
+
+@pytest.mark.parametrize("name", sorted(PRODUCT_TOOLS))
+def test_a_curated_badge_keeps_the_flag_and_its_empty_roots(name):
+    """Kills: a tool that fills the roots in, or drops the flag, when the server sent no roots."""
+    result, _ = _call(name, _body(PRODUCT_TOOLS[name][0], CURATED_REST_SON))
+
+    found = _found(result)
+    assert found and all(hit == CURATED_REST_SON for hit in found)
+    assert found[0]["sources_withdrawn"] is True and found[0]["withdrawn_roots"] == []
 
 
 @pytest.mark.parametrize("name", sorted(PRODUCT_TOOLS))
@@ -97,6 +120,8 @@ def test_a_product_tool_description_says_what_rests_on_means(name):
     text = _description(name)
     assert "rests_on" in text and "sources_withdrawn" in text and "withdrawn_roots" in text
     assert "rejected" in text and "deprecated" in text and "direct" in text
+    assert "stands" in text and "above" in text
+    assert "curated" in text and "no roots" in text
 
 
 @pytest.mark.parametrize("name", OTHER_TOOLS)
