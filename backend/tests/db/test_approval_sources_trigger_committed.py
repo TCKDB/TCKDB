@@ -49,6 +49,7 @@ from tests.services.scientific_read._backing import (
     store_backing_logs,
 )
 from tests.services.scientific_read._factories import (
+    make_statmech,
     make_thermo_scalar,
     make_transport,
     set_review,
@@ -272,6 +273,44 @@ def test_submission_approval_act_commits(committed_engine) -> None:
 
     assert _status(committed_engine, T.thermo, thermo_id) == "approved"
     assert all(_status(committed_engine, T.calculation, c) == "approved" for c in calculations)
+
+
+def _approved_superseded_statmech(session: Session, curator: AppUser, uploader_id: int):
+    """An approved first submission of one statmech and its calculations, and the species entry."""
+    species_entry = entry(session)
+    statmech = make_statmech(session, species_entry=species_entry)
+    back_with_outputs(session, T.statmech, statmech.id)
+    calculations = [calculation_id for calculation_id, _role in linked_calculations(session, T.statmech, statmech.id)]
+    records = [(T.statmech, statmech.id), *((T.calculation, calculation_id) for calculation_id in calculations)]
+    first = make_submission(session, uploader_id, records)
+    check_required_records(session, first.id, curator)
+    approve_submission(session, submission_id=first.id, actor=curator)
+    return species_entry, statmech, first
+
+
+def test_correction_citing_a_superseded_source_commits_and_keeps_it(committed_engine) -> None:
+    with Session(committed_engine) as session:
+        uploader_id = _reviewer(session)
+        curator = AppUser(username=f"approval-sources-correction-curator-{uploader_id}", role=AppUserRole.curator)
+        session.add(curator)
+        session.flush()
+        species_entry, statmech, first = _approved_superseded_statmech(session, curator, uploader_id)
+        thermo = make_thermo_scalar(session, species_entry=species_entry, statmech_id=statmech.id)
+        back_with_outputs(session, T.thermo, thermo.id)
+        calculations = [calculation_id for calculation_id, _role in linked_calculations(session, T.thermo, thermo.id)]
+        records = [(T.thermo, thermo.id), *((T.calculation, calculation_id) for calculation_id in calculations)]
+        second = make_submission(session, uploader_id, records, supersedes=first)
+        check_required_records(session, second.id, curator)
+        kept: list[dict[str, str]] = []
+        approve_submission(session, submission_id=second.id, actor=curator, kept_out=kept)
+        thermo_id, statmech_id = thermo.id, statmech.id
+        statmech_ref = statmech.public_ref
+        session.commit()
+    store_backing_logs()
+
+    assert _status(committed_engine, T.thermo, thermo_id) == "approved"
+    assert _status(committed_engine, T.statmech, statmech_id) == "approved"
+    assert {"record_type": "statmech", "record_ref": statmech_ref} in kept
 
 
 def _write_archive(engine: Engine) -> bytes:
