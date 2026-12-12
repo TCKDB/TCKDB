@@ -32,7 +32,7 @@ from app.db.models.network_pdep import NetworkSolveEnergyTransfer, NetworkSolveT
 from app.db.models.record_review import RecordReview
 from app.db.models.species import SpeciesEntry
 from app.services.archive import restore_archive, write_archive
-from app.services.submission import approve_submission
+from app.services.submission import approve_submission, plan_submission_approval
 from tests._approval_plan_world import make_submission
 from tests._approval_sample import check_required_records
 from tests._approval_sources_world import (
@@ -309,6 +309,49 @@ def test_correction_citing_a_superseded_source_commits_and_keeps_it(committed_en
     store_backing_logs()
 
     assert _status(committed_engine, T.thermo, thermo_id) == "approved"
+    assert _status(committed_engine, T.statmech, statmech_id) == "approved"
+    assert {"record_type": "statmech", "record_ref": statmech_ref} in kept
+
+
+def test_correction_replacing_and_citing_a_source_commits_and_the_plan_matches(committed_engine) -> None:
+    with Session(committed_engine) as session:
+        uploader_id = _reviewer(session)
+        curator = AppUser(username=f"approval-sources-replacing-curator-{uploader_id}", role=AppUserRole.curator)
+        session.add(curator)
+        session.flush()
+        species_entry, statmech, first = _approved_superseded_statmech(session, curator, uploader_id)
+        replacement = make_statmech(session, species_entry=species_entry)
+        back_with_outputs(session, T.statmech, replacement.id)
+        thermo = make_thermo_scalar(session, species_entry=species_entry, statmech_id=statmech.id)
+        back_with_outputs(session, T.thermo, thermo.id)
+        calculations = [
+            calculation_id
+            for record in ((T.statmech, replacement.id), (T.thermo, thermo.id))
+            for calculation_id, _role in linked_calculations(session, *record)
+        ]
+        records = [
+            (T.statmech, replacement.id),
+            (T.thermo, thermo.id),
+            *((T.calculation, calculation_id) for calculation_id in calculations),
+        ]
+        second = make_submission(session, uploader_id, records, supersedes=first)
+        check_required_records(session, second.id, curator)
+        plan = plan_submission_approval(session, second)
+        planned_kept = {(entry_["record_type"], entry_["record_ref"]) for entry_ in plan.kept}
+        planned_deprecated = {
+            (target.record_type, target.record_id) for target in plan.would_deprecate
+        }
+        kept: list[dict[str, str]] = []
+        approve_submission(session, submission_id=second.id, actor=curator, kept_out=kept)
+        thermo_id, statmech_id, replacement_id = thermo.id, statmech.id, replacement.id
+        statmech_ref = statmech.public_ref
+        session.commit()
+    store_backing_logs()
+
+    assert _status(committed_engine, T.thermo, thermo_id) == "approved"
+    assert _status(committed_engine, T.statmech, replacement_id) == "approved"
+    assert ("statmech", statmech_ref) in planned_kept
+    assert (T.statmech, statmech_id) not in planned_deprecated
     assert _status(committed_engine, T.statmech, statmech_id) == "approved"
     assert {"record_type": "statmech", "record_ref": statmech_ref} in kept
 
