@@ -1,9 +1,7 @@
-"""Resolve downloadable calculation artifacts: approved, or the caller's own.
+"""Resolve downloadable calculation artifacts by digest.
 
-Two ways a stored object becomes retrievable, and they answer different
-questions. *Approved* means a curator has published this evidence, so any
-authenticated caller may pull it. *Owned* means the caller deposited it,
-so refusing them their own file protects nobody.
+Any authenticated caller may fetch any stored artifact; review status and
+ownership do not narrow the result.
 
 The authentication gate is unconditional, because raw logs carry scratch
 paths, usernames and scheduler ids that TCKDB does not strip: nothing here
