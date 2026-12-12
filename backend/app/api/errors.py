@@ -585,8 +585,8 @@ def public_integrity_error(exc: IntegrityError) -> tuple[str, str, dict[str, Any
         code = "required_sources_not_approved"
         context = _approval_refs(orig)
         message = (
-            "This record rests on sources that are not approved, so it cannot be approved yet. "
-            "Approve the sources first, or in the same request."
+            "This record rests on a required source that is not approved when the change is committed, "
+            "so it cannot be approved."
         )
     elif constraint == IDEMPOTENCY_UNIQUE_CONSTRAINT:
         code = "idempotency_conflict"

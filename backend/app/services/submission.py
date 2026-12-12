@@ -880,15 +880,6 @@ def plan_submission_approval(
     )
     unapprovable = _in_link_order(linked, basis_approvable, approvable, unapprovable, source_refused)
     blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
-    kept_standing: list[_Key] = []
-    calculations_left: list[dict[str, str]] = []
-    if old is not None:
-        kept, kept_standing = _kept_by_skipped_replacements(
-            session, submission, linked, approvable, unapprovable, deprecable, skipped_superseded=bool(skipped)
-        )
-        deprecable = _without_kept(session, deprecable, kept)
-        deprecable, calculations_left = _split_calculations_that_stay(session, deprecable)
-        blocking += _blocking_records(session, deprecable, RecordReviewStatus.deprecated)
     sample = approval_sample(session, submission)
 
     keys = [(t.record_type, t.record_id) for t in approvable]
@@ -899,6 +890,22 @@ def plan_submission_approval(
     ordered = [approvable[index] for index in order]
     would_approve = [t for t in ordered if (t.record_type, t.record_id) not in held]
     already_approved = [t for t in approvable if (t.record_type, t.record_id) in held]
+
+    kept_standing: list[_Key] = []
+    calculations_left: list[dict[str, str]] = []
+    if old is not None:
+        kept, kept_standing = _kept_by_skipped_replacements(
+            session, submission, linked, approvable, unapprovable, deprecable, skipped_superseded=bool(skipped)
+        )
+        # A record the approval moves to approved must find its sources approved at commit, so the superseded
+        # records it rests on stay as they are.
+        approving = [(t.record_type, t.record_id) for t in would_approve]
+        resting = required_source_keys(session, [], {key: found[key] for key in approving if key in found})
+        stays = resting & {(t.record_type, t.record_id) for t in deprecable}
+        kept_standing = sorted({*kept_standing, *approved_among(session, stays)}, key=lambda key: (key[0].value, key[1]))
+        deprecable = _without_kept(session, deprecable, kept | stays)
+        deprecable, calculations_left = _split_calculations_that_stay(session, deprecable)
+        blocking += _blocking_records(session, deprecable, RecordReviewStatus.deprecated)
 
     skipped_unapprovable = [
         {"superseded_record_refs": [], **entry, "reason": _skipped_reason(entry)} for entry in unapprovable
@@ -972,6 +979,9 @@ def approve_submission(
     ``kept_out`` and in the event's ``details_json.superseded_records_kept``
     as ``{record_type, record_ref}``; a curator deprecates it by hand once the
     replacement is complete.
+
+    A record of the prior submission that a record this call approves requires as a source stays as it is too,
+    and is listed in ``kept_out`` when approved, so the approval commits.
 
     A calculation of the prior submission whose review status cannot move to
     ``deprecated`` (it is under review) is left as it is, as the later approval
