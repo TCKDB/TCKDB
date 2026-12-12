@@ -8,7 +8,7 @@ Usage::
 
     conda run -n tckdb_env python -m scripts.pdep_ingestion.cli RUN_DIR \
         [--out payload.json] [--artifacts] [--network-only] [--no-validate] \
-        [--transport-sources sources.json]
+        [--transport-sources sources.json] [--data-root DIR]
 
 The Arkane input gives each species' Lennard-Jones sigma and epsilon but not where they came from. Say so in a
 ``--transport-sources`` file, a JSON object from species label (as in ``input.py``) to its origin::
@@ -60,6 +60,12 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="JSON file stating the origin of each species' collision parameters (see the module docstring)",
     )
+    parser.add_argument(
+        "--data-root",
+        type=Path,
+        default=None,
+        help="Directory searched for Log() files and data files not found under RUN_DIR/Data",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -69,6 +75,7 @@ def main(argv: list[str] | None = None) -> int:
             include_artifacts=args.artifacts,
             network_only=args.network_only,
             transport_declaration=declaration,
+            data_root=args.data_root,
         )
     except (OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

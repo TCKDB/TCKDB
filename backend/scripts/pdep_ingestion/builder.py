@@ -30,7 +30,7 @@ The three parser gotchas are handled here (see ``units.py``):
    ``output.py`` and take bar directly -- no atm->bar conversion is applied,
    and the Chebyshev coefficients are unit-invariant under that relabelling.
 3. ``Log(...)`` paths re-rooted at ``<run_dir>/Data`` (``resolve_log_path``), also when the author's directory is
-   named ``data_<tag>``.
+   named ``data_<tag>``. With ``data_root``, a log or data file not under ``<run_dir>/Data`` is looked for there.
 
 With ``include_artifacts``, a transition state's ``irc.out`` / ``irc_<tag>.out`` files beside its frequency log are
 attached as ``irc`` calculations (``find_irc_logs``), at the program, version, method and basis the log itself
@@ -290,6 +290,7 @@ class _ParsedRun:
     csv: dict[str, SupportingInfo]
     data_files: dict[str, DataFile]
     arkane: ArkaneLogHeader | None = None
+    data_root: Path | None = None
 
 
 #: Treatments that claim hindered rotors; a statmech record stating one lists its torsions.
@@ -340,7 +341,7 @@ def _fit_bounds_bar_kelvin(fit: ChebyshevFit) -> tuple[float, float]:
     )
 
 
-def _resolve_data_file(run_dir: Path, data_file: str) -> Path | None:
+def _resolve_data_file(run_dir: Path, data_file: str, data_root: Path | None = None) -> Path | None:
     """Resolve a declared species/TS ``Data/<x>.py`` data-file onto disk.
 
     Mirrors :func:`resolve_log_path`'s re-rooting idea for the *data-file*
@@ -348,7 +349,7 @@ def _resolve_data_file(run_dir: Path, data_file: str) -> Path | None:
     (``/home/.../PES.../data/NN.py``) that does not exist on this box. Tried in
     order: the path as given relative to ``run_dir``; the path as an existing
     absolute path; then the basename under ``<run_dir>/Data`` or
-    ``<run_dir>/data``. Returns ``None`` when nothing resolves.
+    ``<run_dir>/data``, then under ``data_root``. Returns ``None`` when nothing resolves.
     """
     as_given = run_dir / data_file
     if as_given.exists():
@@ -361,10 +362,12 @@ def _resolve_data_file(run_dir: Path, data_file: str) -> Path | None:
         candidate = run_dir / sub / base
         if candidate.exists():
             return candidate
+    if data_root is not None and (candidate := Path(data_root) / base).exists():
+        return candidate
     return None
 
 
-def _load_run(run_dir: Path) -> _ParsedRun:
+def _load_run(run_dir: Path, data_root: Path | None = None) -> _ParsedRun:
     run_dir = Path(run_dir)
     inp = parse_input_file((run_dir / "input.py").read_text())
     out_text = (run_dir / "output.py").read_text()
@@ -379,17 +382,17 @@ def _load_run(run_dir: Path) -> _ParsedRun:
     data_files: dict[str, DataFile] = {}
     for label, sp in inp.species.items():
         if sp.data_file and sp.data_file.endswith(".py"):
-            p = _resolve_data_file(run_dir, sp.data_file)
+            p = _resolve_data_file(run_dir, sp.data_file, data_root)
             if p is not None:
                 data_files[label] = parse_data_file(p.read_text())
     for label, ts in inp.transition_states.items():
         if ts.data_file and ts.data_file.endswith(".py"):
-            p = _resolve_data_file(run_dir, ts.data_file)
+            p = _resolve_data_file(run_dir, ts.data_file, data_root)
             if p is not None:
                 data_files[label] = parse_data_file(p.read_text())
     log_path = run_dir / "arkane.log"
     arkane = parse_arkane_log(log_path.read_text(errors="replace")) if log_path.exists() else None
-    return _ParsedRun(run_dir, inp, conformers, fits, pdep_skips, csv, data_files, arkane)
+    return _ParsedRun(run_dir, inp, conformers, fits, pdep_skips, csv, data_files, arkane, data_root)
 
 
 def _lot_opt(inp) -> dict:
@@ -534,6 +537,7 @@ def build_network_pdep_request(
     *,
     include_artifacts: bool = False,
     transport_declaration: Mapping[str, TransportDeclaration] | None = None,
+    data_root: Path | None = None,
 ):
     """Build a validated ``NetworkPDepUploadRequest`` from an Arkane run dir.
 
@@ -544,10 +548,14 @@ def build_network_pdep_request(
         large files (e.g. the 3 MB hindered-rotor ``scan.out``) are not read.
     :param transport_declaration: Origin of each species' collision parameters; see
         :func:`build_network_pdep_payload`.
+    :param data_root: Directory searched for ``Log()`` files and data files not found under ``<run_dir>/Data``.
     :returns: A ``NetworkPDepUploadRequest`` (schema-validated).
     """
     request_dict, gap = build_network_pdep_payload(
-        run_dir, include_artifacts=include_artifacts, transport_declaration=transport_declaration
+        run_dir,
+        include_artifacts=include_artifacts,
+        transport_declaration=transport_declaration,
+        data_root=data_root,
     )
     # Imported lazily so the parser modules stay importable without the app.
     from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
@@ -587,8 +595,12 @@ def build_network_pdep_payload(
     include_artifacts: bool = False,
     network_only: bool = False,
     transport_declaration: Mapping[str, TransportDeclaration] | None = None,
+    data_root: Path | None = None,
 ) -> tuple[dict, GapReport]:
     """Build the request as a plain dict plus a :class:`GapReport`.
+
+    ``data_root`` is a directory searched for ``Log()`` files and data files not found under
+    ``<run_dir>/Data``; it never replaces one that is. It must be a directory.
 
     With ``network_only``, a species ``input.py`` declares but the network does not name
     (:func:`network_species`) is skipped and listed in ``GapReport.species_skipped``; the request
@@ -602,7 +614,9 @@ def build_network_pdep_payload(
     Split out from :func:`build_network_pdep_request` so callers (the CLI and
     tests) can inspect coverage without importing the app / validating.
     """
-    run = _load_run(run_dir)
+    if data_root is not None and not Path(data_root).is_dir():
+        raise ValueError(f"data root {data_root} is not a directory")
+    run = _load_run(run_dir, data_root)
     inp = run.inp
     gap = GapReport()
     declarations = dict(transport_declaration or {})
@@ -730,7 +744,7 @@ def build_network_pdep_payload(
             if zpe_ha is not None:
                 freq_calc["freq_zpe_hartree"] = zpe_ha
             if include_artifacts and data and data.frequencies_log:
-                art = _artifact(resolve_log_path(data.frequencies_log, run.run_dir))
+                art = _artifact(resolve_log_path(data.frequencies_log, run.run_dir, data_root=run.data_root))
                 if art:
                     freq_calc["artifacts"] = [art]
             calculations.append(freq_calc)
@@ -755,7 +769,7 @@ def build_network_pdep_payload(
             if data and energy_log is None and atom_count_of_xyz(info.xyz_text) == 1:
                 energy_log = data.geometry_log
             if include_artifacts and energy_log:
-                art = _artifact(resolve_log_path(energy_log, run.run_dir))
+                art = _artifact(resolve_log_path(energy_log, run.run_dir, data_root=run.data_root))
                 if art:
                     sp_calc["artifacts"] = [art]
             if atom_count_of_xyz(info.xyz_text) == 1:
@@ -782,7 +796,7 @@ def build_network_pdep_payload(
                 "level_of_theory": _lot_opt(inp),
             }
             if include_artifacts:
-                art = _artifact(resolve_log_path(data.scan_logs[0], run.run_dir))
+                art = _artifact(resolve_log_path(data.scan_logs[0], run.run_dir, data_root=run.data_root))
                 if art:
                     scan_calc["artifacts"] = [art]
             calculations.append(scan_calc)
@@ -906,7 +920,7 @@ def build_network_pdep_payload(
         if zpe_ha is not None:
             freq_calc["freq_zpe_hartree"] = zpe_ha
         if include_artifacts and data and data.frequencies_log:
-            art = _artifact(resolve_log_path(data.frequencies_log, run.run_dir))
+            art = _artifact(resolve_log_path(data.frequencies_log, run.run_dir, data_root=run.data_root))
             if art:
                 freq_calc["artifacts"] = [art]
         ts_calcs.append(freq_calc)
@@ -924,7 +938,7 @@ def build_network_pdep_payload(
                 ),
             }
             if include_artifacts and data and data.energy_log:
-                art = _artifact(resolve_log_path(data.energy_log, run.run_dir))
+                art = _artifact(resolve_log_path(data.energy_log, run.run_dir, data_root=run.data_root))
                 if art:
                     sp_calc["artifacts"] = [art]
             ts_calcs.append(sp_calc)
@@ -936,7 +950,9 @@ def build_network_pdep_payload(
                 for label, other in run.data_files.items()
                 if label != ts_label and label in inp.transition_states and other.frequencies_log
             ]
-            irc_logs, not_looked = find_irc_logs(data.frequencies_log, run.run_dir, other_frequency_logs=others)
+            irc_logs, not_looked = find_irc_logs(
+                data.frequencies_log, run.run_dir, other_frequency_logs=others, data_root=run.data_root
+            )
             if not_looked:
                 gap.followups.append(f"{ts_label}: IRC logs not looked for; {not_looked}")
             irc_keys: set[str] = set()
