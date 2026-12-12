@@ -387,6 +387,7 @@ PRESEEDED_TABLES: Mapping[
                 "scf.convergence_failure_ignored",
                 "scf.direct",
                 "scf.fallback",
+                "scf.level_shift",
                 "scf.max_cycles",
                 "scf.stability_analysis",
                 "scf.tol_diis_error",

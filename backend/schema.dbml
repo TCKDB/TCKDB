@@ -718,6 +718,11 @@ enum RecordReviewStatus {
   deprecated
 }
 
+enum RecordSourceTaskOutcome {
+  stands
+  affected
+}
+
 enum RecordSourceTaskState {
   open
   resolved
@@ -4064,8 +4069,11 @@ Table record_source_task {
   record_id bigint [not null]
   source_type SubmissionRecordType [not null]
   source_id bigint [not null]
+  via_type SubmissionRecordType [not null]
+  via_id bigint [not null]
   source_status RecordReviewStatus [not null]
   state RecordSourceTaskState [not null, default: 'open']
+  outcome RecordSourceTaskOutcome
   resolved_at timestamp
   resolved_by bigint [ref: > app_user.id]
   resolution_note text
@@ -4073,11 +4081,13 @@ Table record_source_task {
 
   indexes {
     public_ref [unique, name: 'ix_record_source_task_public_ref']
+    (record_type, record_id, source_type, source_id) [name: 'ix_record_source_task_stands']
     (state, id) [name: 'ix_record_source_task_state_id']
     (record_type, record_id, source_type, source_id) [unique, name: 'uq_record_source_task_open']
   }
 
   checks {
+    `(state = 'resolved') = (outcome IS NOT NULL)` [name: 'ck_record_source_task_outcome_matches_state']
     `(state = 'resolved') = (resolved_at IS NOT NULL AND resolved_by IS NOT NULL)` [name: 'ck_record_source_task_resolution_matches_state']
     `source_status IN ('rejected', 'deprecated')` [name: 'ck_record_source_task_source_withdrawn']
   }

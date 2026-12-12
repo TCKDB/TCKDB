@@ -52,9 +52,9 @@ def test_a_detected_banner_names_the_program_before_any_signature() -> None:
 
 
 def test_nothing_reported_read_names_everything_that_applies() -> None:
-    warning = _warning(CalculationType.freq, programs={"qchem"}, read=set())
+    warning = _warning(CalculationType.freq, programs={"nwchem"}, read=set())
     assert warning.code == W_OUTPUT_LOG_NOT_FULLY_READ
-    assert warning.context == {"program": "qchem", "not_read": sorted([*ALWAYS, "hessian"])}
+    assert warning.context == {"program": "nwchem", "not_read": sorted([*ALWAYS, "hessian"])}
     assert warning.message == render_message(warning.code, warning.context)
 
 
@@ -96,20 +96,20 @@ def test_logs_of_two_programs_count_together() -> None:
 
 
 def test_earlier_logs_count_with_the_new_ones() -> None:
-    earlier = EarlierLogs(frozenset({"qchem"}), frozenset([*ALWAYS, "input_geometry"]))
+    earlier = EarlierLogs(frozenset({"nwchem"}), frozenset([*ALWAYS, "input_geometry"]))
     warning = _warning(programs={"psi4"}, read={"charge_multiplicity"}, earlier=earlier)
     assert warning.context == {
-        "program": "psi4+qchem",
+        "program": "nwchem+psi4",
         "not_read": ["input_geometry", "level_of_theory_check", "program_version", "settings"],
     }
     # What an earlier log yielded stays read when a later log yields less.
     earlier = EarlierLogs(frozenset({"molpro"}), frozenset({"level_of_theory_check"}))
-    assert _warning(programs={"qchem"}, read=set(), earlier=earlier).context == {
-        "program": "molpro+qchem",
+    assert _warning(programs={"nwchem"}, read=set(), earlier=earlier).context == {
+        "program": "molpro+nwchem",
         "not_read": ["level_of_theory_check"],
     }
     # Earlier logs that left nothing unread: nothing is unread now.
-    assert _warning(programs={"qchem"}, read=set(), earlier=EarlierLogs(frozenset(), frozenset())) is None
+    assert _warning(programs={"nwchem"}, read=set(), earlier=EarlierLogs(frozenset(), frozenset())) is None
 
 
 def test_a_batch_without_an_output_log_rejudges_what_is_stored() -> None:
