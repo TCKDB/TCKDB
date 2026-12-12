@@ -373,6 +373,21 @@ by calculations with output files. Reads leave them out. Every tool except `tckd
 - **Selections and selection exports:** they never consider a reference-tier record, so the switch changes nothing
   there; the note counts the ones left out.
 
+## What an approval rests on: `review.rests_on`
+
+A product record's `review` badge carries `rests_on`: counts of the sources its approval rests on, by review status
+(`required` for the sources the approval needs, `identities` for the records it only names), and
+`not_approved_required`. The tools return it unchanged.
+
+- **`sources_withdrawn`:** true when a required source is rejected or deprecated and no curator has resolved the
+  record as standing. A rejected source withdraws through the chain of required sources at any depth; a deprecated
+  one withdraws only its direct dependents.
+- **`withdrawn_roots`:** the rejected or deprecated sources that withdraw the record, each as `ref`, `kind` and
+  `status`. Empty when `sources_withdrawn` is false.
+- **Curated reads** leave a withdrawn record out, so the roots appear only under an exploratory profile.
+- **Source tasks:** the server opens a task for each withdrawn approved record, and a curator resolves it. There is
+  no tool for them: the server is read-only and exposes no curator route.
+
 ## Current Examples
 
 Species structure search:
