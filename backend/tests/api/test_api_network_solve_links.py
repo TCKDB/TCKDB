@@ -727,9 +727,16 @@ def test_records_hidden_after_the_deposit_are_withheld_and_the_path_keeps_its_tr
     client, db_session, statuses, search
 ) -> None:
     solve, transport, kinetics = _solve_citing_one_link_and_one_rate(client, db_session)
-    _move(db_session, SubmissionRecordType.transport, transport.id, *statuses)
-    _move(db_session, SubmissionRecordType.kinetics, kinetics.id, *statuses)
     paths = {("association_path", "inverse_laplace_transform"), ("dissociation_path", "inverse_laplace_transform")}
+    _move(db_session, SubmissionRecordType.transport, transport.id, *statuses)
+    if search:
+        # The cited rate is still approved, so the search lists the solve and withholds only the transport.
+        record, text_ = _served_solve(client, solve, "curated", search=True)
+        assert record["available_sections"]["has_collision_parameters"] is False
+        assert record["collision_parameters"] == []
+        assert [row["high_pressure_kinetics_ref"] for row in record["channel_treatments"]] == [kinetics.public_ref] * 2
+        assert transport.public_ref not in text_
+    _move(db_session, SubmissionRecordType.kinetics, kinetics.id, *statuses)
 
     record, _ = _served_solve(client, solve, "exploratory", search=search)
     assert record["available_sections"]["has_collision_parameters"] is True
@@ -738,7 +745,17 @@ def test_records_hidden_after_the_deposit_are_withheld_and_the_path_keeps_its_tr
     assert {(row["channel_key"], row["treatment"]) for row in record["channel_treatments"]} == paths
     assert {row["high_pressure_kinetics_ref"] for row in record["channel_treatments"]} == {kinetics.public_ref}
 
-    record, text_ = _served_solve(client, solve, "curated", search=search)
+    if search:
+        # A solve resting on a rejected or deprecated rate is below the curated floor: the search leaves it out.
+        response = client.get(
+            f"/api/v1/scientific/network-solves/search?network_solve_ref={solve.public_ref}&{_SECTIONS}&profile=curated"
+        )
+        assert response.status_code == 200, response.text[:800]
+        assert response.json()["records"] == []
+        assert response.json()["pagination"]["total"] == 0
+        assert kinetics.public_ref not in response.text and transport.public_ref not in response.text
+        return
+    record, text_ = _served_solve(client, solve, "curated", search=False)
     assert record["available_sections"]["has_collision_parameters"] is False
     assert record["collision_parameters"] == []
     # The path is still treated: only the pointer to the hidden rate is withheld.

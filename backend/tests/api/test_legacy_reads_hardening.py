@@ -148,19 +148,38 @@ def _curated(client, path, **params):
 
 @pytest.mark.parametrize("withheld", [False, True], ids=["unlisted", "withheld"])
 def test_an_approved_thermo_does_not_name_a_withheld_statmech_or_conformer_group(client, db_session, withheld):
-    """Unlisted (never reviewed): the pointers are kept. Withheld (rejected): they are blanked."""
+    """Unlisted (never reviewed): the pointers are kept. Withheld (rejected): they are blanked.
+
+    A thermo resting on a rejected statmech is below the curated floor, so the lists omit it and only its detail names
+    pointers; once the statmech is approved again the lists show it, still blanking the rejected conformer group.
+    """
     w = _world(db_session, withheld)
-    for body in (
-        _curated(client, f"/thermo/{w['thermo'].id}").json(),
-        _curated(client, "/thermo").json()["items"][0],
-        _curated(client, f"/species-entries/{w['entry'].id}/thermo").json()[0],
-    ):
+
+    def shown():
+        return (
+            _curated(client, f"/thermo/{w['thermo'].id}").json(),
+            *_curated(client, "/thermo").json()["items"],
+            *_curated(client, f"/species-entries/{w['entry'].id}/thermo").json(),
+        )
+
+    bodies = shown()
+    if withheld:
+        assert len(bodies) == 1, "the lists omit a thermo resting on a rejected statmech"
+        set_review(db_session, record_type=T.statmech, record_id=w["statmech"].id, status=S.approved)
+        db_session.flush()
+        bodies = shown()
+        assert len(bodies) == 3
+    for body in bodies:
         if withheld:
-            assert body["statmech_id"] is None, body
             assert body["target_conformer_group_id"] is None, body
+            assert body["statmech_id"] == w["statmech"].id, body
         else:
             assert body["statmech_id"] == w["statmech"].id, body
             assert body["target_conformer_group_id"] == w["group"].id, body
+    if withheld:
+        set_review(db_session, record_type=T.statmech, record_id=w["statmech"].id, status=S.rejected)
+        db_session.flush()
+        assert _curated(client, f"/thermo/{w['thermo'].id}").json()["statmech_id"] is None
     # Exploratory still shows both: nothing is removed without a floor.
     assert client.get(f"{LEGACY}/thermo/{w['thermo'].id}").json()["statmech_id"] == w["statmech"].id
 
