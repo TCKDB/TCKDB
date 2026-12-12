@@ -2630,3 +2630,14 @@ class RecordSourceTaskState(str, Enum):
 
     open = "open"
     resolved = "resolved"
+
+
+class RecordSourceTaskOutcome(str, Enum):
+    """A curator's verdict on a record whose required source was withdrawn.
+
+    ``stands``: the record is sound despite the source, so the source no longer withdraws it and nothing resting on it
+    is withdrawn through it. ``affected``: the source hits the record, which stays withdrawn.
+    """
+
+    stands = "stands"
+    affected = "affected"
