@@ -48,10 +48,11 @@ You need:
   `candidate_records.ndjson` and `review_history.ndjson` leave it out, and the manifest counts under `reference_tier`
   the ones its subjects own and the ones a superseded or withdrawn selection named that have since turned reference
   tier;
-- **A record resting on a withdrawn source is not recommended.** A selection whose record has a rejected or
-  deprecated required source (a freq calculation behind a thermo, say) is refused with 422
-  `selection_source_withdrawn`, at selection and again at publish, naming the record and each source by public ref
-  and status. A source that was never approved or was reopened for review does not refuse; the record's
+- **A record resting on a withdrawn source is not recommended.** A selection or supersession whose record is
+  withdrawn by a rejected source through any number of required edges, or by a deprecated direct source (a freq
+  calculation behind a thermo, say), is refused with 422 `selection_source_withdrawn`, at selection and again at
+  publish, naming the record and each withdrawing record by public ref and status. A record a curator resolved
+  `stands` for that source is not refused. A source that was never approved or was reopened for review does not refuse; the record's
   `review.rests_on` in `selected_records.ndjson` counts it. A published release is not checked again: a source
   withdrawn later leaves its bytes as they were, and the curated read floor and the record-source tasks cover the
   record;
