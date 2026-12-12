@@ -16,6 +16,7 @@ from app.services import (
     hessian_parsing,
     molpro_parameter_parser,
     orca_parameter_parser,
+    qchem_parameter_parser,
 )
 from app.services.artifact_storage import OUTPUT_LOG_SIGNATURES
 from app.services.ess_software_detection import SoftwareName, detect_software_from_text
@@ -29,6 +30,7 @@ BANNER = {
     "orca": "                 * O   R   C   A *\n",
     "molpro": " ***  PROGRAM SYSTEM MOLPRO  ***\n",
     "psi4": "    Psi4 started on: Monday\n",
+    "qchem": "                  Welcome to Q-Chem\n Q-Chem 5.1.0 for Intel X86 EM64T Linux\n",
     "xtb": "   * xtb version 6.7.1 (edcfbbe)\n",
 }
 
@@ -73,14 +75,14 @@ def test_settings_row_matches_the_parameter_parser_dispatch() -> None:
 
 
 def test_single_point_energy_row_matches_the_energy_dispatch(monkeypatch) -> None:
-    for module in (gaussian_parameter_parser, orca_parameter_parser, molpro_parameter_parser):
+    for module in (gaussian_parameter_parser, orca_parameter_parser, molpro_parameter_parser, qchem_parameter_parser):
         monkeypatch.setattr(module, "parse_sp_energy", lambda text, *declared: -1.0)
     wired = {program for program in DETECTED if parse_sp_energy_from_log(BANNER[program]) == -1.0}
     assert wired == _programs_reading("single_point_energy")
 
 
 def test_charge_multiplicity_row_matches_the_dispatch(monkeypatch) -> None:
-    for name in ("_parse_gaussian", "_parse_orca", "_parse_molpro", "_parse_psi4"):
+    for name in ("_parse_gaussian", "_parse_orca", "_parse_molpro", "_parse_psi4", "_parse_qchem"):
         monkeypatch.setattr(charge_multiplicity_reconciliation, name, lambda text: (0, 1))
     wired = {
         program
@@ -110,7 +112,7 @@ def test_input_geometry_row_matches_the_log_geometry_dispatch() -> None:
 
 
 def test_hessian_row_matches_the_hessian_dispatch(monkeypatch) -> None:
-    for module in (gaussian_parameter_parser, molpro_parameter_parser):
+    for module in (gaussian_parameter_parser, molpro_parameter_parser, qchem_parameter_parser):
         monkeypatch.setattr(module, "parse_hessian", lambda text: (1, [0.0] * 6))
     monkeypatch.setattr(hessian_parsing, "parse_orca_hess_force_constants", lambda text: (1, [0.0] * 6))
     monkeypatch.setattr(hessian_parsing, "parse_orca_hess_reference_atoms", lambda text: None)
