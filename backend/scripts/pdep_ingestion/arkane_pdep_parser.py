@@ -813,10 +813,19 @@ def resolve_log_path(embedded_path: str, run_dir: Path, *, data_root: Path | Non
     return _resolve_log(embedded_path, run_dir, data_root)[1]
 
 
+_DATA_DIRECTORY = re.compile(r"data([_-].*)?", re.IGNORECASE)
+
+
+def named_data_directory(embedded_path: str) -> str | None:
+    """The innermost ``Data``/``data``/``data_<tag>``/``Data-<tag>`` directory an embedded path names, if any."""
+    named = [part for part in embedded_path.split("/")[:-1] if _DATA_DIRECTORY.fullmatch(part)]
+    return named[-1] if named else None
+
+
 def _resolve_log(embedded_path: str, run_dir: Path, data_root: Path | None) -> tuple[Path, Path]:
     """The directory a log's tail is rooted at, and the log's path under it."""
     parts = embedded_path.split("/")
-    named = [i for i, part in enumerate(parts[:-1]) if re.fullmatch(r"data([_-].*)?", part, re.IGNORECASE)]
+    named = [i for i, part in enumerate(parts[:-1]) if _DATA_DIRECTORY.fullmatch(part)]
     tail = "/".join(parts[named[-1] + 1:]) if named else Path(embedded_path).name
     # Prefer whichever data directory exists on disk (Data then data); default
     # to capitalised ``Data`` so behaviour is unchanged for the common layout.

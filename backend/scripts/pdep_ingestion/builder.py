@@ -31,6 +31,8 @@ The three parser gotchas are handled here (see ``units.py``):
    and the Chebyshev coefficients are unit-invariant under that relabelling.
 3. ``Log(...)`` paths re-rooted at ``<run_dir>/Data`` (``resolve_log_path``), also when the author's directory is
    named ``data_<tag>``. With ``data_root``, a log or data file not under ``<run_dir>/Data`` is looked for there.
+A data file from there whose ``Log()`` paths name another data directory than ``input.py`` does is refused and named in
+the follow-ups; the files taken from there are listed in ``GapReport.data_files_from_data_root``.
 
 With ``include_artifacts``, a transition state's ``irc.out`` / ``irc_<tag>.out`` files beside its frequency log are
 attached as ``irc`` calculations (``find_irc_logs``), at the program, version, method and basis the log itself
@@ -65,6 +67,7 @@ from .arkane_pdep_parser import (
     PlogFit,
     SupportingInfo,
     find_irc_logs,
+    named_data_directory,
     parse_all_conformers,
     parse_arkane_log,
     parse_data_file,
@@ -291,6 +294,8 @@ class _ParsedRun:
     data_files: dict[str, DataFile]
     arkane: ArkaneLogHeader | None = None
     data_root: Path | None = None
+    data_root_files: list[str] = field(default_factory=list)
+    data_root_refused: list[str] = field(default_factory=list)
 
 
 #: Treatments that claim hindered rotors; a statmech record stating one lists its torsions.
@@ -319,6 +324,7 @@ class GapReport:
     transport_declared: list[str] = field(default_factory=list)
     transport_undeclared: list[str] = field(default_factory=list)
     followups: list[str] = field(default_factory=list)
+    data_files_from_data_root: list[str] = field(default_factory=list)
 
 
 def _fit_bounds_bar_kelvin(fit: ChebyshevFit) -> tuple[float, float]:
@@ -341,8 +347,8 @@ def _fit_bounds_bar_kelvin(fit: ChebyshevFit) -> tuple[float, float]:
     )
 
 
-def _resolve_data_file(run_dir: Path, data_file: str, data_root: Path | None = None) -> Path | None:
-    """Resolve a declared species/TS ``Data/<x>.py`` data-file onto disk.
+def _resolve_data_file(run_dir: Path, data_file: str, data_root: Path | None = None) -> tuple[Path | None, bool]:
+    """Resolve a declared species/TS ``Data/<x>.py`` data-file onto disk, and whether it came from ``data_root``.
 
     Mirrors :func:`resolve_log_path`'s re-rooting idea for the *data-file*
     reference itself: many runs record an absolute author-home path
@@ -353,18 +359,26 @@ def _resolve_data_file(run_dir: Path, data_file: str, data_root: Path | None = N
     """
     as_given = run_dir / data_file
     if as_given.exists():
-        return as_given
+        return as_given, False
     absolute = Path(data_file)
     if absolute.is_absolute() and absolute.exists():
-        return absolute
+        return absolute, False
     base = Path(data_file).name
     for sub in ("Data", "data"):
         candidate = run_dir / sub / base
         if candidate.exists():
-            return candidate
+            return candidate, False
     if data_root is not None and (candidate := Path(data_root) / base).exists():
-        return candidate
-    return None
+        return candidate, True
+    return None, False
+
+
+def _data_directories_disagree(declared: str, data_file: DataFile) -> list[str]:
+    """The data directories a file's ``Log()`` paths name that differ from the one the input declared for it."""
+    declared_directory = named_data_directory(declared)
+    logs = [data_file.energy_log, data_file.geometry_log, data_file.frequencies_log, *data_file.scan_logs]
+    named = {named_data_directory(log) for log in logs if log}
+    return sorted(name for name in named - {None} if declared_directory is not None and name != declared_directory)
 
 
 def _load_run(run_dir: Path, data_root: Path | None = None) -> _ParsedRun:
@@ -379,20 +393,35 @@ def _load_run(run_dir: Path, data_root: Path | None = None) -> _ParsedRun:
     # Only ``.py`` data-files carry the regex/Log statmech this parser reads;
     # ``.yml`` (Arkane YAML statmech) references are recognised at the input
     # level but not parsed here (recorded fail-loud in the builder instead).
+    # A file taken from ``data_root`` is refused when its Log() paths name a data directory other than the one
+    # the input names for it: sibling roots for other levels of theory share file names.
     data_files: dict[str, DataFile] = {}
-    for label, sp in inp.species.items():
-        if sp.data_file and sp.data_file.endswith(".py"):
-            p = _resolve_data_file(run_dir, sp.data_file, data_root)
-            if p is not None:
-                data_files[label] = parse_data_file(p.read_text())
-    for label, ts in inp.transition_states.items():
-        if ts.data_file and ts.data_file.endswith(".py"):
-            p = _resolve_data_file(run_dir, ts.data_file, data_root)
-            if p is not None:
-                data_files[label] = parse_data_file(p.read_text())
+    from_root: list[str] = []
+    refused: list[str] = []
+    declared = [(label, sp.data_file) for label, sp in inp.species.items()]
+    declared += [(label, ts.data_file) for label, ts in inp.transition_states.items()]
+    for label, data_file in declared:
+        if not (data_file and data_file.endswith(".py")):
+            continue
+        p, in_root = _resolve_data_file(run_dir, data_file, data_root)
+        if p is None:
+            continue
+        parsed = parse_data_file(p.read_text())
+        if in_root:
+            others = _data_directories_disagree(data_file, parsed)
+            if others:
+                refused.append(
+                    f"{label}: data file {p.name} in the data root not used; the input names data directory "
+                    f"{named_data_directory(data_file)}, the file's Log() paths name {', '.join(others)}"
+                )
+                continue
+            from_root.append(f"{label}: {p.name}")
+        data_files[label] = parsed
     log_path = run_dir / "arkane.log"
     arkane = parse_arkane_log(log_path.read_text(errors="replace")) if log_path.exists() else None
-    return _ParsedRun(run_dir, inp, conformers, fits, pdep_skips, csv, data_files, arkane, data_root)
+    return _ParsedRun(
+        run_dir, inp, conformers, fits, pdep_skips, csv, data_files, arkane, data_root, from_root, refused
+    )
 
 
 def _lot_opt(inp) -> dict:
@@ -618,7 +647,7 @@ def build_network_pdep_payload(
         raise ValueError(f"data root {data_root} is not a directory")
     run = _load_run(run_dir, data_root)
     inp = run.inp
-    gap = GapReport()
+    gap = GapReport(data_files_from_data_root=list(run.data_root_files), followups=list(run.data_root_refused))
     declarations = dict(transport_declaration or {})
     unknown = sorted(set(declarations) - set(inp.species))
     if unknown:

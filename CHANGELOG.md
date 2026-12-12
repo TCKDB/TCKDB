@@ -28,6 +28,7 @@ dataset must never require a code release.
 ## PDep ingester: a data root outside the run directory (Unreleased)
 
 - `build_network_pdep_payload(..., data_root=DIR)` and `python -m scripts.pdep_ingestion.cli --data-root DIR` find `Log()` files and species data files that are not under `<run_dir>/Data`. The run's own `Data` is searched first and the data root only for what is not there, with the same containment check, so the option adds files and never changes one that already resolves. Without it nothing changes.
+- A data file taken from the data root is refused, with a follow-up naming both directories, when its `Log()` paths name a different data directory than `input.py` does for it; the files taken from the data root are listed in the gap report.
 - A transition state's `irc.out` beside its frequency log in the data root is attached as it is under `Data`. No schema, migration or environment variable change.
 
 ## Backend: the database refuses an approval whose sources are not approved (Unreleased)

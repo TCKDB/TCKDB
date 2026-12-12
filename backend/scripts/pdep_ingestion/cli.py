@@ -127,6 +127,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"UNSTORABLE (schema gap): {gap.unstorable_fields}", file=sys.stderr)
     else:
         print("UNSTORABLE (schema gap): none", file=sys.stderr)
+    if gap.data_files_from_data_root:
+        print(f"data files from the data root: {gap.data_files_from_data_root}", file=sys.stderr)
     if gap.followups:
         print(f"FOLLOW-UPS: {gap.followups}", file=sys.stderr)
 

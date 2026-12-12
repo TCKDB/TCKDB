@@ -133,6 +133,7 @@ def test_logs_found_under_a_separate_data_root_are_read_by_the_server(client, db
     filled = [w for w in body["warnings"] if w["code"] == "software_release_version_filled_from_artifact"]
     assert len(filled) == 2
     assert {w["context"]["version"] for w in filled} == {"2022.2"}
+    assert {w["context"]["depositor_supplied"]["declared_software"] for w in filled} == {"Molpro"}
     stored = db_session.scalars(select(CalculationArtifact)).all()
     assert len(stored) == len(_LOGGED)
     assert {row.filename for row in stored} == {"freq.out", "sp.out", "scan.out"}

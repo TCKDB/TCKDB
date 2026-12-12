@@ -106,6 +106,59 @@ def test_a_log_cannot_lead_out_of_the_data_root(tmp_path, case) -> None:
         build_network_pdep_payload(run, include_artifacts=True, data_root=root)
 
 
+def test_a_log_cannot_lead_out_of_the_data_root_by_dotdot_through_a_link(tmp_path) -> None:
+    run, root = _copy_root_fixture(tmp_path)
+    target = tmp_path / "elsewhere" / "target"
+    target.mkdir(parents=True)
+    (tmp_path / "elsewhere" / "other").mkdir()
+    (tmp_path / "elsewhere" / "other" / "sp.out").write_text("not part of the data root\n")
+    (root / "inner").symlink_to(target, target_is_directory=True)
+    data_file = root / "N2H4.py"
+    data_file.write_text(data_file.read_text().replace("/data_MRCI/N2H4/sp.out", "/data_MRCI/inner/../other/sp.out"))
+
+    with pytest.raises(ValueError, match="escapes the run data directory .*data_MRCI"):
+        build_network_pdep_payload(run, include_artifacts=True, data_root=root)
+
+
+def _name_another_data_directory(root: Path) -> None:
+    for data_file in root.glob("*.py"):
+        data_file.write_text(data_file.read_text().replace("/data_MRCI/", "/data_CCSDT/"))
+
+
+def test_a_data_file_naming_another_data_directory_than_the_input_is_refused(tmp_path) -> None:
+    run, root = _copy_root_fixture(tmp_path)
+    _name_another_data_directory(root)
+
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True, data_root=root)
+
+    assert gap.data_files_from_data_root == []
+    for label, name in {"N2H4": "N2H4.py", "H2NN": "NH2N.py", "H2": "H2.py", "TS1": "ts1.py"}.items():
+        assert any(
+            line.startswith(f"{label}: data file {name}") and "data_MRCI" in line and "data_CCSDT" in line
+            for line in gap.followups
+        ), label
+    assert not any(calc.get("artifacts") for calc in _calculations(payload).values())
+    assert "N2H4_scan" not in _calculations(payload)
+
+
+def test_data_files_taken_from_a_matching_data_root_are_listed() -> None:
+    _payload, gap = build_network_pdep_payload(RUN, include_artifacts=True, data_root=DATA_ROOT)
+
+    assert sorted(gap.data_files_from_data_root) == [
+        "H2: H2.py",
+        "H2NN: NH2N.py",
+        "N2H4: N2H4.py",
+        "TS1: ts1.py",
+    ]
+    assert not any("data file" in line for line in gap.followups)
+
+
+def test_files_found_under_the_run_are_not_listed_as_from_the_data_root() -> None:
+    _payload, gap = build_network_pdep_payload(FIXTURE_DIR, include_artifacts=True)
+
+    assert gap.data_files_from_data_root == []
+
+
 def test_an_irc_log_beside_a_ts_log_in_the_data_root_is_attached(tmp_path) -> None:
     run, root = _copy_root_fixture(tmp_path)
     (root / "TS1" / "irc.out").write_text(_irc_log())
