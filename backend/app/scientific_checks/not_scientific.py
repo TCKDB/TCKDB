@@ -344,6 +344,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'selection_already_stands': _R01,
     'selection_already_superseded': _R01,
     'selection_no_longer_approved': _R01,
+    'selection_source_withdrawn': _R01,
     'server_response_invalid': _R05,
     'smiles_too_long': _R03,
     'software_release_identity_corrected_from_artifact': _R16,

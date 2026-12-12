@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.264.0
+
+`RejectionCode` gains `SELECTION_SOURCE_WITHDRAWN`. No client behaviour changed.
+
 ## 0.263.0
 
 Needs a server where `resolve` takes `outcome`: an older server answers 422 to it.

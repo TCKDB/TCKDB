@@ -48,6 +48,14 @@ You need:
   `candidate_records.ndjson` and `review_history.ndjson` leave it out, and the manifest counts under `reference_tier`
   the ones its subjects own and the ones a superseded or withdrawn selection named that have since turned reference
   tier;
+- **A record resting on a withdrawn source is not recommended.** A selection or supersession whose record is
+  withdrawn by a rejected source through any number of required edges, or by a deprecated direct source (a freq
+  calculation behind a thermo, say), is refused with 422 `selection_source_withdrawn`, at selection and again at
+  publish, naming the record and each withdrawing record by public ref and status. A record a curator resolved
+  `stands` for that source is not refused. A source that was never approved or was reopened for review does not refuse; the record's
+  `review.rests_on` in `selected_records.ndjson` counts it. A published release is not checked again: a source
+  withdrawn later leaves its bytes as they were, and the curated read floor and the record-source tasks cover the
+  record;
 - a citation string;
 - a maintainer contact address that will still work in five years;
 - records actually in `approved` review state. This is **enforced**: a
@@ -477,7 +485,7 @@ curl -s https://<host>/api/v1/scientific/releases/<tag>/manifest | jq '.manifest
 Gives the Alembic revision and package versions the numbers were produced
 under. Then fetch `selected_records.ndjson` for the values, and
 `candidate_records.ndjson` + `review_history.ndjson` to see everything that was
-*not* selected and why the selected record was trusted. `reference_tier.not_shown` in the manifest document is how many
+*not* selected and why the selected record was trusted. Each selected line states `review.rests_on`: its sources counted by review status, as the review badge counts them (`null` for a transition-state entry); a release frozen under format 4 or earlier has no such field. `reference_tier.not_shown` in the manifest document is how many
 reference-tier records the release leaves out: those owned by a subject it names, and those a superseded or withdrawn
 selection named that have since turned reference tier; a release frozen under an earlier format has no such block. Disagreeing with a
 TCKDB recommendation should require no privileged access.

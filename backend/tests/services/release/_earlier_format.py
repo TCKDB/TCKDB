@@ -1,4 +1,4 @@
-"""Freeze a release the way it was frozen before a manifest format gained a block, for the tests that read it back."""
+"""Freeze a release the way it was frozen under an earlier manifest format, for the tests that read it back."""
 
 from __future__ import annotations
 
@@ -46,3 +46,13 @@ def freeze_under_format_three(session: Session, release: DatasetRelease, *, crea
     session.execute(text("SET LOCAL session_replication_role = origin"))
     session.expire_all()
     return manifest
+
+
+def freeze_under_format_four(session: Session, release: DatasetRelease, *, created_by: int) -> ReleaseManifest:
+    """Freeze under dataset-release format 4, whose selected record lines state no ``review.rests_on``."""
+    from pytest import MonkeyPatch
+
+    with MonkeyPatch.context() as patch:
+        patch.setattr(artifacts_module, "selected_rests_on", lambda *args, **kwargs: {})
+        patch.setattr(manifest_module.versions, "MANIFEST_FORMAT", VersionRef(name=DATASET_RELEASE, version=4))
+        return freeze_manifest(session, release, created_by=created_by)

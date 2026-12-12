@@ -136,7 +136,7 @@ def test_cite_and_reproduce_a_release_end_to_end(
 
     manifest = body["manifest"]
     document = manifest["document"]
-    assert manifest["manifest_format"] == {"name": "tckdb.dataset_release", "version": 4}
+    assert manifest["manifest_format"] == {"name": "tckdb.dataset_release", "version": 5}
     assert manifest["profile"] == "curated"
     assert document["reference_tier"] == {"not_shown": 1, "counted": "records", "include_reference": "not_applicable"}
 
