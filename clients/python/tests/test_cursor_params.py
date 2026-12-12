@@ -13,8 +13,9 @@ from conftest import make_client
 
 from tckdb_client import TCKDBClient
 
-#: Offset-taking methods that are not cursor-paged: the two NDJSON exports have no envelope to carry a cursor.
-NOT_CURSOR_PAGED = {"export_ml_species", "export_ml_reactions"}
+#: Offset-taking methods that are not cursor-paged: the two NDJSON exports have no envelope to carry a cursor, and the
+#: curator task list is paged on offset alone.
+NOT_CURSOR_PAGED = {"export_ml_species", "export_ml_reactions", "list_record_source_tasks"}
 
 
 def _offset_methods() -> list[str]:

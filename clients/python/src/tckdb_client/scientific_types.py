@@ -125,6 +125,66 @@ class ReferencePagination(TypedDict):
     next_cursor: NotRequired[str | None]
 
 
+class RestsOnCounts(TypedDict):
+    """Sources of one class, counted by review status.
+
+    ``withheld`` counts rejected plus deprecated sources under every profile. Under ``curated``, ``rejected`` and
+    ``deprecated`` are ``None``, so ``withheld`` is then the only count of them.
+    """
+
+    approved: int
+    under_review: int
+    not_reviewed: int
+    rejected: int | None
+    deprecated: int | None
+    withheld: int
+
+
+class WithdrawnRoot(TypedDict):
+    """A rejected or deprecated record that withdraws a product record: ``ref`` is its public ref, ``kind`` its type.
+
+    ``direct`` is true when the root is one of the record's own required sources, false when it is reached further
+    down the chain. ``ref`` is ``None`` when the record no longer exists.
+    """
+
+    ref: str | None
+    kind: str
+    status: Literal["rejected", "deprecated"]
+    direct: bool
+
+
+class RestsOn(TypedDict):
+    """What a product record's approval rests on, as counts of its sources by review status.
+
+    ``sources_withdrawn`` is true when a required source is withdrawing the record. A rejected source withdraws
+    through the chain of required sources at any depth; a deprecated one withdraws only its direct dependents. A
+    curator resolving a record's task as ``stands`` stops the chain there: no record above it is withdrawn by that
+    source through it, while the source keeps the status it had when the task was resolved.
+
+    ``withdrawn_roots`` names the withdrawing sources. It is empty when ``sources_withdrawn`` is false, and also under
+    the ``curated`` profile, which sends only the ``withheld`` counts: there an empty list beside
+    ``sources_withdrawn=True`` is normal, not a missing answer. Read the flag, not the list, to know whether a record
+    is withdrawn.
+    """
+
+    required: RestsOnCounts
+    identities: RestsOnCounts
+    not_approved_required: int
+    sources_withdrawn: bool
+    withdrawn_roots: list[WithdrawnRoot]
+
+
+class RecordReviewBadge(TypedDict):
+    """The review badge a record carries. ``rests_on`` is set on product records only."""
+
+    status: Literal["not_reviewed", "under_review", "approved", "rejected", "deprecated"]
+    reviewed_at: NotRequired[str | None]
+    reviewer_kind: NotRequired[Literal["human", "automated", "system"] | None]
+    note: NotRequired[str | None]
+    evidence_gaps: NotRequired[list[JSONDict]]
+    rests_on: NotRequired[RestsOn | None]
+
+
 class ScientificRequestEcho(TypedDict, total=False):
     filter: JSONDict
     sort: OrderEcho
@@ -1957,6 +2017,10 @@ CalculationAnalyticsResponse: TypeAlias = AnalyticsResponse[
 
 
 __all__ = [
+    "RecordReviewBadge",
+    "RestsOn",
+    "RestsOnCounts",
+    "WithdrawnRoot",
     "AnalyticsRecord",
     "AnalyticsRequestEcho",
     "AnalyticsResponse",

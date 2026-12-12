@@ -310,7 +310,9 @@ RENDERERS: VersionRegistry[Callable[[ManifestSnapshot], dict[str, Any]]] = Versi
 RENDERERS.register(
     versions.MANIFEST_FORMAT.name, versions.MANIFEST_FORMAT.version, _render_with_reference_tier, current=True
 )
-# Formats 2 and 3 have no ``reference_tier`` block, so the earlier renderer reproduces them.
+# Format 4 differs from 5 only in its record lines, so the current renderer reproduces it. Formats 2 and 3 have no
+# ``reference_tier`` block, so the earlier renderer reproduces them.
+RENDERERS.register(versions.MANIFEST_FORMAT.name, 4, _render_with_reference_tier, current=False)
 RENDERERS.register(versions.MANIFEST_FORMAT.name, 3, _render, current=False)
 RENDERERS.register(versions.MANIFEST_FORMAT.name, 2, _render, current=False)
 RENDERERS.validate()

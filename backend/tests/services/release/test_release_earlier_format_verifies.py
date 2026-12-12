@@ -1,4 +1,4 @@
-"""A release frozen before the manifest carried ``reference_tier`` still verifies, and a new one is frozen under format 4."""
+"""A release frozen before the manifest carried ``reference_tier`` still verifies, and a new one is frozen under format 5."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def test_a_release_frozen_before_the_reference_tier_block_still_verifies(
     assert report.ok
 
 
-def test_new_manifests_are_format_four_and_rebuild_from_columns(
+def test_new_manifests_are_format_five_and_rebuild_from_columns(
     db_session, draft_release, curator, species_entry, thermo_candidates
 ):
     first, _second = thermo_candidates
@@ -64,8 +64,8 @@ def test_new_manifests_are_format_four_and_rebuild_from_columns(
     publish_release(db_session, draft_release)
     manifest = freeze_manifest(db_session, draft_release, created_by=curator.id)
 
-    assert manifest.manifest_format_version == 4
-    assert manifest.document_json["format"] == {"name": "tckdb.dataset_release", "version": 4}
+    assert manifest.manifest_format_version == 5
+    assert manifest.document_json["format"] == {"name": "tckdb.dataset_release", "version": 5}
     assert manifest.document_json["reference_tier"]["not_shown"] == 2
     assert manifest.reference_tier_json == manifest.document_json["reference_tier"]
     assert render_manifest_document(snapshot_from_manifest(manifest)) == manifest.document_json

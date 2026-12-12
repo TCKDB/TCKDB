@@ -5,7 +5,8 @@ A release ships four NDJSON files, and shipping all four is the point:
 ``selected_records.ndjson``   what TCKDB recommends, each line carrying the
                               attribution (policy version, curator, rationale)
                               that makes it a recommendation rather than a
-                              guess.
+                              guess, and what the record rests on
+                              (``review.rests_on``, as the review badge states it).
 ``candidate_records.ndjson``  every scientific record the selection was made
                               *from*, selected or not, with its review state.
                               A release that shipped only the winners would be
@@ -54,6 +55,7 @@ from sqlalchemy.orm import Session
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     RecordReviewEventKind,
+    RecordReviewStatus,
     ReleaseArtifactKind,
     ReleaseSelectionAction,
     SubmissionRecordType,
@@ -65,6 +67,7 @@ from app.db.models.dataset_release import (
 )
 from app.db.models.record_review import RecordReview, RecordReviewEvent
 from app.db.models.species import SpeciesEntry
+from app.schemas.reads.scientific_common import RecordReviewBadge
 from app.services.data_license import RecordLicense
 from app.services.release.record_rights import LinkedRights, effective_licenses, linked_rights
 from app.services.release.records import (
@@ -78,6 +81,8 @@ from app.services.release.records import (
     serialize_records,
     subject_identities,
 )
+from app.services.scientific_read import profile as read_profile
+from app.services.scientific_read.common import attach_rests_on
 from app.services.species_merge import canonical_id
 
 NDJSON_MEDIA_TYPE = "application/x-ndjson"
@@ -464,6 +469,7 @@ def render_artifacts(
     actors = _actor_labels(
         session, {row.selected_by for row in state.all_selections} | attester_ids
     )
+    rests_on = selected_rests_on(session, {(row.record_type, row.record_id) for row in state.active})
 
     artifacts = [
         _render_selected(
@@ -478,6 +484,7 @@ def render_artifacts(
             licenses,
             policies,
             actors,
+            rests_on,
         ),
         _render_candidates(
             candidates_by_subject,
@@ -608,6 +615,30 @@ def _all_payloads(
     return out
 
 
+def selected_rests_on(
+    session: Session, pairs: Iterable[tuple[SubmissionRecordType, int]]
+) -> dict[tuple[SubmissionRecordType, int], dict[str, Any] | None]:
+    """Per record of ``pairs``, what it rests on in the shape the review badge states, ``None`` for a type that rests on nothing.
+
+    One statement per product type present, whatever the number of records. Built under the curated profile, which
+    is the one the manifest declares, so the bytes do not depend on the profile the caller reads under.
+    """
+    ids_by_type: dict[SubmissionRecordType, list[int]] = {}
+    for record_type, record_id in dict.fromkeys(pairs):
+        ids_by_type.setdefault(record_type, []).append(record_id)
+    out: dict[tuple[SubmissionRecordType, int], dict[str, Any] | None] = {}
+    token = read_profile.set_current_read_profile(read_profile.CURATED)
+    try:
+        for record_type, ids in ids_by_type.items():
+            badges = {record_id: RecordReviewBadge(status=RecordReviewStatus.approved) for record_id in ids}
+            attach_rests_on(session, record_type, badges)
+            for record_id, badge in badges.items():
+                out[(record_type, record_id)] = badge.rests_on.model_dump(mode="json") if badge.rests_on else None
+    finally:
+        read_profile.reset_current_read_profile(token)
+    return out
+
+
 def _review_block(review: RecordReview | None) -> dict[str, Any]:
     if review is None:
         return {"status": "not_reviewed", "reviewed_at": None, "first_approved_at": None}
@@ -630,11 +661,15 @@ def _render_selected(
     licenses: dict[tuple[SubmissionRecordType, int], RecordLicense],
     policies: dict[int, dict[str, Any]],
     actors: dict[int, dict[str, Any]],
+    rests_on: dict[tuple[SubmissionRecordType, int], dict[str, Any] | None],
 ) -> RenderedArtifact:
     lines = []
     for row in sorted(state.active, key=lambda r: r.id):
         key = (row.record_type, row.record_id)
         subject_key = (row.subject_type, row.subject_id)
+        review = _review_block(reviews.get(key))
+        if key in rests_on:
+            review["rests_on"] = rests_on[key]
         lines.append(
             {
                 "record_type": row.record_type.value,
@@ -658,7 +693,7 @@ def _render_selected(
                     "curator": actors.get(row.selected_by),
                     "curation_policy": policies.get(row.curation_policy_id),
                 },
-                "review": _review_block(reviews.get(key)),
+                "review": review,
                 "record": payloads.get(key, {}),
             }
         )

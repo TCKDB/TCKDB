@@ -42,7 +42,17 @@ from tckdb_client.retry import (
     DEFAULT_RETRY_STATUS_CODES,
     RetryPolicy,
 )
+from tckdb_client.curation_types import (
+    RecordSourceTask,
+    RecordSourceTaskPage,
+    SourceTaskOutcome,
+    SubmissionApprovalPlan,
+)
 from tckdb_client.scientific_types import (
+    RecordReviewBadge,
+    RestsOn,
+    RestsOnCounts,
+    WithdrawnRoot,
     CalculationSelectionRequest,
     ConformerSelectionRequest,
     RelativeConformerEnergyCompareManifest,
@@ -169,6 +179,14 @@ from tckdb_client.scientific_types import (
 )
 
 __all__ = [
+    "RecordReviewBadge",
+    "RecordSourceTask",
+    "RecordSourceTaskPage",
+    "RestsOn",
+    "RestsOnCounts",
+    "SourceTaskOutcome",
+    "SubmissionApprovalPlan",
+    "WithdrawnRoot",
     "CalculationSelectionRequest",
     "ConformerSelectionRequest",
     "RelativeConformerEnergyCompareManifest",

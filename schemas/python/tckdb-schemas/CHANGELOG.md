@@ -1,8 +1,12 @@
 # Changelog
 
+## 0.207.12 - 2026-12-12
+
+No schema changed. Approving a record returns `superseded_records_kept`; `required_sources_not_approved` (409) also covers an approval the database refuses at commit.
+
 ## 0.207.11 - 2026-12-12
 
-No schema changed. `PATCH /record-reviews/{record_type}/{record_id}` returns `superseded_records_kept`: the replaced records an approval left approved because the approved record rests on them, each with `record_type` and `record_ref`. `required_sources_not_approved` (409) is also returned when the database refuses an approval at commit; `context` then holds `record_type` and `record_ref`.
+No schema changed. The refusal-code list gains `selection_source_withdrawn` (422: a release selection, or a publish of a release holding one, names a record with a rejected or deprecated required source; the message names the record and each source by public ref and status). A source that was never approved or was reopened for review does not raise it.
 
 ## 0.207.10 - 2026-12-12
 

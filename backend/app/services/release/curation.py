@@ -15,10 +15,11 @@ forever.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import and_, literal_column, or_, select, union_all
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
@@ -37,8 +38,10 @@ from app.db.models.dataset_release import (
 from app.db.models.record_review import RecordReview
 from app.db.models.species import SpeciesEntry
 from app.schemas.reads.scientific_common import REVIEW_FLOOR_ORDER
+from app.services import review_sources
 from app.services.data_license import DEFAULT_DATA_LICENSE, record_licenses
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES, derive_evidence
+from app.services.record_refs import resolve_record_public_refs
 from app.services.release.artifacts import release_record_universe
 from app.services.release.record_rights import linked_rights
 from app.services.release.records import (
@@ -245,10 +248,13 @@ def publish_release(session: Session, release: DatasetRelease) -> DatasetRelease
     an ordinary upload for a released species between selection and
     publication is enough. See :func:`_assert_standing_selections_still_releasable`.
 
+    A standing selection whose record now has a rejected or deprecated required
+    source is refused as ``selection_source_withdrawn``, for the whole selection in one statement.
+
     :raises ReleaseCurationError: the release is not a draft, a standing
-        selection now names a reference-tier record or one below the approval
-        floor, or a record the release would ship has no compatible rights
-        basis.
+        selection now names a reference-tier record, one below the approval
+        floor or one with a withdrawn required source, or a record the release
+        would ship has no compatible rights basis.
     """
     if release.status is not DatasetReleaseStatus.draft:
         raise ReleaseStateConflict(
@@ -257,6 +263,7 @@ def publish_release(session: Session, release: DatasetRelease) -> DatasetRelease
         )
     _assert_standing_selections_not_reference_tier(session, release)
     _assert_standing_selections_still_approved(session, release)
+    _assert_standing_selections_source_free(session, release)
     _assert_standing_selections_still_releasable(session, release)
     release.status = DatasetReleaseStatus.published
     release.published_at = _naive_utcnow()
@@ -304,17 +311,128 @@ def _assert_standing_selections_not_reference_tier(
 def _assert_standing_selections_still_approved(
     session: Session, release: DatasetRelease
 ) -> None:
-    """Every selection that will ship must still be approved at publish time."""
-    for row in _standing_selections(session, release):
-        try:
-            _assert_record_is_approved(
-                session, record_type=row.record_type, record_id=row.record_id
-            )
-        except ReleaseCurationError as exc:
-            raise ReleaseCurationError(
-                f"selection_no_longer_approved: selection {row.public_ref} cannot "
-                f"be published -- {exc}"
-            ) from exc
+    """Every selection that will ship must still be approved at publish time.
+
+    One review statement for the whole selection and one evidence read per product type present.
+    """
+    standing = _standing_selections(session, release)
+    refusals = _approval_refusals(session, {(row.record_type, row.record_id) for row in standing})
+    for row in standing:
+        reason = refusals.get((row.record_type, row.record_id))
+        if reason is not None:
+            try:
+                raise ReleaseCurationError(reason)
+            except ReleaseCurationError as exc:
+                raise ReleaseCurationError(
+                    f"selection_no_longer_approved: selection {row.public_ref} cannot "
+                    f"be published -- {exc}"
+                ) from exc
+
+
+_Key = tuple[SubmissionRecordType, int]
+
+_WITHDRAWN_SQL_MARKER = "/* withdrawn_source */"
+
+
+def _withdrawn_selected(session: Session, pairs: set[_Key]) -> set[_Key]:
+    """The ``(record type, id)`` of ``pairs`` with a rejected or deprecated required source, in one statement.
+
+    A union over the product types present of :func:`review_sources.withdrawn_predicate`, so the cost does not
+    grow with the number of records. A type that rests on nothing runs no statement.
+    """
+    ids_by_type: dict[SubmissionRecordType, list[int]] = defaultdict(list)
+    for record_type, record_id in pairs:
+        ids_by_type[record_type].append(record_id)
+    branches = []
+    for record_type, ids in sorted(ids_by_type.items(), key=lambda item: item[0].value):
+        if record_type not in RECORD_TABLES:
+            continue
+        table = Base.metadata.tables[RECORD_TABLES[record_type]]
+        withdrawn = review_sources.withdrawn_predicate(table.c.id, record_type)
+        if withdrawn is None:
+            continue
+        branches.append(
+            select(literal_column(f"'{record_type.value}'").label("record_type"), table.c.id.label("record_id"))
+            .where(table.c.id.in_(sorted(ids)), withdrawn)
+        )
+    if not branches:
+        return set()
+    session.flush()
+    # The marker names the statement for the cost tests.
+    statement = union_all(branches[0].prefix_with(_WITHDRAWN_SQL_MARKER), *branches[1:])
+    return {(SubmissionRecordType(record_type), record_id) for record_type, record_id in session.execute(statement)}
+
+
+def _withdrawn_roots_named(session: Session, pairs: set[_Key]) -> dict[_Key, list[str]]:
+    """Per record of ``pairs``, the rejected or deprecated records that withdraw it as ``<type> <ref> (<status>)``.
+
+    The roots :func:`review_sources.withdrawn_roots` reports, so a record resting on one through a chain names it.
+    Public refs only. Read on the refusal path, so a refusal costs a few statements of its own.
+    """
+    ids_by_type: dict[SubmissionRecordType, list[int]] = defaultdict(list)
+    for record_type, record_id in pairs:
+        ids_by_type[record_type].append(record_id)
+    found: dict[_Key, list[review_sources.Root]] = {}
+    for record_type, ids in sorted(ids_by_type.items(), key=lambda item: item[0].value):
+        for record_id, roots in review_sources.withdrawn_roots(session, record_type, ids).items():
+            found[(record_type, record_id)] = roots
+    root_keys = {(kind, root_id) for roots in found.values() for kind, root_id, _, _ in roots}
+    refs = resolve_record_public_refs(session, sorted(root_keys, key=lambda k: (k[0].value, k[1])))
+    return {
+        key: sorted(
+            {
+                f"{kind.value} {refs[(kind, root_id)]} ({status.value})"
+                if (kind, root_id) in refs
+                else f"{kind.value} ({status.value})"
+                for kind, root_id, status, _ in roots
+            }
+        )
+        for key, roots in found.items()
+    }
+
+
+def _withdrawn_refusal(session: Session, pairs: set[_Key]) -> dict[_Key, str]:
+    """For each record of ``pairs``, ``<record ref> rests on <sources>``, naming only public refs."""
+    roots = _withdrawn_roots_named(session, pairs)
+    refs: dict[_Key, str | None] = {}
+    for record_type in {record_type for record_type, _ in pairs}:
+        by_id = public_refs_for(session, record_type=record_type, record_ids=[i for t, i in pairs if t is record_type])
+        refs.update({(record_type, record_id): ref for record_id, ref in by_id.items()})
+    return {
+        key: f"{refs.get(key) or key[0].value} rests on "
+        + (", ".join(roots[key]) if roots.get(key) else "a withdrawn source")
+        for key in pairs
+    }
+
+
+def _assert_record_sources_not_withdrawn(
+    session: Session, *, record_type: SubmissionRecordType, record_id: int
+) -> None:
+    """A release may not recommend a record resting on a rejected or deprecated source.
+
+    :raises ReleaseCurationError: ``selection_source_withdrawn``, naming the record and each source by public ref.
+    """
+    key = (record_type, record_id)
+    if key not in _withdrawn_selected(session, {key}):
+        return
+    raise ReleaseCurationError(
+        f"selection_source_withdrawn: {_withdrawn_refusal(session, {key})[key]}. A release may not recommend a "
+        "record resting on a rejected or deprecated source; select a different candidate."
+    )
+
+
+def _assert_standing_selections_source_free(session: Session, release: DatasetRelease) -> None:
+    """No selection that will ship may rest on a rejected or deprecated source: one statement for the lot."""
+    standing = _standing_selections(session, release)
+    withdrawn = _withdrawn_selected(session, {(row.record_type, row.record_id) for row in standing})
+    if not withdrawn:
+        return
+    first = next(row for row in standing if (row.record_type, row.record_id) in withdrawn)
+    key = (first.record_type, first.record_id)
+    raise ReleaseCurationError(
+        f"selection_source_withdrawn: selection {first.public_ref} cannot be published -- "
+        f"{_withdrawn_refusal(session, {key})[key]}."
+    )
 
 
 def _assert_standing_selections_still_releasable(
@@ -637,28 +755,56 @@ def _assert_record_is_approved(
     :raises ReleaseCurationError: no review row exists, its status is below
         :data:`app.services.scientific_read.profile.CURATED_REVIEW_FLOOR`, or it has a named evidence gap.
     """
-    review = session.scalars(
-        select(RecordReview).where(
-            RecordReview.record_type == record_type,
-            RecordReview.record_id == record_id,
-        )
-    ).first()
-    status = review.status if review is not None else RecordReviewStatus.not_reviewed
-    if REVIEW_FLOOR_ORDER[status] > REVIEW_FLOOR_ORDER[CURATED_REVIEW_FLOOR]:
-        raise ReleaseCurationError(
-            "record_not_approved: a release may only select a record at or "
-            f"above {CURATED_REVIEW_FLOOR.value!r} review status; this one is "
-            f"{status.value!r}. Review the record first, or select a different "
-            "candidate."
-        )
-    if record_type in PRODUCT_RECORD_TYPES:
-        evidence = derive_evidence(session, record_type, [record_id]).get(record_id)
-        if evidence is not None and evidence.gaps:
-            raise ReleaseCurationError(
-                "record_has_evidence_gaps: a release may only select a record that states what approval needs; "
-                f"this one leaves {', '.join(gap.value for gap in evidence.gaps)} unstated. State the field on "
-                "the record, or select a different candidate."
+    reason = _approval_refusals(session, {(record_type, record_id)}).get((record_type, record_id))
+    if reason is not None:
+        raise ReleaseCurationError(reason)
+
+
+def _approval_refusals(session: Session, pairs: set[_Key]) -> dict[_Key, str]:
+    """Why each record of ``pairs`` is not approved enough to select; a record that is approved and complete is absent.
+
+    One statement reads the review rows of the whole set, and one :func:`derive_evidence` call per product type present
+    reads the gaps of the records at or above the floor, so the cost follows the number of types and not of records.
+    """
+    if not pairs:
+        return {}
+    ordered = sorted(pairs, key=lambda key: (key[0].value, key[1]))
+    ids_by_type: dict[SubmissionRecordType, list[int]] = defaultdict(list)
+    for record_type, record_id in ordered:
+        ids_by_type[record_type].append(record_id)
+    rows = session.execute(
+        select(RecordReview.record_type, RecordReview.record_id, RecordReview.status).where(
+            or_(
+                *(
+                    and_(RecordReview.record_type == record_type, RecordReview.record_id.in_(ids))
+                    for record_type, ids in ids_by_type.items()
+                )
             )
+        )
+    )
+    statuses = {(record_type, record_id): status for record_type, record_id, status in rows}
+    refusals: dict[_Key, str] = {}
+    approved: dict[SubmissionRecordType, list[int]] = defaultdict(list)
+    for key in ordered:
+        status = statuses.get(key, RecordReviewStatus.not_reviewed)
+        if REVIEW_FLOOR_ORDER[status] > REVIEW_FLOOR_ORDER[CURATED_REVIEW_FLOOR]:
+            refusals[key] = (
+                "record_not_approved: a release may only select a record at or "
+                f"above {CURATED_REVIEW_FLOOR.value!r} review status; this one is "
+                f"{status.value!r}. Review the record first, or select a different "
+                "candidate."
+            )
+        elif key[0] in PRODUCT_RECORD_TYPES:
+            approved[key[0]].append(key[1])
+    for record_type, ids in approved.items():
+        for record_id, evidence in derive_evidence(session, record_type, ids).items():
+            if evidence.gaps:
+                refusals[(record_type, record_id)] = (
+                    "record_has_evidence_gaps: a release may only select a record that states what approval needs; "
+                    f"this one leaves {', '.join(gap.value for gap in evidence.gaps)} unstated. State the field on "
+                    "the record, or select a different candidate."
+                )
+    return refusals
 
 
 def _assert_record_has_rights_basis(
@@ -794,7 +940,8 @@ def add_selection(
 
     :raises ReleaseCurationError: the release is not a draft, the record type
         is not selectable, the record is reference tier, the record is below
-        the approval floor, no
+        the approval floor, a required source of the record is rejected or
+        deprecated (``selection_source_withdrawn``), no
         compatible rights basis stands for its deposit, the record or subject
         does not exist or does not match, or the subject already has a
         standing selection in this release (use :func:`supersede_selection` —
@@ -814,6 +961,7 @@ def add_selection(
     _assert_record_is_approved(
         session, record_type=record_type, record_id=record_id
     )
+    _assert_record_sources_not_withdrawn(session, record_type=record_type, record_id=record_id)
     _assert_record_has_rights_basis(
         session,
         record_type=record_type,
@@ -877,7 +1025,8 @@ def supersede_selection(
 
     :raises ReleaseCurationError: the release is not a draft, the row has
         already been superseded, the replacement is reference tier or below the
-        approval floor, or it does not belong to the same subject.
+        approval floor, a required source of it is rejected or deprecated
+        (``selection_source_withdrawn``), or it does not belong to the same subject.
     """
     release = superseded.dataset_release
     _assert_draft(release)
@@ -897,6 +1046,9 @@ def supersede_selection(
         session, record_type=superseded.record_type, record_id=record_id
     )
     _assert_record_is_approved(
+        session, record_type=superseded.record_type, record_id=record_id
+    )
+    _assert_record_sources_not_withdrawn(
         session, record_type=superseded.record_type, record_id=record_id
     )
     _assert_record_has_rights_basis(

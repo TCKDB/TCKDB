@@ -380,6 +380,7 @@ class RejectionCode(str, Enum):
     SELECTION_ALREADY_STANDS = "selection_already_stands"
     SELECTION_ALREADY_SUPERSEDED = "selection_already_superseded"
     SELECTION_NO_LONGER_APPROVED = "selection_no_longer_approved"
+    SELECTION_SOURCE_WITHDRAWN = "selection_source_withdrawn"
     SMILES_TOO_LONG = "smiles_too_long"
     SP_ENERGY_COMPONENT_DERIVED = "sp_energy_component_derived"
     SP_ENERGY_COMPONENT_DUPLICATE = "sp_energy_component_duplicate"
@@ -775,6 +776,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.SCF_STABILITY_SOURCE_CYCLE,
         RejectionCode.SCF_STABILITY_SOURCE_GEOMETRY_MISMATCH,
         RejectionCode.SELECTION_NO_LONGER_APPROVED,
+        RejectionCode.SELECTION_SOURCE_WITHDRAWN,
         RejectionCode.SMILES_TOO_LONG,
         RejectionCode.SP_ENERGY_COMPONENT_DERIVED,
         RejectionCode.SP_ENERGY_COMPONENT_DUPLICATE,
@@ -1259,6 +1261,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.SELECTION_ALREADY_STANDS: frozenset({409}),
     RejectionCode.SELECTION_ALREADY_SUPERSEDED: frozenset({409}),
     RejectionCode.SELECTION_NO_LONGER_APPROVED: frozenset({422}),
+    RejectionCode.SELECTION_SOURCE_WITHDRAWN: frozenset({422}),
     RejectionCode.SMILES_TOO_LONG: frozenset({422}),
     RejectionCode.SP_ENERGY_COMPONENT_DERIVED: frozenset({422}),
     RejectionCode.SP_ENERGY_COMPONENT_DUPLICATE: frozenset({422}),

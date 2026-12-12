@@ -144,6 +144,24 @@ _TYPED: tuple[tuple[str, str, str, str | None, str | None, str], ...] = (
         "tests/test_record_deletion.py",
     ),
     ("GET", "/api/v1/auth/me", "me", None, None, "tests/test_client.py"),
+    # --- Curator workflow ---------------------------------------------
+    # Methods for curator tooling; the server gates each on the curator or admin role.
+    (
+        "GET", "/api/v1/submissions/{submission_id}/approval-plan", "approval_plan", None, None,
+        "tests/test_approval_plan.py",
+    ),
+    (
+        "GET", "/api/v1/record-source-tasks", "list_record_source_tasks", None, None,
+        "tests/test_record_source_tasks.py",
+    ),
+    (
+        "GET", "/api/v1/record-source-tasks/{task_ref}", "get_record_source_task", None, None,
+        "tests/test_record_source_tasks.py",
+    ),
+    (
+        "POST", "/api/v1/record-source-tasks/{task_ref}/resolve", "resolve_record_source_task", None, None,
+        "tests/test_record_source_tasks.py",
+    ),
     # --- Contribution bundles ---------------------------------------
     (
         "POST", "/api/v1/bundles/dry-run", "bundle_dry_run", None,
@@ -989,9 +1007,6 @@ _NOT_APPLICABLE: tuple[tuple[str, str, str], ...] = tuple(
         ("POST", "/api/v1/curation/species-names/{name_ref}/retire"),
         ("GET", "/api/v1/curation/structure-evidence-findings"),
         ("POST", "/api/v1/curation/structure-evidence-findings"),
-        ("GET", "/api/v1/record-source-tasks"),
-        ("GET", "/api/v1/record-source-tasks/{task_ref}"),
-        ("POST", "/api/v1/record-source-tasks/{task_ref}/resolve"),
         ("GET", "/api/v1/record-reviews"),
         ("GET", "/api/v1/record-reviews/queue"),
         ("GET", "/api/v1/record-reviews/{record_type}/{record_id}"),
@@ -1010,7 +1025,6 @@ _NOT_APPLICABLE: tuple[tuple[str, str, str], ...] = tuple(
         ("GET", "/api/v1/machine-review/providers"),
         ("POST", "/api/v1/machine-review/lessons"),
         ("GET", "/api/v1/submissions/{submission_id}/approval-sample"),
-        ("GET", "/api/v1/submissions/{submission_id}/approval-plan"),
         ("POST", "/api/v1/submissions/{submission_id}/approve"),
         ("POST", "/api/v1/submissions/{submission_ref}/rights-attestations"),
         ("POST", "/api/v1/submissions/{submission_id}/reject"),

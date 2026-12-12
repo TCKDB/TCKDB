@@ -36,11 +36,13 @@ FORMATS.register(REVIEW_POLICY, 2, VersionRef(name=REVIEW_POLICY, version=2), cu
 # family text the depositor typed under ``depositor_supplied``, and a network's record states its ``surface_key``.
 # Version 3: each record line states the ``license`` it ships under, and the ``rights`` block counts records per
 # licence and holds each notice text once.
-# Version 4: reference-tier records are not candidates; the document counts them under ``reference_tier``. Versions 2 and
-# 3 stay readable for the releases frozen under them.
+# Version 4: reference-tier records are not candidates; the document counts them under ``reference_tier``.
+# Version 5: each selected record line states ``review.rests_on``. Versions 2 to 4 stay readable for the releases frozen
+# under them.
 FORMATS.register(DATASET_RELEASE, 2, VersionRef(name=DATASET_RELEASE, version=2), current=False)
 FORMATS.register(DATASET_RELEASE, 3, VersionRef(name=DATASET_RELEASE, version=3), current=False)
-FORMATS.register(DATASET_RELEASE, 4, VersionRef(name=DATASET_RELEASE, version=4), current=True)
+FORMATS.register(DATASET_RELEASE, 4, VersionRef(name=DATASET_RELEASE, version=4), current=False)
+FORMATS.register(DATASET_RELEASE, 5, VersionRef(name=DATASET_RELEASE, version=5), current=True)
 # Version 2 of the export and the ML export: no export picks a record any more. The native export lists every
 # qualifying record (its manifest says ``records``, not ``collapse`` / ``selection_policy``), and the ML species export
 # carries ``thermos``, a list, where version 1 carried the one thermo it had picked. Pre-release, so version 1 is not kept.
