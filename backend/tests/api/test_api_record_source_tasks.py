@@ -62,6 +62,8 @@ def test_a_curator_lists_open_tasks_by_ref(client, db_session, curator):
     assert item["state"] == "open" and item["record_type"] == "thermo" and item["source_type"] == "calculation"
     assert item["source_status_at_open"] == "rejected" and item["source_status_now"] == "rejected"
     assert item["task_ref"].startswith("rstk_")
+    assert item["outcome"] is None
+    assert item["via_type"] == "calculation" and item["via_ref"] == shared.public_ref
     assert integer_id_leaks(body) == []
 
 
@@ -83,11 +85,12 @@ def test_resolve_closes_the_task_and_is_idempotent(client, db_session, curator):
     _opened(db_session, curator)
     (first, second) = client.get(URL).json()["items"]
 
-    resolved = client.post(f"{URL}/{first['task_ref']}/resolve", json={"note": "source re-reviewed"})
-    again = client.post(f"{URL}/{first['task_ref']}/resolve", json={"note": "ignored"})
+    resolved = client.post(f"{URL}/{first['task_ref']}/resolve", json={"outcome": "stands", "note": "source re-reviewed"})
+    again = client.post(f"{URL}/{first['task_ref']}/resolve", json={"outcome": "affected", "note": "ignored"})
 
     assert resolved.status_code == 200, resolved.text[:800]
     assert resolved.json()["state"] == "resolved" and resolved.json()["resolution_note"] == "source re-reviewed"
+    assert resolved.json()["outcome"] == "stands"
     assert resolved.json()["resolved_at"] is not None
     assert again.status_code == 200 and again.json() == resolved.json()
     assert integer_id_leaks(resolved.json()) == []
@@ -95,6 +98,28 @@ def test_resolve_closes_the_task_and_is_idempotent(client, db_session, curator):
     assert client.get(f"{URL}?state=resolved").json()["total"] == 1
     assert client.get(f"{URL}?state=all").json()["total"] == 2
     assert client.get(f"{URL}/{first['task_ref']}").json()["state"] == "resolved"
+
+
+def test_resolve_without_an_outcome_is_refused(client, db_session, curator):
+    _opened(db_session, curator)
+    (first, _second) = client.get(URL).json()["items"]
+    path = f"{URL}/{first['task_ref']}/resolve"
+
+    assert client.post(path).status_code == 422
+    assert client.post(path, json={}).status_code == 422
+    assert client.post(path, json={"note": "only a note"}).status_code == 422
+    assert client.post(path, json={"outcome": "maybe"}).status_code == 422
+    assert client.get(f"{URL}/{first['task_ref']}").json()["state"] == "open"
+
+
+def test_a_note_is_optional(client, db_session, curator):
+    _opened(db_session, curator)
+    (first, _second) = client.get(URL).json()["items"]
+
+    resolved = client.post(f"{URL}/{first['task_ref']}/resolve", json={"outcome": "affected"})
+
+    assert resolved.status_code == 200, resolved.text[:500]
+    assert resolved.json()["outcome"] == "affected" and resolved.json()["resolution_note"] is None
 
 
 def test_unknown_and_foreign_refs(client, db_session, curator):
