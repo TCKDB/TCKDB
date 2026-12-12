@@ -273,8 +273,8 @@ echoed in the response's `request` block.
   reported network solve, stays unapproved. A record approved
   earlier, or whose source was reopened since, can still rest on
   unreviewed evidence, and `curated` shows you that rather than hiding it. A record
-  whose required source is later rejected or deprecated is below the curated floor, its
-  totals and summaries leave it out, and a curator sees one open `record_source_task` for
+  whose required source is later rejected or deprecated is below the curated floor: lists
+  omit it, totals and summaries agree with the omission, and a curator sees one open `record_source_task` for
   it; its status does not change by itself. It reports
   `profile_recommendation: approved_floor_only`: the floor was applied to
   the records returned, and nothing further is claimed.
