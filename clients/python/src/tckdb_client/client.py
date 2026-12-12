@@ -1754,9 +1754,10 @@ class TCKDBClient:
     ) -> RecordSourceTask:
         """``POST /record-source-tasks/{task_ref}/resolve`` — close a task with the curator's answer.
 
-        ``outcome`` is required. ``stands`` stops the withdrawal at this record: it is no longer withdrawn by that
-        source, and nothing above it is withdrawn through it. ``affected`` leaves it withdrawn. Any other value
-        raises :class:`ValueError` before a request is sent. ``note`` is sent only when given.
+        ``outcome`` is required. ``stands`` stops the withdrawal at this record: no record above it is withdrawn by
+        that source through it, while the source keeps the status it had when the task was resolved. ``affected``
+        leaves it withdrawn. Any other value raises :class:`ValueError` before a request is sent. ``note`` is sent
+        only when given.
 
         The server refuses an unknown ref with 404 ``handle_not_found``, a ref of another type or a missing
         ``outcome`` with 422 (``handle_type_mismatch`` for the former), and a caller who is not a curator with 403.

@@ -27,7 +27,8 @@ SENTENCE = (
     " Each product record's review.rests_on counts the sources its approval rests on by review status; "
     "sources_withdrawn is true when a required source is rejected (at any depth of the chain) or deprecated "
     "(direct sources only), and withdrawn_roots names those sources, each with direct true or false. "
-    "A curator's stands on a record in the middle of a chain clears every record above it that was withdrawn only through it. "
+    "A curator's stands on a record in the middle of a chain means no record above it is withdrawn by that source "
+    "through it, while the source keeps the status it had when the task was resolved. "
     "Curated reads leave withdrawn records out, and a curated detail sends sources_withdrawn with no roots."
 )
 

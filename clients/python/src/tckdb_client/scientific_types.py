@@ -158,8 +158,8 @@ class RestsOn(TypedDict):
 
     ``sources_withdrawn`` is true when a required source is withdrawing the record. A rejected source withdraws
     through the chain of required sources at any depth; a deprecated one withdraws only its direct dependents. A
-    curator resolving a record's task as ``stands`` stops the chain there: that record is no longer withdrawn by that
-    source, and every record above it that was withdrawn only through it is cleared too.
+    curator resolving a record's task as ``stands`` stops the chain there: no record above it is withdrawn by that
+    source through it, while the source keeps the status it had when the task was resolved.
 
     ``withdrawn_roots`` names the withdrawing sources. It is empty when ``sources_withdrawn`` is false, and also under
     the ``curated`` profile, which sends only the ``withheld`` counts: there an empty list beside

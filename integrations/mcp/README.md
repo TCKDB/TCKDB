@@ -381,8 +381,8 @@ A product record's `review` badge carries `rests_on`: counts of the sources its 
 
 - **`sources_withdrawn`:** true when a required source is rejected or deprecated and no curator has cleared the
   record. A rejected source withdraws through the chain of required sources at any depth; a deprecated one withdraws
-  only its direct dependents. A curator's `stands` on a record in the middle of a chain clears every record above it that was
-  withdrawn only through it.
+  only its direct dependents. A curator's `stands` on a record in the middle of a chain means no record above it is withdrawn by
+  that source through it, while the source keeps the status it had when the task was resolved.
 - **`withdrawn_roots`:** the rejected or deprecated sources that withdraw the record, each as `ref`, `kind`, `status`
   and `direct` (true for one of the record's own required sources, false when reached further down the chain). Empty
   when `sources_withdrawn` is false, and empty in a curated detail even when it is true: read the flag, not the list.

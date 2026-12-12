@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-- The description of each tool whose records carry a review badge (`tckdb_get_species_entry_thermo`, `tckdb_search_thermo`, `tckdb_get_reaction_entry_kinetics`, `tckdb_search_kinetics`, `tckdb_statmech_search`, `tckdb_statmech_detail`, `tckdb_transport_search`, `tckdb_transport_detail`, `tckdb_network_solve_search`, `tckdb_network_solve_detail`) now says what `review.rests_on`, `sources_withdrawn` and `withdrawn_roots` mean: a rejected source withdraws through the chain, a deprecated one only its direct dependents, and a curator's `stands` mid-chain clears every record above it. A curated detail sends `withdrawn_roots` empty. Each root carries `direct`.
+- The description of each tool whose records carry a review badge (`tckdb_get_species_entry_thermo`, `tckdb_search_thermo`, `tckdb_get_reaction_entry_kinetics`, `tckdb_search_kinetics`, `tckdb_statmech_search`, `tckdb_statmech_detail`, `tckdb_transport_search`, `tckdb_transport_detail`, `tckdb_network_solve_search`, `tckdb_network_solve_detail`) now says what `review.rests_on`, `sources_withdrawn` and `withdrawn_roots` mean: a rejected source withdraws through the chain, a deprecated one only its direct dependents, and a curator's `stands` mid-chain means no record above it is withdrawn by that source through it, while the source keeps the status it had when the task was resolved. A curated detail sends `withdrawn_roots` empty. Each root carries `direct`.
 - Results are unchanged. There is no tool for record-source tasks: none of the server's tools writes a record or calls a curator route.
 
 ## 0.23.0 - 2026-12-11
