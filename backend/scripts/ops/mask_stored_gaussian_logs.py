@@ -27,6 +27,9 @@ digest is part of what they cover; ``accepted_calculations`` in the report count
 
 A digest whose latest integrity observation is a break, or whose object cannot be read, is skipped and reported.
 
+Afterwards, unless ``--sha256`` limits the run, it removes the uploaded file bodies from the stored request of every
+finished upload job (``job_payloads`` in the report); a queued or running job keeps its request.
+
 Exit codes: 0 done (or dry run); 1 at least one digest was skipped or failed; 2 refused.
 """
 
@@ -42,15 +45,17 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from sqlalchemy import func, select, text, update  # noqa: E402
+from sqlalchemy import Text, cast, func, select, text, update  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.db.models.calculation import CalculationArtifact  # noqa: E402
-from app.db.models.common import ArtifactStorageEncoding  # noqa: E402
+from app.db.models.common import ArtifactStorageEncoding, UploadJobStatus  # noqa: E402
+from app.db.models.upload_job import UploadJob  # noqa: E402
 from app.services import artifact_storage  # noqa: E402
 from app.services.artifact_compression import enqueue, lock_digest_for_reference  # noqa: E402
 from app.services.artifact_integrity import digests_with_recorded_breaks  # noqa: E402
 from app.services.artifact_masking import mask_for_storage  # noqa: E402
+from app.services.upload_job_payload import holds_artifact_content, without_artifact_content  # noqa: E402
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -68,6 +73,9 @@ _REPAIR_COLUMNS = (
     "masking_rule",
     "masking_rule_version",
 )
+
+_FINISHED = (UploadJobStatus.complete, UploadJobStatus.failed)
+_JOB_BATCH = 100
 
 _TEST_DB_NAME = re.compile(r"^tckdb_test(?:_[A-Za-z0-9_]+)?$")
 
@@ -171,6 +179,40 @@ def _switch_rows(session: Session, old_sha: str, new_sha: str, masked: bytes, ur
     return len(locked)
 
 
+def scrub_job_payloads(session_factory, *, apply: bool) -> int:
+    """Remove the uploaded file bodies from the stored request of every finished upload job; returns how many.
+
+    A queued or running job keeps its request: it still has to be run. Each batch is its own transaction, and a job
+    already scrubbed is not found again.
+    """
+    with session_factory() as session:
+        ids = [
+            str(job_id)
+            for job_id in session.scalars(
+                select(UploadJob.id)
+                .where(
+                    UploadJob.status.in_(_FINISHED),
+                    cast(UploadJob.payload, Text).like('%"content_base64"%'),
+                )
+                .order_by(UploadJob.created_at, UploadJob.id)
+            )
+        ]
+    if not apply:
+        return len(ids)
+    scrubbed = 0
+    for start in range(0, len(ids), _JOB_BATCH):
+        with session_factory() as session:
+            with session.begin():
+                for job in session.scalars(
+                    select(UploadJob).where(UploadJob.id.in_(ids[start : start + _JOB_BATCH])).with_for_update()
+                ):
+                    if job.status in _FINISHED and holds_artifact_content(job.payload):
+                        job.payload = without_artifact_content(job.payload)
+                        scrubbed += 1
+                session.flush()
+    return scrubbed
+
+
 def run(
     session_factory,
     *,
@@ -232,6 +274,13 @@ def run(
         f"summary {label}={masked_digests} rows={rows_moved} unchanged={unchanged} failed={failed} "
         f"accepted_calculations={accepted}"
     )
+    if sha256 is None:
+        try:
+            jobs = scrub_job_payloads(session_factory, apply=apply)
+            out(f"job_payloads {'scrubbed' if apply else 'would_scrub'}={jobs}")
+        except Exception as exc:
+            failed += 1
+            out(f"  FAILED job payloads: {type(exc).__name__}: {exc}")
     if not apply:
         out("dry run: nothing was written; run with --apply to mask")
     return EXIT_FAILED if failed else EXIT_OK

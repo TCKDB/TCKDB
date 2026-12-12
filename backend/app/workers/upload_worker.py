@@ -32,6 +32,7 @@ from app.services.deposit_warnings import reset_deposit_notes, store_deposit_war
 from app.services.public_refs import public_refs_by_id
 from app.services.record_review import ReviewPolicy
 from app.services.submission import mark_ingestion_failed, mark_ingestion_succeeded
+from app.services.upload_job_payload import without_artifact_content
 from app.services.upload_request_warnings import (
     computed_reaction_request_warnings,
     conformer_request_warnings,
@@ -108,6 +109,14 @@ def _claim_one_job(session: Session) -> UploadJob | None:
             raise
         return job
     return None
+
+
+def _drop_file_content(job: UploadJob) -> None:
+    """Remove the uploaded file bodies from a job that will not run again.
+
+    The stored objects are the copies TCKDB keeps; the request would otherwise hold the unmasked originals.
+    """
+    job.payload = without_artifact_content(job.payload)
 
 
 def _heartbeat_job(session: Session, job: UploadJob) -> None:
@@ -470,6 +479,7 @@ def _fail_expired_exhausted_jobs(session: Session) -> int:
         job.lease_expires_at = None
         job.heartbeat_at = now
         job.error = job.error or "Worker lease expired after final permitted attempt."
+        _drop_file_content(job)
         submission = _submission_for_job(session, job)
         if submission is not None:
             mark_ingestion_failed(
@@ -619,6 +629,7 @@ def run_one_job(session: Session, job: UploadJob) -> None:
             }
 
     # The exactly-once fence, flushed outside any savepoint.
+    _drop_file_content(job)
     job.status = UploadJobStatus.complete
     job.completed_at = _utcnow()
     job.lease_expires_at = None
@@ -710,6 +721,7 @@ def _process_one_cycle() -> bool:
                         if terminal or job.attempts >= job.max_attempts:
                             job.status = UploadJobStatus.failed
                             job.completed_at = _utcnow()
+                            _drop_file_content(job)
                             submission = _submission_for_job(session, job)
                             if submission is not None:
                                 mark_ingestion_failed(

@@ -20,7 +20,10 @@ from app.db.models.common import (
     ArtifactStorageEncoding,
     RecordReviewStatus,
     SubmissionRecordType,
+    UploadJobKind,
+    UploadJobStatus,
 )
+from app.db.models.upload_job import UploadJob
 from app.services import artifact_compression as compression
 from app.services import artifact_storage
 from app.services.artifact_masking import mask_for_storage
@@ -371,3 +374,73 @@ def test_a_run_must_say_whether_it_writes(capsys) -> None:
         tool.main([])
     with pytest.raises(SystemExit):
         tool.main(["--dry-run", "--apply"])
+
+
+def _job(world, status: UploadJobStatus, *, with_content: bool = True) -> UploadJob:
+    artifact = {"kind": "output_log", "filename": "opt.log"}
+    if with_content:
+        artifact["content_base64"] = "QUJD" * 100
+    job = UploadJob(
+        kind=UploadJobKind.thermo, status=status, payload={"calculations": [{"artifacts": [artifact]}]}
+    )
+    world.session.add(job)
+    world.session.flush()
+    return job
+
+
+def _payload_line(lines: list[str]) -> dict[str, int]:
+    (line,) = [line for line in lines if line.startswith("job_payloads ")]
+    return {key: int(value) for key, value in (pair.split("=") for pair in line.split()[1:])}
+
+
+def _jobs(world) -> dict[UploadJobStatus, UploadJob]:
+    return {
+        UploadJobStatus.complete: _job(world, UploadJobStatus.complete),
+        UploadJobStatus.failed: _job(world, UploadJobStatus.failed),
+        UploadJobStatus.queued: _job(world, UploadJobStatus.queued),
+        UploadJobStatus.processing: _job(world, UploadJobStatus.processing),
+    }
+
+
+def test_a_dry_run_counts_finished_job_payloads_and_changes_none(world) -> None:
+    jobs = _jobs(world)
+
+    _, lines = _run(world, apply=False)
+
+    assert _payload_line(lines) == {"would_scrub": 2}
+    for job in jobs.values():
+        world.session.refresh(job)
+        assert "content_base64" in str(job.payload)
+
+
+def test_apply_scrubs_finished_job_payloads_only_and_a_second_run_changes_nothing(world) -> None:
+    jobs = _jobs(world)
+    kept = _job(world, UploadJobStatus.complete, with_content=False)
+    kept_payload = dict(kept.payload)
+
+    code, lines = _run(world)
+
+    assert code == 0
+    assert _payload_line(lines) == {"scrubbed": 2}
+    for job in jobs.values():
+        world.session.refresh(job)
+    for status in (UploadJobStatus.complete, UploadJobStatus.failed):
+        assert "content_base64" not in str(jobs[status].payload)
+        assert jobs[status].payload["calculations"][0]["artifacts"][0]["filename"] == "opt.log"
+    for status in (UploadJobStatus.queued, UploadJobStatus.processing):
+        assert "content_base64" in str(jobs[status].payload), "a job that can still run keeps its request"
+    world.session.refresh(kept)
+    assert kept.payload == kept_payload
+
+    _, again = _run(world)
+    assert _payload_line(again) == {"scrubbed": 0}
+
+
+def test_a_run_for_one_digest_leaves_job_payloads_alone(world) -> None:
+    jobs = _jobs(world)
+
+    _, lines = _run(world, sha256="0" * 64)
+
+    assert not [line for line in lines if line.startswith("job_payloads ")]
+    world.session.refresh(jobs[UploadJobStatus.complete])
+    assert "content_base64" in str(jobs[UploadJobStatus.complete].payload)
