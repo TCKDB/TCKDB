@@ -8,6 +8,7 @@ import ReviewQueuePage from "./ReviewQueuePage"
 import { ADVERSARIAL, expectNoAdversarialText, expectNoDepositorText, expectPlanted, plantSentinels, setAt } from "../test/depositorSentinel"
 import { AuthProvider } from "../components/AuthProvider"
 import * as fx from "../test/machineReviewFixtures"
+import { CALC_REF, STATMECH_REF, refusalBody } from "../test/restsOnFixtures"
 
 /**
  * Record review is the one surface in this app where a click changes
@@ -50,6 +51,7 @@ afterAll(() => server.close())
 
 const QUEUE = "/api/v1/record-reviews/queue"
 const PATCH_BASE = "/api/v1/record-reviews"
+const PLAN = "/api/v1/submissions/:id/approval-plan"
 
 const curator = {
     id: 1,
@@ -68,6 +70,8 @@ function meIs(who: Record<string, unknown>) {
         http.get("/api/v1/submissions/machine-review-overview", () => HttpResponse.json(fx.overviewPage())),
         http.get("/api/v1/machine-review/providers", () => HttpResponse.json(fx.providers())),
         http.get("/api/v1/auth/me", () => HttpResponse.json(who)),
+        // The plan is read only under a Submission filter; a submission that cannot be approved answers 400.
+        http.get(PLAN, () => HttpResponse.json({ code: "domain_error", detail: "not approvable" }, { status: 400 })),
     )
 }
 
@@ -2362,5 +2366,123 @@ describe("requesting a machine review from the queue", () => {
         renderWithLocation()
         expect(await screen.findByRole("alert")).toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "Request machine review" })).toBeNull()
+    })
+})
+
+describe("an approval refused because its sources are not approved", () => {
+    const THM = "thm_9c2m7q4x8ta3ndrwe5hvzbj6y1"
+    const WITH_REF = subject([record({ record_public_ref: THM })])
+
+    async function approveRow() {
+        const user = userEvent.setup()
+        await user.click(reviewButtonIn(await subjectFor("spe_h2o")))
+        await user.selectOptions(screen.getByLabelText(/New review state/), "approved")
+        await user.click(screen.getByRole("button", { name: "Record this judgement" }))
+    }
+
+    it("shows the sources it waits on, counted once each, with a waiting marker and no server detail", async () => {
+        meIs(curator)
+        queueIs([WITH_REF])
+        server.use(http.patch(`${PATCH_BASE}/:type/:id`, () => HttpResponse.json(refusalBody(), { status: 409 })))
+        renderPage()
+        await approveRow()
+
+        const alert = await screen.findByRole("alert")
+        expect(alert).toHaveTextContent("Approval refused")
+        expect(alert).toHaveTextContent("Waiting on 2 sources")
+        expect(alert).toHaveTextContent(CALC_REF)
+        expect(alert).toHaveTextContent(STATMECH_REF)
+        expect(within(alert).getByRole("link", { name: CALC_REF })).toHaveAttribute("href", `/calculations/${CALC_REF}`)
+        expect(document.body.textContent).not.toContain("DETAIL_SENTINEL")
+        expect(alert.textContent).not.toMatch(/[a-z]+_[a-z]+ /)
+    })
+
+    it("shows the same panel when the row has left the view", async () => {
+        meIs(curator)
+        let reads = 0
+        server.use(
+            http.get(QUEUE, () => {
+                reads += 1
+                return HttpResponse.json(queuePageBody(reads === 1 ? [WITH_REF] : []))
+            }),
+            http.patch(`${PATCH_BASE}/:type/:id`, () => HttpResponse.json(refusalBody(), { status: 409 })),
+        )
+        renderPage()
+        await approveRow()
+
+        const alert = await screen.findByText(/no longer in this view/i)
+        const panel = alert.closest("[role=alert]") as HTMLElement
+        expect(panel).toHaveTextContent("Waiting on 2 sources")
+        expect(panel).toHaveTextContent(CALC_REF)
+        expect(document.body.textContent).not.toContain("DETAIL_SENTINEL")
+    })
+
+    it("keeps other refusals as the server words them", async () => {
+        meIs(curator)
+        queueIs([WITH_REF])
+        server.use(http.patch(`${PATCH_BASE}/:type/:id`, () => HttpResponse.json({ code: "domain_error", detail: "Not allowed here." }, { status: 400 })))
+        renderPage()
+        await approveRow()
+        expect(await screen.findByRole("alert")).toHaveTextContent("Not allowed here.")
+    })
+})
+
+describe("the approval plan under a Submission filter", () => {
+    const THM = "thm_9c2m7q4x8ta3ndrwe5hvzbj6y1"
+    const OTHER = "thm_other_row_not_in_plan_xxxxxx"
+
+    function planIs(wouldRefuse: Record<string, unknown>[]) {
+        const asked: string[] = []
+        server.use(http.get(PLAN, ({ params }) => {
+            asked.push(String(params.id))
+            return HttpResponse.json({ submission_ref: "sub_x", refusal_code: null, would_refuse: wouldRefuse })
+        }))
+        return asked
+    }
+
+    it("reads the plan once and marks the rows it would refuse", async () => {
+        meIs(curator)
+        queueIs([subject([record({ record_public_ref: THM }), record({ id: 12, record_id: 5, record_public_ref: OTHER })])])
+        const asked = planIs([{
+            record_type: "thermo", record_ref: THM, reason: "required_sources_not_approved",
+            required_sources: [
+                { record_type: "calculation", record_ref: CALC_REF, role: "opt", review_status: "not_reviewed" },
+                { record_type: "calculation", record_ref: CALC_REF, role: "freq", review_status: "not_reviewed" },
+                { record_type: "statmech", record_ref: STATMECH_REF, role: "composite", review_status: "under_review" },
+            ],
+        }])
+        renderPage("?submission=7")
+        expect(await screen.findByText("Waiting on 2 sources")).toBeInTheDocument()
+        expect(screen.getAllByText(/Waiting on/)).toHaveLength(1)
+        expect(asked).toEqual(["7"])
+    })
+
+    it("ignores a row the plan refuses for another reason", async () => {
+        meIs(curator)
+        queueIs([subject([record({ record_public_ref: THM })])])
+        planIs([{ record_type: "thermo", record_ref: THM, reason: "evidence_gaps_open", required_sources: [] }])
+        renderPage("?submission=7")
+        await screen.findByText("spe_h2o")
+        await waitFor(() => expect(screen.queryByText(/Waiting on/)).toBeNull())
+    })
+
+    it("shows nothing extra and no error when the plan is refused", async () => {
+        meIs(curator)
+        queueIs([subject([record({ record_public_ref: THM })])])
+        renderPage("?submission=7")
+        await screen.findByText("spe_h2o")
+        expect(screen.queryByText(/Waiting on/)).toBeNull()
+        expect(screen.queryByRole("alert")).toBeNull()
+    })
+
+    it("asks for no plan when no submission is chosen", async () => {
+        meIs(curator)
+        queueIs([H2O])
+        const requested: string[] = []
+        server.events.on("request:start", ({ request }) => requested.push(new URL(request.url).pathname))
+        renderPage()
+        await screen.findByText("spe_h2o")
+        expect(requested.filter((path) => path.includes("approval-plan"))).toEqual([])
+        server.events.removeAllListeners()
     })
 })

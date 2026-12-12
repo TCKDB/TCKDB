@@ -13,6 +13,7 @@ import { TableOfContents } from "./TableOfContents"
 // component test rendered in isolation needs it directly to exercise
 // `.t-preserve-case`'s real computed style.
 import "../design-system.css"
+import { CALC_REF, restsOnNotApproved, restsOnWithdrawn } from "../test/restsOnFixtures"
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
@@ -1930,5 +1931,37 @@ describe("EntryThermoSection -- no depositor-typed text", () => {
         expect(screen.getByText("Group-additivity estimation")).toBeVisible()
 
         expectNoDepositorText()
+    })
+})
+
+describe("EntryThermoSection: what a record rests on", () => {
+    it("shows the withdrawn label on the card of the record whose source was withdrawn, and only there", async () => {
+        const [alpha, beta, gamma] = mockRecords() as Record<string, unknown>[]
+        const withdrawn = restsOnWithdrawn([{ ref: CALC_REF, kind: "calculation", status: "rejected", direct: true }])
+        const records = [{ ...alpha, review: { ...(alpha.review as object), rests_on: withdrawn } }, beta, gamma]
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse({ records }))))
+        page()
+        await screen.findByText("thm_alpha")
+        const labels = screen.getAllByText("A source was withdrawn")
+        expect(labels).toHaveLength(1)
+        expect(labels[0].closest("article")).toHaveTextContent("thm_alpha")
+        expect(screen.getByRole("link", { name: CALC_REF })).toHaveAttribute("href", `/calculations/${CALC_REF}`)
+    })
+
+    it("shows the quieter label for a record resting on sources that are not approved", async () => {
+        const [alpha, beta, gamma] = mockRecords() as Record<string, unknown>[]
+        const records = [{ ...alpha, review: { ...(alpha.review as object), rests_on: restsOnNotApproved() } }, beta, gamma]
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse({ records }))))
+        page()
+        await screen.findByText("thm_alpha")
+        expect(screen.getByText(/Rests on 2 sources not yet approved/)).toBeInTheDocument()
+        expect(screen.queryByText("A source was withdrawn")).toBeNull()
+    })
+
+    it("shows no label when no record has anything to say", async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse())))
+        page()
+        await screen.findByText("thm_alpha")
+        expect(document.querySelector("[data-rests-on]")).toBeNull()
     })
 })

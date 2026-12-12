@@ -1,3 +1,4 @@
+import { CALC_REF, restsOnNotApproved, restsOnWithdrawn } from "../test/restsOnFixtures"
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
@@ -1857,5 +1858,30 @@ describe("EntryStatmechSection -- no depositor-typed text", () => {
 
         expectNoDepositorText()
         expectNoAdversarialText()
+    })
+})
+
+describe("EntryStatmechSection: what a record rests on", () => {
+    function withRestsOn(restsOn: unknown) {
+        const [one, two] = mockRecords() as Record<string, any>[]
+        return [{ ...one, statmech: { ...one.statmech, review: { ...one.statmech.review, rests_on: restsOn } } }, two]
+    }
+
+    it("shows the withdrawn label on the card of the affected record only", async () => {
+        const records = withRestsOn(restsOnWithdrawn([{ ref: CALC_REF, kind: "calculation", status: "rejected", direct: false }]))
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse(records as never))))
+        page()
+        await screen.findByText("sm_one")
+        const labels = screen.getAllByText("A source was withdrawn")
+        expect(labels).toHaveLength(1)
+        expect(labels[0].closest("article")).toHaveTextContent("sm_one")
+        expect(labels[0].closest("article")).toHaveTextContent(/further down the chain/i)
+    })
+
+    it("shows the quieter label when sources are not approved", async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse(withRestsOn(restsOnNotApproved()) as never))))
+        page()
+        await screen.findByText("sm_one")
+        expect(screen.getByText(/Rests on 2 sources not yet approved/)).toBeInTheDocument()
     })
 })
