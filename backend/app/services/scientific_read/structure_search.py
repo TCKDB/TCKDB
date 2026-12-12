@@ -45,7 +45,6 @@ from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import select, text
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.api.error_contract import CodedValueError
@@ -84,7 +83,7 @@ from app.services.scientific_read.hidden_by_default import hidden_by_default_fro
 from app.services.scientific_read.internal_ids import (
     filter_internal_ids_from_resolved,
 )
-from app.services.scientific_read.keyset import InvalidCursorError, Page, Paging, check_key_values
+from app.services.scientific_read.keyset import Page, Paging, check_key_values, run_resumed
 from app.services.scientific_read.species_identity import (
     public_electronic_state_label,
     public_term_symbol,
@@ -552,11 +551,7 @@ def _keyset_page(
     if paging.resume is None:
         rows = list(session.execute(sql, bind).all())
     else:
-        try:
-            with session.begin_nested():
-                rows = list(session.execute(sql, bind).all())
-        except DBAPIError as exc:
-            raise InvalidCursorError("invalid_cursor: the cursor payload is malformed.") from exc
+        rows = run_resumed(session, sql, bind)
     more = len(rows) > paging.limit
     rows = rows[: paging.limit]
     last_values = [getattr(rows[-1], column) for _e, _d, column in keys] if rows else None

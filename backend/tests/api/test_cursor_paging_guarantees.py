@@ -333,3 +333,47 @@ def test_every_seeded_case_is_still_known():
     """A new seed in ``test_browse_order_echo`` must be given a route here, or ``ROUTE_OF_CASE`` fails first."""
     assert set(CASES) - {c for c in CASES if c.startswith("lookup-")} == set(ROUTE_OF_CASE)
     assert walk  # imported for the sibling module's helpers
+
+
+# ---------------------------------------------------------------------------
+# a timeout on a resumed page is the server's, not the cursor's
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("case", ["levels-of-theory-search", "species-browse", "structure-search-exact"])
+def test_a_timeout_on_a_resumed_page_is_a_503_query_timeout(case, client, db_session, monkeypatch):
+    """Kills: telling a client its cursor is bad when the page statement timed out, so it restarts and times out again.
+
+    The fault is a real psycopg ``QueryCanceled`` on the first statement run inside the page's savepoint.
+    """
+    from psycopg.errors import QueryCanceled
+    from sqlalchemy.exc import OperationalError
+
+    seeded = seed(case, db_session, client)
+    token = _first_cursor(client, seeded)
+
+    armed: list[bool] = []
+    fired: list[str] = []
+    real_begin_nested = db_session.begin_nested
+    real_execute = db_session.execute
+
+    def begin_nested(*args, **kwargs):
+        armed.append(True)
+        return real_begin_nested(*args, **kwargs)
+
+    def execute(statement, *args, **kwargs):
+        if armed and not fired:
+            fired.append(str(statement))
+            raise OperationalError(str(statement), {}, QueryCanceled("canceling statement due to statement timeout"))
+        return real_execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "begin_nested", begin_nested)
+    monkeypatch.setattr(db_session, "execute", execute)
+    response = client.get(with_params(seeded.url, cursor=token))
+    assert fired, "no page statement ran inside a savepoint"
+    assert "LIMIT" in fired[0].upper(), fired[0]
+    assert response.status_code == 503, response.text
+    assert response.json()["code"] == "query_timeout"
+
+    monkeypatch.undo()
+    assert client.get(with_params(seeded.url, cursor=token)).status_code == 200
