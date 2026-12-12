@@ -79,7 +79,12 @@ from app.services.record_review import (
     split_unapprovable_targets,
     unapprovable_entry,
 )
-from app.services.review_sources import dependency_depth, required_source_keys, required_sources
+from app.services.review_sources import (
+    dependency_depth,
+    required_source_closure,
+    required_source_keys,
+    required_sources,
+)
 from app.services.scientific_read.handles import (
     handle_type_mismatch_error,
     is_ref_handle,
@@ -880,15 +885,6 @@ def plan_submission_approval(
     )
     unapprovable = _in_link_order(linked, basis_approvable, approvable, unapprovable, source_refused)
     blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
-    kept_standing: list[_Key] = []
-    calculations_left: list[dict[str, str]] = []
-    if old is not None:
-        kept, kept_standing = _kept_by_skipped_replacements(
-            session, submission, linked, approvable, unapprovable, deprecable, skipped_superseded=bool(skipped)
-        )
-        deprecable = _without_kept(session, deprecable, kept)
-        deprecable, calculations_left = _split_calculations_that_stay(session, deprecable)
-        blocking += _blocking_records(session, deprecable, RecordReviewStatus.deprecated)
     sample = approval_sample(session, submission)
 
     keys = [(t.record_type, t.record_id) for t in approvable]
@@ -899,6 +895,23 @@ def plan_submission_approval(
     ordered = [approvable[index] for index in order]
     would_approve = [t for t in ordered if (t.record_type, t.record_id) not in held]
     already_approved = [t for t in approvable if (t.record_type, t.record_id) in held]
+
+    kept_standing: list[_Key] = []
+    calculations_left: list[dict[str, str]] = []
+    if old is not None:
+        kept, kept_standing = _kept_by_skipped_replacements(
+            session, submission, linked, approvable, unapprovable, deprecable, skipped_superseded=bool(skipped)
+        )
+        # An approved record of this submission, newly or already, rests on its sources, so the superseded records
+        # among them stay as they are.
+        resting = required_source_closure(
+            session, [(t.record_type, t.record_id) for t in (*would_approve, *already_approved)]
+        )
+        stays = resting & {(t.record_type, t.record_id) for t in deprecable}
+        kept_standing = sorted({*kept_standing, *approved_among(session, stays)}, key=lambda key: (key[0].value, key[1]))
+        deprecable = _without_kept(session, deprecable, kept | stays)
+        deprecable, calculations_left = _split_calculations_that_stay(session, deprecable)
+        blocking += _blocking_records(session, deprecable, RecordReviewStatus.deprecated)
 
     skipped_unapprovable = [
         {"superseded_record_refs": [], **entry, "reason": _skipped_reason(entry)} for entry in unapprovable
@@ -972,6 +985,11 @@ def approve_submission(
     ``kept_out`` and in the event's ``details_json.superseded_records_kept``
     as ``{record_type, record_ref}``; a curator deprecates it by hand once the
     replacement is complete.
+
+    A record of the prior submission that a record this call approves requires as a source, directly or through
+    the sources of those sources, stays as it is too, even when a record of this submission replaces it, and is
+    listed in ``kept_out`` when approved, so the approval commits. A record that an earlier submission of the
+    chain linked is kept the same way, though the plan does not name it.
 
     A calculation of the prior submission whose review status cannot move to
     ``deprecated`` (it is under review) is left as it is, as the later approval
@@ -1056,8 +1074,6 @@ def approve_submission(
     refuse_incomplete(submission, plan.sample)
     if skipped_out is not None:
         skipped_out.extend(plan.would_refuse)
-    if kept_out is not None:
-        kept_out.extend(plan.kept)
     if left_out is not None:
         left_out.extend(plan.left)
     if approved_out is not None:
@@ -1100,6 +1116,7 @@ def approve_submission(
         },
     )
 
+    kept_by_chains: list[dict[str, str]] = []
     bulk_set_record_review_status(
         session,
         targets=plan.approve_targets,
@@ -1108,7 +1125,18 @@ def approve_submission(
         submission_id=submission.id,
         submission_audit_event_id=approval_event.id,
         keep_order=True,
+        kept_out=kept_by_chains,
     )
+    listed = {(entry["record_type"], entry.get("record_ref")) for entry in plan.kept}
+    kept = [
+        *plan.kept,
+        *(entry for entry in kept_by_chains if (entry["record_type"], entry.get("record_ref")) not in listed),
+    ]
+    if len(kept) > len(plan.kept):
+        approval_event.details_json = {**approval_event.details_json, "superseded_records_kept": kept}
+        session.flush()
+    if kept_out is not None:
+        kept_out.extend(kept)
 
     if plan.would_deprecate:
         bulk_set_record_review_status(

@@ -3122,7 +3122,9 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "the record unapproved. POST /submissions/{id}/approve does not return it: "
                 "it approves sources before the records resting on them and "
                 "lists a record whose sources stay open in skipped_records "
-                "with reason required_sources_not_approved."
+                "with reason required_sources_not_approved. A write that "
+                "bypasses the service is refused at commit with the same code, "
+                "and its context then carries only record_type and record_ref."
             )),
     ApiCode("submission_has_no_approvable_record", 409, Surface.message_prefix,
             "backend/app/services/submission.py",

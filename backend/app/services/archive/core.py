@@ -67,6 +67,7 @@ from app.services.artifact_storage import (
     store_artifact,
 )
 from app.services.document_formats import ARCHIVE, FORMATS, header_of, reads_as
+from app.services.review_sources import RECORD_REVIEW_RESTORING_SETTING
 
 ARCHIVE_FORMAT: VersionRef = FORMATS.current(ARCHIVE)
 _MANIFEST_PATH = "manifest.json"
@@ -1021,7 +1022,12 @@ def restore_archive(
                 # The audit names records that are gone, so the insert check that the record exists and was approved
                 # is skipped for this insert only; the rows are stored without a transaction id.
                 session.execute(text("SELECT set_config('tckdb.record_deletion_restoring', 'on', true)"))
+            if table.name == "record_review":
+                # Restored reviews are stored as they were, including an approval whose sources are not approved.
+                session.execute(text("SELECT set_config(:name, 'on', true)"), {"name": RECORD_REVIEW_RESTORING_SETTING})
             session.execute(table.insert(), rows)
+            if table.name == "record_review":
+                session.execute(text("SELECT set_config(:name, '', true)"), {"name": RECORD_REVIEW_RESTORING_SETTING})
             if table.name == "structure_determination_source":
                 session.execute(text("SELECT set_config('tckdb.structure_determination_writing', '', true)"))
             if table.name == "record_deletion":

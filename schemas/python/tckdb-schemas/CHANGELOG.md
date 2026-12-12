@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.11 - 2026-12-12
+
+No schema changed. `PATCH /record-reviews/{record_type}/{record_id}` returns `superseded_records_kept`: the replaced records an approval left approved because the approved record rests on them, each with `record_type` and `record_ref`. `required_sources_not_approved` (409) is also returned when the database refuses an approval at commit; `context` then holds `record_type` and `record_ref`.
+
 ## 0.207.10 - 2026-12-12
 
 No schema changed. Under `profile=curated`, a rejected source withdraws every approved record resting on it through required edges; a deprecated one, its direct dependents. `POST /record-source-tasks/{task_ref}/resolve` requires `outcome` (`stands` or `affected`). A task names its direct source and the withdrawn root (`root_source_*`). `rests_on.withdrawn_roots` lists `ref`, `kind`, `status`, `direct`.
