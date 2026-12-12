@@ -157,6 +157,8 @@ export function SourceWithdrawnTasks() {
                         const open = draft?.taskRef === task.task_ref
                         const rowBusy = busy === task.task_ref
                         const failure = errors.get(task.task_ref)
+                        const viaChain =
+                            task.root_source_type !== task.source_type || task.root_source_ref !== task.source_ref
                         return (
                             <li key={task.task_ref} className="source-task">
                                 <div id={recordId(task.task_ref)}>
@@ -164,7 +166,15 @@ export function SourceWithdrawnTasks() {
                                 </div>
                                 <div className="admin-hint">
                                     Rests on <SourceRef type={task.source_type} refValue={task.source_ref} />
-                                    {" · "}
+                                </div>
+                                <div className="admin-hint">
+                                    {viaChain && (
+                                        <>
+                                            {"Withdrawn further down the chain: "}
+                                            <SourceRef type={task.root_source_type} refValue={task.root_source_ref} />
+                                            {" · "}
+                                        </>
+                                    )}
                                     {sourceStatusWords(task.source_status_at_open)}
                                     {task.source_status_now !== task.source_status_at_open && (
                                         <>{" · now "}{sourceStatusWords(task.source_status_now)}</>

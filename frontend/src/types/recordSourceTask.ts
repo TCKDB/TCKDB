@@ -6,6 +6,9 @@ import { z } from "zod"
  *
  * Both records are named by public ref; a ref is null when the record no longer exists. There is no integer id.
  *
+ * `source_*` is the direct source the record rests on; `root_source_*` is the withdrawn record the task was opened for
+ * (the same record for a direct dependent). Both statuses are the root's.
+ *
  * `state` stays a strict enum because the page branches on it. Statuses and types are plain strings, so an
  * unfamiliar one is shown as words and the row is kept. `outcome` is how a resolved task was settled; null while open.
  */
@@ -20,6 +23,8 @@ export const RecordSourceTaskSchema = z.object({
     record_ref: z.string().nullable(),
     source_type: z.string(),
     source_ref: z.string().nullable(),
+    root_source_type: z.string(),
+    root_source_ref: z.string().nullable(),
     source_status_at_open: z.string(),
     source_status_now: z.string(),
     state: RecordSourceTaskStateSchema,
