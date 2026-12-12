@@ -19,8 +19,9 @@ real fixtures in ``tests/fixtures/molpro/``:
 * **Plain CCSD(T)** (``ccsd(t)`` and ``uccsd(t)``).  SP energy is the one
   ``!CCSD(T) total energy`` / ``!RHF-UCCSD(T) energy`` line of a single-geometry job.
 
-Deck settings read: ``memory``, ``maxit`` and ``gprint`` (requested). Log lines read as used: the core
-treatment and the SCF level shifts (reported).
+Deck settings read: ``memory`` and ``maxit`` (requested, canonical) and ``gprint`` (requested, a raw row in the
+``output`` section with no canonical key: it lists print options, not a verbosity tier). Log lines read as used:
+the core treatment and the SCF level shifts (reported).
 
 Parse only what appears in these real jobs — the canonical vocabulary grows
 from observed outputs, never from the Molpro manual.
@@ -400,13 +401,14 @@ def _parse_deck_parameters(deck_lines: list[str], family: str) -> list[dict]:
             continue
         gprint = _GPRINT_RE.match(line)
         if gprint and gprint.group(1):
+            # A print-option list, not a verbosity tier: kept as a raw row with no canonical key.
             params.append({
                 "raw_key": "gprint",
-                "canonical_key": "output.verbosity",
+                "canonical_key": None,
                 "raw_value": gprint.group(1),
-                "canonical_value": gprint.group(1).lower(),
-                "section": "general",
-                "value_type": "enum",
+                "canonical_value": None,
+                "section": "output",
+                "value_type": "string",
             })
     return params
 

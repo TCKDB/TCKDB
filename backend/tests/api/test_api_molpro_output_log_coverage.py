@@ -295,16 +295,22 @@ def test_level_shift_and_print_option_are_stored_from_a_molpro_log(client) -> No
             CalculationParameter.canonical_key.in_(("scf.level_shift", "output.verbosity")),
         )
     ).all()
-    assert sorted(r.canonical_key for r in rows) == ["output.verbosity", "scf.level_shift"]
-    by_key = {r.canonical_key: r for r in rows}
-    shift, verbosity = by_key["scf.level_shift"], by_key["output.verbosity"]
+    assert [r.canonical_key for r in rows] == ["scf.level_shift"]
+    (shift,) = rows
     assert (shift.canonical_value, shift.statement_kind, shift.artifact_kind) == (
         "closed=0.0,open=0.0,gap_min=0.3",
         ParameterStatementKind.reported,
         ArtifactKind.output_log,
     )
-    assert (verbosity.canonical_value, verbosity.statement_kind, verbosity.artifact_kind) == (
+    (gprint,) = client._db_session.scalars(
+        select(CalculationParameter).where(
+            CalculationParameter.calculation_id == calc_id, CalculationParameter.raw_key == "gprint"
+        )
+    ).all()
+    assert (gprint.raw_value, gprint.canonical_key, gprint.section, gprint.statement_kind, gprint.artifact_kind) == (
         "orbitals",
+        None,
+        "output",
         ParameterStatementKind.requested,
         ArtifactKind.output_log,
     )

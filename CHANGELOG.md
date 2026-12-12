@@ -27,7 +27,7 @@ dataset must never require a code release.
 
 ## Backend: Molpro logs store `gprint` and the printed SCF level shifts (Unreleased)
 
-- A Molpro deck's `gprint,<options>;` line is stored as `output.verbosity`, with the option list as written and lower-cased as the canonical value.
+- A Molpro deck's `gprint,<options>;` line is stored as a raw row in the `output` section with no canonical key, the option list as written. It lists print options, not a verbosity tier.
 - The `Level shifts:` line a Molpro log prints is stored as a reported `scf.level_shift` row in hartree: `closed=..,open=..`, plus the minimum gap as `gap_min=..` where the program prints it, values as printed. A log whose shift lines disagree gives no row.
 - Molpro's own density fitting inside an F12 method changes no level of theory and stores no row.
 - One new revision, `b5c9e3a7d1f6`: the `scf.level_shift` vocabulary row, a convergence aid that does not mark a result. Its downgrade deletes the rows under the key of calculations never approved, clears the canonical key and value of an approved calculation's rows under a declared repair (the raw statement stays), then deletes the vocabulary row. No new environment variable. Calculations already stored get the rows when their logs are read again.

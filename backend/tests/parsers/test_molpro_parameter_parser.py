@@ -306,18 +306,24 @@ _NO_GPRINT = (
 
 
 @pytest.mark.parametrize("fixture", _GPRINT)
-def test_gprint_is_output_verbosity(fixture) -> None:
-    rows = [p for p in parse_molpro_log(text=_read(fixture))["parameters"] if p["canonical_key"] == "output.verbosity"]
+def test_gprint_is_a_raw_row_with_no_canonical_key(fixture) -> None:
+    rows = [p for p in parse_molpro_log(text=_read(fixture))["parameters"] if p["raw_key"] == "gprint"]
     assert rows == [
         {
             "raw_key": "gprint",
             "raw_value": "orbitals",
-            "canonical_key": "output.verbosity",
-            "canonical_value": "orbitals",
-            "section": "general",
-            "value_type": "enum",
+            "canonical_key": None,
+            "canonical_value": None,
+            "section": "output",
+            "value_type": "string",
         }
     ]
+
+
+@pytest.mark.parametrize("fixture", _GPRINT + _NO_GPRINT)
+def test_no_molpro_row_carries_output_verbosity(fixture) -> None:
+    params = parse_molpro_log(text=_read(fixture))["parameters"]
+    assert [p for p in params if p["canonical_key"] == "output.verbosity"] == []
 
 
 _PDEP_DATA = os.path.join(FIXTURES_DIR, "..", "pdep", "hydrazine_mrci", "Data")
@@ -329,23 +335,23 @@ _NO_GPRINT_FILES = (
 )
 
 
-def _no_verbosity_row(text: str) -> bool:
+def _no_gprint_row(text: str) -> bool:
     params = parse_molpro_log(text=text)["parameters"]
     return [p for p in params if p["canonical_key"] == "output.verbosity" or p["raw_key"] == "gprint"] == []
 
 
 @pytest.mark.parametrize("fixture", _NO_GPRINT)
-def test_no_verbosity_row_without_gprint(fixture) -> None:
-    assert _no_verbosity_row(_read(fixture))
+def test_no_gprint_row_without_gprint(fixture) -> None:
+    assert _no_gprint_row(_read(fixture))
 
 
 @pytest.mark.parametrize("path", _NO_GPRINT_FILES, ids=lambda path: os.path.basename(os.path.dirname(path)))
-def test_no_verbosity_row_without_gprint_in_the_other_logs(path) -> None:
+def test_no_gprint_row_without_gprint_in_the_other_logs(path) -> None:
     with open(path) as f:
-        assert _no_verbosity_row(f.read())
+        assert _no_gprint_row(f.read())
 
 
 def test_gprint_is_read_whatever_its_case_and_trailing_comment() -> None:
     deck = " Variables initialized (1), CPU\n GPRINT, Orbitals ; ! orbitals\n Commands initialized (1), CPU\n"
     (row,) = [p for p in parse_molpro_log(text=deck)["parameters"] if p["raw_key"] == "gprint"]
-    assert (row["raw_value"], row["canonical_value"]) == ("Orbitals", "orbitals")
+    assert (row["raw_value"], row["canonical_key"], row["canonical_value"]) == ("Orbitals", None, None)
