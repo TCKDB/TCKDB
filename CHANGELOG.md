@@ -31,6 +31,12 @@ dataset must never require a code release.
 - Each line of `selected_records.ndjson` carries `review.rests_on` in the review badge's shape (`null` for a transition-state entry), built in one statement per product type under the curated profile. The dataset-release format is version 5; version 4 stays readable.
 - No migration and no new environment variable. `tckdb-schemas` 0.207.11, `tckdb-client` 0.263.0. Producer contract, rejection-code client and API vocabulary regenerated.
 
+## Backend: a timeout on a page resumed from a cursor is a timeout, not a bad cursor (Unreleased)
+
+- A statement timeout or other database failure while reading a page from a `cursor` now answers as it does without one
+  (503 `query_timeout` for a timeout). Only a cursor whose values do not fit the sort still answers 422 `invalid_cursor`.
+  This covers the keyset reads and exact, substructure and similarity structure search.
+
 ## Backend: a rejected source withdraws the whole chain above it, and a curator can stop the chain (Unreleased)
 
 - Under `profile=curated`, a rejected record withdraws every approved product record that rests on it through any number of required edges (a freq calculation, the statmech built on it, the thermo built on that statmech). A deprecated record withdraws its direct dependents only. An identity edge never carries a withdrawal.

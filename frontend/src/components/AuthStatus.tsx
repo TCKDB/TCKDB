@@ -88,6 +88,10 @@ function pagesFor(role: AppUserRole): MenuPage[] {
     if (role === "admin") {
         pages.push({ label: "Machine findings", to: "/admin/curator-queue" })
     }
+    if (role === "curator") {
+        // The same page: a curator sees the tasks for records resting on a withdrawn source, not the machine findings.
+        pages.push({ label: "Withdrawn sources", to: "/admin/curator-queue" })
+    }
     if (role === "curator" || role === "admin") {
         // The path keeps its /admin prefix, though a curator may open it.
         pages.push({
