@@ -26,8 +26,9 @@ RESTS_ON_TOOLS = frozenset(
 SENTENCE = (
     " Each product record's review.rests_on counts the sources its approval rests on by review status; "
     "sources_withdrawn is true when a required source is rejected (at any depth of the chain) or deprecated "
-    "(direct sources only) and no curator has resolved the record as standing, and withdrawn_roots names those "
-    "sources. Curated reads leave such records out."
+    "(direct sources only), and withdrawn_roots names those sources, each with direct true or false. "
+    "A curator's stands on a record in the middle of a chain clears every record above it that was withdrawn only through it. "
+    "Curated reads leave withdrawn records out, and a curated detail sends sources_withdrawn with no roots."
 )
 
 

@@ -22,10 +22,12 @@ ApprovalRefusalCode = Literal[
 
 
 class RecordSourceTask(TypedDict):
-    """One task. Both records are named by public ref; a record that no longer exists has a ``None`` ref.
+    """One task. Records are named by public ref; a record that no longer exists has a ``None`` ref.
 
-    ``outcome`` is the curator's answer once ``state`` is ``resolved``: ``stands`` stops the withdrawal at this
-    record, ``affected`` leaves it withdrawn. It is ``None`` while the task is open.
+    ``source_*`` is the direct source the record rests on; ``root_source_*`` is the withdrawn record the task was
+    opened for, the same record for a direct dependent. Both statuses are the root's. ``outcome`` is the curator's
+    answer once ``state`` is ``resolved``: ``stands`` stops the withdrawal at this record, ``affected`` leaves it
+    withdrawn. It is ``None`` while the task is open.
     """
 
     task_ref: str
@@ -33,13 +35,15 @@ class RecordSourceTask(TypedDict):
     record_ref: str | None
     source_type: RecordType
     source_ref: str | None
+    root_source_type: RecordType
+    root_source_ref: str | None
     source_status_at_open: ReviewStatus
     source_status_now: ReviewStatus
     state: SourceTaskState
+    outcome: SourceTaskOutcome | None
     opened_at: str
     resolved_at: str | None
     resolution_note: str | None
-    outcome: NotRequired[SourceTaskOutcome | None]
 
 
 class RecordSourceTaskPage(TypedDict):

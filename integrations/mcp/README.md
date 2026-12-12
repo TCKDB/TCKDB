@@ -379,14 +379,16 @@ A product record's `review` badge carries `rests_on`: counts of the sources its 
 (`required` for the sources the approval needs, `identities` for the records it only names), and
 `not_approved_required`. The tools return it unchanged.
 
-- **`sources_withdrawn`:** true when a required source is rejected or deprecated and no curator has resolved the
-  record as standing. A rejected source withdraws through the chain of required sources at any depth; a deprecated
-  one withdraws only its direct dependents.
-- **`withdrawn_roots`:** the rejected or deprecated sources that withdraw the record, each as `ref`, `kind` and
-  `status`. Empty when `sources_withdrawn` is false.
-- **Curated reads** leave a withdrawn record out, so the roots appear only under an exploratory profile.
+- **`sources_withdrawn`:** true when a required source is rejected or deprecated and no curator has cleared the
+  record. A rejected source withdraws through the chain of required sources at any depth; a deprecated one withdraws
+  only its direct dependents. A curator's `stands` on a record in the middle of a chain clears every record above it that was
+  withdrawn only through it.
+- **`withdrawn_roots`:** the rejected or deprecated sources that withdraw the record, each as `ref`, `kind`, `status`
+  and `direct` (true for one of the record's own required sources, false when reached further down the chain). Empty
+  when `sources_withdrawn` is false, and empty in a curated detail even when it is true: read the flag, not the list.
+- **Curated reads** leave a withdrawn record out of lists, so the roots appear only under an exploratory profile.
 - **Source tasks:** the server opens a task for each withdrawn approved record, and a curator resolves it. There is
-  no tool for them: the server is read-only and exposes no curator route.
+  no tool for them: none of this server's tools writes a record or calls a curator route.
 
 ## Current Examples
 

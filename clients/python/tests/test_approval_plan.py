@@ -10,7 +10,11 @@ import pytest
 import tckdb_client
 from conftest import make_client
 from tckdb_client import TCKDBClient, curation_types
-from tckdb_client._parity import COVERAGE_BY_OPERATION, find_openapi_golden, load_openapi
+from tckdb_client._parity import (
+    COVERAGE_BY_OPERATION,
+    find_openapi_golden,
+    load_openapi,
+)
 from tckdb_client.errors import TCKDBAuthenticationError, TCKDBConflictError
 
 PLAN = {

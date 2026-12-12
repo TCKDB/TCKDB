@@ -141,20 +141,30 @@ class RestsOnCounts(TypedDict):
 
 
 class WithdrawnRoot(TypedDict):
-    """A source that withdraws a record: ``ref`` is its public ref, ``kind`` its record type."""
+    """A rejected or deprecated record that withdraws a product record: ``ref`` is its public ref, ``kind`` its type.
 
-    ref: str
+    ``direct`` is true when the root is one of the record's own required sources, false when it is reached further
+    down the chain. ``ref`` is ``None`` when the record no longer exists.
+    """
+
+    ref: str | None
     kind: str
     status: Literal["rejected", "deprecated"]
+    direct: bool
 
 
 class RestsOn(TypedDict):
     """What a product record's approval rests on, as counts of its sources by review status.
 
-    ``sources_withdrawn`` is true when a required source is withdrawing the record and no curator has resolved the
-    record as standing. A rejected source withdraws through the chain of required sources at any depth; a deprecated
-    one withdraws only its direct dependents. ``withdrawn_roots`` names those sources, and is empty when
-    ``sources_withdrawn`` is false.
+    ``sources_withdrawn`` is true when a required source is withdrawing the record. A rejected source withdraws
+    through the chain of required sources at any depth; a deprecated one withdraws only its direct dependents. A
+    curator resolving a record's task as ``stands`` stops the chain there: that record is no longer withdrawn by that
+    source, and every record above it that was withdrawn only through it is cleared too.
+
+    ``withdrawn_roots`` names the withdrawing sources. It is empty when ``sources_withdrawn`` is false, and also under
+    the ``curated`` profile, which sends only the ``withheld`` counts: there an empty list beside
+    ``sources_withdrawn=True`` is normal, not a missing answer. Read the flag, not the list, to know whether a record
+    is withdrawn.
     """
 
     required: RestsOnCounts
