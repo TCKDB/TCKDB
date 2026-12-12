@@ -14,6 +14,7 @@ from tests._approval_sample import check_required_records
 from tests._approval_sources_world import (
     T,
     approval_order,
+    approve,
     approve_calculations,
     entry,
     linked_calculations,
@@ -245,6 +246,37 @@ def test_superseded_source_of_an_approved_record_is_kept_not_deprecated(
     assert resp.status_code == 200, resp.text
     assert review_status(db_session, T.thermo, thermo.id) == "approved"
     assert review_status(db_session, T.statmech, statmech.id) == "approved"
+
+
+def test_superseded_source_of_a_correction_record_approved_on_its_own_is_kept(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    species_entry = entry(db_session)
+    statmech = make_statmech(db_session, species_entry=species_entry)
+    back_with_outputs(db_session, T.statmech, statmech.id)
+    old_records = [(T.statmech, statmech.id), *_calculations_of(db_session, (T.statmech, statmech.id))]
+    old = _submission(db_session, _api_test_user, old_records)
+    assert _approve(client, db_session, old, _api_curator_user).status_code == 200
+
+    thermo = make_thermo_scalar(db_session, species_entry=species_entry, statmech_id=statmech.id)
+    back_with_outputs(db_session, T.thermo, thermo.id)
+    approve_calculations(db_session, T.thermo, thermo.id)
+    approve(db_session, T.thermo, thermo.id)
+    new_records = [(T.thermo, thermo.id), *_calculations_of(db_session, (T.thermo, thermo.id))]
+    new = _submission(db_session, _api_test_user, new_records, supersedes=old)
+
+    statmech_ref = _ref(db_session, T.statmech, statmech.id)
+    planned = client.get(f"/api/v1/submissions/{new.id}/approval-plan").json()
+    assert statmech_ref not in [r.get("record_ref") for r in planned["would_deprecate"]]
+    assert {"record_type": "statmech", "record_ref": statmech_ref} in planned["superseded_records_kept"]
+
+    resp = _approve(client, db_session, new, _api_curator_user)
+
+    assert resp.status_code == 200, resp.text
+    assert {"record_type": "statmech", "record_ref": statmech_ref} in resp.json()["superseded_records_kept"]
+    assert review_status(db_session, T.statmech, statmech.id) == "approved"
+    assert review_status(db_session, T.thermo, thermo.id) == "approved"
 
 
 def test_a_transition_state_entry_in_the_submission_is_approved_before_the_kinetics_resting_on_it(
