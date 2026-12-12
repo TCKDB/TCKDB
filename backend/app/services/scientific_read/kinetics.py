@@ -356,6 +356,7 @@ def get_reaction_kinetics(
     request: KineticsReadRequest,
     detail: bool = False,
     with_sources: bool = False,
+    withdrawn_ids: set[int] | None = None,
 ) -> ScientificReactionKineticsResponse:
     """Return kinetics records for a reaction entry, sorted by review status, then newest.
 
@@ -509,7 +510,9 @@ def get_reaction_kinetics(
     )
     kinetics_rows = [k for k in kinetics_rows if shown_in_list(badges[k.id], visible, SubmissionRecordType.kinetics)]
     if not detail:
-        kinetics_rows = without_withdrawn(session, SubmissionRecordType.kinetics, kinetics_rows, id_of=lambda k: k.id)
+        kinetics_rows = without_withdrawn(
+            session, SubmissionRecordType.kinetics, kinetics_rows, id_of=lambda k: k.id, known=withdrawn_ids
+        )
     kinetics_rows = paging.snapshot(kinetics_rows, id_of=lambda k: k.id)
     if not kinetics_rows:
         return _empty_response(reaction_entry_id, reaction_entry_ref, request, includes, offset, limit)

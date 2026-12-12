@@ -552,3 +552,66 @@ def test_curated_chemkin_export_costs_the_same_extra_statements_for_any_number_o
         extra[size] = counts["curated"] - counts["exploratory"]
 
     assert extra[2] == extra[10], extra
+
+
+class _OneReaction:
+    """One reaction between two species, grown by entries that differ only in their term symbol."""
+
+    def __init__(self, session):
+        self.session = session
+        self.species = [make_species(session, smiles=smiles, inchi_key=next_inchi_key("ONE")) for smiles in ("CC", "CCO")]
+        self.reaction = make_chem_reaction(session, reactants=[self.species[0]], products=[self.species[1]])
+        self.count = 0
+
+    def grow(self, size: int) -> None:
+        from app.db.models.common import ThermoTargetKind
+        from tests.services.scientific_read._factories import attach_thermo_nasa
+
+        for _ in range(size):
+            self.count += 1
+            entries = [
+                make_species_entry(self.session, species, term_symbol=f"S{self.count}") for species in self.species
+            ]
+            for owner in entries:
+                thermo = make_thermo_scalar(self.session, species_entry=owner)
+                thermo.phase = "gas"
+                thermo.reference_pressure_bar = 1.01325
+                thermo.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
+                attach_thermo_nasa(self.session, thermo=thermo)
+                approve_calculations(self.session, T.thermo, thermo.id)
+                approve(self.session, T.thermo, thermo.id)
+                _approve_identities(self.session, owner)
+            reaction_entry = make_reaction_entry(
+                self.session, reaction=self.reaction, reactant_entries=[entries[0]], product_entries=[entries[1]]
+            )
+            kinetics = make_kinetics(self.session, reaction_entry=reaction_entry, direction="forward")
+            approve_calculations(self.session, T.kinetics, kinetics.id)
+            approve(self.session, T.kinetics, kinetics.id)
+            approve(self.session, T.reaction_entry, reaction_entry.id)
+            approve(self.session, T.reaction, reaction_entry.reaction_id)
+
+
+def _floor_statements(client, db_session, path: str, params: dict) -> int:
+    """Statements the withdrawn-source floor costs on a curated GET of ``path`` (the other curated cost is not its)."""
+    for _ in range(2):  # the second read is the measured one
+        with marked_statements(db_session) as seen:
+            response = client.get(f"{BASE}{path}", params={**params, "profile": "curated", "limit": 100})
+        assert response.status_code == 200, response.text[:500]
+    assert response.json()["records"], "the search matches something"
+    return len(seen)
+
+
+@pytest.mark.parametrize("path,scope", [("/thermo/search", "species_ref"), ("/kinetics/search", "reaction_ref")])
+def test_a_curated_search_costs_the_same_extra_statements_for_any_number_of_entries(
+    client, db_session, login_as, _api_curator_user, path, scope
+):
+    """The floor costs the same statements for 2 and 10 matched entries."""
+    login_as(_api_curator_user)
+    world = _OneReaction(db_session)
+    world.grow(2)
+    params = {scope: world.species[0].public_ref if scope == "species_ref" else world.reaction.public_ref}
+    small = _floor_statements(client, db_session, path, params)
+    world.grow(8)
+    large = _floor_statements(client, db_session, path, params)
+
+    assert small == large, {"2 entries": small, "10 entries": large}

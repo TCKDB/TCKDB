@@ -27,6 +27,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.db.models.common import SubmissionRecordType
+from app.db.models.kinetics import Kinetics
 from app.schemas.reads._method_family import echo_source_provenance
 from app.schemas.reads.scientific_common import (
     REVIEW_RANK,
@@ -51,6 +52,7 @@ from app.services.scientific_read.common import (
     validate_includes,
     validate_pagination,
     validate_temperature_range,
+    withdrawn_among_parents,
 )
 from app.services.scientific_read.internal_ids import (
     filter_internal_ids_from_resolved,
@@ -188,6 +190,13 @@ def search_kinetics(
     # 2) Per entry, retrieve kinetics with review-then-newest ordering already applied.
     inner_includes = sorted(includes & _KINETICS_LEGAL_INCLUDES_PASSTHROUGH)
 
+    withdrawn_ids = withdrawn_among_parents(
+        session,
+        Kinetics,
+        Kinetics.reaction_entry_id,
+        [entry_id for _, entry_id in reaction_contexts],
+        SubmissionRecordType.kinetics,
+    )
     flat: list[KineticsSearchRecord] = []
     for ctx, entry_id in reaction_contexts:
         def fetch_kinetics_page(
@@ -222,6 +231,7 @@ def search_kinetics(
                     offset=page_offset,
                     limit=page_limit,
                 ),
+                withdrawn_ids=withdrawn_ids,
             )
 
         kinetics_records = collect_bounded_pages(

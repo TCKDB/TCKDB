@@ -821,16 +821,40 @@ def withdrawn_under_profile(
     return review_sources.withdrawn_products(session, record_type, ids)
 
 
+def withdrawn_among_parents(
+    session: Session, model: Any, parent_column: Any, parent_ids: Iterable[int], record_type: SubmissionRecordType
+) -> set[int] | None:
+    """The ids of every ``model`` row under ``parent_ids`` that has a withdrawn required source, in one statement.
+
+    For a caller that reads many parents (a search): it passes the result down as ``known`` to
+    :func:`without_withdrawn`, so each parent costs no statement of its own. ``None`` when the profile leaves
+    nothing out for the type, so that ``known=None`` reads as "ask as usual".
+    """
+    if not _withdrawn_applies(record_type, current_read_profile()):
+        return None
+    withdrawn = review_sources.withdrawn_predicate(model.id, record_type)
+    parents = sorted(set(parent_ids))
+    if withdrawn is None or not parents:
+        return set()
+    statement = select(model.id).where(parent_column.in_(parents), withdrawn).prefix_with("/* withdrawn_source */")
+    return set(session.scalars(statement))
+
+
 def without_withdrawn(
     session: Session,
     record_type: SubmissionRecordType,
     items: Iterable[Any],
     *,
     id_of: Callable[[Any], int] = lambda item: item,
+    known: set[int] | None = None,
 ) -> list[Any]:
-    """``items`` without those whose record has a withdrawn required source under the profile (one statement per call)."""
+    """``items`` without those whose record has a withdrawn required source under the profile (one statement per call).
+
+    ``known`` is the withdrawn set a caller already read for a wider batch (:func:`withdrawn_among_parents`); no
+    statement is made then.
+    """
     kept = list(items)
-    withdrawn = withdrawn_under_profile(session, record_type, [id_of(item) for item in kept])
+    withdrawn = known if known is not None else withdrawn_under_profile(session, record_type, [id_of(item) for item in kept])
     return [item for item in kept if id_of(item) not in withdrawn] if withdrawn else kept
 
 

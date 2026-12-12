@@ -242,6 +242,7 @@ def get_species_thermo(
     species_entry_id: int,
     request: ThermoReadRequest,
     with_sources: bool = False,
+    withdrawn_ids: set[int] | None = None,
 ) -> ScientificSpeciesThermoResponse:
     """Return thermo records for a species entry, sorted per spec L3.
 
@@ -388,7 +389,9 @@ def get_species_thermo(
         scope=("thermo", species_entry_id),
     )
     classified = [(t, kind) for t, kind in classified if shown_in_list(badges[t.id], visible, SubmissionRecordType.thermo)]
-    classified = without_withdrawn(session, SubmissionRecordType.thermo, classified, id_of=lambda pair: pair[0].id)
+    classified = without_withdrawn(
+        session, SubmissionRecordType.thermo, classified, id_of=lambda pair: pair[0].id, known=withdrawn_ids
+    )
     classified = paging.snapshot(classified, id_of=lambda pair: pair[0].id)
     if not classified:
         return _empty_response(species_entry_id, species_entry_ref, request, includes, offset, limit)
