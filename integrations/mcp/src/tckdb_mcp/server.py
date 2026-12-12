@@ -22,7 +22,7 @@ from .tools import kinetics_search as kinetics_search_tool
 from .tools import network_kinetics_export as network_kinetics_export_tool
 from .tools import network_kinetics_selection as network_kinetics_selection_tool
 from .tools import reaction_full as reaction_full_tool
-from .tools import reference_tier
+from .tools import _rests_on, reference_tier
 from .tools import reaction_kinetics as reaction_kinetics_tool
 from .tools import reaction_kinetics_selection as reaction_kinetics_selection_tool
 from .tools import reactions as reactions_tool
@@ -40,7 +40,7 @@ logger = logging.getLogger("tckdb_mcp")
 
 def list_tools_payload() -> list[dict[str, Any]]:
     """Tool catalogue exposed to the MCP host. Closed set."""
-    return reference_tier.extend_catalogue(_catalogue())
+    return _rests_on.extend_catalogue(reference_tier.extend_catalogue(_catalogue()))
 
 
 def _catalogue() -> list[dict[str, Any]]:

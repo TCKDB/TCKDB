@@ -11,9 +11,9 @@ Every operation in the backend's OpenAPI document (`backend/tests/api/golden/ope
 
 | Classification | Operations |
 |---|---|
-| typed | 133 |
+| typed | 137 |
 | raw_only | 109 |
-| not_applicable | 69 |
+| not_applicable | 65 |
 | **total** | **311** |
 
 ## Typed coverage
@@ -41,6 +41,9 @@ A first-class client method exists for these operations.
 | `GET /api/v1/jobs/{job_id}` | yes | `get_job_status` | — | — | `tests/test_typed_parity_methods.py` |
 | `GET /api/v1/meta` | yes | `get_meta` | — | — | `tests/test_typed_parity_methods.py` |
 | `GET /api/v1/readyz` | yes | `readyz` | — | — | `tests/test_typed_parity_methods.py` |
+| `GET /api/v1/record-source-tasks` | yes | `list_record_source_tasks` | — | — | `tests/test_record_source_tasks.py` |
+| `GET /api/v1/record-source-tasks/{task_ref}` | yes | `get_record_source_task` | — | — | `tests/test_record_source_tasks.py` |
+| `POST /api/v1/record-source-tasks/{task_ref}/resolve` | yes | `resolve_record_source_task` | — | — | `tests/test_record_source_tasks.py` |
 | `GET /api/v1/scientific/analytics/calculations` | yes | `search_calculation_analytics` | `iter_calculation_analytics` | `examples/query_cookbook.py` | `tests/test_scientific_analytics.py` |
 | `GET /api/v1/scientific/analytics/kinetics` | yes | `search_kinetics_analytics` | `iter_kinetics_analytics` | `examples/query_cookbook.py` | `tests/test_scientific_analytics.py` |
 | `GET /api/v1/scientific/analytics/statmech` | yes | `search_statmech_analytics` | `iter_statmech_analytics` | `examples/query_cookbook.py` | `tests/test_scientific_analytics.py` |
@@ -143,6 +146,7 @@ A first-class client method exists for these operations.
 | `GET /api/v1/scientific/transport/search` | yes | `search_transport` | `iter_transport` | — | `tests/test_typed_parity_methods.py` |
 | `POST /api/v1/scientific/transport/search` | yes | `search_transport` | `iter_transport` | — | `tests/test_typed_parity_methods.py` |
 | `GET /api/v1/status` | yes | `status` | — | — | `tests/test_typed_parity_methods.py` |
+| `GET /api/v1/submissions/{submission_id}/approval-plan` | yes | `approval_plan` | — | — | `tests/test_approval_plan.py` |
 | `POST /api/v1/uploads/computed-reaction` | yes | `upload` | — | `examples/builder_computed_reaction_demo.py` | `tests/test_client_upload_dispatch.py` |
 | `POST /api/v1/uploads/computed-species` | yes | `upload` | — | `examples/builder_computed_species_demo.py` | `tests/test_client_upload_dispatch.py` |
 | `POST /api/v1/uploads/conformers` | yes | `upload` | — | `examples/upload_json_file.py` | `tests/test_client_upload_dispatch.py` |
@@ -404,9 +408,6 @@ Admin, auth, and curator-internal surface that a producer/consumer client is not
 | `GET /api/v1/record-reviews/{record_type}/{record_id}` | yes | — | — | — | — |
 | `PATCH /api/v1/record-reviews/{record_type}/{record_id}` | yes | — | — | — | — |
 | `POST /api/v1/record-reviews/{record_type}/{record_id}/check` | yes | — | — | — | — |
-| `GET /api/v1/record-source-tasks` | yes | — | — | — | — |
-| `GET /api/v1/record-source-tasks/{task_ref}` | yes | — | — | — | — |
-| `POST /api/v1/record-source-tasks/{task_ref}/resolve` | yes | — | — | — | — |
 | `POST /api/v1/releases` | yes | — | — | — | — |
 | `POST /api/v1/releases/policies` | yes | — | — | — | — |
 | `POST /api/v1/releases/{release_handle}/doi` | yes | — | — | — | — |
@@ -419,7 +420,6 @@ Admin, auth, and curator-internal surface that a producer/consumer client is not
 | `POST /api/v1/species-entries/{species_entry_id}/reviews` | yes | — | — | — | — |
 | `GET /api/v1/submissions/for-review` | yes | — | — | — | — |
 | `GET /api/v1/submissions/machine-review-overview` | yes | — | — | — | — |
-| `GET /api/v1/submissions/{submission_id}/approval-plan` | yes | — | — | — | — |
 | `GET /api/v1/submissions/{submission_id}/approval-sample` | yes | — | — | — | — |
 | `POST /api/v1/submissions/{submission_id}/approve` | yes | — | — | — | — |
 | `POST /api/v1/submissions/{submission_id}/reject` | yes | — | — | — | — |
