@@ -128,7 +128,7 @@ export function SourceWithdrawnTasks() {
                 Records resting on a withdrawn source
             </h2>
             <p className="admin-lede">
-                An approved record rests on a source that was rejected or deprecated. Settling a task says whether the record
+                An approved record rests, directly or through other sources, on a record that was rejected or deprecated. Settling a task says whether the record
                 still stands. It changes no review status.
             </p>
             {summary !== "" && <p className="admin-count">{summary}</p>}
@@ -159,6 +159,7 @@ export function SourceWithdrawnTasks() {
                         const failure = errors.get(task.task_ref)
                         const viaChain =
                             task.root_source_type !== task.source_type || task.root_source_ref !== task.source_ref
+                        const rootStillRejected = task.source_status_now === "rejected"
                         return (
                             <li key={task.task_ref} className="source-task">
                                 <div id={recordId(task.task_ref)}>
@@ -170,7 +171,7 @@ export function SourceWithdrawnTasks() {
                                 <div className="admin-hint">
                                     {viaChain && (
                                         <>
-                                            {"Withdrawn further down the chain: "}
+                                            {rootStillRejected ? "Withdrawn further down the chain: " : "Further down the chain: "}
                                             <SourceRef type={task.root_source_type} refValue={task.root_source_ref} />
                                             {" · "}
                                         </>
@@ -179,6 +180,7 @@ export function SourceWithdrawnTasks() {
                                     {task.source_status_now !== task.source_status_at_open && (
                                         <>{" · now "}{sourceStatusWords(task.source_status_now)}</>
                                     )}
+                                    {viaChain && !rootStillRejected && ", which no longer withdraws this record"}
                                     {" · opened "}
                                     {adminDate(task.opened_at)}
                                 </div>

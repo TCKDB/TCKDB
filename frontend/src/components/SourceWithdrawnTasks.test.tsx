@@ -86,7 +86,7 @@ describe("the list", () => {
         renderTasks()
         const row = await screen.findByRole("listitem")
         expect(within(row).getAllByRole("link", { name: CALC_REF })).toHaveLength(1)
-        expect(row).not.toHaveTextContent(/through/i)
+        expect(row).not.toHaveTextContent(/further down the chain/i)
     })
 
     it("shows the direct source and the root when the root is further down the chain", async () => {
@@ -102,6 +102,62 @@ describe("the list", () => {
         expect(within(row).getByRole("link", { name: CALC_REF })).toHaveAttribute("href", `/calculations/${CALC_REF}`)
         expect(row).toHaveTextContent(/rejected/)
         expect(row).toHaveTextContent(/further down the chain/i)
+    })
+
+    it("says a chain root that is no longer rejected no longer withdraws the record", async () => {
+        serve([sourceTask({
+            source_type: "statmech",
+            source_ref: STATMECH_REF,
+            root_source_type: "calculation",
+            root_source_ref: CALC_REF,
+            source_status_at_open: "rejected",
+            source_status_now: "deprecated",
+        })])
+        renderTasks()
+        const row = await screen.findByRole("listitem")
+        expect(row).toHaveTextContent(/further down the chain/i)
+        expect(row).toHaveTextContent(/now deprecated, which no longer withdraws this record/)
+        expect(row).not.toHaveTextContent(/Withdrawn further down/)
+    })
+
+    it("does not say a still-rejected chain root has stopped withdrawing", async () => {
+        serve([sourceTask({
+            source_type: "statmech",
+            source_ref: STATMECH_REF,
+            root_source_type: "calculation",
+            root_source_ref: CALC_REF,
+        })])
+        renderTasks()
+        const row = await screen.findByRole("listitem")
+        expect(row).toHaveTextContent(/Withdrawn further down the chain/)
+        expect(row).not.toHaveTextContent(/no longer withdraws/)
+    })
+
+    it("reads a null root ref with a differing type as a chain, with the root not named", async () => {
+        serve([sourceTask({
+            source_type: "statmech",
+            source_ref: STATMECH_REF,
+            root_source_type: "calculation",
+            root_source_ref: null,
+        })])
+        renderTasks()
+        const row = await screen.findByRole("listitem")
+        expect(row).toHaveTextContent(/further down the chain/i)
+        expect(row).toHaveTextContent("not named")
+    })
+
+    // Same type and both refs null cannot be told apart from the direct source, so it reads as direct.
+    it("reads a root and direct source of the same type, both with a null ref, as direct", async () => {
+        serve([sourceTask({
+            source_type: "calculation",
+            source_ref: null,
+            root_source_type: "calculation",
+            root_source_ref: null,
+        })])
+        renderTasks()
+        const row = await screen.findByRole("listitem")
+        expect(row).not.toHaveTextContent(/further down the chain/i)
+        expect(row).toHaveTextContent("not named")
     })
 
     it("shows the status now beside the status at open when they differ", async () => {
