@@ -60,7 +60,7 @@ def _source_task_table(engine, *, present: bool) -> None:
             conn.execute(
                 text(
                     "CREATE TABLE record_source_task (record_type submission_record_type, record_id bigint,"
-                    " source_type submission_record_type, source_id bigint)"
+                    " source_type submission_record_type, source_id bigint, via_type submission_record_type, via_id bigint)"
                 )
             )
         else:

@@ -32,6 +32,7 @@ from app.db.models.common import (
     ThermoCalculationRole,
 )
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
+from tests._approval_sources_world import stand
 from tests.services.scientific_read._backing import withhold_added
 from tests.services.scientific_read._factories import (
     attach_network_solve_source_calculation,
@@ -781,6 +782,8 @@ def _statmech_thermo_world(db_session, *, freq_status=None):
     thermo = make_thermo_scalar(db_session, species_entry=entry, statmech_id=sm.id)
     if freq_status is not None:
         _review(db_session, SubmissionRecordType.calculation, freq, freq_status)
+        # A curator found the statmech unaffected, so the thermo resting on it is not withdrawn by the calculation.
+        stand(db_session, SubmissionRecordType.statmech, sm.id, SubmissionRecordType.calculation, freq.id, freq_status)
     _review(db_session, SubmissionRecordType.statmech, sm)
     _review(db_session, SubmissionRecordType.thermo, thermo)
     return entry

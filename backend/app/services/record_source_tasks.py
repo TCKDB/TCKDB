@@ -1,8 +1,9 @@
 """Curator tasks for approved records whose required source was withdrawn.
 
-A source that becomes rejected or deprecated opens one task per approved record resting on it
-(:func:`open_tasks_for_withdrawn`). A task never changes a review status and stays open until a curator resolves it,
-whatever later happens to the source.
+A source that becomes rejected opens one task per approved record resting on it through any number of required
+edges; one that becomes deprecated, one per direct dependent (:func:`open_tasks_for_withdrawn`). A task names the
+withdrawn root and the direct source the record reaches it through. It never changes a review status and stays open
+until a curator resolves it with an outcome, whatever later happens to the source.
 """
 
 from __future__ import annotations
@@ -11,13 +12,18 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, literal_column, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.api.errors import not_found
 from app.db.models.app_user import AppUser
-from app.db.models.common import RecordReviewStatus, RecordSourceTaskState, SubmissionRecordType
+from app.db.models.common import (
+    RecordReviewStatus,
+    RecordSourceTaskOutcome,
+    RecordSourceTaskState,
+    SubmissionRecordType,
+)
 from app.db.models.record_source_task import PUBLIC_REF_PREFIX, RecordSourceTask
 from app.services import review_sources
 from app.services.public_refs import make_opaque_ref
@@ -32,11 +38,13 @@ MAX_NOTE_LENGTH = 2000
 
 
 def open_tasks_for_withdrawn(session: Session, sources: Iterable[_Key]) -> int:
-    """Open one task per approved product record resting on one of ``sources``; a record's open task is kept as it is.
+    """Open one task per approved product record a withdrawn one of ``sources`` withdraws; an open task is kept.
 
-    Two statements for the whole batch, however many records rest on the sources: one walk of the required edges
-    backwards and one insert. A source that is not rejected or deprecated, a record that is not approved, and a record
-    with an open task for the source open nothing. Returns the number of tasks opened.
+    Two statements for the whole batch, however many records rest on the sources or how deep the chain runs: one walk
+    of the required edges backwards and one insert. A source that is not rejected or deprecated, a record that is not
+    approved and a record exempt from the source open nothing. A record with an open task for the source keeps it, and the
+    task takes the source's current status, so that resolving it ``stands`` exempts the record at the status the source
+    holds now. Returns the number of tasks opened.
     """
     found = review_sources.approved_dependents(session, sources)
     if not found:
@@ -49,34 +57,40 @@ def open_tasks_for_withdrawn(session: Session, sources: Iterable[_Key]) -> int:
             "source_type": source_type,
             "source_id": source_id,
             "source_status": status,
+            "via_type": via_type,
+            "via_id": via_id,
             "state": RecordSourceTaskState.open,
         }
-        for record_type, record_id, source_type, source_id, status in found
+        for record_type, record_id, source_type, source_id, status, via_type, via_id in found
     ]
-    statement = (
-        insert(RecordSourceTask)
-        .on_conflict_do_nothing(
-            index_elements=["record_type", "record_id", "source_type", "source_id"],
-            index_where=text("state = 'open'"),
-        )
-        .returning(RecordSourceTask.id)
-    )
-    return len(session.execute(statement, rows).all())
+    statement = insert(RecordSourceTask)
+    statement = statement.on_conflict_do_update(
+        index_elements=["record_type", "record_id", "source_type", "source_id"],
+        index_where=text("state = 'open'"),
+        set_={"source_status": statement.excluded.source_status},
+        where=RecordSourceTask.source_status != statement.excluded.source_status,
+    ).returning(literal_column("xmax = 0"))
+    return sum(1 for (inserted,) in session.execute(statement, rows) if inserted)
 
 
 @dataclass(frozen=True)
 class TaskRow:
-    """A task with the public refs of the record and the source, and the source's status now."""
+    """A task with the public refs of the record, the withdrawn source and the direct source, and the source's status now."""
 
     task: RecordSourceTask
     record_ref: str | None
     source_ref: str | None
+    via_ref: str | None
     source_status_now: RecordReviewStatus
 
 
 def present(session: Session, tasks: list[RecordSourceTask]) -> list[TaskRow]:
     """``tasks`` with the public refs of their records and the current status of their sources."""
-    keys = {(t.record_type, t.record_id) for t in tasks} | {(t.source_type, t.source_id) for t in tasks}
+    keys = (
+        {(t.record_type, t.record_id) for t in tasks}
+        | {(t.source_type, t.source_id) for t in tasks}
+        | {(t.via_type, t.via_id) for t in tasks}
+    )
     refs = resolve_record_public_refs(session, sorted(keys, key=lambda key: (key[0].value, key[1])))
     now = review_sources.review_statuses(session, {(t.source_type, t.source_id) for t in tasks})
     return [
@@ -84,6 +98,7 @@ def present(session: Session, tasks: list[RecordSourceTask]) -> list[TaskRow]:
             task,
             refs.get((task.record_type, task.record_id)),
             refs.get((task.source_type, task.source_id)),
+            refs.get((task.via_type, task.via_id)),
             now.get((task.source_type, task.source_id), RecordReviewStatus.not_reviewed),
         )
         for task in tasks
@@ -121,14 +136,18 @@ def get_task(session: Session, task_ref: str) -> RecordSourceTask:
     raise not_found("record_source_task", code="handle_not_found")
 
 
-def resolve_task(session: Session, task_ref: str, *, actor: AppUser, note: str | None) -> RecordSourceTask:
-    """Close a task. Resolving a resolved task returns it as it is."""
+def resolve_task(
+    session: Session, task_ref: str, *, actor: AppUser, outcome: RecordSourceTaskOutcome, note: str | None
+) -> RecordSourceTask:
+    """Close a task with its outcome. Resolving a resolved task returns it as it is, outcome included."""
     task = get_task(session, task_ref)
     if task.state is RecordSourceTaskState.resolved:
         return task
+    actor_id = actor.id
     task.state = RecordSourceTaskState.resolved
+    task.outcome = outcome
     task.resolved_at = datetime.now(UTC).replace(tzinfo=None)
-    task.resolved_by = actor.id
+    task.resolved_by = actor_id
     task.resolution_note = note or None
     session.flush()
     return task

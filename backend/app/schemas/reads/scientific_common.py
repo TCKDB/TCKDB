@@ -29,6 +29,7 @@ from app.db.models.common import (
     RelativisticHamiltonian,
     RiApproximation,
     SpinTreatment,
+    SubmissionRecordType,
 )
 from app.schemas.reads.evidence_gaps import EvidenceGapRead, evidence_gap_reads
 from app.services.literature_title import tidy_read_title
@@ -366,20 +367,33 @@ class RestsOnCounts(BaseModel):
     withheld: int = 0
 
 
+class WithdrawnRoot(BaseModel):
+    """A rejected or deprecated record that withdraws a product record, directly or through the chain."""
+
+    ref: str | None
+    kind: SubmissionRecordType
+    status: RecordReviewStatus
+    #: True when the root is one of the record's own required sources, false when it is reached further down the chain.
+    direct: bool
+
+
 class RestsOn(BaseModel):
     """What a product record rests on: the records its approval waits for and the records that identify it.
 
     ``required`` counts the source calculations in the roles that gate approval, plus the other records the
     product record cites for approval; other links, such as imported ones, are not counted. ``identities`` are shown
     and never gate. A source reached by two links counts once, and one with no review row reads ``not_reviewed``.
-    ``not_approved_required`` is the required sources that are not approved, and ``sources_withdrawn`` is true when
-    any required source is rejected or deprecated.
+    ``not_approved_required`` is the required sources that are not approved. ``sources_withdrawn`` is true when a
+    rejected or deprecated record withdraws this one: a required source of it, or, for a rejected one, any record it
+    rests on through required edges, unless a curator found it unaffected. ``withdrawn_roots`` names those records,
+    empty when ``sources_withdrawn`` is false and under a profile with a review floor, where only ``withheld`` counts them.
     """
 
     required: RestsOnCounts
     identities: RestsOnCounts
     not_approved_required: int
     sources_withdrawn: bool
+    withdrawn_roots: list[WithdrawnRoot] = Field(default_factory=list)
 
 
 class RecordReviewBadge(BaseModel):

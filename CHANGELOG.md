@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a rejected source withdraws the whole chain above it, and a curator can stop the chain (Unreleased)
+
+- Under `profile=curated`, a rejected record withdraws every approved product record that rests on it through any number of required edges (a freq calculation, the statmech built on it, the thermo built on that statmech). A deprecated record withdraws its direct dependents only. An identity edge never carries a withdrawal.
+- `POST /record-source-tasks/{task_ref}/resolve` requires `outcome`: `stands` exempts the record from withdrawal by that root, so nothing resting on it is withdrawn through it; `affected` keeps it withdrawn. A body without `outcome` is a 422. A task read returns `outcome`; `source_*` names the direct source the record rests on and `root_source_*` the withdrawn root it reaches.
+- A rejection opens one task per approved record the chain withdraws, still in two statements however many there are or how deep the chain runs. A deprecation opens tasks for direct dependents.
+- `review.rests_on` gains `withdrawn_roots` (`ref`, `kind`, `status`, `direct`), empty under profiles with a review floor; `sources_withdrawn` follows the chain.
+- One new revision, `b7d3f1a9c5e2`: `record_source_task.outcome` (resolved rows read `affected`), `via_type` and `via_id` (each row names its own source), and the partial index the exemption lookup reads. Its downgrade drops them. No new environment variable. `tckdb-schemas` 0.207.9. OpenAPI golden regenerated.
 ## Q-Chem output logs are read in full (Unreleased)
 
 - A Q-Chem output log, found by its `Welcome to Q-Chem` banner, can now yield every part `output_log_not_fully_read` lists; a part a file does not state unambiguously is declined and stays in the warning. `Q-Chem`, `QChem` and `qchem` are one program wherever a declared program is compared with a detected one.
