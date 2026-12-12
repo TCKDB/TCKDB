@@ -149,3 +149,20 @@ def test_registration_says_which_field_was_taken() -> None:
         assert REJECTION_STATUSES[member] == frozenset({409})
         # A caller comparing against the raw ``code`` field must match.
         assert rejection_code(member.value) is member
+
+
+def test_required_sources_not_approved_is_a_known_conflict_code() -> None:
+    """The approval gate's refusal is catalogued with its status, and raised as a conflict."""
+    import httpx
+    from conftest import make_client
+    from tckdb_client.errors import TCKDBConflictError
+
+    code = "required_sources_not_approved"
+    assert rejection_code(code) is RejectionCode.REQUIRED_SOURCES_NOT_APPROVED
+    assert REJECTION_STATUSES[RejectionCode.REQUIRED_SOURCES_NOT_APPROVED] == {409}
+    assert RejectionCode.REQUIRED_SOURCES_NOT_APPROVED in CONFLICT_REJECTION_CODES
+
+    client, _ = make_client(lambda request: httpx.Response(409, json={"code": code, "detail": code}))
+    with pytest.raises(TCKDBConflictError) as raised:
+        client.approval_plan(7)
+    assert raised.value.code == code
