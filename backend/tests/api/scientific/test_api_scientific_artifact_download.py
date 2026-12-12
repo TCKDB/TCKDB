@@ -913,3 +913,83 @@ def test_anonymous_is_refused_even_bytes_it_would_own_if_it_authenticated(
 
     assert response.status_code == 401, response.text
     assert called is False
+
+
+# ---------------------------------------------------------------------------
+# Stored bytes are served as they are; masking happens at upload
+# ---------------------------------------------------------------------------
+
+_LOADER = "app.api.routes.scientific.artifacts.load_artifact_bytes"
+
+
+def _masked_gaussian_artifact(db_session, *, original: bytes | None = None):
+    """An artifact whose stored bytes are a masked Gaussian log, with the original digest recorded on its row."""
+    from pathlib import Path
+
+    from app.db.models.common import ArtifactMaskingRule
+    from app.services.artifact_masking import mask_for_storage
+
+    original = original or (Path(__file__).resolve().parents[2] / "fixtures/gaussian/sp_ub3lyp_g16.log").read_bytes()
+    stored = mask_for_storage(original)[0]
+    artifact, stored = _downloadable_artifact(db_session, status=RecordReviewStatus.approved, content=stored)
+    artifact.original_sha256 = hashlib.sha256(original).hexdigest()
+    artifact.masking_rule = ArtifactMaskingRule.gaussian_timing
+    artifact.masking_rule_version = 1
+    db_session.flush()
+    return artifact, stored, original
+
+
+def test_download_returns_exactly_the_stored_bytes(client, db_session, monkeypatch) -> None:
+    artifact, stored, original = _masked_gaussian_artifact(db_session)
+    assert stored != original
+
+    def forbidden(*_a, **_k):
+        raise AssertionError("the download route applied a masking step")
+
+    monkeypatch.setattr("app.services.artifact_masking.mask_for_storage", forbidden)
+    monkeypatch.setattr(_LOADER, lambda *_a, **_k: stored)
+
+    response = client.get(f"/api/v1/scientific/artifacts/{artifact.sha256}/download")
+
+    assert response.status_code == 200, response.text
+    assert response.content == stored
+    assert response.headers["x-tckdb-artifact-sha256"] == artifact.sha256
+    assert response.headers["x-tckdb-served-sha256"] == artifact.sha256
+    assert response.headers["etag"] == f'"{artifact.sha256}"'
+    assert response.headers["x-tckdb-original-sha256"] == hashlib.sha256(original).hexdigest()
+    assert response.headers["x-tckdb-masking"] == "gaussian_timing; version=1"
+    assert int(response.headers["content-length"]) == len(stored)
+
+
+def test_download_of_an_unmasked_artifact_reports_none(client, db_session, monkeypatch) -> None:
+    artifact, content = _downloadable_artifact(db_session, status=RecordReviewStatus.approved)
+    monkeypatch.setattr(_LOADER, lambda *_a, **_k: content)
+
+    response = client.get(f"/api/v1/scientific/artifacts/{artifact.sha256}/download")
+
+    assert response.status_code == 200, response.text
+    assert response.content == content
+    assert response.headers["x-tckdb-masking"] == "none"
+    assert response.headers["x-tckdb-original-sha256"] == "none"
+    assert response.headers["x-tckdb-served-sha256"] == artifact.sha256
+
+
+def test_download_lists_every_recorded_original_of_a_shared_object(client, db_session, monkeypatch) -> None:
+    first, stored, original = _masked_gaussian_artifact(db_session)
+    other = original.replace(b" Job cpu time:", b" Job cpu time: 9", 1)
+    second, _, _ = _masked_gaussian_artifact(db_session, original=other)
+    assert first.sha256 == second.sha256
+    monkeypatch.setattr(_LOADER, lambda *_a, **_k: stored)
+
+    response = client.get(f"/api/v1/scientific/artifacts/{first.sha256}/download")
+
+    assert response.status_code == 200, response.text
+    assert response.headers["x-tckdb-original-sha256"] == ",".join(
+        sorted({hashlib.sha256(original).hexdigest(), hashlib.sha256(other).hexdigest()})
+    )
+
+
+def test_the_original_digest_header_is_exposed_to_browsers() -> None:
+    from app.api.app import EXPOSED_RESPONSE_HEADERS
+
+    assert "X-TCKDB-Original-SHA256" in EXPOSED_RESPONSE_HEADERS
