@@ -173,6 +173,9 @@ INCLUDED_TABLES: frozenset[str] = frozenset(
         "record_reproducibility_assessment",
         "record_review",
         "record_review_event",
+        # A curator's open or resolved task for an approved record whose required source was withdrawn. Curation
+        # state beside the review rows: a restore that dropped it would lose which withdrawals a curator has handled.
+        "record_source_task",
         "release_artifact",
         "release_manifest",
         "release_selection",
