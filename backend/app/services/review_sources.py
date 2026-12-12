@@ -25,6 +25,9 @@ rest on it directly; the records resting on those are not withdrawn with them.
 counts the sources of a page of one product type by review status.
 :func:`dependency_depth` orders a batch so that a source is approved before the
 record resting on it.
+
+A deferred database trigger, generated from the required edges by :func:`approval_sources_ddl`, refuses the same
+approvals at commit for a writer that bypasses the service.
 """
 
 from __future__ import annotations
@@ -640,14 +643,110 @@ def unapproved_required(session: Session, keys: Iterable[Key]) -> dict[Key, list
     return describe_sources(session, {key: found for key, found in open_sources.items() if found})
 
 
+#: The function a deferred constraint trigger on ``record_review`` runs; also the constraint name its refusal carries.
+APPROVAL_SOURCES_FUNCTION = "tckdb_record_review_requires_approved_sources"
+APPROVAL_SOURCES_INSERT_TRIGGER = f"{APPROVAL_SOURCES_FUNCTION}_on_insert"
+APPROVAL_SOURCES_UPDATE_TRIGGER = f"{APPROVAL_SOURCES_FUNCTION}_on_update"
+#: A transaction-local setting that stops the insert trigger from queueing a check; set around an archive restore.
+RECORD_REVIEW_RESTORING_SETTING = "tckdb.record_review_restoring"
+
+
+def _approval_sources_branch(record_type: SubmissionRecordType) -> str:
+    selects = " UNION ALL ".join(
+        f"SELECT {edge.source_col} AS source_id, '{edge.source_type.value}' AS source_type "
+        f"FROM {edge.from_sql} WHERE {edge.product_col} = NEW.record_id{edge.and_where()}"
+        for edge in _required_edges(record_type)
+    )
+    return (
+        f"                SELECT EXISTS (\n"
+        f"                    SELECT 1 FROM ({selects}) e\n"
+        f"                    LEFT JOIN public.record_review sr ON sr.record_type = e.source_type::public.submission_record_type\n"
+        f"                        AND sr.record_id = e.source_id\n"
+        f"                    WHERE sr.status IS DISTINCT FROM 'approved'\n"
+        f"                ) INTO open_source;"
+    )
+
+
+def approval_sources_function_body() -> str:
+    """The PL/pgSQL body of the trigger function, as ``pg_proc.prosrc`` stores it.
+
+    Generated from the required edges of :data:`SOURCE_EDGES`; an identity edge is never read. At commit it
+    refuses an approved review row of a product record when a required source is not approved, and takes no lock.
+    """
+    types = sorted(PRODUCT_TYPES, key=lambda t: t.value)
+    listed = ", ".join(f"'{t.value}'" for t in types)
+    branches = "\n".join(
+        f"            {'IF' if i == 0 else 'ELSIF'} NEW.record_type = '{t.value}' THEN\n{_approval_sources_branch(t)}"
+        for i, t in enumerate(types)
+    )
+    return (
+        "\n        DECLARE current_status public.record_review_status; open_source boolean; product_ref text;\n"
+        "        BEGIN\n"
+        f"            IF NEW.record_type::text NOT IN ({listed}) THEN\n"
+        "                RETURN NULL;\n"
+        "            END IF;\n"
+        "            SELECT r.status INTO current_status FROM public.record_review r WHERE r.id = NEW.id;\n"
+        "            IF current_status IS DISTINCT FROM 'approved' THEN\n"
+        "                RETURN NULL;\n"
+        "            END IF;\n"
+        f"{branches}\n"
+        "            END IF;\n"
+        "            IF open_source THEN\n"
+        "                EXECUTE format('SELECT public_ref FROM public.%I WHERE id = $1', NEW.record_type::text)\n"
+        "                    INTO product_ref USING NEW.record_id;\n"
+        "                RAISE EXCEPTION 'required_sources_not_approved: a required source is not approved'\n"
+        f"                    USING ERRCODE = '23514', CONSTRAINT = '{APPROVAL_SOURCES_FUNCTION}',\n"
+        "                        DETAIL = format('record_type=%s;record_ref=%s', NEW.record_type, coalesce(product_ref, ''));\n"
+        "            END IF;\n"
+        "            RETURN NULL;\n"
+        "        END;\n"
+        "    "
+    )
+
+
+def approval_sources_ddl() -> str:
+    """The function and the two deferred constraint triggers on ``record_review`` that run it.
+
+    One trigger fires on an insert already approved, the other on an update of ``status`` into approved. The insert
+    trigger stands down while :data:`RECORD_REVIEW_RESTORING_SETTING` is ``on``.
+    """
+    function = (
+        f"CREATE OR REPLACE FUNCTION public.{APPROVAL_SOURCES_FUNCTION}() RETURNS trigger\n"
+        "    LANGUAGE plpgsql\n"
+        "    SET search_path TO 'pg_catalog', 'public'\n"
+        f"    AS $_$"
+        f"{approval_sources_function_body()}"
+        "$_$;"
+    )
+    on_insert = (
+        f"CREATE CONSTRAINT TRIGGER {APPROVAL_SOURCES_INSERT_TRIGGER} AFTER INSERT ON public.record_review\n"
+        "    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW\n"
+        f"    WHEN (NEW.status = 'approved' AND coalesce(current_setting('{RECORD_REVIEW_RESTORING_SETTING}', true), '') <> 'on')\n"
+        f"    EXECUTE FUNCTION public.{APPROVAL_SOURCES_FUNCTION}();"
+    )
+    on_update = (
+        f"CREATE CONSTRAINT TRIGGER {APPROVAL_SOURCES_UPDATE_TRIGGER} AFTER UPDATE OF status ON public.record_review\n"
+        "    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW\n"
+        "    WHEN (NEW.status = 'approved' AND OLD.status IS DISTINCT FROM 'approved')\n"
+        f"    EXECUTE FUNCTION public.{APPROVAL_SOURCES_FUNCTION}();"
+    )
+    return "\n".join((function, on_insert, on_update)) + "\n"
+
+
 __all__ = [
+    "APPROVAL_SOURCES_FUNCTION",
+    "APPROVAL_SOURCES_INSERT_TRIGGER",
+    "APPROVAL_SOURCES_UPDATE_TRIGGER",
     "KINETICS_REQUIRED_SOURCE_ROLES",
     "PRODUCT_TYPES",
+    "RECORD_REVIEW_RESTORING_SETTING",
     "SOURCE_EDGES",
     "STATMECH_REQUIRED_SOURCE_ROLES",
     "THERMO_REQUIRED_SOURCE_ROLES",
     "WITHDRAWN_STATUSES",
     "SourceEdge",
+    "approval_sources_ddl",
+    "approval_sources_function_body",
     "approved_dependents",
     "dependency_depth",
     "describe_sources",

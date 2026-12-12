@@ -58,13 +58,13 @@ def test_triggers_are_deferred_constraint_triggers_on_insert_and_status_update(d
     for row in rows.values():
         assert (row.is_constraint, row.tgdeferrable, row.tginitdeferred) == (True, True, True)
         assert "FOR EACH ROW" in row.definition
-        assert "NEW.status = 'approved'" in row.definition or "new.status = 'approved'" in row.definition.lower()
+        assert "new.status = 'approved'" in row.definition.lower()
     insert, update = rows[APPROVAL_SOURCES_INSERT_TRIGGER].definition, rows[APPROVAL_SOURCES_UPDATE_TRIGGER].definition
     assert "AFTER INSERT ON" in insert and "AFTER UPDATE OF status ON" in update
     assert "tckdb.record_review_restoring" in insert
     assert "tckdb.record_review_restoring" not in update
-    assert "old.status IS DISTINCT FROM" in update.lower()
-    assert "OLD" not in insert
+    assert "old.status is distinct from" in update.lower()
+    assert "old." not in insert.lower()
 
 
 def test_generator_reads_required_edges_only() -> None:
