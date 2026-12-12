@@ -877,7 +877,8 @@ def _deprecate_replaced(
 
     ``submission_audit_event_id`` is set on each event the deprecations write. A replaced record that a record of
     ``rests_from`` (default ``approved``) requires as a source, directly or through other sources, is kept
-    approved; those are returned.
+    approved; those are returned, with the approved calculations of a replaced record's basis that such a
+    record also requires.
 
     A record replaced through a submission takes with it the calculations of that submission that its basis
     reads, unless another record that is not deprecated reads them too, as a submission approval does.
@@ -932,6 +933,8 @@ def _deprecate_replaced(
         )
         for calculation_id, current in statuses.items():
             if (SubmissionRecordType.calculation, calculation_id) in resting:
+                if current is RecordReviewStatus.approved:
+                    kept.append((SubmissionRecordType.calculation, calculation_id))
                 continue
             if RecordReviewStatus.deprecated in _ALLOWED_TRANSITIONS.get(current, frozenset()):
                 movable.add(calculation_id)

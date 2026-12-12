@@ -216,32 +216,45 @@ def test_solve_with_unapproved_cited_transport_approves(committed_engine) -> Non
 
 
 def test_source_resolved_stands_is_judged_by_its_review_status_alone(committed_engine) -> None:
-    world = _thermo_world(committed_engine, freq=RecordReviewStatus.approved)
-    root = _thermo_world(committed_engine, freq=RecordReviewStatus.approved)
-    _write(committed_engine, _SET_STATUS, status="rejected", type="calculation", id=root.calculations["sp"])
+    with Session(committed_engine) as session:
+        user_id = _reviewer(session)
+        owner = entry(session)
+        statmech = make_statmech(session, species_entry=owner)
+        set_review(session, record_type=T.statmech, record_id=statmech.id, status=RecordReviewStatus.approved, reviewed_by=user_id)
+        root = linked_calculations(session, T.statmech, statmech.id)[0][0]
+        thermo = make_thermo_scalar(session, species_entry=owner, statmech_id=statmech.id)
+        back_before_approval(session, T.thermo, thermo.id, RecordReviewStatus.approved)
+        statmech_id, thermo_id = statmech.id, thermo.id
+        session.commit()
+    store_backing_logs()
+    assert _status(committed_engine, T.statmech, statmech_id) == "approved"
+
+    # The statmech is withdrawn by its rejected calculation; its task is resolved as standing.
+    _write(committed_engine, _SET_STATUS, status="rejected", type="calculation", id=root)
     _write(
         committed_engine,
         text(
             "INSERT INTO record_source_task (public_ref, record_type, record_id, source_type, source_id, via_type, via_id, "
             "source_status, state, outcome, resolved_at, resolved_by) "
-            "VALUES ('rstk_stands_probe', 'calculation', :freq, 'calculation', :root, 'calculation', :root, "
+            "VALUES ('rstk_stands_probe', 'statmech', :statmech, 'calculation', :root, 'calculation', :root, "
             "'rejected', 'resolved', 'stands', now(), :user)"
         ),
-        freq=world.calculations["freq"],
-        root=root.calculations["sp"],
-        user=world.user_id,
+        statmech=statmech_id,
+        root=root,
+        user=user_id,
     )
 
-    _write(committed_engine, _APPROVE, user=world.user_id, type="thermo", id=world.thermo_id)
+    _write(committed_engine, _APPROVE, user=user_id, type="thermo", id=thermo_id)
 
-    assert _status(committed_engine, T.thermo, world.thermo_id) == "approved"
-    _write(committed_engine, _SET_STATUS, status="under_review", type="calculation", id=world.calculations["freq"])
-    _write(committed_engine, _SET_STATUS, status="under_review", type="thermo", id=world.thermo_id)
+    assert _status(committed_engine, T.thermo, thermo_id) == "approved"
+    _write(committed_engine, _SET_STATUS, status="under_review", type="statmech", id=statmech_id)
+    _write(committed_engine, _SET_STATUS, status="under_review", type="thermo", id=thermo_id)
     with committed_engine.connect() as conn:
         transaction = conn.begin()
-        conn.execute(_APPROVE, {"user": world.user_id, "type": "thermo", "id": world.thermo_id})
-        with pytest.raises(IntegrityError):
+        conn.execute(_APPROVE, {"user": user_id, "type": "thermo", "id": thermo_id})
+        with pytest.raises(IntegrityError) as raised:
             transaction.commit()
+    assert raised.value.orig.diag.constraint_name == REFUSAL
 
 
 def test_unrelated_update_of_grandfathered_row_passes(committed_engine) -> None:

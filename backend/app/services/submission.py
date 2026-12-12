@@ -988,7 +988,8 @@ def approve_submission(
 
     A record of the prior submission that a record this call approves requires as a source, directly or through
     the sources of those sources, stays as it is too, even when a record of this submission replaces it, and is
-    listed in ``kept_out`` when approved, so the approval commits.
+    listed in ``kept_out`` when approved, so the approval commits. A record that an earlier submission of the
+    chain linked is kept the same way, though the plan does not name it.
 
     A calculation of the prior submission whose review status cannot move to
     ``deprecated`` (it is under review) is left as it is, as the later approval
@@ -1073,8 +1074,6 @@ def approve_submission(
     refuse_incomplete(submission, plan.sample)
     if skipped_out is not None:
         skipped_out.extend(plan.would_refuse)
-    if kept_out is not None:
-        kept_out.extend(plan.kept)
     if left_out is not None:
         left_out.extend(plan.left)
     if approved_out is not None:
@@ -1117,6 +1116,7 @@ def approve_submission(
         },
     )
 
+    kept_by_chains: list[dict[str, str]] = []
     bulk_set_record_review_status(
         session,
         targets=plan.approve_targets,
@@ -1125,7 +1125,18 @@ def approve_submission(
         submission_id=submission.id,
         submission_audit_event_id=approval_event.id,
         keep_order=True,
+        kept_out=kept_by_chains,
     )
+    listed = {(entry["record_type"], entry.get("record_ref")) for entry in plan.kept}
+    kept = [
+        *plan.kept,
+        *(entry for entry in kept_by_chains if (entry["record_type"], entry.get("record_ref")) not in listed),
+    ]
+    if len(kept) > len(plan.kept):
+        approval_event.details_json = {**approval_event.details_json, "superseded_records_kept": kept}
+        session.flush()
+    if kept_out is not None:
+        kept_out.extend(kept)
 
     if plan.would_deprecate:
         bulk_set_record_review_status(

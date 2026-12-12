@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from app.db.models.calculation import Calculation
 from app.db.models.common import RecordReviewStatus, SubmissionStatus
 from app.services.record_review import RecordRef, bulk_set_record_review_status
 from tests._approval_sources_world import T, approve_calculations, entry, review_status
 from tests.services.scientific_read._backing import back_with_outputs
-from tests.services.scientific_read._factories import make_statmech, make_thermo_scalar
+from tests.services.scientific_read._factories import attach_statmech_torsion, make_statmech, make_thermo_scalar
 from tests.services.test_submission_approval_sources import _approve, _calculations_of, _submission
 
 
-def _world(client, db_session, curator_id: int, uploader_id: int):
+def _world(client, db_session, curator_id: int, uploader_id: int, *, with_thermo: bool = True):
     """An approved statmech A, a replacing statmech A' in an approved later submission, and a thermo citing A."""
     owner = entry(db_session)
     old_statmech = make_statmech(db_session, species_entry=owner)
@@ -33,9 +34,13 @@ def _world(client, db_session, curator_id: int, uploader_id: int):
     new.status = SubmissionStatus.approved
     new.approved_by = curator_id
     new.approved_at = datetime.now(timezone.utc).replace(tzinfo=None)
-    thermo = make_thermo_scalar(db_session, species_entry=owner, statmech_id=old_statmech.id)
-    back_with_outputs(db_session, T.thermo, thermo.id)
-    for record in ((T.statmech, new_statmech.id), (T.thermo, thermo.id)):
+    records = [(T.statmech, new_statmech.id)]
+    thermo = None
+    if with_thermo:
+        thermo = make_thermo_scalar(db_session, species_entry=owner, statmech_id=old_statmech.id)
+        back_with_outputs(db_session, T.thermo, thermo.id)
+        records.append((T.thermo, thermo.id))
+    for record in records:
         approve_calculations(db_session, *record)
     db_session.flush()
     return old_statmech, new_statmech, thermo
@@ -79,6 +84,31 @@ def test_bulk_approval_deprecates_a_replaced_record_nothing_rests_on(
 
     assert review_status(db_session, T.statmech, old_statmech.id) == "deprecated"
     assert kept == []
+
+
+def test_bulk_approval_reports_a_calculation_kept_by_a_torsion_scan_source(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    """A replaced record's calculation that only a torsion scan source of an approved record rests on stays approved."""
+    actor = login_as(_api_curator_user)
+    old_statmech, new_statmech, _ = _world(client, db_session, _api_curator_user, _api_test_user, with_thermo=False)
+    scan_id = next(c for _, c in _calculations_of(db_session, (T.statmech, old_statmech.id)))
+    scan = db_session.get(Calculation, scan_id)
+    attach_statmech_torsion(db_session, statmech=new_statmech, source_scan_calculation=scan)
+    assert review_status(db_session, T.calculation, scan_id) == "approved"
+
+    kept: list[dict[str, str]] = []
+    bulk_set_record_review_status(
+        db_session,
+        targets=[RecordRef(T.statmech, new_statmech.id)],
+        status=RecordReviewStatus.approved,
+        actor=actor,
+        kept_out=kept,
+    )
+
+    assert review_status(db_session, T.statmech, old_statmech.id) == "deprecated"
+    assert review_status(db_session, T.calculation, scan_id) == "approved"
+    assert kept == [{"record_type": "calculation", "record_ref": scan.public_ref}]
 
 
 def test_single_status_route_reports_no_kept_records_when_none_are(

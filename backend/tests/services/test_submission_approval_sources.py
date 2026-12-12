@@ -279,6 +279,52 @@ def test_superseded_source_of_a_correction_record_approved_on_its_own_is_kept(
     assert review_status(db_session, T.thermo, thermo.id) == "approved"
 
 
+def test_a_source_replaced_through_an_earlier_submission_is_kept_and_reported(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    """The plan lists only what the immediate predecessor links; the approval also keeps what the chain replaces."""
+    login_as(_api_curator_user)
+    species_entry = entry(db_session)
+    statmech = make_statmech(db_session, species_entry=species_entry)
+    back_with_outputs(db_session, T.statmech, statmech.id)
+    first = _submission(
+        db_session, _api_test_user, [(T.statmech, statmech.id), *_calculations_of(db_session, (T.statmech, statmech.id))]
+    )
+    assert _approve(client, db_session, first, _api_curator_user).status_code == 200
+    middle = _submission(db_session, _api_test_user, [], supersedes=first)
+
+    replacement = make_statmech(db_session, species_entry=species_entry)
+    back_with_outputs(db_session, T.statmech, replacement.id)
+    thermo = make_thermo_scalar(db_session, species_entry=species_entry, statmech_id=statmech.id)
+    back_with_outputs(db_session, T.thermo, thermo.id)
+    last = _submission(
+        db_session,
+        _api_test_user,
+        [
+            (T.statmech, replacement.id),
+            (T.thermo, thermo.id),
+            *_calculations_of(db_session, (T.statmech, replacement.id), (T.thermo, thermo.id)),
+        ],
+        supersedes=middle,
+    )
+    statmech_ref = _ref(db_session, T.statmech, statmech.id)
+    planned = client.get(f"/api/v1/submissions/{last.id}/approval-plan").json()
+    assert planned["superseded_records_kept"] == []
+
+    resp = _approve(client, db_session, last, _api_curator_user)
+
+    assert resp.status_code == 200, resp.text
+    assert review_status(db_session, T.statmech, statmech.id) == "approved"
+    assert resp.json()["superseded_records_kept"] == [{"record_type": "statmech", "record_ref": statmech_ref}]
+    event = db_session.scalars(
+        select(SubmissionAuditEvent).where(
+            SubmissionAuditEvent.submission_id == last.id,
+            SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
+        )
+    ).one()
+    assert event.details_json["superseded_records_kept"] == resp.json()["superseded_records_kept"]
+
+
 def test_a_transition_state_entry_in_the_submission_is_approved_before_the_kinetics_resting_on_it(
     client, db_session, login_as, _api_curator_user, _api_test_user
 ) -> None:
