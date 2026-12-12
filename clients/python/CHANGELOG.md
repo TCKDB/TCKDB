@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.262.0
+
+The parity ledger lists `GET /api/v1/record-source-tasks`, `GET /api/v1/record-source-tasks/{task_ref}` and `POST /api/v1/record-source-tasks/{task_ref}/resolve` as curator routes with no client method. No client behaviour changed.
+
 ## 0.261.0
 
 Needs a server with the reference-tier wall.
