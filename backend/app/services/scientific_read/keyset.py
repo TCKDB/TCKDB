@@ -81,7 +81,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from pydantic import BaseModel
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DataError, DBAPIError
 
 from app.api.config import settings
 from app.api.error_contract import CodedValueError
@@ -631,16 +631,10 @@ class Paging:
         return self.sql_page(session, stmt, keys=keys, total=total)
 
     def _run(self, session, stmt) -> list[Any]:
-        """Execute a page statement. Under a cursor a database error means the cursor's values did not fit the sort
-        (a forged or stale token), so it is the cursor's error, not a server error; a savepoint keeps the request's
-        transaction usable."""
+        """Execute a page statement; under a cursor, see :func:`run_resumed`."""
         if self.resume is None:
             return list(session.execute(stmt).all())
-        try:
-            with session.begin_nested():
-                return list(session.execute(stmt).all())
-        except DBAPIError as exc:
-            raise InvalidCursorError("invalid_cursor: the cursor payload is malformed.") from exc
+        return run_resumed(session, stmt)
 
     def sql_page(
         self,
@@ -668,6 +662,30 @@ class Paging:
         rows = rows[: self.limit]
         last_values = [_plain(_key_value(rows[-1], col)) for col, _direction in keys] if rows else None
         return self.finish(rows, more=more, last_values=last_values, total=total)
+
+
+#: SQLSTATEs, besides data exceptions (class 22), that mean a value did not fit the column it was compared with:
+#: datatype mismatch and undefined operator.
+_CURSOR_VALUE_SQLSTATES = frozenset({"42804", "42883"})
+
+
+def _cursor_value_error(exc: DBAPIError) -> bool:
+    return isinstance(exc, DataError) or getattr(exc.orig, "sqlstate", None) in _CURSOR_VALUE_SQLSTATES
+
+
+def run_resumed(session, stmt, params: Mapping[str, Any] | None = None) -> list[Any]:
+    """Run a page statement that carries a cursor's values, inside a savepoint so the request's transaction stays usable.
+
+    A data or type error means the cursor's values did not fit the sort and is an :class:`InvalidCursorError`; any other
+    driver error (a statement timeout, a lost connection) propagates unchanged.
+    """
+    try:
+        with session.begin_nested():
+            return list(session.execute(stmt, params).all())
+    except DBAPIError as exc:
+        if _cursor_value_error(exc):
+            raise InvalidCursorError("invalid_cursor: the cursor payload is malformed.") from exc
+        raise
 
 
 def _kind_of(value: Any) -> type | None:
@@ -765,6 +783,7 @@ __all__ = [
     "query_signature",
     "request_scope",
     "reset_paging_holder",
+    "run_resumed",
     "seal",
     "set_paging_holder",
     "signature_for",

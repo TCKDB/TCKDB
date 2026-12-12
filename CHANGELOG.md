@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a timeout on a page resumed from a cursor is a timeout, not a bad cursor (Unreleased)
+
+- A statement timeout or other database failure while reading a page from a `cursor` now answers as it does without one
+  (503 `query_timeout` for a timeout). Only a cursor whose values do not fit the sort still answers 422 `invalid_cursor`.
+  This covers the keyset reads and exact, substructure and similarity structure search.
+
 ## Backend: a rejected source withdraws the whole chain above it, and a curator can stop the chain (Unreleased)
 
 - Under `profile=curated`, a rejected record withdraws every approved product record that rests on it through any number of required edges (a freq calculation, the statmech built on it, the thermo built on that statmech). A deprecated record withdraws its direct dependents only. An identity edge never carries a withdrawal.

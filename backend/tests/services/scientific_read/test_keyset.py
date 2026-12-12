@@ -11,18 +11,21 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import Column, Integer, MetaData, String, Table, select
+from sqlalchemy import Column, Integer, MetaData, String, Table, func, select, text
+from sqlalchemy.exc import OperationalError
 
 from app.services.scientific_read.keyset import (
     CURSOR_VERSION,
     Cursor,
     InvalidCursorError,
+    Paging,
     Watermark,
     decode_cursor,
     encode_cursor,
     keyset_predicate,
     query_signature,
     seal,
+    signature_for,
     watermark_predicate,
 )
 
@@ -424,3 +427,54 @@ def test_watermark_taken_at_is_preserved_exactly():
     )
     decoded = decode_cursor(encode_cursor(cursor), expected_signature="sig-a")
     assert decoded.watermark.taken_at == taken
+
+
+# ---------------------------------------------------------------------------
+# A database error under a cursor: the cursor's fault only when its values did not fit the sort
+# ---------------------------------------------------------------------------
+
+
+def _resumed_paging() -> Paging:
+    token = encode_cursor(
+        Cursor(watermark=_watermark(), last_values=[1], query_signature=signature_for("probe", {}))
+    )
+    return Paging("probe", {"cursor": token}, offset=0, limit=5)
+
+
+def test_a_statement_timeout_under_a_cursor_is_not_a_cursor_error(db_session):
+    """Kills: a catch-all over every driver error, which tells the client its cursor is bad when the server timed out."""
+    paging = _resumed_paging()
+    db_session.execute(text("SET LOCAL statement_timeout = '100ms'"))
+    with pytest.raises(OperationalError) as caught:
+        paging._run(db_session, select(func.pg_sleep(2)))
+    assert caught.value.orig.sqlstate == "57014"
+    db_session.execute(text("SET LOCAL statement_timeout = 0"))
+    assert db_session.execute(text("SELECT 1")).scalar() == 1
+
+
+@pytest.mark.parametrize("bad", ["x", [1]], ids=["text-for-integer", "list-for-integer"])
+def test_a_cursor_value_the_database_cannot_compare_is_a_cursor_error(bad, db_session):
+    """Kills: a mapping so narrow that a value the database rejects (data error, undefined operator) is a server error."""
+    paging = _resumed_paging()
+    with pytest.raises(InvalidCursorError):
+        paging._run(db_session, text("SELECT 1 WHERE 1 > :x").bindparams(x=bad))
+    assert db_session.execute(text("SELECT 1")).scalar() == 1
+
+
+def test_run_resumed_re_raises_any_other_driver_error_unchanged(db_session):
+    """Kills: mapping a lost connection or a server shutdown to the cursor's error."""
+    from psycopg.errors import AdminShutdown
+
+    from app.services.scientific_read.keyset import run_resumed
+
+    class _Session:
+        def begin_nested(self):
+            return db_session.begin_nested()
+
+        def execute(self, stmt, params=None):
+            raise OperationalError("SELECT 1", {}, AdminShutdown("terminating connection"))
+
+    with pytest.raises(OperationalError) as caught:
+        run_resumed(_Session(), text("SELECT 1"))
+    assert isinstance(caught.value.orig, AdminShutdown)
+    assert db_session.execute(text("SELECT 1")).scalar() == 1
