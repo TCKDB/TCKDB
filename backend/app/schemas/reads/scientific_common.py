@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, computed_field, field_validator, model_validator
 
 from app.chemistry.level_label import render_level_label
 from app.db.models.common import (
@@ -31,6 +31,7 @@ from app.db.models.common import (
     SpinTreatment,
 )
 from app.schemas.reads.evidence_gaps import EvidenceGapRead, evidence_gap_reads
+from app.services.literature_title import tidy_read_title
 
 # ---------------------------------------------------------------------------
 # Request-side enums and shared knobs
@@ -854,6 +855,11 @@ class LiteratureSummary(BaseModel):
         ),
     )
     isbn: str | None = None
+
+    @model_validator(mode="after")
+    def _tidy_title(self) -> Self:
+        self.title = tidy_read_title(self.title, self.title_source)
+        return self
 
     @classmethod
     def from_row(cls, lit) -> LiteratureSummary:

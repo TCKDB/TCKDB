@@ -2,6 +2,7 @@ import type { CatalogueCitation } from "../api/catalogueApi"
 import { doiHref, publicCitation } from "../domain/literatureCitation"
 import { authorsText, sourceText } from "../domain/methodCatalogue"
 import { LiteratureCitation } from "./LiteratureCitation"
+import { LiteratureTitle } from "./LiteratureTitle"
 
 /**
  * One article a catalogue entry cites: authors, optionally the title, then journal, year, volume and pages, with a
@@ -18,7 +19,7 @@ export function CatalogueReference({ reference, withTitle = false }: { reference
     return (
         <span className="catalogue-reference">
             {authors && <span className="catalogue-reference-authors">{authors.endsWith(".") ? authors : `${authors}.`} </span>}
-            {withTitle && <span className="catalogue-reference-title">{citation.title}. </span>}
+            {withTitle && <span className="catalogue-reference-title"><LiteratureTitle title={citation.title} />. </span>}
             {source && <span className="catalogue-reference-source">{source}.</span>}
             {citation.doi !== null && (
                 <>

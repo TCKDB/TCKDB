@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 from app.db.models.common import LiteratureKind, LiteratureTitleSource
 from app.schemas.common import ORMBaseSchema, SchemaBase, TimestampedReadSchema
 from app.schemas.utils import normalize_optional_text, normalize_required_text
+from app.services.literature_title import tidy_read_title
 
 # ---------------------------------------------------------------------------
 # Literature ↔ Author link
@@ -144,5 +145,10 @@ class LiteratureRead(LiteratureBase, TimestampedReadSchema):
     """Read schema for a literature record."""
 
     title_source: LiteratureTitleSource | None = None
+
+    @model_validator(mode="after")
+    def tidy_title_on_read(self) -> Self:
+        self.title = tidy_read_title(self.title, self.title_source) or self.title
+        return self
 
     authors: list[LiteratureAuthorRead] = Field(default_factory=list)
