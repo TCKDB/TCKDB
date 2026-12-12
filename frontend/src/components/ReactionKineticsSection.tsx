@@ -273,7 +273,7 @@ function KineticsRecordBody({ record, participants, calculationsByRef, dependenc
                 <RateOrientationFacts statement={record} participants={participants} />
                 <div><dt>Model kind</dt><dd><WordOrCode word={modelKindWord(record.model_kind)} code={record.model_kind} /></dd></div>
                 <div><dt>Origin</dt><dd><WordOrCode word={originWord(record.scientific_origin)} code={record.scientific_origin} /></dd></div>
-                {!reference && <div><dt>Review</dt><dd><ReviewChip status={record.review.status} explain={false} /> <HardFailFlag trust={typeof evidence === "object" ? evidence.byKineticsRef.get(record.kinetics_ref)?.trust : null} /></dd></div>}
+                {!reference && <div><dt>Review</dt><dd><ReviewChip status={record.review.status} explain={false} restsOn={record.review.rests_on} /> <HardFailFlag trust={typeof evidence === "object" ? evidence.byKineticsRef.get(record.kinetics_ref)?.trust : null} /></dd></div>}
                 {/* `.t-preserve-case` keeps these symbols and units in their own case. */}
                 {record.parameters.A != null && (
                     <div><dt className="t-preserve-case">A</dt><dd><code className="data">{formatArrheniusValue(record.parameters.A)} {unitLabel}</code></dd></div>

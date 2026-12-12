@@ -711,3 +711,68 @@
     cursor: not-allowed;
     opacity: 0.55;
 }
+
+/* An approval refused for sources not yet approved, and the marker for a record waiting on them. */
+.required-sources-refusal {
+    max-width: var(--measure-prose);
+    overflow-wrap: anywhere;
+}
+
+.required-sources-head,
+.required-sources-lede {
+    margin: 0;
+}
+
+.required-sources-list {
+    margin: var(--s-2) 0 0;
+    padding-left: var(--s-4);
+}
+
+.waiting-marker {
+    display: inline-block;
+    padding: 0 .45rem;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    font: var(--type-note-font);
+    white-space: nowrap;
+}
+
+/* Tasks for records resting on a withdrawn source: a list, one block per task. */
+.source-tasks {
+    margin: 0 0 var(--s-5);
+}
+
+.source-task-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.source-task {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--s-1);
+    padding: var(--s-3) 0;
+    border-top: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+
+.source-task-outcomes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.source-task-outcome {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: var(--s-2);
+}
+
+.source-task-outcome .admin-hint {
+    grid-column: 2;
+}

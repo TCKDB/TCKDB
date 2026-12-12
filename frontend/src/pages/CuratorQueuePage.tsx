@@ -1,3 +1,4 @@
+import { SourceWithdrawnTasks } from "../components/SourceWithdrawnTasks"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, Navigate, useSearchParams } from "react-router-dom"
 import "../auth.css"
@@ -316,6 +317,15 @@ export default function CuratorQueuePage() {
         )
     }
     if (state.status === "signed-out") return <Navigate to="/login" replace />
+    // A curator reaches the source tasks only: machine findings stay with administrators.
+    if (state.user.role === "curator") {
+        return (
+            <section className="admin-page">
+                <h1>Withdrawn sources</h1>
+                <SourceWithdrawnTasks />
+            </section>
+        )
+    }
     if (!isAdmin) {
         return (
             <section className="admin-page">
@@ -1028,6 +1038,8 @@ export default function CuratorQueuePage() {
                     </button>
                 </div>
             )}
+
+            <SourceWithdrawnTasks />
         </section>
     )
 }

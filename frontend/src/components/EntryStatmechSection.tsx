@@ -1,3 +1,4 @@
+import { RestsOnLabel } from "./RestsOnLabel"
 import { publicPointGroup } from "../domain/publicText"
 import { RecordLink } from "./RecordLink"
 import { RefsDisclosure } from "./RefsDisclosure"
@@ -500,6 +501,7 @@ function StatmechRecordCard({ record, conformers, sourceCalcsState, frequenciesS
             <div className="science-record-heading">
                 <h3 id={`statmech-heading-${core.statmech_ref}`}>{numberedWords(`${statusLabel(core.scientific_origin)} statmech record`, core.statmech_ref, numbers)}</h3>
                 <span className="value-pill value-pill--muted">{statusLabel(core.review.status)}</span>
+                <RestsOnLabel restsOn={core.review.rests_on} />
                 <LicenceLabel license={core.license} />
                 <HardFailFlag trust={record.trust} />
             </div>

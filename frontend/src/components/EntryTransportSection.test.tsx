@@ -1,3 +1,4 @@
+import { CALC_REF, restsOn, restsOnNotApproved, restsOnWithdrawn } from "../test/restsOnFixtures"
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
@@ -434,5 +435,36 @@ describe("EntryTransportSection -- no depositor-typed text", () => {
 
         expectNoDepositorText()
         expectNoAdversarialText()
+    })
+})
+
+describe("EntryTransportSection: what a record rests on", () => {
+    function withRestsOn(restsOn: unknown) {
+        type Loose = Record<string, unknown>
+        const record = mockRecord() as unknown as Loose
+        const transport = record.transport as Loose
+        return [{ ...record, transport: { ...transport, review: { ...(transport.review as Loose), rests_on: restsOn } } }]
+    }
+
+    it("shows the withdrawn label on the card", async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse(withRestsOn(restsOnWithdrawn([{ ref: CALC_REF, kind: "calculation", status: "deprecated" }]))))))
+        page()
+        await screen.findByText("trn_one")
+        expect(screen.getByText("A source was withdrawn")).toBeInTheDocument()
+        expect(screen.getByText(CALC_REF).closest("li")).toHaveTextContent("deprecated")
+    })
+
+    it("shows the quieter label when a source is not approved", async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse(withRestsOn(restsOnNotApproved())))))
+        page()
+        await screen.findByText("trn_one")
+        expect(screen.getByText(/Rests on 2 sources not yet approved/)).toBeInTheDocument()
+    })
+
+    it("shows no label when every source is approved", async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse(withRestsOn(restsOn())))))
+        page()
+        await screen.findByText("trn_one")
+        expect(document.querySelector("[data-rests-on]")).toBeNull()
     })
 })
