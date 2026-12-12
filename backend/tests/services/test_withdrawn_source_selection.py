@@ -171,9 +171,8 @@ def test_curated_scan_excludes_a_withdrawn_record_with_the_reason(db_session, st
 
     assert withdrawn_id not in found.population
     assert (withdrawn_id, REASON) in [(i, reason) for i, _status, reason in found.excluded]
-    if sound_id is not None:
-        assert sound_id in found.population
-        assert found.counted == 1 and found.rows == 1
+    assert sound_id in found.population
+    assert found.counted == 1 and found.rows == 1
 
 
 @KINDS

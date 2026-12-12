@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import warnings
 from contextlib import contextmanager
 
 import pytest
 from sqlalchemy import event
+from sqlalchemy.exc import SAWarning
 
 from app.db.models.calculation import Calculation
 from app.db.models.common import RecordReviewStatus, ScientificOriginKind
@@ -359,3 +361,20 @@ def test_curated_species_availability_does_not_name_a_withdrawn_thermo(client, d
     assert thermo.public_ref not in curated.text and freq.public_ref not in curated.text
     assert exploratory_entry["availability"]["has_thermo"] is True
     assert exploratory_entry["thermo_summary"]["refs"] == [thermo.public_ref]
+
+
+@pytest.mark.parametrize("surface", ["entry-list", "search", "legacy-list"])
+def test_the_floor_predicate_raises_no_sqlalchemy_warning(client, db_session, surface):
+    """The EXISTS per edge is joined in its own FROM: the cartesian-product linter has nothing to report."""
+    thermo, _ = _withdrawn_thermo(db_session)
+    urls = {
+        "entry-list": _thermo_url(thermo, "curated"),
+        "search": f"{BASE}/thermo/search?species_ref={thermo.species_entry.species.public_ref}&profile=curated",
+        "legacy-list": "/api/v1/thermo?profile=curated",
+    }
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", SAWarning)
+        response = client.get(urls[surface])
+
+    assert response.status_code == 200, response.text[:800]

@@ -106,4 +106,4 @@ def test_unknown_and_foreign_refs(client, db_session, curator):
     assert unknown.status_code == 404
     assert unknown.json()["code"] == "handle_not_found"
     assert wrong_prefix.status_code == 422
-    assert "handle_type_mismatch" in wrong_prefix.text
+    assert wrong_prefix.json()["code"] == "handle_type_mismatch"
