@@ -40,9 +40,6 @@ from tests.services.scientific_read._factories import (
     set_review,
 )
 
-pytestmark = pytest.mark.usefixtures("evidence_rule_only")
-
-
 API = "/api/v1/scientific"
 T = SubmissionRecordType
 S = RecordReviewStatus
@@ -130,6 +127,7 @@ def _statmech_world(db_session, link_status):
     return sm, lot_a, lot_b
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 @pytest.mark.parametrize(
     "extra",
@@ -148,6 +146,7 @@ def test_statmech_search_matches_through_evidence_the_rule_leaves_visible(
     assert _found(exploratory, sm.public_ref)  # exploratory is unchanged: nothing is withheld as evidence
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_statmech_search_method_filter(client, db_session, link_status, matches):
     """Kills: the method filter matching the level of withheld evidence / not matching visible evidence."""
@@ -160,6 +159,7 @@ def test_statmech_search_method_filter(client, db_session, link_status, matches)
     assert _found(shown, sm.public_ref)  # non-vacuous: the approved link always matches
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_statmech_has_source_calculations(client, db_session, link_status, matches):
     """Kills: has_source_calculations counting withheld evidence, or ignoring visible not-reviewed evidence."""
@@ -176,6 +176,7 @@ def test_statmech_has_source_calculations(client, db_session, link_status, match
     assert _found(none, sm.public_ref) is (not matches)
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_statmech_has_rotor_scans(client, db_session, link_status, matches):
     """Kills: has_rotor_scans counting a torsion whose scan calculation is withheld."""
@@ -213,6 +214,7 @@ def _transport_world(db_session, link_status):
     return tr, lot_a, lot_b
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_transport_search_provenance(client, db_session, link_status, matches):
     """Kills: the transport provenance filter reading withheld source calculations / refusing visible ones."""
@@ -230,6 +232,7 @@ def test_transport_search_provenance(client, db_session, link_status, matches):
         assert _found(exploratory, tr.public_ref), hidden_filter
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_transport_has_source_calculations(client, db_session, link_status, matches):
     """Kills: has_source_calculations counting a withheld link."""

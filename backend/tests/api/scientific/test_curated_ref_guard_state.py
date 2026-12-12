@@ -20,7 +20,6 @@ from tests.api.scientific._curated_sweep_run import GuardSpy, install_spy, run_p
 from tests.api.scientific._curated_sweep_world import build_sweep_world
 
 #: The design's cost bound: one statement resolves every hidden ref in a response.
-pytestmark = pytest.mark.usefixtures("evidence_rule_only")
 
 
 EXPECTED_ENABLED_EXTRA_STATEMENTS = 1
@@ -79,6 +78,7 @@ def _statement_report(wired, removed) -> str:
     return "\n".join(lines)
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_guard_leaves_exploratory_alone_and_costs_at_most_one_statement(client, db_session, login_as, monkeypatch):
     """Exploratory is byte-identical with and without the hook; a curated response costs at most one more statement.
 

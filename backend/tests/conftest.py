@@ -186,6 +186,20 @@ def pytest_runtest_teardown(item) -> None:
         )
 
 
+@pytest.fixture
+def evidence_rule_only(monkeypatch):
+    """Read under ``curated`` without the withdrawn-source floor.
+
+    Production behaviour removed: a product record with a rejected or deprecated required source stays in curated
+    lists and selections instead of being left out. Use it only on a test whose subject is the evidence rule over a
+    source that approval waits for; where the hidden source can be linked in a role no approval waits for, do that
+    instead and keep the floor on.
+    """
+    from app.services.scientific_read import common
+
+    monkeypatch.setattr(common, "_withdrawn_applies", lambda record_type, profile: False)
+
+
 @pytest.fixture(autouse=True)
 def _forget_backing_added_by_earlier_tests():
     """Row ids repeat across rolled-back tests, so the calculations a factory added to a record must not outlive its test."""

@@ -31,15 +31,3 @@ def allow_internal_ids(monkeypatch):
 
     monkeypatch.setattr(settings, "allow_public_internal_ids", True)
     yield
-
-
-@pytest.fixture
-def evidence_rule_only(monkeypatch):
-    """Read under ``curated`` without the withdrawn-source floor.
-
-    For a test of the evidence rule that approves a product record and then rejects the calculations it rests on: with
-    the floor on, that record is below the curated floor and no list names it. The floor has its own tests.
-    """
-    from app.services.scientific_read import common
-
-    monkeypatch.setattr(common, "_withdrawn_applies", lambda record_type, profile: False)

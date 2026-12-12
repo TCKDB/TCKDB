@@ -39,9 +39,6 @@ from tests.api.scientific._curated_sweep_crawl import enumerate_routes, variants
 from tests.api.scientific._curated_sweep_run import install_spy, run_pass
 from tests.api.scientific._curated_sweep_world import build_sweep_world
 
-pytestmark = pytest.mark.usefixtures("evidence_rule_only")
-
-
 APPROVED = RecordReviewStatus.approved
 BASE = "/api/v1/scientific"
 CURATED = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)
@@ -161,6 +158,7 @@ def test_both_evaluate_routes_reach_the_boundary(client, db_session, login_as, m
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_a_visible_solve_or_fit_of_a_hidden_network_stays_visible_with_the_owner_blanked(client, db_session, login_as):
     """No cascading hide. The solve, its evidence and review are kept, and so is the fit; only the owner goes.
 
@@ -311,6 +309,7 @@ def test_every_block_the_families_register_is_placed_by_the_guard(db_session, mo
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_the_batch_evaluate_evaluates_only_the_fits_of_visible_solves(client, db_session, login_as, monkeypatch):
     """A fit is reviewed through its solve. The batch evaluate must not list every fit of the network, evaluate each
     through the handle gate (404 naming a hidden fit) and count them against the grid cap (so the cap message would give the
@@ -594,6 +593,7 @@ def test_fit_detail_counts_agree_with_its_source_calculations(client, db_session
     assert only_hidden["source_calculations"] == []
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize(
     ("path", "filters"),
     [
@@ -640,6 +640,7 @@ def test_every_network_search_filter_agrees_with_the_flag_each_served_record_car
     assert checked, "no record was served under any filter value: the check is vacuous"
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_network_searches_do_not_find_a_network_by_what_only_a_hidden_record_has(client, db_session, login_as):
     """The envelope, kind and provenance filters ask about the solves, fits and calculations the profile shows.
 
@@ -793,6 +794,7 @@ def test_correction_scheme_usage_follows_the_floor(client, db_session, login_as)
     assert not schemes("curated", used_by_calculation="true") & {ecs, only}
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_frequency_scale_factor_usage_follows_the_floor(client, db_session, login_as):
     """Usage by a hidden statmech, or an application to a hidden entry, is not counted or listed.
 
@@ -887,6 +889,7 @@ def test_literature_counts_agree_with_the_records_it_lists(client, db_session, l
     assert shared["record_counts"]["total_records"] > 0
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_a_solve_listed_under_literature_keeps_its_row_with_the_hidden_network_blanked(client, db_session, login_as):
     """The literature records list a visible solve of a hidden network: the row stays, its ``network_ref`` is null.
 
@@ -912,6 +915,7 @@ def test_a_solve_listed_under_literature_keeps_its_row_with_the_hidden_network_b
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_analytics_provenance_flags_and_filters_agree(client, db_session, login_as):
     """A kinetics or thermo row says it rests on statmech (or on a transition-state entry) only when the profile shows
     that record, and the matching filter returns exactly the rows whose flag says so.

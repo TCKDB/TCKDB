@@ -7,7 +7,7 @@ point at a source and lead no index yet. No row is changed.
 The new indexes are built with ``CREATE INDEX CONCURRENTLY`` inside ``autocommit_block()``, as the revision that
 indexed the identity columns is, so a build takes no lock that blocks reads or writes. The table and the enum are
 committed before the block; a build that fails part-way leaves them in place, this revision unstamped and possibly an
-index marked invalid: running the upgrade again drops an invalid index and builds it again.
+index marked invalid: running the upgrade again skips the table it finds, drops an invalid index and builds it again.
 
 ``downgrade`` drops the indexes concurrently, the table and the enum.
 """
@@ -49,45 +49,46 @@ def _name(table: str, column: str) -> str:
 
 def upgrade() -> None:
     _STATE.create(op.get_bind(), checkfirst=True)
-    op.create_table(
-        "record_source_task",
-        sa.Column("id", sa.BigInteger(), nullable=False),
-        sa.Column("record_type", postgresql.ENUM(name="submission_record_type", create_type=False), nullable=False),
-        sa.Column("record_id", sa.BigInteger(), nullable=False),
-        sa.Column("source_type", postgresql.ENUM(name="submission_record_type", create_type=False), nullable=False),
-        sa.Column("source_id", sa.BigInteger(), nullable=False),
-        sa.Column("source_status", postgresql.ENUM(name="record_review_status", create_type=False), nullable=False),
-        sa.Column("state", _STATE, server_default="open", nullable=False),
-        sa.Column("resolved_at", sa.DateTime(), nullable=True),
-        sa.Column("resolved_by", sa.BigInteger(), nullable=True),
-        sa.Column("resolution_note", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(), server_default=sa.text("now()"), nullable=False),
-        sa.Column("public_ref", sa.String(length=40), nullable=False),
-        sa.CheckConstraint(
-            "(state = 'resolved') = (resolved_at IS NOT NULL AND resolved_by IS NOT NULL)",
-            name=op.f("ck_record_source_task_resolution_matches_state"),
-        ),
-        sa.CheckConstraint(
-            "source_status IN ('rejected', 'deprecated')", name=op.f("ck_record_source_task_source_withdrawn")
-        ),
-        sa.ForeignKeyConstraint(
-            ["resolved_by"],
-            ["app_user.id"],
-            name="fk_record_source_task_resolved_by",
-            initially="IMMEDIATE",
-            deferrable=True,
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_record_source_task")),
-    )
-    op.create_index(op.f("ix_record_source_task_public_ref"), "record_source_task", ["public_ref"], unique=True)
-    op.create_index("ix_record_source_task_state_id", "record_source_task", ["state", "id"], unique=False)
-    op.create_index(
-        "uq_record_source_task_open",
-        "record_source_task",
-        ["record_type", "record_id", "source_type", "source_id"],
-        unique=True,
-        postgresql_where=sa.text("state = 'open'"),
-    )
+    if not sa.inspect(op.get_bind()).has_table("record_source_task"):
+        op.create_table(
+            "record_source_task",
+            sa.Column("id", sa.BigInteger(), nullable=False),
+            sa.Column("record_type", postgresql.ENUM(name="submission_record_type", create_type=False), nullable=False),
+            sa.Column("record_id", sa.BigInteger(), nullable=False),
+            sa.Column("source_type", postgresql.ENUM(name="submission_record_type", create_type=False), nullable=False),
+            sa.Column("source_id", sa.BigInteger(), nullable=False),
+            sa.Column("source_status", postgresql.ENUM(name="record_review_status", create_type=False), nullable=False),
+            sa.Column("state", _STATE, server_default="open", nullable=False),
+            sa.Column("resolved_at", sa.DateTime(), nullable=True),
+            sa.Column("resolved_by", sa.BigInteger(), nullable=True),
+            sa.Column("resolution_note", sa.Text(), nullable=True),
+            sa.Column("created_at", sa.DateTime(), server_default=sa.text("now()"), nullable=False),
+            sa.Column("public_ref", sa.String(length=40), nullable=False),
+            sa.CheckConstraint(
+                "(state = 'resolved') = (resolved_at IS NOT NULL AND resolved_by IS NOT NULL)",
+                name=op.f("ck_record_source_task_resolution_matches_state"),
+            ),
+            sa.CheckConstraint(
+                "source_status IN ('rejected', 'deprecated')", name=op.f("ck_record_source_task_source_withdrawn")
+            ),
+            sa.ForeignKeyConstraint(
+                ["resolved_by"],
+                ["app_user.id"],
+                name="fk_record_source_task_resolved_by",
+                initially="IMMEDIATE",
+                deferrable=True,
+            ),
+            sa.PrimaryKeyConstraint("id", name=op.f("pk_record_source_task")),
+        )
+        op.create_index(op.f("ix_record_source_task_public_ref"), "record_source_task", ["public_ref"], unique=True)
+        op.create_index("ix_record_source_task_state_id", "record_source_task", ["state", "id"], unique=False)
+        op.create_index(
+            "uq_record_source_task_open",
+            "record_source_task",
+            ["record_type", "record_id", "source_type", "source_id"],
+            unique=True,
+            postgresql_where=sa.text("state = 'open'"),
+        )
     bind = op.get_bind()
     with op.get_context().autocommit_block():
         for table, column in _INDEXES:

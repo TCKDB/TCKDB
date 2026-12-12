@@ -39,9 +39,6 @@ from tests.services.scientific_read._factories import (
     make_software_release,
 )
 
-pytestmark = pytest.mark.usefixtures("evidence_rule_only")
-
-
 S = RecordReviewStatus
 
 #: Review states and whether the curated profile lets a link in that state take part in a match.
@@ -210,6 +207,7 @@ def _get(client, path, profile, **params):
     return response
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_network_solves_search_calculation_leg(client, db_session, link_status, matches):
     """Kills: the solve search matching through a rejected/deprecated source calculation, or refusing a not-reviewed one."""
@@ -224,6 +222,7 @@ def test_network_solves_search_calculation_leg(client, db_session, link_status, 
     assert _found(none, only.public_ref) is (not matches)
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_network_kinetics_search_calculation_leg(client, db_session, link_status, matches):
     """Kills: the network-kinetics search matching through a rejected/deprecated source calculation."""
@@ -238,6 +237,7 @@ def test_network_kinetics_search_calculation_leg(client, db_session, link_status
     assert _found(none, only.public_ref) is (not matches)
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("link_status,matches", LINK_STATUSES)
 def test_networks_search_calculation_leg(client, db_session, link_status, matches):
     """Kills: the network search matching through a rejected/deprecated source calculation of one of its solves."""

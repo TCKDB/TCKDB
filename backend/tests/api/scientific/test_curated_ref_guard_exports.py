@@ -36,9 +36,6 @@ from app.services.scientific_read.profile import (
 from tests.api.scientific._curated_sweep_inputs import _export_species_refs
 from tests.api.scientific._curated_sweep_world import build_sweep_world, give_writable_thermo
 
-pytestmark = pytest.mark.usefixtures("evidence_rule_only")
-
-
 BASE = "/api/v1/scientific"
 CURATED = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)
 NOT_REVIEWED = RecordReviewStatus.not_reviewed
@@ -115,6 +112,7 @@ def _hidden(w) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_native_ndjson_names_no_hidden_record_and_keeps_the_visible_ones(client, db_session, world):
     """Kills: no withhold on /export/ndjson; a withheld linearity witness or conflict member; a withheld thermo candidate.
 
@@ -281,6 +279,7 @@ def test_ml_reactions_barrier_comes_from_shown_energies_and_a_hidden_owner_is_nu
     assert _by(_lines(curated), "reaction_entry_ref", all_hidden)["transition_states"] == []
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_chemkin_files_and_manifest_name_no_hidden_record(client, db_session, world):
     """Kills: no withhold on /export/chemkin; the CHEMKIN transport comment naming a withheld witness."""
     w = world
@@ -352,6 +351,7 @@ def _tampered(monkeypatch, serializer: str, tamper):
     monkeypatch.setattr(export_routes, serializer, leaky)
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @_SERIALIZERS
 def test_the_route_refuses_a_mechanism_file_that_names_a_hidden_record(
     client, db_session, world, monkeypatch, fmt, serializer
@@ -375,6 +375,7 @@ def test_the_route_refuses_a_mechanism_file_that_names_a_hidden_record(
     assert client.post(url, params={"profile": "exploratory"}, json=_named_body(w)).status_code == 200
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @_SERIALIZERS
 def test_the_route_withholds_a_hidden_record_named_in_the_manifest(
     client, db_session, world, monkeypatch, fmt, serializer

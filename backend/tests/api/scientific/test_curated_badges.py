@@ -23,9 +23,6 @@ from tests.api.scientific._curated_sweep_crawl import enumerate_routes
 from tests.api.scientific._curated_sweep_run import install_spy, run_pass
 from tests.api.scientific._curated_sweep_world import build_sweep_world
 
-pytestmark = pytest.mark.usefixtures("evidence_rule_only")
-
-
 GATED_VALUE = re.compile("^(?:" + "|".join(ref_guard.GATED_TYPES) + ")_[a-z0-9]{26}$")
 #: Responses that are not an enveloped read, or whose map is deliberately absent (the export streams carry theirs per line,
 #: the selection manifests are documents that are hashed and replayed and carry per-candidate review statuses).
@@ -114,6 +111,7 @@ def test_every_ref_a_curated_response_names_has_a_badge_and_exploratory_has_none
             assert body["review_status_by_ref"] is None, f"{route} {label}: exploratory carries a badge map"
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_no_withheld_ref_is_a_key_of_any_badge_map(client, db_session, swept, monkeypatch):
     """Kills: filling the map before withholding, or from the lookup rather than from what the response still names."""
     world, specs, spy = swept

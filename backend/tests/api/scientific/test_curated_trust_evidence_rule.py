@@ -33,9 +33,6 @@ from tests.services.scientific_read._factories import (
     set_review,
 )
 
-pytestmark = pytest.mark.usefixtures("evidence_rule_only")
-
-
 BASE = "/api/v1/scientific"
 APPROVED = RecordReviewStatus.approved
 WITHHELD = pytest.mark.parametrize("status", [RecordReviewStatus.rejected, RecordReviewStatus.deprecated])
@@ -75,6 +72,7 @@ def _checks(client, rxe, kin, profile):
     return record["trust"]["evidence"]["checks"]
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @pytest.mark.parametrize("status", [None, RecordReviewStatus.not_reviewed, RecordReviewStatus.under_review])
 def test_a_kinetics_checklist_reads_an_unreviewed_source_calculation_under_curated(client, db_session, status):
     """Kills: ``kinetics_without_hidden_calculations`` keeping the record floor (the check reading ``missing`` for a
@@ -85,6 +83,7 @@ def test_a_kinetics_checklist_reads_an_unreviewed_source_calculation_under_curat
     assert _checks(client, rxe, kin, "curated")[CHECK] == "passed"
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 @WITHHELD
 def test_a_kinetics_checklist_leaves_out_a_withheld_source_calculation_under_curated(client, db_session, status):
     """Kills: the checklist reading a rejected or deprecated source calculation (the evidence rule not applied)."""

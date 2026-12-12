@@ -38,9 +38,6 @@ from tests.services.scientific_read._factories import (
     unbacked,
 )
 
-pytestmark = pytest.mark.usefixtures("evidence_rule_only")
-
-
 make_statmech = unbacked(make_statmech)
 
 R = StatmechCalculationRole
@@ -157,6 +154,7 @@ def test_approved_calculations_stay_visible_under_curated(client, db_session):
     assert rec["frequencies"]["source_freq_calculation_refs"] == [calc.public_ref]
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_species_statmech_read_is_filtered_too(client, db_session):
     """Kills: filtering only in the detail route instead of the shared record builder."""
     entry, sm, shown, hidden = _world(db_session, RecordReviewStatus.rejected)
@@ -171,6 +169,7 @@ def test_species_statmech_read_is_filtered_too(client, db_session):
     assert hidden.public_ref not in text
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_search_read_is_filtered_too(client, db_session):
     """Kills: filtering only the detail/species routes."""
     _, sm, shown, hidden = _world(db_session, RecordReviewStatus.rejected)

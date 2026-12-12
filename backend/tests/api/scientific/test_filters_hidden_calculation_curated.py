@@ -56,7 +56,11 @@ def _mark(db_session, calculation, status):
 
 
 def _thermo_world(db_session, freq_status=None):
-    """An approved thermo: sp at level A / gaussian (approved), freq at level B / orca (``freq_status``)."""
+    """An approved thermo: sp at level A / gaussian (approved), an imported link at level B / orca (``freq_status``).
+
+    The second link is imported, a role no approval waits for, so a rejected one hides it from the filter match and
+    leaves the record above the curated floor.
+    """
     species = make_species(db_session, smiles="CC", inchi_key=next_inchi_key("CH"))
     entry = make_species_entry(db_session, species)
     lot_a, lot_b = make_lot(db_session, method="ca-method"), make_lot(db_session, method="cb-method")
@@ -71,7 +75,7 @@ def _thermo_world(db_session, freq_status=None):
     thermo = make_thermo_scalar(db_session, species_entry=entry)
     thermo.phase = PhaseKind.gas
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=sp, role=ThermoCalculationRole.sp)
-    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=freq, role=ThermoCalculationRole.freq)
+    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=freq, role=ThermoCalculationRole.imported)
     _approve(db_session, SubmissionRecordType.thermo, thermo.id)
     _approve(db_session, SubmissionRecordType.species_entry, entry.id)  # a curated search needs a shown entry
     _approve(db_session, SubmissionRecordType.calculation, sp.id)
@@ -166,7 +170,7 @@ def test_a_curated_kinetics_read_filters(client, db_session, freq_status, matche
             KineticsSourceCalculation(
                 kinetics_id=kinetics.id, calculation_id=ts.id, role=KineticsCalculationRole.ts_energy
             ),
-            KineticsSourceCalculation(kinetics_id=kinetics.id, calculation_id=freq.id, role=KineticsCalculationRole.freq),
+            KineticsSourceCalculation(kinetics_id=kinetics.id, calculation_id=freq.id, role=KineticsCalculationRole.irc),
         ]
     )
     db_session.flush()

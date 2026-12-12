@@ -37,7 +37,7 @@ from tests.services.scientific_read._factories import (
 make_statmech = unbacked(make_statmech)
 make_thermo_scalar = unbacked(make_thermo_scalar)
 
-pytestmark = pytest.mark.usefixtures("stamped_scientific", "evidence_rule_only")
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 R = StatmechCalculationRole
 INCLUDE = "calculation_settings,source_calculations"
@@ -154,6 +154,7 @@ def test_a_composite_recipe_level_is_marked_and_the_composite_answers_the_energy
     assert roles["energy"]["calculation_type"] == "composite" and roles["energy"]["calculation_ref"]
 
 
+@pytest.mark.usefixtures("evidence_rule_only")
 def test_thermo_follows_the_same_suppliers_under_curated(client, db_session):
     """Same repro on the thermo read. Kills: a thermo-only copy of the pick rule."""
     entry, x, y = _world(db_session)
