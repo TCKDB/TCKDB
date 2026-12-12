@@ -104,20 +104,23 @@ EXPECTED_REF: dict[tuple[str, str], int] = {
     ("rubrics", "thermo_kinetics_consistency"): 2,
     ("document_formats", "tckdb.export"): 6,
     ("document_formats", "tckdb.ml"): 5,
-    ("document_formats", "tckdb.dataset_release"): 4,
+    ("document_formats", "tckdb.dataset_release"): 5,
     ("document_formats", "record_review"): 2,
-    ("release_manifest_renderers", "tckdb.dataset_release"): 4,
+    ("release_manifest_renderers", "tckdb.dataset_release"): 5,
 }
 
 #: Older versions a registry still holds because a published release was frozen under them: ``(registry, name,
 #: version)``. A release cites its manifest format for as long as it stands, and version 2 has no ``license_counts`` or
-#: ``notices`` in its ``rights`` block, and versions 2 and 3 have no ``reference_tier`` block. Nothing else is kept.
+#: ``notices`` in its ``rights`` block, versions 2 and 3 have no ``reference_tier`` block, and version 4 has no
+#: ``review.rests_on`` on its selected record lines. Nothing else is kept.
 READABLE_NON_CURRENT: frozenset[tuple[str, str, int]] = frozenset(
     {
         ("document_formats", "tckdb.dataset_release", 2),
         ("document_formats", "tckdb.dataset_release", 3),
+        ("document_formats", "tckdb.dataset_release", 4),
         ("release_manifest_renderers", "tckdb.dataset_release", 2),
         ("release_manifest_renderers", "tckdb.dataset_release", 3),
+        ("release_manifest_renderers", "tckdb.dataset_release", 4),
     }
 )
 

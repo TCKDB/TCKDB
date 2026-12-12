@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a release refuses a record resting on a withdrawn source, and its lines say what they rest on (Unreleased)
+
+- Selecting a record, and publishing a release that holds one, is refused with 422 `selection_source_withdrawn` when a required source of the record is rejected or deprecated. The message names the record and each source by public ref and status. A rejected source withdraws through any number of required edges and a deprecated one its direct dependents, as the curated floor reads them; a record a curator resolved `stands` is not refused. Superseding a selection is checked the same way, and the message names the withdrawing record whatever its depth. The publish check is one statement for the whole selection, and the standing-approval check reads the review rows in one statement and the evidence once per product type. A source that was never approved or was reopened for review is a label only and does not refuse; a solve's cited transport never refuses. A published release is not checked again.
+- Each line of `selected_records.ndjson` carries `review.rests_on` in the review badge's shape (`null` for a transition-state entry), built in one statement per product type under the curated profile. The dataset-release format is version 5; version 4 stays readable.
+- No migration and no new environment variable. `tckdb-schemas` 0.207.11, `tckdb-client` 0.263.0. Producer contract, rejection-code client and API vocabulary regenerated.
+
 ## Backend: a timeout on a page resumed from a cursor is a timeout, not a bad cursor (Unreleased)
 
 - A statement timeout or other database failure while reading a page from a `cursor` now answers as it does without one
@@ -38,6 +44,7 @@ dataset must never require a code release.
 - A rejection opens one task per approved record the chain withdraws, still in two statements however many there are or how deep the chain runs. A deprecation opens tasks for direct dependents.
 - `review.rests_on` gains `withdrawn_roots` (`ref`, `kind`, `status`, `direct`), empty under profiles with a review floor; `sources_withdrawn` follows the chain.
 - One new revision, `b7d3f1a9c5e2`: `record_source_task.outcome` (resolved rows read `affected`), `via_type` and `via_id` (each row names its own source), and the partial index the exemption lookup reads. Its downgrade drops them. No new environment variable. `tckdb-schemas` 0.207.9. OpenAPI golden regenerated.
+
 ## Q-Chem output logs are read in full (Unreleased)
 
 - A Q-Chem output log, found by its `Welcome to Q-Chem` banner, can now yield every part `output_log_not_fully_read` lists; a part a file does not state unambiguously is declined and stays in the warning. `Q-Chem`, `QChem` and `qchem` are one program wherever a declared program is compared with a detected one.
@@ -48,6 +55,7 @@ dataset must never require a code release.
 - Charge and multiplicity are the first line of each echoed `$molecule`; `read` states nothing. The starting geometry of an optimisation is its echoed Cartesian `$molecule` (angstrom), from a log or a `qchem.in` deck; a file with more than one optimisation job, a molecule read from an earlier job, a Z-matrix or `INPUT_BOHR` is not determined.
 - The Hessian is the square block under `Hessian of the SCF Energy` or `Final Hessian.` of the last `JOBTYPE freq` job, in hartree/bohr^2, bound to the job's standard orientation (for a finite-difference job, the one before the first displacement). A matrix that is cut off, not symmetric to 1e-6, or not three times the frame's atom count is not stored and earns `hessian_not_stored_unparseable`. A Hessian printed to a `.fchk` (`GUI=2`) or read from a binary `HESS` file is not read.
 - `tckdb-schemas` 0.207.9. Producer contract regenerated.
+
 ## Backend: Molpro logs store `gprint` and the printed SCF level shifts (Unreleased)
 
 - A Molpro deck's `gprint,<options>;` line is stored as a raw row in the `output` section with no canonical key, the option list as written. It lists print options, not a verbosity tier.
