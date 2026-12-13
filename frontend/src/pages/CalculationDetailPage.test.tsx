@@ -1920,7 +1920,13 @@ describe("CalculationDetailPage", () => {
             await findLoaded("Single-point")
 
             const toc = await screen.findByRole("navigation", { name: "Sections on this page" })
-            await waitFor(() => expect(within(toc).getAllByRole("link").length).toBeGreaterThan(3))
+            // Entries register from effects after the commit that shows them, so wait for every one.
+            await waitFor(() => {
+                const labels = within(toc).getAllByRole("link").map((link) => link.textContent)
+                for (const heading of ["Result", "Geometries", "Depends on", "What this produced", "Review history", "Further evidence"]) {
+                    expect(labels).toContain(heading)
+                }
+            })
             const labels = within(toc).getAllByRole("link").map((link) => link.textContent)
 
             // Individual on-demand sections no longer register their own ToC

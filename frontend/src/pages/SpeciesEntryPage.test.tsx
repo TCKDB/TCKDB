@@ -1156,11 +1156,14 @@ describe("species-entry page: selecting a conformer scopes geometry, single-poin
         await within(await screen.findByRole("tabpanel")).findByText("thm_one")
 
         const toc = await screen.findByRole("navigation", { name: "Sections on this page" })
-        const labels = within(toc).getAllByRole("link").map((link) => link.textContent)
-        expect(labels).toContain("Its 3D shapes")
-        expect(labels).toContain("Thermochemistry")
-        expect(labels).toContain("Heat capacity vs. temperature")
-        expect(labels.length).toBeGreaterThanOrEqual(4)
+        // Entries register from effects after the commit that shows them, so wait for all of them.
+        await waitFor(() => {
+            const labels = within(toc).getAllByRole("link").map((link) => link.textContent)
+            expect(labels).toContain("Its 3D shapes")
+            expect(labels).toContain("Thermochemistry")
+            expect(labels).toContain("Heat capacity vs. temperature")
+            expect(labels.length).toBeGreaterThanOrEqual(4)
+        })
     })
 
     it("renders the evidence-completeness rubric as a compact score plus chips for only the FAILED checks, not eight prose lines", async () => {
