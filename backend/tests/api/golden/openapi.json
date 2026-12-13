@@ -73907,7 +73907,7 @@
         "type": "string"
       },
       "SubmissionApprovalPlanRead": {
-        "description": "What approving a submission would do now, read without changing anything.\n\n``would_approve`` are the records whose status would change to ``approved``, in the order they are approved\n(a source before the record resting on it); ``already_approved`` are linked records that already are.\n``would_refuse`` are the product records the approval leaves as they are, each with its ``reason``;\n``skipped_superseded_records`` those a later approved record replaces. ``would_deprecate`` are the records of a\nsuperseded submission the approval deprecates; ``skipped_in_use_records``, ``superseded_records_kept`` and\n``calculations_left_in_place`` those it leaves as they are. ``blocking_records`` are the records whose review\nstatus does not allow the move. ``refusal_code`` is the code the approval would be refused with, or ``None``.\nRecords are named by public ref only.",
+        "description": "What approving a submission would do now, read without changing anything.\n\n``would_approve`` are the records whose status would change to ``approved``, in the order they are approved\n(a source before the record resting on it); ``already_approved`` are linked records that already are.\n``would_refuse`` are the product records the approval leaves as they are, each with its ``reason``;\n``skipped_superseded_records`` those a later approved record replaces. ``would_deprecate`` are the records of a\nsuperseded submission the approval deprecates; ``skipped_in_use_records``, ``superseded_records_kept`` and\n``calculations_left_in_place`` those it leaves as they are. ``blocking_records`` are the records the approval\nrefuses, none of them in ``would_approve``. ``refusal_code`` is the code the approval would be refused with, or ``None``.\nRecords are named by public ref only.",
         "properties": {
           "already_approved": {
             "items": {
@@ -73936,7 +73936,8 @@
                 "enum": [
                   "submission_approval_blocked",
                   "submission_has_no_approvable_record",
-                  "submission_review_incomplete"
+                  "submission_review_incomplete",
+                  "submission_self_approval"
                 ],
                 "type": "string"
               },
@@ -74535,8 +74536,15 @@
         "type": "object"
       },
       "SubmissionBlockingRecordRead": {
-        "description": "A record whose review status cannot move to ``target_status``, which blocks the approval.",
+        "description": "A record the approval refuses: its review status cannot move to ``target_status``, or ``refusal_code`` says why.\n\n``refusal_code`` is ``None`` for a status that cannot move. ``identity_records`` are the rejected identity records of\n``identity_record_rejected``.",
         "properties": {
+          "identity_records": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionPlannedRecordRead"
+            },
+            "title": "Identity Records",
+            "type": "array"
+          },
           "record_ref": {
             "anyOf": [
               {
@@ -74550,6 +74558,21 @@
           },
           "record_type": {
             "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "refusal_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "identity_record_rejected",
+                  "record_self_approval"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refusal Code"
           },
           "review_status": {
             "$ref": "#/components/schemas/RecordReviewStatus"
@@ -136950,7 +136973,7 @@
     },
     "/api/v1/submissions/{submission_id}/approval-plan": {
       "get": {
-        "description": "Curator/admin: what approving this submission would do now. Writes nothing and takes no lock.\n\nRecords are named by public ref. The plan is the one ``POST /{submission_id}/approve`` carries out, judged on the\nrecords as they stand: a stored evidence basis that is out of date is derived again and not replaced, and the\nrefusal ``approved_record_basis_lost`` is not predicted. Records an approved record replaces through a\nsupersession edge are deprecated by the approval but are not listed in ``would_deprecate``. A submission that\nis not in a state it can be approved from is refused as the approval refuses it.",
+        "description": "Curator/admin: what approving this submission would do now. Writes nothing and takes no lock.\n\nRecords are named by public ref. The plan is the one ``POST /{submission_id}/approve`` carries out, judged on the\nrecords as they stand: a stored evidence basis that is out of date is derived again and not replaced, and the\nrefusal ``approved_record_basis_lost`` is not predicted. Records an approved record replaces through a\nsupersession edge are deprecated by the approval but are not listed in ``would_deprecate``. A submission that\nis not in a state it can be approved from is refused as the approval refuses it.\n\nThe plan is judged for the requesting curator. A record that holds a rejected identity record\n(``identity_record_rejected``) or that this curator deposited (``record_self_approval``) is listed only in\n``blocking_records``, with its ``refusal_code``, as ``PATCH /record-reviews/{record_type}/{record_id}`` refuses it.\nA submission this curator uploaded reads ``refusal_code`` ``submission_self_approval``, as the approval refuses it.",
         "operationId": "read_approval_plan_api_v1_submissions__submission_id__approval_plan_get",
         "parameters": [
           {
@@ -137100,7 +137123,7 @@
     },
     "/api/v1/submissions/{submission_id}/approve": {
       "post": {
-        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.\n\nWhen a linked record cannot move to ``approved``, or a record of the\nsubmission this one supersedes cannot move to ``deprecated``, the approval\nis refused: 409 ``submission_approval_blocked``, with the blocking records\nin ``context``.\n\nA linked statmech, thermo, kinetics, transport or network solve record that\nis not backed by calculations with output files for every required role is\nnot approved; it is left as it is and listed in ``skipped_records``, and\nevery other linked record is approved. Records are approved in dependency\norder, sources first: a record is left as it is, and listed in\n``skipped_records`` with its ``required_sources``, when a calculation,\nstatmech, transition-state entry or network solve it rests on is neither\napproved nor approved by this call. When nothing the submission links\ncan be approved, the approval is refused: 409\n``submission_has_no_approvable_record``.\n\nWhile a record the approval requires checked is unchecked (every record\nbelow 20, otherwise every flagged record and a fixed sample of the rest),\nthe approval is refused: 409 ``submission_review_incomplete``, naming the\nunchecked records. ``GET /{submission_id}/approval-sample`` lists them.\n\n``approved_record_count`` is the number of records this call moved to\n``approved``. A submission whose approvable records were all approved\nalready closes with 0: nothing new was approved.\n\nA submission that supersedes another deprecates a record of the earlier\none that no record of this one replaces only when the approval skipped no\nproduct record. Otherwise that record stays approved and is listed in\n``superseded_records_kept``; a curator deprecates it by hand once the\nreplacement is complete. A calculation of the earlier submission that is\nunder review is left as it is and listed in ``calculations_left_in_place``.",
+        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.\n\nWhen a linked record cannot move to ``approved``, holds a rejected identity\nrecord (``identity_record_rejected``) or was deposited by the approving\ncurator (``record_self_approval``), or a record of the submission this one\nsupersedes cannot move to ``deprecated``, the approval is refused: 409\n``submission_approval_blocked``, with every blocking record in ``context``\nand each of the last two carrying its ``refusal_code``. Nothing is written.\n\nA linked statmech, thermo, kinetics, transport or network solve record that\nis not backed by calculations with output files for every required role is\nnot approved; it is left as it is and listed in ``skipped_records``, and\nevery other linked record is approved. Records are approved in dependency\norder, sources first: a record is left as it is, and listed in\n``skipped_records`` with its ``required_sources``, when a calculation,\nstatmech, transition-state entry or network solve it rests on is neither\napproved nor approved by this call. When nothing the submission links\ncan be approved, the approval is refused: 409\n``submission_has_no_approvable_record``.\n\nWhile a record the approval requires checked is unchecked (every record\nbelow 20, otherwise every flagged record and a fixed sample of the rest),\nthe approval is refused: 409 ``submission_review_incomplete``, naming the\nunchecked records. ``GET /{submission_id}/approval-sample`` lists them.\n\n``approved_record_count`` is the number of records this call moved to\n``approved``. A submission whose approvable records were all approved\nalready closes with 0: nothing new was approved.\n\nA submission that supersedes another deprecates a record of the earlier\none that no record of this one replaces only when the approval skipped no\nproduct record. Otherwise that record stays approved and is listed in\n``superseded_records_kept``; a curator deprecates it by hand once the\nreplacement is complete. A calculation of the earlier submission that is\nunder review is left as it is and listed in ``calculations_left_in_place``.",
         "operationId": "approve_api_v1_submissions__submission_id__approve_post",
         "parameters": [
           {

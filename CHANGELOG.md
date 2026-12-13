@@ -34,6 +34,14 @@ dataset must never require a code release.
 - The API `equation` field is unchanged (its sides are still joined by `=`); the site rewrites that one separator when it shows the string.
 - No migration and no new environment variable. Frontend only.
 
+## Backend: the approval plan lists every record the approval would refuse to approve (Unreleased)
+
+- A linked record that holds a rejected identity record (an applied energy correction on a rejected transition state entry, say), or that the requesting curator deposited, is no longer listed under `would_approve` in `GET /submissions/{ref}/approval-plan`. It is listed in `blocking_records` with `refusal_code` `identity_record_rejected` (and `identity_records`, the rejected identity records) or `record_self_approval`, and the plan's `refusal_code` is `submission_approval_blocked`. A linked record whose own status cannot move to `approved` is likewise no longer under `would_approve`.
+- The plan and `PATCH /record-reviews/{record_type}/{record_id}` judge a move to `approved` with the same check, so what the PATCH refuses with 409 `identity_record_rejected` or 403 `record_self_approval` the plan lists as blocked.
+- `POST /submissions/{ref}/approve` refuses those records as 409 `submission_approval_blocked`, listing every one in `context.blocking_records` before anything is written. It used to stop at the first with 409 `identity_record_rejected` or 403 `record_self_approval`. An approval of a submission the curator uploaded is still 403 `submission_self_approval`, and the plan the uploader reads has `refusal_code` `submission_self_approval`.
+- The plan is judged for the requesting curator, so two curators can read different `blocking_records`.
+- No migration and no new environment variable. `tckdb-client` 0.266.0 (types only). OpenAPI snapshot regenerated.
+
 ## Backend: artifacts may be uploaded as zstd frames (Unreleased)
 
 - An artifact on `POST /uploads/computed-species`, `/uploads/computed-reaction`, `/uploads/networks/pdep`, their `/jobs` counterparts and `POST /calculations/{ref}/artifacts` may set `content_encoding` to `zstd`. `content_base64` then holds one zstd frame of the file and `sha256` and `bytes` are required and describe the raw file. The default, `identity`, is unchanged.

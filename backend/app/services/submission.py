@@ -67,6 +67,7 @@ from app.services.public_refs import PREFIXES
 from app.services.record_refs import resolve_record_public_refs
 from app.services.record_review import (
     RecordRef,
+    approval_blocks,
     approval_order,
     approved_among,
     blocked_transitions,
@@ -746,7 +747,7 @@ def _blocking_records(
     return blocking
 
 
-def _refuse_blocked(submission: Submission, blocking: list[dict[str, str]], message: str) -> None:
+def _refuse_blocked(submission: Submission, blocking: list[dict[str, Any]], message: str) -> None:
     """Raise the 409 that ``message`` opens with the code of, when ``blocking`` is not empty."""
     if blocking:
         raise RecordReviewConflict(
@@ -787,8 +788,10 @@ class SubmissionApprovalPlan:
     refusal, its ``required_sources``; ``unapprovable`` is the same list as the refusal 409 gives it.
     ``skipped_superseded`` are the records a later approved record replaces. ``would_deprecate`` are the records of
     the superseded submission the approval deprecates; ``skipped_in_use``, ``kept`` and ``left`` those it leaves
-    as they are, and why. ``blocking`` are the records whose status cannot move as the approval needs, and
-    ``refusal_code`` the code the approval is refused with, ``None`` when it is not. ``sample`` is what the
+    as they are, and why. ``blocking`` are the records the approval refuses (a status that cannot move as it needs,
+    a rejected identity record the record rests on, or a record the actor deposited; each of the last two carries its
+    ``refusal_code``), none of them in ``approve_targets`` or ``would_approve``, and ``refusal_code`` the code the
+    approval is refused with, ``None`` when it is not. ``sample`` is what the
     approval requires checked. ``refs`` holds the public ref of each record the plan names.
     """
 
@@ -803,7 +806,7 @@ class SubmissionApprovalPlan:
     skipped_in_use: list[dict[str, str]]
     kept: list[dict[str, str]]
     left: list[dict[str, str]]
-    blocking: list[dict[str, str]]
+    blocking: list[dict[str, Any]]
     refusal_code: str | None
     sample: ApprovalSample
     refs: Mapping[_Key, str]
@@ -818,6 +821,11 @@ class SubmissionApprovalPlan:
                 entry["record_ref"] = ref
             out.append(entry)
         return out
+
+
+def submission_self_approval_refused(submission: Submission, actor: AppUser) -> bool:
+    """Whether ``actor`` uploaded ``submission``, so cannot approve it."""
+    return submission.created_by == actor.id
 
 
 def require_approvable_state(submission: Submission) -> None:
@@ -858,6 +866,7 @@ def plan_submission_approval(
     session: Session,
     submission: Submission,
     *,
+    actor: AppUser | None = None,
     stamp_basis: bool = False,
     inputs: _ApprovalInputs | None = None,
 ) -> SubmissionApprovalPlan:
@@ -866,8 +875,11 @@ def plan_submission_approval(
     Without ``stamp_basis`` this reads and nothing more: no lock is taken, no review row or event is written
     and no stored basis is replaced; the evidence of each product record is derived and judged as it stands.
     With it, the stored basis of each product record is derived again and stamped first, as the approval does.
-    The plan judges neither the actor, nor self-approval, nor the submission's status. ``inputs`` is the
-    :func:`_approval_inputs` result the caller has already read and locked; it is read again when not given.
+    The plan does not judge the submission's status. It judges ``actor`` as the approval does: a record ``actor``
+    deposited, or one that rests on a rejected identity record, is listed in ``blocking`` with its ``refusal_code``
+    and left out of ``would_approve``, as the single-record review refuses it; the submission ``actor`` uploaded has
+    ``refusal_code`` ``submission_self_approval``. Without ``actor`` neither self-approval is judged. ``inputs`` is
+    the :func:`_approval_inputs` result the caller has already read and locked; it is read again when not given.
     """
     read = inputs if inputs is not None else _approval_inputs(session, submission)
     targets, old, deprecable, skipped_in_use, found = read
@@ -884,7 +896,10 @@ def plan_submission_approval(
         session, approvable, sources=found, evidence=evidence
     )
     unapprovable = _in_link_order(linked, basis_approvable, approvable, unapprovable, source_refused)
-    blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
+    self_refused = actor is not None and submission_self_approval_refused(submission, actor)
+    # Judged on the set the approval hands to the bulk approval, so a record it leaves out is not asked.
+    blocks = approval_blocks(session, approvable, actor=None if self_refused else actor)
+    blocking = list(blocks.values())
     sample = approval_sample(session, submission)
 
     keys = [(t.record_type, t.record_id) for t in approvable]
@@ -892,7 +907,8 @@ def plan_submission_approval(
     depth, _blocked = dependency_depth(session, keys, found)
     # The submission's own records replace the earlier ones as they will once it is approved.
     order = approval_order(keys, depth, review_chains(session, keys, through_submissions=[submission.id]))
-    ordered = [approvable[index] for index in order]
+    # A blocked record is named under ``blocking``, not as one the approval would approve.
+    ordered = [approvable[index] for index in order if keys[index] not in blocks]
     would_approve = [t for t in ordered if (t.record_type, t.record_id) not in held]
     already_approved = [t for t in approvable if (t.record_type, t.record_id) in held]
 
@@ -922,7 +938,9 @@ def plan_submission_approval(
         for key in kept_standing
     ]
     refusal_code = None
-    if blocking:
+    if self_refused:
+        refusal_code = "submission_self_approval"
+    elif blocking:
         refusal_code = "submission_approval_blocked"
     elif unapprovable and not approvable:
         refusal_code = "submission_has_no_approvable_record"
@@ -1020,7 +1038,8 @@ def approve_submission(
         actor is also the uploader (self-approval is disallowed), or if
         the submission is not in an approvable state.
     :raises RecordReviewConflict: ``submission_approval_blocked`` when a linked
-        record cannot move to ``approved``, or a record of the superseded
+        record cannot move to ``approved``, holds a rejected identity record or was
+        deposited by the actor, or a record of the superseded
         submission cannot move to ``deprecated``;
         ``submission_has_no_approvable_record`` when no linked product record
         has an approvable evidence basis; ``submission_review_incomplete``
@@ -1037,7 +1056,7 @@ def approve_submission(
     _require_curator(actor)
     submission = _require_submission(session, submission_id)
 
-    if submission.created_by == actor.id:
+    if submission_self_approval_refused(submission, actor):
         raise SubmissionSelfApprovalForbidden(
             "submission_self_approval: You uploaded this submission, so you cannot "
             "approve it; another curator or admin must.",
@@ -1064,7 +1083,7 @@ def approve_submission(
             *required_source_keys(session, [key for key in target_keys if key[0] in PRODUCT_RECORD_TYPES], found),
         ],
     )
-    plan = plan_submission_approval(session, submission, stamp_basis=True, inputs=inputs)
+    plan = plan_submission_approval(session, submission, actor=actor, stamp_basis=True, inputs=inputs)
     _refuse_blocked(submission, plan.blocking, _BLOCKED_MESSAGE)
     if plan.refusal_code == "submission_has_no_approvable_record":
         raise RecordReviewConflict(
