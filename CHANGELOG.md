@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: multi-job Q-Chem logs bind by job type, and an unbound log says why (Unreleased)
+
+- A Q-Chem log or deck of several jobs (`@@@`) binds the job whose `JOBTYPE` fits the calculation, at its level of theory, with no deck needed when one job fits. New in the table: an `irc` calculation binds `rpath`, a `scan` binds `pes_scan`, a `path_search` binds `fsm`. `JOBTYPE optimization`, `frequency` and `single_point` bind like `opt`, `freq` and `sp`, and a job with no `JOBTYPE` is a single point. Before, such a calculation matched every job at its level and bound none.
+- Q-Chem job types per calculation type: `opt` binds `opt` or `ts`, `freq` binds `freq`, `sp` binds `sp`, `irc` binds `rpath`, `scan` binds `pes_scan`, `path_search` binds `fsm`; `conf` and `composite` have no Q-Chem job type and are told apart by level. A Gaussian log binds by route keyword (`opt`, `freq`, `irc`, none for a single point) and level, and reads the stored input deck only to break a tie between two jobs of one type and level. Two such jobs with no deck, or with a deck that does not tell them apart, are still never guessed between.
+- The `output_log_job_not_bound` warning keeps its code. Its context gains `reason` and `calculation_type`, and its sentence names the cause. It advises depositing the input deck only for a Gaussian log with several jobs of the calculation's type and level; for Q-Chem and other programs it says to deposit a log that holds only that job.
+- No migration and no new environment variable. `tckdb-schemas` 0.208.1 (no schema changed). Producer contract regenerated. `tckdb-client` unchanged.
+
 ## Backend: an idempotency key covers an artifact's raw file (Unreleased)
 
 - The payload hash behind an `Idempotency-Key` counts each artifact (any object holding `content_base64`, including a ThermoML upload) as its raw file: `content_base64`, `content_encoding`, `sha256` and `bytes` become the raw file's SHA-256 and size. An identity file is decoded and hashed; a zstd file uses its declared `sha256` and `bytes`, which validation checks against the frame, and is not decompressed. Every other field, including `filename` and `kind`, counts as before.

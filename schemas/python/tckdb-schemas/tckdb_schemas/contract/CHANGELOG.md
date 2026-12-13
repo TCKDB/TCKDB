@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.210.3 - 2026-12-13
+
+No schema changed. `output_log_job_not_bound` carries `reason` (`no_level_declared`, `no_job_of_type`, `level_mismatch`, `several_jobs_of_type`, `deck_does_not_tell_jobs_apart`) and `calculation_type`, and its sentence names the cause. It advises an input deck only for a Gaussian log whose jobs a deck can tell apart. A Q-Chem log binds an `irc` calculation to its `rpath` job, a `scan` to `pes_scan` and a `path_search` to `fsm`.
+
 ## 0.210.2 - 2026-12-13
 
 No schema changed. The producer contract now says an idempotency key covers each attached file as its raw content, whatever its `content_encoding`.
