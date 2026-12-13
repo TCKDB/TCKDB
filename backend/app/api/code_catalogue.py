@@ -1703,6 +1703,16 @@ CATALOGUE: tuple[ApiCode, ...] = (
             )),
     ApiCode("irc_result_not_found", 404, Surface.coded_exception,
             "backend/app/services/scientific_read/calculation_paths.py"),
+    ApiCode("kinetics_arrhenius_a_not_positive", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py",
+            shape=Shape.relationship,
+            note=(
+                "A lone Arrhenius expression (a single or modified Arrhenius rate, a falloff limit, or a PLOG "
+                "pressure with one entry) has a pre-exponential factor that is not above zero, or any term, "
+                "including a term of a sum, has a non-finite one. A term of a sum may have either finite sign. "
+                "context carries field, a, expression (single or term_of_sum) and reason (not_positive or "
+                "not_finite)."
+            )),
     ApiCode("kinetics_bath_gas_at_high_pressure_limit", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_bath_gas.py",
             shape=Shape.relationship,

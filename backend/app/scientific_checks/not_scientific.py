@@ -205,6 +205,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'invalid_structure_query': _R06,
     'invalid_temperature_range': 'Range validity: the lower bound exceeds the upper; arithmetic, not chemistry.',
     'irc_result_not_found': 'Read-side: no stored IRC result.',
+    'kinetics_arrhenius_a_not_positive': 'A sign and finiteness check on one number: a lone expression has the sign of A, so A <= 0 or a non-finite A is a slip in a fit or its units, not a position that could be argued.',
     'kinetics_declaration_invalid': _R09,
     'kinetics_declaration_version_unsupported': _R09,
     'kinetics_determination_invalid': _R09,
