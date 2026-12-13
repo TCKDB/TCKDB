@@ -8,8 +8,11 @@ import { adminDate } from "../domain/machineReviewWords"
 import { recordTypeGroupLabel, recordTypeWords, resolveRecordLocation } from "../domain/recordRoute"
 import { requiredSourcesRefusal } from "../domain/restsOnWording"
 import {
+    APPROVABLE_SUBMISSION_STATUSES,
     SELF_CHECK_WORDS,
     approvalRuleSentence,
+    notApprovableStatusIn,
+    notApprovableWords,
     sampleReasonWords,
     sampleRuleWords,
     skippedReasonWords,
@@ -27,6 +30,8 @@ import { WaitingOnMarker } from "./RequiredSourcesRefusal"
 
 type Props = {
     submissionId: number
+    /** The submission's status when the page knows it; `null` when it does not, and the server then judges the approval. */
+    submissionStatus?: string | null
     /** Bumped by the page when something it did may change the sample; the panel reads again. */
     tick: number
     signedInUserId: number | null
@@ -38,6 +43,8 @@ type Load =
     | { status: "loading" }
     | { status: "error"; message: string }
     | { status: "ready"; sample: ApprovalSample }
+
+type FocusRequest = { kind: "next-check"; index: number } | { kind: "outcome" }
 
 type Refusal = { lines: string[]; unchecked?: Array<{ type: string; ref: string | null; reason: string }> }
 
@@ -88,7 +95,7 @@ function ApprovalRecordLink({ record }: { record: ApprovalSampleRecord }) {
     return <span className="data">{record.record_ref ?? "unnamed record"}</span>
 }
 
-export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, onChanged }: Props) {
+export function SubmissionApprovalPanel({ submissionId, submissionStatus = null, tick, signedInUserId, onChanged }: Props) {
     const [load, setLoad] = useState<Load>({ status: "loading" })
     const [busy, setBusy] = useState<ReadonlySet<number>>(new Set())
     const [rowErrors, setRowErrors] = useState<ReadonlyMap<number, string>>(new Map())
@@ -97,19 +104,27 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
     const [approving, setApproving] = useState(false)
     const [refusal, setRefusal] = useState<Refusal | null>(null)
     const [approved, setApproved] = useState<SubmissionApprove | null>(null)
+    const [announcement, setAnnouncement] = useState("")
+    const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null)
     const seq = useRef(0)
+    const rootRef = useRef<HTMLElement>(null)
+    const headingRef = useRef<HTMLHeadingElement>(null)
+    const outcomeRef = useRef<HTMLDivElement>(null)
+    const uncheckedKeys = useRef<string[]>([])
 
-    const read = useCallback(async () => {
+    const read = useCallback(async (): Promise<ApprovalSample | null> => {
         const mine = (seq.current += 1)
         try {
             const sample = await fetchApprovalSample(submissionId)
             if (mine === seq.current) setLoad({ status: "ready", sample })
+            return sample
         } catch (caught) {
-            if (mine !== seq.current) return
+            if (mine !== seq.current) return null
             setLoad({
                 status: "error",
                 message: `The approval sample could not be read${caught instanceof AuthApiError ? `: ${caught.message}` : "."}`,
             })
+            return null
         }
     }, [submissionId])
 
@@ -125,7 +140,25 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
         void read()
     }, [read, tick])
 
+    // A button that goes away, or is disabled, drops keyboard focus to the page. After an action focus is put somewhere stable.
+    useEffect(() => {
+        if (focusRequest === null) return
+        let target: HTMLElement | null | undefined
+        if (focusRequest.kind === "outcome") target = outcomeRef.current
+        else {
+            const buttons = rootRef.current?.querySelectorAll<HTMLButtonElement>("button[data-approval-check]")
+            target = buttons !== undefined && buttons.length > 0 ? buttons[Math.min(focusRequest.index, buttons.length - 1)] : null
+        }
+        ;(target ?? headingRef.current)?.focus()
+        setFocusRequest(null)
+    }, [focusRequest])
+
     async function check(record: ApprovalSampleRecord) {
+        if (busy.has(record.record_id)) return
+        const index = Math.max(0, uncheckedKeys.current.indexOf(`${record.record_type}:${record.record_id}`))
+        const named = `${recordTypeGroupLabel(record.record_type, 1)} ${record.record_ref ?? "record"}`
+        let failed = false
+        setAnnouncement("")
         setBusy((current) => new Set(current).add(record.record_id))
         setRowErrors((current) => {
             const next = new Map(current)
@@ -142,6 +175,7 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
                         ? (caught.code !== undefined ? RECORD_CHECK_ERRORS[caught.code] : undefined) ?? caught.message
                         : "That did not go through. Nothing was changed."
                 setRowErrors((current) => new Map(current).set(record.record_id, message))
+                failed = true
             }
         } finally {
             setBusy((current) => {
@@ -150,11 +184,21 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
                 return next
             })
         }
-        await read()
+        const sample = await read()
         onChanged()
+        if (!failed && sample !== null) {
+            const now = sample.required_records.find((r) => r.record_type === record.record_type && r.record_id === record.record_id)
+            setAnnouncement(
+                now?.checked === false
+                    ? `${named}: the check was recorded but the record still counts as not checked.`
+                    : `${named} marked checked. ${sample.unchecked_count} required record${sample.unchecked_count === 1 ? "" : "s"} not checked yet.`,
+            )
+        }
+        setFocusRequest({ kind: "next-check", index })
     }
 
     async function approve() {
+        if (approving) return
         setApproving(true)
         setRefusal(null)
         try {
@@ -183,7 +227,13 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
                     unchecked,
                 })
             } else if (caught instanceof AuthApiError) {
-                setRefusal({ lines: [(caught.code !== undefined ? APPROVE_ERRORS[caught.code] : undefined) ?? caught.message] })
+                const state = notApprovableStatusIn(caught.message)
+                setRefusal({
+                    lines: [
+                        (caught.code !== undefined ? APPROVE_ERRORS[caught.code] : undefined) ??
+                            (state !== null ? notApprovableWords(state) : caught.message),
+                    ],
+                })
             } else {
                 setRefusal({
                     lines: ["The approval may have gone through, but this page could not read the reply. Reload to see the submission's state."],
@@ -194,6 +244,7 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
         }
         await read()
         onChanged()
+        setFocusRequest({ kind: "outcome" })
     }
 
     if (load.status === "loading") return <p role="status">Loading the approval sample…</p>
@@ -211,6 +262,22 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
     const checked = sample.required_records.filter((r) => r.checked)
     const blocked = sample.unchecked_count > 0
     const blockedId = `approve-blocked-${submissionId}`
+    uncheckedKeys.current = unchecked.map((r) => `${r.record_type}:${r.record_id}`)
+    const cannotApprove = !stored && submissionStatus !== null && !APPROVABLE_SUBMISSION_STATUSES.includes(submissionStatus)
+
+    if (cannotApprove) {
+        return (
+            <section ref={rootRef} className="card approval-panel" aria-labelledby="approval-panel-title">
+                <h2 id="approval-panel-title" ref={headingRef} tabIndex={-1} className="approval-panel-title">
+                    Approval
+                </h2>
+                <p className="admin-hint">
+                    Submission <span className="data">{sample.submission_ref}</span>
+                </p>
+                <p>{notApprovableWords(submissionStatus)}</p>
+            </section>
+        )
+    }
 
     function renderRow(record: ApprovalSampleRecord, controls: boolean) {
         const error = rowErrors.get(record.record_id)
@@ -224,7 +291,8 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
                     {controls && !record.checked && (
                         <button
                             type="button"
-                            disabled={busy.has(record.record_id)}
+                            data-approval-check=""
+                            aria-disabled={busy.has(record.record_id) ? "true" : undefined}
                             aria-label={`Mark checked: ${recordTypeGroupLabel(record.record_type, 1)} ${record.record_ref ?? ""}`.trim()}
                             onClick={() => void check(record)}
                         >
@@ -242,8 +310,12 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
     }
 
     return (
-        <section className="card approval-panel" aria-labelledby="approval-panel-title">
-            <h2 id="approval-panel-title" className="approval-panel-title">
+        <section ref={rootRef} className="card approval-panel" aria-labelledby="approval-panel-title">
+            {/* Always mounted, so what is written into it is spoken. */}
+            <p aria-live="polite" aria-atomic="true" className="admin-visually-hidden">
+                {announcement}
+            </p>
+            <h2 id="approval-panel-title" ref={headingRef} tabIndex={-1} className="approval-panel-title">
                 {stored ? "Stored sample (recorded at approval)" : "Approve this submission"}
             </h2>
             <p className="admin-hint">
@@ -296,12 +368,13 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
                             className="admin-resolve"
                             onSubmit={(e) => {
                                 e.preventDefault()
+                                if (approving) return
                                 void approve()
                             }}
                         >
                             <label htmlFor="approve-summary">Summary (optional)</label>
                             <textarea id="approve-summary" rows={2} value={summary} onChange={(e) => setSummary(e.target.value)} />
-                            <button type="submit" disabled={approving}>
+                            <button type="submit" aria-disabled={approving ? "true" : undefined}>
                                 Approve
                             </button>
                         </form>
@@ -310,7 +383,7 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
             )}
 
             {refusal !== null && (
-                <div className="auth-error admin-row-error" role="alert">
+                <div ref={outcomeRef} tabIndex={-1} className="auth-error admin-row-error" role="alert">
                     {refusal.lines.map((line) => (
                         <p key={line}>{line}</p>
                     ))}
@@ -328,16 +401,16 @@ export function SubmissionApprovalPanel({ submissionId, tick, signedInUserId, on
             )}
 
             {approved !== null && (
-                <div role="status" className="approval-result">
+                <div ref={outcomeRef} tabIndex={-1} role="group" aria-labelledby="approval-result-title" className="approval-result">
                     <p>
-                        <strong>
+                        <strong id="approval-result-title">
                             {approved.approved_record_count} record{approved.approved_record_count === 1 ? "" : "s"} approved.
                         </strong>
                     </p>
                     {approved.skipped_records.length > 0 && (
                         <>
                             <p>
-                                {approved.skipped_records.length} record{approved.skipped_records.length === 1 ? "" : "s"} left as it was:
+                                {approved.skipped_records.length} record{approved.skipped_records.length === 1 ? "" : "s"} left as {approved.skipped_records.length === 1 ? "it was" : "they were"}:
                             </p>
                             <ul>
                                 {approved.skipped_records.map((s, index) => {

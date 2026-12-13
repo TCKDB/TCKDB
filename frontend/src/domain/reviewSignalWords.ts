@@ -33,7 +33,7 @@ export function checkOutcomeWords(outcome: string): string {
 }
 
 const REASONS: Record<string, string> = {
-    full_review: "every record is checked",
+    full_review: "every record must be checked",
     flagged: "flagged",
     sampled: "in the fixed sample",
 }
@@ -117,4 +117,19 @@ export function signalCounts(record: ReviewQueueRecord): string[] {
         findings > 0 ? `${plural(findings, "check", "checks")} found a disagreement` : "",
         record.evidence_gaps.length > 0 ? plural(record.evidence_gaps.length, "evidence gap", "evidence gaps") : "",
     ].filter((part) => part !== "")
+}
+
+/** The submission states an approval can act on. */
+export const APPROVABLE_SUBMISSION_STATUSES: readonly string[] = ["pending", "precheck_passed", "auto_flagged"]
+
+/** Why a submission in this state cannot be approved, in words. */
+export function notApprovableWords(status: string): string {
+    if (status === "approved") return "This submission was approved before approval samples were stored, so no sample is recorded for it."
+    if (status === "rejected") return "This submission was rejected, so it cannot be approved."
+    return `This submission is ${tokenWords(status)}, so it cannot be approved.`
+}
+
+/** The status named in the server's refusal of an approval from a state it cannot be approved from, or null for any other message. */
+export function notApprovableStatusIn(message: string): string | null {
+    return /not in an approvable state \(current status: ([a-z_]+)\)/.exec(message)?.[1] ?? null
 }

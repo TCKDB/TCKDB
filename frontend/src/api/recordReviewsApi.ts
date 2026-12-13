@@ -214,22 +214,30 @@ export async function markRecordChecked(args: {
     return parsed.data
 }
 
-/** One record's review history, oldest first: `GET /api/v1/record-reviews/{type}/{id}/events` (curator or admin). */
+const EVENTS_PAGE = 200
+const EVENTS_MAX_PAGES = 25
+
+/** One record's review history, oldest first: `GET /api/v1/record-reviews/{type}/{id}/events` (curator or admin). Reads every page. */
 export async function listRecordReviewEvents(args: {
     recordType: string
     recordId: number
 }): Promise<RecordReviewEvent[]> {
-    const response = await fetch(
-        `${BASE}/${encodeURIComponent(args.recordType)}/${args.recordId}/events?limit=200`,
-        {
-            method: "GET",
-            credentials: "include",
-            headers: { Accept: "application/json" },
-        },
-    )
-    if (!response.ok) return throwForFailedResponse(response)
+    const events: RecordReviewEvent[] = []
+    for (let page = 0; page < EVENTS_MAX_PAGES; page += 1) {
+        const response = await fetch(
+            `${BASE}/${encodeURIComponent(args.recordType)}/${args.recordId}/events?limit=${EVENTS_PAGE}&skip=${page * EVENTS_PAGE}`,
+            {
+                method: "GET",
+                credentials: "include",
+                headers: { Accept: "application/json" },
+            },
+        )
+        if (!response.ok) return throwForFailedResponse(response)
 
-    const parsed = z.array(RecordReviewEventSchema).safeParse(await response.json())
-    if (!parsed.success) throw new RecordReviewResponseError()
-    return parsed.data
+        const parsed = z.array(RecordReviewEventSchema).safeParse(await response.json())
+        if (!parsed.success) throw new RecordReviewResponseError()
+        events.push(...parsed.data)
+        if (parsed.data.length < EVENTS_PAGE) break
+    }
+    return events
 }

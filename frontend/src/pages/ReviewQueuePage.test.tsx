@@ -2685,6 +2685,30 @@ describe("marking a record checked", () => {
         expect(posted).toEqual([CHECK_PATH])
     })
 
+    it("announces the check through a live region that is already on the page", async () => {
+        meIs(curator)
+        queueIs([H2O])
+        server.use(
+            http.post(CHECK_PATH, () => HttpResponse.json(fx.recordReviewCheck({ checked_by: curator.id, checked_at: "2026-12-07T09:30:00Z" }))),
+        )
+        renderPage()
+        const user = userEvent.setup()
+        const button = await screen.findByRole("button", { name: "Mark checked" })
+        const before = [...document.querySelectorAll("[aria-live=polite]")]
+        await user.click(button)
+        const spoken = await screen.findByText("Thermochemistry on spe_h2o marked checked.")
+        // The text was written into a region that was mounted before the action.
+        expect(before).toContain(spoken)
+    })
+
+    it("names a record that has no page of its own, so the approval panel's list can be matched to it", async () => {
+        meIs(curator)
+        queueIs([subject([record({ record_public_ref: "thm_9c2m7q4x8ta3ndrwe5hvzbj6y1" })])])
+        renderPage()
+        const ref = await screen.findByText("thm_9c2m7q4x8ta3ndrwe5hvzbj6y1")
+        expect(ref.closest("a")).toBeNull()
+    })
+
     it("explains a refusal for a record you deposited in words, not as a code", async () => {
         meIs(curator)
         queueIs([H2O])
@@ -2718,6 +2742,7 @@ describe("marking a record checked", () => {
         server.use(
             http.get("/api/v1/record-reviews/thermo/987654/events", () =>
                 HttpResponse.json([
+                    fx.recordReviewEvent({ event_kind: "created", from_status: null, to_status: "not_reviewed", actor_user_id: null, created_at: "2026-12-01T08:00:00Z" }),
                     fx.recordReviewEvent({ event_kind: "status_change", from_status: "not_reviewed", to_status: "under_review", actor_user_id: 9, note: "looking", created_at: "2026-12-05T08:00:00Z" }),
                     fx.recordReviewEvent({ event_kind: "checked", actor_user_id: curator.id, created_at: "2026-12-07T09:30:00Z" }),
                 ]),
@@ -2730,7 +2755,9 @@ describe("marking a record checked", () => {
         expect(history).toHaveTextContent("not reviewed")
         expect(history).toHaveTextContent("under review")
         expect(history).toHaveTextContent("by another curator")
-        expect(history).toHaveTextContent("looking")
+        expect(history).toHaveTextContent("Note: looking")
+        // The creating event names the status the row started at.
+        expect(history).toHaveTextContent("Review row created: not reviewed")
         expect(history).toHaveTextContent("Marked checked · 2026-12-07 by you")
         expect(history.textContent).not.toMatch(/status_change|under_review|not_reviewed/)
     })
@@ -2740,10 +2767,34 @@ describe("a submission in the address", () => {
     it("preselects the submission, asks the queue for it and shows the approval panel", async () => {
         meIs(curator)
         const asked = recordQueueQueries()
+        server.use(
+            http.get("/api/v1/submissions/machine-review-overview", () => HttpResponse.json(fx.overviewPage([fx.overviewRow({ status: "pending" })]))),
+        )
         renderAtAddress(`?submission=${fx.SUBMISSION_ID}`)
         expect(await screen.findByText("Approve this submission")).toBeInTheDocument()
         expect(screen.getByLabelText("Submission")).toHaveValue(String(fx.SUBMISSION_ID))
         expect(asked[0].get("submission_id")).toBe(String(fx.SUBMISSION_ID))
+    })
+
+    it("offers no check or approve controls for an approved submission with no stored sample, and says why", async () => {
+        meIs(curator)
+        recordQueueQueries()
+        renderAtAddress(`?submission=${fx.SUBMISSION_ID}`)
+        expect(await screen.findByText(/approved before approval samples were stored, so no sample is recorded/)).toBeInTheDocument()
+        expect(screen.queryByText("Approve this submission")).toBeNull()
+        expect(screen.queryByRole("button", { name: /Approve submission/ })).toBeNull()
+        expect(screen.queryByRole("button", { name: /^Mark checked: / })).toBeNull()
+    })
+
+    it("takes the status of a submission outside the list from the submission itself", async () => {
+        meIs(curator)
+        queueIs([H2O])
+        server.use(
+            http.get("/api/v1/submissions/machine-review-overview", () => HttpResponse.json(fx.overviewPage([]))),
+            http.get("/api/v1/submissions/:id", () => HttpResponse.json(fx.submission({ status: "rejected" }))),
+        )
+        renderAtAddress(`?submission=${fx.SUBMISSION_ID}`)
+        expect(await screen.findByText(/was rejected, so it cannot be approved/)).toBeInTheDocument()
     })
 
     it("offers a submission that is not among the listed ones, named by its public ref", async () => {

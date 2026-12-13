@@ -361,9 +361,11 @@ function RecordOwnLink({ row, subject }: { row: RecordReview; subject: ReviewQue
         row.record_public_ref !== null &&
         row.record_public_ref === subject.subject_ref
     if (isTheSubjectItself) return null
-    if (!recordTypeHasPage(row.record_type) || !row.record_public_ref) return null
+    if (!row.record_public_ref) return null
+    // A record with no page of its own still names itself, so a curator can match it to the approval panel's list.
+    if (!recordTypeHasPage(row.record_type)) return <span className="data review-record-own-link">{row.record_public_ref}</span>
     const href = recordRoute(row.record_type, row.record_public_ref)
-    if (href === null) return null
+    if (href === null) return <span className="data review-record-own-link">{row.record_public_ref}</span>
     return (
         <Link to={href} className="data review-record-own-link" target="_blank" rel="noopener noreferrer">
             {row.record_public_ref}
@@ -470,10 +472,12 @@ export default function ReviewQueuePage() {
     )
     const [offset, setOffset] = useState(0)
     const [recordTypeFilter, setRecordTypeFilter] = useState("")
-    const [submissions, setSubmissions] = useState<Array<{ id: number; label: string }>>([])
+    const [submissions, setSubmissions] = useState<Array<{ id: number; label: string; status: string | null }>>([])
     // Set once the list above has been read (or has failed), so a submission named in the address that it lacks is looked up.
     const [submissionsRead, setSubmissionsRead] = useState(false)
-    const [addressedSubmission, setAddressedSubmission] = useState<{ id: number; label: string } | null>(null)
+    const [addressedSubmission, setAddressedSubmission] = useState<{ id: number; label: string; status: string | null } | null>(null)
+    // Spoken through an always-mounted polite region: a result that only appears in the page is not announced.
+    const [announcement, setAnnouncement] = useState("")
     // Checks made on this page, by review row; and the histories opened, by review row.
     const [checks, setChecks] = useState<ReadonlyMap<number, RecordReviewCheck>>(new Map())
     const [checking, setChecking] = useState<ReadonlySet<number>>(new Set())
@@ -607,7 +611,7 @@ export default function ReviewQueuePage() {
         listSubmissionMachineReviewOverview({ statuses: LISTED_SUBMISSION_STATUSES, limit: 200 })
             .then((page) => {
                 if (!live) return
-                setSubmissions(page.items.map((x) => ({ id: x.id, label: `${x.public_ref} · ${adminDate(x.submitted_at)}` })))
+                setSubmissions(page.items.map((x) => ({ id: x.id, label: `${x.public_ref} · ${adminDate(x.submitted_at)}`, status: x.status })))
                 setSubmissionsRead(true)
             })
             .catch(() => live && setSubmissionsRead(true))
@@ -622,8 +626,8 @@ export default function ReviewQueuePage() {
         if (!canReview || !submissionsRead || submissionFilter === "" || submissions.some((x) => x.id === id)) return
         let live = true
         fetchSubmission(id)
-            .then((found) => live && setAddressedSubmission({ id, label: found.public_ref }))
-            .catch(() => live && setAddressedSubmission({ id, label: "this submission (not in the list)" }))
+            .then((found) => live && setAddressedSubmission({ id, label: found.public_ref, status: found.status }))
+            .catch(() => live && setAddressedSubmission({ id, label: "this submission (not in the list)", status: null }))
         return () => {
             live = false
         }
@@ -685,6 +689,13 @@ export default function ReviewQueuePage() {
      * (unnamed)" does not identify which row it refers to when several
      * correction rows are on a page. "applied_energy_correction on spc_..." does.
      */
+    /** A record as spoken in an announcement: its kind and its name. */
+    function spoken(row: RecordReview): string {
+        const kind = recordTypeGroupLabel(row.record_type, 1)
+        if (row.record_public_ref) return `${kind} ${row.record_public_ref}`
+        return row.container_ref ? `${kind} on ${row.container_ref}` : kind
+    }
+
     function labelOf(row: RecordReview): string {
         if (row.record_public_ref) return row.record_public_ref
         if (row.container_ref) return `${row.record_type} on ${row.container_ref}`
@@ -794,9 +805,11 @@ export default function ReviewQueuePage() {
         const rowId = keyOf(row)
         setChecking((current) => new Set(current).add(rowId))
         setRowError(rowId, null)
+        setAnnouncement("")
         try {
             const done = await markRecordChecked({ recordType: row.record_type, recordId: row.record_id })
             setChecks((current) => new Map(current).set(rowId, done))
+            setAnnouncement(`${spoken(row)} marked checked.`)
         } catch (caught) {
             const saved = caught instanceof RecordReviewResponseError
             setRowError(rowId, {
@@ -816,16 +829,24 @@ export default function ReviewQueuePage() {
             })
         }
         setSampleTick((tick) => tick + 1)
-        if (histories.has(rowId)) void loadHistory(row)
+        if (histories.has(rowId)) void loadHistory(row, false)
     }
 
-    async function loadHistory(row: ReviewQueueRecord) {
+    async function loadHistory(row: ReviewQueueRecord, announce: boolean) {
         const rowId = keyOf(row)
         try {
             const events = await listRecordReviewEvents({ recordType: row.record_type, recordId: row.record_id })
             setHistories((current) => (current.has(rowId) ? new Map(current).set(rowId, { status: "ready", events }) : current))
+            if (announce) {
+                setAnnouncement(
+                    events.length === 0
+                        ? `${spoken(row)}: no review events are recorded yet.`
+                        : `${spoken(row)}: review history loaded, ${events.length} event${events.length === 1 ? "" : "s"}.`,
+                )
+            }
         } catch {
             setHistories((current) => (current.has(rowId) ? new Map(current).set(rowId, { status: "error" }) : current))
+            if (announce) setAnnouncement(`${spoken(row)}: the review history could not be read.`)
         }
     }
 
@@ -841,7 +862,8 @@ export default function ReviewQueuePage() {
             return
         }
         setHistories((current) => new Map(current).set(rowId, { status: "loading" }))
-        void loadHistory(row)
+        setAnnouncement("")
+        void loadHistory(row, true)
     }
 
     function goToReview(submissionId: number) {
@@ -1099,17 +1121,19 @@ export default function ReviewQueuePage() {
                                     {history.events.map((event, index) => (
                                         <li key={index}>
                                             <strong>{eventKindWords(event.event_kind)}</strong>
-                                            {event.from_status !== null && event.to_status !== null && (
+                                            {event.to_status !== null && (
                                                 <>
                                                     {": "}
-                                                    {statusWords(event.from_status)} to {statusWords(event.to_status)}
+                                                    {event.from_status !== null
+                                                        ? `${statusWords(event.from_status)} to ${statusWords(event.to_status)}`
+                                                        : statusWords(event.to_status)}
                                                 </>
                                             )}
                                             <span className="admin-hint">
                                                 {" · "}
                                                 {adminDate(event.created_at)} {eventWho(event, signedInUserId)}
                                             </span>
-                                            {event.note !== null && <span className="review-record-note"> {event.note}</span>}
+                                            {event.note !== null && <span className="review-record-note"> · Note: {event.note}</span>}
                                         </li>
                                     ))}
                                 </ul>
@@ -1376,6 +1400,7 @@ export default function ReviewQueuePage() {
             {submissionFilter !== "" && (
                 <SubmissionApprovalPanel
                     submissionId={Number(submissionFilter)}
+                    submissionStatus={submissionOptions.find((x) => x.id === Number(submissionFilter))?.status ?? null}
                     tick={sampleTick}
                     signedInUserId={state.status === "signed-in" ? state.user.id : null}
                     onChanged={() => {
@@ -1384,6 +1409,10 @@ export default function ReviewQueuePage() {
                     }}
                 />
             )}
+
+            <p aria-live="polite" aria-atomic="true" className="admin-visually-hidden">
+                {announcement}
+            </p>
 
             {/* Always mounted, so a count that arrives after a filter change is announced. */}
             <p

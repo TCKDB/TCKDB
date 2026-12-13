@@ -35,10 +35,10 @@ function sampleIs(state: { sample: Record<string, unknown>; reads: number }) {
     )
 }
 
-function renderPanel(over: { tick?: number; onChanged?: () => void } = {}) {
+function renderPanel(over: { tick?: number; status?: string | null; onChanged?: () => void } = {}) {
     return render(
         <MemoryRouter>
-            <SubmissionApprovalPanel submissionId={fx.SUBMISSION_ID} tick={over.tick ?? 0} signedInUserId={ME} onChanged={over.onChanged ?? (() => {})} />
+            <SubmissionApprovalPanel submissionId={fx.SUBMISSION_ID} submissionStatus={over.status ?? null} tick={over.tick ?? 0} signedInUserId={ME} onChanged={over.onChanged ?? (() => {})} />
         </MemoryRouter>,
     )
 }
@@ -64,7 +64,10 @@ describe("the rule and the counts", () => {
         sampleIs({ reads: 0, sample: fx.approvalSample({ rule: "full_review", reviewable_count: 4, flagged_count: 0, unflagged_count: 4, sample_size: 0, required_count: 4, unchecked_count: 4, required_records: [rec({ reason: "full_review" })] }) })
         renderPanel()
         expect(await screen.findByText("Every record")).toBeInTheDocument()
-        expect(screen.getByText(/every record must be checked/)).toBeInTheDocument()
+        expect(screen.getByText(/so every record must be checked before it can be approved/)).toBeInTheDocument()
+        // The reason on the row is a requirement, so it does not read against "not checked" beside it.
+        expect(screen.getByText("every record must be checked")).toBeInTheDocument()
+        expect(screen.queryByText("every record is checked")).toBeNull()
     })
 })
 
@@ -236,11 +239,28 @@ describe("approving", () => {
         await user.click(await screen.findByRole("button", { name: /^Approve$/ }))
         expect(await screen.findByText(/24 records approved/)).toBeInTheDocument()
         expect(screen.getByText(/1 record left as it was/)).toBeInTheDocument()
+        expect(screen.queryByText(/left as they were/)).toBeNull()
         expect(screen.getByText("kin_unbacked")).toBeInTheDocument()
         expect(screen.getByText(/not backed by calculations with output files/)).toBeInTheDocument()
         expect(await screen.findByText("Stored sample (recorded at approval)")).toBeInTheDocument()
         expect(screen.queryByRole("button", { name: /Mark checked|Approve/ })).toBeNull()
         expect(changed).toBeGreaterThan(0)
+    })
+
+    it("says plural skipped records were left as they were", async () => {
+        const state = { reads: 0, sample: fx.approvalSample({ unchecked_count: 0, required_count: 1, required_records: [rec({ checked: true, checked_by: ME, checked_at: "2026-12-07T09:30:00Z" })] }) }
+        sampleIs(state)
+        const skipped = (ref: string) => ({ record_type: "kinetics", record_ref: ref, evidence_basis: "no_calculations", evidence_gaps: [], reason: "evidence_basis_not_approvable", superseded_record_refs: [], required_sources: [] })
+        server.use(
+            http.post(APPROVE, () =>
+                HttpResponse.json({ id: 1, approved_record_count: 3, skipped_record_count: 2, skipped_records: [skipped("kin_a"), skipped("kin_b")], superseded_records_kept: [], calculations_left_in_place: [] }),
+            ),
+        )
+        renderPanel()
+        const user = userEvent.setup()
+        await user.click(await screen.findByRole("button", { name: /Approve submission/ }))
+        await user.click(await screen.findByRole("button", { name: /^Approve$/ }))
+        expect(await screen.findByText(/2 records left as they were:/)).toBeInTheDocument()
     })
 
     it("words the other refusals and keeps the server's sentence as the fallback", async () => {
@@ -257,6 +277,162 @@ describe("approving", () => {
         const alert = await screen.findByRole("alert")
         expect(alert).toHaveTextContent(/You uploaded this submission/)
         expect(alert.textContent).not.toContain("submission_self_approval")
+    })
+})
+
+describe("a submission that cannot be approved", () => {
+    it("drops the check and approve controls for one approved before samples were stored, and says why", async () => {
+        sampleIs({ reads: 0, sample: fx.approvalSample({ recorded: false }) })
+        renderPanel({ status: "approved" })
+        expect(await screen.findByText(/approved before approval samples were stored, so no sample is recorded/)).toBeInTheDocument()
+        expect(screen.queryByRole("button")).toBeNull()
+        expect(screen.queryByText("Approve this submission")).toBeNull()
+        expect(screen.queryByText(THM)).toBeNull()
+        expect(document.body.textContent).not.toMatch(/precheck_passed|not_approvable/)
+    })
+
+    it("says a rejected submission cannot be approved", async () => {
+        sampleIs({ reads: 0, sample: fx.approvalSample({ recorded: false }) })
+        renderPanel({ status: "rejected" })
+        expect(await screen.findByText(/was rejected, so it cannot be approved/)).toBeInTheDocument()
+        expect(screen.queryByRole("button")).toBeNull()
+    })
+
+    it("words any other state without its token", async () => {
+        sampleIs({ reads: 0, sample: fx.approvalSample({ recorded: false }) })
+        renderPanel({ status: "failed" })
+        expect(await screen.findByText(/This submission is failed, so it cannot be approved/)).toBeInTheDocument()
+    })
+
+    it("still shows the stored sample of an approved submission whose sample was recorded", async () => {
+        sampleIs({ reads: 0, sample: fx.approvalSample({ recorded: true, unchecked_count: 0, required_count: 1, required_records: [rec({ checked: true, checked_by: 9, checked_at: "2026-12-07T09:30:00Z" })] }) })
+        renderPanel({ status: "approved" })
+        expect(await screen.findByText("Stored sample (recorded at approval)")).toBeInTheDocument()
+    })
+
+    it.each(["pending", "precheck_passed", "auto_flagged"])("keeps the controls for a %s submission", async (status) => {
+        sampleIs({ reads: 0, sample: fx.approvalSample() })
+        renderPanel({ status })
+        expect(await screen.findByRole("button", { name: /Mark checked/ })).toBeInTheDocument()
+    })
+
+    it("words the server's not-approvable refusal when the status was not known", async () => {
+        sampleIs({ reads: 0, sample: fx.approvalSample({ unchecked_count: 0, required_count: 1, required_records: [rec({ checked: true, checked_by: ME, checked_at: "2026-12-07T09:30:00Z" })] }) })
+        server.use(
+            http.post(APPROVE, () =>
+                HttpResponse.json({ code: "domain_error", detail: "Submission is not in an approvable state (current status: approved)" }, { status: 400 }),
+            ),
+        )
+        renderPanel()
+        const user = userEvent.setup()
+        await user.click(await screen.findByRole("button", { name: /Approve submission/ }))
+        await user.click(await screen.findByRole("button", { name: /^Approve$/ }))
+        const alert = await screen.findByRole("alert")
+        expect(alert).toHaveTextContent(/approved before approval samples were stored/)
+        expect(alert.textContent).not.toMatch(/current status|precheck_passed/)
+    })
+})
+
+describe("keyboard focus and announcements", () => {
+    it("keeps focus on the button while a check is in flight and announces the result", async () => {
+        const state = { reads: 0, sample: fx.approvalSample({ required_count: 2, unchecked_count: 2, required_records: [rec({ record_id: 55 }), rec({ record_id: 56, record_ref: "thm_next" })] }) }
+        sampleIs(state)
+        let release: () => void = () => {}
+        server.use(
+            http.post(CHECK, async () => {
+                await new Promise<void>((resolve) => (release = resolve))
+                state.sample = fx.approvalSample({
+                    required_count: 2,
+                    unchecked_count: 1,
+                    required_records: [rec({ record_id: 55, checked: true, checked_by: ME, checked_at: "2026-12-07T09:30:00Z" }), rec({ record_id: 56, record_ref: "thm_next" })],
+                })
+                return HttpResponse.json(fx.recordReviewCheck({ record_id: 55 }))
+            }),
+        )
+        renderPanel()
+        const user = userEvent.setup()
+        const first = await screen.findByRole("button", { name: `Mark checked: Thermochemistry ${THM}` })
+        first.focus()
+        await user.keyboard("{Enter}")
+        await waitFor(() => expect(first).toHaveAttribute("aria-disabled", "true"))
+        expect(first).not.toBeDisabled()
+        expect(document.activeElement).toBe(first)
+        release()
+        // Focus moves to the next record still to check, not to the page.
+        const next = await screen.findByRole("button", { name: "Mark checked: Thermochemistry thm_next" })
+        await waitFor(() => expect(document.activeElement).toBe(next))
+        expect(document.querySelector("[aria-live=polite]")).toHaveTextContent(`Thermochemistry ${THM} marked checked. 1 required record not checked yet.`)
+    })
+
+    it("moves focus to the panel heading when the last record is checked", async () => {
+        const state = { reads: 0, sample: fx.approvalSample({ required_count: 1, unchecked_count: 1, required_records: [rec({ record_id: 55 })] }) }
+        sampleIs(state)
+        server.use(
+            http.post(CHECK, () => {
+                state.sample = fx.approvalSample({ required_count: 1, unchecked_count: 0, required_records: [rec({ record_id: 55, checked: true, checked_by: ME, checked_at: "2026-12-07T09:30:00Z" })] })
+                return HttpResponse.json(fx.recordReviewCheck({ record_id: 55 }))
+            }),
+        )
+        renderPanel()
+        await userEvent.setup().click(await screen.findByRole("button", { name: /Mark checked/ }))
+        const heading = await screen.findByRole("heading", { name: "Approve this submission" })
+        await waitFor(() => expect(document.activeElement).toBe(heading))
+    })
+
+    it("says a recorded check that the server does not count is not counted", async () => {
+        sampleIs({ reads: 0, sample: fx.approvalSample({ required_count: 1, unchecked_count: 1, required_records: [rec({ record_id: 55 })] }) })
+        server.use(http.post(CHECK, () => HttpResponse.json(fx.recordReviewCheck({ record_id: 55 }))))
+        renderPanel()
+        await userEvent.setup().click(await screen.findByRole("button", { name: /Mark checked/ }))
+        await waitFor(() => expect(document.querySelector("[aria-live=polite]")).toHaveTextContent(/still counts as not checked/))
+    })
+
+    it("moves focus to the result after an approval and to the alert after a refusal", async () => {
+        const done = { id: 1, approved_record_count: 2, skipped_record_count: 0, skipped_records: [], superseded_records_kept: [], calculations_left_in_place: [] }
+        const state = { reads: 0, sample: fx.approvalSample({ unchecked_count: 0, required_count: 1, required_records: [rec({ checked: true, checked_by: ME, checked_at: "2026-12-07T09:30:00Z" })] }) }
+        sampleIs(state)
+        let refuse = true
+        server.use(
+            http.post(APPROVE, () => {
+                if (refuse) return HttpResponse.json({ code: "submission_self_approval", detail: "submission_self_approval: no" }, { status: 403 })
+                state.sample = { ...state.sample, recorded: true }
+                return HttpResponse.json(done)
+            }),
+        )
+        renderPanel()
+        const user = userEvent.setup()
+        await user.click(await screen.findByRole("button", { name: /Approve submission/ }))
+        const submit = await screen.findByRole("button", { name: /^Approve$/ })
+        submit.focus()
+        await user.keyboard("{Enter}")
+        const alert = await screen.findByRole("alert")
+        await waitFor(() => expect(document.activeElement).toBe(alert))
+        refuse = false
+        await user.click(screen.getByRole("button", { name: /^Approve$/ }))
+        const result = await screen.findByRole("group", { name: /2 records approved/ })
+        await waitFor(() => expect(document.activeElement).toBe(result))
+    })
+
+    it("keeps the Approve button focusable while the approval is in flight", async () => {
+        sampleIs({ reads: 0, sample: fx.approvalSample({ unchecked_count: 0, required_count: 1, required_records: [rec({ checked: true, checked_by: ME, checked_at: "2026-12-07T09:30:00Z" })] }) })
+        let release: () => void = () => {}
+        server.use(
+            http.post(APPROVE, async () => {
+                await new Promise<void>((resolve) => (release = resolve))
+                return HttpResponse.json({ code: "submission_self_approval", detail: "submission_self_approval: no" }, { status: 403 })
+            }),
+        )
+        renderPanel()
+        const user = userEvent.setup()
+        await user.click(await screen.findByRole("button", { name: /Approve submission/ }))
+        const submit = await screen.findByRole("button", { name: /^Approve$/ })
+        submit.focus()
+        await user.keyboard("{Enter}")
+        await waitFor(() => expect(submit).toHaveAttribute("aria-disabled", "true"))
+        expect(submit).not.toBeDisabled()
+        expect(document.activeElement).toBe(submit)
+        release()
+        await screen.findByRole("alert")
     })
 })
 

@@ -35,7 +35,7 @@ describe("outcomes, reasons, rules and events", () => {
     })
 
     it("words each sample reason and rule", () => {
-        expect(sampleReasonWords("full_review")).toBe("every record is checked")
+        expect(sampleReasonWords("full_review")).toBe("every record must be checked")
         expect(sampleReasonWords("flagged")).toBe("flagged")
         expect(sampleReasonWords("sampled")).toBe("in the fixed sample")
         expect(sampleReasonWords("brand_new")).toBe("brand new")

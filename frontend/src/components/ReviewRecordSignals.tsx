@@ -36,7 +36,7 @@ export function ReviewRecordSignals({ record }: { record: ReviewQueueRecord }) {
                 <Disclosure summary="Warnings and checks…">
                     {record.deposit_warnings.length > 0 && (
                         <>
-                            <h4 className="review-signals-head">Deposit warnings</h4>
+                            <h3 className="review-signals-head">Deposit warnings</h3>
                             <ul className="review-signals-list">
                                 {record.deposit_warnings.map((warning, index) => (
                                     <li key={`${warning.code}:${warning.field}:${index}`}>
@@ -52,7 +52,7 @@ export function ReviewRecordSignals({ record }: { record: ReviewQueueRecord }) {
                     )}
                     {record.evidence_gaps.length > 0 && (
                         <>
-                            <h4 className="review-signals-head">Evidence gaps</h4>
+                            <h3 className="review-signals-head">Evidence gaps</h3>
                             <ul className="review-signals-list">
                                 {record.evidence_gaps.map((gap) => (
                                     <li key={gap.code}>
@@ -67,7 +67,7 @@ export function ReviewRecordSignals({ record }: { record: ReviewQueueRecord }) {
                     )}
                     {(ran.length > 0 || notRun > 0) && (
                         <>
-                            <h4 className="review-signals-head">Scientific checks</h4>
+                            <h3 className="review-signals-head">Scientific checks</h3>
                             <ul className="review-signals-list">
                                 {ran.map((check) => (
                                     <li key={check.check}>
