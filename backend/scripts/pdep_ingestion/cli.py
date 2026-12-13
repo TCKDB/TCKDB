@@ -22,6 +22,15 @@ The Arkane input gives each species' Lennard-Jones sigma and epsilon but not whe
 are never taken from the file. A label the run does not define is an error. A species with parameters in the input
 and no entry gets no transport block, is not cited in ``solve.transport_sources``, and is named in the coverage
 report; the upload then warns that its Lennard-Jones parameters are not linked.
+
+The one energy-transfer model the run declares for the whole network has its own entry, under the reserved key
+``energy_transfer`` (so ``energy_transfer`` cannot be a species label), with the same fields::
+
+    {"energy_transfer": {"scientific_origin": "estimated",
+                         "note": "by analogy to N3H5, private communication (J. Jasper, Argonne)"}}
+
+With an entry, the deposit states that origin, literature and note instead of the fixed note; without one it states
+no origin. An entry for a run with no energyTransferModel is an error.
 """
 
 from __future__ import annotations
@@ -31,7 +40,7 @@ import json
 import sys
 from pathlib import Path
 
-from .builder import build_network_pdep_payload, load_transport_declaration
+from .builder import build_network_pdep_payload, load_energy_transfer_declaration, load_transport_declaration
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -70,11 +79,13 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         declaration = load_transport_declaration(args.transport_sources) if args.transport_sources else None
+        et_declaration = load_energy_transfer_declaration(args.transport_sources) if args.transport_sources else None
         payload, gap = build_network_pdep_payload(
             args.run_dir,
             include_artifacts=args.artifacts,
             network_only=args.network_only,
             transport_declaration=declaration,
+            energy_transfer_declaration=et_declaration,
             data_root=args.data_root,
         )
     except (OSError, ValueError) as exc:
@@ -106,6 +117,12 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"NO TRANSPORT BLOCK (collision parameters in the input, no origin declared) "
             f"({len(gap.transport_undeclared)}): {gap.transport_undeclared}",
+            file=sys.stderr,
+        )
+    if gap.energy_transfer_origin_declared is not None:
+        print(
+            f"energy-transfer origin declared: {gap.energy_transfer_origin_declared}"
+            + ("" if gap.energy_transfer_origin_declared else " (the deposit states no origin)"),
             file=sys.stderr,
         )
     print(f"micro_reactions: {gap.micro_reactions}", file=sys.stderr)

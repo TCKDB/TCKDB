@@ -755,6 +755,9 @@ class EnergyTransferIn(SchemaBase):
     :param t_exponent: Temperature exponent for the energy transfer model.
     :param t_ref_k: Reference temperature in K.
     :param note: Optional note.
+    :param scientific_origin: Where the parameters come from (computed, experimental, estimated);
+        omitted means not stated.
+    :param literature: Optional literature the parameters are taken from.
     """
 
     scope: NetworkEnergyTransferScope = NetworkEnergyTransferScope.per_well
@@ -765,6 +768,8 @@ class EnergyTransferIn(SchemaBase):
     t_exponent: float | None = None
     t_ref_k: float | None = Field(default=None, gt=0)
     note: str | None = None
+    scientific_origin: ScientificOriginKind | None = None
+    literature: LiteratureUploadRequest | None = None
 
     @model_validator(mode="after")
     def normalize_text(self) -> Self:

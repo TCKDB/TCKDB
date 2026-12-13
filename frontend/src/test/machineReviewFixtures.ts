@@ -380,6 +380,73 @@ export function scientificCheck(over: Json = {}): Json {
     }
 }
 
+export function evidenceGap(over: Json = {}): Json {
+    return {
+        code: "thermo_target_not_stated",
+        field: "thermo.thermodynamic_target_kind",
+        message: "This thermo record does not state what its values are of.",
+        ...over,
+    }
+}
+
+export function recordReviewCheck(over: Json = {}): Json {
+    return {
+        record_type: "thermo",
+        record_id: KINETICS_RECORD_ID,
+        record_ref: "thm_9c2m7q4x8ta3ndrwe5hvzbj6y1",
+        checked_by: 1,
+        checked_at: "2026-12-07T09:30:00Z",
+        ...over,
+    }
+}
+
+export function recordReviewEvent(over: Json = {}): Json {
+    return {
+        event_kind: "checked",
+        from_status: null,
+        to_status: null,
+        actor_user_id: 1,
+        note: null,
+        created_at: "2026-12-07T09:30:00Z",
+        ...over,
+    }
+}
+
+export function approvalSampleRecord(over: Json = {}): Json {
+    return {
+        record_type: "thermo",
+        record_id: KINETICS_RECORD_ID,
+        record_ref: "thm_9c2m7q4x8ta3ndrwe5hvzbj6y1",
+        container_type: "species_entry",
+        container_ref: "spe_h2o",
+        reason: "flagged",
+        checked: false,
+        checked_by: null,
+        checked_at: null,
+        ...over,
+    }
+}
+
+export function approvalSample(over: Json = {}): Json {
+    return {
+        submission_ref: SUBMISSION_REF,
+        recorded: false,
+        rule: "flagged_and_sample",
+        reviewable_count: 25,
+        flagged_count: 1,
+        unflagged_count: 24,
+        sample_size: 5,
+        full_review_below: 20,
+        sample_floor: 5,
+        seed_basis: SUBMISSION_REF,
+        order_rule: "Unflagged records are ordered by a hash of the seed and the record ref; the first sample_size are sampled.",
+        required_count: 6,
+        unchecked_count: 1,
+        required_records: [approvalSampleRecord()],
+        ...over,
+    }
+}
+
 export const JOB_ID = 424242
 
 export function job(over: Json = {}): Json {

@@ -24,6 +24,7 @@ from app.db.models.common import (
     NetworkSolveMethod,
     NetworkStateKind,
     PressureUnit,
+    ScientificOriginKind,
     TemperatureUnit,
 )
 from app.schemas.common import (
@@ -212,6 +213,8 @@ class NetworkSolveEnergyTransferBase(BaseModel):
     :param t_exponent: Temperature exponent.
     :param t_ref_k: Reference temperature in K.
     :param note: Optional note.
+    :param scientific_origin: Where the parameters come from; ``None`` means not stated.
+    :param literature_id: Literature the parameters are taken from.
     """
 
     scope: NetworkEnergyTransferScope = NetworkEnergyTransferScope.per_well
@@ -220,6 +223,8 @@ class NetworkSolveEnergyTransferBase(BaseModel):
     t_exponent: float | None = None
     t_ref_k: float | None = Field(default=None, gt=0)
     note: str | None = None
+    scientific_origin: ScientificOriginKind | None = None
+    literature_id: int | None = None
 
 
 class NetworkSolveEnergyTransferCreate(NetworkSolveEnergyTransferBase, SchemaBase):
@@ -235,6 +240,8 @@ class NetworkSolveEnergyTransferUpdate(SchemaBase):
     t_exponent: float | None = None
     t_ref_k: float | None = Field(default=None, gt=0)
     note: str | None = None
+    scientific_origin: ScientificOriginKind | None = None
+    literature_id: int | None = None
 
 
 class NetworkSolveEnergyTransferRead(NetworkSolveEnergyTransferBase, ORMBaseSchema):

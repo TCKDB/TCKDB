@@ -270,6 +270,14 @@ describe("the submission header", () => {
         expect(pageText()).not.toContain("not returned by endpoint")
     })
 
+    it("links to Record review for this submission, flagged records first", async () => {
+        serveInspection()
+        await inspect("42")
+        const header = await screen.findByRole("region", { name: "Submission" })
+        const link = await within(header).findByRole("link", { name: "Check and approve this submission" })
+        expect(link).toHaveAttribute("href", "/review-queue?submission=42&status=all&order=flagged_first")
+    })
+
     it("lists the audit trail by kind, actor and status change, without free text", async () => {
         serveInspection()
         await inspect("42")

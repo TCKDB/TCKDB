@@ -1377,6 +1377,16 @@ def persist_network_pdep_upload(
         # collider by declaration; ``scope`` is what tells a later reader that
         # the NULLs are the record, not a dropped field.
         for et_index, et in enumerate(solve_in.energy_transfer):
+            et_literature = (
+                resolve_or_create_literature(
+                    session,
+                    et.literature,
+                    warnings_out=warning_sink,
+                    field_prefix=f"solve.energy_transfer[{et_index}].literature.",
+                )
+                if et.literature is not None
+                else None
+            )
             session.add(
                 NetworkSolveEnergyTransfer(
                     solve_id=solve.id,
@@ -1409,6 +1419,8 @@ def persist_network_pdep_upload(
                     t_exponent=et.t_exponent,
                     t_ref_k=et.t_ref_k,
                     note=et.note,
+                    scientific_origin=et.scientific_origin,
+                    literature_id=et_literature.id if et_literature else None,
                 )
             )
         warning_sink.extend(

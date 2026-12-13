@@ -20452,7 +20452,7 @@
       },
       "EnergyTransferIn": {
         "additionalProperties": false,
-        "description": "Energy transfer model parameters for a network solve.\n\n``scope`` declares what the model was specified over. ⟨ΔE⟩down is a\nproperty of a (well, collider) pair, and ``per_well`` — the default —\nrecords it that way. But Arkane, RMG and MESS inputs routinely declare one\nsingle-exponential-down for the entire network, and demanding a per-pair\nentry for such a run would force the depositor to paste one number N\ntimes, fabricating specificity the calculation never had. ``network_wide``\nlets that be said honestly.\n\n:param scope: ``per_well`` (names a state and a collider) or\n    ``network_wide`` (names neither, by declaration).\n:param state_key: Local key of the well this applies to. Required for\n    ``per_well``, forbidden for ``network_wide``.\n:param collider_species_key: Local key of the collider species. Required\n    for ``per_well``, forbidden for ``network_wide``.\n:param model: Energy transfer model name (e.g. ``single_exponential_down``).\n:param alpha0_cm_inv: Average downward energy transfer at reference temperature.\n:param t_exponent: Temperature exponent for the energy transfer model.\n:param t_ref_k: Reference temperature in K.\n:param note: Optional note.",
+        "description": "Energy transfer model parameters for a network solve.\n\n``scope`` declares what the model was specified over. ⟨ΔE⟩down is a\nproperty of a (well, collider) pair, and ``per_well`` — the default —\nrecords it that way. But Arkane, RMG and MESS inputs routinely declare one\nsingle-exponential-down for the entire network, and demanding a per-pair\nentry for such a run would force the depositor to paste one number N\ntimes, fabricating specificity the calculation never had. ``network_wide``\nlets that be said honestly.\n\n:param scope: ``per_well`` (names a state and a collider) or\n    ``network_wide`` (names neither, by declaration).\n:param state_key: Local key of the well this applies to. Required for\n    ``per_well``, forbidden for ``network_wide``.\n:param collider_species_key: Local key of the collider species. Required\n    for ``per_well``, forbidden for ``network_wide``.\n:param model: Energy transfer model name (e.g. ``single_exponential_down``).\n:param alpha0_cm_inv: Average downward energy transfer at reference temperature.\n:param t_exponent: Temperature exponent for the energy transfer model.\n:param t_ref_k: Reference temperature in K.\n:param note: Optional note.\n:param scientific_origin: Where the parameters come from (computed, experimental, estimated);\n    omitted means not stated.\n:param literature: Optional literature the parameters are taken from.",
         "properties": {
           "alpha0_cm_inv": {
             "exclusiveMinimum": 0.0,
@@ -20470,6 +20470,16 @@
             ],
             "title": "Collider Species Key"
           },
+          "literature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiteratureUploadRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model": {
             "minLength": 1,
             "title": "Model",
@@ -20485,6 +20495,16 @@
               }
             ],
             "title": "Note"
+          },
+          "scientific_origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScientificOriginKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "scope": {
             "$ref": "#/components/schemas/NetworkEnergyTransferScope",
@@ -42909,7 +42929,7 @@
         "type": "object"
       },
       "NetworkSolveEnergyTransferRead": {
-        "description": "Energy transfer model parameters for one solve.\n\n``scope`` says what the declaration was specified over, so a consumer can\ntell a well-resolved ⟨ΔE⟩down from one model declared for the whole\nnetwork. On a ``network_wide`` row ``state_id`` and\n``collider_species_entry_id`` are null by declaration.",
+        "description": "Energy transfer model parameters for one solve.\n\n``scope`` says what the declaration was specified over, so a consumer can\ntell a well-resolved ⟨ΔE⟩down from one model declared for the whole\nnetwork. On a ``network_wide`` row ``state_id`` and\n``collider_species_entry_id`` are null by declaration. ``scientific_origin``\nand ``literature`` are what the depositor states for the parameters; null\nmeans not stated.",
         "properties": {
           "alpha0_cm_inv": {
             "anyOf": [
@@ -42937,6 +42957,27 @@
             "title": "Id",
             "type": "integer"
           },
+          "literature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiteratureRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "literature_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Literature Id"
+          },
           "model": {
             "anyOf": [
               {
@@ -42958,6 +42999,16 @@
               }
             ],
             "title": "Note"
+          },
+          "scientific_origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScientificOriginKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "scope": {
             "$ref": "#/components/schemas/NetworkEnergyTransferScope",
@@ -43009,7 +43060,7 @@
         "type": "object"
       },
       "NetworkSolveEnergyTransferSummary": {
-        "description": "One ``network_solve_energy_transfer`` row projected for\n``include=energy_transfer`` on the solve detail.\n\nORM fields: ``model`` (free text), ``alpha0_cm_inv`` (Å — actually\ncm⁻¹ for an exponential-down model's α₀), ``t_exponent``\n(dimensionless power-law exponent on T/T_ref),\n``t_ref_k`` (reference temperature in K), ``note``.\n\n``scope`` says what the declaration was specified over. On a\n``network_wide`` row ``state_composition_hash`` and\n``collider_species_entry_ref`` are null *by declaration* — the producer\ndetermined one ⟨ΔE⟩down for the entire network — not because the fields\nwere dropped.",
+        "description": "One ``network_solve_energy_transfer`` row projected for\n``include=energy_transfer`` on the solve detail.\n\nORM fields: ``model`` (free text), ``alpha0_cm_inv`` (Å — actually\ncm⁻¹ for an exponential-down model's α₀), ``t_exponent``\n(dimensionless power-law exponent on T/T_ref),\n``t_ref_k`` (reference temperature in K), ``note``.\n\n``scope`` says what the declaration was specified over. On a\n``network_wide`` row ``state_composition_hash`` and\n``collider_species_entry_ref`` are null *by declaration* — the producer\ndetermined one ⟨ΔE⟩down for the entire network — not because the fields\nwere dropped.\n\n``scientific_origin`` and ``literature`` are the source the depositor states for the parameters. Null means not\nstated; nothing is filled from another record.",
         "properties": {
           "alpha0_cm_inv": {
             "anyOf": [
@@ -43045,6 +43096,16 @@
             "title": "Energy Transfer Id",
             "x-tckdb-policy-hidden": true
           },
+          "literature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiteratureSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model": {
             "anyOf": [
               {
@@ -43066,6 +43127,16 @@
               }
             ],
             "title": "Note"
+          },
+          "scientific_origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScientificOriginKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "scope": {
             "$ref": "#/components/schemas/NetworkEnergyTransferScope",
@@ -49996,6 +50067,83 @@
           }
         },
         "title": "RecordReviewCheckRequest",
+        "type": "object"
+      },
+      "RecordReviewEventKind": {
+        "description": "Kind of append-only event recorded on a ``record_review`` row.\n\n``created`` marks the first appearance of a review row (its initial\nstatus); ``status_change`` records a subsequent transition between two\n:class:`RecordReviewStatus` values; ``basis_change`` records a stored\n:class:`EvidenceBasis` replaced by a different one, with both values in\n``details_json`` and no status on either side; ``checked`` records a\ncurator marking the record checked, with no status on either side.",
+        "enum": [
+          "created",
+          "status_change",
+          "basis_change",
+          "checked"
+        ],
+        "title": "RecordReviewEventKind",
+        "type": "string"
+      },
+      "RecordReviewEventRead": {
+        "additionalProperties": false,
+        "description": "One event of a record's review history: what happened, to which status, by whom and when.",
+        "properties": {
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user who acted; null for an event the system wrote.",
+            "title": "Actor User Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "event_kind": {
+            "$ref": "#/components/schemas/RecordReviewEventKind"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordReviewStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The status before a status change; null for any other event."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reason given with the event, if any.",
+            "title": "Note"
+          },
+          "to_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordReviewStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The status after a status change, or the first status; null for any other event."
+          }
+        },
+        "required": [
+          "event_kind",
+          "created_at"
+        ],
+        "title": "RecordReviewEventRead",
         "type": "object"
       },
       "RecordReviewRead": {
@@ -74577,6 +74725,29 @@
               }
             ],
             "title": "Checked By"
+          },
+          "container_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The container's public ref. Null together with container_type.",
+            "title": "Container Ref"
+          },
+          "container_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionRecordType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The type of the record that has the page this record is read on, when the record has none of its own (a thermo record's species entry). Null together with container_ref."
           },
           "reason": {
             "$ref": "#/components/schemas/ApprovalSampleReason"
@@ -107932,6 +108103,116 @@
           }
         },
         "summary": "Mark Checked",
+        "tags": [
+          "record-reviews"
+        ]
+      }
+    },
+    "/api/v1/record-reviews/{record_type}/{record_id}/events": {
+      "get": {
+        "description": "Curator/admin: one record's review history, oldest first.\n\nLists every event written for the record: its first status, each status change, each change of evidence basis\nand each check. A record with no review row has no events (an empty list). An artifact has no review state\n(``record_type_not_reviewable``, 422) and a record that does not exist is a 404 (``record_not_found``).",
+        "operationId": "list_events_api_v1_record_reviews__record_type___record_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_type",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SubmissionRecordType"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "skip",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Skip",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RecordReviewEventRead"
+                  },
+                  "title": "Response List Events Api V1 Record Reviews  Record Type   Record Id  Events Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "List Events",
         "tags": [
           "record-reviews"
         ]

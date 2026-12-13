@@ -27,6 +27,7 @@ from app.services.record_review import ensure_record_review
 from app.services.submission import create_submission, link_record
 from tests.api.test_api_gapped_approval import _gapped_thermo, _submission
 from tests.id_leak import id_in_text
+from tests.services.scientific_read._backing import approve_required_sources, back_with_outputs
 from tests.services.scientific_read._factories import make_species, make_species_entry, make_thermo_scalar
 
 T = SubmissionRecordType
@@ -469,3 +470,36 @@ def test_a_check_finding_alone_flags_a_record_of_a_large_submission(
     assert read["required_records"][0]["record_ref"] == records[7].public_ref
     assert read["required_records"][0]["reason"] == "flagged"
     assert [e["reason"] for e in read["required_records"][1:]] == ["sampled"] * 5
+
+
+def test_a_required_thermo_record_carries_its_container_live_and_after_approval(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+):
+    submission, records = _thermo_submission(db_session, _api_test_user, 2)
+    for item in records:
+        back_with_outputs(db_session, T.thermo, item.id)
+        approve_required_sources(db_session, T.thermo, item.id)
+    login_as(_api_curator_user)
+    for item in records:
+        assert _check(client, "thermo", item.id).status_code == 200
+    live = {e["record_ref"]: e for e in _sample(client, submission)["required_records"]}
+    assert _approve(client, submission).status_code == 200
+
+    stored = _sample(client, submission)
+    assert stored["recorded"] is True
+    for sample in (live, {e["record_ref"]: e for e in stored["required_records"]}):
+        for item in records:
+            entry = sample[item.public_ref]
+            assert entry["container_type"] == "species_entry"
+            assert entry["container_ref"] == item.species_entry.public_ref
+
+
+def test_a_record_with_no_container_has_neither_container_field(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+):
+    submission, _species = _species_submission(db_session, _api_test_user, 1)
+    login_as(_api_curator_user)
+
+    entry = _sample(client, submission)["required_records"][0]
+
+    assert entry["container_type"] is None and entry["container_ref"] is None

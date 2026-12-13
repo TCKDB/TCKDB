@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from tests.db._migration_chain import current_head, script_directory
+from tests.db._migration_chain import script_directory
 from tests.db._resonance_seed import _alembic, scratch_database
 
 REVISION = "e4a7c1d9b358"
@@ -61,10 +61,9 @@ def _names(engine, sql: str) -> set[str]:
         return set(conn.execute(text(sql)).scalars())
 
 
-def test_the_revision_sits_on_the_previous_head_and_is_the_only_head():
+def test_the_revision_sits_on_the_previous_head_and_the_chain_has_one_head():
     assert script_directory().get_revision(REVISION).down_revision == PREVIOUS
-    assert script_directory().get_heads() == [REVISION]
-    assert current_head() == REVISION
+    assert len(script_directory().get_heads()) == 1
 
 
 def test_upgrade_creates_the_tables_enums_checks_and_indexes(scratch_db):

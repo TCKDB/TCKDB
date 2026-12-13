@@ -524,6 +524,9 @@ class NetworkSolveEnergyTransferSummary(BaseModel):
     ``collider_species_entry_ref`` are null *by declaration* — the producer
     determined one ⟨ΔE⟩down for the entire network — not because the fields
     were dropped.
+
+    ``scientific_origin`` and ``literature`` are the source the depositor states for the parameters. Null means not
+    stated; nothing is filled from another record.
     """
 
     energy_transfer_id: int | None = None
@@ -535,6 +538,8 @@ class NetworkSolveEnergyTransferSummary(BaseModel):
     t_exponent: float | None = None
     t_ref_k: float | None = None
     note: str | None = None
+    scientific_origin: ScientificOriginKind | None = None
+    literature: LiteratureSummary | None = None
 
 
 class NetworkSolveStateEnergySourceSummary(BaseModel):

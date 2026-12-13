@@ -37,6 +37,16 @@ dataset must never require a code release.
 - The old "Group by level of theory" button is replaced by the Group by control.
 - No migration, no environment variable and no backend change.
 
+## Web UI and backend: curators check records and approve a whole submission (Unreleased)
+
+- Record review has an Order control (newest first, flagged first), kept in the address as `?order=`. Under flagged first the paging buttons read Previous and Next.
+- Each queue record shows a Flagged label and, in words, its deposit warnings, scientific check results and named evidence gaps. A check result carries TCKDB's sentence, which holds the difference, the tolerance and the correction schemes of an outlier comparison. A collapsed group of records says how many of them are flagged.
+- A record has a Mark checked action (`POST /record-reviews/{record_type}/{record_id}/check`). A curator who deposited the record is told in words that another curator or admin must check it. A History action lists the record's review events.
+- Choosing a submission, also by `?submission=` in the address, shows its approval sample: the rule and counts, each required record with its reason and whether it is checked, a link to each, and a Mark checked action. Approve submission is unavailable while a required record is unchecked, and a `submission_review_incomplete` refusal names the unchecked records. After approval the stored sample is shown. The Submission filter lists pending, prechecked, flagged and approved submissions, including ones no machine review has run on. A submission that cannot be approved shows no check or approve controls and says why. The machine-review inspection page links to this view.
+- `GET /record-reviews/{record_type}/{record_id}/events` (curator or admin) lists a record's review events oldest first: `event_kind`, `from_status`, `to_status`, `actor_user_id`, `note`, `created_at`. It answers 422 `record_type_not_reviewable` for an artifact and 404 `record_not_found` for a missing record, and an empty list for a record with no review row.
+- Each record of `GET /submissions/{id}/approval-sample` carries `container_type` and `container_ref`, set together for a record read on another record's page (a thermo record's species entry) and null otherwise.
+- No migration, no new environment variable, no package version change.
+
 ## Web UI: filter and sort the numbers on a species entry; each program named with the level it ran (Unreleased)
 
 - The thermo and statmech tables under "Numbers for this entry" have a toolbar above them with Status, Level of theory, Program and Workflow tool filters. Ticking two values in one filter keeps records with either; filters in different facets all apply. The level and program filters are read under a role (energy, geometry, frequency, any; any, energy, geometry and frequencies, fitting). Each option shows how many records have it under the other filters. A line under the toolbar says "Showing N of M records" with one removable chip per value and Clear all.
@@ -77,6 +87,14 @@ dataset must never require a code release.
 - The home "See an example" link for a reaction ends at the products. The trailing link arrow stays on a molecule example.
 - The API `equation` field is unchanged (its sides are still joined by `=`); the site rewrites that one separator when it shows the string.
 - No migration and no new environment variable. Frontend only.
+
+## Backend: a network's energy-transfer model states where it came from (Unreleased)
+
+- An energy-transfer entry of `POST /uploads/networks/pdep` may set `scientific_origin` (`computed`, `experimental` or `estimated`) and `literature` (the fragment a transport block takes), beside `note`. Omitted, both are stored as not stated (NULL): the origin is not defaulted to `computed` and nothing is taken from the solve or from a transport record. Literature is resolved as for transport, and its warnings carry the field `solve.energy_transfer[i].literature.`.
+- `network_solve_energy_transfer` gains `scientific_origin` and `literature_id`, both nullable; stored rows stay NULL. `GET /scientific/network-solves/{ref}?include=energy_transfer` returns `scientific_origin` and a `literature` summary on each row, and `GET /networks/{id}/solves/{solve_id}` returns `scientific_origin`, `literature_id` and `literature` on `energy_transfers[]` and the singular alias.
+- `network_wide_energy_transfer_scope` is unchanged and is still emitted for a network-wide entry whether or not an origin is declared.
+- The PDep ingester reads an optional `energy_transfer` entry (`scientific_origin`, `note`, `literature`) from the `--transport-sources` file. With one, the network-wide entry carries it and the fixed note is not written; without one the entry is as before. `energy_transfer` is reserved and cannot be a species label; an entry for a run with no `energyTransferModel` is an error.
+- Migration `e7a3c9b1d548`: two nullable columns, one foreign key and one index; `downgrade` drops them. No new environment variable. The reproducibility rubrics `tckdb_reproducibility` and `tckdb_reproducibility_ts_statmech` are re-pinned without a version bump: no check reads the columns and a NULL is left out of the digest. `tckdb-schemas` 0.209.0. Producer contract, `NetworkPDepUploadRequest.schema.json`, `schema.dbml`, schema reference and OpenAPI snapshot regenerated; `tckdb-client` unchanged.
 
 ## Backend: the approval plan lists every record the approval would refuse to approve (Unreleased)
 

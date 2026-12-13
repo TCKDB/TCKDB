@@ -98,3 +98,23 @@ describe("every query key written in the API modules is declared by some GET rou
         expect(unknown).toEqual([])
     })
 })
+
+describe("the review queue read sends only keys its route declares", () => {
+    it("every option, order included", async () => {
+        const { listReviewQueue } = await import("./recordReviewsApi")
+        const seen: URLSearchParams[] = []
+        const original = globalThis.fetch
+        globalThis.fetch = (async (input: RequestInfo | URL) => {
+            seen.push(new URL(String(input), "http://localhost").searchParams)
+            return new Response(JSON.stringify({ subjects: [], subject_total: 0, record_total: 0, offset: 0, limit: 50 }), { status: 200 })
+        }) as typeof fetch
+        try {
+            await listReviewQueue({ status: "approved", recordType: "thermo", submissionId: 7, order: "flagged_first", limit: 50, offset: 50 })
+        } finally {
+            globalThis.fetch = original
+        }
+        expect(seen).toHaveLength(1)
+        expect(seen[0].get("order")).toBe("flagged_first")
+        expect(stray("/api/v1/record-reviews/queue", seen[0])).toEqual([])
+    })
+})

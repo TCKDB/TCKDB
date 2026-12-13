@@ -887,3 +887,28 @@ class TestEnergyTransferValidity:
         body = resp.json()
         assert body["energy_transfer"] is None  # deprecated singular alias
         assert len(body["energy_transfers"]) == 2
+
+
+class TestEnergyTransferOrigin:
+    def test_energy_transfer_origin_on_legacy_solve_read(self, client):
+        payload = _pdep_payload("ethyl + O2 origin")
+        payload["solve"]["energy_transfer"][0].update(
+            scientific_origin="estimated",
+            literature={"kind": "article", "title": "Energy transfer by analogy"},
+        )
+        resp = client.post("/api/v1/uploads/networks/pdep", json=payload)
+        assert resp.status_code in (200, 201), resp.text
+        network_id, solve_id = resp.json()["id"], resp.json()["solve_id"]
+
+        body = client.get(f"/api/v1/networks/{network_id}/solves/{solve_id}").json()
+        for row in (body["energy_transfers"][0], body["energy_transfer"]):
+            assert row["scientific_origin"] == "estimated"
+            assert row["literature"]["title"] == "Energy transfer by analogy"
+            assert row["literature_id"] == row["literature"]["id"]
+
+    def test_an_undeclared_energy_transfer_reads_null(self, client):
+        network_id, solve_id = _upload_pdep_network(client, "ethyl + O2 undeclared")
+        row = client.get(f"/api/v1/networks/{network_id}/solves/{solve_id}").json()["energy_transfer"]
+        assert row["scientific_origin"] is None
+        assert row["literature_id"] is None
+        assert row["literature"] is None

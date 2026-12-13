@@ -2892,6 +2892,8 @@ the gap.
 | `t_exponent` | DOUBLE PRECISION | yes | — | — | — | not documented |
 | `t_ref_k` | DOUBLE PRECISION | yes | — | — | — | not documented |
 | `note` | TEXT | yes | — | — | — | not documented |
+| `scientific_origin` | ScientificOriginKind (enum) | yes | — | — | `computed`, `experimental`, `estimated` | not documented |
+| `literature_id` | BIGINT | yes | — | literature.id | — | not documented |
 
 **Check constraints:**
 

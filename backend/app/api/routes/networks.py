@@ -633,6 +633,7 @@ def get_network_solve(
     energy_transfer_rows = session.scalars(
         select(NetworkSolveEnergyTransfer)
         .where(NetworkSolveEnergyTransfer.solve_id == solve_id)
+        .options(joinedload(NetworkSolveEnergyTransfer.literature))
         .order_by(NetworkSolveEnergyTransfer.id)
     ).all()
     energy_transfer = (
