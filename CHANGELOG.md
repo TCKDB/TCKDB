@@ -25,6 +25,16 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Web UI and backend: curators check records and approve a whole submission (Unreleased)
+
+- Record review has an Order control (newest first, flagged first), kept in the address as `?order=`. Under flagged first the paging buttons read Previous and Next.
+- Each queue record shows a Flagged label and, in words, its deposit warnings, scientific check results and named evidence gaps. A check result carries TCKDB's sentence, which holds the difference, the tolerance and the correction schemes of an outlier comparison. A collapsed group of records says how many of them are flagged.
+- A record has a Mark checked action (`POST /record-reviews/{record_type}/{record_id}/check`). A curator who deposited the record is told in words that another curator or admin must check it. A History action lists the record's review events.
+- Choosing a submission, also by `?submission=` in the address, shows its approval sample: the rule and counts, each required record with its reason and whether it is checked, a link to each, and a Mark checked action. Approve submission is unavailable while a required record is unchecked, and a `submission_review_incomplete` refusal names the unchecked records. After approval the stored sample is shown. The Submission filter lists submissions that no machine review has run on. The machine-review inspection page links to this view.
+- `GET /record-reviews/{record_type}/{record_id}/events` (curator or admin) lists a record's review events oldest first: `event_kind`, `from_status`, `to_status`, `actor_user_id`, `note`, `created_at`. It answers 422 `record_type_not_reviewable` for an artifact and 404 `record_not_found` for a missing record, and an empty list for a record with no review row.
+- Each record of `GET /submissions/{id}/approval-sample` carries `container_type` and `container_ref`, set together for a record read on another record's page (a thermo record's species entry) and null otherwise.
+- No migration, no new environment variable, no package version change.
+
 ## Backend: artifacts may be uploaded as zstd frames (Unreleased)
 
 - An artifact on `POST /uploads/computed-species`, `/uploads/computed-reaction`, `/uploads/networks/pdep`, their `/jobs` counterparts and `POST /calculations/{ref}/artifacts` may set `content_encoding` to `zstd`. `content_base64` then holds one zstd frame of the file and `sha256` and `bytes` are required and describe the raw file. The default, `identity`, is unchanged.

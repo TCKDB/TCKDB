@@ -52,6 +52,7 @@ afterAll(() => server.close())
 const QUEUE = "/api/v1/record-reviews/queue"
 const PATCH_BASE = "/api/v1/record-reviews"
 const PLAN = "/api/v1/submissions/:id/approval-plan"
+const SAMPLE = "/api/v1/submissions/:id/approval-sample"
 
 const curator = {
     id: 1,
@@ -72,6 +73,7 @@ function meIs(who: Record<string, unknown>) {
         http.get("/api/v1/auth/me", () => HttpResponse.json(who)),
         // The plan is read only under a Submission filter; a submission that cannot be approved answers 400.
         http.get(PLAN, () => HttpResponse.json({ code: "domain_error", detail: "not approvable" }, { status: 400 })),
+        http.get(SAMPLE, () => HttpResponse.json(fx.approvalSample())),
     )
 }
 
@@ -2531,5 +2533,263 @@ describe("the approval plan under a Submission filter", () => {
         await screen.findByText("spe_h2o")
         expect(requested.filter((path) => path.includes("approval-plan"))).toEqual([])
         server.events.removeAllListeners()
+    })
+})
+
+
+/** Render at `search` and report the address the page ends up on. */
+function renderAtAddress(search: string) {
+    function Where() {
+        return <p data-testid="where">{useLocation().search}</p>
+    }
+    return render(
+        <AuthProvider>
+            <MemoryRouter initialEntries={[`/review-queue${search}`]}>
+                <Where />
+                <ReviewQueuePage />
+            </MemoryRouter>
+        </AuthProvider>,
+    )
+}
+
+function recordQueueQueries(subjects: Record<string, unknown>[] = [H2O]): URLSearchParams[] {
+    const asked: URLSearchParams[] = []
+    server.use(
+        http.get(QUEUE, ({ request }) => {
+            asked.push(new URL(request.url).searchParams)
+            return HttpResponse.json(queuePageBody(subjects))
+        }),
+    )
+    return asked
+}
+
+describe("the order switch", () => {
+    it("sends no order key by default", async () => {
+        meIs(curator)
+        const asked = recordQueueQueries()
+        renderPage()
+        await screen.findByText("spe_h2o")
+        expect(screen.getByLabelText("Order")).toHaveValue("default")
+        expect(asked.every((q) => !q.has("order"))).toBe(true)
+    })
+
+    it("asks for flagged first when chosen, keeps it in the address and goes back to the first page", async () => {
+        meIs(curator)
+        const asked = recordQueueQueries()
+        renderAtAddress("")
+        await screen.findByText("spe_h2o")
+        await userEvent.setup().selectOptions(screen.getByLabelText("Order"), "flagged_first")
+        await waitFor(() => expect(asked.at(-1)?.get("order")).toBe("flagged_first"))
+        expect(asked.at(-1)?.get("skip")).toBe("0")
+        expect(screen.getByTestId("where")).toHaveTextContent("order=flagged_first")
+    })
+
+    it("reads the order from the address on load", async () => {
+        meIs(curator)
+        const asked = recordQueueQueries()
+        renderAtAddress("?order=flagged_first")
+        await screen.findByText("spe_h2o")
+        expect(screen.getByLabelText("Order")).toHaveValue("flagged_first")
+        expect(asked[0].get("order")).toBe("flagged_first")
+    })
+
+    it("an unknown order in the address falls back to the default", async () => {
+        meIs(curator)
+        const asked = recordQueueQueries()
+        renderAtAddress("?order=sideways")
+        await screen.findByText("spe_h2o")
+        expect(screen.getByLabelText("Order")).toHaveValue("default")
+        expect(asked[0].has("order")).toBe(false)
+    })
+
+    it("words the paging buttons Previous and Next under flagged first, and Newer and Older otherwise", async () => {
+        meIs(curator)
+        server.use(http.get(QUEUE, () => HttpResponse.json(queuePageBody([H2O], { subject_total: 120 }))))
+        renderAtAddress("?order=flagged_first")
+        await screen.findByText("spe_h2o")
+        expect(screen.getByRole("button", { name: "Previous" })).toBeInTheDocument()
+        expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: "Newer" })).toBeNull()
+        cleanup()
+        renderAtAddress("")
+        await screen.findByText("spe_h2o")
+        expect(screen.getByRole("button", { name: "Older" })).toBeInTheDocument()
+    })
+})
+
+describe("what the server found about a record", () => {
+    const flaggedRow = (over: Record<string, unknown> = {}) =>
+        record({
+            flagged: true,
+            deposit_warnings: [fx.depositWarning()],
+            scientific_checks: [fx.scientificCheck({ check: "thermo_outlier_comparison", message: "OUTLIER_SENTENCE" })],
+            evidence_gaps: [fx.evidenceGap()],
+            ...over,
+        })
+
+    it("labels a flagged record and counts what was found, in words", async () => {
+        meIs(curator)
+        queueIs([subject([flaggedRow()])])
+        renderPage()
+        const section = await subjectFor("spe_h2o")
+        expect(within(section).getByText("Flagged")).toBeInTheDocument()
+        expect(within(section).getByText(/1 deposit warning · 1 check found a disagreement · 1 evidence gap/)).toBeInTheDocument()
+    })
+
+    it("opens to TCKDB's sentences for the warning, the gap and the check", async () => {
+        meIs(curator)
+        queueIs([subject([flaggedRow()])])
+        renderPage()
+        await userEvent.setup().click(await screen.findByText(/Warnings and checks/))
+        expect(screen.getByText(fx.depositWarning().message as string)).toBeInTheDocument()
+        expect(screen.getByText(fx.evidenceGap().message as string)).toBeInTheDocument()
+        expect(screen.getByText("OUTLIER_SENTENCE")).toBeInTheDocument()
+        expect(screen.getByText("Formation enthalpy against the entry's other values")).toBeInTheDocument()
+    })
+
+    it("shows nothing for a record with no signal", async () => {
+        meIs(curator)
+        queueIs([H2O])
+        renderPage()
+        await screen.findByText("spe_h2o")
+        expect(screen.queryByText("Flagged")).toBeNull()
+        expect(screen.queryByText(/Warnings and checks/)).toBeNull()
+    })
+
+    it("says on a collapsed group how many of its records are flagged", async () => {
+        meIs(curator)
+        queueIs([subject([flaggedRow({ id: 1 }), record({ id: 2, record_id: 2 }), record({ id: 3, record_id: 3 })])])
+        renderPage()
+        const section = await subjectFor("spe_h2o")
+        expect(within(section).getByText("1 flagged")).toBeInTheDocument()
+        expect(within(section).getByRole("button", { name: "Show 3 records" })).toBeInTheDocument()
+    })
+})
+
+describe("marking a record checked", () => {
+    const CHECK_PATH = "/api/v1/record-reviews/thermo/987654/check"
+
+    it("posts the check for that record and says it was checked by you", async () => {
+        meIs(curator)
+        queueIs([H2O])
+        const posted: string[] = []
+        server.use(
+            http.post(CHECK_PATH, ({ request }) => {
+                posted.push(new URL(request.url).pathname)
+                return HttpResponse.json(fx.recordReviewCheck({ checked_by: curator.id, checked_at: "2026-12-07T09:30:00Z" }))
+            }),
+        )
+        renderPage()
+        await userEvent.setup().click(await screen.findByRole("button", { name: "Mark checked" }))
+        expect(await screen.findByText(/Checked 2026-12-07 by you/)).toBeInTheDocument()
+        expect(posted).toEqual([CHECK_PATH])
+    })
+
+    it("explains a refusal for a record you deposited in words, not as a code", async () => {
+        meIs(curator)
+        queueIs([H2O])
+        server.use(
+            http.post(CHECK_PATH, () =>
+                HttpResponse.json({ code: "record_self_check", detail: "record_self_check: You deposited this record, so you cannot mark it checked; another curator or admin must.", context: { record_type: "thermo" } }, { status: 403 }),
+            ),
+        )
+        renderPage()
+        const user = userEvent.setup()
+        await user.click(await screen.findByRole("button", { name: "Mark checked" }))
+        const alert = await screen.findByRole("alert")
+        expect(alert).toHaveTextContent(/You deposited this record, so another curator or admin must check it/)
+        expect(alert.textContent).not.toContain("record_self_check")
+        // The row's other controls still work.
+        expect(screen.getByRole("button", { name: "Review…" })).toBeEnabled()
+    })
+
+    it("marks the button unavailable, with the reason, when the server says you may not approve the record", async () => {
+        meIs(curator)
+        queueIs([subject([record({ actor_may_approve: false })])])
+        renderPage()
+        const button = await screen.findByRole("button", { name: "Mark checked" })
+        expect(button).toHaveAttribute("aria-disabled", "true")
+        expect(button).toHaveAccessibleDescription(/You deposited this record; another curator must check it/)
+    })
+
+    it("lists a record's history with a checked event as 'Marked checked'", async () => {
+        meIs(curator)
+        queueIs([H2O])
+        server.use(
+            http.get("/api/v1/record-reviews/thermo/987654/events", () =>
+                HttpResponse.json([
+                    fx.recordReviewEvent({ event_kind: "status_change", from_status: "not_reviewed", to_status: "under_review", actor_user_id: 9, note: "looking", created_at: "2026-12-05T08:00:00Z" }),
+                    fx.recordReviewEvent({ event_kind: "checked", actor_user_id: curator.id, created_at: "2026-12-07T09:30:00Z" }),
+                ]),
+            ),
+        )
+        renderPage()
+        await userEvent.setup().click(await screen.findByRole("button", { name: "History…" }))
+        const history = (await screen.findByText("Marked checked")).closest("ul")!
+        expect(history).toHaveTextContent("Status changed")
+        expect(history).toHaveTextContent("not reviewed")
+        expect(history).toHaveTextContent("under review")
+        expect(history).toHaveTextContent("by another curator")
+        expect(history).toHaveTextContent("looking")
+        expect(history).toHaveTextContent("Marked checked · 2026-12-07 by you")
+        expect(history.textContent).not.toMatch(/status_change|under_review|not_reviewed/)
+    })
+})
+
+describe("a submission in the address", () => {
+    it("preselects the submission, asks the queue for it and shows the approval panel", async () => {
+        meIs(curator)
+        const asked = recordQueueQueries()
+        renderAtAddress(`?submission=${fx.SUBMISSION_ID}`)
+        expect(await screen.findByText("Approve this submission")).toBeInTheDocument()
+        expect(screen.getByLabelText("Submission")).toHaveValue(String(fx.SUBMISSION_ID))
+        expect(asked[0].get("submission_id")).toBe(String(fx.SUBMISSION_ID))
+    })
+
+    it("offers a submission that is not among the listed ones, named by its public ref", async () => {
+        meIs(curator)
+        queueIs([H2O])
+        server.use(
+            http.get("/api/v1/submissions/machine-review-overview", () => HttpResponse.json(fx.overviewPage([]))),
+            http.get("/api/v1/submissions/:id", () => HttpResponse.json(fx.submission())),
+        )
+        renderAtAddress(`?submission=${fx.SUBMISSION_ID}`)
+        const option = await screen.findByRole("option", { name: new RegExp(fx.SUBMISSION_REF) })
+        expect(option).toHaveValue(String(fx.SUBMISSION_ID))
+        expect(screen.getByLabelText("Submission")).toHaveValue(String(fx.SUBMISSION_ID))
+    })
+
+    it("keeps the chosen submission in the address", async () => {
+        meIs(curator)
+        queueIs([H2O])
+        renderAtAddress("")
+        await screen.findByRole("option", { name: new RegExp(fx.SUBMISSION_REF) })
+        await userEvent.setup().selectOptions(screen.getByRole("combobox", { name: "Submission" }), String(fx.SUBMISSION_ID))
+        await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(`submission=${fx.SUBMISSION_ID}`))
+    })
+
+    it("lists submissions that nobody has machine-reviewed, so a deposit can be approved", async () => {
+        meIs(curator)
+        queueIs([H2O])
+        const asked: URLSearchParams[] = []
+        server.use(
+            http.get("/api/v1/submissions/machine-review-overview", ({ request }) => {
+                asked.push(new URL(request.url).searchParams)
+                return HttpResponse.json(fx.overviewPage())
+            }),
+        )
+        renderPage()
+        await screen.findByText("spe_h2o")
+        await waitFor(() => expect(asked).toHaveLength(1))
+        expect(asked[0].has("reviewed")).toBe(false)
+        expect(asked[0].getAll("statuses").sort()).toEqual(["approved", "auto_flagged", "pending", "precheck_passed"])
+    })
+
+    it("shows no approval panel when no submission is chosen", async () => {
+        meIs(curator)
+        queueIs([H2O])
+        renderPage()
+        await screen.findByText("spe_h2o")
+        expect(screen.queryByText("Approve this submission")).toBeNull()
     })
 })

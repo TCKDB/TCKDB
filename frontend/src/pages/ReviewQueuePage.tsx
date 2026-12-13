@@ -4,14 +4,19 @@ import "../auth.css"
 import "../admin.css"
 import { AuthApiError } from "../api/authApi"
 import { listProviders, requestMachineReview } from "../api/machineReviewJobsApi"
-import { fetchApprovalRefusals, listSubmissionMachineReviewOverview } from "../api/submissionsApi"
+import { fetchApprovalRefusals, fetchSubmission, listSubmissionMachineReviewOverview } from "../api/submissionsApi"
 import { RequiredSourcesRefusal, WaitingOnMarker } from "../components/RequiredSourcesRefusal"
 import { requiredSourcesRefusal } from "../domain/restsOnWording"
 import {
     RecordReviewResponseError,
+    listRecordReviewEvents,
     listReviewQueue,
+    markRecordChecked,
     setRecordReviewStatus,
 } from "../api/recordReviewsApi"
+import { ReviewRecordSignals } from "../components/ReviewRecordSignals"
+import { SubmissionApprovalPanel } from "../components/SubmissionApprovalPanel"
+import { SELF_CHECK_WORDS, eventKindWords } from "../domain/reviewSignalWords"
 import { spinWord } from "../domain/chemistryFormat"
 import { SpeciesFace } from "../components/Formula"
 import { ReactionEquation } from "../components/ReactionEquation"
@@ -34,7 +39,10 @@ import {
     statusLabel,
     statusMeaning,
     type RecordReview,
+    type RecordReviewCheck,
+    type RecordReviewEvent,
     type RecordReviewStatus,
+    type ReviewQueueOrder,
     type ReviewQueueRecord,
     type ReviewQueueSubject,
 } from "../types/recordReview"
@@ -385,6 +393,32 @@ function statusFromAddress(raw: string | null): RecordReviewStatus | "all" {
     return ALL_STATUSES.find((s) => s === raw) ?? DEFAULT_STATUS_FILTER
 }
 
+/** The order named in `?order=`, or the default when it is absent or not one the queue knows. */
+function orderFromAddress(raw: string | null): ReviewQueueOrder {
+    return raw === "flagged_first" ? "flagged_first" : "default"
+}
+
+/** The submission named in `?submission=`, as the id string the filter holds; empty when absent or not a whole number. */
+function submissionFromAddress(raw: string | null): string {
+    return raw !== null && /^[1-9][0-9]*$/.test(raw) ? raw : ""
+}
+
+/** The submission states the Submission filter lists: those an approval can still act on, and the approved. */
+const LISTED_SUBMISSION_STATUSES = ["pending", "precheck_passed", "auto_flagged", "approved"]
+
+/** A record's review history, read when it is opened. */
+type History = { status: "loading" } | { status: "error" } | { status: "ready"; events: RecordReviewEvent[] }
+
+/** A status as words; one this build does not know reads as itself with spaces. */
+function statusWords(status: string): string {
+    return (ALL_STATUSES as readonly string[]).includes(status) ? statusLabel(status as RecordReviewStatus) : status.replaceAll("_", " ")
+}
+
+function eventWho(event: RecordReviewEvent, signedInUserId: number | null): string {
+    if (event.actor_user_id === null) return "by the system"
+    return event.actor_user_id === signedInUserId ? "by you" : "by another curator"
+}
+
 export default function ReviewQueuePage() {
     useDocumentTitle("Record review")
     const { state } = useAuth()
@@ -404,10 +438,48 @@ export default function ReviewQueuePage() {
         },
         [setSearchParams],
     )
+    const order = orderFromAddress(searchParams.get("order"))
+    const setOrder = useCallback(
+        (next: ReviewQueueOrder) => {
+            setSearchParams(
+                (current) => {
+                    const params = new URLSearchParams(current)
+                    if (next === "default") params.delete("order")
+                    else params.set("order", next)
+                    return params
+                },
+                { replace: true },
+            )
+        },
+        [setSearchParams],
+    )
+    const submissionFilter = submissionFromAddress(searchParams.get("submission"))
+    const setSubmissionFilter = useCallback(
+        (next: string) => {
+            setSearchParams(
+                (current) => {
+                    const params = new URLSearchParams(current)
+                    if (next === "") params.delete("submission")
+                    else params.set("submission", next)
+                    return params
+                },
+                { replace: true },
+            )
+        },
+        [setSearchParams],
+    )
     const [offset, setOffset] = useState(0)
     const [recordTypeFilter, setRecordTypeFilter] = useState("")
-    const [submissionFilter, setSubmissionFilter] = useState("")
     const [submissions, setSubmissions] = useState<Array<{ id: number; label: string }>>([])
+    // Set once the list above has been read (or has failed), so a submission named in the address that it lacks is looked up.
+    const [submissionsRead, setSubmissionsRead] = useState(false)
+    const [addressedSubmission, setAddressedSubmission] = useState<{ id: number; label: string } | null>(null)
+    // Checks made on this page, by review row; and the histories opened, by review row.
+    const [checks, setChecks] = useState<ReadonlyMap<number, RecordReviewCheck>>(new Map())
+    const [checking, setChecking] = useState<ReadonlySet<number>>(new Set())
+    const [histories, setHistories] = useState<ReadonlyMap<number, History>>(new Map())
+    // Bumped when a check or a status change may alter the approval sample, so the panel reads it again.
+    const [sampleTick, setSampleTick] = useState(0)
     const [load, setLoad] = useState<LoadState>({ status: "loading" })
     const [busy, setBusy] = useState<ReadonlySet<number>>(new Set())
     const [rowErrors, setRowErrors] = useState<ReadonlyMap<number, RowError>>(new Map())
@@ -441,6 +513,10 @@ export default function ReviewQueuePage() {
     }, [offset])
 
     // The record type and submission as of *now*, for the same reason as the status filter above.
+    const orderRef = useRef(order)
+    useEffect(() => {
+        orderRef.current = order
+    }, [order])
     const recordTypeRef = useRef(recordTypeFilter)
     useEffect(() => {
         recordTypeRef.current = recordTypeFilter
@@ -456,7 +532,7 @@ export default function ReviewQueuePage() {
     // saw "is no longer in this view", which is both wrong and unclosable.
     useEffect(() => {
         setRowErrors(new Map())
-    }, [statusFilter, offset, recordTypeFilter, submissionFilter])
+    }, [statusFilter, offset, recordTypeFilter, submissionFilter, order])
 
     // Records the approval plan of the chosen submission would leave unapproved for want of sources, by type and ref.
     const [planWaits, setPlanWaits] = useState<ReadonlyMap<string, number>>(new Map())
@@ -497,6 +573,7 @@ export default function ReviewQueuePage() {
                 ...(current === "all" ? {} : { status: current }),
                 ...(recordTypeRef.current ? { recordType: recordTypeRef.current } : {}),
                 ...(submissionRef.current ? { submissionId: Number(submissionRef.current) } : {}),
+                order: orderRef.current,
                 limit: PAGE_LIMIT,
                 offset: offsetRef.current,
             })
@@ -521,23 +598,36 @@ export default function ReviewQueuePage() {
 
     useEffect(() => {
         if (canReview) void refresh()
-    }, [canReview, refresh, statusFilter, offset, recordTypeFilter, submissionFilter])
+    }, [canReview, refresh, statusFilter, offset, recordTypeFilter, submissionFilter, order])
 
-    // The 200 most recently reviewed submissions, for the Submission filter. A failure leaves the filter empty.
+    // The 200 newest submissions an approval can act on, or already has, for the Submission filter. A failure leaves the filter empty.
     useEffect(() => {
         if (!canReview) return
         let live = true
-        listSubmissionMachineReviewOverview({ reviewed: true, limit: 200 })
-            .then(
-                (page) =>
-                    live &&
-                    setSubmissions(page.items.map((x) => ({ id: x.id, label: `${x.public_ref} · ${adminDate(x.submitted_at)}` }))),
-            )
-            .catch(() => {})
+        listSubmissionMachineReviewOverview({ statuses: LISTED_SUBMISSION_STATUSES, limit: 200 })
+            .then((page) => {
+                if (!live) return
+                setSubmissions(page.items.map((x) => ({ id: x.id, label: `${x.public_ref} · ${adminDate(x.submitted_at)}` })))
+                setSubmissionsRead(true)
+            })
+            .catch(() => live && setSubmissionsRead(true))
         return () => {
             live = false
         }
     }, [canReview])
+
+    // A submission named in the address that the list above does not hold is looked up, so the filter can show it.
+    useEffect(() => {
+        const id = Number(submissionFilter)
+        if (!canReview || !submissionsRead || submissionFilter === "" || submissions.some((x) => x.id === id)) return
+        let live = true
+        fetchSubmission(id)
+            .then((found) => live && setAddressedSubmission({ id, label: found.public_ref }))
+            .catch(() => live && setAddressedSubmission({ id, label: "this submission (not in the list)" }))
+        return () => {
+            live = false
+        }
+    }, [canReview, submissionsRead, submissionFilter, submissions])
 
     const anyReviewable =
         load.status === "ready" && load.subjects.some((subject) => subject.records.some((r) => r.submission_id !== null))
@@ -667,6 +757,7 @@ export default function ReviewQueuePage() {
             })
             setDraft((current) => (current?.rowId === rowId ? null : current))
             setPlanTick((tick) => tick + 1)
+            setSampleTick((tick) => tick + 1)
             await refresh()
         } catch (caught) {
             const saved = caught instanceof RecordReviewResponseError
@@ -682,6 +773,7 @@ export default function ReviewQueuePage() {
             if (saved) {
                 setDraft((current) => (current?.rowId === rowId ? null : current))
                 setPlanTick((tick) => tick + 1)
+                setSampleTick((tick) => tick + 1)
             }
             // A refusal is usually a disallowed transition or a
             // self-approval block, both of which mean the row on screen
@@ -695,6 +787,61 @@ export default function ReviewQueuePage() {
                 return next
             })
         }
+    }
+
+    /** Mark one record checked. The record's status is untouched; the approval panel reads its sample again. */
+    async function checkRecord(row: ReviewQueueRecord) {
+        const rowId = keyOf(row)
+        setChecking((current) => new Set(current).add(rowId))
+        setRowError(rowId, null)
+        try {
+            const done = await markRecordChecked({ recordType: row.record_type, recordId: row.record_id })
+            setChecks((current) => new Map(current).set(rowId, done))
+        } catch (caught) {
+            const saved = caught instanceof RecordReviewResponseError
+            setRowError(rowId, {
+                message:
+                    caught instanceof AuthApiError
+                        ? (caught.code === "record_self_check" ? SELF_CHECK_WORDS : caught.message)
+                        : saved
+                          ? caught.message
+                          : "That did not go through. Nothing was changed.",
+                recordLabel: labelOf(row),
+            })
+        } finally {
+            setChecking((current) => {
+                const next = new Set(current)
+                next.delete(rowId)
+                return next
+            })
+        }
+        setSampleTick((tick) => tick + 1)
+        if (histories.has(rowId)) void loadHistory(row)
+    }
+
+    async function loadHistory(row: ReviewQueueRecord) {
+        const rowId = keyOf(row)
+        try {
+            const events = await listRecordReviewEvents({ recordType: row.record_type, recordId: row.record_id })
+            setHistories((current) => (current.has(rowId) ? new Map(current).set(rowId, { status: "ready", events }) : current))
+        } catch {
+            setHistories((current) => (current.has(rowId) ? new Map(current).set(rowId, { status: "error" }) : current))
+        }
+    }
+
+    /** Open or close one record's review history; it is read only when opened. */
+    function toggleHistory(row: ReviewQueueRecord) {
+        const rowId = keyOf(row)
+        if (histories.has(rowId)) {
+            setHistories((current) => {
+                const next = new Map(current)
+                next.delete(rowId)
+                return next
+            })
+            return
+        }
+        setHistories((current) => new Map(current).set(rowId, { status: "loading" }))
+        void loadHistory(row)
     }
 
     function goToReview(submissionId: number) {
@@ -831,7 +978,10 @@ export default function ReviewQueuePage() {
                 : options[0]
         const canSubmit = chosen !== undefined
         const cls = statusClass(row.status)
-        const meta = recordRowMeta(row, state.status === "signed-in" ? state.user.id : null)
+        const signedInUserId = state.status === "signed-in" ? state.user.id : null
+        const meta = recordRowMeta(row, signedInUserId)
+        const checkRefused = row.actor_may_approve === false
+        const checkHintId = `check-hint-${rowId}`
         return (
             <li key={rowId} className="review-record-row">
                 <div className="review-record-row-line">
@@ -841,6 +991,12 @@ export default function ReviewQueuePage() {
                         </span>
                         <RecordOwnLink row={row} subject={subject} />
                         {renderMachineFindings(row)}
+                        {checks.has(rowId) && (
+                            <span className="review-record-note">
+                                Checked {isoDate(checks.get(rowId)!.checked_at)}
+                                {checks.get(rowId)!.checked_by === signedInUserId ? " by you" : " by another curator"}
+                            </span>
+                        )}
                         {row.record_public_ref !== null && planWaits.has(`${row.record_type}:${row.record_public_ref}`) && (
                             <WaitingOnMarker count={planWaits.get(`${row.record_type}:${row.record_public_ref}`) ?? 0} />
                         )}
@@ -850,6 +1006,7 @@ export default function ReviewQueuePage() {
                         {meta.length > 0 && (
                             <span className="review-record-note">{meta.join(" · ")}</span>
                         )}
+                        <ReviewRecordSignals record={row} />
                     </div>
                     <div className="review-record-row-right">
                         {/* Dropped when it just repeats the active filter --
@@ -871,6 +1028,31 @@ export default function ReviewQueuePage() {
                             Reproducibility…
                         </button>
                         {renderRequestReview(row)}
+                        <button
+                            type="button"
+                            aria-disabled={checkRefused || checking.has(rowId) ? "true" : undefined}
+                            aria-describedby={checkRefused ? `review-record-${rowId} ${checkHintId}` : `review-record-${rowId}`}
+                            onClick={() => {
+                                if (checkRefused || checking.has(rowId)) return
+                                void checkRecord(row)
+                            }}
+                        >
+                            Mark checked
+                        </button>
+                        {checkRefused && (
+                            <span id={checkHintId} className="admin-hint">
+                                You deposited this record; another curator must check it
+                            </span>
+                        )}
+                        <button
+                            type="button"
+                            aria-expanded={histories.has(rowId)}
+                            aria-controls={histories.has(rowId) ? `history-${rowId}` : undefined}
+                            aria-describedby={`review-record-${rowId}`}
+                            onClick={() => toggleHistory(row)}
+                        >
+                            History…
+                        </button>
                         {options.length > 0 ? (
                             <button
                                 type="button"
@@ -903,6 +1085,36 @@ export default function ReviewQueuePage() {
                             recordLabel={`the ${recordTypeGroupLabel(row.record_type, 1).toLowerCase()} record${row.record_public_ref ? ` ${row.record_public_ref}` : ""}`}
                             idBase={`row-${rowId}`}
                         />
+                    </div>
+                )}
+                {histories.has(rowId) && (
+                    <div id={`history-${rowId}`} className="review-repro-panel">
+                        {(() => {
+                            const history = histories.get(rowId)
+                            if (history === undefined || history.status === "loading") return <p role="status">Loading the history…</p>
+                            if (history.status === "error") return <p className="auth-error" role="alert">The review history could not be read.</p>
+                            if (history.events.length === 0) return <p className="admin-hint">No review events are recorded for this record yet.</p>
+                            return (
+                                <ul className="review-history">
+                                    {history.events.map((event, index) => (
+                                        <li key={index}>
+                                            <strong>{eventKindWords(event.event_kind)}</strong>
+                                            {event.from_status !== null && event.to_status !== null && (
+                                                <>
+                                                    {": "}
+                                                    {statusWords(event.from_status)} to {statusWords(event.to_status)}
+                                                </>
+                                            )}
+                                            <span className="admin-hint">
+                                                {" · "}
+                                                {adminDate(event.created_at)} {eventWho(event, signedInUserId)}
+                                            </span>
+                                            {event.note !== null && <span className="review-record-note"> {event.note}</span>}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )
+                        })()}
                     </div>
                 )}
                 {draft?.rowId === rowId && canSubmit && (
@@ -987,6 +1199,9 @@ export default function ReviewQueuePage() {
                             machine-finding tasks
                         </span>
                     )}
+                    {rows.some((r) => r.flagged) && (
+                        <span className="flag-marker">{rows.filter((r) => r.flagged).length} flagged</span>
+                    )}
                     {uniformStatus ? (
                         showStatusFor(uniformStatus) && (
                             <span className={statusClass(uniformStatus) ?? undefined}>
@@ -1040,12 +1255,21 @@ export default function ReviewQueuePage() {
         )
     }
 
+    const submissionOptions =
+        addressedSubmission !== null &&
+        String(addressedSubmission.id) === submissionFilter &&
+        !submissions.some((x) => x.id === addressedSubmission.id)
+            ? [addressedSubmission, ...submissions]
+            : submissions
+
     const resultText =
         load.status !== "ready"
             ? ""
             : load.subjects.length === 0
               ? offset > 0
-                  ? "Nothing older than this. Go back for the newer subjects."
+                  ? order === "flagged_first"
+                      ? "Nothing further on. Go back for the earlier subjects."
+                      : "Nothing older than this. Go back for the newer subjects."
                   : recordTypeFilter !== "" || submissionFilter !== ""
                     ? "No records match these filters."
                     : statusFilter === "not_reviewed"
@@ -1127,12 +1351,39 @@ export default function ReviewQueuePage() {
                     }}
                 >
                     <option value="">any submission</option>
-                    {submissions.map((x) => (
+                    {submissionOptions.map((x) => (
                         <option key={x.id} value={String(x.id)}>{x.label}</option>
                     ))}
                 </select>
                 </div>
+                <div className="admin-filter">
+                <label htmlFor="review-order">Order</label>{" "}
+                <select
+                    id="review-order"
+                    className="admin-role-select"
+                    value={order}
+                    onChange={(e) => {
+                        setOffset(0)
+                        setOrder(orderFromAddress(e.target.value))
+                    }}
+                >
+                    <option value="default">newest first</option>
+                    <option value="flagged_first">flagged first</option>
+                </select>
+                </div>
             </div>
+
+            {submissionFilter !== "" && (
+                <SubmissionApprovalPanel
+                    submissionId={Number(submissionFilter)}
+                    tick={sampleTick}
+                    signedInUserId={state.status === "signed-in" ? state.user.id : null}
+                    onChanged={() => {
+                        setPlanTick((tick) => tick + 1)
+                        void refresh()
+                    }}
+                />
+            )}
 
             {/* Always mounted, so a count that arrives after a filter change is announced. */}
             <p
@@ -1186,14 +1437,14 @@ export default function ReviewQueuePage() {
                             disabled={offset === 0}
                             onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}
                         >
-                            Newer
+                            {order === "flagged_first" ? "Previous" : "Newer"}
                         </button>{" "}
                         <button
                             type="button"
                             disabled={offset + PAGE_LIMIT >= load.subjectTotal}
                             onClick={() => setOffset(offset + PAGE_LIMIT)}
                         >
-                            Older
+                            {order === "flagged_first" ? "Next" : "Older"}
                         </button>
                     </div>
                 )}
