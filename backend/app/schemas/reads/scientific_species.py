@@ -98,9 +98,9 @@ class SpeciesFilterRequest(BaseModel):
     ``search_species`` treats it as one of the "at least one identifier"
     quartet: on a browse listing, "show me the C6H6 entries" is exactly
     the kind of narrowing a catalogue reader does *after* opening the
-    page, not a lookup they arrived with. Its matching semantics (exact,
-    case-sensitive, via the RDKit cartridge) are identical on both
-    surfaces — see ``species.py::_formula_expr``.
+    page, not a lookup they arrived with. Its matching semantics (the typed
+    formula reduced to the stored form, via the RDKit cartridge) are identical
+    on both surfaces — see ``species.py::_formula_expr``.
 
     Every matching record is returned in display order; ``collapse`` and ``selection_policy`` are refused (422).
     """
@@ -110,10 +110,10 @@ class SpeciesFilterRequest(BaseModel):
     def _refuse_removed_parameters(cls, data):
         return _REMOVED_PARAMETERS.guard_body(data)
 
-    # Matched via the RDKit cartridge's mol_formula(mol_from_smiles(...))
-    # against the species' identity SMILES: Hill notation, e.g. "H2O",
-    # "C3H6", with a trailing charge suffix for ions ("HO-", "H4N+").
-    # Exact, case-sensitive match; isotopes are not distinguished.
+    # The typed formula is reduced to element counts and matched, as the formula the RDKit cartridge derives from the
+    # species' identity SMILES (mol_formula(mol_from_smiles(...)): "H2O", "C3H6", with a charge suffix for ions
+    # "HO-", "H4N+"). Any element order, condensed groups and parentheses are accepted; symbols are case-sensitive;
+    # isotopes are not distinguished. See app/chemistry/formula_query.py.
     formula: str | None = Field(default=None, max_length=_MAX_FORMULA_LENGTH)
 
     charge: int | None = None
