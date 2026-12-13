@@ -2,6 +2,7 @@ import { z } from "zod"
 import { recordReviewSchema, entryFacetFields, reactionEntryDepositorSuppliedSchema } from "./scientificSchemas"
 import { listRequestEchoSchema, paginationSchema } from "./listEnvelope"
 import { pageQuery, parsePagedRef } from "../domain/paging"
+import { readWithHiddenFallback, type HiddenStatus } from "./hiddenByDefaultFallback"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 
 /**
@@ -69,7 +70,10 @@ const searchResponseSchema = z.object({
 
 export type ReactionOverviewRecord = z.infer<typeof reactionRecordSchema>
 export type ReactionOverviewParticipant = z.infer<typeof participantSchema>
-export type ReactionOverview = z.infer<typeof searchResponseSchema>
+export type ReactionOverview = z.infer<typeof searchResponseSchema> & {
+    /** The statuses the default read left every entry out for, so the reaction was read back with them lifted. */
+    revealed: HiddenStatus[]
+}
 
 export async function loadReactionOverview(
     reactionRef: string,
@@ -78,9 +82,16 @@ export async function loadReactionOverview(
 ): Promise<ReactionOverview> {
     // `reactionRef` may be a paged ref (`ref#offset:limit`, see `domain/paging.ts`); a plain ref is the first page.
     const { ref, request } = parsePagedRef(reactionRef)
-    const query = request ? pageQuery(request) : new URLSearchParams()
-    query.set("reaction_ref", ref)
-    const endpoint = `/api/v1/scientific/reactions/search?${query}`
-    const payload = await requestScientificJson(endpoint, signal, onRateLimited)
-    return parseScientificResponse(searchResponseSchema, payload, "reaction")
+    const answers: z.infer<typeof searchResponseSchema>[] = []
+    const result = await readWithHiddenFallback(async (lift) => {
+        const query = request ? pageQuery(request) : new URLSearchParams()
+        query.set("reaction_ref", ref)
+        for (const [name, value] of lift) query.set(name, value)
+        const payload = await requestScientificJson(`/api/v1/scientific/reactions/search?${query}`, signal, onRateLimited)
+        const response = parseScientificResponse(searchResponseSchema, payload, "reaction")
+        answers.push(response)
+        return { found: response.records.length > 0 ? response : null, hidden: response.request?.hidden_by_default }
+    })
+    // An empty answer is still an answer: the page shows its own not-found state for it.
+    return result ? { ...result.found, revealed: result.revealed } : { ...answers[0], revealed: [] }
 }

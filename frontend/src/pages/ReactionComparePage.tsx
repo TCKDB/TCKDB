@@ -7,11 +7,13 @@ import { RecordPlaceholder } from "../components/RecordPlaceholder"
 import { useParams } from "react-router-dom"
 import "../data-table.css"
 import { BROWSE_KIND_PATHS } from "../api/browseApi"
+import type { HiddenStatus } from "../api/hiddenByDefaultFallback"
 import { loadReactionOverview, type ReactionOverviewRecord } from "../api/reactionOverviewApi"
 import type { EnergyProfileRead } from "../api/reactionEnergyProfileApi"
 import { loadReactionKinetics } from "../api/reactionKineticsApi"
 import { lotLabel } from "../api/scientificSchemas"
 import { Breadcrumbs } from "../components/Breadcrumbs"
+import { HiddenRecordBanner } from "../components/HiddenRecordBanner"
 import { CompareCellView, CompareTable, type CompareTableGroup } from "../components/CompareTable"
 import { DataTable, type DataColumn } from "../components/DataTable"
 import { Profiles } from "../components/EnergyProfile"
@@ -62,7 +64,7 @@ export default function ReactionComparePage() {
         return <State title="Archive is busy" alert message={`The archive is receiving too many requests right now. Wait ${formatWaitSeconds(state.retryAfterSeconds)} and reload the page.`} />
     }
     if (state.status !== "ready" || !first) return <State title="Reaction unavailable" alert message="The archive response could not be read. Try again later." />
-    return <CompareDocument reactionRef={reactionRef} first={first} labels={speciesLabels(state.record.records)} speciesOf={speciesOfEntries(state.record.records)} />
+    return <CompareDocument reactionRef={reactionRef} first={first} revealed={state.record.revealed} labels={speciesLabels(state.record.records)} speciesOf={speciesOfEntries(state.record.records)} />
 }
 
 function State({ title, busy, alert, message }: { title: string; busy?: boolean; alert?: boolean; message?: string }) {
@@ -218,9 +220,11 @@ function GroupProfiles({ group, position, reads, readRefs, labels, versions, inl
     )
 }
 
-function CompareDocument({ reactionRef, first, labels, speciesOf }: {
+function CompareDocument({ reactionRef, first, revealed, labels, speciesOf }: {
     reactionRef: string
     first: ReactionOverviewRecord
+    /** The statuses the default read left every entry out for; empty when the reaction was listed. */
+    revealed: readonly HiddenStatus[]
     labels: ReadonlyMap<string, string>
     /** The species of each species entry, so two rates are compared by what species they consume. */
     speciesOf: ReadonlyMap<string, string>
@@ -264,6 +268,7 @@ function CompareDocument({ reactionRef, first, labels, speciesOf }: {
                     <p className="note" role="note">Side by side, not ranked. Differences only within a group; nothing is filled in from another record.</p>
                 </>}
             >
+                {revealed.length > 0 && <HiddenRecordBanner variant="overview" kind="reaction" statuses={revealed} />}
                 <WalkStatus
                     state={state}
                     loading="Loading the rate records for this reaction…"
