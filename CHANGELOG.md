@@ -29,7 +29,7 @@ dataset must never require a code release.
 
 - The thermo, statmech and transport checks `geometry_validation_present_for_source_calculations` could not pass for a record whose strong sources are frequency or single-point calculations, because only an optimization carries a geometry validation. They now follow the kinetics rule: each strong source owned by a species rests on the optimization it names, the source itself when it is an opt, else the parent of its own `freq_on` or `single_point_on` edge, owned by the same species entry.
 - Sources owned by a transition state, single-atom sources, composite sources and sources on a composite parent are left out; the check is `not_applicable` when none is left, and a source that reaches no optimization counts as `missing`. A failed or warned validation on the parent shows on `geometry_validation_not_failed_for_source_calculations` as a warning.
-- A transition-state-owned statmech record still judges each source on itself.
+- A transition-state-owned statmech record still judges each source on itself. A statmech `scan` source reaches no optimization and reads `missing`, as before.
 - Under a curated selection of thermo, a rejected or deprecated parent optimization is read as absent, as a withheld source calculation already is.
 - `computed_thermo`, `computed_statmech` and `computed_transport` stay at version 2: the change moves checks between passed, missing and not applicable, and each pin is recorded with the reason. `computed_kinetics` and `computed_ts_statmech` are re-pinned with no outcome change.
 - No migration, no new environment variable, no package change.

@@ -240,6 +240,7 @@ def test_arc_run_kinetics_source_geometry_check_passes(scenario, client, db_sess
 def test_arc_run_thermo_and_statmech_source_geometry_check_passes(scenario, client, db_session) -> None:
     """Species thermo and statmech sources rest on validated opts through their freq_on / single_point_on edges."""
     from app.db.models.statmech import Statmech
+    from app.db.models.thermo import Thermo
     from app.services.trust.evaluator import evaluate_computed_statmech, evaluate_computed_thermo
     from app.services.trust.models import EvidenceOutcome
 
@@ -250,11 +251,21 @@ def test_arc_run_thermo_and_statmech_source_geometry_check_passes(scenario, clie
 
     check = "geometry_validation_present_for_source_calculations"
     body = resp.json()
-    outcomes = [evaluate_computed_thermo(db_session, thermo_id).checks[check] for thermo_id in body["thermo_ids"]]
-    for statmech_id in body["statmech_ids"]:
-        if db_session.get(Statmech, statmech_id).species_entry_id is not None:
-            outcomes.append(evaluate_computed_statmech(db_session, statmech_id).checks[check])
 
-    assert outcomes
-    assert EvidenceOutcome.passed in outcomes
-    assert EvidenceOutcome.missing not in outcomes
+    # A single atom has no geometry to validate; every molecule must pass.
+    single_atoms = {"[H]"}
+    seen = {}
+    for thermo_id in body["thermo_ids"]:
+        smiles = db_session.get(Thermo, thermo_id).species_entry.species.smiles
+        seen[("thermo", smiles)] = evaluate_computed_thermo(db_session, thermo_id).checks[check]
+    for statmech_id in body["statmech_ids"]:
+        statmech = db_session.get(Statmech, statmech_id)
+        if statmech.species_entry_id is not None:
+            smiles = statmech.species_entry.species.smiles
+            seen[("statmech", smiles)] = evaluate_computed_statmech(db_session, statmech_id).checks[check]
+
+    assert seen
+    expected = {
+        key: EvidenceOutcome.not_applicable if key[1] in single_atoms else EvidenceOutcome.passed for key in seen
+    }
+    assert seen == expected

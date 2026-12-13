@@ -2129,7 +2129,7 @@ COMPUTED_THERMO: EvidenceRubric = EvidenceRubric(
             name="geometry_validation_present_for_source_calculations",
             kind=EvidenceCheckKind.optional,
             explain=(
-                "Each strong source owned by a species should rest on an optimization that carries geometry "
+                "Each opt, freq or sp source owned by a species should rest on an optimization that carries geometry "
                 "validation: the source itself when it is an opt, else the opt named by its freq_on or "
                 "single_point_on edge. Sources owned by a transition state, single-atom sources and composite "
                 "geometries are left out; not applicable when none is left. A source that reaches no opt counts "
@@ -2321,11 +2321,12 @@ COMPUTED_STATMECH: EvidenceRubric = EvidenceRubric(
             name="geometry_validation_present_for_source_calculations",
             kind=EvidenceCheckKind.optional,
             explain=(
-                "Each strong source owned by a species should rest on an optimization that carries geometry "
+                "A record owned by a transition state judges each source on itself. For a record owned by a species, "
+                "each opt, freq or scan source should rest on an optimization that carries geometry "
                 "validation: the source itself when it is an opt, else the opt named by its freq_on or "
                 "single_point_on edge. Sources owned by a transition state, single-atom sources and composite "
                 "geometries are left out; not applicable when none is left. A source that reaches no opt counts "
-                "as missing. A record owned by a transition state judges each source on itself."
+                "as missing. A scan source reaches no opt and counts as missing."
             ),
             runner=_check_statmech_geometry_validation_present_for_source_calculations,
         ),
@@ -2507,7 +2508,8 @@ COMPUTED_TRANSPORT: EvidenceRubric = EvidenceRubric(
             name="geometry_validation_present_for_source_calculations",
             kind=EvidenceCheckKind.optional,
             explain=(
-                "Each strong source owned by a species should rest on an optimization that carries geometry "
+                "Each full-transport, dipole, polarizability or supporting-geometry source owned by a species should "
+                "rest on an optimization that carries geometry "
                 "validation: the source itself when it is an opt, else the opt named by its freq_on or "
                 "single_point_on edge. Sources owned by a transition state, single-atom sources and composite "
                 "geometries are left out; not applicable when none is left. A source that reaches no opt counts "
