@@ -399,6 +399,16 @@ class SubmissionApprovalSampleRequiredRecordRead(SchemaBase):
         default=None,
         description="The record's public ref; null for a record type that has none.",
     )
+    container_type: SubmissionRecordType | None = Field(
+        default=None,
+        description=(
+            "The type of the record that has the page this record is read on, when the record has none of its own "
+            "(a thermo record's species entry). Null together with container_ref."
+        ),
+    )
+    container_ref: str | None = Field(
+        default=None, description="The container's public ref. Null together with container_type."
+    )
     reason: ApprovalSampleReason
     checked: bool
     checked_by: int | None = None

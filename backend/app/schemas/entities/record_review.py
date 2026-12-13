@@ -10,6 +10,7 @@ from pydantic import Field, field_validator
 from app.db.models.common import (
     MachineReviewSeverity,
     MachineReviewStatus,
+    RecordReviewEventKind,
     RecordReviewStatus,
     SpeciesEntryStateKind,
     StationaryPointKind,
@@ -177,6 +178,23 @@ class RecordReviewCheckRead(SchemaBase):
     )
     checked_by: int
     checked_at: datetime
+
+
+class RecordReviewEventRead(SchemaBase):
+    """One event of a record's review history: what happened, to which status, by whom and when."""
+
+    event_kind: RecordReviewEventKind
+    from_status: RecordReviewStatus | None = Field(
+        default=None, description="The status before a status change; null for any other event."
+    )
+    to_status: RecordReviewStatus | None = Field(
+        default=None, description="The status after a status change, or the first status; null for any other event."
+    )
+    actor_user_id: int | None = Field(
+        default=None, description="The user who acted; null for an event the system wrote."
+    )
+    note: str | None = Field(default=None, description="The reason given with the event, if any.")
+    created_at: datetime
 
 
 class ReviewQueueSubjectChemistry(SchemaBase):

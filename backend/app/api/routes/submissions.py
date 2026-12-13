@@ -70,6 +70,7 @@ from app.services.machine_review.audit_adapter import event_is_machine_review, f
 from app.services.machine_review.submission_overview import (
     list_submission_machine_review_overview,
 )
+from app.services.record_containers import resolve_record_containers
 from app.services.rights import (
     RightsAttestationError,
     RightsAttestationForbidden,
@@ -387,7 +388,10 @@ def read_record_links(
     return out
 
 
-def _approval_sample_read(sample: ApprovalSample) -> SubmissionApprovalSampleRead:
+def _approval_sample_read(session: Session, sample: ApprovalSample) -> SubmissionApprovalSampleRead:
+    containers = resolve_record_containers(
+        session, [(record.record_type, record.record_id) for record in sample.required]
+    )
     return SubmissionApprovalSampleRead(
         submission_ref=sample.submission_ref,
         recorded=sample.recorded,
@@ -407,12 +411,15 @@ def _approval_sample_read(sample: ApprovalSample) -> SubmissionApprovalSampleRea
                 record_type=record.record_type,
                 record_id=record.record_id,
                 record_ref=record.record_ref,
+                container_type=container.container_type if container else None,
+                container_ref=container.container_ref if container else None,
                 reason=record.reason,
                 checked=record.checked,
                 checked_by=record.checked_by,
                 checked_at=record.checked_at,
             )
             for record in sample.required
+            for container in [containers.get((record.record_type, record.record_id))]
         ],
     )
 
@@ -432,7 +439,7 @@ def read_approval_sample(
     they stand now and ``recorded`` is false; once an approval has stored one, the stored sample is returned.
     """
     submission = get_submission(session, submission_id)
-    return _approval_sample_read(stored_sample(session, submission) or approval_sample(session, submission))
+    return _approval_sample_read(session, stored_sample(session, submission) or approval_sample(session, submission))
 
 
 @router.get(
