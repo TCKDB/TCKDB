@@ -132,12 +132,25 @@ describe("molecule compare page", () => {
         expect(headers.map((header) => header.textContent?.match(/^Record \d+/)?.[0])).toEqual(["Record 1", "Record 2", "Record 3"])
         for (const header of headers) expect(header).toHaveTextContent("Thermochemistry")
         expect(table.textContent).not.toMatch(/thm_/)
-        expect(headers[0]).toHaveTextContent("wb97xd/def2tzvp · Arkane 1.1.0 (geometry, frequency, energy)")
+        expect(headers[0]).toHaveTextContent("wb97xd/def2tzvp")
+        expect(headers[0]).not.toHaveTextContent("def2tzvp · Arkane")
+        expect(headers[0]).not.toHaveTextContent("(geometry")
+        expect(headers[0]).toHaveTextContent("│ Arkane 1")
         expect(headers[1]).toHaveTextContent("ccsdt/ccpvtz")
-        expect(headers[0]).toHaveTextContent("Arkane 1.1.0")
         expect(headers[1]).toHaveTextContent("approved")
         expect(headers[0]).toHaveTextContent("not reviewed")
         expect(within(headers[0]).getByRole("link", { name: "Thermo record: Record 1" })).toHaveAttribute("href", `/species-entries/${entryA}/thermo#thermo-heading-thm_one`)
+    })
+
+    it("tells two versions of one program apart in the column heads, by the first part that differs", async () => {
+        const records = THERMO()
+        records[1].provenance = { software_release: { software_release_ref: "srel2", software: "Arkane", version: "1.2.0" } }
+        await open({ thermo: thermoRows(records) })
+        const table = await thermoTable()
+        const headers = within(table).getAllByRole("columnheader").filter((header) => header.className.includes("compare-record"))
+        expect(headers[0]).toHaveTextContent("│ Arkane 1.1")
+        expect(headers[1]).toHaveTextContent("│ Arkane 1.2")
+        expect(headers[2]).toHaveTextContent("│ Arkane 1.1")
     })
 
     it("lists enthalpy, entropy and uncertainties with units, and marks no measured row", async () => {
