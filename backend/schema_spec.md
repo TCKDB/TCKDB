@@ -1304,7 +1304,8 @@ neither because the producer determined one ⟨ΔE⟩down for the entire network
 (the usual Arkane/RMG/MESS form). The token is what prevents a single generic
 collision model from being mistaken for a state-specific parameterization —
 and, equally, prevents the database forcing one value to be duplicated per
-well in order to be storable at all. See ADR 0009.
+well in order to be storable at all. See ADR 0009. The row's `scientific_origin` and `literature_id` are what the
+depositor states for the parameters; NULL means not stated and is never filled from the solve.
 
 `network_solve_transport` names, per species entry of a solve, the `transport` record whose Lennard-Jones
 parameters the solve used; it is keyed `(solve_id, species_entry_id)` and a composite foreign key onto
@@ -1622,6 +1623,8 @@ Notes:
 - `t_exponent`
 - `t_ref_k`
 - `note`
+- `scientific_origin` (NULL when not stated)
+- `literature_id` (NULL when not cited)
 
 `network_solve_source_calculation` fields:
 

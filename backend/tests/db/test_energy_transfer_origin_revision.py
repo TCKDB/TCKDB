@@ -34,8 +34,9 @@ def _seed_approved_solve(engine) -> int:
         _insert_energy_transfer(conn, solve_id, ids["well_id"], ids["collider_id"])
         conn.execute(
             text(
-                "INSERT INTO record_review (record_type, record_id, first_approved_at) "
-                "VALUES (CAST('network_solve' AS submission_record_type), :i, now())"
+                "INSERT INTO record_review (record_type, record_id, status, evidence_basis, evidence_gaps, first_approved_at) "
+                "VALUES (CAST('network_solve' AS submission_record_type), :i, 'not_reviewed', 'calculations_with_outputs', "
+                "'{}'::text[], now())"
             ),
             {"i": solve_id},
         )
@@ -81,6 +82,8 @@ def test_upgrade_adds_nullable_columns_leaves_stored_rows_null_and_round_trips(s
     _alembic("upgrade", PREVIOUS, env)
     solve_id = _seed_approved_solve(engine)
     before = _stored(engine)
+    with engine.connect() as conn, pytest.raises(Exception, match="accepted"):
+        conn.execute(text("UPDATE network_solve_energy_transfer SET alpha0_cm_inv = 1.0 WHERE solve_id = :i"), {"i": solve_id})
     assert _columns(engine) == {}
 
     _alembic("upgrade", REVISION, env)

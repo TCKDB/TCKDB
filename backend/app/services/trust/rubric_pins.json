@@ -25,10 +25,10 @@
       "2": "514b8cc7ff3dea6150482bdfeb3d7e6b2546fbc2393c933c9e22a28984700c96"
     },
     "tckdb_reproducibility": {
-      "1": "30e2f7dcd49290c82f57d64e8676286c4d35744b1df8c4f36b8cae3e789cc43e"
+      "1": "80fb928b55922e3c4d59f5da91bdc04b9f94e924505d7c636ec6495f7fbe4ac7"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "e09796e26aa2969b93a6126e8830098919826014ce0b11c67dd00e13f9cad832"
+      "1": "3f0c5544cc639a6a4729aa94d939a7042119e9a3f9733b39cb16ce6f0d381465"
     }
   },
   "unbumped_overrides": [
@@ -897,6 +897,16 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "calculation_artifact gained original_sha256, masking_rule and masking_rule_version, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "network_solve_energy_transfer gained scientific_origin and literature_id, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "network_solve_energy_transfer gained scientific_origin and literature_id, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
     }
   ]
 }

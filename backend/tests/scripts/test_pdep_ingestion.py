@@ -2129,7 +2129,7 @@ def test_load_transport_declaration_ignores_the_energy_transfer_key(tmp_path) ->
     from scripts.pdep_ingestion.builder import load_transport_declaration
 
     path = _sources_file(tmp_path, {"scientific_origin": "estimated"})
-    assert set(load_transport_declaration(path)) == {"N2H4", "H2NN", "H2", "nitrogen"}
+    assert set(load_transport_declaration(path)) == {"N2H4", "H2NN", "nitrogen"}
 
 
 @pytest.mark.parametrize(

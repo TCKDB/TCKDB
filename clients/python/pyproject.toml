@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tckdb-client"
-version = "0.266.0"
+version = "0.267.0"
 description = "Synchronous Python HTTP client and scientific upload builders for the TCKDB API."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -48,11 +48,11 @@ dependencies = [
     # would let a resolver pick a release the client imports cleanly and
     # then fails with at upload time.
     #
-    # The window is >=0.208,<0.209: the floor is the schemas release this
+    # The window is >=0.209,<0.210: the floor is the schemas release this
     # client release was built and tested with, and the in-repo schemas
     # version must stay inside the window.
     # See clients/python/docs/development.md ("The tckdb-schemas window").
-    "tckdb-schemas>=0.208,<0.209",
+    "tckdb-schemas>=0.209,<0.210",
     # Compresses an attached file when its artifact asks for zstd.
     "zstandard>=0.23",
 ]

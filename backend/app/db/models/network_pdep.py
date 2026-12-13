@@ -38,6 +38,7 @@ from app.db.models.common import (
     NetworkSolveMethod,
     NetworkStateKind,
     PressureUnit,
+    ScientificOriginKind,
     TemperatureUnit,
 )
 
@@ -540,6 +541,10 @@ class NetworkSolveEnergyTransfer(Base):
     well-resolved values simply do not exist. The check constraint keeps the
     two shapes from blurring into each other, so a NULL ``state_id`` is always
     an explained absence rather than a dropped field.
+
+    ``scientific_origin`` and ``literature_id`` say where the parameters come
+    from. NULL means the depositor did not say; it is never inferred from the
+    solve or from another record.
     """
 
     __tablename__ = "network_solve_energy_transfer"
@@ -579,10 +584,20 @@ class NetworkSolveEnergyTransfer(Base):
     t_exponent: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
     t_ref_k: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    scientific_origin: Mapped[Optional[ScientificOriginKind]] = mapped_column(
+        SAEnum(ScientificOriginKind, name="scientific_origin_kind"), nullable=True
+    )
+    literature_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger,
+        ForeignKey("literature.id", deferrable=True, initially="IMMEDIATE"),
+        nullable=True,
+        index=True,
+    )
 
     solve: Mapped["NetworkSolve"] = relationship(back_populates="energy_transfers")
     state: Mapped[Optional["NetworkState"]] = relationship()
     collider_species_entry: Mapped[Optional["SpeciesEntry"]] = relationship()
+    literature: Mapped[Optional["Literature"]] = relationship()
 
     __table_args__ = (
         UniqueConstraint("solve_id", "state_id", "collider_species_entry_id", name="uq_network_solve_energy_transfer_scope"),
