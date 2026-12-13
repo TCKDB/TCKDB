@@ -39,7 +39,7 @@ WITHHELD = pytest.mark.parametrize("status", [RecordReviewStatus.rejected, Recor
 CHECK = "source_calculations_present"
 
 
-def _kinetics_with_one_source(db_session, *, source_status):
+def _kinetics_with_one_source(db_session, *, source_status, role=KineticsCalculationRole.irc):
     """An approved kinetics record whose single source calculation has ``source_status`` (``None``: no review row)."""
     a, b = make_species(db_session, inchi_key=next_inchi_key("KTA")), make_species(db_session, inchi_key=next_inchi_key("KTB"))
     ea, eb = make_species_entry(db_session, a), make_species_entry(db_session, b)
@@ -51,7 +51,7 @@ def _kinetics_with_one_source(db_session, *, source_status):
         db_session, type=CalculationType.sp, species_entry_id=ea.id, lot_id=make_lot(db_session, method="ktlot").id
     )
     # ``irc``: no approval waits for it, so a withheld source leaves the record above the curated floor.
-    db_session.add(KineticsSourceCalculation(kinetics_id=kin.id, calculation_id=calc.id, role=KineticsCalculationRole.irc))
+    db_session.add(KineticsSourceCalculation(kinetics_id=kin.id, calculation_id=calc.id, role=role))
     db_session.flush()
     if source_status is not None:
         set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=calc.id, status=source_status)
@@ -89,3 +89,51 @@ def test_a_kinetics_checklist_leaves_out_a_withheld_source_calculation_under_cur
     rxe, kin, calc = _kinetics_with_one_source(db_session, source_status=status)
     assert _checks(client, rxe, kin, "exploratory")[CHECK] == "passed"  # non-vacuous: exploratory withholds nothing
     assert _checks(client, rxe, kin, "curated")[CHECK] == "missing"
+
+
+GEOMETRY_CHECK = "geometry_validation_present_for_source_calculations"
+
+
+def _kinetics_with_one_source_on_an_opt(db_session, *, opt_status):
+    """An approved kinetics record whose reactant energy is an sp on a validated opt with ``opt_status``."""
+    from app.db.models.calculation import CalculationDependency, CalculationGeometryValidation
+    from app.db.models.common import CalculationDependencyRole, ValidationStatus
+
+    rxe, kin, sp = _kinetics_with_one_source(
+        db_session, source_status=None, role=KineticsCalculationRole.reactant_energy
+    )
+    opt = make_calculation(
+        db_session, type=CalculationType.opt, species_entry_id=sp.species_entry_id, lot_id=sp.lot_id
+    )
+    db_session.add_all(
+        [
+            CalculationDependency(
+                parent_calculation_id=opt.id,
+                child_calculation_id=sp.id,
+                dependency_role=CalculationDependencyRole.single_point_on,
+            ),
+            CalculationGeometryValidation(
+                calculation_id=opt.id, species_smiles="C", is_isomorphic=True, validation_status=ValidationStatus.passed
+            ),
+        ]
+    )
+    db_session.flush()
+    if opt_status is not None:
+        set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=opt.id, status=opt_status)
+    return rxe, kin, opt
+
+
+@pytest.mark.parametrize("status", [None, RecordReviewStatus.not_reviewed, RecordReviewStatus.under_review])
+def test_a_source_on_an_unreviewed_opt_is_judged_on_that_opt_under_curated(client, db_session, status):
+    """Kills: the geometry check dropping a parent opt the profile does not withhold."""
+    rxe, kin, _ = _kinetics_with_one_source_on_an_opt(db_session, opt_status=status)
+    assert _checks(client, rxe, kin, "exploratory")[GEOMETRY_CHECK] == "passed"
+    assert _checks(client, rxe, kin, "curated")[GEOMETRY_CHECK] == "passed"
+
+
+@WITHHELD
+def test_a_source_on_a_withheld_opt_is_not_judged_on_it_under_curated(client, db_session, status):
+    """Kills: the geometry check reading the validation of a rejected or deprecated parent opt."""
+    rxe, kin, _ = _kinetics_with_one_source_on_an_opt(db_session, opt_status=status)
+    assert _checks(client, rxe, kin, "exploratory")[GEOMETRY_CHECK] == "passed"  # non-vacuous: exploratory withholds nothing
+    assert _checks(client, rxe, kin, "curated")[GEOMETRY_CHECK] == "not_applicable"

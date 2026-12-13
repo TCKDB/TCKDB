@@ -310,7 +310,7 @@ Which rubric applies is decided by the kind of record, and for a statmech record
 | `frequency_scale_factor_present_if_applicable` | `computed_ts_statmech` | optional | 1 | Frequency-derived statmech should record a frequency scale factor. |
 | `frequency_source_present` | `computed_kinetics` | optional | 1 | Frequency source calculations should be linked when available. |
 | `full_transport_source_present` | `computed_transport` | optional | 1 | Computed transport should link a full-transport source calculation when available. |
-| `geometry_validation_not_failed_for_source_calculations` | `computed_kinetics` | warning | 0 | Source calculation geometry validation is warning (advisory). |
+| `geometry_validation_not_failed_for_source_calculations` | `computed_kinetics` | warning | 0 | Geometry validation of the optimizations the source calculations ran on is warning (advisory). |
 | `geometry_validation_not_failed_for_source_calculations` | `computed_statmech` | warning | 0 | Source calculation geometry validation is warning (advisory). |
 | `geometry_validation_not_failed_for_source_calculations` | `computed_thermo` | warning | 0 | Source calculation geometry validation is warning (advisory). |
 | `geometry_validation_not_failed_for_source_calculations` | `computed_transition_state` | warning | 0 | Source calculation geometry validation is warning (advisory). |
@@ -318,7 +318,7 @@ Which rubric applies is decided by the kind of record, and for a statmech record
 | `geometry_validation_not_failed_for_source_calculations` | `computed_ts_statmech` | warning | 0 | Source calculation geometry validation is warning (advisory). |
 | `geometry_validation_passed_or_warning` | `computed_calculation` | warning | 0 | Geometry validation status is warning (advisory). |
 | `geometry_validation_present` | `computed_calculation` | optional | 1 | Opt calculations should carry geometry-validation evidence. |
-| `geometry_validation_present_for_source_calculations` | `computed_kinetics` | optional | 1 | Strong source calculations should carry geometry-validation evidence. |
+| `geometry_validation_present_for_source_calculations` | `computed_kinetics` | optional | 1 | Each energy or frequency source owned by a species should rest on an optimization that carries geometry validation: the source itself when it is an opt, else the opt named by its freq_on or single_point_on edge. Sources owned by a transition state, single-atom sources and composite geometries are left out; not applicable when no remaining source reaches an opt. |
 | `geometry_validation_present_for_source_calculations` | `computed_statmech` | optional | 1 | Strong source calculations should carry geometry-validation evidence. |
 | `geometry_validation_present_for_source_calculations` | `computed_thermo` | optional | 1 | Strong source calculations should carry geometry-validation evidence. |
 | `geometry_validation_present_for_source_calculations` | `computed_transition_state` | optional | 1 | At least one opt/irc/path_search source calc should carry geometry validation. |
