@@ -41,7 +41,7 @@ class GroupRefused(Exception):
         super().__init__(message)
         self.code = code
         self.status = status
-        self.message = message
+        self.detail = message
 
 
 def normalise_group_name(name: str) -> str:

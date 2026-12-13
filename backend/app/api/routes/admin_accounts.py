@@ -33,7 +33,7 @@ router = APIRouter(route_class=ServerFaultRoute)
 
 
 def _refusal(exc: GroupRefused) -> HTTPException:
-    return HTTPException(status_code=exc.status, detail=f"{exc.code}: {exc.message}")
+    return HTTPException(status_code=exc.status, detail=f"{exc.code}: {exc.detail}")
 
 
 def _admin_groups(session: Session, groups: Sequence[ContributorGroup]) -> list[AdminGroup]:
