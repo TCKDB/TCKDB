@@ -299,8 +299,10 @@ describe("reaction compare page", () => {
             expect(heading.id).toMatch(/^compare-profile-\d$/)
         }
         const contents = await screen.findByRole("navigation", { name: "Sections on this page" })
-        await waitFor(() => expect(contents).toHaveTextContent("wb97xd/def2tzvp · Gaussian 16"))
-        expect(contents).toHaveTextContent("ccsdt/ccpvtz · Orca 6.0")
+        await waitFor(() => {
+            expect(contents).toHaveTextContent("wb97xd/def2tzvp · Gaussian 16")
+            expect(contents).toHaveTextContent("ccsdt/ccpvtz · Orca 6.0")
+        })
         expect(contents.textContent).not.toMatch(/compare-profile/)
         const section = headings[0].parentElement as HTMLElement
         // The heading already says the level and program: the profile does not say them again.
