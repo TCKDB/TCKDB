@@ -61,10 +61,10 @@ Three things are deliberately absent:
 | Kind of token | Count | Read from |
 | --- | --- | --- |
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
-| Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
+| Identifier prefixes | 48 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 454 | `backend/app/api/code_catalogue.py` |
-| **total** | **795** | |
+| Refusal codes a caller can receive | 461 | `backend/app/api/code_catalogue.py` |
+| **total** | **804** | |
 
 ## How a record is named
 
@@ -97,17 +97,19 @@ Nothing in the string says which kind you are holding, which is why this table e
 | `wfr_` | workflow tool release | yes |
 | `wft_` | workflow tool | yes |
 
-### Opaque prefixes (31)
+### Opaque prefixes (33)
 
 | Prefix | Names a | Same on every instance? |
 | --- | --- | --- |
 | `aie_` | artifact integrity event | no — one row, one database |
+| `areq_` | account request | no — one row, one database |
 | `art_` | calculation artifact | no — one row, one database |
 | `calc_` | calculation | no — one row, one database |
 | `cg_` | conformer group | no — one row, one database |
 | `co_` | conformer observation | no — one row, one database |
 | `cpol_` | curation policy | no — one row, one database |
 | `gasch_` | group additivity scheme | no — one row, one database |
+| `grp_` | contributor group | no — one row, one database |
 | `kdet_` | kinetics determination | no — one row, one database |
 | `kin_` | kinetics | no — one row, one database |
 | `mpo_` | molecular property observation | no — one row, one database |
@@ -742,11 +744,12 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `submission_self_approval` | a relationship — read `context` |
 | `submission_supersede_not_owner` | a thing |
 
-### HTTP 404 (34 codes)
+### HTTP 404 (36 codes)
 
 | Code | Names |
 | --- | --- |
 | `curator_task_not_found` | a thing |
+| `group_not_found` | a thing |
 | `handle_not_found` | a thing |
 | `hessian_not_found` | a thing |
 | `irc_result_not_found` | a thing |
@@ -780,8 +783,9 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `unknown_structure_member_ref` | a thing |
 | `unknown_transition_state_entry_ref` | a thing |
 | `unknown_transport_ref` | a thing |
+| `user_not_found` | a thing |
 
-### HTTP 409 (47 codes)
+### HTTP 409 (52 codes)
 
 | Code | Names |
 | --- | --- |
@@ -798,9 +802,14 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `energy_correction_scheme_workflow_tool_release_already_set` | a thing |
 | `energy_transfer_scope_columns_disagree` | a relationship — read `context` |
 | `evidence_gaps_open` | a relationship — read `context` |
+| `group_has_members` | a thing |
+| `group_merge_into_self` | a thing |
+| `group_name_taken` | a thing |
+| `group_not_active` | a thing |
 | `idempotency_conflict` | a relationship — read `context` |
 | `identity_record_rejected` | a relationship — read `context` |
 | `last_admin_demotion` | a thing |
+| `last_group_membership` | a thing |
 | `machine_review_disabled` | a thing |
 | `machine_review_job_conflict` | a relationship — read `context` |
 | `machine_review_job_not_cancellable` | a thing |

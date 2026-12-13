@@ -195,6 +195,11 @@ class RejectionCode(str, Enum):
     GEOMETRY_ISOTOPE_SYMBOL_CONFLICT = "geometry_isotope_symbol_conflict"
     GEOMETRY_KEY_UNRESOLVED = "geometry_key_unresolved"
     GEOMETRY_TOO_LARGE = "geometry_too_large"
+    GROUP_HAS_MEMBERS = "group_has_members"
+    GROUP_MERGE_INTO_SELF = "group_merge_into_self"
+    GROUP_NAME_TAKEN = "group_name_taken"
+    GROUP_NOT_ACTIVE = "group_not_active"
+    GROUP_NOT_FOUND = "group_not_found"
     HANDLE_NOT_FOUND = "handle_not_found"
     HANDLE_TYPE_MISMATCH = "handle_type_mismatch"
     HESSIAN_METHOD_CONTRADICTS_INPUT_DECK = "hessian_method_contradicts_input_deck"
@@ -226,6 +231,7 @@ class RejectionCode(str, Enum):
     KINETICS_PROTOCOL_CALCULATION_OWNER_MISMATCH = "kinetics_protocol_calculation_owner_mismatch"
     KINETICS_SELECTION_POPULATION_TOO_LARGE = "kinetics_selection_population_too_large"
     LAST_ADMIN_DEMOTION = "last_admin_demotion"
+    LAST_GROUP_MEMBERSHIP = "last_group_membership"
     LEVEL_OF_THEORY_HANDLE_CONFLICT = "level_of_theory_handle_conflict"
     LEVEL_OF_THEORY_METHOD_IS_COMPOUND = "level_of_theory_method_is_compound"
     LEVEL_OF_THEORY_METHOD_WITH_COMPOSITE_SCHEME = "level_of_theory_method_with_composite_scheme"
@@ -533,6 +539,7 @@ class RejectionCode(str, Enum):
     UNSUPPORTED_RANKING_FOR_CALCULATION_TYPE = "unsupported_ranking_for_calculation_type"
     UNSUPPORTED_REACTION_MOLECULARITY = "unsupported_reaction_molecularity"
     UNSUPPORTED_RELEASE_RECORD_TYPE = "unsupported_release_record_type"
+    USER_NOT_FOUND = "user_not_found"
     USERNAME_TAKEN = "username_taken"
     WITHDRAW_REASON_REQUIRED = "withdraw_reason_required"
 
@@ -921,9 +928,14 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.ENERGY_CORRECTION_SCHEME_WORKFLOW_TOOL_RELEASE_ALREADY_SET,
         RejectionCode.ENERGY_TRANSFER_SCOPE_COLUMNS_DISAGREE,
         RejectionCode.EVIDENCE_GAPS_OPEN,
+        RejectionCode.GROUP_HAS_MEMBERS,
+        RejectionCode.GROUP_MERGE_INTO_SELF,
+        RejectionCode.GROUP_NAME_TAKEN,
+        RejectionCode.GROUP_NOT_ACTIVE,
         RejectionCode.IDEMPOTENCY_CONFLICT,
         RejectionCode.IDENTITY_RECORD_REJECTED,
         RejectionCode.LAST_ADMIN_DEMOTION,
+        RejectionCode.LAST_GROUP_MEMBERSHIP,
         RejectionCode.MACHINE_REVIEW_DISABLED,
         RejectionCode.MACHINE_REVIEW_JOB_CONFLICT,
         RejectionCode.MACHINE_REVIEW_JOB_NOT_CANCELLABLE,
@@ -1082,6 +1094,11 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.GEOMETRY_ISOTOPE_SYMBOL_CONFLICT: frozenset({422}),
     RejectionCode.GEOMETRY_KEY_UNRESOLVED: frozenset({422}),
     RejectionCode.GEOMETRY_TOO_LARGE: frozenset({422}),
+    RejectionCode.GROUP_HAS_MEMBERS: frozenset({409}),
+    RejectionCode.GROUP_MERGE_INTO_SELF: frozenset({409}),
+    RejectionCode.GROUP_NAME_TAKEN: frozenset({409}),
+    RejectionCode.GROUP_NOT_ACTIVE: frozenset({409}),
+    RejectionCode.GROUP_NOT_FOUND: frozenset({404}),
     RejectionCode.HANDLE_NOT_FOUND: frozenset({404}),
     RejectionCode.HANDLE_TYPE_MISMATCH: frozenset({422}),
     RejectionCode.HESSIAN_METHOD_CONTRADICTS_INPUT_DECK: frozenset({422}),
@@ -1113,6 +1130,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.KINETICS_PROTOCOL_CALCULATION_OWNER_MISMATCH: frozenset({422}),
     RejectionCode.KINETICS_SELECTION_POPULATION_TOO_LARGE: frozenset({422}),
     RejectionCode.LAST_ADMIN_DEMOTION: frozenset({409}),
+    RejectionCode.LAST_GROUP_MEMBERSHIP: frozenset({409}),
     RejectionCode.LEVEL_OF_THEORY_HANDLE_CONFLICT: frozenset({422}),
     RejectionCode.LEVEL_OF_THEORY_METHOD_IS_COMPOUND: frozenset({422}),
     RejectionCode.LEVEL_OF_THEORY_METHOD_WITH_COMPOSITE_SCHEME: frozenset({422}),
@@ -1420,6 +1438,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.UNSUPPORTED_RANKING_FOR_CALCULATION_TYPE: frozenset({422}),
     RejectionCode.UNSUPPORTED_REACTION_MOLECULARITY: frozenset({422}),
     RejectionCode.UNSUPPORTED_RELEASE_RECORD_TYPE: frozenset({422}),
+    RejectionCode.USER_NOT_FOUND: frozenset({404}),
     RejectionCode.USERNAME_TAKEN: frozenset({409}),
     RejectionCode.WITHDRAW_REASON_REQUIRED: frozenset({422}),
 }

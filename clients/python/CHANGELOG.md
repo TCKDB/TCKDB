@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.267.0
+
+`RejectionCode` gains `GROUP_HAS_MEMBERS`, `GROUP_MERGE_INTO_SELF`, `GROUP_NAME_TAKEN`, `GROUP_NOT_ACTIVE`, `GROUP_NOT_FOUND`, `LAST_GROUP_MEMBERSHIP` and `USER_NOT_FOUND`. The parity ledger lists `GET /api/v1/groups` and `GET /api/v1/auth/me/groups` as raw only and the admin group and account-membership routes as admin only. No client behaviour changed.
+
 ## 0.266.0
 
 Types only: no client behaviour changed.

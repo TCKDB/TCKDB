@@ -33,6 +33,14 @@ dataset must never require a code release.
 - The plan is judged for the requesting curator, so two curators can read different `blocking_records`.
 - No migration and no new environment variable. `tckdb-client` 0.266.0 (types only). OpenAPI snapshot regenerated.
 
+## Backend: contributor groups (Unreleased)
+
+- New tables `contributor_group`, `contributor_group_membership`, `account_request` and `account_invite`, with four enums. A group is a maintainer-kept list entry with a public ref (`grp_`), a name unique ignoring case, and a status (`active`, `merged`, `retired`); a merged group forwards to its target. A membership has an end date and is never deleted. `account_request` and `account_invite` hold no data yet and no route reads them. Every foreign key in the four tables is deferrable.
+- `GET /api/v1/groups` lists the active groups with `group_ref`, `name` and `description`, without a credential. `GET /api/v1/auth/me/groups` lists the signed-in account's live groups (session or API key).
+- Admin routes, each needing a logged-in admin session (an API key is refused with 401): `GET` and `POST /admin/groups`, `PATCH /admin/groups/{group_ref}`, `POST /admin/groups/{group_ref}/merge` and `/retire`, `GET /admin/groups/{group_ref}/members`, `PUT` and `DELETE /admin/accounts/{username}/groups/{group_ref}`. A merge moves live members, pending requests and earlier merges to the target. An account's last group cannot be removed. `GET /admin/users` items carry `groups`, and `no_group=true` lists accounts in no group.
+- New refusal codes: `group_not_found` and `user_not_found` (404); `group_name_taken`, `group_not_active`, `group_merge_into_self`, `group_has_members` and `last_group_membership` (409). No account is given a group by the migration, and approval rules do not read groups.
+- The archive includes `contributor_group` and `contributor_group_membership` and leaves out `account_request` and `account_invite`. New revision `e4a7c1d9b358`; `downgrade` drops the four tables. No new environment variable. `tckdb-schemas` 0.208.1, `tckdb-client` 0.267.0. OpenAPI snapshot, producer contract, rejection-code client, API vocabulary and schema reference regenerated.
+
 ## Backend: artifacts may be uploaded as zstd frames (Unreleased)
 
 - An artifact on `POST /uploads/computed-species`, `/uploads/computed-reaction`, `/uploads/networks/pdep`, their `/jobs` counterparts and `POST /calculations/{ref}/artifacts` may set `content_encoding` to `zstd`. `content_base64` then holds one zstd frame of the file and `sha256` and `bytes` are required and describe the raw file. The default, `identity`, is unchanged.
