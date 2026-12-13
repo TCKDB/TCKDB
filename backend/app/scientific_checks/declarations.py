@@ -1885,8 +1885,8 @@ CHECK_A_LONE_ARRHENIUS_EXPRESSION_HAS_A_POSITIVE_FINITE_A = ScientificCheck(
     sort_key=1,
     code=(W_KINETICS_ARRHENIUS_A_NOT_POSITIVE,),
     asserts=(
-        "An Arrhenius or modified-Arrhenius expression that stands alone (a single-fit record, a single-term "
-        "multi-Arrhenius set, a pressure with one PLOG entry, a falloff limit) has a finite, positive A, since "
+        "An Arrhenius or modified-Arrhenius expression that stands alone (a single-fit record, a pressure with "
+        "one PLOG entry, a falloff limit) has a finite, positive A, since "
         "its rate has the sign of A at every temperature; a term of a sum may take either sign but must be finite."
     ),
     tier=CheckTier.block,

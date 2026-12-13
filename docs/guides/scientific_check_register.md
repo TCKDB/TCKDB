@@ -1812,7 +1812,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 ## Sign of an Arrhenius expression
 
-### 101. An Arrhenius or modified-Arrhenius expression that stands alone (a single-fit record, a single-term multi-Arrhenius set, a pressure with one PLOG entry, a falloff limit) has a finite, positive A, since its rate has the sign of A at every temperature; a term of a sum may take either sign but must be finite.
+### 101. An Arrhenius or modified-Arrhenius expression that stands alone (a single-fit record, a pressure with one PLOG entry, a falloff limit) has a finite, positive A, since its rate has the sign of A at every temperature; a term of a sum may take either sign but must be finite.
 
 | Field | Value |
 | --- | --- |
