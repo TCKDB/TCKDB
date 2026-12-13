@@ -830,6 +830,12 @@ def test_gaussian_binding_names_the_cause(calc_type, kwargs, deck, bound, reason
         assert "int=finegrid" in binding.job  # job 2, not job 3
 
 
+def test_a_link1_job_of_the_type_whose_route_names_no_level_is_a_level_mismatch():
+    log = _LINK1_LOG.replace("# sp wb97xd/def2svp geom=allcheck guess=read int=finegrid", "# irc=(calcfc) geom=allcheck guess=read int=finegrid", 1)
+    assert log != _LINK1_LOG
+    assert _binding("irc", text=log).reason == "level_mismatch"
+
+
 def test_an_unbound_link1_warning_carries_the_cause_and_the_calculation_type(db_conn):
     with Session(db_conn) as session, session.begin():
         calc = _g16_calc(session)

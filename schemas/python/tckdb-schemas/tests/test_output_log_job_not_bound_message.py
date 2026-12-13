@@ -67,12 +67,14 @@ def test_a_qchem_tie_says_to_deposit_a_log_of_one_job():
 
 
 def test_a_job_of_no_matching_type_names_the_calculation_type():
-    assert "irc" in _message("qchem", "no_job_of_type", "irc")
+    message = _message("qchem", "no_job_of_type", "irc")
+    assert "of type irc" in message and " a irc" not in message
 
 
 def test_a_stored_row_without_a_reason_still_renders_and_gives_no_deck_advice_for_qchem():
     qchem = _message("qchem", None)
     assert "no single job could be matched" in qchem and "input deck" not in qchem
+    assert not any(clause.split(":")[0].split(";")[0] in qchem for clause in OUTPUT_LOG_JOB_NOT_BOUND_REASONS.values())
     gaussian = _message("gaussian", None)
     assert "no single job could be matched" in gaussian and "same request as the log" in gaussian
     assert "no single job could be matched" in render_message(CODE, None)

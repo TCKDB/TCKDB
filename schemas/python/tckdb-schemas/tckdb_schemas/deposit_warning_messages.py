@@ -1181,14 +1181,17 @@ COMPOSITE_TOTAL_UNVERIFIABLE_REASONS: dict[str, str] = {
 #: Why no job of a multi-job output log was matched to a calculation. TCKDB's tokens, with the clause each reads as.
 OUTPUT_LOG_JOB_NOT_BOUND_REASONS: dict[str, str] = {
     "no_level_declared": "The calculation declares no method, so a job cannot be chosen by level; declare its level of theory.",
-    "no_job_of_type": "None of its jobs is a {calculation_type} job.",
+    "no_job_of_type": "None of its jobs is of type {calculation_type}.",
     "level_mismatch": (
-        "Its jobs of this calculation's type are at another method or basis than the declared level of theory; "
+        "Its jobs that could be this calculation's job are at another method or basis than the declared level of theory; "
         "check the declared level."
     ),
-    "several_jobs_of_type": "Several of its jobs of this calculation's type are at the declared level.",
+    "several_jobs_of_type": (
+        "Several of its jobs could be this calculation's job: they are at the declared level, and of its type where "
+        "the program records one."
+    ),
     "deck_does_not_tell_jobs_apart": (
-        "Several of its jobs of this calculation's type are at the declared level, and the stored input deck does not "
+        "Several of its jobs could be this calculation's job, and the stored input deck does not "
         "tell them apart (it holds more than one route, or its route is no single job's); deposit a log that holds "
         "only this job."
     ),
@@ -1501,16 +1504,15 @@ def _job_not_bound(context: Mapping[str, Any]) -> str | None:
     software = _token(context.get("software"))
     reason = context.get("reason")
     name = OUTPUT_LOG_PROGRAMS.get(software or "")
-    if reason is None:
-        if software != "qchem":
-            return None
-        reason = "several_jobs_of_type"
-    if not isinstance(reason, str) or reason not in OUTPUT_LOG_JOB_NOT_BOUND_REASONS:
-        return None
     lead = (
         f"The {name + ' ' if name else ''}output log holds several jobs, and no single job could be matched to this "
         "calculation, so the settings in it were not read."
     )
+    if reason is None:
+        # A row stored without a cause states none.
+        return f"{lead} Deposit a log that holds only this job." if software == "qchem" else None
+    if not isinstance(reason, str) or reason not in OUTPUT_LOG_JOB_NOT_BOUND_REASONS:
+        return None
     clause = OUTPUT_LOG_JOB_NOT_BOUND_REASONS[reason]
     if reason == "no_job_of_type":
         calculation_type = _token(context.get("calculation_type"))

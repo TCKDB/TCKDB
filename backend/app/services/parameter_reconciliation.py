@@ -519,10 +519,12 @@ def gaussian_job_binding(
     matches: list[tuple[str, set[tuple[str, str]]]] = []  # (job text, the canonical settings of its route)
     for job in jobs:
         routes = all_route_texts(job)
-        found = parse_method_basis(routes[0]) if routes else None
-        if not found or not _job_type_matches(calc_type, routes[0]):
+        if not routes or not _job_type_matches(calc_type, routes[0]):
             continue
         of_type += 1
+        found = parse_method_basis(routes[0])
+        if not found:
+            continue
         pairs, dispersions = _route_canonical(routes[0])
         if not (_method_keys(lot.method, dispersions) & _method_keys(found["method"], dispersions)):
             continue
