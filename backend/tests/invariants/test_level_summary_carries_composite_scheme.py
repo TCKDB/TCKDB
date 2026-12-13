@@ -93,3 +93,15 @@ def test_no_construction_site_passes_label():
 def test_the_label_walk_sees_the_same_sites_as_the_composite_scheme_walk():
     # Not vacuous: a keyword typo in the walk would make "no site passes it" true of nothing.
     assert [(p, line) for p, line, _ in _calls("label")] == [(p, line) for p, line, _ in _calls()]
+
+
+def test_every_construction_site_passes_the_catalogue_names():
+    """``method_name`` and ``basis_name`` default to ``None``, which reads as "not catalogued".
+
+    A builder that forgot them would silently report a catalogued level as uncatalogued, so each site passes both,
+    even as ``None`` by design.
+    """
+    assert len(_calls()) >= 16
+    for keyword in ("method_name", "basis_name"):
+        missing = [f"{p.relative_to(_APP.parent)}:{line}" for p, line, ok in _calls(keyword) if not ok]
+        assert missing == [], f"LevelOfTheorySummary built without {keyword} at: {missing}"
