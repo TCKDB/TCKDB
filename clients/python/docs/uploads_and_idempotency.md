@@ -26,6 +26,23 @@ with TCKDBClient(base_url, api_key=api_key) as client:
     client.upload("/uploads/some-future-endpoint", payload)
 ```
 
+## Compressing attached files
+
+Output logs compress about 7 times at the default level, which keeps a large upload under the proxy body limit.
+Ask for it per file, or per call when you upload a plan:
+
+```python
+calc.add_artifact("opt.log", kind="output_log", content_encoding="zstd", zstd_level=3)
+client.upload_artifact(calculation_ref, "freq.log", "output_log", content_encoding="zstd")
+client.upload_artifacts(plan, batch_by_calculation=True, content_encoding="zstd")
+```
+
+- The file travels as one zstd frame, with the raw file's `sha256` and `bytes`. `zstd_level` is 1 to 19 (default 3).
+- The server's limits apply to the raw file: 64 MiB per file and 200 MiB per request. `INLINE_TOTAL_BUDGET_BYTES` counts the frame, so more files fit inline.
+- The server stores and serves the raw file, exactly as for an uncompressed upload; the same file sent both ways is one stored object.
+- An idempotency key covers the request as sent. The same key with the same compressed body replays; the same key with the other encoding is a different request and answers 409.
+- A server that predates `content_encoding` answers 422 `extra_forbidden`. A replayed sidecar (`replay`) always sends the file as is.
+
 ## Idempotency keys
 
 Retry-safe writes use the conventional `Idempotency-Key` header. Build a

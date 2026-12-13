@@ -142,6 +142,19 @@ CLIENT_NAME = "tckdb-client"
 _ScientificSearchMethod = Literal["GET", "POST"]
 
 
+def _item_encoding(item: Any, override: str | None) -> str:
+    """How an artifact plan item travels: the call's choice, else the item's own, else as is."""
+    return override if override is not None else getattr(item, "content_encoding", "identity")
+
+
+def _require_declared_raw(src: Any, fields: dict[str, Any], *, sha256: str | None, size: int | None) -> None:
+    """Refuse a declared ``sha256`` or ``bytes`` that is not the raw file's, before a frame is sent for it."""
+    if size is not None and size != fields["bytes"]:
+        raise ValueError(f"artifact {src}: declared bytes={size:,} but the file holds {fields['bytes']:,}.")
+    if sha256 is not None and sha256 != fields["sha256"]:
+        raise ValueError(f"artifact {src}: declared sha256 does not match the file's content.")
+
+
 def _require_calculation_ref(value: object, *, where: str) -> None:
     """Refuse anything but a ``calc_`` ref before an artifact request is made.
 
@@ -1330,6 +1343,8 @@ class TCKDBClient:
         bytes: int | None = None,
         filename: str | None = None,
         idempotency_key: str | None = None,
+        content_encoding: str = "identity",
+        zstd_level: int = 3,
     ) -> Any:
         """POST a single artifact to a calculation.
 
@@ -1347,26 +1362,42 @@ class TCKDBClient:
         explicit value when uploading from a temp file with a synthetic
         name. The server's filename validation (extension allowlist,
         no path separators, NFC-normalized) still applies.
+
+        ``content_encoding="zstd"`` sends the file as one zstd frame at
+        ``zstd_level`` (1 to 19), with the raw file's ``sha256`` and ``bytes``
+        declared beside it; a ``sha256`` or ``bytes`` you pass must be the raw
+        file's. The default, ``"identity"``, sends the file as is. An older
+        server answers a zstd upload with 422 ``extra_forbidden``.
         """
         import base64
         import pathlib
 
+        from tckdb_client.builders.artifact import (
+            ensure_content_encoding,
+            ensure_zstd_level,
+            zstd_wire_fields,
+        )
+
         _require_calculation_ref(calculation_ref, where="upload_artifact")
+        ensure_content_encoding(content_encoding)
+        ensure_zstd_level(zstd_level)
         src = pathlib.Path(path)
         if not src.exists():
             raise ValueError(f"artifact file does not exist: {src}")
         if not src.is_file():
             raise ValueError(f"artifact path is not a file: {src}")
         content = src.read_bytes()
-        artifact_in: dict[str, Any] = {
-            "kind": kind,
-            "filename": filename or src.name,
-            "content_base64": base64.b64encode(content).decode("ascii"),
-        }
-        if sha256 is not None:
-            artifact_in["sha256"] = sha256
-        if bytes is not None:
-            artifact_in["bytes"] = bytes
+        artifact_in: dict[str, Any] = {"kind": kind, "filename": filename or src.name}
+        if content_encoding == "zstd":
+            fields = zstd_wire_fields(content, zstd_level)
+            _require_declared_raw(src, fields, sha256=sha256, size=bytes)
+            artifact_in.update(fields)
+        else:
+            artifact_in["content_base64"] = base64.b64encode(content).decode("ascii")
+            if sha256 is not None:
+                artifact_in["sha256"] = sha256
+            if bytes is not None:
+                artifact_in["bytes"] = bytes
 
         return self.post_json(
             f"/calculations/{calculation_ref}/artifacts",
@@ -1441,6 +1472,8 @@ class TCKDBClient:
         *,
         idempotency_key_prefix: str | None = None,
         batch_by_calculation: bool = False,
+        content_encoding: str | None = None,
+        zstd_level: int | None = None,
     ) -> "list[Any] | list[ArtifactUploadBatchResult]":
         """Execute a builder-produced artifact plan.
 
@@ -1471,7 +1504,14 @@ class TCKDBClient:
           together they exceed 64 MiB (the builders' inline budget), so one
           request stays under the proxy body limit; the first request keeps
           the key below, later ones end in ``artifact-batch-2``, ``-3``, ….
-          Atomicity is then per request, not per calculation.
+          Atomicity is then per request, not per calculation. With zstd, the
+          limit on the wire is counted in frame bytes and the raw files of one
+          request are held to the server's 200 MiB total, so a request also
+          ends when the next file would pass either.
+
+        ``content_encoding`` and ``zstd_level`` apply to every item when
+        given; otherwise each item's own (``PlannedArtifactUpload.content_encoding``,
+        ``zstd_level``) is used, and a plain item is sent as is.
 
         **Pre-dispatch validation** (both modes): every plan item
         must be a ``PlannedArtifactUpload``-like object with a
@@ -1503,9 +1543,18 @@ class TCKDBClient:
         import base64
         import pathlib
 
+        from tckdb_client.builders.artifact import (
+            ensure_content_encoding,
+            ensure_zstd_level,
+            zstd_wire_fields,
+        )
         from tckdb_client.idempotency import validate_idempotency_key
 
         items = list(plan)
+        if content_encoding is not None:
+            ensure_content_encoding(content_encoding)
+        if zstd_level is not None:
+            ensure_zstd_level(zstd_level)
 
         # --- Pre-dispatch validation (both modes) -------------------
         # Validate every item up front so a malformed plan never
@@ -1546,7 +1595,10 @@ class TCKDBClient:
 
         if not batch_by_calculation:
             return self._upload_artifacts_sequential(
-                items, idempotency_key_prefix=idempotency_key_prefix
+                items,
+                idempotency_key_prefix=idempotency_key_prefix,
+                content_encoding=content_encoding,
+                zstd_level=zstd_level,
             )
 
         # --- Batch mode --------------------------------------------
@@ -1565,20 +1617,43 @@ class TCKDBClient:
 
         # One request must stay under the inline budget (the proxy body limit),
         # so a calculation's files are split into several requests by size.
-        from tckdb_client.builders.artifact import INLINE_TOTAL_BUDGET_BYTES
+        from tckdb_client.builders import artifact as artifact_limits
+
+        # A zstd item is compressed here, once, for its frame size; the request is cut on frame bytes
+        # (the wire) and on raw bytes (the server's cap on one request).
+        framed: dict[int, dict[str, Any]] = {}
+        for item in items:
+            if _item_encoding(item, content_encoding) == "zstd":
+                level = zstd_level if zstd_level is not None else getattr(item, "zstd_level", 3)
+                fields = zstd_wire_fields(pathlib.Path(item.path).read_bytes(), ensure_zstd_level(level))
+                _require_declared_raw(
+                    pathlib.Path(item.path),
+                    fields,
+                    sha256=getattr(item, "sha256", None),
+                    size=getattr(item, "bytes", None),
+                )
+                framed[id(item)] = fields
 
         chunks: list[tuple[int, int, list[Any]]] = []
         for calc_id, group_items in groups.items():
             current: list[Any] = []
-            used = 0
+            used_wire = used_raw = 0
             n = 0
             for item in group_items:
-                size = pathlib.Path(item.path).stat().st_size
-                if current and used + size > INLINE_TOTAL_BUDGET_BYTES:
+                raw = pathlib.Path(item.path).stat().st_size
+                wire = raw
+                if id(item) in framed:
+                    encoded = framed[id(item)]["content_base64"]
+                    wire = len(encoded) // 4 * 3 - encoded.count("=")
+                if current and (
+                    used_wire + wire > artifact_limits.INLINE_TOTAL_BUDGET_BYTES
+                    or used_raw + raw > artifact_limits.MAX_TOTAL_UPLOAD_BYTES
+                ):
                     chunks.append((calc_id, n, current))
-                    current, used, n = [], 0, n + 1
+                    current, used_wire, used_raw, n = [], 0, 0, n + 1
                 current.append(item)
-                used += size
+                used_wire += wire
+                used_raw += raw
             chunks.append((calc_id, n, current))
 
         results: list[ArtifactUploadBatchResult] = []
@@ -1587,20 +1662,22 @@ class TCKDBClient:
             calc_keys: list[str] = []
             for item in group_items:
                 src = pathlib.Path(item.path)
-                content = src.read_bytes()
                 artifact_in: dict[str, Any] = {
                     "kind": item.kind,
                     "filename": (
                         getattr(item, "filename", None) or src.name
                     ),
-                    "content_base64": (
-                        base64.b64encode(content).decode("ascii")
-                    ),
                 }
-                if getattr(item, "sha256", None) is not None:
-                    artifact_in["sha256"] = item.sha256
-                if getattr(item, "bytes", None) is not None:
-                    artifact_in["bytes"] = item.bytes
+                if id(item) in framed:
+                    artifact_in.update(framed[id(item)])
+                else:
+                    artifact_in["content_base64"] = (
+                        base64.b64encode(src.read_bytes()).decode("ascii")
+                    )
+                    if getattr(item, "sha256", None) is not None:
+                        artifact_in["sha256"] = item.sha256
+                    if getattr(item, "bytes", None) is not None:
+                        artifact_in["bytes"] = item.bytes
                 artifact_payloads.append(artifact_in)
                 calc_keys.append(
                     getattr(item, "calculation_key", str(calc_id))
@@ -1647,6 +1724,8 @@ class TCKDBClient:
         items: "list[Any]",
         *,
         idempotency_key_prefix: str | None,
+        content_encoding: str | None = None,
+        zstd_level: int | None = None,
     ) -> list[Any]:
         """One POST per artifact (legacy default path).
 
@@ -1674,6 +1753,8 @@ class TCKDBClient:
                     sha256=getattr(item, "sha256", None),
                     bytes=getattr(item, "bytes", None),
                     idempotency_key=idem,
+                    content_encoding=_item_encoding(item, content_encoding),
+                    zstd_level=zstd_level if zstd_level is not None else getattr(item, "zstd_level", 3),
                 )
             )
         return results

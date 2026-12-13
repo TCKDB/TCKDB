@@ -839,6 +839,8 @@ def _build_plan(
                     sha256=art.sha256,
                     bytes=art.bytes,
                     calculation_ref=(key_to_ref or {}).get(calc_key),
+                    content_encoding=art.content_encoding,
+                    zstd_level=art.zstd_level,
                 )
             )
     return plan
