@@ -1691,13 +1691,13 @@ class TestKineticsSourceGeometryResolution:
             EvidenceOutcome.not_applicable
         )
 
-    def test_source_with_no_edge_to_an_opt_is_not_applicable_when_alone(self, db_session):
+    def test_source_with_no_edge_to_an_opt_is_missing_when_alone(self, db_session):
         kinetics = _make_kinetics(db_session)
         sp = _make_dependent_calc(db_session, calc_type=CalculationType.sp, natoms=3)
         _link(db_session, kinetics, sp, KineticsCalculationRole.reactant_energy)
 
         assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is (
-            EvidenceOutcome.not_applicable
+            EvidenceOutcome.missing
         )
 
     def test_unresolved_source_beside_a_resolved_one_is_missing(self, db_session):
@@ -1790,7 +1790,7 @@ class TestKineticsSourceGeometryResolution:
         _link(db_session, kinetics, sp, KineticsCalculationRole.reactant_energy)
 
         assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is (
-            EvidenceOutcome.not_applicable
+            EvidenceOutcome.missing
         )
 
     def test_opt_source_is_judged_on_itself(self, db_session):

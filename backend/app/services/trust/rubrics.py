@@ -604,7 +604,8 @@ def _check_geometry_validation_present_for_source_calculations(
 ) -> EvidenceOutcome:
     """Return passed when every checkable strong source rests on an opt that carries geometry validation."""
     sources = _kinetics_geometry_sources(kinetics)
-    if not any(opt is not None for opt in sources):
+    # A checkable source that reaches no opt counts as missing, so withholding a parent never raises the score.
+    if not sources:
         return EvidenceOutcome.not_applicable
     return _bool_outcome(
         all(opt is not None and opt.geometry_validation is not None for opt in sources)
@@ -1991,8 +1992,8 @@ COMPUTED_KINETICS: EvidenceRubric = EvidenceRubric(
                 "Each energy or frequency source owned by a species should rest on an optimization that "
                 "carries geometry validation: the source itself when it is an opt, else the opt named by "
                 "its freq_on or single_point_on edge. Sources owned by a transition state, single-atom "
-                "sources and composite geometries are left out; not applicable when no remaining source "
-                "reaches an opt."
+                "sources and composite geometries are left out; not applicable when none is left. A "
+                "source that reaches no opt counts as missing."
             ),
             runner=_check_geometry_validation_present_for_source_calculations,
         ),
