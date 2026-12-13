@@ -17,8 +17,12 @@ ReviewStatus = Literal["not_reviewed", "under_review", "approved", "rejected", "
 SourceTaskOutcome = Literal["stands", "affected"]
 SourceTaskState = Literal["open", "resolved"]
 ApprovalRefusalCode = Literal[
-    "submission_approval_blocked", "submission_has_no_approvable_record", "submission_review_incomplete"
+    "submission_approval_blocked",
+    "submission_has_no_approvable_record",
+    "submission_review_incomplete",
+    "submission_self_approval",
 ]
+BlockingRefusalCode = Literal["identity_record_rejected", "record_self_approval"]
 
 
 class RecordSourceTask(TypedDict):
@@ -82,10 +86,15 @@ class UnapprovedRecord(TypedDict):
 
 
 class BlockingRecord(TypedDict):
+    """A record the approval refuses. ``refusal_code`` is ``None`` for a review status that cannot move to
+    ``target_status``; ``identity_records`` are the rejected identity records of ``identity_record_rejected``."""
+
     record_type: RecordType
     record_ref: NotRequired[str | None]
     review_status: ReviewStatus
     target_status: ReviewStatus
+    refusal_code: NotRequired[BlockingRefusalCode | None]
+    identity_records: NotRequired[list[PlannedRecord]]
 
 
 class LeftCalculation(TypedDict):
@@ -130,6 +139,7 @@ class SubmissionApprovalPlan(TypedDict):
 __all__ = [
     "ApprovalRefusalCode",
     "BlockingRecord",
+    "BlockingRefusalCode",
     "KeptRecord",
     "LeftCalculation",
     "PlannedRecord",

@@ -217,10 +217,16 @@ class SubmissionSupersededRecordRead(SubmissionPlannedRecordRead):
 
 
 class SubmissionBlockingRecordRead(SubmissionPlannedRecordRead):
-    """A record whose review status cannot move to ``target_status``, which blocks the approval."""
+    """A record the approval refuses: its review status cannot move to ``target_status``, or ``refusal_code`` says why.
+
+    ``refusal_code`` is ``None`` for a status that cannot move. ``identity_records`` are the rejected identity records of
+    ``identity_record_rejected``.
+    """
 
     review_status: RecordReviewStatus
     target_status: RecordReviewStatus
+    refusal_code: Literal["identity_record_rejected", "record_self_approval"] | None = None
+    identity_records: list[SubmissionPlannedRecordRead] = Field(default_factory=list)
 
 
 class SubmissionApprovalPlanRead(BaseModel):
@@ -231,14 +237,17 @@ class SubmissionApprovalPlanRead(BaseModel):
     ``would_refuse`` are the product records the approval leaves as they are, each with its ``reason``;
     ``skipped_superseded_records`` those a later approved record replaces. ``would_deprecate`` are the records of a
     superseded submission the approval deprecates; ``skipped_in_use_records``, ``superseded_records_kept`` and
-    ``calculations_left_in_place`` those it leaves as they are. ``blocking_records`` are the records whose review
-    status does not allow the move. ``refusal_code`` is the code the approval would be refused with, or ``None``.
+    ``calculations_left_in_place`` those it leaves as they are. ``blocking_records`` are the records the approval
+    refuses, none of them in ``would_approve``. ``refusal_code`` is the code the approval would be refused with, or ``None``.
     Records are named by public ref only.
     """
 
     submission_ref: str
     refusal_code: Literal[
-        "submission_approval_blocked", "submission_has_no_approvable_record", "submission_review_incomplete"
+        "submission_approval_blocked",
+        "submission_has_no_approvable_record",
+        "submission_review_incomplete",
+        "submission_self_approval",
     ] | None = None
     would_approve: list[SubmissionPlannedRecordRead] = Field(default_factory=list)
     already_approved: list[SubmissionPlannedRecordRead] = Field(default_factory=list)

@@ -36,6 +36,10 @@ Other transitions a creator can perform if they have the curator/admin role.
 Rejected-identity guard: a record moves to ``under_review`` or ``approved``, from any status, only while no
 identity record it holds is rejected (``identity_record_rejected``, 409); ``deprecated`` stays open.
 
+The transition table, the rejected-identity guard and the self-approval guard are judged for a whole batch by
+:func:`approval_blocks`, which the submission approval plan and its act use; the single-record path judges the
+same rules one record at a time, so a plan lists as blocked what a ``PATCH`` refuses.
+
 Evidence basis guard: a statmech, thermo, kinetics, transport or network solve
 record moves to ``approved`` only when its evidence basis, derived again inside
 the transaction, is ``calculations_with_outputs``
@@ -1109,6 +1113,52 @@ def _refuse_superseded_approval(
     )
 
 
+def rejected_identities_held(
+    session: Session, keys: Iterable[tuple[SubmissionRecordType, int]]
+) -> dict[tuple[SubmissionRecordType, int], list[tuple[SubmissionRecordType, int]]]:
+    """For each of ``keys`` that references a rejected identity record, those identity records, sorted.
+
+    The one rule behind ``identity_record_rejected``: a record that is active on a rejected identity record would
+    stand on a record that does not. A key that holds no rejected identity record is absent. One query per
+    referencing column of the key types, and one for the review rows.
+    """
+    from app.services.identity_dependents import identity_records_held_by_many
+
+    held = identity_records_held_by_many(session, keys)
+    wanted = set().union(*held.values()) if held else set()
+    if not wanted:
+        return {}
+    rejected = {
+        (row.record_type, row.record_id)
+        for row in session.execute(
+            select(RecordReview.record_type, RecordReview.record_id).where(
+                RecordReview.status == RecordReviewStatus.rejected,
+                or_(*(and_(RecordReview.record_type == t, RecordReview.record_id == i) for t, i in wanted)),
+            )
+        )
+    }
+    return {
+        key: sorted(identities & rejected, key=lambda item: (item[0].value, item[1]))
+        for key, identities in held.items()
+        if identities & rejected
+    }
+
+
+def _identity_entries(
+    session: Session, rejected: Iterable[tuple[SubmissionRecordType, int]]
+) -> list[dict[str, str]]:
+    """``{record_type[, record_ref]}`` of each identity record, public refs only, sorted by type then ref."""
+    rejected = list(rejected)
+    refs = resolve_record_public_refs(session, rejected)
+    return sorted(
+        (
+            {"record_type": t.value, **({"record_ref": refs[(t, i)]} if (t, i) in refs else {})}
+            for t, i in rejected
+        ),
+        key=lambda item: (item["record_type"], item.get("record_ref", "")),
+    )
+
+
 def _refuse_activating_on_rejected_identity(
     session: Session, record_type: SubmissionRecordType, record_id: int
 ) -> None:
@@ -1118,31 +1168,12 @@ def _refuse_activating_on_rejected_identity(
     rejected identity record would stand on a record that does not. The identity records are reopened first,
     each on its own; neither this transition nor an approval reaches them.
     """
-    from app.services.identity_dependents import identity_records_held_by
-
-    held = identity_records_held_by(session, record_type=record_type, record_id=record_id)
-    if not held:
-        return
-    rejected = {
-        (row.record_type, row.record_id)
-        for row in session.execute(
-            select(RecordReview.record_type, RecordReview.record_id).where(
-                RecordReview.status == RecordReviewStatus.rejected,
-                or_(*(and_(RecordReview.record_type == t, RecordReview.record_id == i) for t, i in held)),
-            )
-        )
-    }
+    key = (record_type, record_id)
+    rejected = rejected_identities_held(session, [key]).get(key)
     if not rejected:
         return
-    key = (record_type, record_id)
-    refs = resolve_record_public_refs(session, [key, *rejected])
-    identities = sorted(
-        (
-            {"record_type": t.value, **({"record_ref": refs[(t, i)]} if (t, i) in refs else {})}
-            for t, i in rejected
-        ),
-        key=lambda item: (item["record_type"], item.get("record_ref", "")),
-    )
+    refs = resolve_record_public_refs(session, [key])
+    identities = _identity_entries(session, rejected)
     context: dict = {"record_type": record_type.value}
     if key in refs:
         context["record_ref"] = refs[key]
@@ -1960,6 +1991,11 @@ def approved_among(session: Session, keys: Iterable[_RecordKey]) -> set[_RecordK
     }
 
 
+def _move_blocked(current: RecordReviewStatus, status: RecordReviewStatus) -> bool:
+    """Whether the transition table refuses moving a record from ``current`` to ``status``; staying put is allowed."""
+    return current != status and status not in _ALLOWED_TRANSITIONS.get(current, frozenset())
+
+
 def blocked_transitions(
     session: Session,
     *,
@@ -1976,9 +2012,57 @@ def blocked_transitions(
     for target in targets:
         review = reviews.get((target.record_type, target.record_id))
         current = review.status if review is not None else RecordReviewStatus.not_reviewed
-        if current != status and status not in _ALLOWED_TRANSITIONS.get(current, frozenset()):
+        if _move_blocked(current, status):
             blocked.append((target, current))
     return blocked
+
+
+def approval_blocks(
+    session: Session, targets: Iterable[RecordRef], *, actor: AppUser | None
+) -> dict[_RecordKey, dict[str, Any]]:
+    """The targets an approval refuses by their status, their identity records or their depositor, each with its entry.
+
+    The rules are the ones :func:`set_record_review_status` applies to a move to ``approved``, in its order. A target
+    that is approved already is not asked again. A status that cannot move to ``approved`` is judged by
+    :func:`blocked_transitions`. Of the rest, a record that holds a rejected identity record is
+    ``identity_record_rejected`` (its ``identity_records`` named), and one that ``actor`` deposited is
+    ``record_self_approval``; ``actor`` ``None`` leaves self-approval unjudged.
+
+    Each entry is ``{record_type, record_ref, review_status, target_status}``, public refs only, with ``refusal_code``
+    (and ``identity_records`` for a rejected identity) added to the two that are not a status; the keys are in the
+    order of ``targets``.
+    """
+    targets = list(dict.fromkeys(targets))
+    reviews = get_reviews_for_records(session, targets=targets)
+    statuses: dict[_RecordKey, RecordReviewStatus] = {}
+    for target in targets:
+        review = reviews.get((target.record_type, target.record_id))
+        statuses[(target.record_type, target.record_id)] = (
+            review.status if review is not None else RecordReviewStatus.not_reviewed
+        )
+    approved = RecordReviewStatus.approved
+    stuck = {key for key, current in statuses.items() if _move_blocked(current, approved)}
+    open_keys = [key for key, current in statuses.items() if key not in stuck and current is not approved]
+    rejected = rejected_identities_held(session, open_keys)
+    own = [key for key in open_keys if key not in rejected]
+    self_approved = refused_self_approval(session, actor=actor, targets=own) if actor is not None and own else {}
+    code: dict[_RecordKey, str] = dict.fromkeys(rejected, "identity_record_rejected")
+    code.update({key: "record_self_approval" for key, refused in self_approved.items() if refused})
+    blocked = [key for key in statuses if key in stuck or key in code]
+    refs = resolve_record_public_refs(session, blocked)
+    out: dict[_RecordKey, dict[str, Any]] = {}
+    for key in blocked:
+        entry: dict[str, Any] = {"record_type": key[0].value}
+        if key in refs:
+            entry["record_ref"] = refs[key]
+        entry["review_status"] = statuses[key].value
+        entry["target_status"] = approved.value
+        if key in code:
+            entry["refusal_code"] = code[key]
+        if key in rejected:
+            entry["identity_records"] = _identity_entries(session, rejected[key])
+        out[key] = entry
+    return out
 
 
 def _ensure_reviews(

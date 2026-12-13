@@ -449,7 +449,7 @@ def read_approval_sample(
 def read_approval_plan(
     submission_id: int,
     session: Session = Depends(get_db),
-    _actor: AppUser = Depends(require_curator_or_admin),
+    actor: AppUser = Depends(require_curator_or_admin),
 ) -> SubmissionApprovalPlanRead:
     """Curator/admin: what approving this submission would do now. Writes nothing and takes no lock.
 
@@ -458,10 +458,15 @@ def read_approval_plan(
     refusal ``approved_record_basis_lost`` is not predicted. Records an approved record replaces through a
     supersession edge are deprecated by the approval but are not listed in ``would_deprecate``. A submission that
     is not in a state it can be approved from is refused as the approval refuses it.
+
+    The plan is judged for the requesting curator. A record that holds a rejected identity record
+    (``identity_record_rejected``) or that this curator deposited (``record_self_approval``) is listed only in
+    ``blocking_records``, with its ``refusal_code``, as ``PATCH /record-reviews/{record_type}/{record_id}`` refuses it.
+    A submission this curator uploaded reads ``refusal_code`` ``submission_self_approval``, as the approval refuses it.
     """
     submission = get_submission(session, submission_id)
     require_approvable_state(submission)
-    plan = plan_submission_approval(session, submission)
+    plan = plan_submission_approval(session, submission, actor=actor)
     return SubmissionApprovalPlanRead(
         submission_ref=plan.submission_ref,
         refusal_code=plan.refusal_code,
@@ -495,10 +500,12 @@ def approve(
 ) -> SubmissionApproveRead:
     """Approve a submission. Curator/admin only; uploader cannot self-approve.
 
-    When a linked record cannot move to ``approved``, or a record of the
-    submission this one supersedes cannot move to ``deprecated``, the approval
-    is refused: 409 ``submission_approval_blocked``, with the blocking records
-    in ``context``.
+    When a linked record cannot move to ``approved``, holds a rejected identity
+    record (``identity_record_rejected``) or was deposited by the approving
+    curator (``record_self_approval``), or a record of the submission this one
+    supersedes cannot move to ``deprecated``, the approval is refused: 409
+    ``submission_approval_blocked``, with every blocking record in ``context``
+    and each of the last two carrying its ``refusal_code``. Nothing is written.
 
     A linked statmech, thermo, kinetics, transport or network solve record that
     is not backed by calculations with output files for every required role is
