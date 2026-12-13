@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.210.1 - 2026-12-13
+
+No schema changed. The refusal-code list gains the account-request and invite-link codes.
+
 ## 0.210.0 - 2026-12-13
 
 New 422 `kinetics_arrhenius_a_not_positive` (context `field`, `a`, `expression`, `reason`): a single expression (one Arrhenius rate, a falloff limit, a one-entry PLOG pressure) needs a finite `a` above zero; a term of a sum may have either finite sign. `tckdb_schemas.fragments.kinetics_arrhenius.arrhenius_a_refusal` checks a value before sending.

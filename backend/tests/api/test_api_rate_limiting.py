@@ -57,6 +57,7 @@ def rate_limited_client(db_session: Session, monkeypatch):
     monkeypatch.setattr(settings, "rate_limit_anon_other_per_minute", 2)
     monkeypatch.setattr(settings, "rate_limit_auth_login_per_minute", 2)
     monkeypatch.setattr(settings, "rate_limit_register_per_hour", 2)
+    monkeypatch.setattr(settings, "rate_limit_account_request_per_hour", 2)
     reset_rate_limit_store()
 
     app = create_app()
@@ -362,6 +363,7 @@ def test_default_budgets_match_spec():
     assert fresh.rate_limit_anon_other_per_minute == 20
     assert fresh.rate_limit_auth_login_per_minute == 10
     assert fresh.rate_limit_register_per_hour == 10
+    assert fresh.rate_limit_account_request_per_hour == 5
 
 
 # ---------------------------------------------------------------------------
@@ -476,3 +478,44 @@ def test_relative_energy_post_is_counted_through_the_middleware(rate_limited_cli
     blocked = rate_limited_client.post(_REL_BASE + "/manifest", json={})
     assert blocked.status_code == 429
     assert blocked.json()["bucket"] == "anon_other"
+
+
+# ---------------------------------------------------------------------------
+# Bucket: account_request, and the invite paths in login
+# ---------------------------------------------------------------------------
+
+_ACCOUNT_REQUEST_PATH = "/api/v1/account-requests"
+
+
+def test_account_request_bucket_limits_the_third_post(rate_limited_client):
+    for _ in range(settings.rate_limit_account_request_per_hour):
+        assert rate_limited_client.post(_ACCOUNT_REQUEST_PATH, json={}).status_code != 429
+    blocked = rate_limited_client.post(_ACCOUNT_REQUEST_PATH, json={})
+    assert blocked.status_code == 429
+    assert blocked.json()["bucket"] == "account_request"
+
+
+def test_a_session_cookie_does_not_move_the_form_to_another_bucket(rate_limited_client):
+    rate_limited_client.cookies.set("tckdb_session", "x" * 30)
+    for _ in range(settings.rate_limit_account_request_per_hour):
+        rate_limited_client.post(_ACCOUNT_REQUEST_PATH, json={})
+    blocked = rate_limited_client.post(_ACCOUNT_REQUEST_PATH, json={})
+    assert blocked.status_code == 429
+    assert blocked.json()["bucket"] == "account_request"
+
+
+def test_the_account_request_bucket_is_separate_from_register(rate_limited_client):
+    for _ in range(settings.rate_limit_account_request_per_hour):
+        rate_limited_client.post(_ACCOUNT_REQUEST_PATH, json={})
+    assert rate_limited_client.post("/api/v1/auth/register", json={}).status_code != 429
+
+
+@pytest.mark.parametrize("path", ["/api/v1/auth/invites/inspect", "/api/v1/auth/invites/redeem"])
+def test_invite_paths_are_in_the_login_bucket(path):
+    assert _bucket("POST", path) == "login"
+
+
+def test_only_the_post_to_the_form_is_in_the_account_request_bucket():
+    assert _bucket("POST", _ACCOUNT_REQUEST_PATH) == "account_request"
+    assert _bucket("GET", _ACCOUNT_REQUEST_PATH) != "account_request"
+    assert _bucket("POST", _ACCOUNT_REQUEST_PATH + "/extra") != "account_request"

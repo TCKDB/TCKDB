@@ -141,6 +141,11 @@ Not enforced, but set them for anything on the internet.
 | `RATE_LIMIT_AUTH_LOGIN_PER_MINUTE` | 10 (default) | Limits password guessing; keyed by IP. |
 | `RATE_LIMIT_NAME_SEARCH_ANON_PER_MINUTE` / `_AUTH_PER_MINUTE` / `_IP_PER_MINUTE` | 30 / 120 / 120 (defaults) | `GET /scientific/species/name-search` has its own bucket. Every request also counts against the IP ceiling, so rotating credentials cannot exceed it. Keep the ceiling at or above the authenticated limit. |
 | `RATE_LIMIT_REGISTER_PER_HOUR` | 10 (default) | Limits account spam; keyed by IP. Botnet registration needs an upstream WAF such as Cloudflare. |
+| `RATE_LIMIT_ACCOUNT_REQUEST_PER_HOUR` | 5 (default) | Limits `POST /account-requests` per IP. |
+| `ACCOUNT_REQUESTS_ENABLED` | `true` (default) | The request-an-account form. `false` answers it 403 `account_requests_closed`. Independent of `AUTH_ALLOW_OPEN_REGISTRATION`, which stays `false`. |
+| `ACCOUNT_REQUEST_MAX_PENDING` | 200 (default) | Pending requests accepted before the form answers 503 `account_request_queue_full`. |
+| `ACCOUNT_INVITE_TTL_HOURS` | 168 (default) | How long an invite link stays redeemable. |
+| `ACCOUNT_REQUEST_DECLINED_RETENTION_DAYS` / `ACCOUNT_REQUEST_APPROVED_RETENTION_DAYS` | 90 / 30 (defaults) | Days after a decision before the requester's personal fields are cleared. `backend/scripts/purge_account_requests.py` does it on demand. |
 | `LOG_FORMAT` | `json` | One JSON object per line with `request_id`, `level`, `logger`, `message`, `timestamp`, for journald, ELK, Datadog and the like. `text` suits reading by hand. |
 | `PUBLIC_MAX_LIMIT` | `200` (default) | Largest page size. Lower it on a small host. |
 | `MAX_GEOMETRY_ATOMS_PUBLIC` | `500` (default) | |

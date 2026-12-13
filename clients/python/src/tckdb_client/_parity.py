@@ -125,6 +125,11 @@ _AUTH_SESSION = (
     "out-of-band operator action."
 )
 
+_ACCOUNT_REQUEST_FORM = (
+    "Filed by a person in a browser, never by a pipeline: the public "
+    "request-an-account form."
+)
+
 # ---------------------------------------------------------------------------
 # typed: (method, path, client_method, iterator, example, contract_test)
 # ---------------------------------------------------------------------------
@@ -998,10 +1003,21 @@ _NOT_APPLICABLE: tuple[tuple[str, str, str], ...] = tuple(
         ("GET", "/api/v1/admin/groups/{group_ref}/members"),
         ("PUT", "/api/v1/admin/accounts/{username}/groups/{group_ref}"),
         ("DELETE", "/api/v1/admin/accounts/{username}/groups/{group_ref}"),
+        ("GET", "/api/v1/admin/account-requests"),
+        ("GET", "/api/v1/admin/account-requests/{request_ref}"),
+        ("POST", "/api/v1/admin/account-requests/{request_ref}/approve"),
+        ("POST", "/api/v1/admin/account-requests/{request_ref}/decline"),
+        ("POST", "/api/v1/admin/accounts/{username}/invite"),
+        ("DELETE", "/api/v1/admin/accounts/{username}/invite"),
     )
+) + tuple(
+    (method, path, _ACCOUNT_REQUEST_FORM)
+    for method, path in (("POST", "/api/v1/account-requests"),)
 ) + tuple(
     (method, path, _AUTH_SESSION)
     for method, path in (
+        ("POST", "/api/v1/auth/invites/inspect"),
+        ("POST", "/api/v1/auth/invites/redeem"),
         ("GET", "/api/v1/auth/api-keys"),
         ("POST", "/api/v1/auth/api-keys"),
         ("DELETE", "/api/v1/auth/api-keys/{key_id}"),

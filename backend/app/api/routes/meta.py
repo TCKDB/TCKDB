@@ -16,6 +16,13 @@ from app.api.server_faults import ServerFaultRoute
 router = APIRouter(route_class=ServerFaultRoute)
 
 
+def _account_registration() -> str:
+    """How an account can be had here: ``open`` (self-serve), ``by_request`` (a maintainer decides) or ``closed``."""
+    if settings.auth_allow_open_registration:
+        return "open"
+    return "by_request" if settings.account_requests_enabled else "closed"
+
+
 @router.get("/meta")
 def get_meta() -> dict:
     """Return server identity and ``tckdb-client`` compatibility info."""
@@ -27,4 +34,5 @@ def get_meta() -> dict:
         "enforce_tckdb_client_version_on_writes": (
             settings.enforce_tckdb_client_version_on_writes
         ),
+        "account_registration": _account_registration(),
     }

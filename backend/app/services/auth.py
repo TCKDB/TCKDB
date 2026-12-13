@@ -53,6 +53,8 @@ from typing import Callable, Optional
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
+from app.api.config import settings
+from app.db.models.account_request import AccountInvite
 from app.db.models.api_key import ApiKey
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole
@@ -585,3 +587,137 @@ def bootstrap_user(
         outcome = BootstrapResult.PROMOTED
     session.flush()
     return user, outcome
+
+
+# ---------------------------------------------------------------------------
+# Invite links
+# ---------------------------------------------------------------------------
+
+INVITE_PREFIX = "tckinv_"
+
+InviteState = str  # "live" | "expired" | "redeemed" | "revoked"
+
+
+class InviteRefused(Exception):
+    """An invite the rules refuse: ``code`` is the stable token, ``status`` the HTTP status."""
+
+    def __init__(self, code: str, status: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status = status
+        self.detail = message
+
+
+def _utcnow_naive() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def invite_state(row: AccountInvite, now: Optional[datetime] = None) -> InviteState:
+    """Where an invite stands: redeemed and revoked outrank expired."""
+    now = now or _utcnow_naive()
+    if row.redeemed_at is not None:
+        return "redeemed"
+    if row.revoked_at is not None:
+        return "revoked"
+    return "expired" if row.expires_at <= now else "live"
+
+
+def revoke_live_invite(session: Session, user: AppUser) -> bool:
+    """Revoke ``user``'s unredeemed, unrevoked invite; False when there is none."""
+    live = session.scalar(
+        select(AccountInvite)
+        .where(
+            AccountInvite.user_id == user.id,
+            AccountInvite.redeemed_at.is_(None),
+            AccountInvite.revoked_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if live is None:
+        return False
+    live.revoked_at = _utcnow_naive()
+    session.flush()
+    return True
+
+
+def account_has_api_key(session: Session, user: AppUser) -> bool:
+    """Whether the account holds an API key that is not revoked."""
+    return (
+        session.scalar(select(ApiKey.id).where(ApiKey.user_id == user.id, ApiKey.revoked_at.is_(None)).limit(1))
+        is not None
+    )
+
+
+def issue_invite(
+    session: Session,
+    user: AppUser,
+    *,
+    actor: AppUser,
+    account_request_id: Optional[int] = None,
+) -> tuple[AccountInvite, str]:
+    """Mint an invite for ``user``, revoking any live one; return ``(row, plain_token)``.
+
+    The account row is locked first, so two issues for one account queue instead of tripping the one-live-invite
+    index. The plain token is returned only here; only its SHA-256 is stored.
+    """
+    session.execute(select(AppUser.id).where(AppUser.id == user.id).with_for_update())
+    revoke_live_invite(session, user)
+    raw = _generate_token(INVITE_PREFIX)
+    row = AccountInvite(
+        user_id=user.id,
+        account_request_id=account_request_id,
+        token_hash=_sha256(raw),
+        created_by=actor.id,
+        expires_at=_utcnow_naive() + timedelta(hours=settings.account_invite_ttl_hours),
+    )
+    session.add(row)
+    session.flush()
+    return row, raw
+
+
+def invite_for_token(session: Session, raw: str) -> Optional[AccountInvite]:
+    """The invite whose token this is."""
+    return session.scalar(select(AccountInvite).where(AccountInvite.token_hash == _sha256(raw)))
+
+
+def check_invite(session: Session, raw: str, *, lock: bool = False) -> tuple[AccountInvite, AppUser]:
+    """The live invite for ``raw`` and its account, or an :class:`InviteRefused` saying why not.
+
+    Order: unknown or revoked, already redeemed, expired, inactive account, account already holding a password.
+    With ``lock`` the account row and then the invite row are taken ``FOR UPDATE`` and re-read, in the order
+    :func:`issue_invite` takes them, so a redemption and a re-issue cannot deadlock and two redemptions queue.
+    """
+    invite = invite_for_token(session, raw)
+    if invite is None:
+        raise InviteRefused("invite_invalid", 404, "This invite link is not valid.")
+    user_query = select(AppUser).where(AppUser.id == invite.user_id)
+    if lock:
+        user = session.scalar(user_query.with_for_update().execution_options(populate_existing=True))
+        invite = session.scalar(
+            select(AccountInvite)
+            .where(AccountInvite.id == invite.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    else:
+        user = session.scalar(user_query)
+    if invite is None or invite.revoked_at is not None:
+        raise InviteRefused("invite_invalid", 404, "This invite link is not valid.")
+    if invite.redeemed_at is not None:
+        raise InviteRefused("invite_already_used", 410, "This invite link has already been used.")
+    if invite.expires_at <= _utcnow_naive():
+        raise InviteRefused("invite_expired", 410, "This invite link has expired.")
+    if user is None or not user.is_active:
+        raise InviteRefused("account_inactive", 403, "Account is inactive.")
+    if user.password_hash is not None:
+        raise InviteRefused("account_has_credential", 409, "This account already has a password.")
+    return invite, user
+
+
+def redeem_invite(session: Session, raw: str, password: str) -> AppUser:
+    """Set the password of the account an unspent invite names and spend the invite, in one transaction."""
+    invite, user = check_invite(session, raw, lock=True)
+    user.password_hash = hash_password(password)
+    invite.redeemed_at = _utcnow_naive()
+    session.flush()
+    return user
