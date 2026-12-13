@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: formula search accepts any notation (Unreleased)
+
+- A `formula` filter on `GET /scientific/species/search`, `/species/browse` (species and van der Waals complexes), `/thermo/search` and `/species-calculations/search` finds a molecule however its formula is written. Any element order, repeated elements and condensed groups (`CH3OH` is `CH4O`, `CH3CH2OH` is `C2H6O`), an explicit 1 (`C1H4`), surrounding whitespace and parenthesised groups with a multiplier (`(CH3)2CO` is `C3H6O`) are summed and matched against the stored formula. Before, only the stored spelling (`H4N2`, not `N2H4`) matched.
+- Element symbols are case-sensitive: `Co` is cobalt and `CO` is carbon monoxide. An ion carries its charge last (`CH3+`, `SO4-2`); a formula without one is the neutral molecule.
+- `request.filter.formula_searched` carries the stored formula that was searched for, next to `request.filter.formula` as typed.
+- Text that is not a formula is refused with 422 `invalid_formula` instead of an empty 200: an unknown element symbol, a lower-case symbol, D or T, a stray character, an unbalanced parenthesis, a zero count or a malformed charge. `context` carries `reason` and `position`, and `symbol` for an unknown element; the message does not repeat the typed text. The filter is checked before any handle is looked up.
+- Browse molecules shows `Searched for <formula>` under the Formula field when it differs from what was typed, and the archive's reason for a refusal under the field. The home search reads a parenthesised formula with a multiplier, such as `(CH3)2CO`, as a formula.
+- No migration and no new environment variable. `tckdb-schemas` 0.208.1, `tckdb-client` 0.267.0. Producer contract, rejection-code client, API vocabulary and OpenAPI snapshot regenerated.
+
 ## Backend: the approval plan lists every record the approval would refuse to approve (Unreleased)
 
 - A linked record that holds a rejected identity record (an applied energy correction on a rejected transition state entry, say), or that the requesting curator deposited, is no longer listed under `would_approve` in `GET /submissions/{ref}/approval-plan`. It is listed in `blocking_records` with `refusal_code` `identity_record_rejected` (and `identity_records`, the rejected identity records) or `record_self_approval`, and the plan's `refusal_code` is `submission_approval_blocked`. A linked record whose own status cannot move to `approved` is likewise no longer under `would_approve`.
