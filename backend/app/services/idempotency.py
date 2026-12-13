@@ -1,7 +1,8 @@
 """Idempotency-key service for retry-safe write endpoints.
 
-This service stores the canonical SHA-256 hash of the request body and
-the successful response for the tuple
+This service stores the canonical SHA-256 hash of the request body, with
+each artifact counted as its raw file whatever its ``content_encoding``,
+and the successful response for the tuple
 ``(user_id, request_method, endpoint, idempotency_key)`` for 30 days.
 Repeated requests with the same key and same payload replay the stored
 response instead of executing the write again. Repeated requests with
@@ -10,6 +11,8 @@ the same key but a different payload return ``409 idempotency_conflict``.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import json
 import logging
@@ -18,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -39,6 +43,9 @@ IDEMPOTENCY_TTL = timedelta(days=30)
 IDEMPOTENCY_UNIQUE_CONSTRAINT = "uq_idempotency_record_user_method_endpoint_key"
 
 _KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:\-]{16,200}$")
+_SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
+_INT_ADAPTER: TypeAdapter[int] = TypeAdapter(int)
+_ARTIFACT_TRANSPORT_FIELDS = ("content_base64", "content_encoding", "sha256", "bytes")
 
 
 class InvalidIdempotencyKey(Exception):
@@ -107,6 +114,65 @@ def canonical_payload_hash(payload: Any) -> str:
         default=_json_default,
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _declared_int(value: Any) -> int | None:
+    """*value* as the artifact ``bytes`` field reads it (``"7"`` counts), or None if it is refused."""
+    try:
+        return _INT_ADAPTER.validate_python(value)
+    except ValidationError:
+        return None
+
+
+def _raw_file_of(artifact: dict[str, Any]) -> tuple[str, int] | None:
+    """The ``(sha256, size)`` of the raw file *artifact* carries, or None if that cannot be told cheaply."""
+    content = artifact["content_base64"]
+    encoding = artifact.get("content_encoding", "identity")
+    if encoding == "zstd":
+        # A zstd frame is checked against these declarations at validation, so they are the raw file.
+        digest, size = artifact.get("sha256"), _declared_int(artifact.get("bytes"))
+        if isinstance(digest, str) and _SHA256_HEX.match(digest) and size is not None and size > 0:
+            return digest, size
+        return None
+    if encoding != "identity" or not isinstance(content, str) or not content.isascii():
+        return None
+    try:
+        raw = base64.b64decode(content, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    if not raw:
+        return None
+    digest = hashlib.sha256(raw).hexdigest()
+    # A declaration that disagrees with the file is a refusal waiting to happen: leave it to be hashed as sent.
+    if ("sha256" in artifact and artifact["sha256"] != digest) or (
+        "bytes" in artifact and _declared_int(artifact["bytes"]) != len(raw)
+    ):
+        return None
+    return digest, len(raw)
+
+
+def canonical_artifacts(payload: Any) -> Any:
+    """A copy of *payload* with each artifact (a dict holding ``content_base64``) reduced to its raw file.
+
+    ``content_base64``, ``content_encoding``, ``sha256`` and ``bytes`` become ``raw_sha256`` and ``raw_bytes``;
+    every other field stays. An artifact whose content cannot be read this way is left exactly as sent.
+    """
+    if isinstance(payload, dict):
+        if "content_base64" in payload:
+            raw = _raw_file_of(payload)
+            if raw is None:
+                return dict(payload)
+            kept = {k: v for k, v in payload.items() if k not in _ARTIFACT_TRANSPORT_FIELDS}
+            return {**kept, "raw_sha256": raw[0], "raw_bytes": raw[1]}
+        return {key: canonical_artifacts(value) for key, value in payload.items()}
+    if isinstance(payload, list):
+        return [canonical_artifacts(item) for item in payload]
+    return payload
+
+
+def request_payload_hash(payload: Any) -> str:
+    """:func:`canonical_payload_hash` of *payload* with every artifact counted as its raw file."""
+    return canonical_payload_hash(canonical_artifacts(payload))
 
 
 def _json_default(value: Any) -> Any:

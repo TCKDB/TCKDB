@@ -312,8 +312,8 @@ def test_the_same_key_and_the_same_zstd_body_replays(client, db_session):
     assert db_session.scalar(select(func.count()).select_from(CalculationArtifact)) == 1
 
 
-def test_the_same_key_with_the_other_encoding_is_a_different_request(client, db_session):
-    """The key's payload hash is over the request as sent, so switching encoding under one key is a conflict."""
+def test_the_same_key_with_the_other_encoding_replays(client, db_session, store):
+    """The key's payload hash covers the raw file, so switching encoding under one key replays."""
     calc_id = _create_calc_via_conformer_upload(client)
     headers = {"Idempotency-Key": "zstd-switch-key-0001"}
 
@@ -325,8 +325,10 @@ def test_the_same_key_with_the_other_encoding_is_a_different_request(client, db_
     )
 
     assert first.status_code == 201
-    assert switched.status_code == 409, switched.text[:400]
+    assert (switched.status_code, switched.json()) == (201, first.json())
+    assert switched.headers["Idempotency-Replayed"] == "true"
     assert db_session.scalar(select(func.count()).select_from(CalculationArtifact)) == 1
+    assert len(_objects(store)) == 1
 
 
 # ---------------------------------------------------------------------------

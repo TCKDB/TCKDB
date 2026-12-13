@@ -25,7 +25,8 @@ class IdempotencyRecord(Base, TimestampMixin):
 
     Scope is the tuple ``(user_id, request_method, endpoint, idempotency_key)``.
     The same key is allowed on different users, methods, or endpoints. The
-    payload hash is the SHA-256 of the canonical JSON request body.
+    payload hash is the SHA-256 of the canonical JSON request body, with each
+    artifact counted as its raw file whatever its ``content_encoding``.
     Records expire 30 days after creation; expired rows are ignored for
     replay/conflict checks.
     """
