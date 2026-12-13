@@ -142,6 +142,17 @@ describe("molecule compare page", () => {
         expect(within(headers[0]).getByRole("link", { name: "Thermo record: Record 1" })).toHaveAttribute("href", `/species-entries/${entryA}/thermo#thermo-heading-thm_one`)
     })
 
+    it("tells two versions of one program apart in the column heads, by the first part that differs", async () => {
+        const records = THERMO()
+        records[1].provenance = { software_release: { software_release_ref: "srel2", software: "Arkane", version: "1.2.0" } }
+        await open({ thermo: thermoRows(records) })
+        const table = await thermoTable()
+        const headers = within(table).getAllByRole("columnheader").filter((header) => header.className.includes("compare-record"))
+        expect(headers[0]).toHaveTextContent("│ Arkane 1.1")
+        expect(headers[1]).toHaveTextContent("│ Arkane 1.2")
+        expect(headers[2]).toHaveTextContent("│ Arkane 1.1")
+    })
+
     it("lists enthalpy, entropy and uncertainties with units, and marks no measured row", async () => {
         await open()
         const table = await thermoTable()

@@ -9,7 +9,7 @@ import "../../record-table.css"
 import { facetColumnId, facetColumns, facetRole, sortColumn, type CellContext, type FacetDef, type RecordColumn } from "./columns"
 import { FilterBar, type FacetView } from "./FilterBar"
 import { FilterSummary, type FilterChip } from "./FilterSummary"
-import { useTableUrlState, type FacetShape } from "./useTableUrlState"
+import { useTableUrlState, type Dropped, type FacetShape } from "./useTableUrlState"
 
 /** More rows than this and the box gets a height of its own, so the header can stay in view while the rows scroll. */
 export const TALL_ROWS = 12
@@ -45,7 +45,7 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
     const overflows = useOverflows(boxRef)
     const announce = useAnnounce()
     const [openRow, setOpenRow] = useState<string | null>(null)
-    const [droppedCount, setDroppedCount] = useState(0)
+    const [dropped, setDropped] = useState<Dropped>({ values: 0, sort: false })
     const interactive = Boolean(tableId)
     const activeFacets = useMemo(() => (tableId ? facets : (NO_FACETS as readonly FacetDef<R>[])), [tableId, facets])
 
@@ -86,8 +86,8 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
             const selection = state.filters[facet.id]
             if (selection) present[facet.id] = new Set(rows.flatMap((row) => facet.values(row, selection.role)))
         }
-        const dropped = url.dropStale(present, sortableIds)
-        if (dropped > 0) setDroppedCount((count) => count + dropped)
+        const gone = url.dropStale(present, sortableIds)
+        if (gone.values > 0 || gone.sort) setDropped(gone)
     }, [tableId, complete, rows, activeFacets, state, url, sortableIds])
 
     const facetViews = useMemo<FacetView[]>(() => activeFacets.map((facet) => {
@@ -126,12 +126,44 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
     }
 
     const filtered = chips.length > 0
+    const wasFiltered = useRef(false)
     useEffect(() => {
         if (filtered) announce(`${shownRows.length} of ${rows.length} records shown`)
+        else if (wasFiltered.current) announce(`All ${rows.length} records shown`)
+        wasFiltered.current = filtered
     }, [filtered, shownRows.length, rows.length, announce])
 
     const sortHeader = state.sort ? columns.find((column) => column.id === state.sort?.id) : undefined
     const sortActive = sortHeader !== undefined && sortableIds.has(sortHeader.id)
+
+    // The note under the toolbar mounts already filled, which a screen reader may not read; a change of sort is spoken here.
+    const sortText = sortActive && sortHeader && state.sort ? `Sorted by you: ${sortHeader.header}, ${state.sort.desc ? "descending" : "ascending"}. This is not a recommendation.` : null
+    const lastSortText = useRef(sortText)
+    useEffect(() => {
+        if (sortText !== lastSortText.current) {
+            lastSortText.current = sortText
+            announce(sortText ?? "Back in the archive's order.")
+        }
+    }, [sortText, announce])
+
+    // Keyboard focus is scrolled clear of the sticky header and record column by their measured size.
+    useEffect(() => {
+        const box = boxRef.current
+        if (!box) return undefined
+        const measure = () => {
+            const head = box.querySelector("thead")
+            const column = box.querySelector("thead th.record-table-sticky")
+            if (head) box.style.scrollPaddingTop = `${head.getBoundingClientRect().height}px`
+            if (column) box.style.scrollPaddingLeft = `${column.getBoundingClientRect().width}px`
+        }
+        measure()
+        if (typeof ResizeObserver === "undefined") return undefined
+        const observer = new ResizeObserver(measure)
+        observer.observe(box)
+        const table = box.querySelector("table")
+        if (table) observer.observe(table)
+        return () => observer.disconnect()
+    }, [columns, rows.length])
 
     const cycleSort = (column: RecordColumn<R>) => {
         if (!sortActive || state.sort?.id !== column.id) url.setSort({ id: column.id, desc: false })
@@ -188,14 +220,14 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
                         shown={shownRows.length}
                         total={rows.length}
                         chips={chips}
-                        droppedCount={droppedCount}
+                        dropped={dropped}
                         onClear={() => { url.clearAll(); focusToolbar() }}
                     />
                 </div>
             )}
-            {sortActive && sortHeader && state.sort && (
-                <p className="note record-table-sorted" role="status">
-                    Sorted by you: {sortHeader.header}, {state.sort.desc ? "descending" : "ascending"}. This is not a recommendation.{" "}
+            {sortText && (
+                <p className="note record-table-sorted">
+                    {sortText}{" "}
                     <button type="button" className="record-table-back" onClick={backToArchiveOrder}>Back to the archive's order</button>
                 </p>
             )}

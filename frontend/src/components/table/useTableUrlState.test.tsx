@@ -129,17 +129,23 @@ describe("useTableUrlState", () => {
 
     it("drops a value that matches no row, replacing the entry, and says how many", () => {
         mount("/?thermo.status=approved&thermo.level=lot_gone&thermo.level=lot_a&thermo.sort=nope.asc")
-        let dropped = 0
+        let dropped = { values: 0, sort: false }
         act(() => { dropped = probe.api.thermo.dropStale({ status: new Set(["approved"]), level: new Set(["lot_a"]) }, new Set(["h298f"])) })
-        expect(dropped).toBe(2)
+        expect(dropped).toEqual({ values: 1, sort: true })
         expect(search()).toBe("?thermo.status=approved&thermo.level=lot_a")
+    })
+
+    it("drops the role of a filter whose every value was dropped", () => {
+        mount("/?thermo.level=lot_gone&thermo.level.role=geometry&conformer=cg_1")
+        act(() => { probe.api.thermo.dropStale({ level: new Set(["lot_a"]) }, new Set()) })
+        expect(search()).toBe("?conformer=cg_1")
     })
 
     it("drops nothing when every value is present", () => {
         mount("/?thermo.status=approved")
-        let dropped = -1
+        let dropped = { values: -1, sort: true }
         act(() => { dropped = probe.api.thermo.dropStale({ status: new Set(["approved"]) }, new Set()) })
-        expect(dropped).toBe(0)
+        expect(dropped).toEqual({ values: 0, sort: false })
         expect(search()).toBe("?thermo.status=approved")
     })
 })

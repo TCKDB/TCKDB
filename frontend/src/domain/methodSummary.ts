@@ -235,9 +235,29 @@ function normalised(version: string): string {
     return version.replace(/(\.0+)+$/, "")
 }
 
+/** The parts of a version, split on dots; `6.0` and `6` read alike because a missing part counts as 0. */
+function parts(version: string): string[] {
+    return normalised(version).split(".")
+}
+
+/** `version` up to the first part that tells it apart from every other version in `others`, at least the major. */
+function shortest(version: string, others: ReadonlySet<string>): string {
+    const mine = parts(version)
+    let keep = 1
+    for (const other of others) {
+        const theirs = parts(other)
+        if (theirs.join(".") === mine.join(".")) continue
+        let at = 0
+        while (at < Math.max(mine.length, theirs.length) && (mine[at] ?? "0") === (theirs[at] ?? "0")) at += 1
+        keep = Math.max(keep, at + 1)
+    }
+    return Array.from({ length: keep }, (_, index) => mine[index] ?? "0").join(".")
+}
+
 /**
  * A function printing a program's name and major version. Where two programs of one name and major in `summaries`
- * differ inside that major, those print the full version, so no two different programs read alike in one table.
+ * differ inside that major, those print the version up to the first part that differs, so no two different programs
+ * read alike in one table.
  */
 export function programLabeler(summaries: readonly MethodSummary[]): (program: Program) => string {
     const seen = new Map<string, Set<string>>()
@@ -256,7 +276,8 @@ export function programLabeler(summaries: readonly MethodSummary[]): (program: P
         if (!version) return program.name
         const first = major(version)
         if (first === null) return `${program.name} ${version}`
-        return `${program.name} ${(seen.get(key(program, version))?.size ?? 0) > 1 ? version : first}`
+        const bucket = seen.get(key(program, version))
+        return `${program.name} ${bucket && bucket.size > 1 ? shortest(version, bucket) : first}`
     }
 }
 

@@ -37,10 +37,11 @@ const level: FacetDef<NumberRow> = {
     defaultRole: "energy",
     chipLabel: (role) => (role === "any" ? "Level" : `${ROLE_NOUN[role]} level`),
     values: (row, role) => [...new Set(rolesOf(row, role).map((item) => levelKey(item.level)))],
-    labels: (rows, role) => {
-        const levels = rows.flatMap((row) => rolesOf(row, role).map((item) => displayLevel(item.level)))
-        const inline = inlineQualifiers(levels)
-        return new Map(levels.map((shown) => [levelKey(shown), levelLine(shown, inline)]))
+    // Every role's levels are named, so a level ticked under one role stays readable after the role changes.
+    labels: (rows) => {
+        const levels = rows.flatMap((row) => rolesOf(row, "any").map((item) => item.level))
+        const inline = inlineQualifiers(levels.map(displayLevel))
+        return new Map(levels.map((level) => [levelKey(level), levelLine(displayLevel(level), inline)]))
     },
 }
 

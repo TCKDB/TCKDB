@@ -552,7 +552,7 @@ describe("molecule page: filters, sort and the method cell", () => {
         expect(method.querySelector(".method-cell-levels")).toHaveTextContent("ccsdt/ccpvtz // wb97xd/def2tzvp")
         expect(method.querySelector(".method-cell-programs")?.textContent).toBe("ORCA 6 │ Arkane 4 · ARC 1")
         expect(method.querySelector(".method-cell-levels")).not.toHaveTextContent("ORCA")
-        await user.click(within(method).getByRole("button", { name: /^Method of Thermo record, details/ }))
+        await user.click(within(method).getByRole("button", { name: /^Method of Thermo record:/ }))
         const details = within(region).getByRole("group", { name: "Method of Thermo record" })
         expect(within(details).getByRole("row", { name: /^Energy/ })).toHaveTextContent("ORCA 6.0.0")
         expect(within(details).getByRole("row", { name: /^Geometry/ })).toHaveTextContent("program not on this record")

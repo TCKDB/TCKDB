@@ -35,7 +35,7 @@ function cell(row: NumberRow, name = "Thermo record 2") {
             <MethodCell summary={row.method} recordName={name} label={programLabeler([row.method])} open={false} detailId="d" onToggle={() => {}} />
         </MemoryRouter>,
     )
-    return screen.getByRole("button", { name: `Method of ${name}, details` })
+    return screen.getByRole("button", { name: new RegExp(`^Method of ${name}:`) })
 }
 const lines = (button: HTMLElement) => [button.querySelector(".method-cell-levels")?.textContent, button.querySelector(".method-cell-programs")?.textContent]
 
@@ -57,6 +57,16 @@ describe("the method cell", () => {
         const button = cell(orcaEnergy)
         expect(button.querySelector("a")).toBeNull()
         expect(screen.getAllByRole("button")).toHaveLength(1)
+    })
+
+    it("is named by its record and its visible text together, so a spoken level activates it", () => {
+        const button = cell(orcaEnergy)
+        expect(button).not.toHaveAttribute("aria-label")
+        const name = button.textContent ?? ""
+        expect(name).toMatch(/^Method of Thermo record 2: /)
+        expect(name).toContain(button.querySelector(".method-cell-levels")?.textContent ?? "never")
+        expect(name).toContain(button.querySelector(".method-cell-programs")?.textContent ?? "never")
+        expect(name).toMatch(/, details$/)
     })
 
     it("example 1: a different-program geometry. Energy and geometry on line 1, ORCA against energy only on line 2", () => {
@@ -145,7 +155,7 @@ describe("the method column in a table", () => {
                 <NumbersTable rows={[orcaEnergy]} caption="Values" label="Values table" groupLabels={new Map()} hrefs={() => ({ to: null, entryPath: null })} />
             </MemoryRouter>,
         )
-        await user.click(screen.getByRole("button", { name: "Method of Thermo record, details" }))
+        await user.click(screen.getByRole("button", { name: /^Method of Thermo record:/ }))
         expect(screen.getByRole("group", { name: "Method of Thermo record" })).toBeVisible()
     })
 })

@@ -47,14 +47,20 @@ export function writeTableState(search: string, tableId: string, facets: readonl
     return text ? `?${text}` : ""
 }
 
+/** What `dropStale` removed: filter values that match no row, and whether a sort on a missing column went too. */
+export type Dropped = { values: number; sort: boolean }
+
 export type TableStateApi = {
     state: TableState
     setValues: (facetId: string, values: string[]) => void
     setRole: (facetId: string, role: string) => void
     setSort: (sort: SortState | null) => void
     clearAll: () => void
-    /** Removes filter values that match no row and a sort on a column the table does not have; replaces the history entry and returns how many were removed. */
-    dropStale: (present: Readonly<Record<string, ReadonlySet<string>>>, sortable: ReadonlySet<string>) => number
+    /**
+     * Removes filter values that match no row, the role of a filter left with none, and a sort on a column the table
+     * does not have; replaces the history entry and returns what was removed.
+     */
+    dropStale: (present: Readonly<Record<string, ReadonlySet<string>>>, sortable: ReadonlySet<string>) => Dropped
 }
 
 /**
@@ -88,18 +94,19 @@ export function useTableUrlState(tableId: string | null, facets: readonly FacetS
     }, [commit, state])
     const setSort = useCallback((sort: SortState | null) => commit({ ...state, sort }), [commit, state])
     const clearAll = useCallback(() => commit({ filters: {}, sort: state.sort }), [commit, state.sort])
-    const dropStale = useCallback((present: Readonly<Record<string, ReadonlySet<string>>>, sortable: ReadonlySet<string>) => {
-        let dropped = 0
+    const dropStale = useCallback((present: Readonly<Record<string, ReadonlySet<string>>>, sortable: ReadonlySet<string>): Dropped => {
+        let values = 0
         const filters: Record<string, FacetSelection> = {}
         for (const [facetId, selection] of Object.entries(state.filters)) {
             const kept = selection.values.filter((value) => present[facetId]?.has(value))
-            dropped += selection.values.length - kept.length
+            values += selection.values.length - kept.length
+            if (kept.length === 0 && selection.values.length > 0) continue
             filters[facetId] = { ...selection, values: kept }
         }
         const sort = state.sort && !sortable.has(state.sort.id) ? null : state.sort
-        if (state.sort && !sort) dropped += 1
-        if (dropped > 0) commit({ filters, sort }, true)
-        return dropped
+        const sortDropped = Boolean(state.sort) && !sort
+        if (values > 0 || sortDropped) commit({ filters, sort }, true)
+        return { values, sort: sortDropped }
     }, [commit, state])
 
     return { state, setValues, setRole, setSort, clearAll, dropStale }

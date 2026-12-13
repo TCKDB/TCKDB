@@ -21,6 +21,14 @@ describe("entry-numbers.css", () => {
         expect(rule(css, ".entry-numbers-table-box")).toContain("border")
     })
 
+    it("keeps the source-cell rules the home page's kinetics preview still uses", () => {
+        expect(rule(css, ".entry-numbers-table td.entry-numbers-source")).toMatch(/min-width: 12rem/)
+        expect(rule(css, ".entry-numbers-source-level")).toContain("display: block")
+        expect(rule(css, ".entry-numbers-programs")).toContain("display: block")
+        expect(rule(css, ".entry-numbers-roles")).toContain("color: var(--muted)")
+        expect(css).toMatch(/\.entry-numbers-roles,\s*\.entry-numbers-programs\s*\{[^}]*color: var\(--muted\)/)
+    })
+
     it("lets other-version cards shrink and wrap a long ref at 320px", () => {
         expect(rule(css, ".entry-versions-item")).toContain("min-width: 0")
         expect(rule(css, ".entry-versions-item")).toMatch(/grid-template-columns: minmax\(0, 1fr\)/)

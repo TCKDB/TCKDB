@@ -25,6 +25,7 @@ export function FilterBar({ facets, onValues, onRole }: {
     const [open, setOpen] = useState<string | null>(null)
     const base = useId()
     const wrapper = useRef<HTMLDivElement | null>(null)
+    const focusPanel = useRef(false)
     useEffect(() => {
         if (open === null) return undefined
         const away = (event: PointerEvent) => {
@@ -33,6 +34,12 @@ export function FilterBar({ facets, onValues, onRole }: {
         document.addEventListener("pointerdown", away)
         return () => document.removeEventListener("pointerdown", away)
     }, [open])
+    // The panel sits after the whole row of buttons; opened with the keyboard, focus goes into it rather than past the other buttons.
+    useEffect(() => {
+        if (open === null || !focusPanel.current) return
+        focusPanel.current = false
+        document.getElementById(`${base}-${open}-panel`)?.querySelector<HTMLElement>("input")?.focus()
+    }, [open, base])
     const shown = facets.find((facet) => facet.id === open)
     return (
         <div
@@ -56,7 +63,10 @@ export function FilterBar({ facets, onValues, onRole }: {
                         className="record-table-facet-button"
                         aria-expanded={open === facet.id}
                         aria-controls={open === facet.id ? `${base}-${facet.id}-panel` : undefined}
-                        onClick={() => setOpen(open === facet.id ? null : facet.id)}
+                        onClick={(event) => {
+                            focusPanel.current = event.detail === 0 && open !== facet.id
+                            setOpen(open === facet.id ? null : facet.id)
+                        }}
                     >
                         {facet.label}{facet.selected.length > 0 && <span className="record-table-facet-count"> ({facet.selected.length})</span>}
                     </button>

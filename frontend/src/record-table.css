@@ -168,10 +168,9 @@
     position: static;
 }
 
+/* One run of text: the label and its unit wrap together, with the sort mark after them. */
 .record-table-sort {
-    display: inline-flex;
-    align-items: baseline;
-    gap: var(--s-1);
+    display: inline-block;
     padding: 0;
     border: 0;
     background: none;
@@ -184,12 +183,38 @@
 }
 
 .record-table-sort-mark {
+    display: inline-block;
     min-width: .8em;
+    margin-left: var(--s-1);
     color: var(--accent);
 }
 
+.record-table-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* The record's name stays on one line, so its number never splits from it. */
+.record-table .record-table-sticky .entry-numbers-record,
+.record-table .record-table-sticky .entry-numbers-record a {
+    white-space: nowrap;
+}
+
+/* Tighter side padding than a plain data table, so the method column fits beside the values at desktop width. */
+.entry-numbers-table.record-table thead th,
+.entry-numbers-table.record-table tr[id] > * {
+    padding-inline: var(--s-2);
+}
+
 .record-table td.record-table-method {
-    min-width: 18rem;
+    min-width: 17rem;
     max-width: 28rem;
 }
 
@@ -243,8 +268,11 @@
     overflow-x: auto;
 }
 
+/* Keyboard focus scrolls clear of the sticky header and record column; RecordTable sets their measured size over these. */
 .record-table-box {
     container-type: inline-size;
+    scroll-padding-top: 3rem;
+    scroll-padding-left: 8rem;
 }
 
 .method-details-table {
@@ -300,6 +328,12 @@
     .facet-choice {
         align-items: center;
         min-height: 44px;
+    }
+
+    .facet-choice input {
+        inline-size: 1.5rem;
+        block-size: 1.5rem;
+        flex: none;
     }
 
     .record-table-sort,

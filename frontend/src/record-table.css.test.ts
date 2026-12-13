@@ -28,7 +28,7 @@ describe("record-table.css", () => {
     })
 
     it("keeps the method column readable: wide enough for a level line, never wider than a long one", () => {
-        expect(rule(".record-table td.record-table-method")).toMatch(/min-width:\s*18rem/)
+        expect(rule(".record-table td.record-table-method")).toMatch(/min-width:\s*17rem/)
         expect(rule(".record-table td.record-table-method")).toMatch(/max-width:\s*28rem/)
     })
 
@@ -43,6 +43,25 @@ describe("record-table.css", () => {
         expect(phone).toMatch(/\.method-details-table td\s*\{[^}]*display:\s*block/)
         expect(phone).toMatch(/\.method-details-table thead\s*\{[^}]*clip-path/)
         for (const label of ["Level", "Qualifiers", "Program", "From"]) expect(phone).toContain(`content: "${label}"`)
+    })
+
+    it("lays a sort header out as one run of text, so a label and its unit wrap together", () => {
+        expect(rule(".record-table-sort")).toMatch(/display:\s*inline-block/)
+        expect(rule(".record-table-sort")).not.toMatch(/flex/)
+    })
+
+    it("keeps the record's name on one line", () => {
+        expect(rule(".record-table .record-table-sticky .entry-numbers-record")).toMatch(/white-space:\s*nowrap/)
+    })
+
+    it("scrolls keyboard focus clear of the sticky header and record column", () => {
+        expect(rule(".record-table-box")).toMatch(/scroll-padding-top:\s*\d/)
+        expect(rule(".record-table-box")).toMatch(/scroll-padding-left:\s*\d/)
+    })
+
+    it("makes a facet checkbox a 24px target on a phone", () => {
+        const phone = css.slice(css.indexOf("@media (max-width: 40rem)"))
+        expect(phone).toMatch(/\.facet-choice input\s*\{[^}]*inline-size:\s*1\.5rem/)
     })
 
     it("draws no shadow", () => {

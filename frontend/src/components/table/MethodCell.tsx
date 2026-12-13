@@ -4,7 +4,8 @@ import { LevelLabel } from "../LevelLabel"
 
 /**
  * The method of one record in two lines: the levels, then the programs. The whole cell is one button that opens the
- * details; nothing inside it is a link. `detailId` names the details it controls while they are open.
+ * details; nothing inside it is a link. Its name is the visible text between a hidden "Method of <record>:" and
+ * ", details", so what a reader sees is part of what is announced. `detailId` names the details it controls while they are open.
  */
 export function MethodCell({ summary, recordName, label, open, detailId, onToggle }: {
     summary: MethodSummary
@@ -23,9 +24,9 @@ export function MethodCell({ summary, recordName, label, open, detailId, onToggl
             className="method-cell"
             aria-expanded={open}
             aria-controls={open ? detailId : undefined}
-            aria-label={`Method of ${recordName}, details`}
             onClick={onToggle}
         >
+            <span className="record-table-visually-hidden">Method of {recordName}: </span>
             <span className="method-cell-levels">
                 {parts.map((part, index) => (
                     <Fragment key={index}>
@@ -39,6 +40,7 @@ export function MethodCell({ summary, recordName, label, open, detailId, onToggl
                     {rest.length > 0 && <>{structure.length > 0 && " "}<span className="method-cell-divider" aria-hidden="true">│</span> {rest.join(" · ")}</>}
                 </span>
             )}
+            <span className="record-table-visually-hidden">, details</span>
         </button>
     )
 }

@@ -205,6 +205,14 @@ describe("programLabeler", () => {
         expect(label(all, "Gaussian", "16")).toBe("Gaussian 16")
     })
 
+    it("prints up to the first part that differs, not the full version", () => {
+        const all = [summaryOf({ name: "ORCA", version: "6.0.0" }), summaryOf({ name: "ORCA", version: "6.1.0" }), summaryOf({ name: "Arkane", version: "4.0.0" }), summaryOf({ name: "Arkane", version: "4.0.2" })]
+        expect(label(all, "ORCA", "6.0.0")).toBe("ORCA 6.0")
+        expect(label(all, "ORCA", "6.1.0")).toBe("ORCA 6.1")
+        expect(label(all, "Arkane", "4.0.0")).toBe("Arkane 4.0.0")
+        expect(label(all, "Arkane", "4.0.2")).toBe("Arkane 4.0.2")
+    })
+
     it("treats 6, 6.0 and 6.0.0 as one version", () => {
         const all = [summaryOf({ name: "ORCA", version: "6.0.0" }), summaryOf({ name: "ORCA", version: "6" })]
         expect(label(all, "ORCA", "6.0.0")).toBe("ORCA 6")

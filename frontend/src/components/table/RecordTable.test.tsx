@@ -100,6 +100,15 @@ describe("sorting", () => {
         expect(search()).toBe("")
     })
 
+    it("announces a change of sort with the not-a-recommendation sentence, and the note is not its own live region", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(within(screen.getByRole("columnheader", { name: /Enthalpy of formation, 298 K/ })).getByRole("button"))
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 120)) })
+        expect(document.querySelector(".announcer")).toHaveTextContent("Sorted by you: Enthalpy of formation, 298 K, ascending. This is not a recommendation.")
+        expect(document.querySelector(".record-table-sorted")).not.toHaveAttribute("role")
+    })
+
     it("puts a record with no value last in both directions and keeps archive order among equals", () => {
         show(SPECS, "/?thermo.sort=h298f.asc")
         expect(ids().at(-1)).toBe("t3")
@@ -227,6 +236,18 @@ describe("filters", () => {
         expect(search()).toBe("?conformer=cg_1&thermo.level=lot_e2")
     })
 
+    it("says the sort, not a filter, was dropped when the link sorts a column the table lacks, and drops the role of an emptied filter", () => {
+        show(SPECS, "/?thermo.sort=nope.desc&thermo.level=lot_gone&thermo.level.role=geometry&thermo.status=approved")
+        const summary = document.querySelector(".record-table-summary") as HTMLElement
+        expect(summary).toHaveTextContent("1 filter from the link no longer applies.")
+        expect(summary).toHaveTextContent("The sort from the link no longer applies.")
+        expect(search()).toBe("?thermo.status=approved")
+        cleanup()
+        show(SPECS, "/?thermo.sort=nope.desc")
+        expect(screen.getByText("The sort from the link no longer applies.")).toBeVisible()
+        expect(screen.queryByText(/filter from the link/)).toBeNull()
+    })
+
     it("never drops a value from the link while the list is not whole", () => {
         const rows = SPECS.map((spec) => thermoRow(record(spec)))
         render(
@@ -256,6 +277,27 @@ describe("filters", () => {
         expect(document.querySelector(".announcer")).toHaveTextContent("2 of 4 records shown")
     })
 
+    it("keeps a ticked level readable when the role changes to one that level is not used for", async () => {
+        const user = userEvent.setup()
+        show(SPECS, "/?thermo.level=lot_e1")
+        await user.click(button(/^Level of theory/))
+        await user.click(screen.getByRole("radio", { name: "geometry" }))
+        expect(ids()).toEqual([])
+        expect(screen.getByRole("checkbox", { name: /^ccsdt\/ccpvtz \(0\)/ })).toBeChecked()
+        const summary = document.querySelector(".record-table-summary") as HTMLElement
+        expect(summary).toHaveTextContent("Geometry level: ccsdt/ccpvtz")
+        expect(summary).not.toHaveTextContent("lot_")
+    })
+
+    it("speaks a filter change once: the summary is not a live region of its own", async () => {
+        const user = userEvent.setup()
+        show()
+        await tick(user, "Status", "approved")
+        expect(document.querySelector(".record-table-summary")).not.toHaveAttribute("role")
+        expect(document.querySelectorAll("[role='status']")).toHaveLength(0)
+        expect(document.querySelectorAll("[aria-live]")).toHaveLength(1)
+    })
+
     it("closes a facet with Escape and puts focus back on its button", async () => {
         const user = userEvent.setup()
         show()
@@ -265,6 +307,18 @@ describe("filters", () => {
         expect(button("Status")).toHaveAttribute("aria-expanded", "false")
         expect(button("Status")).toHaveFocus()
         expect(screen.queryByRole("group", { name: "Status filter" })).toBeNull()
+    })
+
+    it("moves focus into the panel when a facet is opened with the keyboard, and not when it is clicked", async () => {
+        const user = userEvent.setup()
+        show()
+        button("Status").focus()
+        await user.keyboard("{Enter}")
+        expect(screen.getAllByRole("checkbox")[0]).toHaveFocus()
+        await user.keyboard("{Escape}")
+        expect(button("Status")).toHaveFocus()
+        await user.click(button("Status"))
+        expect(button("Status")).toHaveFocus()
     })
 
     it("closes a facet on a click elsewhere", async () => {
@@ -294,7 +348,7 @@ describe("the box", () => {
     it("opens the method details under the row and closes them with Escape, returning focus to the cell", async () => {
         const user = userEvent.setup()
         show()
-        const cell = screen.getByRole("button", { name: "Method of Thermo record 2, details" })
+        const cell = screen.getByRole("button", { name: /^Method of Thermo record 2:/ })
         await user.click(cell)
         expect(cell).toHaveAttribute("aria-expanded", "true")
         const details = screen.getByRole("group", { name: "Method of Thermo record 2" })
@@ -315,7 +369,8 @@ describe("words and accessibility", () => {
     })
 
     async function violations(): Promise<string[]> {
-        const result = await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } })
+        // Label in name is an experimental rule in this axe version; the method cell's name must contain its visible text.
+        const result = await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false }, "label-content-name-mismatch": { enabled: true } } })
         return result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(" | ")}`)
     }
 
@@ -329,7 +384,7 @@ describe("words and accessibility", () => {
     it("has no axe violation with the method details open", async () => {
         const user = userEvent.setup()
         show()
-        await user.click(screen.getByRole("button", { name: "Method of Thermo record 1, details" }))
+        await user.click(screen.getByRole("button", { name: /^Method of Thermo record 1:/ }))
         expect(await violations()).toEqual([])
     })
 })
