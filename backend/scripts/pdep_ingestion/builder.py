@@ -17,6 +17,8 @@ Data sourcing (per field):
 - Arkane version and RMG-Py commit        <- ``arkane.log`` banner
 - Lennard-Jones parameters per species    <- ``input.py`` ``collisionModel``
 - Origin of those parameters              <- the transport-source declaration, when the caller supplies one
+- Energy-transfer model                   <- ``input.py`` ``energyTransferModel``
+- Origin of that model                    <- the ``energy_transfer`` entry of the same declaration, when supplied
 - Master-equation resolution (E or E,J)   <- ``input.py`` ``activeJRotor``
 
 A field the run does not state is left out of the payload, never filled in: with no ``arkane.log`` the solve names
@@ -155,7 +157,53 @@ class TransportDeclaration:
     literature: dict | None = None
 
 
+#: The same three statements about the network's energy-transfer model.
+EnergyTransferDeclaration = TransportDeclaration
+
 _DECLARATION_KEYS = frozenset({"scientific_origin", "note", "literature"})
+
+#: The top-level key of the declaration file that describes the energy-transfer model, not a species.
+ENERGY_TRANSFER_KEY = "energy_transfer"
+
+
+def _read_declaration_file(path: Path) -> dict:
+    path = Path(path)
+    try:
+        raw = json.loads(path.read_text())
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path.name}: not valid JSON ({exc})") from exc
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path.name}: expected a JSON object mapping species labels to declarations")
+    return raw
+
+
+def _parse_declaration(entry: object, where: str, numbers_from: str) -> TransportDeclaration:
+    """One declaration entry: required ``scientific_origin``, optional ``note`` and ``literature``."""
+    if not isinstance(entry, dict):
+        raise ValueError(f"{where}: expected an object with scientific_origin, note and literature")
+    unknown = sorted(set(entry) - _DECLARATION_KEYS)
+    if unknown:
+        raise ValueError(
+            f"{where}: unknown keys {unknown}; only {sorted(_DECLARATION_KEYS)} are accepted "
+            f"({numbers_from} come from the Arkane input)"
+        )
+    try:
+        origin = ScientificOriginKind(entry.get("scientific_origin"))
+    except ValueError:
+        raise ValueError(
+            f"{where}: scientific_origin must be one of {[kind.value for kind in ScientificOriginKind]}, "
+            f"got {entry.get('scientific_origin')!r}"
+        ) from None
+    note = entry.get("note")
+    if note is not None and (not isinstance(note, str) or not note.strip()):
+        raise ValueError(f"{where}: note must be a non-empty string")
+    literature = entry.get("literature")
+    if literature is not None:
+        try:
+            literature = LiteratureUploadRequest.model_validate(literature).model_dump(mode="json", exclude_none=True)
+        except ValueError as exc:
+            raise ValueError(f"{where}: literature is not a valid literature fragment ({exc})") from exc
+    return TransportDeclaration(origin, note.strip() if note else None, literature)
 
 
 def load_transport_declaration(path: Path) -> dict[str, TransportDeclaration]:
@@ -164,46 +212,27 @@ def load_transport_declaration(path: Path) -> dict[str, TransportDeclaration]:
     Each entry has a required ``scientific_origin`` (``computed``, ``experimental`` or ``estimated``), an optional
     ``note`` and an optional ``literature`` fragment (a DOI or ISBN, or ``kind`` and ``title`` with the other
     fields of the upload's literature fragment). Numbers are not accepted: sigma, epsilon and the rest always come
-    from the Arkane input. Raises ``ValueError`` naming the file and the label on anything else.
+    from the Arkane input. The reserved key ``energy_transfer`` is not a species; see
+    :func:`load_energy_transfer_declaration`. Raises ``ValueError`` naming the file and the label on anything else.
     """
-    path = Path(path)
-    try:
-        raw = json.loads(path.read_text())
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"{path.name}: not valid JSON ({exc})") from exc
-    if not isinstance(raw, dict):
-        raise ValueError(f"{path.name}: expected a JSON object mapping species labels to declarations")
-    declarations: dict[str, TransportDeclaration] = {}
-    for label, entry in raw.items():
-        where = f"{path.name}: {label!r}"
-        if not isinstance(entry, dict):
-            raise ValueError(f"{where}: expected an object with scientific_origin, note and literature")
-        unknown = sorted(set(entry) - _DECLARATION_KEYS)
-        if unknown:
-            raise ValueError(
-                f"{where}: unknown keys {unknown}; only {sorted(_DECLARATION_KEYS)} are accepted "
-                "(collision parameters come from the Arkane input)"
-            )
-        try:
-            origin = ScientificOriginKind(entry.get("scientific_origin"))
-        except ValueError:
-            raise ValueError(
-                f"{where}: scientific_origin must be one of {[kind.value for kind in ScientificOriginKind]}, "
-                f"got {entry.get('scientific_origin')!r}"
-            ) from None
-        note = entry.get("note")
-        if note is not None and (not isinstance(note, str) or not note.strip()):
-            raise ValueError(f"{where}: note must be a non-empty string")
-        literature = entry.get("literature")
-        if literature is not None:
-            try:
-                literature = LiteratureUploadRequest.model_validate(literature).model_dump(
-                    mode="json", exclude_none=True
-                )
-            except ValueError as exc:
-                raise ValueError(f"{where}: literature is not a valid literature fragment ({exc})") from exc
-        declarations[label] = TransportDeclaration(origin, note.strip() if note else None, literature)
-    return declarations
+    raw = _read_declaration_file(path)
+    return {
+        label: _parse_declaration(entry, f"{Path(path).name}: {label!r}", "collision parameters")
+        for label, entry in raw.items()
+        if label != ENERGY_TRANSFER_KEY
+    }
+
+
+def load_energy_transfer_declaration(path: Path) -> EnergyTransferDeclaration | None:
+    """Read the origin of the network's energy-transfer model from the ``energy_transfer`` key of the same file.
+
+    The entry has the shape of a species entry. None when the key is absent. Raises ``ValueError`` naming the file
+    and ``energy_transfer`` on anything else.
+    """
+    raw = _read_declaration_file(path)
+    if ENERGY_TRANSFER_KEY not in raw:
+        return None
+    return _parse_declaration(raw[ENERGY_TRANSFER_KEY], f"{Path(path).name}: {ENERGY_TRANSFER_KEY!r}", "energy-transfer parameters")
 
 
 def _transport_block(
@@ -323,6 +352,7 @@ class GapReport:
     unstorable_fields: list[str] = field(default_factory=list)
     transport_declared: list[str] = field(default_factory=list)
     transport_undeclared: list[str] = field(default_factory=list)
+    energy_transfer_origin_declared: bool | None = None
     followups: list[str] = field(default_factory=list)
     data_files_from_data_root: list[str] = field(default_factory=list)
 
@@ -566,6 +596,7 @@ def build_network_pdep_request(
     *,
     include_artifacts: bool = False,
     transport_declaration: Mapping[str, TransportDeclaration] | None = None,
+    energy_transfer_declaration: EnergyTransferDeclaration | None = None,
     data_root: Path | None = None,
 ):
     """Build a validated ``NetworkPDepUploadRequest`` from an Arkane run dir.
@@ -577,6 +608,8 @@ def build_network_pdep_request(
         large files (e.g. the 3 MB hindered-rotor ``scan.out``) are not read.
     :param transport_declaration: Origin of each species' collision parameters; see
         :func:`build_network_pdep_payload`.
+    :param energy_transfer_declaration: Origin of the energy-transfer model; see
+        :func:`build_network_pdep_payload`.
     :param data_root: Directory searched for ``Log()`` files and data files not found under ``<run_dir>/Data``.
     :returns: A ``NetworkPDepUploadRequest`` (schema-validated).
     """
@@ -584,6 +617,7 @@ def build_network_pdep_request(
         run_dir,
         include_artifacts=include_artifacts,
         transport_declaration=transport_declaration,
+        energy_transfer_declaration=energy_transfer_declaration,
         data_root=data_root,
     )
     # Imported lazily so the parser modules stay importable without the app.
@@ -624,6 +658,7 @@ def build_network_pdep_payload(
     include_artifacts: bool = False,
     network_only: bool = False,
     transport_declaration: Mapping[str, TransportDeclaration] | None = None,
+    energy_transfer_declaration: EnergyTransferDeclaration | None = None,
     data_root: Path | None = None,
 ) -> tuple[dict, GapReport]:
     """Build the request as a plain dict plus a :class:`GapReport`.
@@ -640,6 +675,10 @@ def build_network_pdep_payload(
     is listed in ``GapReport.transport_undeclared``; a declared label the input does not define raises
     ``ValueError``.
 
+    ``energy_transfer_declaration`` (from :func:`load_energy_transfer_declaration`) states the origin of the
+    network-wide energy-transfer model. Without one the entry states no origin and carries the fixed note; a
+    declaration for a run with no energyTransferModel raises ``ValueError``.
+
     Split out from :func:`build_network_pdep_request` so callers (the CLI and
     tests) can inspect coverage without importing the app / validating.
     """
@@ -654,6 +693,11 @@ def build_network_pdep_payload(
         raise ValueError(
             f"transport declaration names {unknown}, which the Arkane input does not define "
             f"(species in the input: {sorted(inp.species)})"
+        )
+
+    if energy_transfer_declaration is not None and not inp.energy_transfer:
+        raise ValueError(
+            f"an {ENERGY_TRANSFER_KEY} declaration was given but the Arkane input states no energyTransferModel"
         )
 
     # Per-calc software is derived from the run's declared level(s) of theory,
@@ -1385,19 +1429,26 @@ def build_network_pdep_payload(
     # warns about the limitation instead of the payload fabricating specificity.
     if inp.energy_transfer:
         et = inp.energy_transfer
-        solve["energy_transfer"] = [
-            {
-                "scope": "network_wide",
-                "model": et.model,
-                "alpha0_cm_inv": et.alpha0_cm_inv,
-                "t_exponent": et.t_exponent,
-                "t_ref_k": et.t_ref_k,
-                "note": (
-                    "The run declared a single energyTransferModel for the "
-                    "whole network; no per-well value was determined."
-                ),
-            }
-        ]
+        entry = {
+            "scope": "network_wide",
+            "model": et.model,
+            "alpha0_cm_inv": et.alpha0_cm_inv,
+            "t_exponent": et.t_exponent,
+            "t_ref_k": et.t_ref_k,
+        }
+        if energy_transfer_declaration is None:
+            entry["note"] = (
+                "The run declared a single energyTransferModel for the "
+                "whole network; no per-well value was determined."
+            )
+        else:
+            entry["scientific_origin"] = energy_transfer_declaration.scientific_origin.value
+            if energy_transfer_declaration.literature is not None:
+                entry["literature"] = dict(energy_transfer_declaration.literature)
+            if energy_transfer_declaration.note:
+                entry["note"] = energy_transfer_declaration.note
+        solve["energy_transfer"] = [entry]
+        gap.energy_transfer_origin_declared = energy_transfer_declaration is not None
 
     # Source calculations: species sp -> well_energy, freq -> well_freq;
     # TS sp -> barrier_energy, freq -> barrier_freq.
@@ -1566,6 +1617,7 @@ def build_dual_form_payload(
     include_artifacts: bool = False,
     species_aliases: Mapping[str, str] | None = None,
     transport_declaration: Mapping[str, TransportDeclaration] | None = None,
+    energy_transfer_declaration: EnergyTransferDeclaration | None = None,
 ) -> tuple[dict, GapReport]:
     """Build a dual-form request dict (Chebyshev + PLOG) from two Arkane runs.
 
@@ -1596,7 +1648,10 @@ def build_dual_form_payload(
     :func:`_validate_species_aliases` rejects the maps that cannot be right.
     """
     request_dict, gap = build_network_pdep_payload(
-        cheb_run_dir, include_artifacts=include_artifacts, transport_declaration=transport_declaration
+        cheb_run_dir,
+        include_artifacts=include_artifacts,
+        transport_declaration=transport_declaration,
+        energy_transfer_declaration=energy_transfer_declaration,
     )
     solve = request_dict.get("solve")
     if not solve or not solve.get("channel_kinetics"):
@@ -1689,6 +1744,7 @@ def build_dual_form_request(
     include_artifacts: bool = False,
     species_aliases: Mapping[str, str] | None = None,
     transport_declaration: Mapping[str, TransportDeclaration] | None = None,
+    energy_transfer_declaration: EnergyTransferDeclaration | None = None,
 ):
     """Build a validated dual-form ``NetworkPDepUploadRequest`` from two runs.
 
@@ -1704,6 +1760,7 @@ def build_dual_form_request(
         include_artifacts=include_artifacts,
         species_aliases=species_aliases,
         transport_declaration=transport_declaration,
+        energy_transfer_declaration=energy_transfer_declaration,
     )
     from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
 
