@@ -2,7 +2,7 @@
 
 ## 0.208.0 - 2026-12-13
 
-`ArtifactIn` gains `content_encoding`, `identity` (the default, unchanged) or `zstd`. Under `zstd`, `content_base64` holds one zstd frame of the file, and `sha256` and `bytes` are required and describe the raw file. The server decompresses the frame once, while the request is validated, and everything after it reads the raw file. A frame is never expanded past its declared `bytes`: a declared size over 64 MiB, and a request whose raw artifacts total over 200 MiB, are refused before any frame is decoded. The refusal-code list gains `artifact_decompression_failed` (not exactly one complete frame), `artifact_decompressed_too_large` (the frame holds more than its declared `bytes`) and `artifact_zstd_declaration_missing` (`sha256` or `bytes` absent), all 422; a wrong raw digest or size answers `artifact_sha256_mismatch` or `artifact_size_mismatch`. `MAX_ARTIFACT_BYTES`, `MAX_TOTAL_UPLOAD_BYTES` and `ArtifactCarryingRequest` are exported from `tckdb_schemas.fragments.artifact`. The package now needs `zstandard>=0.23` and `pydantic>=2.7`. The queued form of an upload job keeps the frame it was sent as.
+`ArtifactIn` gains `content_encoding`, `identity` (the default, unchanged) or `zstd`: `content_base64` then holds one zstd frame of the file, and `sha256` and `bytes` are required and describe the raw file. The server decompresses it once, while the request is validated, never past the declared `bytes`; a declared size over 64 MiB, or raw artifacts totalling over 200 MiB in one request, are refused before any decode. New 422 codes: `artifact_decompression_failed`, `artifact_decompressed_too_large`, `artifact_zstd_declaration_missing`. The package needs `zstandard>=0.23` and `pydantic>=2.7`.
 
 ## 0.207.13 - 2026-12-12
 

@@ -433,7 +433,8 @@ def test_a_code_dropped_from_the_contract_is_reported_missing(committed_codes: s
 #: 663_683 to about 710_000 bytes at 0.162.0 (more register entries, each listed on every surface that reaches it).
 #: About 726_000 at 0.201.0 (two thermo checks become warnings, one more register entry).
 #: About 728_200 at 0.205.0 (a k(T,P) table on the network upload: two models, seven refusal codes).
-MARKDOWN_BYTE_CEILING = 729_500
+#: About 730_500 at 0.208.0 (artifact content encoding: one request validator and three refusal codes on four surfaces).
+MARKDOWN_BYTE_CEILING = 731_000
 
 
 def test_the_contract_stays_readable_in_pieces(committed_markdown: str) -> None:

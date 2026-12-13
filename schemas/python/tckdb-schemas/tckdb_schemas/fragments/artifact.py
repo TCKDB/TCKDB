@@ -188,7 +188,7 @@ def _artifact_entries(data: Any) -> list[dict[str, Any]]:
 
 
 def check_declared_artifact_totals(data: Any) -> None:
-    """Refuse a request body whose raw artifact bytes pass the caps, before any frame is decoded.
+    """Refuse a request whose raw artifacts pass the size caps, before any decode.
 
     Runs only when some artifact is zstd: an identity-only request is judged where it always was. A zstd artifact
     counts as its declared ``bytes``, an identity one as the size its base64 decodes to. A value that is not
@@ -221,7 +221,7 @@ class ArtifactCarryingRequest(SchemaBase):
 
     @model_validator(mode="before")
     @classmethod
-    def _check_declared_artifact_totals(cls, data: Any) -> Any:
+    def _check_totals(cls, data: Any) -> Any:
         check_declared_artifact_totals(data)
         return data
 
@@ -245,12 +245,11 @@ class ArtifactIn(SchemaBase):
         :data:`KIND_ALLOWED_EXTENSIONS` for the supplied ``kind`` and
         must pass the character / length / leading-character rules in
         :func:`_validate_filename`.
-    :param content_base64: Base64-encoded file content, or under
-        ``content_encoding="zstd"`` the base64 of one zstd frame of the file.
-    :param content_encoding: ``identity`` (the default) sends the file as is;
-        ``zstd`` sends one zstd frame, which the server decompresses once,
-        while the request is validated. ``sha256`` and ``bytes`` always
-        describe the raw file, and are required under ``zstd``.
+    :param content_base64: Base64-encoded file content (under ``zstd``, of one
+        zstd frame of the file).
+    :param content_encoding: ``identity`` (the default) or ``zstd``; the server
+        decompresses a frame once, while the request is validated. ``sha256``
+        and ``bytes`` describe the raw file and are required under ``zstd``.
     :param sha256: Optional SHA-256 hash declared by the uploader. Must be
         64 lowercase hex characters; if provided, the server verifies it
         matches the content.
@@ -264,8 +263,7 @@ class ArtifactIn(SchemaBase):
     content_encoding: Literal["identity", "zstd"] = Field(
         default="identity",
         description=(
-            "How content_base64 is encoded: identity, or zstd (one zstd frame of the file). "
-            "Under zstd, sha256 and bytes are required and describe the raw file."
+            "identity, or zstd: one zstd frame of the file, with sha256 and bytes required for the raw file."
         ),
     )
     sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
@@ -285,7 +283,7 @@ class ArtifactIn(SchemaBase):
 
     @model_validator(mode="after")
     def _decode_content(self) -> "ArtifactIn":
-        """Replace a zstd frame with the raw file it holds, so every reader after this sees the file."""
+        """Replace a zstd frame with the raw file it holds."""
         if self.content_encoding != "zstd":
             return self
         if self.sha256 is None or self.bytes is None:
