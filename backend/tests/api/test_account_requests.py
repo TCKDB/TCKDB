@@ -10,6 +10,7 @@ from app.db.models.account_request import AccountRequest
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole
 from app.db.models.contributor_group import ContributorGroup, ContributorGroupMembership
+from tests.api import _registration_support as _support
 from tests.api._registration_support import (
     FORM_URL,
     ORCID,
@@ -26,6 +27,12 @@ from tests.api._registration_support import (
     submit,
     walk_keys,
 )
+
+# The registration fixtures, taken by name so no other API test module can pick them up by accident.
+app = _support.app
+anon = _support.anon
+admin = _support.admin
+group_ref = _support.group_ref
 
 
 def _rows(db_session) -> list[AccountRequest]:
@@ -88,11 +95,12 @@ class TestPublicForm:
         assert refused.status_code == 409
         assert refused.json()["code"] == "email_taken"
 
-    def test_a_taken_username_gets_the_same_answer(self, anon, group_ref, db_session):
+    def test_a_taken_username_gets_the_same_answer(self, anon, admin, group_ref, db_session):
         make_user(db_session, "newperson")
         resp = submit(anon, group_ref)
         assert resp.status_code == 202
         assert resp.json() == RECEIVED
+        assert first_pending(admin)["username_matches_existing_account"] is True
 
     def test_a_filled_honeypot_is_answered_and_stores_nothing(self, anon, group_ref, db_session):
         resp = submit(anon, group_ref, website="http://spam.example")
@@ -112,6 +120,17 @@ class TestPublicForm:
         resp = submit(anon, group_ref, email="two@example.org", requested_username="two")
         assert resp.status_code == 503
         assert resp.json()["code"] == "account_request_queue_full"
+
+    def test_a_repeat_of_a_pending_address_is_answered_when_the_queue_is_full(
+        self, anon, admin, group_ref, db_session, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "account_request_max_pending", 1)
+        assert submit(anon, group_ref).status_code == 202
+        again = submit(anon, group_ref, email="NEW.person@example.org")
+        assert again.status_code == 202
+        assert again.json() == RECEIVED
+        assert first_pending(admin)["submit_count"] == 2
+        assert submit(anon, group_ref, email="two@example.org", requested_username="two").status_code == 503
 
     def test_unknown_group_is_a_404(self, anon):
         resp = submit(anon, "grp_doesnotexist")
@@ -158,6 +177,28 @@ class TestPublicForm:
 
     def test_neither_group_choice_is_422(self, anon):
         assert anon.post(FORM_URL, json=form()).status_code == 422
+
+    def test_an_orcid_url_longer_than_forty_characters_is_accepted(self, anon, group_ref, db_session):
+        url = f"https://www.orcid.org/{ORCID}"
+        assert len(url) > 40
+        assert submit(anon, group_ref, orcid=url).status_code == 202
+        assert _rows(db_session)[0].orcid == ORCID
+
+    @pytest.mark.parametrize(
+        "field", ["full_name", "message", "affiliation", "orcid", "requested_username", "proposed_group_name", "email"]
+    )
+    def test_a_control_character_is_a_422_that_echoes_nothing(self, anon, group_ref, field):
+        marker = "marker-7d1e"
+        body = form(group_ref, **{field: f"{marker}\x00{marker}"})
+        if field == "proposed_group_name":
+            body.pop("group_ref")
+        resp = anon.post(FORM_URL, json=body)
+        assert resp.status_code == 422
+        assert marker not in resp.text
+
+    def test_a_message_may_span_lines(self, anon, group_ref, db_session):
+        assert submit(anon, group_ref, message="line one\nline two").status_code == 202
+        assert _rows(db_session)[0].message == "line one\nline two"
 
     def test_orcid_is_stored_normalised(self, anon, group_ref, db_session):
         submit(anon, group_ref, orcid="0000000218250097")

@@ -16,7 +16,7 @@ from app.api.deps import get_db, get_write_db, require_session_admin
 from app.api.routes._pagination import PaginatedResponse
 from app.api.server_faults import ServerFaultRoute
 from app.db.models.app_user import AppUser
-from app.db.models.common import AccountRequestStatus, ContributorGroupStatus
+from app.db.models.common import AccountRequestStatus, AppUserRole, ContributorGroupStatus
 from app.db.models.contributor_group import ContributorGroup, ContributorGroupMembership
 from app.schemas.entities.account_request import (
     AdminAccountRequest,
@@ -322,14 +322,19 @@ def reissue_invite(
 ) -> InviteIssued:
     """Mint a new invite link for an account that has no password yet, revoking its earlier link.
 
-    An account that already has a password is refused (409 ``account_has_credential``).
+    An account that already has a password or a live API key is refused (409 ``account_has_credential``), and so is
+    one that is not a plain contributor (409 ``account_role_not_invitable``).
     """
     response.headers.update(_NO_STORE)
     user = contributor_groups.get_user_by_username(session, username)
-    if user.password_hash is not None:
-        raise HTTPException(status_code=409, detail="account_has_credential: This account already has a password.")
+    if user.password_hash is not None or auth.account_has_api_key(session, user):
+        raise HTTPException(status_code=409, detail="account_has_credential: This account already has a credential.")
     if not user.is_active:
         raise HTTPException(status_code=409, detail="account_inactive: This account is inactive.")
+    if user.role is not AppUserRole.user:
+        raise HTTPException(
+            status_code=409, detail="account_role_not_invitable: Only a contributor account gets an invite link."
+        )
     row, token = auth.issue_invite(session, user, actor=admin)
     return InviteIssued(username=user.username, token=token, expires_at=row.expires_at)
 

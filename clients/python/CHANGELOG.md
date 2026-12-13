@@ -2,7 +2,7 @@
 
 ## 0.271.0
 
-`RejectionCode` gains `ACCOUNT_HAS_CREDENTIAL`, `ACCOUNT_INACTIVE`, `ACCOUNT_REQUESTS_CLOSED`, `ACCOUNT_REQUEST_GROUP_ACTION_INVALID`, `ACCOUNT_REQUEST_GROUP_REQUIRED`, `ACCOUNT_REQUEST_NOT_FOUND`, `ACCOUNT_REQUEST_NOT_PENDING`, `ACCOUNT_REQUEST_QUEUE_FULL`, `INVITE_ALREADY_USED`, `INVITE_EXPIRED`, `INVITE_INVALID`, `INVITE_NOT_FOUND` and `ORCID_TAKEN`. The parity ledger lists the account-request form, the invite routes and the maintainer's account-request routes as not applicable. No client behaviour changed.
+`RejectionCode` gains `ACCOUNT_HAS_CREDENTIAL`, `ACCOUNT_INACTIVE`, `ACCOUNT_REQUESTS_CLOSED`, `ACCOUNT_REQUEST_GROUP_ACTION_INVALID`, `ACCOUNT_REQUEST_GROUP_REQUIRED`, `ACCOUNT_REQUEST_NOT_FOUND`, `ACCOUNT_REQUEST_NOT_PENDING`, `ACCOUNT_REQUEST_QUEUE_FULL`, `ACCOUNT_ROLE_NOT_INVITABLE`, `INVITE_ALREADY_USED`, `INVITE_EXPIRED`, `INVITE_INVALID`, `INVITE_NOT_FOUND` and `ORCID_TAKEN`. The parity ledger lists the account-request form, the invite routes and the maintainer's account-request routes as not applicable. No client behaviour changed.
 
 ## 0.270.0
 

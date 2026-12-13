@@ -90,6 +90,7 @@ class RejectionCode(str, Enum):
     ACCOUNT_REQUEST_NOT_FOUND = "account_request_not_found"
     ACCOUNT_REQUEST_NOT_PENDING = "account_request_not_pending"
     ACCOUNT_REQUESTS_CLOSED = "account_requests_closed"
+    ACCOUNT_ROLE_NOT_INVITABLE = "account_role_not_invitable"
     AMBIGUOUS_CONFORMER_SELECTION_LOCATOR = "ambiguous_conformer_selection_locator"
     ANONYMOUS_BODY_TOO_LARGE = "anonymous_body_too_large"
     APPLIED_ENERGY_CORRECTION_SOURCE_CALCULATION_OWNER_MISMATCH = "applied_energy_correction_source_calculation_owner_mismatch"
@@ -934,6 +935,7 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.ACCOUNT_HAS_CREDENTIAL,
         RejectionCode.ACCOUNT_INACTIVE,
         RejectionCode.ACCOUNT_REQUEST_NOT_PENDING,
+        RejectionCode.ACCOUNT_ROLE_NOT_INVITABLE,
         RejectionCode.APPROVED_RECORD_BASIS_LOST,
         RejectionCode.ATOM_MAP_ELEMENT_NOT_CONSERVED,
         RejectionCode.ATOM_MAP_NOT_A_BIJECTION,
@@ -1009,6 +1011,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.ACCOUNT_REQUEST_NOT_FOUND: frozenset({404}),
     RejectionCode.ACCOUNT_REQUEST_NOT_PENDING: frozenset({409}),
     RejectionCode.ACCOUNT_REQUESTS_CLOSED: frozenset({403}),
+    RejectionCode.ACCOUNT_ROLE_NOT_INVITABLE: frozenset({409}),
     RejectionCode.AMBIGUOUS_CONFORMER_SELECTION_LOCATOR: frozenset({422}),
     RejectionCode.ANONYMOUS_BODY_TOO_LARGE: frozenset({413}),
     RejectionCode.APPLIED_ENERGY_CORRECTION_SOURCE_CALCULATION_OWNER_MISMATCH: frozenset({422}),

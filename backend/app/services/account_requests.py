@@ -10,11 +10,13 @@ the database sets come from its clock, as the column defaults do.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 
 from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.api.config import settings
@@ -46,6 +48,8 @@ logger = logging.getLogger(__name__)
 ACCOUNT_REQUEST_NOT_FOUND = "account_request_not_found"
 ACCOUNT_REQUEST_NOT_PENDING = "account_request_not_pending"
 ACCOUNT_REQUEST_QUEUE_FULL = "account_request_queue_full"
+ACCOUNT_REQUEST_UNAVAILABLE = "account_request_unavailable"
+ACCOUNT_REQUEST_FAILED = "account_request_failed"
 GROUP_REQUIRED = "account_request_group_required"
 GROUP_ACTION_INVALID = "account_request_group_action_invalid"
 USERNAME_TAKEN = "username_taken"
@@ -76,6 +80,33 @@ class AccountRequestRefused(Exception):
         self.detail = message
 
 
+@contextmanager
+def _scrubbed_driver_errors(action: str) -> Iterator[None]:
+    """Turn a driver error into a coded refusal that names no value.
+
+    SQLAlchemy's error text carries every bound parameter, which here is the requester's address, name and message,
+    so only the exception type and SQLSTATE are logged and the driver's error is dropped.
+    """
+    try:
+        yield
+    except AccountRequestRefused:
+        raise
+    except DBAPIError as exc:
+        logger.error(
+            "account request %s failed: %s sqlstate=%s",
+            action,
+            type(exc).__name__,
+            getattr(exc.orig, "sqlstate", None),
+        )
+        if isinstance(exc, OperationalError):
+            raise AccountRequestRefused(
+                ACCOUNT_REQUEST_UNAVAILABLE, 503, "Database temporarily unavailable. Retry shortly."
+            ) from None
+        raise AccountRequestRefused(
+            ACCOUNT_REQUEST_FAILED, 500, "The database refused this request and nothing from it was saved."
+        ) from None
+
+
 def _taken(code: str) -> AccountRequestRefused:
     return AccountRequestRefused(code, 409, _TAKEN_MESSAGES[code])
 
@@ -103,37 +134,48 @@ def submit(session: Session, body: AccountRequestCreate) -> None:
     if body.website and body.website.strip():
         return
     group = _form_group(session, body.group_ref) if body.group_ref is not None else None
-    purge_expired(session)
-    pending = session.scalar(
-        select(func.count()).select_from(AccountRequest).where(AccountRequest.status == AccountRequestStatus.pending)
-    )
-    if (pending or 0) >= settings.account_request_max_pending:
-        raise AccountRequestRefused(
-            ACCOUNT_REQUEST_QUEUE_FULL, 503, "Too many requests are waiting for review; try again later."
-        )
     table = AccountRequest.__table__
-    # A Core insert does not run the mapper's public-ref listener, so the ref is set here.
-    stmt = pg_insert(table).values(
-        public_ref=make_opaque_ref("areq"),
-        status=AccountRequestStatus.pending,
-        requested_username=body.requested_username,
-        full_name=body.full_name,
-        email=body.email,
-        orcid=body.orcid,
-        affiliation=body.affiliation,
-        message=body.message,
-        requested_group_id=group.id if group is not None else None,
-        proposed_group_name=body.proposed_group_name,
-        submit_count=1,
-        last_submitted_at=func.now(),
-    )
-    session.execute(
-        stmt.on_conflict_do_update(
-            index_elements=[func.lower(table.c.email)],
-            index_where=text("status = 'pending'"),
-            set_={"submit_count": table.c.submit_count + 1, "last_submitted_at": func.now()},
+    with _scrubbed_driver_errors("submission"):
+        purge_expired(session)
+        # A repeat of an address already pending adds no row, so a full queue still answers it.
+        repeat = session.scalar(
+            select(AccountRequest.id).where(
+                AccountRequest.status == AccountRequestStatus.pending,
+                func.lower(AccountRequest.email) == func.lower(body.email),
+            )
         )
-    )
+        if repeat is None:
+            pending = session.scalar(
+                select(func.count())
+                .select_from(AccountRequest)
+                .where(AccountRequest.status == AccountRequestStatus.pending)
+            )
+            if (pending or 0) >= settings.account_request_max_pending:
+                raise AccountRequestRefused(
+                    ACCOUNT_REQUEST_QUEUE_FULL, 503, "Too many requests are waiting for review; try again later."
+                )
+        # A Core insert does not run the mapper's public-ref listener, so the ref is set here.
+        stmt = pg_insert(table).values(
+            public_ref=make_opaque_ref("areq"),
+            status=AccountRequestStatus.pending,
+            requested_username=body.requested_username,
+            full_name=body.full_name,
+            email=body.email,
+            orcid=body.orcid,
+            affiliation=body.affiliation,
+            message=body.message,
+            requested_group_id=group.id if group is not None else None,
+            proposed_group_name=body.proposed_group_name,
+            submit_count=1,
+            last_submitted_at=func.now(),
+        )
+        session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[func.lower(table.c.email)],
+                index_where=text("status = 'pending'"),
+                set_={"submit_count": table.c.submit_count + 1, "last_submitted_at": func.now()},
+            )
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -185,7 +227,11 @@ def _usernames(session: Session, ids: set[int]) -> dict[int, str]:
 
 
 def _views(session: Session, rows: list[AccountRequest]) -> list[AdminAccountRequest]:
-    """The rows as maintainers see them; every lookup is one query for the whole page."""
+    """The rows as maintainers see them; every lookup is one query for the whole page.
+
+    Earlier requests are linked by address or ORCID iD. Approval clears the address, so an approved request is found
+    again by its ORCID iD only; ``email_matches_existing_account`` still flags the address.
+    """
     if not rows:
         return []
     people = _usernames(
@@ -402,6 +448,11 @@ def approve(session: Session, ref: str, body: ApproveRequest, *, actor: AppUser)
     behind. The plain token is in the returned value only.
     """
     row = _locked_pending(session, ref)
+    with _scrubbed_driver_errors("approval"):
+        return _approve_locked(session, row, body, actor=actor)
+
+
+def _approve_locked(session: Session, row: AccountRequest, body: ApproveRequest, *, actor: AppUser) -> ApproveResponse:
     try:
         with session.begin_nested():
             username = body.username or row.requested_username
@@ -456,9 +507,10 @@ def approve(session: Session, ref: str, body: ApproveRequest, *, actor: AppUser)
 def decline(session: Session, ref: str, *, note: str | None, actor: AppUser) -> AccountRequest:
     """Close a pending request without an account; nothing is sent to the requester."""
     row = _locked_pending(session, ref)
-    row.status = AccountRequestStatus.declined
-    row.decided_at = func.now()
-    row.decided_by = actor.id
-    row.decision_note = note
-    session.flush()
+    with _scrubbed_driver_errors("decision"):
+        row.status = AccountRequestStatus.declined
+        row.decided_at = func.now()
+        row.decided_by = actor.id
+        row.decision_note = note
+        session.flush()
     return row

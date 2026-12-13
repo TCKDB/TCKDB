@@ -2386,6 +2386,7 @@ Refusals a client can receive that no producer route's code path was traced to: 
 - `account_request_not_found` (404)
 - `account_request_not_pending` (409)
 - `account_requests_closed` (403)
+- `account_role_not_invitable` (409)
 - `assessment_input_check_limit` (422)
 - `browse_parameter_removed` (422)
 - `calculation_handle_conflict` (422)

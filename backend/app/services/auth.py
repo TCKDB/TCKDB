@@ -640,6 +640,14 @@ def revoke_live_invite(session: Session, user: AppUser) -> bool:
     return True
 
 
+def account_has_api_key(session: Session, user: AppUser) -> bool:
+    """Whether the account holds an API key that is not revoked."""
+    return (
+        session.scalar(select(ApiKey.id).where(ApiKey.user_id == user.id, ApiKey.revoked_at.is_(None)).limit(1))
+        is not None
+    )
+
+
 def issue_invite(
     session: Session,
     user: AppUser,

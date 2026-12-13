@@ -76,7 +76,7 @@
           "orcid": {
             "anyOf": [
               {
-                "maxLength": 40,
+                "maxLength": 64,
                 "type": "string"
               },
               {
@@ -92438,7 +92438,7 @@
         ]
       },
       "post": {
-        "description": "Mint a new invite link for an account that has no password yet, revoking its earlier link.\n\nAn account that already has a password is refused (409 ``account_has_credential``).",
+        "description": "Mint a new invite link for an account that has no password yet, revoking its earlier link.\n\nAn account that already has a password or a live API key is refused (409 ``account_has_credential``), and so is\none that is not a plain contributor (409 ``account_role_not_invitable``).",
         "operationId": "reissue_invite_api_v1_admin_accounts__username__invite_post",
         "parameters": [
           {

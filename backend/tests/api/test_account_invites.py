@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select, text
 
 from app.db.models.account_request import AccountInvite, AccountRequest
+from app.db.models.api_key import ApiKey
 from app.db.models.app_user import AppUser
+from app.db.models.common import AppUserRole
+from tests.api import _registration_support as _support
 from tests.api._registration_support import (
     PASSWORD,
     QUEUE_URL,
@@ -19,6 +22,12 @@ from tests.api._registration_support import (
     make_user,
     submit,
 )
+
+# The registration fixtures, taken by name so no other API test module can pick them up by accident.
+app = _support.app
+anon = _support.anon
+admin = _support.admin
+group_ref = _support.group_ref
 
 INSPECT = "/api/v1/auth/invites/inspect"
 REDEEM = "/api/v1/auth/invites/redeem"
@@ -166,6 +175,29 @@ class TestReissueRefusals:
         db_session.flush()
         resp = admin.post("/api/v1/admin/accounts/newperson/invite")
         assert (resp.status_code, resp.json()["code"]) == (409, "account_inactive")
+
+    @pytest.mark.parametrize("role", [AppUserRole.admin, AppUserRole.curator])
+    def test_a_maintainer_or_curator_gets_no_link(self, admin, db_session, role):
+        user = make_user(db_session, "staffer", role)
+        user.password_hash = None
+        db_session.flush()
+        resp = admin.post("/api/v1/admin/accounts/staffer/invite")
+        assert (resp.status_code, resp.json()["code"]) == (409, "account_role_not_invitable")
+
+    def test_an_account_with_a_live_api_key_gets_no_link(self, admin, db_session):
+        user = make_user(db_session, "keyholder")
+        user.password_hash = None
+        db_session.add(ApiKey(user_id=user.id, key_hash="0" * 64))
+        db_session.flush()
+        resp = admin.post("/api/v1/admin/accounts/keyholder/invite")
+        assert (resp.status_code, resp.json()["code"]) == (409, "account_has_credential")
+
+    def test_a_revoked_api_key_does_not_block_a_link(self, admin, db_session):
+        user = make_user(db_session, "oldkey")
+        user.password_hash = None
+        db_session.add(ApiKey(user_id=user.id, key_hash="1" * 64, revoked_at=datetime(2026, 1, 1)))
+        db_session.flush()
+        assert admin.post("/api/v1/admin/accounts/oldkey/invite").status_code == 201
 
     def test_an_unknown_account(self, admin):
         resp = admin.post("/api/v1/admin/accounts/nobody-here/invite")

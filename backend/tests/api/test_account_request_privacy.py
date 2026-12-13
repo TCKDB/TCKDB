@@ -9,11 +9,13 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import DataError, OperationalError
 
 from app.api.config import settings
 from app.db.models.account_request import AccountRequest
 from app.db.models.common import AppUserRole
 from app.services import account_requests
+from tests.api import _registration_support as _support
 from tests.api._registration_support import (
     QUEUE_URL,
     approve,
@@ -21,6 +23,12 @@ from tests.api._registration_support import (
     make_user,
     submit,
 )
+
+# The registration fixtures, taken by name so no other API test module can pick them up by accident.
+app = _support.app
+anon = _support.anon
+admin = _support.admin
+group_ref = _support.group_ref
 
 SENTINEL = "sentinel.7f3a91@example.org"
 SENTINEL_NAME = "Sentinel Persona Quux"
@@ -188,3 +196,65 @@ class TestNoLogging:
             assert SENTINEL not in str(record.args)
             assert SENTINEL not in str(record.exc_info)
         assert db_session.scalar(select(AccountRequest.id).limit(1)) is not None
+
+
+class _FakeDriverError(Exception):
+    """A driver exception; its ``sqlstate`` is what a handler may log."""
+
+    sqlstate = "22021"
+
+
+def _driver_failure(kind):
+    """A SQLAlchemy driver error whose text, like the real one, carries the bound parameters."""
+    return kind(
+        "INSERT INTO account_request (email, full_name) VALUES (%(email)s, %(full_name)s)",
+        {"email": SENTINEL, "full_name": SENTINEL_NAME},
+        _FakeDriverError(f"cannot store {SENTINEL}"),
+    )
+
+
+class TestDriverErrorsNameNoValue:
+    @pytest.mark.parametrize(
+        ("kind", "status", "code"),
+        [
+            (OperationalError, 503, "account_request_unavailable"),
+            (DataError, 500, "account_request_failed"),
+        ],
+    )
+    def test_a_form_write_failure_is_logged_without_the_values(
+        self, anon, group_ref, caplog, monkeypatch, kind, status, code
+    ):
+        def fail(*_a, **_k):
+            raise _driver_failure(kind)
+
+        monkeypatch.setattr(account_requests, "purge_expired", fail)
+        caplog.set_level(logging.DEBUG)
+        resp = submit(anon, group_ref, email=SENTINEL, full_name=SENTINEL_NAME)
+        assert (resp.status_code, resp.json()["code"]) == (status, code)
+        assert SENTINEL not in resp.text
+        assert SENTINEL not in caplog.text
+        assert SENTINEL_NAME not in caplog.text
+        assert "sqlstate=22021" in caplog.text
+
+    def test_an_approval_failure_is_logged_without_the_values(self, anon, admin, group_ref, caplog, monkeypatch):
+        assert submit(anon, group_ref, email=SENTINEL, full_name=SENTINEL_NAME).status_code == 202
+        ref = admin.get(QUEUE_URL).json()["items"][0]["request_ref"]
+
+        def fail(*_a, **_k):
+            raise _driver_failure(OperationalError)
+
+        monkeypatch.setattr(account_requests, "_conflict_code", fail)
+        caplog.set_level(logging.DEBUG)
+        resp = approve(admin, ref)
+        assert (resp.status_code, resp.json()["code"]) == (503, "account_request_unavailable")
+        assert SENTINEL not in caplog.text
+        assert SENTINEL_NAME not in caplog.text
+
+    def test_a_nul_byte_never_reaches_the_database(self, anon, group_ref, caplog):
+        caplog.set_level(logging.DEBUG)
+        for field in ("full_name", "message", "affiliation"):
+            resp = submit(anon, group_ref, email=SENTINEL, **{field: f"{SENTINEL_NAME}\x00x"})
+            assert resp.status_code == 422, field
+            assert SENTINEL_NAME not in resp.text
+        assert SENTINEL not in caplog.text
+        assert SENTINEL_NAME not in caplog.text
