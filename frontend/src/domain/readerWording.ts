@@ -46,3 +46,17 @@ export const READER_HARD_FAIL_REASON: Record<string, string> = {
     frequency_source_has_zero_imaginary_modes_for_validated_ts: "An older review recorded a transition state frequency calculation with no imaginary mode as a hard failure. Current reviews report it as a warning.",
     frequency_source_reaction_coordinate_not_designated_for_validated_ts: "An older review recorded a missing reaction coordinate designation as a hard failure. Current reviews report it as a missing check.",
 }
+
+/** The wording of the banner over a rejected or deprecated record opened by its link. */
+export const READER_HIDDEN_RECORD = {
+    recordTitle: (status: string) => `This record was ${status}`,
+    curatorNote: "Curator's note",
+    leftOut: "It is left out of default lists and searches.",
+    overviewTitle: (kind: "molecule" | "reaction", statuses: string) => `Every entry of this ${kind} was ${statuses}`,
+    overviewBody: "It is left out of default lists and searches. Each entry shows its own review status.",
+} as const
+
+/** The statuses a banner names: one word, or both joined when the read lifted both. */
+export function hiddenStatusWords(statuses: readonly string[]): string {
+    return statuses.join(" or ")
+}

@@ -34,6 +34,13 @@ dataset must never require a code release.
 - Browse molecules shows `Searched for <formula>` under the Formula field when it differs from what was typed, and the archive's reason for a refusal under the field. The home search reads a parenthesised formula with a multiplier, such as `(CH3)2CO`, as a formula.
 - No migration and no new environment variable. `tckdb-schemas` 0.208.1, `tckdb-client` 0.267.0. Producer contract, rejection-code client, API vocabulary and OpenAPI snapshot regenerated.
 
+## Frontend: a link to a rejected or deprecated record opens it under a banner (Unreleased)
+
+- A species entry page, a molecule page and a reaction page, and the compare pages of the last two, read their record through a search that leaves rejected and deprecated records out by default. When that search found nothing and its `hidden_by_default` counts said records were left out, the page showed "Entry not found", "Molecule not found" or "Reaction not found" for a record that exists and is linked from method and calculation pages.
+- The page now reads once more with `include_rejected` and/or `include_deprecated` for exactly the statuses the first read counted, and opens the record. An entry carries a banner "This record was rejected" (or "deprecated"), the reader sentence for that status, the curator's note when the read carries one, and that the record is left out of default lists and searches. A molecule or reaction has no review status of its own, so its banner says every entry was rejected or deprecated.
+- "Not found" is shown only when the reference is not there: that read is made once, with no include flag. A listed record makes no second read and shows no banner. One helper, `readWithHiddenFallback`, and one component, `HiddenRecordBanner`, serve all five pages.
+- Calculation, conformer, transition state entry, reaction entry, network and geometry pages are unchanged: their detail-by-ref routes already return rejected and deprecated records. No API, schema or migration change.
+
 ## Frontend: a reaction entry is written with an arrow (Unreleased)
 
 - A reaction entry reads reactants → products on every page and title that writes it: the entry heading, breadcrumb, tab title, browse rows, compare page, transition-state pages, search results and the home example. It is read aloud as "reacts to form". Before, the sides were joined by `=`.
