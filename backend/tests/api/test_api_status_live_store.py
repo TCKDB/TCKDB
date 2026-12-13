@@ -205,7 +205,7 @@ def _status_of(method: str, url: str, body: bytes | None = None) -> int:
         return exc.code
 
 
-def test_the_seaweedfs_capacity_signal_is_readable(seaweedfs_master) -> None:
+def test_the_seaweedfs_capacity_signal_is_readable(seaweedfs_master, monkeypatch) -> None:
     """Requirement (c): the status pages still answer the API.
 
     Also pins the master status page's shape against the image CI pins: a
@@ -221,7 +221,15 @@ def test_the_seaweedfs_capacity_signal_is_readable(seaweedfs_master) -> None:
     assert capacity.disk_free_bytes > 0, capacity
     assert capacity.room_bytes > 0, capacity
 
-    # And the headroom probe uses it.
+    # And the headroom probe uses it. Other tests write to the store, so compare against the read the probe made.
+    seen = []
+    read_capacity = artifact_storage_seaweedfs.report_capacity
+
+    def recording_read(**kwargs):
+        seen.append(read_capacity(**kwargs))
+        return seen[-1]
+
+    monkeypatch.setattr(artifact_storage_seaweedfs, "report_capacity", recording_read)
     report = artifact_storage_headroom.current_headroom(
         endpoint_url=artifact_storage.S3_ENDPOINT_URL,
         bucket=artifact_storage.S3_BUCKET,
@@ -230,7 +238,9 @@ def test_the_seaweedfs_capacity_signal_is_readable(seaweedfs_master) -> None:
         seaweedfs_master_url=seaweedfs_master,
     )
     assert report is not None
-    assert report.volume_slot_bytes == capacity.slot_room_bytes
+    assert len(seen) == 1 and seen[0] is not None, seen
+    assert not seen[0].below_min_free, seen[0]
+    assert report.volume_slot_bytes == seen[0].slot_room_bytes
 
 
 def test_the_filer_refuses_unauthenticated_reads_and_writes(seaweedfs_master) -> None:
