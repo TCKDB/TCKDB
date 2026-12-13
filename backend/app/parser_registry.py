@@ -42,6 +42,7 @@ for _name in (
     "psi4_parameters",
     "qchem_parameters",
     "hessian",
+    "qchem_mass_weighted_hessian",
     "composite_log",
     "thermoml_cp",
     "thermoml_cp_mapping",

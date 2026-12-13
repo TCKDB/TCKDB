@@ -8,7 +8,8 @@ before it); a deck separates jobs with ``@@@``. Every job echoes the deck it ran
 the one place a request is read from. Nothing is read from a file whose jobs the caller has not told apart: a setting
 of one job is never a setting of another.
 
-Only what appears in the real logs under ``tests/fixtures/qchem/`` is parsed (Q-Chem 4.2, 4.4 and 5.1).
+Only what appears in the real logs under ``tests/fixtures/qchem/`` is parsed (Q-Chem 4.2, 4.4, 5.1 and 6.1). A frequency job's
+Hessian is its Cartesian block, or the mass-weighted block of a 6.1 ``VIBMAN_PRINT 4`` job un-weighted with the masses it prints.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable
+from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
@@ -23,6 +25,13 @@ from tckdb_schemas.hessian_method_reported import qchem_reported_hessian
 
 from app.chemistry.method_families import MethodFamily, classify_method
 from app.parser_registry import PARSERS
+from app.services.hessian_parsing import (
+    REASON_BLOCK_DIMENSION,
+    REASON_BLOCK_UNREADABLE,
+    REASON_MASS_ELEMENT_MISMATCH,
+    REASON_MASSES_MISSING,
+    REASON_NO_HESSIAN,
+)
 from app.services.parameter_closed_values import canonical_or_none
 
 PARSER = PARSERS.get("qchem_parameters")
@@ -513,43 +522,55 @@ def parse_starting_geometry(text: str) -> tuple[list[Atom] | None, str | None]:
 
 #: The two labels the log prints above the square Cartesian Hessian: an analytic one and a finite-difference one.
 _HESSIAN_LABELS = ("Hessian of the SCF Energy", "Final Hessian.")
+#: ``VIBMAN_PRINT 4`` prints this block (Eh/(bohr^2 amu)) and, later, a ``Projected`` copy that is never read.
+_MASS_WEIGHTED_LABEL = "Mass-Weighted Hessian Matrix:"
 _FD_START_TEXT = "Starting finite difference calculation"
 _BLOCK_WIDTH = 6
+_MASS_LINE = re.compile(r"^\s*Atom\s+(\d+)\s+Element\s+([A-Z][a-z]?)\s+Has Mass\s+(\d+\.\d+)\s*$")
+
+
+
+@dataclass(frozen=True)
+class QchemHessianRead:
+    """What the last frequency job of a Q-Chem log gives: a packed Hessian and its frame, or the ``reason`` it gives none.
+
+    ``packed`` is the lower triangle (Eh/bohr^2) and ``frame`` the standard orientation (angstrom) it is printed in;
+    ``mass_weighted`` is whether it was rebuilt from the mass-weighted block. A text with no frequency job has no
+    packed matrix and no reason.
+    """
+
+    natoms: int | None = None
+    packed: list[float] | None = None
+    frame: list[Atom] | None = None
+    mass_weighted: bool = False
+    reason: str | None = None
+
+
+def _frequency_job_lines(text: str) -> list[str] | None:
+    frequency_jobs = [job for job in qchem_jobs(text) if job_type(job) == "freq"]
+    return _normalised(frequency_jobs[-1]).splitlines() if frequency_jobs else None
+
+
+def _label_lines(lines: list[str], labels: tuple[str, ...]) -> list[int]:
+    return [i for i, line in enumerate(lines) if line.strip() in labels]
 
 
 def log_prints_hessian_block(text: str) -> bool:
     """Whether a Q-Chem frequency job of the text prints a Hessian label (read or not)."""
+    labels = (*_HESSIAN_LABELS, _MASS_WEIGHTED_LABEL)
     return any(
-        job_type(job) == "freq" and any(line.strip() in _HESSIAN_LABELS for line in job.splitlines())
-        for job in qchem_jobs(text)
+        job_type(job) == "freq" and any(line.strip() in labels for line in job.splitlines()) for job in qchem_jobs(text)
     )
 
 
-def _hessian_job(text: str) -> tuple[list[str], int, list[Atom]] | None:
-    """``(job lines, index of the Hessian label, frame atoms)`` of the last frequency job; ``None`` without one.
+def _frame_before(lines: list[str], label: int) -> list[Atom] | None:
+    """The last standard orientation printed before the label, and before the first finite difference step.
 
-    The frame is the last standard orientation printed before the Hessian label, and before the first finite
-    difference step when the job takes any: later orientations are displaced geometries.
+    Later orientations are displaced geometries.
     """
-    frequency_jobs = [job for job in qchem_jobs(text) if job_type(job) == "freq"]
-    if not frequency_jobs:
-        return None
-    lines = _normalised(frequency_jobs[-1]).splitlines()
-    labelled = [i for i, line in enumerate(lines) if line.strip() in _HESSIAN_LABELS]
-    if not labelled:
-        return None
-    label = labelled[-1]
     limit = next((i for i, line in enumerate(lines) if _FD_START_TEXT in line and i < label), label)
     before = [atoms for end, atoms in _orientations_with_lines("\n".join(lines)) if end <= limit]
-    if not before:
-        return None
-    return lines, label, before[-1]
-
-
-def parse_hessian_reference_atoms(text: str) -> list[Atom] | None:
-    """The frame (angstrom) the last frequency job's Hessian is printed in, or ``None`` when the job has none."""
-    found = _hessian_job(text)
-    return None if found is None else found[2]
+    return before[-1] if before else None
 
 
 def _block_values(line: str) -> list[float] | None:
@@ -558,20 +579,10 @@ def _block_values(line: str) -> list[float] | None:
     return _row_values(line)
 
 
-def parse_hessian(text: str) -> tuple[int, list[float]] | None:
-    """Cartesian Hessian (hartree/bohr^2) of the last frequency job: ``(natoms, packed lower triangle)`` or ``None``.
-
-    The square matrix is printed in blocks of six columns, each under a header of column numbers. Its dimension must
-    be three times the atom count of the job's frame, every block must be complete, every value a valid float, and
-    the matrix symmetric within the tolerance the other programs' Hessians are held to; otherwise nothing is read.
-    """
+def _read_cartesian_block(lines: list[str], label: int, n_rows: int) -> list[float] | None:
+    """The packed lower triangle of the square block of six-column sub-blocks under a header of column numbers."""
     from app.services.hessian_parsing import _SYMMETRY_ATOL, _pack_lower_triangle
 
-    found = _hessian_job(text)
-    if found is None:
-        return None
-    lines, label, frame = found
-    n_rows = 3 * len(frame)
     n_blocks = math.ceil(n_rows / _BLOCK_WIDTH)
     matrix: list[list[float | None]] = [[None] * n_rows for _ in range(n_rows)]
     position = label + 1
@@ -600,8 +611,131 @@ def parse_hessian(text: str) -> tuple[int, list[float]] | None:
             if lower is None or upper is None or abs(lower - upper) > _SYMMETRY_ATOL:
                 return None
             entries[(row, column)] = lower
-    packed = _pack_lower_triangle(entries, n_rows)
-    return None if packed is None else (len(frame), packed)
+    return _pack_lower_triangle(entries, n_rows)
+
+
+def _read_mass_weighted_block(lines: list[str], label: int, n_rows: int) -> tuple[list[list[float]] | None, str | None]:
+    """``(square matrix, None)`` of the headerless six-column sub-blocks under the label, else ``(None, reason)``.
+
+    A sub-block is ``n_rows`` rows of up to six values and no row index; sub-blocks are separated by blank lines.
+    """
+    from app.services.hessian_parsing import _SYMMETRY_ATOL
+
+    matrix: list[list[float]] = [[] for _ in range(n_rows)]
+    position = label + 1
+    for first in range(0, n_rows, _BLOCK_WIDTH):
+        expected = min(_BLOCK_WIDTH, n_rows - first)
+        while position < len(lines) and not lines[position].strip():
+            position += 1
+        for row in range(n_rows):
+            if position >= len(lines):
+                return None, REASON_BLOCK_DIMENSION
+            line = lines[position]
+            position += 1
+            values = _block_values(line)
+            if values is None:
+                return None, REASON_BLOCK_UNREADABLE
+            if not values or "." not in line.split()[0] or len(values) != expected:
+                return None, REASON_BLOCK_DIMENSION
+            matrix[row].extend(values)
+        if position < len(lines) and _block_values(lines[position]):
+            return None, REASON_BLOCK_DIMENSION
+    while position < len(lines) and not lines[position].strip():
+        position += 1
+    if position < len(lines) and _block_values(lines[position]):
+        return None, REASON_BLOCK_DIMENSION
+    for row in range(n_rows):
+        for column in range(row):
+            if abs(matrix[row][column] - matrix[column][row]) > _SYMMETRY_ATOL:
+                return None, REASON_BLOCK_UNREADABLE
+    return matrix, None
+
+
+def _frame_masses(lines: list[str], frame: list[Atom]) -> tuple[list[float] | None, str | None]:
+    """``(one mass per frame atom, None)`` from the job's ``Atom N Element X Has Mass m`` lines, else ``(None, reason)``.
+
+    The elements must be the frame's, in order; a missing, extra, repeated-but-different or non-positive mass is
+    refused, and no default mass is ever supplied.
+    """
+    seen: dict[int, tuple[str, float]] = {}
+    for line in lines:
+        match = _MASS_LINE.match(line)
+        if match is None:
+            continue
+        index, entry = int(match.group(1)), (match.group(2), float(match.group(3)))
+        if seen.setdefault(index, entry) != entry:
+            return None, REASON_MASS_ELEMENT_MISMATCH
+    if not seen:
+        return None, REASON_MASSES_MISSING
+    count = len(seen)
+    if sorted(seen) != list(range(1, count + 1)) or count > len(frame):
+        return None, REASON_MASS_ELEMENT_MISMATCH
+    if [seen[i][0] for i in range(1, count + 1)] != [frame[i][0] for i in range(count)]:
+        return None, REASON_MASS_ELEMENT_MISMATCH
+    masses = [seen[i][1] for i in range(1, count + 1)]
+    if not all(math.isfinite(m) and m > 0.0 for m in masses):
+        return None, REASON_MASS_ELEMENT_MISMATCH
+    return (masses, None) if count == len(frame) else (None, REASON_MASSES_MISSING)
+
+
+def _unweighted_packed(matrix: list[list[float]], masses: list[float]) -> list[float] | None:
+    from app.services.hessian_parsing import _pack_lower_triangle
+
+    root = [math.sqrt(masses[i // 3]) for i in range(len(matrix))]
+    entries = {(i, j): matrix[i][j] * root[i] * root[j] for i in range(len(matrix)) for j in range(i + 1)}
+    return _pack_lower_triangle(entries, len(matrix))
+
+
+def read_hessian(text: str) -> QchemHessianRead:
+    """The Hessian of the last frequency job of a Q-Chem log, or the reason it has none.
+
+    A Cartesian block (``Hessian of the SCF Energy``, ``Final Hessian.``) is read when the job prints one. Otherwise
+    the ``Mass-Weighted Hessian Matrix:`` block of ``VIBMAN_PRINT 4`` is un-weighted with the job's own printed
+    masses, ``H_ij = M_ij sqrt(m_i m_j)``; the ``Projected`` copy is never read. The dimension must be three times
+    the atom count of the job's frame, every block complete, every value a valid float, and the matrix symmetric
+    within the tolerance the other programs' Hessians are held to; otherwise nothing is read.
+    """
+    lines = _frequency_job_lines(text)
+    if lines is None:
+        return QchemHessianRead()
+    cartesian = _label_lines(lines, _HESSIAN_LABELS)
+    mass_weighted = _label_lines(lines, (_MASS_WEIGHTED_LABEL,))
+    if not cartesian and not mass_weighted:
+        return QchemHessianRead(reason=REASON_NO_HESSIAN)
+    label = cartesian[-1] if cartesian else mass_weighted[-1]
+    frame = _frame_before(lines, label)
+    if frame is None:
+        return QchemHessianRead(reason=REASON_BLOCK_UNREADABLE)
+    n_rows = 3 * len(frame)
+    if cartesian:
+        packed = _read_cartesian_block(lines, label, n_rows)
+        if packed is None:
+            return QchemHessianRead(frame=frame, reason=REASON_BLOCK_UNREADABLE)
+        return QchemHessianRead(natoms=len(frame), packed=packed, frame=frame)
+    matrix, reason = _read_mass_weighted_block(lines, label, n_rows)
+    if matrix is None:
+        return QchemHessianRead(frame=frame, mass_weighted=True, reason=reason)
+    masses, reason = _frame_masses(lines, frame)
+    if masses is None:
+        return QchemHessianRead(frame=frame, mass_weighted=True, reason=reason)
+    packed = _unweighted_packed(matrix, masses)
+    if packed is None:
+        return QchemHessianRead(frame=frame, mass_weighted=True, reason=REASON_BLOCK_UNREADABLE)
+    return QchemHessianRead(natoms=len(frame), packed=packed, frame=frame, mass_weighted=True)
+
+
+def parse_hessian_reference_atoms(text: str) -> list[Atom] | None:
+    """The frame (angstrom) the last frequency job's Hessian is printed in, or ``None`` when the job has none."""
+    result = read_hessian(text)
+    return result.frame if result.packed is not None else None
+
+
+def parse_hessian(text: str) -> tuple[int, list[float]] | None:
+    """Cartesian Hessian (hartree/bohr^2) of the last frequency job: ``(natoms, packed lower triangle)`` or ``None``."""
+    result = read_hessian(text)
+    if result.packed is None or result.natoms is None:
+        return None
+    return result.natoms, result.packed
 
 
 # ---------------------------------------------------------------------------
