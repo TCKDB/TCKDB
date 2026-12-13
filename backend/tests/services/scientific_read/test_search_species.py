@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from tckdb_schemas.coded_error import CodedValidationError
 
 from app.api.error_contract import CodedValueError
 from app.db.models.common import (
@@ -129,6 +130,45 @@ def test_search_by_formula_matches_charged_ion_suffix(db_session):
     species_ids = {rec.species_id for rec in response.records}
     assert hydroxide.id in species_ids
     assert water.id not in species_ids
+
+
+def test_search_by_formula_finds_hydrazine_and_methanol_however_written(db_session):
+    hydrazine = make_species(db_session, smiles="NN", inchi_key=next_inchi_key("SRCHN2H4"))
+    make_species_entry(db_session, hydrazine)
+    methanol = make_species(db_session, smiles="CO", inchi_key=next_inchi_key("SRCHCH3OH"))
+    make_species_entry(db_session, methanol)
+
+    by_n2h4 = {r.species_id for r in search_species(db_session, SpeciesSearchRequest(formula="N2H4")).records}
+    by_ch3oh = {r.species_id for r in search_species(db_session, SpeciesSearchRequest(formula="CH3OH")).records}
+
+    assert hydrazine.id in by_n2h4 and methanol.id not in by_n2h4
+    assert methanol.id in by_ch3oh and hydrazine.id not in by_ch3oh
+
+
+def test_search_echoes_the_formula_it_searched_for(db_session):
+    response = search_species(db_session, SpeciesSearchRequest(formula="CH3OH"))
+
+    assert response.request.filter["formula"] == "CH3OH"
+    assert response.request.filter["formula_searched"] == "CH4O"
+
+
+def test_search_echoes_the_formula_searched_when_the_ref_resolves_to_nothing(db_session):
+    """The empty-response path builds its own echo."""
+    response = search_species(
+        db_session,
+        SpeciesSearchRequest(formula="N2H4", species_ref="spc_" + "a" * 26),
+    )
+
+    assert response.records == []
+    assert response.request.filter["formula_searched"] == "H4N2"
+
+
+@pytest.mark.parametrize("typed", ["ch4", "Xx", "C(H4", "D2O"])
+def test_search_refuses_a_formula_that_does_not_parse(db_session, typed):
+    with pytest.raises(CodedValidationError) as caught:
+        search_species(db_session, SpeciesSearchRequest(formula=typed))
+
+    assert caught.value.code == "invalid_formula"
 
 
 # ---------------------------------------------------------------------------

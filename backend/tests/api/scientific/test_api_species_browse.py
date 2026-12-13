@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.api.config import settings
+from app.db.models.common import StationaryPointKind
 from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
@@ -202,6 +203,68 @@ def test_get_by_formula_narrows_and_serves_that_formula_on_the_wire(client, db_s
     matching = [r for r in body["records"] if r["species_ref"] == methyl.public_ref]
     assert len(matching) == 1, resp.text
     assert all(r["formula"] == "CH3" for r in body["records"])
+
+
+def test_get_by_formula_in_another_element_order_finds_the_species_and_states_what_was_searched(
+    client, db_session
+):
+    hydrazine = make_species(db_session, smiles="NN", inchi_key=next_inchi_key("APIBRN2H4"))
+    make_species_entry(db_session, hydrazine)
+
+    resp = client.get(f"{BROWSE}?formula=N2H4&species_entry_kind=minimum")
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert [r["species_ref"] for r in body["records"] if r["species_ref"] == hydrazine.public_ref]
+    assert all(r["formula"] == "H4N2" for r in body["records"])
+    assert body["request"]["filter"]["formula"] == "N2H4"
+    assert body["request"]["filter"]["formula_searched"] == "H4N2"
+
+
+def test_get_by_a_condensed_formula_finds_the_species(client, db_session):
+    methanol = make_species(db_session, smiles="CO", inchi_key=next_inchi_key("APIBRCH3OH"))
+    make_species_entry(db_session, methanol)
+
+    resp = client.get(f"{BROWSE}?formula=CH3OH&species_entry_kind=minimum")
+
+    assert resp.status_code == 200, resp.text
+    assert methanol.public_ref in {r["species_ref"] for r in resp.json()["records"]}
+    assert resp.json()["request"]["filter"]["formula_searched"] == "CH4O"
+
+
+def test_get_by_formula_separates_cobalt_from_carbon_monoxide(client, db_session):
+    cobalt = make_species(db_session, smiles="[Co]", multiplicity=4, inchi_key=next_inchi_key("APIBRCO1"))
+    make_species_entry(db_session, cobalt)
+    monoxide = make_species(db_session, smiles="[C-]#[O+]", inchi_key=next_inchi_key("APIBRCO2"))
+    make_species_entry(db_session, monoxide)
+
+    cobalt_refs = {r["species_ref"] for r in client.get(f"{BROWSE}?formula=Co").json()["records"]}
+    monoxide_refs = {r["species_ref"] for r in client.get(f"{BROWSE}?formula=CO").json()["records"]}
+
+    assert cobalt.public_ref in cobalt_refs and monoxide.public_ref not in cobalt_refs
+    assert monoxide.public_ref in monoxide_refs and cobalt.public_ref not in monoxide_refs
+
+
+def test_get_by_formula_finds_a_van_der_waals_complex_written_in_another_order(client, db_session):
+    complex_ = make_species(db_session, smiles="C.O", inchi_key=next_inchi_key("APIBRVDW"))
+    make_species_entry(db_session, complex_, kind=StationaryPointKind.vdw_complex)
+
+    resp = client.get(f"{BROWSE}?formula=H6CO&species_entry_kind=vdw_complex")
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert complex_.public_ref in {r["species_ref"] for r in body["records"]}
+    assert body["request"]["filter"]["formula_searched"] == "CH6O"
+
+
+def test_get_by_a_formula_that_does_not_parse_is_a_coded_422_that_does_not_echo_it(client, db_session):
+    resp = client.get(f"{BROWSE}?formula=ch4SENTINEL")
+
+    assert resp.status_code == 422, resp.text
+    body = resp.json()
+    assert body["code"] == "invalid_formula"
+    assert body["context"]["reason"] == "lowercase_symbol"
+    assert "SENTINEL" not in resp.text
 
 
 def test_get_by_elements_narrows_and_elem_mode_all_is_the_default(client, db_session):

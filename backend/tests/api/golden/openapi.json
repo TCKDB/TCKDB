@@ -125185,6 +125185,7 @@
             }
           },
           {
+            "description": "Molecular formula, written however a chemist writes it: any element order, condensed groups, an explicit 1 and parenthesised groups with a multiplier are summed (CH3OH, N2H4, (CH3)2CO). Element symbols are case-sensitive (Co is cobalt, CO is carbon and oxygen). An ion carries its charge last (CH3+, SO4-2); no charge means neutral. A text that is not a formula is refused (invalid_formula). The formula searched for is echoed as request.filter.formula_searched.",
             "in": "query",
             "name": "formula",
             "required": false,
@@ -125197,6 +125198,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Molecular formula, written however a chemist writes it: any element order, condensed groups, an explicit 1 and parenthesised groups with a multiplier are summed (CH3OH, N2H4, (CH3)2CO). Element symbols are case-sensitive (Co is cobalt, CO is carbon and oxygen). An ion carries its charge last (CH3+, SO4-2); no charge means neutral. A text that is not a formula is refused (invalid_formula). The formula searched for is echoed as request.filter.formula_searched.",
               "title": "Formula"
             }
           },
@@ -128191,6 +128193,7 @@
         "operationId": "species_browse_api_v1_scientific_species_browse_get",
         "parameters": [
           {
+            "description": "Molecular formula, written however a chemist writes it: any element order, condensed groups, an explicit 1 and parenthesised groups with a multiplier are summed (CH3OH, N2H4, (CH3)2CO). Element symbols are case-sensitive (Co is cobalt, CO is carbon and oxygen). An ion carries its charge last (CH3+, SO4-2); no charge means neutral. A text that is not a formula is refused (invalid_formula). The formula searched for is echoed as request.filter.formula_searched.",
             "in": "query",
             "name": "formula",
             "required": false,
@@ -128203,6 +128206,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Molecular formula, written however a chemist writes it: any element order, condensed groups, an explicit 1 and parenthesised groups with a multiplier are summed (CH3OH, N2H4, (CH3)2CO). Element symbols are case-sensitive (Co is cobalt, CO is carbon and oxygen). An ion carries its charge last (CH3+, SO4-2); no charge means neutral. A text that is not a formula is refused (invalid_formula). The formula searched for is echoed as request.filter.formula_searched.",
               "title": "Formula"
             }
           },
@@ -128971,6 +128975,7 @@
             }
           },
           {
+            "description": "Molecular formula, written however a chemist writes it: any element order, condensed groups, an explicit 1 and parenthesised groups with a multiplier are summed (CH3OH, N2H4, (CH3)2CO). Element symbols are case-sensitive (Co is cobalt, CO is carbon and oxygen). An ion carries its charge last (CH3+, SO4-2); no charge means neutral. A text that is not a formula is refused (invalid_formula). The formula searched for is echoed as request.filter.formula_searched.",
             "in": "query",
             "name": "formula",
             "required": false,
@@ -128983,6 +128988,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Molecular formula, written however a chemist writes it: any element order, condensed groups, an explicit 1 and parenthesised groups with a multiplier are summed (CH3OH, N2H4, (CH3)2CO). Element symbols are case-sensitive (Co is cobalt, CO is carbon and oxygen). An ion carries its charge last (CH3+, SO4-2); no charge means neutral. A text that is not a formula is refused (invalid_formula). The formula searched for is echoed as request.filter.formula_searched.",
               "title": "Formula"
             }
           },
@@ -130830,6 +130836,7 @@
             }
           },
           {
+            "description": "Molecular formula, written however a chemist writes it: any element order, condensed groups, an explicit 1 and parenthesised groups with a multiplier are summed (CH3OH, N2H4, (CH3)2CO). Element symbols are case-sensitive (Co is cobalt, CO is carbon and oxygen). An ion carries its charge last (CH3+, SO4-2); no charge means neutral. A text that is not a formula is refused (invalid_formula). The formula searched for is echoed as request.filter.formula_searched.",
             "in": "query",
             "name": "formula",
             "required": false,
@@ -130842,6 +130849,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Molecular formula, written however a chemist writes it: any element order, condensed groups, an explicit 1 and parenthesised groups with a multiplier are summed (CH3OH, N2H4, (CH3)2CO). Element symbols are case-sensitive (Co is cobalt, CO is carbon and oxygen). An ion carries its charge last (CH3+, SO4-2); no charge means neutral. A text that is not a formula is refused (invalid_formula). The formula searched for is echoed as request.filter.formula_searched.",
               "title": "Formula"
             }
           },

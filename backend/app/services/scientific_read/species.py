@@ -30,6 +30,7 @@ from sqlalchemy import and_, case, func, not_, or_, select, text
 from sqlalchemy.orm import Session, aliased
 
 from app.api.error_contract import CodedValueError, reject_unsupported_filters
+from app.chemistry.formula_query import parse_formula_query
 from app.chemistry.stereo import NOT_STEREOGENIC, UNKNOWN, unrepresented_stereo_kinds
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
@@ -184,7 +185,10 @@ def _formula_expr():
     was matched, because it is the same expression over the same column — not
     a second formula implementation that happens to agree today. The
     functional index ``ix_species_formula_lookup`` is written over this
-    expression too, which is what makes the filter cheap.
+    expression too, which is what makes the filter cheap. The caller's typed
+    formula is reduced to this notation by
+    :func:`app.chemistry.formula_query.parse_formula_query` before it is
+    compared, so the left side stays exactly this expression.
 
     Depending on the cartridge here costs nothing new: the Alembic
     revision runs ``CREATE EXTENSION IF NOT EXISTS rdkit``
@@ -197,6 +201,16 @@ def _formula_expr():
     fixed to ``Species.smiles`` for this module's callers.
     """
     return molecular_formula_expr(Species.smiles)
+
+
+def _formula_filter(formula_hill: str):
+    """The ``formula=`` predicate: a molecule whose stored formula is ``formula_hill``.
+
+    ``formula_hill`` is :func:`parse_formula_query`'s output. A pseudo-species has no formula (its smiles is a label),
+    so the kind test also keeps it out of the formula index scan's matches. Used by both candidate statements, so
+    search and browse cannot match differently.
+    """
+    return and_(Species.kind == MoleculeKind.molecule, _formula_expr() == formula_hill)
 
 
 def _served_formula_expr():
@@ -626,6 +640,10 @@ def _search_species(
     )
     includes = filter_internal_ids_from_resolved(includes)
 
+    # The typed formula is read once, before any lookup, so a formula that is not one is refused whatever else the
+    # request holds.
+    formula_hill = parse_formula_query(request.formula) if request.formula is not None else None
+
     # InChI is not persisted, so accepting it would violate the advertised
     # AND semantics whenever another identifier is supplied.
     reject_unsupported_filters(
@@ -685,6 +703,7 @@ def _search_species(
         request,
         species_ref_id=species_ref_id,
         species_entry_ref_id=species_entry_ref_id,
+        formula_hill=formula_hill,
     )
     unwalled = paging.restrict(candidate_stmt, Species.id).subquery("unwalled_species")
     # The entry count covers a species the wall drops, so it runs over the set before the wall.
@@ -862,6 +881,7 @@ def _browse_species(
     # before any SQL runs, the same way reject_client_sort / validate_pagination
     # / validate_includes fail closed before the candidate query is built.
     element_symbols = _parse_elements_filter(request)
+    formula_hill = parse_formula_query(request.formula) if request.formula is not None else None
     _validate_provenance_version_parents(request)
     structure_query = _validate_browse_structure_query(request)
 
@@ -886,6 +906,7 @@ def _browse_species(
             element_symbols,
             structure_query,
             include_heavy_atom_count=order_by_size,
+            formula_hill=formula_hill,
         ),
         Species.id,
     ).subquery("candidate_species")
@@ -968,8 +989,12 @@ def _candidate_species_stmt(
     *,
     species_ref_id: int | None = None,
     species_entry_ref_id: int | None = None,
+    formula_hill: str | None = None,
 ):
     """The identity filter as a ``SELECT id, created_at`` over ``species``.
+
+    :param formula_hill: ``request.formula`` already reduced by :func:`parse_formula_query`; ``None`` when no
+        formula was supplied.
 
     Returns a statement, not rows: it is used as a subquery by the count,
     the summary and the ranking, so the caller never holds the matching id
@@ -997,17 +1022,12 @@ def _candidate_species_stmt(
             .where(SpeciesEntry.id == species_entry_ref_id)
             .scalar_subquery()
         )
-    if request.formula is not None:
-        # Derived per-query by the cartridge rather than stored: see
-        # _formula_expr() for the notation, the isotope caveat and the
-        # NULL-on-unparseable behavior (which excludes such a row here
-        # rather than raising). Match is case-sensitive and exact; we only
-        # strip incidental surrounding whitespace from client input.
-        #
-        # A pseudo-species has no formula (its smiles is a label), so the kind test also keeps it out of the
-        # formula index scan's matches. _build_page_records() serves the same expression as the record's
-        # `formula`, so what a caller filtered on is what they read back.
-        stmt = stmt.where(Species.kind == MoleculeKind.molecule, _formula_expr() == request.formula.strip())
+    if formula_hill is not None:
+        # Derived per-query by the cartridge rather than stored: see _formula_expr() for the notation, the isotope
+        # caveat and the NULL-on-unparseable behavior (which excludes such a row here rather than raising).
+        # _build_page_records() serves the same expression as the record's `formula`, so what a caller filtered on
+        # is what they read back.
+        stmt = stmt.where(_formula_filter(formula_hill))
     return stmt
 
 
@@ -1017,6 +1037,7 @@ def _browse_candidate_species_stmt(
     structure_query: tuple[StructureQueryKind, str] | None = None,
     *,
     include_heavy_atom_count: bool = False,
+    formula_hill: str | None = None,
 ):
     """The browse candidate set as a ``SELECT id, created_at`` over ``species``.
 
@@ -1045,6 +1066,8 @@ def _browse_candidate_species_stmt(
         :func:`_apply_structure_filter` below, alongside every other
         optional filter in this statement -- one candidate query, not a
         second one intersected afterward.
+    :param formula_hill: ``request.formula`` already reduced by :func:`parse_formula_query`, parsed once in
+        :func:`browse_species` alongside ``element_symbols``; ``None`` when no formula was supplied.
     :param include_heavy_atom_count: Adds a third selected column,
         :func:`_heavy_atom_count_expr` labelled ``heavy_atom_count``, so
         :func:`_rank_and_slice_species` can order by it (the smallest-
@@ -1063,11 +1086,9 @@ def _browse_candidate_species_stmt(
         stmt = stmt.where(Species.charge == request.charge)
     if request.multiplicity is not None:
         stmt = stmt.where(Species.multiplicity == request.multiplicity)
-    if request.formula is not None:
-        # Same expression, same case-sensitive exact match, same NULL-on-
-        # unparseable behavior as _candidate_species_stmt(); see
-        # _formula_expr() for the full rationale.
-        stmt = stmt.where(Species.kind == MoleculeKind.molecule, _formula_expr() == request.formula.strip())
+    if formula_hill is not None:
+        # The same predicate as _candidate_species_stmt(); see _formula_expr() for the rationale.
+        stmt = stmt.where(_formula_filter(formula_hill))
     if element_symbols:
         element_predicates = [
             _formula_has_element_expr(symbol) for symbol in element_symbols
@@ -1923,6 +1944,8 @@ def _filter_echo(request: SpeciesSearchRequest) -> dict[str, object]:
         value = getattr(request, field)
         if value is not None:
             echo[field] = value
+    if request.formula is not None:
+        echo["formula_searched"] = parse_formula_query(request.formula)
     if request.electronic_state_kind is not None:
         echo["electronic_state_kind"] = request.electronic_state_kind.value
     if request.species_entry_kind is not None:
@@ -1986,6 +2009,8 @@ def _browse_filter_echo(
         value = getattr(request, field)
         if value is not None:
             echo[field] = value
+    if request.formula is not None:
+        echo["formula_searched"] = parse_formula_query(request.formula)
     if request.electronic_state_kind is not None:
         echo["electronic_state_kind"] = request.electronic_state_kind.value
     if request.species_entry_kind is not None:

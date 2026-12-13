@@ -1645,6 +1645,15 @@ CATALOGUE: tuple[ApiCode, ...] = (
             shape=Shape.relationship),
     ApiCode("invalid_cursor", 422, Surface.message_prefix,
             "backend/app/services/scientific_read/keyset.py"),
+    ApiCode("invalid_formula", 422, Surface.coded_exception,
+            "backend/app/chemistry/formula_query.py",
+            note=(
+                "A formula= filter on a species, thermo or species-calculations read whose text is not a molecular "
+                "formula. context carries reason (empty, lowercase_symbol, unknown_element, isotope_symbol, "
+                "unexpected_character, unbalanced_parenthesis, empty_group, zero_count, invalid_charge), position "
+                "(0-based, in the text with surrounding whitespace removed) and, for unknown_element, symbol. The "
+                "message never repeats the typed text."
+            )),
     ApiCode("invalid_handle", 422, Surface.message_prefix,
             "backend/app/services/scientific_read/handles.py"),
     ApiCode("invalid_idempotency_key", 400, Surface.response_literal,
