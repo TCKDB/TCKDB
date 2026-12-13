@@ -526,6 +526,8 @@ _HESSIAN_LABELS = ("Hessian of the SCF Energy", "Final Hessian.")
 _MASS_WEIGHTED_LABEL = "Mass-Weighted Hessian Matrix:"
 _FD_START_TEXT = "Starting finite difference calculation"
 _BLOCK_WIDTH = 6
+# One unit in the sixth printed decimal, with room for float noise.
+_MASS_WEIGHTED_SYMMETRY_ATOL = 1.5e-6
 _MASS_LINE = re.compile(r"^\s*Atom\s+(\d+)\s+Element\s+([A-Z][a-z]?)\s+Has Mass\s+(\d+\.\d+)\s*$")
 
 
@@ -619,8 +621,6 @@ def _read_mass_weighted_block(lines: list[str], label: int, n_rows: int) -> tupl
 
     A sub-block is ``n_rows`` rows of up to six values and no row index; sub-blocks are separated by blank lines.
     """
-    from app.services.hessian_parsing import _SYMMETRY_ATOL
-
     matrix: list[list[float]] = [[] for _ in range(n_rows)]
     position = label + 1
     for first in range(0, n_rows, _BLOCK_WIDTH):
@@ -646,7 +646,7 @@ def _read_mass_weighted_block(lines: list[str], label: int, n_rows: int) -> tupl
         return None, REASON_BLOCK_DIMENSION
     for row in range(n_rows):
         for column in range(row):
-            if abs(matrix[row][column] - matrix[column][row]) > _SYMMETRY_ATOL:
+            if abs(matrix[row][column] - matrix[column][row]) > _MASS_WEIGHTED_SYMMETRY_ATOL:
                 return None, REASON_BLOCK_UNREADABLE
     return matrix, None
 
@@ -725,7 +725,7 @@ def read_hessian(text: str) -> QchemHessianRead:
 
 
 def parse_hessian_reference_atoms(text: str) -> list[Atom] | None:
-    """The frame (angstrom) the last frequency job's Hessian is printed in, or ``None`` when the job has none."""
+    """The frame (angstrom) of the last frequency job's Hessian, or ``None`` when it has none or it is refused."""
     result = read_hessian(text)
     return result.frame if result.packed is not None else None
 

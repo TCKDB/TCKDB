@@ -334,6 +334,14 @@ def test_a_mass_weighted_block_that_cannot_be_unweighted_is_refused_with_its_rea
     assert parse_hessian_from_artifact(text, from_hess_file=False) is None
 
 
+@pytest.mark.parametrize(("printed", "stored"), [("0.001497", True), ("0.001498", False)])
+def test_a_mass_weighted_asymmetry_of_one_printed_unit_is_rounding(printed, stored):
+    lines = _text(LOG61).splitlines(keepends=True)
+    start, _ = _unprojected_bounds(lines)
+    lines[start + 3] = lines[start + 3].replace("0.001496", printed, 1)
+    assert (_read61("".join(lines)).packed is not None) is stored
+
+
 def test_a_job_with_no_hessian_label_at_all_has_a_reason():
     text = _without_unprojected_block(_text(LOG61)).replace(_PROJECTED, "Something Else:")
     assert _read61(text).reason == "log_prints_no_hessian"

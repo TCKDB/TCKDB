@@ -259,8 +259,8 @@ RENDERED: dict[str, str] = {
         "geometry to bind it to. The artifact itself is stored; only the Hessian is not."
     ),
     "hessian_not_stored_unparseable": (
-        "A Hessian was found in an uploaded artifact but not stored: it could not be read. The artifact "
-        "itself is stored; only the Hessian is not."
+        "No Hessian was stored from an uploaded artifact: none it holds could be read, or it prints none where one "
+        "was expected. The artifact itself is stored; only the Hessian is not."
     ),
     "hessian_not_stored_failed": (
         "A Hessian was found in an uploaded artifact but storing it failed. The artifact itself is stored; "
