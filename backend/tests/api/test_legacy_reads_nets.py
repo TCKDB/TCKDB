@@ -58,6 +58,7 @@ EXEMPT_PREFIXES = {
     "/api/v1/readyz": "readiness probe, no records",
     "/api/v1/status": "service status, no records",
     "/api/v1/meta": "deployment metadata, no records",
+    "/api/v1/groups": "contributor group list: names and descriptions only",
     "/api/v1/auth": "authentication",
     "/api/v1/admin": "operator and curator console, authenticated",
     "/api/v1/jobs": "upload job polling, owner-scoped",

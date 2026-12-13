@@ -17,7 +17,8 @@ import { OrderNote } from "../components/OrderNote"
 import { SectionHeading } from "../components/PageSections"
 import { PageShell } from "../components/PageShell"
 import { ReviewChip } from "../components/ReviewChip"
-import { levelPartKey, levelParts, numbersOrderSentence } from "../domain/entryNumbers"
+import { numbersOrderSentence } from "../domain/entryNumbers"
+import { methodLineParts, programLabeler, programLine, type Program } from "../domain/methodSummary"
 import { versionName } from "../domain/entryVersions"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import {
@@ -63,18 +64,21 @@ function versionText(entryRef: string | null, versions: Map<string, string>): st
     return entryRef ? (versions.get(entryRef) ?? "Another version") : "Version not stated by the archive"
 }
 
-function Head({ column, position }: { column: CompareColumn; position: number }) {
+function Head({ column, position, label }: { column: CompareColumn; position: number; label: (program: Program) => string }) {
     const { row } = column
     const { to } = valueRecordLinks({ ...row, entryRef: column.entryRef })
     const words = recordWords(position)
-    const program = row.programs.length > 0 ? row.programs.join(", ") : null
+    const programs = programLine(row.method, label)
     return (
         <span className="compare-head">
             {to ? <RecordLink kind={column.kind} to={to} label={words} /> : words}
             <span>{column.kind === "thermo" ? "Thermochemistry" : "Statistical mechanics"}</span>
-            {row.levels.length > 0
-                ? <span>{levelParts(row.levels).map((part) => <span key={levelPartKey(part)} className="compare-level">{part.level ? <LevelLabel levelOfTheory={part.level} program={program} /> : <><span className="t-preserve-case">{part.label}</span>{program && ` · ${program}`}</>} ({part.roles.join(", ")})</span>)}</span>
-                : <span>No level of theory recorded</span>}
+            <span className="compare-level">
+                {methodLineParts(row.method).map((part, index) => (part.type === "text"
+                    ? part.text
+                    : <LevelLabel key={index} levelOfTheory={part.shown} />))}
+            </span>
+            {programs && <span className="compare-programs t-preserve-case">{programs}</span>}
             <ReviewChip status={row.review} explain={false} />
             <LicenceLabel license={row.license} />
         </span>
@@ -153,16 +157,16 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
             const capped = groups.map((group) => ({ ...group, columns: group.columns.slice(0, MAX_COLUMNS_PER_VERSION) }))
             const shown = capped.flatMap((group) => group.columns)
             const rowsOf = (list: CompareColumn[]) => (kind === "thermo" ? [...thermoValueRows(list), ...cpRows(list)] : valueRows(list))
-            return { groups: capped, full, shown, compareRows: rowsOf(shown), listRows: rowsOf(full), cut: full.length > shown.length }
+            return { groups: capped, full, shown, compareRows: rowsOf(shown), listRows: rowsOf(full), cut: full.length > shown.length, label: programLabeler(full.map((column) => column.row.method)) }
         }
         return { thermo: build("thermo"), statmech: build("statmech") }
     }, [data, versionOrder])
-    const tableGroups = (groups: VersionGroup[], full: readonly CompareColumn[]): CompareTableGroup[] => groups.map((group) => ({
+    const tableGroups = (groups: VersionGroup[], full: readonly CompareColumn[], label: (program: Program) => string): CompareTableGroup[] => groups.map((group) => ({
         key: group.key,
         header: <GroupHead group={group} versions={versions} />,
         columns: group.columns.map((column) => ({
             key: column.key,
-            header: <Head column={column} position={full.findIndex((candidate) => candidate.key === column.key) + 1} />,
+            header: <Head column={column} position={full.findIndex((candidate) => candidate.key === column.key) + 1} label={label} />,
             to: valueRecordLinks({ ...column.row, entryRef: column.entryRef }).to,
         })),
     }))
@@ -182,7 +186,7 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                     <CompareTable
                         caption={`${KIND_WORDS[kind]}, one column per record, grouped by version`}
                         label={`${KIND_WORDS[kind]} compared`}
-                        groups={tableGroups(part.groups, part.full)}
+                        groups={tableGroups(part.groups, part.full, part.label)}
                         rows={part.compareRows}
                     />
                 )}

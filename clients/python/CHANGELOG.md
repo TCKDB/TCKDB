@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.268.0
+## 0.269.0
 
 No client behaviour changed: the `tckdb-schemas` window moves to `>=0.209,<0.210`. An energy-transfer entry may carry `scientific_origin` and `literature`; the client sends the entries it is given as they are.
+
+## 0.268.0
+
+`RejectionCode` gains `GROUP_HAS_MEMBERS`, `GROUP_MERGE_INTO_SELF`, `GROUP_NAME_TAKEN`, `GROUP_NOT_ACTIVE`, `GROUP_NOT_FOUND`, `LAST_GROUP_MEMBERSHIP` and `USER_NOT_FOUND`. The parity ledger lists `GET /api/v1/groups` and `GET /api/v1/auth/me/groups` as raw only and the admin group and account-membership routes as admin only. No client behaviour changed.
 
 ## 0.267.0
 

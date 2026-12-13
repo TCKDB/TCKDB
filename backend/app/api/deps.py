@@ -411,6 +411,17 @@ def require_session_user(
     return user
 
 
+def require_session_admin(current_user: AppUser = Depends(require_session_user)) -> AppUser:
+    """Require a logged-in admin (session cookie only, no API keys).
+
+    For admin routes that serve personal data or mint credentials: an API key, which :func:`require_admin` accepts,
+    is answered 401 here.
+    """
+    if current_user.role is not AppUserRole.admin:
+        raise HTTPException(status_code=403, detail="Admin role required.")
+    return current_user
+
+
 _CURATION_ROLES = frozenset({AppUserRole.curator, AppUserRole.admin})
 
 #: Re-exported for the call sites and tests that already import it from

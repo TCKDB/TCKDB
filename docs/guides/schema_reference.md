@@ -416,6 +416,29 @@ the gap.
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
 | `public_ref` | VARCHAR(40) | no | — | — | — | not documented |
 
+### `contributor_group`
+
+**Role:** identity
+
+**Purpose:** A named group of accounts; identity kept by a maintainer.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `id` | BIGINT | no | — | — | — | not documented |
+| `name` | TEXT | no | — | — | — | not documented |
+| `description` | TEXT | yes | — | — | — | not documented |
+| `status` | ContributorGroupStatus (enum) | no | active | — | `active`, `merged`, `retired` | not documented |
+| `merged_into_group_id` | BIGINT | yes | — | contributor_group.id | — | not documented |
+| `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+| `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
+| `public_ref` | VARCHAR(40) | no | — | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_contributor_group_merged_iff_target`: `(status = 'merged') = (merged_into_group_id IS NOT NULL)`
+- `ck_contributor_group_name_not_blank`: `btrim(name) <> ''`
+- `ck_contributor_group_not_merged_into_itself`: `merged_into_group_id IS NULL OR merged_into_group_id <> id`
+
 ### `curation_policy`
 
 **Role:** identity
@@ -620,6 +643,27 @@ the gap.
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
 | `public_ref` | VARCHAR(40) | no | — | — | — | not documented |
+
+### `contributor_group_membership`
+
+**Role:** provenance
+
+**Purpose:** One account's membership of one group over an interval; provenance, appended and ended, never deleted.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `id` | BIGINT | no | — | — | — | not documented |
+| `user_id` | BIGINT | no | — | app_user.id | — | not documented |
+| `group_id` | BIGINT | no | — | contributor_group.id | — | not documented |
+| `added_by` | BIGINT | yes | — | app_user.id | — | not documented |
+| `ended_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
+| `ended_by` | BIGINT | yes | — | app_user.id | — | not documented |
+| `end_reason` | GroupMembershipEnd (enum) | yes | — | — | `removed`, `group_merged` | not documented |
+| `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_contributor_group_membership_ended_together`: `(ended_at IS NULL) = (end_reason IS NULL) AND (ended_at IS NULL) = (ended_by IS NULL)`
 
 ### `external_source_record`
 
@@ -1077,6 +1121,65 @@ the gap.
 **Check constraints:**
 
 - `ck_accepted_science_repair_change_columns_changed`: `cardinality(changed_columns) > 0`
+
+### `account_invite`
+
+**Role:** role not stated on the model
+
+**Purpose:** A single-use link that lets the holder of a created account set its password.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `id` | BIGINT | no | — | — | — | not documented |
+| `user_id` | BIGINT | no | — | app_user.id | — | not documented |
+| `account_request_id` | BIGINT | yes | — | account_request.id | — | not documented |
+| `token_hash` | CHAR(64) | no | — | — | — | not documented |
+| `created_by` | BIGINT | no | — | app_user.id | — | not documented |
+| `expires_at` | TIMESTAMP WITHOUT TIME ZONE | no | — | — | — | not documented |
+| `redeemed_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
+| `revoked_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
+| `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_account_invite_not_redeemed_and_revoked`: `NOT (redeemed_at IS NOT NULL AND revoked_at IS NOT NULL)`
+
+### `account_request`
+
+**Role:** role not stated on the model
+
+**Purpose:** One person's request for an account, with the maintainer's decision laid over it.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `id` | BIGINT | no | — | — | — | not documented |
+| `status` | AccountRequestStatus (enum) | no | pending | — | `pending`, `approved`, `declined` | not documented |
+| `requested_username` | TEXT | yes | — | — | — | not documented |
+| `full_name` | TEXT | yes | — | — | — | not documented |
+| `email` | TEXT | yes | — | — | — | not documented |
+| `orcid` | CHAR(19) | yes | — | — | — | not documented |
+| `affiliation` | TEXT | yes | — | — | — | not documented |
+| `message` | TEXT | yes | — | — | — | not documented |
+| `requested_group_id` | BIGINT | yes | — | contributor_group.id | — | not documented |
+| `proposed_group_name` | TEXT | yes | — | — | — | not documented |
+| `submit_count` | INTEGER | no | 1 | — | — | not documented |
+| `last_submitted_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
+| `decided_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
+| `decided_by` | BIGINT | yes | — | app_user.id | — | not documented |
+| `decision_note` | TEXT | yes | — | — | — | not documented |
+| `group_outcome` | AccountRequestGroupOutcome (enum) | yes | — | — | `requested_existing`, `proposed_accepted`, `proposed_merged`, `proposed_declined` | not documented |
+| `created_user_id` | BIGINT | yes | — | app_user.id | — | not documented |
+| `personal_data_purged_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
+| `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+| `public_ref` | VARCHAR(40) | no | — | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_account_request_approved_iff_created_user`: `(status = 'approved') = (created_user_id IS NOT NULL)`
+- `ck_account_request_message_length`: `message IS NULL OR char_length(message) <= 2000`
+- `ck_account_request_one_group_choice`: `num_nonnulls(requested_group_id, proposed_group_name) = 1`
+- `ck_account_request_pending_has_email`: `status <> 'pending' OR email IS NOT NULL`
+- `ck_account_request_pending_iff_undecided`: `(status = 'pending') = (decided_at IS NULL)`
 
 ### `api_key`
 

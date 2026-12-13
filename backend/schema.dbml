@@ -1,3 +1,16 @@
+enum AccountRequestGroupOutcome {
+  requested_existing
+  proposed_accepted
+  proposed_merged
+  proposed_declined
+}
+
+enum AccountRequestStatus {
+  pending
+  approved
+  declined
+}
+
 enum AppUserRole {
   user
   curator
@@ -214,6 +227,12 @@ enum ConstraintKind {
   improper
 }
 
+enum ContributorGroupStatus {
+  active
+  merged
+  retired
+}
+
 enum CoordinateUnit {
   angstrom
   degree
@@ -319,6 +338,11 @@ enum GroupAdditivityComponentKind {
   cis_correction
   symmetry_correction
   other
+}
+
+enum GroupMembershipEnd {
+  removed
+  group_merged
 }
 
 enum HessianSource {
@@ -1189,6 +1213,70 @@ Table accepted_science_repair_change {
   }
 
   Note: 'One accepted record\'s view of one row a repair rewrote.'
+}
+
+Table account_invite {
+  id bigint [pk, not null]
+  user_id bigint [not null, ref: > app_user.id]
+  account_request_id bigint [ref: > account_request.id]
+  token_hash varchar(64) [not null]
+  created_by bigint [not null, ref: > app_user.id]
+  expires_at timestamp [not null]
+  redeemed_at timestamp
+  revoked_at timestamp
+  created_at timestamp [not null, default: 'now']
+
+  indexes {
+    user_id [unique, name: 'uq_account_invite_live_user_id']
+    token_hash [unique, name: 'uq_account_invite_token_hash']
+  }
+
+  checks {
+    `NOT (redeemed_at IS NOT NULL AND revoked_at IS NOT NULL)` [name: 'ck_account_invite_not_redeemed_and_revoked']
+  }
+
+  Note: 'A single-use link that lets the holder of a created account set its password.'
+}
+
+Table account_request {
+  id bigint [pk, not null]
+  status AccountRequestStatus [not null, default: 'pending']
+  requested_username text
+  full_name text
+  email text
+  orcid varchar(19)
+  affiliation text
+  message text
+  requested_group_id bigint [ref: > contributor_group.id]
+  proposed_group_name text
+  submit_count int [not null, default: '1']
+  last_submitted_at timestamp
+  decided_at timestamp
+  decided_by bigint [ref: > app_user.id]
+  decision_note text
+  group_outcome AccountRequestGroupOutcome
+  created_user_id bigint [ref: > app_user.id]
+  personal_data_purged_at timestamp
+  created_at timestamp [not null, default: 'now']
+  public_ref string [not null]
+
+  indexes {
+    () [name: 'ix_account_request_lower_email']
+    orcid [name: 'ix_account_request_orcid']
+    public_ref [unique, name: 'ix_account_request_public_ref']
+    (status, created_at) [name: 'ix_account_request_status_created_at']
+    () [unique, name: 'uq_account_request_pending_lower_email']
+  }
+
+  checks {
+    `(status = 'approved') = (created_user_id IS NOT NULL)` [name: 'ck_account_request_approved_iff_created_user']
+    `message IS NULL OR char_length(message) <= 2000` [name: 'ck_account_request_message_length']
+    `num_nonnulls(requested_group_id, proposed_group_name) = 1` [name: 'ck_account_request_one_group_choice']
+    `status <> 'pending' OR email IS NOT NULL` [name: 'ck_account_request_pending_has_email']
+    `(status = 'pending') = (decided_at IS NULL)` [name: 'ck_account_request_pending_iff_undecided']
+  }
+
+  Note: 'One person\'s request for an account, with the maintainer\'s decision laid over it.'
 }
 
 Table api_key {
@@ -2308,6 +2396,54 @@ Table conformer_selection {
   }
 
   Note: 'Store explicit workflow, curation, or UI selections for conformer groups.'
+}
+
+Table contributor_group {
+  id bigint [pk, not null]
+  name text [not null]
+  description text
+  status ContributorGroupStatus [not null, default: 'active']
+  merged_into_group_id bigint [ref: > contributor_group.id]
+  created_at timestamp [not null, default: 'now']
+  created_by bigint [ref: > app_user.id]
+  public_ref string [not null]
+
+  indexes {
+    merged_into_group_id [name: 'ix_contributor_group_merged_into_group_id']
+    public_ref [unique, name: 'ix_contributor_group_public_ref']
+    () [unique, name: 'uq_contributor_group_lower_name']
+  }
+
+  checks {
+    `(status = 'merged') = (merged_into_group_id IS NOT NULL)` [name: 'ck_contributor_group_merged_iff_target']
+    `btrim(name) <> ''` [name: 'ck_contributor_group_name_not_blank']
+    `merged_into_group_id IS NULL OR merged_into_group_id <> id` [name: 'ck_contributor_group_not_merged_into_itself']
+  }
+
+  Note: 'A named group of accounts; identity kept by a maintainer.'
+}
+
+Table contributor_group_membership {
+  id bigint [pk, not null]
+  user_id bigint [not null, ref: > app_user.id]
+  group_id bigint [not null, ref: > contributor_group.id]
+  added_by bigint [ref: > app_user.id]
+  ended_at timestamp
+  ended_by bigint [ref: > app_user.id]
+  end_reason GroupMembershipEnd
+  created_at timestamp [not null, default: 'now']
+
+  indexes {
+    group_id [name: 'ix_contributor_group_membership_live_group_id']
+    user_id [name: 'ix_contributor_group_membership_live_user_id']
+    (user_id, group_id) [unique, name: 'uq_contributor_group_membership_live']
+  }
+
+  checks {
+    `(ended_at IS NULL) = (end_reason IS NULL) AND (ended_at IS NULL) = (ended_by IS NULL)` [name: 'ck_contributor_group_membership_ended_together']
+  }
+
+  Note: 'One account\'s membership of one group over an interval; provenance, appended and ended, never deleted.'
 }
 
 Table curation_policy {

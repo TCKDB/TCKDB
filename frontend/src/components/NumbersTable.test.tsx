@@ -74,21 +74,22 @@ describe("NumbersTable levels and fold line", () => {
     )
     const recorded = { levels: { geometry: lot("lot_a"), frequency: lot("lot_a"), energy: lot("lot_a"), energy_source: "opt" }, provenance: { software_release: { software: "Gaussian", version: "16" } } }
 
-    it("prints a level without roles, once, when one ref and one program cover all three stages", () => {
+    it("prints one level once, with no roles, when all three stages share it", () => {
         show([record(recorded)])
-        expect(document.querySelector(".entry-numbers-source")).not.toHaveTextContent("(geometry")
-        expect(screen.getByText("A level with no roles listed was used for geometry, frequency and energy.")).toBeVisible()
+        expect(document.querySelector(".record-table-method")).toHaveTextContent("b3lyp/def2tzvp")
+        expect(document.querySelector(".record-table-method")).not.toHaveTextContent("(geometry")
+        expect(document.querySelector(".method-cell-levels")?.textContent).toBe("b3lyp/def2tzvp")
     })
 
-    it("keeps the roles when the levels were copied from provenance, not recorded per stage", () => {
+    it("says the stage is not recorded when the levels were copied from provenance, not recorded per stage", () => {
         show([record({ provenance: { level_of_theory: lot("lot_a"), software_release: { software: "Gaussian", version: "16" } } })])
-        expect(document.querySelector(".entry-numbers-source")).toHaveTextContent("(geometry, frequency, energy)")
-        expect(screen.queryByText(/A level with no roles listed/)).not.toBeInTheDocument()
+        expect(document.querySelector(".method-cell-levels")).toHaveTextContent("b3lyp/def2tzvp (stage not recorded)")
     })
 
-    it("keeps the roles when the same level ref ran under two programs", () => {
-        show([record({ ...recorded, provenance: { software_release: { software: "Gaussian", version: "16" }, workflow_tool_release: { workflow_tool: "ARC", version: "1" } } })])
-        expect(document.querySelector(".entry-numbers-source")).toHaveTextContent("(geometry, frequency, energy)")
+    it("puts the fitting program and the workflow tool after the separator, never against a level", () => {
+        show([record({ ...recorded, provenance: { software_release: { software: "Arkane", version: "4.0.0" }, workflow_tool_release: { workflow_tool: "ARC", version: "1.1.0" } } })])
+        expect(document.querySelector(".method-cell-programs")?.textContent).toBe("│ Arkane 4 · ARC 1")
+        expect(document.querySelector(".method-cell-levels")).not.toHaveTextContent("Arkane")
     })
 
     it("says Not recorded in this record for one record, and in any of these records for several", () => {

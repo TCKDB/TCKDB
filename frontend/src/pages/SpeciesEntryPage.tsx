@@ -28,6 +28,7 @@ import { EntryTransportSection } from "../components/EntryTransportSection"
 import { PageShell } from "../components/PageShell"
 import { SectionHeading } from "../components/PageSections"
 import { EntryIdentity } from "../components/SpeciesEntrySummary"
+import { baseSearch, recordSearch } from "../components/table/pendingSearch"
 import { RetryCountdown } from "../components/RetryCountdown"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { DEFAULT_SECTION, isEntrySection, LEGACY_ENTRY_SECTION_ALIASES } from "../domain/speciesEntrySections"
@@ -257,10 +258,11 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
     // still saw `/calculations` and wrote it straight back.
     const location = useLocation()
     function writeConformerParam(conformerGroupRef: string, byPage: boolean) {
-        const next = new URLSearchParams(searchParams)
+        const next = new URLSearchParams(baseSearch(location.search))
         next.set("conformer", conformerGroupRef)
         if (byPage) next.set("selection", "default")
         else next.delete("selection")
+        recordSearch(location.search, `?${next}`)
         navigate({ pathname: entryPath, search: `?${next}`, hash: byPage ? location.hash : "" }, { replace: true })
     }
 

@@ -15,7 +15,7 @@ from tests.db.test_network_solve_computed_evidence_trigger import (
 )
 
 REVISION = "e7a3c9b1d548"
-PREVIOUS = "c2e8a5d7f419"
+PREVIOUS = "e4a7c1d9b358"
 
 _NEW_COLUMNS = ("scientific_origin", "literature_id")
 

@@ -320,6 +320,80 @@ Notes:
 - `upload_job.id` is UUID-backed
 - `upload_job` is an async queue table indexed by `(status, created_at)`
 
+### 3.7 Contributor Groups and Account Requests
+
+`contributor_group` fields:
+
+- `id`
+- `public_ref` (`grp_...`)
+- `name`
+- `description`
+- `status` (`active`, `merged`, `retired`)
+- `merged_into_group_id`
+- `created_at`
+- `created_by`
+
+`contributor_group_membership` fields:
+
+- `id`
+- `user_id`
+- `group_id`
+- `created_at` (when the account joined)
+- `added_by`
+- `ended_at`
+- `ended_by`
+- `end_reason` (`removed`, `group_merged`)
+
+`account_request` fields:
+
+- `id`
+- `public_ref` (`areq_...`)
+- `status` (`pending`, `approved`, `declined`)
+- `requested_username`
+- `full_name`
+- `email`
+- `orcid` (the requester's claim, unverified)
+- `affiliation`
+- `message`
+- `requested_group_id`
+- `proposed_group_name`
+- `submit_count`
+- `last_submitted_at`
+- `created_at`
+- `decided_at`
+- `decided_by`
+- `decision_note`
+- `group_outcome` (`requested_existing`, `proposed_accepted`, `proposed_merged`, `proposed_declined`)
+- `created_user_id`
+- `personal_data_purged_at`
+
+`account_invite` fields:
+
+- `id`
+- `user_id`
+- `account_request_id`
+- `token_hash` (SHA-256 of the link token)
+- `created_at`
+- `created_by`
+- `expires_at`
+- `redeemed_at`
+- `revoked_at`
+
+Notes:
+
+- group names are unique ignoring case, across every status
+- a merged group forwards to the group it was merged into, one hop; `merged_into_group_id` is set exactly when `status = 'merged'` and never names the group itself
+- a membership is ended, never deleted; at most one live membership (`ended_at IS NULL`) exists per account and group, and `ended_at`, `ended_by` and `end_reason` are set together
+- an account keeps at least one live membership: the service refuses to end the last one
+- a request names exactly one of `requested_group_id` and `proposed_group_name`
+- a pending request holds an email, and at most one pending request exists per email ignoring case
+- `orcid` on a request is not unique
+- a request is `pending` exactly when `decided_at IS NULL`, and `approved` exactly when `created_user_id` is set
+- `message` is at most 2000 characters
+- an account has at most one live invite (neither redeemed nor revoked); an invite is never both redeemed and revoked
+- every foreign key in these tables is `DEFERRABLE INITIALLY IMMEDIATE`
+- `contributor_group` and `contributor_group_membership` are in the archive; `account_request` and `account_invite` are not
+
 ## 4. Reaction and Transition-State Identity
 
 ### 4.1 Reaction Family and Chem Reaction

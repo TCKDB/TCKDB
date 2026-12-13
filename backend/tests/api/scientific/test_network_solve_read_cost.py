@@ -93,7 +93,7 @@ def test_solve_reads_do_not_depend_on_planner_statistics(client, db_session, log
     """
     world = _world(db_session, login_as)
     solve = world.visible["nsolve_v"].public_ref
-    entry_id = db_session.execute(text("SELECT species_entry_id FROM calculation LIMIT 1")).scalar_one()
+    entry_id = db_session.execute(text("SELECT species_entry_id FROM calculation WHERE species_entry_id IS NOT NULL ORDER BY id LIMIT 1")).scalar_one()
     db_session.execute(
         text("INSERT INTO calculation (type, species_entry_id) SELECT 'sp', :entry FROM generate_series(1, :n)"),
         {"entry": entry_id, "n": EXTRA_CALCULATIONS},

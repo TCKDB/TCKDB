@@ -236,6 +236,10 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 `EnergyTransferIn` gains optional `scientific_origin` (`computed`, `experimental` or `estimated`) and `literature` (the fragment transport uses). An omitted origin is stored as not stated, not as `computed`.
 
+### 0.208.2 - 2026-12-13
+
+No schema changed. The refusal-code list gains `group_has_members`, `group_merge_into_self`, `group_name_taken`, `group_not_active`, `last_group_membership` (409) and `group_not_found`, `user_not_found` (404), from the contributor-group admin routes.
+
 ### 0.208.1 - 2026-12-13
 
 No schema changed. The refusal-code list gains `invalid_formula` (422: a `formula` filter on a species, thermo or species-calculations read whose text is not a molecular formula; `context` carries `reason`, `position` and, for an unknown element symbol, `symbol`; the message never repeats the typed text).
@@ -247,10 +251,6 @@ No schema changed. The refusal-code list gains `invalid_formula` (422: a `formul
 ### 0.207.13 - 2026-12-12
 
 No schema changed. The `artifact_integrity_failed` escape hatch no longer names a masked download.
-
-### 0.207.12 - 2026-12-12
-
-No schema changed. Approving a record returns `superseded_records_kept`; `required_sources_not_approved` (409) also covers an approval the database refuses at commit.
 
 ## Every producer route
 
@@ -10262,8 +10262,14 @@ Every write route of the live application that the rule left out, with the reaso
 
 | Route | Why it is not a producer surface |
 |---|---|
+| `DELETE /api/v1/admin/accounts/{username}/groups/{group_ref}` | role-gated to a browser session (not an API key) |
+| `PUT /api/v1/admin/accounts/{username}/groups/{group_ref}` | role-gated to a browser session (not an API key) |
 | `POST /api/v1/admin/artifact-storage/capacity/clear` | role-gated to admin |
 | `PATCH /api/v1/admin/energy-correction-schemes/{ref}/provenance` | role-gated to admin |
+| `POST /api/v1/admin/groups` | role-gated to a browser session (not an API key) |
+| `PATCH /api/v1/admin/groups/{group_ref}` | role-gated to a browser session (not an API key) |
+| `POST /api/v1/admin/groups/{group_ref}/merge` | role-gated to a browser session (not an API key) |
+| `POST /api/v1/admin/groups/{group_ref}/retire` | role-gated to a browser session (not an API key) |
 | `POST /api/v1/admin/machine-review/curator-tasks/build-for-submission/{submission_id}` | role-gated to admin |
 | `POST /api/v1/admin/machine-review/curator-tasks/{task_id}/assign` | role-gated to admin |
 | `POST /api/v1/admin/machine-review/curator-tasks/{task_id}/reopen` | role-gated to admin |
