@@ -3482,7 +3482,7 @@ def statmech_rubric_for(statmech: Statmech) -> str:
     and the impossible-under-the-CHECK rows with neither or both owners, keeps
     ``computed_statmech`` exactly as before. Resolve the name with ``RUBRICS.get(name)``.
     """
-    if _statmech_is_ts_owned(statmech):
+    if statmech.species_entry_id is None and statmech.transition_state_entry_id is not None:
         return COMPUTED_TS_STATMECH.name
     return COMPUTED_STATMECH.name
 
