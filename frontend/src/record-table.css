@@ -98,7 +98,7 @@
 .facet-values {
     display: grid;
     gap: var(--s-1);
-    max-height: 18rem;
+    max-height: min(32rem, 70vh);
     overflow-y: auto;
 }
 
@@ -741,6 +741,15 @@
 
 /* A filter that leaves no record: one row in the table says so and holds the way back. */
 .record-table-empty td {
+    padding: 0;
+}
+
+/* The cell spans the whole table; its content is as wide as the box (set from its measure) and stays at its left edge. */
+.record-table-empty-body {
+    position: sticky;
+    inset-inline-start: 0;
+    box-sizing: border-box;
+    inline-size: 100%;
     padding: var(--s-4);
 }
 

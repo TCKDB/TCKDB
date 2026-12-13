@@ -607,7 +607,7 @@ describe("molecule page: filters, sort and the method cell", () => {
         const region = await open({}, "?thermo.level=lot_b")
         await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_b1", "statmech-stm_1"]))
         expect(region.querySelector(".record-table-summary")).toHaveTextContent("Showing 1 of 3 records")
-        expect(within(region).getByRole("button", { name: /^Remove filter Level of theory: ccsdt\/ccpvtz · energy/ })).toBeVisible()
+        expect(within(region).getByRole("button", { name: /^Remove filter Level of theory: ccsdt\/ccpvtz · geometry, frequencies, energy/ })).toBeVisible()
         expect(search()).toContain("thermo.level=lot_b.energy")
     })
 
@@ -640,7 +640,22 @@ describe("molecule page: filters, sort and the method cell", () => {
         const region = await open({ thermoRecords: [tied("thm_o")], statmechRecords: [] }, "?thermo.program=ORCA&thermo.program.role=fitting")
         await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_o"]))
         expect(await within(region).findByText("1 filter from the link no longer applies.")).toBeVisible()
-        expect(search()).toBe("")
+        expect(search()).toBe("?conformer=cg_1&selection=default")
+    })
+
+    it("keeps the page's own conformer choice when an older link is rewritten", async () => {
+        const record = tied("thm_o")
+        const region = await open({ thermoRecords: [record, thermo("thm_x", lotA, 1, ensemble)], statmechRecords: [] }, "?thermo.program=ORCA&thermo.program.role=energy")
+        await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_o"]))
+        await waitFor(() => expect(search()).toContain("conformer=cg_1"))
+        expect(search()).toContain("thermo.program=s_orca.energy")
+        expect(search()).not.toContain(".role")
+    })
+
+    it("removes a role that names no value from the address", async () => {
+        const region = await open({ thermoRecords: [tied("thm_o")], statmechRecords: [] }, "?thermo.program.role=fitting")
+        await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_o"]))
+        await waitFor(() => expect(search()).not.toContain(".role"))
     })
 
     it("keeps the conformer in the URL when a filter changes, and the two tables do not share keys", async () => {

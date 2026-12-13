@@ -10,20 +10,12 @@ const STEP_WORDS: Readonly<Record<string, string>> = { frequency: "frequencies" 
 /** What the URL keeps for one pair: the value's ref, a dot, the step. */
 export const pairToken = (value: string, step: string): string => `${value}.${step}`
 
-/** A token read at its last dot, when what follows is one of `steps`; null for a value that only contains dots. */
-export function splitToken(token: string, steps: Iterable<string>): Pair | null {
-    const at = token.lastIndexOf(".")
-    if (at <= 0) return null
-    const step = token.slice(at + 1)
-    return new Set(steps).has(step) ? { value: token.slice(0, at), step } : null
-}
-
 export const stepWord = (step: string): string => STEP_WORDS[step] ?? step.replaceAll("-", " ")
 
 /**
- * The options of a value-and-step facet. A pair is listed only when a record has it. A value used in exactly the
- * same steps on every record that uses it, and in more than one step, is one option naming those steps; any other
- * value has one option per step. Options are sorted by the value's words, then by step.
+ * The options of a value-and-step facet. A pair is listed only when a record has it. Steps of one value that occur
+ * on exactly the same records are one option naming those steps; any other step is an option of its own. Options are
+ * sorted by the value's words, then by step.
  */
 export function buildPairOptions<R>(
     rows: readonly R[],
@@ -31,31 +23,32 @@ export function buildPairOptions<R>(
     names: { value: (id: string) => string; step?: (step: string) => string },
 ): FacetOptionDef[] {
     const stepName = names.step ?? stepWord
-    const stepsByValue = new Map<string, Set<string>[]>()
+    const recordsOf = new Map<string, Map<string, number[]>>()
     const appearance: string[] = []
-    for (const row of rows) {
-        const own = new Map<string, Set<string>>()
+    rows.forEach((row, index) => {
         for (const { value, step } of pairsOf(row)) {
             if (!appearance.includes(step)) appearance.push(step)
-            own.set(value, (own.get(value) ?? new Set()).add(step))
+            const steps = recordsOf.get(value) ?? new Map<string, number[]>()
+            recordsOf.set(value, steps)
+            const records = steps.get(step) ?? []
+            steps.set(step, records)
+            if (records[records.length - 1] !== index) records.push(index)
         }
-        for (const [value, steps] of own) stepsByValue.set(value, [...(stepsByValue.get(value) ?? []), steps])
-    }
+    })
     const rank = (step: string): number => {
         const known = (STEP_ORDER as readonly string[]).indexOf(step)
         return known >= 0 ? known : STEP_ORDER.length + appearance.indexOf(step)
     }
-    const ordered = (steps: Iterable<string>) => [...steps].sort((a, b) => rank(a) - rank(b))
     const options: { option: FacetOptionDef; title: string; rank: number }[] = []
-    for (const [value, perRecord] of stepsByValue) {
+    for (const [value, steps] of recordsOf) {
         const title = names.value(value)
-        const signatures = new Set(perRecord.map((steps) => ordered(steps).join("\u0000")))
-        const used = ordered(new Set(perRecord.flatMap((steps) => [...steps])))
-        const groups = signatures.size === 1 && used.length > 1 ? [used] : used.map((step) => [step])
-        for (const steps of groups) {
-            const tokens = steps.map((step) => pairToken(value, step))
-            const tokenLabels = Object.fromEntries(steps.map((step) => [pairToken(value, step), `${title} · ${stepName(step)}`]))
-            options.push({ option: { id: tokens.join(" "), tokens, label: `${title} · ${steps.map(stepName).join(", ")}`, tokenLabels }, title, rank: rank(steps[0]) })
+        const together = new Map<string, string[]>()
+        for (const [step, records] of steps) together.set(records.join(","), [...(together.get(records.join(",")) ?? []), step])
+        for (const group of together.values()) {
+            const ordered = group.sort((a, b) => rank(a) - rank(b))
+            const tokens = ordered.map((step) => pairToken(value, step))
+            const tokenLabels = Object.fromEntries(ordered.map((step) => [pairToken(value, step), `${title} · ${stepName(step)}`]))
+            options.push({ option: { id: tokens.join(" "), tokens, label: `${title} · ${ordered.map(stepName).join(", ")}`, tokenLabels }, title, rank: rank(ordered[0]) })
         }
     }
     return options

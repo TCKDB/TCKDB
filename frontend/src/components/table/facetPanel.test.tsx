@@ -120,7 +120,7 @@ describe("a facet panel stays open until the reader closes it", () => {
         await user.click(facetButton("thermo", "Status"))
         expect(panel("thermo", "Status")).toBeNull()
         await user.click(facetButton("thermo", "Status"))
-        await user.click(within(panel("thermo", "Status") as HTMLElement).getByRole("button", { name: "Done" }))
+        await user.click(within(panel("thermo", "Status") as HTMLElement).getByRole("button", { name: "Done with Status filter" }))
         expect(panel("thermo", "Status")).toBeNull()
         expect(facetButton("thermo", "Status")).toHaveFocus()
         await user.click(facetButton("thermo", "Status"))
@@ -150,7 +150,7 @@ describe("a facet panel stays open until the reader closes it", () => {
         const user = userEvent.setup()
         show()
         await user.click(facetButton("thermo", "More filters"))
-        await user.click(within(within(block("thermo")).getByRole("group", { name: "More filters" })).getByRole("button", { name: "Done" }))
+        await user.click(within(within(block("thermo")).getByRole("group", { name: "More filters" })).getByRole("button", { name: "Done with more filters" }))
         expect(within(block("thermo")).queryByRole("group", { name: "More filters" })).toBeNull()
         expect(facetButton("thermo", "More filters")).toHaveFocus()
     })
@@ -279,18 +279,47 @@ describe("a link and the reader's own filters", () => {
         expect(search()).toBe("?thermo.program=s_orca.energy")
     })
 
-    it("names only the step a link ticked when it ticked part of a merged option, and finishes the option when it is ticked", async () => {
+    it("reads a link that named one step of a merged option as the whole option, so the box, the chip and the address agree", async () => {
         const user = userEvent.setup()
         show("/?thermo.level=lot_g1.geometry")
         expect(ids()).toEqual(["t1", "t2"])
-        expect(screen.getByRole("button", { name: "Remove filter Level of theory: b3lyp/def2tzvp · geometry" })).toBeVisible()
-        await user.click(facetButton("thermo", /^Level of theory\s*\(1\)/))
-        const box = screen.getByRole("checkbox", { name: /^b3lyp\/def2tzvp · geometry, frequencies/ })
-        expect(box).not.toBeChecked()
-        await user.click(box)
-        expect(box).toBeChecked()
         expect(search()).toBe("?thermo.level=lot_g1.geometry&thermo.level=lot_g1.frequency")
         expect(screen.getByRole("button", { name: "Remove filter Level of theory: b3lyp/def2tzvp · geometry, frequencies" })).toBeVisible()
+        await user.click(facetButton("thermo", /^Level of theory\s*\(1\)/))
+        const box = screen.getByRole("checkbox", { name: /^b3lyp\/def2tzvp · geometry, frequencies/ })
+        expect(box).toBeChecked()
+        await user.click(box)
+        expect(box).not.toBeChecked()
+        expect(search()).toBe("")
+        expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
+    })
+
+    it("ticks the box of a merged option when an older link names its value", async () => {
+        const user = userEvent.setup()
+        show("/?thermo.level=lot_g1&thermo.level.role=geometry")
+        await user.click(facetButton("thermo", /^Level of theory/))
+        expect(screen.getByRole("checkbox", { name: /^b3lyp\/def2tzvp · geometry, frequencies/ })).toBeChecked()
+    })
+
+    it("removes the role of an older link that names no value from the address", () => {
+        show("/?thermo.program.role=fitting&conformer=cg_1")
+        expect(search()).toBe("?conformer=cg_1")
+    })
+
+    it("keeps an option the reader unticked listed, with focus inside the panel, until the panel is opened again", async () => {
+        const user = userEvent.setup()
+        show("/?thermo.level=lot_e1.energy&thermo.program=s_g16.energy")
+        expect(ids()).toEqual([])
+        await user.click(facetButton("thermo", /^Level of theory/))
+        const box = screen.getByRole("checkbox", { name: /^ccsdt\/ccpvtz · energy \(none with the other filters\)/ })
+        box.focus()
+        await user.keyboard(" ")
+        expect(box).not.toBeChecked()
+        expect(box).toBeInTheDocument()
+        expect(panel("thermo", "Level of theory")).toContainElement(document.activeElement as HTMLElement)
+        await user.click(facetButton("thermo", /^Level of theory/))
+        await user.click(facetButton("thermo", /^Level of theory/))
+        expect(screen.queryByRole("checkbox", { name: /^ccsdt\/ccpvtz · energy/ })).toBeNull()
     })
 
     it("keeps the filters the reader set when the page is left and come back to", async () => {

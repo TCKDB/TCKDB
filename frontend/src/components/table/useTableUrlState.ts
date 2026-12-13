@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
-import { baseSearch, recordSearch } from "./pendingSearch"
+import { baseSearch, recordSearch, settleSearch } from "./pendingSearch"
 
 /** The tokens ticked in one facet; `legacyRole` is the role an older link read them under, kept only until the link is checked. */
 export type FacetSelection = { values: string[]; legacyRole?: string }
@@ -57,21 +57,22 @@ function parseCovers(text: string): CoverState | null {
 const boundsText = (bounds: RangeBounds) => `${bounds.min ?? ""}..${bounds.max ?? ""}`
 const hasBounds = (bounds: RangeBounds) => bounds.min !== undefined || bounds.max !== undefined
 
-/** The table's state from a query string. A sort with no direction or a bound that is not a number is ignored; an older link's `<facet>.role` is kept to translate its values. */
+/** The table's state from a query string. A sort with no direction or a bound that is not a number is ignored; an older link's `<facet>.role` is kept to translate its values, and counts as ignored when it has none. */
 export function readTableState(search: string, tableId: string, facets: readonly FacetShape[]): TableState {
     const params = new URLSearchParams(search)
     const filters: Record<string, FacetSelection> = {}
+    let ignored = 0
     for (const facet of facets) {
         const values = [...new Set(params.getAll(key(tableId, facet.id)).filter((value) => value !== ""))]
         const legacyRole = params.get(key(tableId, facet.id, "role"))
         if (values.length > 0) filters[facet.id] = { values, ...(legacyRole && { legacyRole }) }
+        else if (legacyRole !== null) ignored += 1
     }
     const sort = /^(.+)\.(asc|desc)$/.exec(params.get(key(tableId, "sort")) ?? "")
 
     const own = new Set<string>([...RESERVED_KEYS, ...facets.map((facet) => facet.id), ...facets.map((facet) => `${facet.id}.role`)])
     const prefix = `${tableId}.`
     const ranges: Record<string, RangeBounds> = {}
-    let ignored = 0
     for (const [name, value] of params) {
         if (!name.startsWith(prefix) || own.has(name.slice(prefix.length))) continue
         const bounds = parseBounds(value)
@@ -109,6 +110,7 @@ export function writeTableState(search: string, tableId: string, facets: readonl
         const selection = state.filters[facet.id]
         if (!selection) continue
         for (const value of selection.values) params.append(key(tableId, facet.id), value)
+        if (selection.legacyRole) params.set(key(tableId, facet.id, "role"), selection.legacyRole)
     }
     for (const [id, bounds] of Object.entries(state.ranges)) if (hasBounds(bounds)) params.set(key(tableId, id), boundsText(bounds))
     if (state.covers) params.set(key(tableId, "t"), state.covers.to === undefined ? String(state.covers.from) : `${state.covers.from}..${state.covers.to}`)
@@ -139,6 +141,8 @@ export type FacetCheck = {
     known: ReadonlySet<string>
     /** Tokens for a value an older link named, with the role it was read under (null when it named none); none when it names nothing the table has. */
     legacy?: (value: string, role: string | null) => string[]
+    /** Every token of each option the given tokens belong to, so an option named in part is named whole. */
+    widen?: (tokens: string[]) => string[]
 }
 
 export type LinkCheck = {
@@ -151,7 +155,8 @@ export type LinkCheck = {
 
 export type TableStateApi = {
     state: TableState
-    setValues: (facetId: string, values: string[]) => void
+    /** Sets a facet's tokens; a function receives the tokens as they are now, including those of a write not yet rendered. */
+    setValues: (facetId: string, values: string[] | ((current: string[]) => string[])) => void
     setSort: (sort: SortState | null) => void
     /** A range being typed: the first bound of a column pushes a history entry, later edits replace it. */
     setRange: (columnId: string, bounds: RangeBounds | null) => void
@@ -174,6 +179,8 @@ export type TableStateApi = {
 /** The tables whose link was checked in this page load, by path and table id; it outlives the table's own mount. */
 const checkedLinks = new Set<string>()
 
+const unique = (tokens: readonly string[]): string[] => [...new Set(tokens)]
+
 /** Forgets every checked link, so a test starts from a fresh page load. */
 export function forgetCheckedLinks(): void {
     checkedLinks.clear()
@@ -188,36 +195,43 @@ export function useTableUrlState(tableId: string | null, facets: readonly FacetS
     const location = useLocation()
     const navigate = useNavigate()
     const [local, setLocal] = useState<TableState>(EMPTY_STATE)
+    useEffect(() => settleSearch(location.search), [location.search])
     const shapes = useMemo(() => facets, [facets])
     const fromUrl = useMemo(() => (tableId ? readTableState(location.search, tableId, shapes) : EMPTY_STATE), [location.search, tableId, shapes])
     const state = tableId ? fromUrl : local
 
-    const commit = useCallback((next: TableState, replace = false) => {
-        if (!tableId) { setLocal(next); return }
-        const search = writeTableState(baseSearch(location.search), tableId, shapes, next)
+    // A setter builds on the state as it is now, not as last rendered: a write that has not rendered yet is in `baseSearch`.
+    type Update = (current: TableState) => { next: TableState; replace?: boolean }
+    const apply = useCallback((update: Update) => {
+        if (!tableId) { setLocal((current) => update(current).next); return }
+        const base = baseSearch(location.search)
+        const { next, replace = false } = update(readTableState(base, tableId, shapes))
+        const search = writeTableState(base, tableId, shapes, next)
         recordSearch(location.search, search)
         navigate({ pathname: location.pathname, search, hash: "" }, { replace })
     }, [tableId, navigate, location.pathname, location.search, shapes])
 
-    const setValues = useCallback((facetId: string, values: string[]) => {
-        const filters = { ...state.filters }
-        if (values.length > 0) filters[facetId] = { values }
+    const setValues = useCallback((facetId: string, values: string[] | ((current: string[]) => string[])) => apply((current) => {
+        const chosen = typeof values === "function" ? values(current.filters[facetId]?.values ?? []) : values
+        const filters = { ...current.filters }
+        if (chosen.length > 0) filters[facetId] = { values: chosen }
         else delete filters[facetId]
-        commit({ ...state, filters })
-    }, [commit, state])
-    const setSort = useCallback((sort: SortState | null) => commit({ ...state, sort }), [commit, state])
-    const setRange = useCallback((columnId: string, bounds: RangeBounds | null) => {
-        const ranges = { ...state.ranges }
-        if (bounds && hasBounds(bounds)) ranges[columnId] = bounds
+        return { next: { ...current, filters } }
+    }), [apply])
+    const setSort = useCallback((sort: SortState | null) => apply((current) => ({ next: { ...current, sort } })), [apply])
+    const setRange = useCallback((columnId: string, bounds: RangeBounds | null) => apply((current) => {
+        const ranges = { ...current.ranges }
+        const set = Boolean(bounds) && hasBounds(bounds as RangeBounds)
+        if (bounds && set) ranges[columnId] = bounds
         else delete ranges[columnId]
-        commit({ ...state, ranges }, Boolean(state.ranges[columnId]) && Boolean(bounds) && hasBounds(bounds as RangeBounds))
-    }, [commit, state])
-    const setCovers = useCallback((covers: CoverState | null) => commit({ ...state, covers }, Boolean(state.covers) && Boolean(covers)), [commit, state])
-    const setGroup = useCallback((group: string | null) => commit({ ...state, group }), [commit, state])
-    const setIdentical = useCallback((collapsed: boolean) => commit({ ...state, identical: collapsed }), [commit, state])
-    const setColumns = useCallback((cols: ColumnChoices) => commit({ ...state, cols }), [commit, state])
-    const setUnit = useCallback((unit: string | null) => commit({ ...state, unit }), [commit, state])
-    const clearAll = useCallback(() => commit({ ...state, filters: {}, ranges: {}, covers: null }), [commit, state])
+        return { next: { ...current, ranges }, replace: Boolean(current.ranges[columnId]) && set }
+    }), [apply])
+    const setCovers = useCallback((covers: CoverState | null) => apply((current) => ({ next: { ...current, covers }, replace: Boolean(current.covers) && Boolean(covers) })), [apply])
+    const setGroup = useCallback((group: string | null) => apply((current) => ({ next: { ...current, group } })), [apply])
+    const setIdentical = useCallback((collapsed: boolean) => apply((current) => ({ next: { ...current, identical: collapsed } })), [apply])
+    const setColumns = useCallback((cols: ColumnChoices) => apply((current) => ({ next: { ...current, cols } })), [apply])
+    const setUnit = useCallback((unit: string | null) => apply((current) => ({ next: { ...current, unit } })), [apply])
+    const clearAll = useCallback(() => apply((current) => ({ next: { ...current, filters: {}, ranges: {}, covers: null } })), [apply])
     const reconcileLink = useCallback((check: LinkCheck): Dropped | null => {
         const checkedKey = `${location.pathname}|${tableId ?? ""}`
         if (!tableId || checkedLinks.has(checkedKey)) return null
@@ -227,15 +241,19 @@ export function useTableUrlState(tableId: string | null, facets: readonly FacetS
         for (const [facetId, selection] of Object.entries(state.filters)) {
             const facet = check.facets[facetId]
             const kept: string[] = []
+            let untranslated = false
             for (const value of selection.values) {
                 if (!facet || facet.known.has(value)) { kept.push(value); continue }
                 const translated = facet.legacy?.(value, selection.legacyRole ?? null) ?? []
                 if (translated.length > 0) { kept.push(...translated); changed = true }
                 else if (check.complete) { dropped += 1; changed = true }
-                else kept.push(value)
+                else { kept.push(value); untranslated = true }
             }
-            if (selection.legacyRole) changed = true
-            if (kept.length > 0) filters[facetId] = { values: [...new Set(kept)] }
+            const values = facet?.widen ? facet.widen(unique(kept)) : unique(kept)
+            if (values.length !== unique(kept).length) changed = true
+            // A value that could not be translated yet keeps the role it was read under, so it means the same on the next pass.
+            if (selection.legacyRole && !untranslated) changed = true
+            if (values.length > 0) filters[facetId] = { values, ...(untranslated && selection.legacyRole && { legacyRole: selection.legacyRole }) }
         }
         let next: TableState = { ...state, filters, ignored: 0 }
         let sortDropped = false
@@ -259,9 +277,9 @@ export function useTableUrlState(tableId: string | null, facets: readonly FacetS
             checkedLinks.add(checkedKey)
         }
         const result: Dropped = check.complete ? { values: dropped, sort: sortDropped } : { values: 0, sort: false }
-        if (changed || result.values > 0 || result.sort) commit(next, true)
+        if (changed || result.values > 0 || result.sort) apply(() => ({ next, replace: true }))
         return result
-    }, [commit, state, location.pathname, tableId])
+    }, [apply, state, location.pathname, tableId])
 
     return { state, setValues, setSort, setRange, setCovers, setGroup, setIdentical, setColumns, setUnit, clearAll, reconcileLink }
 }

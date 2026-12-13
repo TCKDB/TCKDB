@@ -89,6 +89,7 @@ export function RecordTable<R>({
     const [openRow, setOpenRow] = useState<string | null>(null)
     const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
     const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(new Set())
+    const [boxInline, setBoxInline] = useState(0)
     const [dropped, setDropped] = useState<Dropped>({ values: 0, sort: false })
     const interactive = Boolean(tableId)
     const activeFacets = useMemo(() => (tableId ? facets : (NO_FACETS as readonly FacetDef<R>[])), [tableId, facets])
@@ -144,10 +145,13 @@ export function RecordTable<R>({
     // What a link brought is checked once per page load, when the table first has its data: values of an older format
     // are translated and, for a whole list, values no record has are dropped. What the reader sets afterwards is never
     // checked, so a filter that leaves no record stays, however often the table is mounted again.
-    const facetChecks = useMemo(() => Object.fromEntries(activeFacets.map((facet): [string, FacetCheck] => [facet.id, {
+    const facetOptions = useMemo(() => activeFacets.map((facet) => facet.options(rows)), [activeFacets, rows])
+    const facetChecks = useMemo(() => Object.fromEntries(activeFacets.map((facet, index): [string, FacetCheck] => [facet.id, {
         known: new Set(rows.flatMap((row) => facet.values(row))),
         legacy: facet.legacy ? (value, role) => facet.legacy?.(rows, value, role) ?? [] : undefined,
-    }])), [activeFacets, rows])
+        // A merged option means every record uses the value in all its steps, so naming one step keeps the same rows.
+        widen: (tokens) => [...new Set(tokens.flatMap((token) => facetOptions[index].find((option) => option.tokens.includes(token))?.tokens ?? [token]))],
+    }])), [activeFacets, rows, facetOptions])
     useEffect(() => {
         if (!tableId || rows.length === 0) return
         const valid: ValidView = {
@@ -160,9 +164,8 @@ export function RecordTable<R>({
         if (gone && (gone.values > 0 || gone.sort)) setDropped(gone)
     }, [tableId, complete, rows, facetChecks, url, sortableIds, boundIds, groupings, hideable, units])
 
-    // Each facet's options are those of every record; a count follows the other filters, so a choice no record has
-    // under them is left out unless it is ticked.
-    const facetOptions = useMemo(() => activeFacets.map((facet) => facet.options(rows)), [activeFacets, rows])
+    // Each facet's options are those of every record; a count follows the other filters. The bar lists the options
+    // that have a record under them, and keeps one the reader unticked in an open panel until the panel is reopened.
     const facetStates = useMemo(() => activeFacets.map((facet, index) => {
         const selected = state.filters[facet.id]?.values ?? []
         const chosen = new Set(selected)
@@ -170,7 +173,7 @@ export function RecordTable<R>({
         const all = facetOptions[index].map((option): FacetOption => ({
             id: option.id, tokens: option.tokens, label: option.label,
             count: present.filter((tokens) => option.tokens.some((token) => tokens.has(token))).length,
-            ticked: option.tokens.every((token) => chosen.has(token)),
+            ticked: option.tokens.some((token) => chosen.has(token)),
         }))
         const covered = new Set(all.filter((option) => option.ticked).flatMap((option) => option.tokens))
         const entries = [
@@ -180,18 +183,19 @@ export function RecordTable<R>({
             })),
         ]
         const view: FacetView = {
-            id: facet.id, label: facet.label, options: all.filter((option) => option.count > 0 || option.ticked), selected: entries.length,
+            id: facet.id, label: facet.label, options: all, selected: entries.length,
             emptyNote: facet.emptyNote, more: facet.more,
         }
-        return { facet, view, entries, selected }
+        return { facet, view, entries }
     // `table` is stable; the faceted counts follow the filters, which are in `columnFilters`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }), [activeFacets, facetOptions, state.filters, columnFilters, rows])
     const facetViews = useMemo(() => facetStates.map((entry) => entry.view), [facetStates])
 
-    const toggleOption = (facetId: string, option: FacetOption, checked: boolean) => {
-        const selected = state.filters[facetId]?.values ?? []
-        url.setValues(facetId, checked ? [...selected, ...option.tokens.filter((token) => !selected.includes(token))] : selected.filter((token) => !option.tokens.includes(token)))
+    const toggleOption = (facetId: string, option: FacetOption) => {
+        url.setValues(facetId, (selected) => (option.tokens.some((token) => selected.includes(token))
+            ? selected.filter((token) => !option.tokens.includes(token))
+            : [...selected, ...option.tokens]))
     }
 
     const boundText = (column: RecordColumn<R>, bounds: { min?: number; max?: number }): string => {
@@ -203,11 +207,11 @@ export function RecordTable<R>({
     }
 
     const chips = useMemo<FilterChip[]>(() => {
-        const facetChips = facetStates.flatMap(({ facet, entries, selected }) => entries.map((entry) => ({
+        const facetChips = facetStates.flatMap(({ facet, entries }) => entries.map((entry) => ({
             key: `${facet.id}:${entry.key}`,
             text: `${facet.chipLabel}: ${entry.text}`,
             onRemove: () => {
-                url.setValues(facet.id, selected.filter((token) => !entry.tokens.includes(token)))
+                url.setValues(facet.id, (current) => current.filter((token) => !entry.tokens.includes(token)))
                 focusToolbar()
             },
         })))
@@ -258,6 +262,7 @@ export function RecordTable<R>({
         const measure = () => {
             const head = box.querySelector("thead")
             const column = box.querySelector("thead th.record-table-sticky")
+            setBoxInline(box.clientWidth)
             if (head) box.style.scrollPaddingTop = `${head.getBoundingClientRect().height}px`
             if (column) box.style.scrollPaddingLeft = `${column.getBoundingClientRect().width}px`
         }
@@ -581,8 +586,10 @@ export function RecordTable<R>({
                         <tbody>
                             <tr className="record-table-empty">
                                 <td colSpan={visible.length}>
-                                    <p className="record-table-empty-words">No record matches these filters.</p>
-                                    <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
+                                    <div className="record-table-empty-body" style={boxInline > 0 ? { inlineSize: boxInline } : undefined}>
+                                        <p className="record-table-empty-words">No record matches these filters.</p>
+                                        <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
+                                    </div>
                                 </td>
                             </tr>
                         </tbody>

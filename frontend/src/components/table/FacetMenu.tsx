@@ -12,7 +12,8 @@ export function FacetMenu({ id, label, options, emptyNote, onToggle, onDone }: {
     label: string
     options: readonly FacetOption[]
     emptyNote?: string
-    onToggle: (option: FacetOption, checked: boolean) => void
+    /** Flips the option from its state now, not from the box the reader saw, so quick clicks add up. */
+    onToggle: (option: FacetOption) => void
     onDone?: () => void
 }) {
     return (
@@ -23,12 +24,12 @@ export function FacetMenu({ id, label, options, emptyNote, onToggle, onDone }: {
                     ? <p className="note">{emptyNote ?? "No values to filter on."}</p>
                     : options.map((option) => (
                         <label key={option.id} className="facet-choice">
-                            <input type="checkbox" checked={option.ticked} onChange={(event) => onToggle(option, event.target.checked)} />
+                            <input type="checkbox" checked={option.ticked} onChange={() => onToggle(option)} />
                             <span className="facet-choice-label t-preserve-case">{option.label} ({option.count > 0 ? option.count : "none with the other filters"})</span>
                         </label>
                     ))}
             </fieldset>
-            {onDone && <button type="button" className="record-table-done" onClick={onDone}>Done</button>}
+            {onDone && <button type="button" className="record-table-done" aria-label={`Done with ${label} filter`} onClick={onDone}>Done</button>}
         </div>
     )
 }

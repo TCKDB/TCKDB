@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest"
 import { afterEach } from "vitest"
 import { configure } from "@testing-library/react"
 import { resetAllRequestCaches } from "../api/requestCache"
+import { forgetPendingSearch } from "../components/table/pendingSearch"
 import { forgetCheckedLinks } from "../components/table/useTableUrlState"
 
 /**
@@ -42,6 +43,7 @@ afterEach(() => {
     resetAllRequestCaches()
     // A table's link is checked once per page load; each test is a fresh page load.
     forgetCheckedLinks()
+    forgetPendingSearch()
     // A title left by one test must not satisfy the next test's assertion.
     document.title = ""
 })

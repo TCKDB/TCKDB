@@ -64,12 +64,17 @@ describe("readTableState and writeTableState", () => {
         expect(writeTableState("", "thermo", FACETS, state)).toBe(text)
     })
 
-    it("reads an older link's role without treating it as a range, and never writes it back", () => {
+    it("reads an older link's role without treating it as a range, and writes it back only with the values it belongs to", () => {
         const state = readTableState("?thermo.program=ORCA&thermo.program.role=fitting&thermo.level.role=geometry", "thermo", FACETS)
         expect(state.filters).toEqual({ program: { values: ["ORCA"], legacyRole: "fitting" } })
         expect(state.ranges).toEqual({})
-        expect(state.ignored).toBe(0)
-        expect(writeTableState("?thermo.program=ORCA&thermo.program.role=fitting", "thermo", FACETS, state)).toBe("?thermo.program=ORCA")
+        expect(writeTableState("?thermo.program=ORCA&thermo.program.role=fitting", "thermo", FACETS, state)).toBe("?thermo.program=ORCA&thermo.program.role=fitting")
+        expect(writeTableState("", "thermo", FACETS, { ...state, filters: { program: { values: ["s_orca.energy"] } } })).toBe("?thermo.program=s_orca.energy")
+    })
+
+    it("counts a role with no value as ignored, so the next write removes it", () => {
+        expect(readTableState("?thermo.program.role=fitting", "thermo", FACETS)).toMatchObject({ filters: {}, ignored: 1 })
+        expect(readTableState("?thermo.program=ORCA&thermo.program.role=fitting", "thermo", FACETS).ignored).toBe(0)
     })
 
     it("keeps a value that contains dots whole", () => {
@@ -221,6 +226,50 @@ describe("useTableUrlState", () => {
         })
         expect(dropped).toEqual({ values: 0, sort: false })
         expect(search()).toBe("?thermo.status=gone&thermo.program=s_orca.energy&thermo.sort=nope.asc")
+    })
+
+    it("keeps the role of an older link's value that does not translate yet on a list that is not whole", () => {
+        mount("/?thermo.program=ORCA&thermo.program.role=fitting&thermo.level=lot_a&conformer=cg_1")
+        act(() => {
+            probe.api.thermo.reconcileLink(check({
+                program: { known: new Set(), legacy: () => [] }, level: { known: new Set(["lot_a.energy"]), legacy: (value) => [`${value}.energy`] },
+            }, { complete: false }))
+        })
+        expect(search()).toBe("?conformer=cg_1&thermo.level=lot_a.energy&thermo.program=ORCA&thermo.program.role=fitting")
+        expect(probe.api.thermo.state.filters.program).toEqual({ values: ["ORCA"], legacyRole: "fitting" })
+    })
+
+    it("leaves an older link alone when nothing in it translates yet on a list that is not whole", () => {
+        mount("/?thermo.program=ORCA&thermo.program.role=fitting")
+        act(() => { probe.api.thermo.reconcileLink(check({ program: { known: new Set(), legacy: () => [] } }, { complete: false })) })
+        expect(search()).toBe("?thermo.program=ORCA&thermo.program.role=fitting")
+    })
+
+    it("widens the link's tokens to every token of their option, in the link's own write", () => {
+        mount("/?thermo.level=lot_a.energy&conformer=cg_1")
+        const all = ["lot_a.geometry", "lot_a.frequency", "lot_a.energy"]
+        act(() => {
+            probe.api.thermo.reconcileLink(check({ level: { known: new Set(all), widen: (tokens) => (tokens.includes("lot_a.energy") ? all : tokens) } }))
+        })
+        expect(search()).toBe("?conformer=cg_1&thermo.level=lot_a.geometry&thermo.level=lot_a.frequency&thermo.level=lot_a.energy")
+    })
+
+    it("removes a role that has no value, and counts it", () => {
+        mount("/?thermo.program.role=fitting&conformer=cg_1")
+        let dropped: ReturnType<TableStateApi["reconcileLink"]> = null
+        act(() => { dropped = probe.api.thermo.reconcileLink(check({ program: known("s_orca.energy") })) })
+        expect(dropped).toEqual({ values: 1, sort: false })
+        expect(search()).toBe("?conformer=cg_1")
+    })
+
+    it("builds a second change in one turn on the first, however the render has lagged", () => {
+        mount("/")
+        act(() => {
+            probe.api.thermo.setValues("level", (current) => [...current, "lot_a.energy"])
+            probe.api.thermo.setValues("level", (current) => [...current, "lot_b.energy"])
+            probe.api.thermo.setGroup("level")
+        })
+        expect(search()).toBe("?thermo.level=lot_a.energy&thermo.level=lot_b.energy&thermo.group=level")
     })
 
     it("keeps both tables' drops and the page's own keys when they land in one turn", () => {
