@@ -92,13 +92,17 @@ export function CoverFilter({ label, covers, extent, onChange }: {
     return (
         <fieldset className="record-table-range" data-column="coverage">
             <legend className="t-preserve-case">{label} (K)</legend>
-            <BoundInput
-                id={`${base}-t`} label="Covers T =" value={covers && covers.to === undefined ? covers.from : undefined}
-                placeholder={extent.min === null || extent.max === null ? "" : `${extent.min} to ${extent.max}`} scale={1}
-                onChange={(value) => { setPartial({}); onChange(value === undefined ? null : { from: value }) }}
-            />
-            <BoundInput id={`${base}-from`} label="Covers from" value={from} placeholder="" scale={1} onChange={(value) => commitSpan(value, to)} />
-            <BoundInput id={`${base}-to`} label="to" value={to} placeholder="" scale={1} onChange={(value) => commitSpan(from, value)} />
+            <div className="record-table-range-row">
+                <BoundInput
+                    id={`${base}-t`} label="Covers T =" value={covers && covers.to === undefined ? covers.from : undefined}
+                    placeholder={extent.min === null || extent.max === null ? "" : `${extent.min} to ${extent.max}`} scale={1}
+                    onChange={(value) => { setPartial({}); onChange(value === undefined ? null : { from: value }) }}
+                />
+            </div>
+            <div className="record-table-range-row">
+                <BoundInput id={`${base}-from`} label="Covers from" value={from} placeholder="" scale={1} onChange={(value) => commitSpan(value, to)} />
+                <BoundInput id={`${base}-to`} label="to" value={to} placeholder="" scale={1} onChange={(value) => commitSpan(from, value)} />
+            </div>
         </fieldset>
     )
 }

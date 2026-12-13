@@ -398,6 +398,8 @@
     align-items: center;
     gap: var(--s-2);
     color: var(--ink);
+    font: var(--type-ui-font);
+    letter-spacing: var(--type-ui-tracking);
 }
 
 .record-table-select,
@@ -407,10 +409,11 @@
     border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--ink);
-    font: var(--type-data-font);
+    font: var(--type-ui-font);
 }
 
 .record-table-bound-input {
+    font: var(--type-data-font);
     inline-size: 8rem;
 }
 
@@ -441,6 +444,14 @@
     flex-basis: 100%;
 }
 
+.record-table-range-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1) var(--s-3);
+    flex-basis: 100%;
+}
+
 .record-table-more-panel {
     gap: var(--s-4);
 }
@@ -460,6 +471,11 @@
     position: absolute;
     z-index: 5;
     min-width: 16rem;
+    max-inline-size: min(24rem, 100vw - 2rem);
+}
+
+.record-table-columns-button + .record-table-view-panel {
+    inset-inline-end: 0;
 }
 
 .record-table-columns-button,
