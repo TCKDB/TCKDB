@@ -539,3 +539,61 @@ describe("molecule overview: depositor text", () => {
         expectNoAdversarialText()
     })
 })
+
+describe("molecule overview: every entry hidden by default", () => {
+    function allHidden(status: "rejected" | "deprecated") {
+        const reads: URLSearchParams[] = []
+        server.use(http.get("/api/v1/scientific/species/search", ({ request }) => {
+            const query = new URL(request.url).searchParams
+            reads.push(query)
+            if (query.get(`include_${status}`) === "true") return HttpResponse.json(speciesPayload([{ ...groundEntry(), review: { status } }]))
+            // The molecule is still listed, with every entry left out of it.
+            return HttpResponse.json({
+                ...speciesPayload([]),
+                request: { hidden_by_default: { counts: { rejected: 0, deprecated: 0, [status]: 1 }, include_with: { rejected: "include_rejected=true", deprecated: "include_deprecated=true" }, counted: "species_entries" } },
+            })
+        }), ...valueHandlers())
+        window.history.replaceState({}, "", `/species/${speciesRef}`)
+        render(<App />)
+        return reads
+    }
+
+    it("opens the molecule under a banner when every entry was rejected", async () => {
+        const reads = allHidden("rejected")
+        expect(await screen.findByText("Every entry of this molecule was rejected")).toBeVisible()
+        expect(screen.getByText(/left out of default lists/)).toBeVisible()
+        expect(screen.queryByRole("heading", { name: "Molecule not found" })).not.toBeInTheDocument()
+        expect(reads.some((query) => query.has("include_rejected"))).toBe(true)
+        expect(reads.some((query) => query.has("include_deprecated"))).toBe(false)
+    })
+
+    it("names deprecated entries as deprecated", async () => {
+        allHidden("deprecated")
+        expect(await screen.findByText("Every entry of this molecule was deprecated")).toBeVisible()
+    })
+
+    it("still says not found after one read when the molecule does not exist", async () => {
+        const reads: URLSearchParams[] = []
+        server.use(http.get("/api/v1/scientific/species/search", ({ request }) => {
+            reads.push(new URL(request.url).searchParams)
+            return HttpResponse.json({ records: [], request: {} })
+        }))
+        window.history.replaceState({}, "", `/species/${speciesRef}`)
+        render(<App />)
+        expect(await screen.findByRole("heading", { name: "Molecule not found" })).toBeVisible()
+        expect(reads).toHaveLength(1)
+    })
+
+    it("shows no banner and makes one read for a molecule with visible entries", async () => {
+        const reads: URLSearchParams[] = []
+        server.use(http.get("/api/v1/scientific/species/search", ({ request }) => {
+            reads.push(new URL(request.url).searchParams)
+            return HttpResponse.json(speciesPayload())
+        }), ...valueHandlers())
+        window.history.replaceState({}, "", `/species/${speciesRef}`)
+        render(<App />)
+        await screen.findByRole("heading", { name: "Versions of this molecule" })
+        expect(screen.queryByText(/Every entry of this molecule/)).not.toBeInTheDocument()
+        expect(reads.some((query) => query.has("include_rejected") || query.has("include_deprecated"))).toBe(false)
+    })
+})

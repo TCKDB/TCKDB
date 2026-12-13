@@ -16,6 +16,7 @@ import { EntryStatmechSection } from "../components/EntryStatmechSection"
 import { EntryTabs } from "../components/EntryTabs"
 import { EntryThermoSection } from "../components/EntryThermoSection"
 import { Breadcrumbs } from "../components/Breadcrumbs"
+import { HiddenRecordBanner } from "../components/HiddenRecordBanner"
 import { BareEntryNotice } from "../components/BareEntryNotice"
 import { EntryNetworks } from "../components/EntryNetworks"
 import { EntryNumbers } from "../components/EntryNumbers"
@@ -293,6 +294,7 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
             ]} />
             <EntryIdentity entry={entry} hideAvailability={bare} />
         </>}>
+        {entry.revealed.length > 0 && <HiddenRecordBanner variant="record" status={entry.review.status} note={entry.review.note} />}
         {/* "Transition states for reactions of this species"
             renders INSIDE `EntryIdentity` (`SpeciesEntrySummary.tsx`),
             with the identity/provenance block, styled as a `.note` line --

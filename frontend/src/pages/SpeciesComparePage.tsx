@@ -8,6 +8,7 @@ import "../data-table.css"
 import { BROWSE_KIND_PATHS } from "../api/browseApi"
 import type { SpeciesOverview } from "../api/speciesOverviewApi"
 import { Breadcrumbs } from "../components/Breadcrumbs"
+import { HiddenRecordBanner } from "../components/HiddenRecordBanner"
 import { CompareCellView, CompareTable, type CompareTableGroup } from "../components/CompareTable"
 import { DataTable, type DataColumn } from "../components/DataTable"
 import { SpeciesFace } from "../components/Formula"
@@ -205,6 +206,7 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                     <p className="note" role="note">Side by side, not ranked. No differences across levels or programs; nothing is filled in from another record.</p>
                 </>}
             >
+                {species.revealed.length > 0 && <HiddenRecordBanner variant="overview" kind="molecule" statuses={species.revealed} />}
                 <WalkStatus
                     state={state}
                     loading="Loading the records for this molecule…"

@@ -199,3 +199,27 @@ def test_get_by_formula_serves_that_formula_on_the_wire(client, db_session):
     ]
     assert len(matching) == 1, resp.text
     assert matching[0]["formula"] == "CH3"
+
+
+def test_get_by_a_condensed_formula_finds_the_species_and_states_what_was_searched(client, db_session):
+    methanol = make_species(db_session, smiles="CO", inchi_key=next_inchi_key("APIFORMCH3OH"))
+    make_species_entry(db_session, methanol)
+
+    resp = client.get("/api/v1/scientific/species/search?formula=CH3OH")
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert methanol.public_ref in {r["species_ref"] for r in body["records"]}
+    assert body["request"]["filter"]["formula"] == "CH3OH"
+    assert body["request"]["filter"]["formula_searched"] == "CH4O"
+
+
+def test_get_by_a_formula_that_does_not_parse_is_a_coded_422_that_does_not_echo_it(client, db_session):
+    resp = client.get("/api/v1/scientific/species/search?formula=XxSENTINEL")
+
+    assert resp.status_code == 422, resp.text
+    body = resp.json()
+    assert body["code"] == "invalid_formula"
+    assert body["context"]["reason"] == "unknown_element"
+    assert body["context"]["symbol"] == "Xx"
+    assert "SENTINEL" not in resp.text

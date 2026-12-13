@@ -82,6 +82,7 @@ from app.schemas.reads.scientific_conformer import (
 )
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.scientific_read import levels_of_theory
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.common import (
     fetch_review_badges,
     ids_withheld_as_evidence,
@@ -1534,6 +1535,8 @@ def _bulk_lot_summaries(
             level_of_theory_ref=lot.public_ref,
             method=lot.method,
             basis=lot.basis,
+            method_name=catalogue_names(session).method_name(lot.method),
+            basis_name=catalogue_names(session).basis_name(lot.basis),
             dispersion=lot.dispersion,
             solvent=lot.solvent,
             spin_treatment=lot.spin_treatment,

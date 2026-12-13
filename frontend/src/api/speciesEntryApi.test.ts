@@ -80,6 +80,35 @@ describe("species-entry API", () => {
         await expect(loadEntryConformers(entryRef)).resolves.toHaveLength(1)
     })
 
+    it("reads a rejected entry back with the rejected flag lifted, keeping the includes", async () => {
+        const urls: URL[] = []
+        server.use(http.get("/api/v1/scientific/species/search", ({ request }) => {
+            const url = new URL(request.url)
+            urls.push(url)
+            if (url.searchParams.get("include_rejected") !== "true") {
+                return HttpResponse.json({
+                    records: [{ ...entryPayload.records[0], entries: [] }],
+                    request: { hidden_by_default: { counts: { rejected: 1, deprecated: 0 }, include_with: { rejected: "include_rejected=true", deprecated: "include_deprecated=true" }, counted: "species_entries" } },
+                })
+            }
+            const [record] = entryPayload.records
+            return HttpResponse.json({ records: [{ ...record, entries: [{ ...record.entries[0], review: { status: "rejected", note: "Wrong spin." } }] }] })
+        }))
+        await expect(loadSpeciesEntry(entryRef)).resolves.toMatchObject({
+            species_entry_ref: entryRef, revealed: ["rejected"], review: { status: "rejected", note: "Wrong spin." },
+        })
+        expect(urls).toHaveLength(2)
+        expect(urls[1].searchParams.getAll("include")).toEqual(["thermo", "statmech", "transport", "conformers"])
+        expect(urls[1].searchParams.has("include_deprecated")).toBe(false)
+    })
+
+    it("answers null after one read when the reference is not there and nothing was hidden", async () => {
+        let reads = 0
+        server.use(http.get("/api/v1/scientific/species/search", () => { reads += 1; return HttpResponse.json({ records: [] }) }))
+        await expect(loadSpeciesEntry(entryRef)).resolves.toBeNull()
+        expect(reads).toBe(1)
+    })
+
     it("parses a conformer group's fingerprint when the archive includes one", async () => {
         server.use(http.get("/api/v1/scientific/conformers/search", () => HttpResponse.json({
             records: [{

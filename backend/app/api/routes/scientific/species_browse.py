@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
-from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._common import FORMULA_DESCRIPTION, OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._reference import reference_paging
 from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
@@ -65,7 +65,7 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/species")
 def species_browse(
     session: Session = Depends(get_db),
     reference_page: ReferencePage = Depends(reference_paging),
-    formula: str | None = Query(None),
+    formula: str | None = Query(None, description=FORMULA_DESCRIPTION),
     charge: int | None = Query(None),
     multiplicity: int | None = Query(None),
     electronic_state_kind: SpeciesEntryStateKind | None = Query(None),
