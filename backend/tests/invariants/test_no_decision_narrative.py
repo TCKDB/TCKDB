@@ -109,6 +109,7 @@ _SKIP_RULES: tuple[tuple[str, str, str], ...] = (
     (_CONTRACT, "PRODUCER_CONTRACT.md", _GENERATED),
     (_CONTRACT, "REFUSAL_CODES.md", _GENERATED),
     (_CONTRACT, "WARNING_CODES.md", _GENERATED),
+    (_CONTRACT, "WORKED_PAYLOADS.md", _GENERATED),
     (
         _CONTRACT, "CHANGELOG.md",
         "byte-identical copy of the scanned schemas/python/tckdb-schemas/CHANGELOG.md, written by generate_producer_contract.py",
