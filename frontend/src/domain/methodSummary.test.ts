@@ -4,7 +4,7 @@ import type { StatmechRecord } from "../api/statmechApi"
 import type { ThermoRecord } from "../api/thermoApi"
 import type { TransportRecord } from "../api/transportApi"
 import { statmechRow, thermoRow, transportRow } from "./entryNumbers"
-import { programLabeler, programLine, shortLine, type MethodSummary } from "./methodSummary"
+import { methodFingerprint, programLabeler, programLine, shortLine, type MethodSummary } from "./methodSummary"
 
 const lot = (ref: string, method: string, basis: string, extra: Record<string, unknown> = {}): LevelOfTheory => ({
     method, basis, display: `${method}/${basis}`, level_of_theory_ref: ref, ...extra,
@@ -223,5 +223,57 @@ describe("programLabeler", () => {
         expect(label(all, "Molpro", "2022.1")).toBe("Molpro 2022")
         expect(label(all, "Mystery", null)).toBe("Mystery")
         expect(label(all, "Odd", "rev-b")).toBe("Odd rev-b")
+    })
+})
+
+describe("methodFingerprint", () => {
+    const base = () => methodFingerprint(method(thermo()))
+    const withProvenance = (patch: Record<string, unknown>) => thermo({
+        provenance: { primary_calculation: { calculation_ref: "calc_sp", calculation_type: "sp", geometry_validation_status: "ok", scf_stability_status: "ok", software: orca }, software_release: arkane, workflow_tool_release: arc, ...patch },
+    })
+
+    it("is equal for records whose levels and programs match, whatever calculations they cite", () => {
+        const other = thermo({
+            calculation_settings: [
+                { role: "geometry", calculation_ref: "calc_opt_2", calculation_type: "opt" },
+                { role: "energy", calculation_ref: "calc_sp", calculation_type: "sp" },
+            ],
+        })
+        expect(methodFingerprint(method(other))).toBe(base())
+    })
+
+    it("differs when only the fitting program's full version differs", () => {
+        expect(methodFingerprint(method(withProvenance({ software_release: { ...arkane, version: "3.2.0" } })))).not.toBe(base())
+        expect(methodFingerprint(method(withProvenance({ software_release: { ...arkane, version: "4.0.1" } })))).not.toBe(base())
+    })
+
+    it("differs when only the workflow tool differs", () => {
+        expect(methodFingerprint(method(withProvenance({ workflow_tool_release: null })))).not.toBe(base())
+        expect(methodFingerprint(method(withProvenance({ workflow_tool_release: { ...arc, workflow_tool: "T3" } })))).not.toBe(base())
+    })
+
+    it("differs when only one role's program differs", () => {
+        expect(methodFingerprint(method(withProvenance({ primary_calculation: { calculation_ref: "calc_sp", calculation_type: "sp", geometry_validation_status: "ok", scf_stability_status: "ok", software: g16 } })))).not.toBe(base())
+        const geometryOnly = thermo({ levels: { geometry: gauss, frequency: gauss, energy: orcaSp, energy_source: "sp", geometry_software_release: g16 } })
+        expect(methodFingerprint(method(geometryOnly))).not.toBe(base())
+    })
+
+    it("differs when only a level qualifier differs, for a level with no ref", () => {
+        // A level without a ref is told apart by its qualifiers; one with a ref is that ref.
+        const noRef = (extra: Record<string, unknown>) => ({ ...lot("x", "ccsd(t)", "cc-pvtz", extra), level_of_theory_ref: undefined }) as LevelOfTheory
+        const a = thermo({ levels: { geometry: gauss, frequency: gauss, energy: noRef({}), energy_source: "sp" } })
+        const b = thermo({ levels: { geometry: gauss, frequency: gauss, energy: noRef({ core_treatment: "frozen_core" }), energy_source: "sp" } })
+        expect(methodFingerprint(method(a))).not.toBe(methodFingerprint(method(b)))
+    })
+
+    it("differs when only the composite recipe differs", () => {
+        const recipe = lot("lot_sp", "cbs-qb3", "", { composite_scheme: { name: "CBS-QB3", composite_scheme_ref: "cs_1" } })
+        const record = thermo({ levels: { geometry: gauss, frequency: gauss, energy: recipe, energy_source: "composite" } })
+        expect(methodFingerprint(method(record))).not.toBe(base())
+    })
+
+    it("says a program that is not on the record differently from one that is", () => {
+        const none = thermo({ provenance: { primary_calculation: null, software_release: arkane, workflow_tool_release: arc } })
+        expect(methodFingerprint(method(none))).not.toBe(base())
     })
 })

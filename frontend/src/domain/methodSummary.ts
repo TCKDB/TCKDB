@@ -316,3 +316,27 @@ export function programLine(summary: MethodSummary, label: (program: Program) =>
     if (rest.length === 0) return head
     return head ? `${head} │ ${rest.join(" · ")}` : `│ ${rest.join(" · ")}`
 }
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+const fingerprintProgram = (program: Program | null) => (program ? [program.name, program.version ?? null] : null)
+
+/**
+ * What makes two method summaries the same method: per role the level (its ref, else method, basis and every
+ * qualifier), the program with its full version and whether the record names one; then the fitting program, the
+ * workflow tool, the composite recipe and where the levels came from. Calculation refs are left out: they say which
+ * job, not which method. Versions are never shortened, so `ORCA 6.0.0` and `ORCA 6.1.0` differ.
+ */
+export function methodFingerprint(summary: MethodSummary): string {
+    return JSON.stringify({
+        roles: summary.roles.map((item) => [item.role, levelKey(item.level), fingerprintProgram(item.program), item.programState]),
+        fitting: fingerprintProgram(summary.fitting),
+        tool: fingerprintProgram(summary.tool),
+        composite: summary.composite ? [summary.composite.name, summary.composite.ref] : null,
+        fromProvenance: summary.levelsFromProvenance,
+        energySource: summary.energySource,
+        style: summary.style,
+    })
+}

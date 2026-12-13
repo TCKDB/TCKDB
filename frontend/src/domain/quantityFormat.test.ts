@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { ABSENT, DEPOSITED_SPEC_KEYS, evaluated, fillValue, fixed, formatQuantity, QUANTITY_SPECS, scientific, type QuantitySpec } from "./quantityFormat"
+import { ABSENT, alignmentPads, DEPOSITED_SPEC_KEYS, evaluated, fillValue, fixed, fractionDigits, formatQuantity, QUANTITY_SPECS, scientific, type QuantitySpec } from "./quantityFormat"
 
 describe("fixed", () => {
     it("rounds to the requested number of digits", () => {
@@ -262,5 +262,34 @@ describe("evaluated", () => {
         const rounded = evaluated(9999.995)
         const exact = evaluated(10000)
         expect(rounded).toMatchObject({ value: exact!.value, exponent: exact!.exponent })
+    })
+})
+
+describe("fractionDigits and alignmentPads", () => {
+    it("counts the digits after the point of the last number shown", () => {
+        expect(fractionDigits("1")).toBe(0)
+        expect(fractionDigits("1.01325")).toBe(5)
+        expect(fractionDigits("−0.5")).toBe(1)
+        expect(fractionDigits("143.90 ± 0.504")).toBe(3)
+    })
+
+    it("pads every cell so all fraction widths are as wide as the widest", () => {
+        const values = ["1", "1.01325", "0.5"]
+        const pads = alignmentPads(values)
+        expect(pads).toEqual([5, 0, 4])
+        expect(values.map((value, index) => fractionDigits(value) + pads[index])).toEqual([5, 5, 5])
+    })
+
+    it("pads nothing in a column where any value has an exponent, and nothing for a missing value", () => {
+        expect(alignmentPads(["1.5", { value: "1.2", exponent: "−3" }, "10.25"])).toEqual([0, 0, 0])
+        expect(alignmentPads(["1.5", null, "10.25"])).toEqual([1, 0, 0])
+    })
+
+    it("pads nothing when only some cells carry a ± spread", () => {
+        expect(alignmentPads(["1.5 ± 0.25", "10.5"])).toEqual([0, 0])
+    })
+
+    it("never changes the shown text: pads are counts, not characters", () => {
+        for (const pad of alignmentPads(["1", "1.25"])) expect(Number.isInteger(pad)).toBe(true)
     })
 })
