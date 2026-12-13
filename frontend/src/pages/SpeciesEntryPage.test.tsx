@@ -2048,3 +2048,105 @@ describe("species-entry page: pictures read geometries only when asked or near",
         await waitFor(() => expect(cardFor("Conformer Group 2").querySelector("svg.mol-poster")).not.toBeNull())
     })
 })
+
+describe("species-entry page: a rejected or deprecated entry still opens", () => {
+    type Hidden = "rejected" | "deprecated"
+    const speciesRef = "spc_atp56uqux2ajao7hvckx7gx7ca"
+    const siblingRef = "spe_visiblesiblingentryabcdefghij"
+
+    function entryRecord(ref: string, status: string, note?: string) {
+        return {
+            species_entry_ref: ref, species_entry_kind: "minimum", electronic_state_kind: "ground",
+            review: note === undefined ? { status } : { status, note },
+            availability: { has_thermo: false, has_statmech: false, has_transport: false, has_conformers: false, calculation_count: 1 },
+        }
+    }
+
+    /** What the archive sends: the default read counts the hidden entry, the read that lifts its status returns it. */
+    function hiddenEntry(status: Hidden, options: { note?: string; sibling?: boolean } = {}) {
+        const reads: URLSearchParams[] = []
+        const species = (entries: unknown[]) => ({
+            species_ref: speciesRef, canonical_smiles: "[CH3]", inchi_key: "WCYWZMWISLQXQU-UHFFFAOYSA-N", formula: "CH3",
+            charge: 0, multiplicity: 2, entries,
+        })
+        const sibling = entryRecord(siblingRef, "not_reviewed")
+        server.use(http.get("/api/v1/scientific/species/search", ({ request }) => {
+            const query = new URL(request.url).searchParams
+            reads.push(query)
+            if (query.get(`include_${status}`) === "true") {
+                const hidden = entryRecord(entryRef, status, options.note)
+                return HttpResponse.json({ records: [species(options.sibling ? [hidden, sibling] : [hidden])] })
+            }
+            // The molecule is still listed, with the hidden entry left out of it.
+            const listed = options.sibling && !query.has("species_entry_ref") ? [sibling] : []
+            return HttpResponse.json({
+                records: [species(listed)],
+                request: { hidden_by_default: { counts: { rejected: 0, deprecated: 0, [status]: 1 }, include_with: { rejected: "include_rejected=true", deprecated: "include_deprecated=true" }, counted: "species_entries" } },
+            })
+        }), ...handlers({ noEvidence: true }))
+        return reads
+    }
+    const entryReads = (reads: URLSearchParams[]) => reads.filter((query) => query.has("species_entry_ref"))
+
+    async function openEntry() {
+        window.history.replaceState({}, "", `/species-entries/${entryRef}`)
+        render(<App />)
+    }
+
+    it("shows a rejected entry under a banner with the curator's note", async () => {
+        const reads = hiddenEntry("rejected", { note: "Wrong spin state for this geometry." })
+        await openEntry()
+        expect(await screen.findByText("This record was rejected")).toBeVisible()
+        expect(screen.getByText(/Wrong spin state for this geometry\./)).toBeVisible()
+        expect(screen.getByText(/left out of default lists/)).toBeVisible()
+        expect(screen.getByRole("heading", { level: 1, name: "[CH3]" })).toBeVisible()
+        expect(screen.queryByRole("heading", { name: "Entry not found" })).not.toBeInTheDocument()
+        const lifted = entryReads(reads).filter((query) => query.has("include_rejected"))
+        expect(lifted).toHaveLength(1)
+        expect(entryReads(reads).some((query) => query.has("include_deprecated"))).toBe(false)
+    })
+
+    it("shows a deprecated entry under a banner and draws no note line when there is none", async () => {
+        hiddenEntry("deprecated")
+        await openEntry()
+        expect(await screen.findByText("This record was deprecated")).toBeVisible()
+        expect(screen.getByText(/left out of default lists/)).toBeVisible()
+        expect(screen.queryByText(/Curator's note/)).not.toBeInTheDocument()
+        expect(screen.queryByRole("heading", { name: "Entry not found" })).not.toBeInTheDocument()
+    })
+
+    it("opens a rejected entry whose molecule also lists a visible sibling", async () => {
+        hiddenEntry("rejected", { note: "Duplicate of the sibling.", sibling: true })
+        await openEntry()
+        expect(await screen.findByText("This record was rejected")).toBeVisible()
+        expect(screen.getByText(/Duplicate of the sibling\./)).toBeVisible()
+        expect(screen.queryByRole("heading", { name: "Entry not found" })).not.toBeInTheDocument()
+    })
+
+    it("says not found after a single read when the reference does not exist", async () => {
+        const reads: URLSearchParams[] = []
+        server.use(http.get("/api/v1/scientific/species/search", ({ request }) => {
+            reads.push(new URL(request.url).searchParams)
+            return HttpResponse.json({ records: [], request: {} })
+        }), ...handlers({ noEvidence: true }))
+        await openEntry()
+        expect(await screen.findByRole("heading", { name: "Entry not found" })).toBeVisible()
+        expect(reads).toHaveLength(1)
+        expect(reads[0].has("include_rejected") || reads[0].has("include_deprecated")).toBe(false)
+    })
+
+    it("makes no second read and draws no banner for a visible entry", async () => {
+        const reads: URLSearchParams[] = []
+        server.use(http.get("/api/v1/scientific/species/search", ({ request }) => {
+            reads.push(new URL(request.url).searchParams)
+            return HttpResponse.json({ records: [{
+                species_ref: speciesRef, canonical_smiles: "[CH3]", inchi_key: "WCYWZMWISLQXQU-UHFFFAOYSA-N", formula: "CH3",
+                charge: 0, multiplicity: 2, entries: [entryRecord(entryRef, "not_reviewed")],
+            }] })
+        }), ...handlers({ noEvidence: true }))
+        await openEntry()
+        expect(await screen.findByRole("heading", { level: 1, name: "[CH3]" })).toBeVisible()
+        expect(screen.queryByText(/This record was/)).not.toBeInTheDocument()
+        expect(reads.some((query) => query.has("include_rejected") || query.has("include_deprecated"))).toBe(false)
+    })
+})

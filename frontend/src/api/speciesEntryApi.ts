@@ -6,6 +6,7 @@ import {
 } from "./scientificSpeciesSchemas"
 import { listMetaOf, listRequestEchoSchema, paginationSchema, type ListMeta } from "./listEnvelope"
 import { nextPageRequest, pageQuery, parsePagedRef } from "../domain/paging"
+import { readWithHiddenFallback, type HiddenStatus } from "./hiddenByDefaultFallback"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 
 const softwareReleaseSchema = z.object({
@@ -103,6 +104,8 @@ export type SpeciesEntryProjection = z.infer<typeof speciesEntrySummarySchema> &
     formula: string | null
     charge: number
     multiplicity: number
+    /** The statuses the default read left this entry out for; empty when it was listed. */
+    revealed: HiddenStatus[]
 }
 export type ConformerProjection = z.infer<typeof conformerResponseSchema>["records"][number]
 export type ConformerGroupFingerprint = z.infer<typeof conformerGroupFingerprintSchema>
@@ -113,23 +116,30 @@ export async function loadSpeciesEntry(
     signal?: AbortSignal,
     onRateLimited?: (retryAfterSeconds: number) => void,
 ): Promise<SpeciesEntryProjection | null> {
-    const query = new URLSearchParams({ species_entry_ref: entryRef })
-    for (const include of ["thermo", "statmech", "transport", "conformers"]) query.append("include", include)
-    const payload = await requestScientificJson(`/api/v1/scientific/species/search?${query}`, signal, onRateLimited)
-    const response = parseScientificResponse(scientificSpeciesSearchSchema, payload, "species entry")
-    for (const species of response.records) {
-        const entry = species.entries.find((candidate) => candidate.species_entry_ref === entryRef)
-        if (entry) return {
-            ...entry,
-            speciesRef: species.species_ref,
-            canonicalSmiles: species.canonical_smiles,
-            inchiKey: species.inchi_key,
-            formula: species.formula,
-            charge: species.charge,
-            multiplicity: species.multiplicity,
+    const result = await readWithHiddenFallback(async (lift) => {
+        const query = new URLSearchParams({ species_entry_ref: entryRef })
+        for (const include of ["thermo", "statmech", "transport", "conformers"]) query.append("include", include)
+        for (const [name, value] of lift) query.set(name, value)
+        const payload = await requestScientificJson(`/api/v1/scientific/species/search?${query}`, signal, onRateLimited)
+        const response = parseScientificResponse(scientificSpeciesSearchSchema, payload, "species entry")
+        for (const species of response.records) {
+            const entry = species.entries.find((candidate) => candidate.species_entry_ref === entryRef)
+            if (entry) return {
+                found: {
+                    ...entry,
+                    speciesRef: species.species_ref,
+                    canonicalSmiles: species.canonical_smiles,
+                    inchiKey: species.inchi_key,
+                    formula: species.formula,
+                    charge: species.charge,
+                    multiplicity: species.multiplicity,
+                },
+                hidden: response.request?.hidden_by_default,
+            }
         }
-    }
-    return null
+        return { found: null, hidden: response.request?.hidden_by_default }
+    })
+    return result ? { ...result.found, revealed: result.revealed } : null
 }
 
 const CONFORMER_INCLUDES = ["observations", "observation_details", "calculations", "geometries"]

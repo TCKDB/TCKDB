@@ -503,3 +503,28 @@ describe("reaction compare page licences", () => {
         expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })
+
+describe("reaction compare page: every entry hidden by default", () => {
+    const hiddenOverview = (status: string) => ({
+        review_summary: summary, records: [], pagination: { offset: 0, limit: 50, returned: 0, total: 0 },
+        request: { hidden_by_default: { counts: { rejected: 0, deprecated: 0, [status]: 1 }, include_with: { rejected: "include_rejected=true", deprecated: "include_deprecated=true" }, counted: "reaction_entries" } },
+    })
+
+    it("opens under a banner instead of saying the reaction was not found", async () => {
+        server.use(http.get("/api/v1/scientific/reactions/search", ({ request }) => (
+            new URL(request.url).searchParams.get("include_deprecated") === "true" ? HttpResponse.json(overview()) : HttpResponse.json(hiddenOverview("deprecated"))
+        )), ...handlers())
+        window.history.replaceState({}, "", `/reactions/${reactionRef}/compare`)
+        render(<App />)
+        expect(await screen.findByText("Every entry of this reaction was deprecated")).toBeVisible()
+        expect(screen.queryByRole("heading", { name: "Reaction not found" })).not.toBeInTheDocument()
+        expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
+    })
+
+    it("still says not found for a reaction that does not exist", async () => {
+        server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json({ ...hiddenOverview("rejected"), request: {} })), ...handlers())
+        window.history.replaceState({}, "", `/reactions/${reactionRef}/compare`)
+        render(<App />)
+        expect(await screen.findByRole("heading", { name: "Reaction not found" })).toBeVisible()
+    })
+})
