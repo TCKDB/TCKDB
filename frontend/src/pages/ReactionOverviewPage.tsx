@@ -34,7 +34,7 @@ import { chooserHeaderSourceNote } from "../domain/reactionChooser"
 import { usePagedList } from "../hooks/usePagedList"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
-import { equationText } from "../domain/reactionEquation"
+import { equationText, writtenEquation } from "../domain/reactionEquation"
 import { ReactionFamilyValue } from "../components/ReactionFamilyValue"
 import { TableScroll } from "../components/TableScroll"
 
@@ -162,7 +162,7 @@ function ChooserDocument({ reactionRef, headerRecord, revealed, firstPageEntries
                                         </div>
                                         <div className="record-identity-fact-wide">
                                             <dt>Equation (as deposited)</dt>
-                                            <dd><code className="data">{first.equation}</code></dd>
+                                            <dd><code className="data">{writtenEquation(first.equation)}</code></dd>
                                         </div>
                                     </dl>
                                 </div>

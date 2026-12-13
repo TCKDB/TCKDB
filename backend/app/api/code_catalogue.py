@@ -2988,12 +2988,18 @@ CATALOGUE: tuple[ApiCode, ...] = (
             shape=Shape.relationship,
             note=(
                 "POST /submissions/{id}/approve when a linked record cannot "
-                "move to approved (it is rejected), or a record of the "
-                "superseded submission cannot move to deprecated (it is "
-                "under_review). Nothing is written. context carries "
+                "move to approved (it is rejected), references a rejected "
+                "identity record, or was deposited by the approving curator, "
+                "or a record of the superseded submission cannot move to "
+                "deprecated (it is under_review). Nothing is written, and "
+                "every blocking record is listed. context carries "
                 "submission_ref and blocking_records, each with record_type, "
                 "record_ref, review_status and target_status (approved or "
-                "deprecated)."
+                "deprecated); the second and third kind also carry "
+                "refusal_code (identity_record_rejected or "
+                "record_self_approval), and the first of them its "
+                "identity_records. GET /submissions/{id}/approval-plan lists "
+                "the same records."
             )),
     ApiCode("submission_rejection_blocked", 409, Surface.message_prefix,
             "backend/app/services/submission.py",
@@ -3032,8 +3038,9 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/services/record_review.py",
             shape=Shape.relationship,
             note=(
-                "PATCH /record-reviews to approved, or the approval of a "
-                "submission whose linked record the actor deposited. Owned "
+                "PATCH /record-reviews to approved. A submission approval "
+                "that reaches such a record is refused as "
+                "submission_approval_blocked. Owned "
                 "records (thermo, kinetics, calculation and the like) are "
                 "judged on the record's own created_by and the review row's, "
                 "and on linked-submission uploaders only when both are NULL "
@@ -3077,7 +3084,9 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "entry, ...) is "
                 "rejected. Nothing is written; reopen those identity records "
                 "first, each on its own, since neither a reopening nor an "
-                "approval reaches them. context carries record_type, "
+                "approval reaches them. A submission approval that reaches "
+                "such a record is refused as submission_approval_blocked. "
+                "context carries record_type, "
                 "record_ref and identity_records, each with record_type and "
                 "record_ref, sorted."
             )),

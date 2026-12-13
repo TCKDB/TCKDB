@@ -120,3 +120,13 @@ describe("classifyReactionQuery: parse failures are distinct from an empty resul
         expect(invalid.valid).toBe(false)
     })
 })
+
+describe("classifyReactionQuery: the example in a message", () => {
+    it.each(["", "a -> b -> c", "<>"])("writes the arrow as -> in the message for %j", (query) => {
+        const result = classifyReactionQuery(query)
+        expect(result.valid).toBe(false)
+        if (result.valid) return
+        expect(result.message).toContain("NN,[H] -> N,[NH2]")
+        expect(result.message).not.toContain("<>")
+    })
+})

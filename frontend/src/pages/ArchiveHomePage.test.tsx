@@ -125,9 +125,9 @@ describe("ArchiveHomePage: the search", () => {
         server.use(...countHandlers())
         page()
         const links = within(screen.getByText("Try").closest("div") as HTMLElement).getAllByRole("link")
-        expect(links.map((link) => link.textContent)).toEqual(["CH4", "water", "[OH]", "O=O", "C,[OH] <> [CH3],O"])
+        expect(links.map((link) => link.textContent)).toEqual(["CH4", "water", "[OH]", "O=O", "C,[OH] -> [CH3],O"])
         expect(links.map((link) => link.getAttribute("href"))).toEqual([
-            "/?q=CH4", "/?q=water", "/?q=%5BOH%5D", "/?q=O%3DO", `/?q=${encodeURIComponent("C,[OH] <> [CH3],O")}`,
+            "/?q=CH4", "/?q=water", "/?q=%5BOH%5D", "/?q=O%3DO", `/?q=${encodeURIComponent("C,[OH] -> [CH3],O")}`,
         ])
     })
 })
@@ -165,7 +165,7 @@ describe("ArchiveHomePage: Try links run the search", () => {
         const calls = searchCalls()
         const user = userEvent.setup()
         render(<App />)
-        await user.click(await screen.findByRole("link", { name: "C,[OH] <> [CH3],O" }))
+        await user.click(await screen.findByRole("link", { name: "C,[OH] -> [CH3],O" }))
         await waitFor(() => expect(calls.reactions).toHaveLength(1))
         expect(calls.reactions[0]).toContain("reactant_smiles=C&")
         expect(calls.reactions[0]).toContain("reactant_smiles=%5BOH%5D")
@@ -507,7 +507,11 @@ describe("ArchiveHomePage: the reaction example", () => {
         page()
         const link = await screen.findByRole("link", { name: /See an example/ })
         expect(link).toHaveAttribute("href", `/reaction-entries/${REACTION_ENTRY}`)
-        expect(link).toHaveTextContent("See an example: C + [OH] = [CH3] + O →")
+        expect(link).toHaveTextContent("See an example: C + [OH] → [CH3] + O")
+        // The reaction's own arrow is the only one: no second arrow after it, and no "=" between the sides.
+        expect(link.textContent?.match(/→/g)).toHaveLength(1)
+        expect(link.textContent?.trimEnd().endsWith("→")).toBe(false)
+        expect(link.textContent).not.toMatch(/\] = |O =/)
         // The participants are plain text inside the one link, never links of their own.
         expect(link.querySelector("a")).toBeNull()
         // One inline run inside the link, so the underline is one line (a flex link would underline each piece apart).
@@ -522,7 +526,7 @@ describe("ArchiveHomePage: the reaction example", () => {
         page()
         const card = await screen.findByRole("article", { name: "Example record" })
         expect(screen.getByText(COPY)).toBeInTheDocument()
-        expect(card.querySelector(".home-example-name")).toHaveTextContent("C + [OH] = [CH3] + O")
+        expect(card.querySelector(".home-example-name")).toHaveTextContent("C + [OH] → [CH3] + O")
         expect(within(card).getByRole("link", { name: "Open this reaction" })).toHaveAttribute("href", `/reaction-entries/${REACTION_ENTRY}`)
         const table = await within(card).findByRole("table")
         const headers = within(table).getAllByRole("columnheader").map((header) => header.textContent)
@@ -591,14 +595,14 @@ describe("ArchiveHomePage: keyboard order", () => {
             const label = active.id === "identifier" ? "search box" : active.classList.contains("skip-link") ? "skip link" : (active.textContent ?? "").replace(/\s+/g, " ").trim()
             order.push(label)
         }
-        const expected = ["skip link", "search box", "CH4", "[OH]", "O=O", "C,[OH] <> [CH3],O", "See an example: C + [OH] = [CH3] + O →", "Open this reaction"]
+        const expected = ["skip link", "search box", "CH4", "[OH]", "O=O", "C,[OH] -> [CH3],O", "See an example: C + [OH] → [CH3] + O", "Open this reaction"]
         let cursor = -1
         for (const label of expected) {
             const index = order.indexOf(label, cursor + 1)
             expect(index, `${label} after position ${cursor}`).toBeGreaterThan(cursor)
             cursor = index
         }
-        expect(order.indexOf("Molecules", order.indexOf("C,[OH] <> [CH3],O"))).toBeLessThan(order.indexOf("Open this reaction"))
+        expect(order.indexOf("Molecules", order.indexOf("C,[OH] -> [CH3],O"))).toBeLessThan(order.indexOf("Open this reaction"))
     })
 
     it("reaches the skip link, the search box, each Try link, then the molecule example's links", async () => {
@@ -613,13 +617,13 @@ describe("ArchiveHomePage: keyboard order", () => {
             const label = active.id === "identifier" ? "search box" : active.classList.contains("skip-link") ? "skip link" : (active.textContent ?? "").replace(/\s+/g, " ").trim()
             order.push(label)
         }
-        const expected = ["skip link", "search box", "CH4", "[OH]", "O=O", "C,[OH] <> [CH3],O", "See an example: [CH3] →", "Open this molecule"]
+        const expected = ["skip link", "search box", "CH4", "[OH]", "O=O", "C,[OH] -> [CH3],O", "See an example: [CH3] →", "Open this molecule"]
         let cursor = -1
         for (const label of expected) {
             const index = order.indexOf(label, cursor + 1)
             expect(index, `${label} after position ${cursor}`).toBeGreaterThan(cursor)
             cursor = index
         }
-        expect(order.indexOf("Molecules", order.indexOf("C,[OH] <> [CH3],O"))).toBeLessThan(order.indexOf("Open this molecule"))
+        expect(order.indexOf("Molecules", order.indexOf("C,[OH] -> [CH3],O"))).toBeLessThan(order.indexOf("Open this molecule"))
     })
 })
