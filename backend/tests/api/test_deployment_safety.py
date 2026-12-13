@@ -309,3 +309,30 @@ def test_create_app_fails_when_hosted_mode_is_unsafe(monkeypatch):
     monkeypatch.setattr(config_module.settings, "deployment_mode", "hosted_public")
     with pytest.raises(UnsafeDeploymentConfigError):
         create_app()
+
+
+# ---------------------------------------------------------------------------
+# Account requests do not relax the registration rule
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("mode", ["shared_private", "hosted_public"])
+def test_open_registration_is_still_refused_when_account_requests_are_on(mode):
+    s = _safe_settings(mode)
+    s.account_requests_enabled = True
+    s.auth_allow_open_registration = True
+    with pytest.raises(UnsafeDeploymentConfigError):
+        validate_deployment_safety(s)
+
+
+@pytest.mark.parametrize("mode", ["shared_private", "hosted_public"])
+@pytest.mark.parametrize("enabled", [True, False])
+def test_safe_hosted_settings_start_with_account_requests_either_way(mode, enabled):
+    s = _safe_settings(mode)
+    s.account_requests_enabled = enabled
+    validate_deployment_safety(s)
+
+
+def test_local_mode_defaults_are_unchanged_by_account_requests():
+    s = Settings(deployment_mode="local", account_requests_enabled=True, auth_allow_open_registration=True)
+    validate_deployment_safety(s)

@@ -8,10 +8,13 @@ window. The window size and budget are bucket-specific.
 The middleware classifies each request into a route-class-aware
 bucket and chooses an identity:
 
-- ``/api/v1/auth/login`` and ``/api/v1/auth/api-keys`` → ``login``
+- ``/api/v1/auth/login``, ``/api/v1/auth/api-keys`` and the two invite
+  routes (``/api/v1/auth/invites/inspect`` and ``.../redeem``) → ``login``
   bucket (per-minute, IP-keyed). Tight: credential-stuffing target.
 - ``/api/v1/auth/register`` → ``register`` bucket (per-hour, IP-keyed).
   Tight: account-spam target.
+- ``POST /api/v1/account-requests`` → ``account_request`` bucket
+  (per-hour, IP-keyed even when a cookie is present).
 - ``GET /api/v1/scientific/species/name-search`` → ``name_search``
   (per-minute; IP-keyed without a credential, credential-keyed with one,
   and a credentialed request is first charged to its IP in the separate ``name_search_ip`` bucket).
@@ -234,10 +237,13 @@ def _credential_fingerprint(request: Request) -> str | None:
 _AUTH_LOGIN_PATHS = frozenset({
     "/api/v1/auth/login",
     "/api/v1/auth/api-keys",
+    "/api/v1/auth/invites/inspect",
+    "/api/v1/auth/invites/redeem",
 })
 _AUTH_REGISTER_PATHS = frozenset({
     "/api/v1/auth/register",
 })
+_ACCOUNT_REQUEST_PATH = "/api/v1/account-requests"
 _HEALTH_PATHS = frozenset({
     "/api/v1/health",
     "/api/v1/health/",
@@ -274,6 +280,11 @@ def _is_login_path(method: str, path: str) -> bool:
 def _is_register_path(method: str, path: str) -> bool:
     """True for the account registration route."""
     return method == "POST" and path in _AUTH_REGISTER_PATHS
+
+
+def _is_account_request_path(method: str, path: str) -> bool:
+    """True for the public request-an-account form."""
+    return method == "POST" and path == _ACCOUNT_REQUEST_PATH
 
 
 def _is_bundle_dry_run_path(method: str, path: str) -> bool:
@@ -342,6 +353,9 @@ def _classify(request: Request) -> tuple[str, int, int, str]:
 
     if _is_register_path(method, path):
         return ("register", settings.rate_limit_register_per_hour, 3600, ip)
+
+    if _is_account_request_path(method, path):
+        return ("account_request", settings.rate_limit_account_request_per_hour, 3600, ip)
 
     credential = _credential_fingerprint(request)
 
