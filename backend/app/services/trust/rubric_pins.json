@@ -16,7 +16,7 @@
       "2": "6746dc23b80b0e6e1661277c85c0cf5151ada1ca5d517a6380b71c0dc86bf81a"
     },
     "computed_transition_state": {
-      "3": "01fbbac08217a0e1fec1897a9ac6fa1fc33910f37a5a13e44ff143a33ea720f6"
+      "3": "38193611e6639aa3ef254998bbf6a5c23fa200692e98e7de4d60fa9c6504604c"
     },
     "computed_transport": {
       "2": "f14035ab3ceb774c20e0869ac3a99419b51a82f3a14184e58c0db216a673cefa"
@@ -25,10 +25,10 @@
       "2": "514b8cc7ff3dea6150482bdfeb3d7e6b2546fbc2393c933c9e22a28984700c96"
     },
     "tckdb_reproducibility": {
-      "1": "30e2f7dcd49290c82f57d64e8676286c4d35744b1df8c4f36b8cae3e789cc43e"
+      "1": "36942d84551b6113efeab1ab018ad170fa94820d5792a346b4445f6c6dd568df"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "e09796e26aa2969b93a6126e8830098919826014ce0b11c67dd00e13f9cad832"
+      "1": "069b21a640343160dd655d05149a5912cf7f7a1fddf38b9825c34ebac6d1c32f"
     }
   },
   "unbumped_overrides": [
@@ -897,6 +897,21 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "calculation_artifact gained original_sha256, masking_rule and masking_rule_version, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "public_refs.PREFIXES gained entries for ContributorGroup and AccountRequest, a module constant the fingerprint walk reads. A prefix is looked up by the class name of the record being given a ref, and neither new class is a record any check of these rubrics grades, so no verdict can change; the unbumped override records that."
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "public_refs.PREFIXES gained entries for ContributorGroup and AccountRequest, a module constant the fingerprint walk reads. A prefix is looked up by the class name of the record being given a ref, and neither new class is a record any check of these rubrics grades, so no verdict can change; the unbumped override records that."
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "public_refs.PREFIXES gained entries for ContributorGroup and AccountRequest, a module constant the fingerprint walk reads. A prefix is looked up by the class name of the record being given a ref, and neither new class is a record any check of these rubrics grades, so no verdict can change; the unbumped override records that."
     }
   ]
 }

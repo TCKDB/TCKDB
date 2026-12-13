@@ -926,6 +926,18 @@ _RAW_ONLY: tuple[tuple[str, str, str], ...] = tuple(
         "records through search_transition_states(). Reachable via "
         "get_json().",
     ),
+    (
+        "GET",
+        "/api/v1/groups",
+        "The contributor groups a requester can name. A typed method follows; "
+        "reachable via get_json().",
+    ),
+    (
+        "GET",
+        "/api/v1/auth/me/groups",
+        "The signed-in account's own groups. A typed method follows; "
+        "reachable via get_json().",
+    ),
 )
 
 # ---------------------------------------------------------------------------
@@ -978,6 +990,14 @@ _NOT_APPLICABLE: tuple[tuple[str, str, str], ...] = tuple(
         ("GET", "/api/v1/admin/record-deletions/{public_ref}"),
         ("GET", "/api/v1/admin/users"),
         ("PATCH", "/api/v1/admin/users/{user_id}/role"),
+        ("GET", "/api/v1/admin/groups"),
+        ("POST", "/api/v1/admin/groups"),
+        ("PATCH", "/api/v1/admin/groups/{group_ref}"),
+        ("POST", "/api/v1/admin/groups/{group_ref}/merge"),
+        ("POST", "/api/v1/admin/groups/{group_ref}/retire"),
+        ("GET", "/api/v1/admin/groups/{group_ref}/members"),
+        ("PUT", "/api/v1/admin/accounts/{username}/groups/{group_ref}"),
+        ("DELETE", "/api/v1/admin/accounts/{username}/groups/{group_ref}"),
     )
 ) + tuple(
     (method, path, _AUTH_SESSION)

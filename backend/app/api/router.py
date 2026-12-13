@@ -14,7 +14,9 @@ from app.api.client_version import require_supported_tckdb_client
 from app.api.deps import require_auth_for_legacy_reads
 from app.api.query_parameters import refuse_unknown_query_parameters
 from app.api.routes import (
+    account_requests,
     admin,
+    admin_accounts,
     auth,
     bundles,
     calculations,
@@ -65,9 +67,17 @@ _write_compat_dependency = [Depends(require_supported_tckdb_client)]
 # Routers that stay public regardless of the legacy-reads gate.
 api_router.include_router(health.router, tags=["health"])
 api_router.include_router(meta.router, tags=["meta"])
+# Public: the contributor groups a requester can name. Names and descriptions only.
+api_router.include_router(account_requests.router, tags=["groups"])
 api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
 api_router.include_router(
     admin.router,
+    prefix="/admin",
+    tags=["admin"],
+    dependencies=_write_compat_dependency,
+)
+api_router.include_router(
+    admin_accounts.router,
     prefix="/admin",
     tags=["admin"],
     dependencies=_write_compat_dependency,

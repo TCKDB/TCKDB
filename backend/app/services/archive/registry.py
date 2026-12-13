@@ -89,6 +89,9 @@ INCLUDED_TABLES: frozenset[str] = frozenset(
         "conformer_group_merge_pending",
         "conformer_observation",
         "conformer_selection",
+        # The maintainer-kept list of contributor groups and who belonged to each: attribution context a restore keeps.
+        "contributor_group",
+        "contributor_group_membership",
         "curation_policy",
         "dataset_release",
         "energy_correction_scheme",
@@ -253,6 +256,8 @@ INCLUDED_TABLES: frozenset[str] = frozenset(
 EXCLUDED_TABLES: Mapping[str, str] = {
     "accepted_science_repair": "deployment-local repair record keyed on a cluster transaction id",
     "accepted_science_repair_change": "deployment-local repair record keyed on a cluster transaction id",
+    "account_invite": "authentication credential state",
+    "account_request": "applicant personal data, deployment-local",
     "api_key": "authentication credential state",
     "artifact_compression_queue": "deployment-local queue of objects awaiting compression",
     "artifact_storage_capacity_event": (

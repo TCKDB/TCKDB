@@ -2647,3 +2647,35 @@ class RecordSourceTaskOutcome(str, Enum):
 
     stands = "stands"
     affected = "affected"
+
+
+class AccountRequestStatus(str, Enum):
+    """Where a request for an account stands."""
+
+    pending = "pending"
+    approved = "approved"
+    declined = "declined"
+
+
+class ContributorGroupStatus(str, Enum):
+    """Whether a contributor group takes members: ``merged`` forwards to another group, ``retired`` is closed."""
+
+    active = "active"
+    merged = "merged"
+    retired = "retired"
+
+
+class AccountRequestGroupOutcome(str, Enum):
+    """How a request's group choice was settled when it was approved."""
+
+    requested_existing = "requested_existing"
+    proposed_accepted = "proposed_accepted"
+    proposed_merged = "proposed_merged"
+    proposed_declined = "proposed_declined"
+
+
+class GroupMembershipEnd(str, Enum):
+    """Why a group membership ended."""
+
+    removed = "removed"
+    group_merged = "group_merged"

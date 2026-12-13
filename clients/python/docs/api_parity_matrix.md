@@ -12,9 +12,9 @@ Every operation in the backend's OpenAPI document (`backend/tests/api/golden/ope
 | Classification | Operations |
 |---|---|
 | typed | 137 |
-| raw_only | 109 |
-| not_applicable | 65 |
-| **total** | **311** |
+| raw_only | 111 |
+| not_applicable | 73 |
+| **total** | **321** |
 
 ## Typed coverage
 
@@ -244,6 +244,18 @@ Deliberately reachable only through the generic request helpers. Each group stat
 | `GET /api/v1/workflow-tools` | yes | — | — | — | — |
 | `GET /api/v1/workflow-tools/{workflow_tool_id}` | yes | — | — | — | — |
 
+> The signed-in account's own groups. A typed method follows; reachable via get_json().
+
+| Operation | raw HTTP | typed client | iterator | example | contract test |
+|---|---|---|---|---|---|
+| `GET /api/v1/auth/me/groups` | yes | — | — | — | — |
+
+> The contributor groups a requester can name. A typed method follows; reachable via get_json().
+
+| Operation | raw HTTP | typed client | iterator | example | contract test |
+|---|---|---|---|---|---|
+| `GET /api/v1/groups` | yes | — | — | — | — |
+
 > Lookup endpoints return a deliberately loose {query, match, results} envelope whose shape is client-agnostic by design; binding it to a typed method would freeze a contract that is meant to stay open. Reachable via get_json().
 
 | Operation | raw HTTP | typed client | iterator | example | contract test |
@@ -361,9 +373,17 @@ Admin, auth, and curator-internal surface that a producer/consumer client is not
 
 | Operation | raw HTTP | typed client | iterator | example | contract test |
 |---|---|---|---|---|---|
+| `DELETE /api/v1/admin/accounts/{username}/groups/{group_ref}` | yes | — | — | — | — |
+| `PUT /api/v1/admin/accounts/{username}/groups/{group_ref}` | yes | — | — | — | — |
 | `GET /api/v1/admin/artifact-storage/capacity` | yes | — | — | — | — |
 | `POST /api/v1/admin/artifact-storage/capacity/clear` | yes | — | — | — | — |
 | `PATCH /api/v1/admin/energy-correction-schemes/{ref}/provenance` | yes | — | — | — | — |
+| `GET /api/v1/admin/groups` | yes | — | — | — | — |
+| `POST /api/v1/admin/groups` | yes | — | — | — | — |
+| `PATCH /api/v1/admin/groups/{group_ref}` | yes | — | — | — | — |
+| `GET /api/v1/admin/groups/{group_ref}/members` | yes | — | — | — | — |
+| `POST /api/v1/admin/groups/{group_ref}/merge` | yes | — | — | — | — |
+| `POST /api/v1/admin/groups/{group_ref}/retire` | yes | — | — | — | — |
 | `GET /api/v1/admin/machine-review/curator-tasks` | yes | — | — | — | — |
 | `POST /api/v1/admin/machine-review/curator-tasks/build-for-submission/{submission_id}` | yes | — | — | — | — |
 | `GET /api/v1/admin/machine-review/curator-tasks/{task_id}` | yes | — | — | — | — |

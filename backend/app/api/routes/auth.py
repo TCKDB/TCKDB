@@ -25,6 +25,7 @@ from app.api.server_faults import ServerFaultRoute
 from app.db.models.api_key import ApiKey
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole
+from app.schemas.entities.contributor_group import MyGroup
 from app.services.auth import (
     API_KEY_HEADER,
     DUMMY_PASSWORD_HASH,
@@ -38,6 +39,7 @@ from app.services.auth import (
     session_ttl_for_role,
     verify_password,
 )
+from app.services.contributor_groups import live_groups_for_user
 
 logger = logging.getLogger(__name__)
 
@@ -363,6 +365,18 @@ def me(
         role=current_user.role,
         is_active=current_user.is_active,
     )
+
+
+@router.get("/me/groups", response_model=list[MyGroup])
+def my_groups(
+    current_user: AppUser = Depends(get_current_user),
+    session: Session = Depends(get_db),
+) -> list[MyGroup]:
+    """The groups the signed-in account belongs to now (a session or an API key)."""
+    return [
+        MyGroup(group_ref=group.public_ref, name=group.name, joined_at=joined)
+        for group, joined in live_groups_for_user(session, current_user.id)
+    ]
 
 
 # ---------------------------------------------------------------------------
