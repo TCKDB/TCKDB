@@ -50069,6 +50069,83 @@
         "title": "RecordReviewCheckRequest",
         "type": "object"
       },
+      "RecordReviewEventKind": {
+        "description": "Kind of append-only event recorded on a ``record_review`` row.\n\n``created`` marks the first appearance of a review row (its initial\nstatus); ``status_change`` records a subsequent transition between two\n:class:`RecordReviewStatus` values; ``basis_change`` records a stored\n:class:`EvidenceBasis` replaced by a different one, with both values in\n``details_json`` and no status on either side; ``checked`` records a\ncurator marking the record checked, with no status on either side.",
+        "enum": [
+          "created",
+          "status_change",
+          "basis_change",
+          "checked"
+        ],
+        "title": "RecordReviewEventKind",
+        "type": "string"
+      },
+      "RecordReviewEventRead": {
+        "additionalProperties": false,
+        "description": "One event of a record's review history: what happened, to which status, by whom and when.",
+        "properties": {
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user who acted; null for an event the system wrote.",
+            "title": "Actor User Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "event_kind": {
+            "$ref": "#/components/schemas/RecordReviewEventKind"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordReviewStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The status before a status change; null for any other event."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reason given with the event, if any.",
+            "title": "Note"
+          },
+          "to_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordReviewStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The status after a status change, or the first status; null for any other event."
+          }
+        },
+        "required": [
+          "event_kind",
+          "created_at"
+        ],
+        "title": "RecordReviewEventRead",
+        "type": "object"
+      },
       "RecordReviewRead": {
         "description": "Read schema for one ``record_review`` row.",
         "properties": {
@@ -74648,6 +74725,29 @@
               }
             ],
             "title": "Checked By"
+          },
+          "container_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The container's public ref. Null together with container_type.",
+            "title": "Container Ref"
+          },
+          "container_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionRecordType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The type of the record that has the page this record is read on, when the record has none of its own (a thermo record's species entry). Null together with container_ref."
           },
           "reason": {
             "$ref": "#/components/schemas/ApprovalSampleReason"
@@ -108003,6 +108103,116 @@
           }
         },
         "summary": "Mark Checked",
+        "tags": [
+          "record-reviews"
+        ]
+      }
+    },
+    "/api/v1/record-reviews/{record_type}/{record_id}/events": {
+      "get": {
+        "description": "Curator/admin: one record's review history, oldest first.\n\nLists every event written for the record: its first status, each status change, each change of evidence basis\nand each check. A record with no review row has no events (an empty list). An artifact has no review state\n(``record_type_not_reviewable``, 422) and a record that does not exist is a 404 (``record_not_found``).",
+        "operationId": "list_events_api_v1_record_reviews__record_type___record_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_type",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SubmissionRecordType"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "skip",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Skip",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RecordReviewEventRead"
+                  },
+                  "title": "Response List Events Api V1 Record Reviews  Record Type   Record Id  Events Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "List Events",
         "tags": [
           "record-reviews"
         ]

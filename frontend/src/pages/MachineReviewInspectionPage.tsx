@@ -530,6 +530,13 @@ function SubmissionHeader({ submissionId, isAdmin }: { submissionId: number; isA
                         </dd>
                     </dl>
                 )}
+                {s && (
+                    <p>
+                        <Link to={`/review-queue?submission=${submissionId}&status=all&order=flagged_first`}>
+                            Check and approve this submission
+                        </Link>
+                    </p>
+                )}
             </section>
 
             <section aria-label="Audit trail">

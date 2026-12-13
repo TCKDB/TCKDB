@@ -36,6 +36,7 @@ from app.db.models.record_review import RecordReview
 from app.schemas.entities.record_review import (
     RecordReviewCheckRead,
     RecordReviewCheckRequest,
+    RecordReviewEventRead,
     RecordReviewRead,
     RecordReviewSetStatusRequest,
     RecordReviewStatusChangeRead,
@@ -63,6 +64,7 @@ from app.services.record_refs import (
 )
 from app.services.record_review import (
     get_record_review,
+    list_record_review_events,
     list_record_reviews,
     mark_record_checked,
     refused_self_approval,
@@ -371,6 +373,54 @@ def read_review(
             detail="No review row found for this record.",
         )
     return _read_one(session, row)
+
+
+@router.get(
+    "/{record_type}/{record_id}/events",
+    response_model=list[RecordReviewEventRead],
+)
+def list_events(
+    record_type: SubmissionRecordType,
+    record_id: int,
+    pagination: PaginationParams = Depends(),
+    session: Session = Depends(get_db),
+    _actor: AppUser = Depends(require_curator_or_admin),
+) -> list[RecordReviewEventRead]:
+    """Curator/admin: one record's review history, oldest first.
+
+    Lists every event written for the record: its first status, each status change, each change of evidence basis
+    and each check. A record with no review row has no events (an empty list). An artifact has no review state
+    (``record_type_not_reviewable``, 422) and a record that does not exist is a 404 (``record_not_found``).
+    """
+    if record_type is SubmissionRecordType.artifact:
+        raise CodedValidationError(
+            "record_type_not_reviewable",
+            "artifact records have no review state: an artifact is contribution "
+            "evidence, reviewed through the calculation it belongs to.",
+            context={"record_type": record_type.value},
+        )
+    model = RECORD_MODELS[record_type]
+    if session.scalar(select(model.id).where(model.id == record_id)) is None:
+        raise not_found(
+            "record",
+            row_id=record_id,
+            code="record_not_found",
+            context={"record_type": record_type.value},
+        )
+    events = list_record_review_events(
+        session, record_type=record_type, record_id=record_id, limit=pagination.limit, offset=pagination.skip
+    )
+    return [
+        RecordReviewEventRead(
+            event_kind=event.event_kind,
+            from_status=event.from_status,
+            to_status=event.to_status,
+            actor_user_id=event.actor_user_id,
+            note=event.reason,
+            created_at=event.created_at,
+        )
+        for event in events
+    ]
 
 
 @router.patch(

@@ -291,11 +291,14 @@ def list_record_review_events(
     *,
     record_type: SubmissionRecordType,
     record_id: int,
+    limit: Optional[int] = None,
+    offset: int = 0,
 ) -> list[RecordReviewEvent]:
     """Return the append-only history for ``(record_type, record_id)``.
 
     Events are ordered chronologically (by ``id`` ascending). Returns an
     empty list when no ``record_review`` row exists for the record.
+    ``limit`` and ``offset`` page the list; with no ``limit`` it is all of it.
     """
     stmt = (
         select(RecordReviewEvent)
@@ -308,6 +311,8 @@ def list_record_review_events(
             RecordReview.record_id == record_id,
         )
         .order_by(RecordReviewEvent.id.asc())
+        .offset(offset)
+        .limit(limit)
     )
     return list(session.scalars(stmt).all())
 
