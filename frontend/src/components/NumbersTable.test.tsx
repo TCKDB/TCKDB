@@ -1,9 +1,12 @@
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it } from "vitest"
 import type { ThermoRecord } from "../api/thermoApi"
 import type { LevelOfTheory } from "../api/scientificSchemas"
 import { thermoRow } from "../domain/entryNumbers"
+import { LocationProbe } from "../test/LocationProbe"
+import css from "../record-table.css?raw"
 import { NumbersTable } from "./NumbersTable"
 
 afterEach(cleanup)
@@ -25,7 +28,7 @@ function setup(pressure: number) {
 
 describe("NumbersTable source lines", () => {
     function named(...refs: string[]) {
-        return refs.map((ref) => ({ ...row(1), ref }))
+        return refs.map((ref, index) => ({ ...row(index + 1), ref }))
     }
 
     it("names same-kind records by their number so their source links read differently", () => {
@@ -135,3 +138,159 @@ describe("NumbersTable levels and fold line", () => {
         expect(screen.getByRole("heading", { level: 4, name: /Thermochemistry/ })).toBeVisible()
     })
 })
+
+describe("NumbersTable absent values", () => {
+    const record = (ref: string, extra: Record<string, unknown>) => thermoRow({
+        thermo_ref: ref, scientific_origin: "computed", model_kind: "nasa", review: { status: "not_reviewed" },
+        h298_kj_mol: 10, s298_j_mol_k: 200, enthalpy_reference_kind: "formation_298k", phase: "gas", ...extra,
+    } as unknown as ThermoRecord)
+    const table = (rows: ReturnType<typeof record>[]) => render(
+        <MemoryRouter>
+            <NumbersTable rows={rows} caption="Values" label="Values table" groupLabels={new Map()} hrefs={() => ({ to: null, entryPath: null })} />
+        </MemoryRouter>,
+    )
+
+    it("draws a muted dash with hidden words for a value the record does not state, and says what the dash means once", () => {
+        table([record("thm_a", { reference_pressure_bar: 1 }), record("thm_b", { reference_pressure_bar: null, h298_kj_mol: 11 })])
+        const dashes = document.querySelectorAll(".record-table-absent-dash")
+        expect(dashes.length).toBeGreaterThan(0)
+        for (const dash of dashes) {
+            expect(dash).toHaveAttribute("aria-hidden", "true")
+            expect(dash.textContent).toBe("–")
+            expect(dash.nextElementSibling).toHaveTextContent("Not recorded")
+            expect(dash.nextElementSibling).toHaveClass("record-table-visually-hidden")
+        }
+        expect(screen.getAllByText("A dash (–) means the record does not state the value.")).toHaveLength(1)
+        expect(screen.queryAllByText("Not recorded").every((node) => node.classList.contains("record-table-visually-hidden"))).toBe(true)
+    })
+
+    it("has no legend when no dash is drawn, and still names a column no record carries once under the table", () => {
+        table([record("thm_a", { reference_pressure_bar: 1 }), record("thm_b", { reference_pressure_bar: 2, h298_kj_mol: 11 })])
+        expect(document.querySelector(".record-table-absent-dash")).toBeNull()
+        expect(screen.queryByText(/A dash/)).toBeNull()
+        expect(screen.getByText(/Not recorded in any of these records: .*enthalpy of formation, 0 K/i)).toBeVisible()
+    })
+})
+
+describe("NumbersTable legend, version groups and the range row", () => {
+    const record = (ref: string, extra: Record<string, unknown>) => ({
+        ...thermoRow({
+            thermo_ref: ref, scientific_origin: "computed", model_kind: "nasa", review: { status: "not_reviewed" },
+            h298_kj_mol: 10, s298_j_mol_k: 200, enthalpy_reference_kind: "formation_298k", phase: "gas", ...extra,
+        } as unknown as ThermoRecord),
+        entryRef: "spe_a",
+    })
+    const table = (rows: ReturnType<typeof record>[], entry = "/") => render(
+        <MemoryRouter initialEntries={[entry]}>
+            <NumbersTable
+                rows={rows} caption="Values" label="Values table" groupLabels={new Map()}
+                hrefs={() => ({ to: null, entryPath: null })} tableIds={{ thermo: "thermo" }} listComplete={{ thermo: true }}
+                version={(row) => <a href={`/species-entries/${row.entryRef}`}>Version 1</a>}
+                versionName={() => "Version 1"}
+            />
+        </MemoryRouter>,
+    )
+    const dashed = [record("thm_a", { reference_pressure_bar: 1 }), record("thm_b", { reference_pressure_bar: null, h298_kj_mol: 11 })]
+
+    it("says what a dash means only while a row that draws one is shown", () => {
+        table(dashed)
+        expect(screen.getByText(/A dash \(–\) means/)).toBeVisible()
+        cleanup()
+        table(dashed, "/?thermo.h298f=..10.5")
+        expect(document.querySelector(".record-table-absent-dash")).toBeNull()
+        expect(screen.queryByText(/A dash/)).toBeNull()
+        cleanup()
+        table(dashed, "/?thermo.h298f=500..")
+        expect(document.querySelectorAll("tbody tr[id]")).toHaveLength(0)
+        expect(screen.queryByText(/A dash/)).toBeNull()
+    })
+
+    it("heads a version group with the version's name as text, not a link inside the toggle", () => {
+        table(dashed, "/?thermo.group=version")
+        const toggle = document.querySelector("button.record-table-group-toggle") as HTMLElement
+        expect(toggle).toHaveTextContent("Version 1 · 2 records")
+        expect(toggle.querySelector("a, button")).toBeNull()
+    })
+
+    it("ends a range's last number in the pad that lines its decimal point up with the column's", () => {
+        table([record("thm_a", { reference_pressure_bar: 1 }), record("thm_b", { reference_pressure_bar: 2.25 }), record("thm_c", { reference_pressure_bar: 3.5 })], "/?thermo.group=energy")
+        const ranges = [...document.querySelectorAll("tr.record-table-group-range .record-table-range-values")]
+        const withPad = ranges.find((cell) => cell.textContent?.includes("1 to 3.5"))
+        expect(withPad).toBeDefined()
+        expect(withPad?.querySelector(".record-table-num-pad")).toHaveStyle("--pad: 1")
+    })
+})
+
+describe("NumbersTable phone width", () => {
+    it("makes the scroll box the containing block of the hidden words, so a dash far to the right cannot widen the page", () => {
+        expect(css).toMatch(/\.record-table-box\s*\{[^}]*position:\s*relative/)
+        expect(css).toMatch(/\.record-table-visually-hidden\s*\{[^}]*position:\s*absolute/)
+    })
+})
+
+describe("NumbersTable unit switch", () => {
+    const record = (ref: string, h: number, extra: Record<string, unknown> = {}) => thermoRow({
+        thermo_ref: ref, scientific_origin: "computed", model_kind: "nasa", review: { status: "not_reviewed" },
+        h298_kj_mol: h, h298_uncertainty_kj_mol: 4.184, s298_j_mol_k: 200.5, enthalpy_reference_kind: "formation_298k", phase: "gas", ...extra,
+    } as unknown as ThermoRecord)
+    const table = (entry = "/") => render(
+        <MemoryRouter initialEntries={[entry]}>
+            <NumbersTable
+                rows={[record("thm_a", 143.9), record("thm_b", 100)]} caption="Values" label="Values table" groupLabels={new Map()}
+                hrefs={() => ({ to: null, entryPath: null })} tableIds={{ thermo: "thermo" }} listComplete={{ thermo: true }}
+            />
+            <LocationProbe />
+        </MemoryRouter>,
+    )
+    const heads = () => Array.from(document.querySelectorAll("thead th")).map((head) => head.textContent ?? "")
+
+    it("shows kJ/mol and J/mol·K until kcal is chosen, then converts values, spread and headers from the stored numbers", async () => {
+        const user = userEvent.setup()
+        table()
+        expect(heads().some((text) => text.includes("(kJ/mol)"))).toBe(true)
+        expect(screen.getByText("143.90 ± 4.18")).toBeVisible()
+        expect(screen.queryByText(/Converted from/)).toBeNull()
+        await user.click(screen.getByRole("radio", { name: "kcal/mol, cal/mol·K" }))
+        expect(search()).toBe("?thermo.unit=kcal")
+        expect(heads().some((text) => text.includes("(kcal/mol)"))).toBe(true)
+        expect(heads().some((text) => text.includes("(cal/mol·K)"))).toBe(true)
+        expect(screen.getByText("34.39 ± 1.00")).toBeVisible()
+        expect(screen.getAllByText("47.92")).toHaveLength(2)
+        expect(screen.getByText("Converted from kJ/mol and J/mol·K for display; each record's details give the deposited values.")).toBeVisible()
+        await user.click(screen.getByRole("radio", { name: "kJ/mol, J/mol·K" }))
+        expect(search()).toBe("")
+    })
+
+    it("keeps the deposited values at full precision in the details of a converted row", async () => {
+        const user = userEvent.setup()
+        table("/?thermo.unit=kcal")
+        await user.click(screen.getByRole("button", { name: /^Method of Thermo record 1:/ }))
+        const list = (document.querySelector(".record-table-deposited") as HTMLElement)
+        expect(within(list).getByText(/Enthalpy of formation, 298 K: 143.9 ± 4.184 kJ\/mol/)).toBeVisible()
+        expect(within(list).getByText(/Entropy, 298 K: 200.5 J\/mol·K/)).toBeVisible()
+    })
+
+    it("filters in the stored unit while the inputs and chip read in the displayed one", async () => {
+        const user = userEvent.setup()
+        table("/?thermo.unit=kcal&thermo.h298f=..100")
+        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Enthalpy of formation, 298 K: at most 23.9006 kcal/mol")
+        expect(document.querySelectorAll("tbody tr[id]")).toHaveLength(1)
+        await user.click(screen.getByRole("button", { name: /^More filters/ }))
+        const group = screen.getByRole("group", { name: "Enthalpy of formation, 298 K (kcal/mol)" })
+        await user.clear(within(group).getByLabelText("To"))
+        await user.type(within(group).getByLabelText("To"), "50")
+        expect(search()).toBe("?thermo.h298f=..209.2&thermo.unit=kcal")
+        expect(document.querySelectorAll("tbody tr[id]")).toHaveLength(2)
+    })
+
+    it("offers no unit choice in the compact form, or for a kind with nothing to convert", () => {
+        render(
+            <MemoryRouter>
+                <NumbersTable compact rows={[record("thm_a", 1)]} caption="Values" label="Values table" groupLabels={new Map()} hrefs={() => ({ to: null, entryPath: null })} />
+            </MemoryRouter>,
+        )
+        expect(screen.queryByRole("radio", { name: /kcal/ })).toBeNull()
+    })
+})
+
+const search = () => screen.getByTestId("location-search").textContent

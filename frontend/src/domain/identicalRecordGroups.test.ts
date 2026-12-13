@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { StatmechRecord } from "../api/statmechApi"
 import type { ThermoRecord } from "../api/thermoApi"
-import { groupByFingerprint, statmechRecordFingerprint, thermoRecordFingerprint } from "./identicalRecordGroups"
+import type { TransportRecord } from "../api/transportApi"
+import { groupByFingerprint, statmechRecordFingerprint, thermoRecordFingerprint, transportRecordFingerprint } from "./identicalRecordGroups"
 
 describe("groupByFingerprint", () => {
     it("buckets records sharing a fingerprint together, preserving first-seen order both across and within groups", () => {
@@ -212,5 +213,25 @@ describe("statmechRecordFingerprint", () => {
         const a = statmechRecord({}, { software_release: { software_release_ref: "srel_1", software: "Arkane", version: null } as never })
         const b = statmechRecord({}, { software_release: null })
         expect(statmechRecordFingerprint(a)).toBe(statmechRecordFingerprint(b))
+    })
+})
+
+describe("transportRecordFingerprint", () => {
+    const transport = (core: Record<string, unknown> = {}) => ({
+        transport: {
+            transport_ref: "trn_x", scientific_origin: "computed", sigma_angstrom: 3.8, epsilon_over_k_k: 144, dipole_debye: 0,
+            polarizability_angstrom3: 2.6, rotational_relaxation: 1.5, review: { status: "not_reviewed" }, ...core,
+        },
+    }) as unknown as TransportRecord
+
+    it("is equal for equal transport values, whatever the ref or review", () => {
+        expect(transportRecordFingerprint(transport())).toBe(transportRecordFingerprint(transport({ transport_ref: "trn_y", review: { status: "approved" } })))
+    })
+
+    it("differs when any one value differs", () => {
+        const base = transportRecordFingerprint(transport())
+        for (const patch of [{ scientific_origin: "experimental" }, { sigma_angstrom: 3.9 }, { epsilon_over_k_k: 145 }, { dipole_debye: 0.1 }, { polarizability_angstrom3: 2.7 }, { rotational_relaxation: 1.6 }, { dipole_debye: null }]) {
+            expect(transportRecordFingerprint(transport(patch))).not.toBe(base)
+        }
     })
 })

@@ -5,37 +5,6 @@
     margin-top: var(--s-6);
 }
 
-.entry-numbers-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--s-2) var(--s-4);
-    margin: var(--s-3) 0;
-}
-
-.entry-numbers-toggle {
-    padding: .3rem .65rem;
-    border: 1px solid var(--control-border);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--accent);
-    font: var(--type-ui-font);
-    letter-spacing: var(--type-ui-tracking);
-    cursor: pointer;
-}
-
-.entry-numbers-toggle:hover {
-    border-color: var(--accent);
-    background: var(--accent-50);
-}
-
-.entry-numbers-toggle[aria-pressed="true"] {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--surface);
-}
-
-.entry-numbers-toggle:focus-visible,
 .entry-numbers-table-box:focus-visible,
 .entry-numbers .section-intro a:focus-visible,
 .entry-numbers-version a:focus-visible,
@@ -67,11 +36,6 @@
     font-weight: 400;
     text-transform: none;
     letter-spacing: 0;
-    color: var(--ink);
-}
-
-.entry-numbers-table .entry-numbers-group th {
-    background: var(--surface-sunken);
     color: var(--ink);
 }
 
@@ -210,10 +174,6 @@
     .entry-numbers .order-note a {
         display: inline-flex;
         align-items: center;
-        min-height: 44px;
-    }
-
-    .entry-numbers-toggle {
         min-height: 44px;
     }
 }

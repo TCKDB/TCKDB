@@ -284,7 +284,11 @@ describe("the extraction mechanism itself: true positives and true negatives", (
  * `ALLOWLISTED_UPPERCASE_SELECTORS` in `text-transform-scientific-guard.test.ts`
  * uses.
  */
-const ALLOWLISTED_DOUBLE_HYPHENS: Record<string, string[]> = {}
+const ALLOWLISTED_DOUBLE_HYPHENS: Record<string, string[]> = {
+    // The name of a CSS custom property set as an inline style, never rendered as text.
+    "components/table/GroupHeader.tsx": ["--pad"],
+    "components/table/RecordTable.tsx": ["--pad"],
+}
 
 describe("no literal `--` renders anywhere outside the reviewed allowlist", () => {
     const flagged: Candidate[] = []

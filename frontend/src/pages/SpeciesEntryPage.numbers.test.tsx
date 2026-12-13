@@ -282,26 +282,29 @@ describe("molecule page: numbers for this entry", () => {
         expect(within(row).queryByText("kJ/mol")).toBeNull()
     })
 
-    it("offers the level toggle only for two or more levels, and groups without re-ordering inside a group", async () => {
+    it("groups a table by level of theory from its Group by control, keeping the order inside a group, and writes the choice to the URL", async () => {
         const user = userEvent.setup()
         const region = await open()
         await waitFor(() => expect(rowRefs(region)).toHaveLength(4))
         expect(screen.getByText("2 levels of theory.")).toBeVisible()
-        await user.click(screen.getByRole("button", { name: "Group by level of theory" }))
-        expect(screen.getByRole("button", { name: "Group by level of theory" })).toHaveAttribute("aria-pressed", "true")
-        const groups = Array.from(region.querySelectorAll("tbody")).map((body) => ({
-            title: body.querySelector(".entry-numbers-group th")?.textContent ?? "",
-            ids: Array.from(body.querySelectorAll("tr[id]")).map((row) => row.id),
-        }))
-        expect(groups.map((group) => group.ids)).toEqual([["thermo-thm_a1", "thermo-thm_a2"], ["thermo-thm_b1"], ["statmech-stm_1"]])
-        expect(groups[0].title).toContain("wb97xd/def2tzvp (geometry, frequency, energy)")
+        const block = (region.querySelector("#thermo-thm_a1") as HTMLElement).closest(".entry-numbers-kind-block") as HTMLElement
+        await user.selectOptions(within(block).getByLabelText("Group by"), "Level of theory")
+        expect(window.location.search).toContain("thermo.group=level")
+        const groups: { title: string; ids: string[] }[] = []
+        for (const row of Array.from(block.querySelectorAll("tbody tr"))) {
+            if (row.classList.contains("record-table-group")) groups.push({ title: row.textContent ?? "", ids: [] })
+            else if (row.id) groups.at(-1)?.ids.push(row.id)
+        }
+        expect(groups.map((group) => group.ids)).toEqual([["thermo-thm_a1", "thermo-thm_a2"], ["thermo-thm_b1"]])
+        expect(groups[0].title).toContain("wb97xd/def2tzvp")
         expect(groups[0].title).toContain("2 records")
-        expect(groups[2].title).toContain("wb97xd/def2tzvp (geometry, frequency) · ccsdt/ccpvtz (energy)")
-        expect(region.querySelector(".entry-numbers-group th")).toHaveAttribute("scope", "rowgroup")
-        cleanup()
-        resetAllRequestCaches()
-        await open({ thermoRecords: [thermo("thm_x", lotA, 1, ensemble)], statmechRecords: [] })
-        expect(screen.queryByRole("button", { name: "Group by level of theory" })).toBeNull()
+        expect(block.querySelector(".record-table-group th")).toHaveAttribute("scope", "rowgroup")
+        expect(within(block).getByText(/Groups follow the order their first record has in the archive's list/)).toBeVisible()
+        // Statmech has its own control and is not grouped.
+        expect(screen.getAllByLabelText("Group by")).toHaveLength(2)
+        await user.selectOptions(within(block).getByLabelText("Group by"), "None")
+        expect(window.location.search).not.toContain("group")
+        expect(block.querySelector(".record-table-group")).toBeNull()
     })
 
     it("words what each thermo record describes from its declared target only", async () => {
@@ -500,17 +503,29 @@ describe("molecule page: numbers for this entry", () => {
         expectNoAdversarialText()
     })
 
-    it("tabs from the group toggle to the numbers box and on to the first value link", async () => {
+    it("tabs through the toolbar to the numbers box and on to the first value link", async () => {
         const user = userEvent.setup()
         const region = await open()
         await waitFor(() => expect(rowRefs(region)).toHaveLength(4))
-        const toggle = screen.getByRole("button", { name: "Group by level of theory" })
-        for (let step = 0; step < 120 && document.activeElement !== toggle; step += 1) await user.tab()
-        expect(toggle).toHaveFocus()
-        for (const name of ["Status", "Level of theory", "Program", "Workflow tool"]) {
+        const first = within(region).getAllByRole("button", { name: "Status" })[0]
+        for (let step = 0; step < 120 && document.activeElement !== first; step += 1) await user.tab()
+        expect(first).toHaveFocus()
+        for (const name of ["Level of theory", "Program", "Workflow tool", "More filters", "Columns"]) {
             await user.tab()
-            expect(within(region).getAllByRole("button", { name }).find((button) => button === document.activeElement)).toBeDefined()
+            if (name === "Columns") {
+                // The layout controls follow the filters: group by, collapse, then columns.
+                expect(document.activeElement).toHaveAccessibleName("Group by")
+                await user.tab()
+                expect(document.activeElement).toHaveAccessibleName("Collapse identical records")
+                await user.tab()
+                // Thermo also offers its unit, one tab stop for the pair.
+                expect(document.activeElement).toHaveAccessibleName("kJ/mol, J/mol·K")
+                await user.tab()
+            }
+            expect(document.activeElement).toHaveAccessibleName(new RegExp(`^${name}`))
         }
+        await user.tab()
+        expect(document.activeElement).toHaveAccessibleName("Comfortable")
         await user.tab()
         expect(within(region).getAllByRole("region", { name: /^Table of numbers/ })[0]).toHaveFocus()
         await user.tab()
@@ -520,9 +535,9 @@ describe("molecule page: numbers for this entry", () => {
         for (let step = 0; step < 20 && document.activeElement !== link; step += 1) await user.tab()
         expect(link).toHaveFocus()
         await user.tab()
-        const first = region.querySelector(".value-link") as HTMLElement
-        expect(first).toHaveFocus()
-        expect(first).toHaveTextContent("143.90")
+        const value = region.querySelector(".value-link") as HTMLElement
+        expect(value).toHaveFocus()
+        expect(value).toHaveTextContent("143.90")
     })
 })
 
@@ -566,13 +581,19 @@ describe("molecule page: filters, sort and the method cell", () => {
         expect(region.querySelector("#thermo-thm_p .method-cell-programs")?.textContent).toBe("ORCA 6 · Gaussian 16 │ Arkane 4 · ARC 1")
     })
 
-    it("puts a filter toolbar above the thermo and statmech tables and none above transport", async () => {
+    it("puts a filter toolbar above the thermo, statmech and transport tables, each under its own keys", async () => {
+        const user = userEvent.setup()
         const region = await open({ transportRecords: [transportRecord] })
         await waitFor(() => expect(rowRefs(region)).toHaveLength(5))
-        expect(toolbarCount(region)).toBe(2)
+        expect(toolbarCount(region)).toBe(3)
         const transport = region.querySelector("#transport-trn_1")?.closest(".entry-numbers-kind-block") as HTMLElement
-        expect(transport.querySelector(".record-table-filter")).toBeNull()
-        expect(transport.querySelector(".record-table-sort")).toBeNull()
+        for (const name of ["Status", "Level of theory", "Program", "Workflow tool", "More filters"]) expect(within(transport).getByRole("button", { name })).toBeVisible()
+        expect(transport.querySelectorAll(".record-table-sort").length).toBeGreaterThan(0)
+        // A level has one choice for transport, so the menu offers no role switch.
+        await user.click(within(transport).getByRole("button", { name: "Level of theory" }))
+        expect(within(within(transport).getByRole("group", { name: "Level of theory filter" })).queryByRole("radio")).toBeNull()
+        await user.click(within(transport).getByRole("checkbox", { name: /^ccsdt\/ccpvtz/ }))
+        expect(search()).toContain("transport.level=lot_b")
     })
 
     it("leaves the URL clean with no table parameter, and keeps the archive's order", async () => {
@@ -623,3 +644,134 @@ describe("molecule page: filters, sort and the method cell", () => {
     })
 })
 
+
+describe("molecule page: ranges, grouping and identical records", () => {
+    const search = () => window.location.search
+    const many = (count: number) => Array.from({ length: count }, (_, index) => thermo(`thm_${index + 1}`, lotA, 143.9, ensemble))
+    const block = (region: HTMLElement) => region.querySelector(".entry-numbers-kind-block") as HTMLElement
+    const refs = (region: HTMLElement) => rowRefs(region).filter((id) => id.startsWith("thermo-"))
+    const open6 = (extra: unknown[] = [], mutate: (records: ReturnType<typeof many>) => void = () => {}, query = "") => {
+        const records = many(6)
+        mutate(records)
+        return open({ thermoRecords: [...records, ...extra], statmechRecords: [] }, query)
+    }
+
+    it("shows six identical records as one row naming its count, and the heading still counts every record", async () => {
+        const region = await open6([thermo("thm_x", lotB, -12.34, ensemble)])
+        await waitFor(() => expect(refs(region)).toEqual(["thermo-thm_x"]))
+        const same = region.querySelector("tr.record-table-same") as HTMLElement
+        expect(same.querySelector("th")).toHaveTextContent("6 identical records")
+        expect(same.querySelector("th")).toHaveTextContent("Thermo records 1 to 6")
+        expect(block(region).querySelector(".entry-numbers-count")).toHaveTextContent("7 records")
+    })
+
+    it("opens to the six members under their own names and ids, with their own value links, and closes again", async () => {
+        const user = userEvent.setup()
+        const region = await open6()
+        const toggle = await within(region).findByRole("button", { name: "6 identical records" })
+        await user.click(toggle)
+        expect(toggle).toHaveAttribute("aria-expanded", "true")
+        expect(refs(region)).toEqual(["thermo-thm_1", "thermo-thm_2", "thermo-thm_3", "thermo-thm_4", "thermo-thm_5", "thermo-thm_6"])
+        const names = Array.from(region.querySelectorAll("tbody tr[id^=thermo-] .entry-numbers-record")).map((cell) => cell.textContent)
+        expect(names).toEqual(["Thermo record 1", "Thermo record 2", "Thermo record 3", "Thermo record 4", "Thermo record 5", "Thermo record 6"])
+        for (const link of within(region).getAllByRole("link", { name: /^Source: Thermo record \d$/ })) expect(link.getAttribute("href")).toMatch(/#thermo-heading-thm_\d$/)
+        await user.click(toggle)
+        expect(refs(region)).toEqual([])
+    })
+
+    it("does not collapse the same six when one differs only in the fitting program's version", async () => {
+        const region = await open6([], (records) => {
+            records[5] = { ...records[5], provenance: { ...records[5].provenance, software_release: { software_release_ref: "srel", software: "Arkane", version: "2.0.0" } } }
+        })
+        await waitFor(() => expect(refs(region).length).toBeGreaterThan(0))
+        expect(region.querySelector("tr.record-table-same th")).toHaveTextContent("5 identical records")
+        expect(refs(region)).toEqual(["thermo-thm_6"])
+    })
+
+    it("expands the group and focuses the row when the address names a collapsed member", async () => {
+        const region = await open6([], () => {}, "#thermo-thm_3")
+        await waitFor(() => expect(refs(region)).toContain("thermo-thm_3"))
+        await waitFor(() => expect(document.activeElement?.id).toBe("thermo-thm_3"))
+    })
+
+    it("lists every record again when collapsing is turned off, through thermo.identical=show", async () => {
+        const user = userEvent.setup()
+        const region = await open6()
+        await within(region).findByRole("button", { name: "6 identical records" })
+        await user.click(within(region).getByRole("checkbox", { name: "Collapse identical records" }))
+        expect(search()).toContain("thermo.identical=show")
+        expect(refs(region)).toHaveLength(6)
+        await user.click(within(region).getByRole("checkbox", { name: "Collapse identical records" }))
+        expect(search()).not.toContain("identical")
+    })
+
+    it("groups by level in the catalogue's spelling when the archive sends its names, with a count and a range per group", async () => {
+        const named = { ...lotA, method_name: "ωB97X-D", basis_name: "def2-TZVP" }
+        const region = await open({ thermoRecords: [thermo("thm_a1", named, 143.9, ensemble), thermo("thm_a2", named, 150.2, ensemble, "approved"), thermo("thm_b1", lotB, -12.34, ensemble)], statmechRecords: [] }, "?thermo.group=level")
+        await waitFor(() => expect(refs(region)).toHaveLength(3))
+        const titles = Array.from(region.querySelectorAll("th[scope=rowgroup]")).map((cell) => (cell.textContent ?? "").replace(/^[▾▸]/, ""))
+        expect(titles).toEqual(["ωB97X-D/def2-TZVP · 2 records", "ccsdt/ccpvtz · 1 record"])
+        expect(region.querySelector("tr.record-table-group-range")).toHaveTextContent("143.90 to 150.20")
+    })
+
+    it("keeps group order when the reader sorts, and sorts inside a group", async () => {
+        const region = await open({ thermoRecords: [thermo("thm_a1", lotA, 143.9, ensemble), thermo("thm_b1", lotB, -12.34, ensemble), thermo("thm_a2", lotA, 150.2, ensemble, "approved")], statmechRecords: [] }, "?thermo.group=level&thermo.sort=h298f.desc")
+        await waitFor(() => expect(refs(region)).toHaveLength(3))
+        expect(refs(region)).toEqual(["thermo-thm_a2", "thermo-thm_a1", "thermo-thm_b1"])
+        const titles = Array.from(region.querySelectorAll("th[scope=rowgroup]")).map((cell) => cell.textContent ?? "")
+        expect(titles[0]).toContain("wb97xd/def2tzvp")
+    })
+
+    it("filters by a range from the link: one of three records with its chip, and the zero-result state keeps the toolbar", async () => {
+        const region = await open({}, "?thermo.h298f=..0")
+        await waitFor(() => expect(refs(region)).toEqual(["thermo-thm_b1"]))
+        expect(region.querySelector(".record-table-summary")).toHaveTextContent("Showing 1 of 3 records")
+        expect(within(region).getByRole("button", { name: "Remove filter Enthalpy of formation, 298 K: at most 0 kJ/mol" })).toBeVisible()
+        cleanup()
+        resetAllRequestCaches()
+        const empty = await open({}, "?thermo.h298f=1000..")
+        await waitFor(() => expect(within(empty).getByText("No record matches these filters.")).toBeVisible())
+        expect(within(empty).getAllByRole("button", { name: "Status" })[0]).toBeVisible()
+    })
+
+    it("filters by the temperature range a record covers", async () => {
+        const region = await open({}, "?thermo.t=2500")
+        await waitFor(() => expect(within(region).getByText("No record matches these filters.")).toBeVisible())
+        cleanup()
+        resetAllRequestCaches()
+        const inside = await open({}, "?thermo.t=1000")
+        await waitFor(() => expect(refs(inside)).toHaveLength(3))
+    })
+
+    it("hides a column named in the address, and the choice survives a reload of that address", async () => {
+        const region = await open({}, "?thermo.cols=-phase")
+        await waitFor(() => expect(refs(region)).toHaveLength(3))
+        const heads = (root: HTMLElement) => Array.from(block(root).querySelectorAll("thead th")).map((head) => head.textContent)
+        expect(heads(region)).not.toContain("Phase")
+        expect(search()).toContain("thermo.cols=-phase")
+        cleanup()
+        resetAllRequestCaches()
+        render(<App />)
+        const again = await screen.findByRole("region", { name: "Numbers for this entry" })
+        await waitFor(() => expect(refs(again)).toHaveLength(3))
+        expect(heads(again)).not.toContain("Phase")
+    })
+
+    it("converts to kcal from the link and names the conversion", async () => {
+        const region = await open({}, "?thermo.unit=kcal")
+        await waitFor(() => expect(refs(region)).toHaveLength(3))
+        expect(within(region).getByText("34.39")).toBeVisible()
+        expect(within(region).getByText("Converted from kJ/mol and J/mol·K for display; each record's details give the deposited values.")).toBeVisible()
+    })
+
+    it("keeps transport's keys apart from thermo's and statmech's", async () => {
+        const user = userEvent.setup()
+        const region = await open({ transportRecords: [transportRecord] }, "?thermo.group=level&conformer=cg_1")
+        await waitFor(() => expect(rowRefs(region)).toHaveLength(5))
+        const transport = region.querySelector("#transport-trn_1")?.closest(".entry-numbers-kind-block") as HTMLElement
+        await user.selectOptions(within(transport).getByLabelText("Group by"), "Programs")
+        expect(search()).toContain("transport.group=programs")
+        expect(search()).toContain("thermo.group=level")
+        expect(search()).toContain("conformer=cg_1")
+    })
+})

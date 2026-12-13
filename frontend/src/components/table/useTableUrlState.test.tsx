@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, useNavigate } from "react-router-dom"
 import { afterEach, describe, expect, it } from "vitest"
 import { LocationProbe } from "../../test/LocationProbe"
 import { baseSearch } from "./pendingSearch"
-import { readTableState, useTableUrlState, writeTableState, type FacetShape, type TableStateApi } from "./useTableUrlState"
+import { EMPTY_STATE, readTableState, RESERVED_KEYS, useTableUrlState, writeTableState, type FacetShape, type TableStateApi } from "./useTableUrlState"
 
 afterEach(cleanup)
 
@@ -65,10 +65,41 @@ describe("readTableState and writeTableState", () => {
         expect(writeTableState("", "thermo", FACETS, state)).toBe(text)
     })
 
+    it("round-trips group, collapse off, columns, unit, ranges with one or two bounds and coverage in both forms", () => {
+        const text = "?thermo.h298f=80..100&thermo.s298=..250&thermo.hf0k=-5.5..&thermo.t=300..1500&thermo.sort=h298f.asc&thermo.group=level&thermo.identical=show&thermo.cols=%2Bhf0k%2C-phase&thermo.unit=kcal"
+        const state = readTableState(text, "thermo", FACETS)
+        expect(state.ranges).toEqual({ h298f: { min: 80, max: 100 }, s298: { max: 250 }, hf0k: { min: -5.5 } })
+        expect(state.covers).toEqual({ from: 300, to: 1500 })
+        expect(state.group).toBe("level")
+        expect(state.identical).toBe(false)
+        expect(state.cols).toEqual({ show: ["hf0k"], hide: ["phase"] })
+        expect(state.unit).toBe("kcal")
+        expect(writeTableState("", "thermo", FACETS, state)).toBe(text)
+        expect(readTableState("?thermo.t=1000", "thermo", FACETS).covers).toEqual({ from: 1000 })
+        expect(writeTableState("", "thermo", FACETS, readTableState("?thermo.t=1000", "thermo", FACETS))).toBe("?thermo.t=1000")
+    })
+
+    it("never writes a default: an untouched state, collapse on, no columns and no unit leave no key", () => {
+        expect(EMPTY_STATE.identical).toBe(true)
+        expect(writeTableState("?conformer=cg_1", "thermo", FACETS, EMPTY_STATE)).toBe("?conformer=cg_1")
+        expect(writeTableState("", "thermo", FACETS, { ...EMPTY_STATE, ranges: { h298f: {} }, cols: { show: [], hide: [] } })).toBe("")
+    })
+
+    it("ignores a bound that is not a number, and counts what it ignored", () => {
+        const state = readTableState("?thermo.h298f=abc..100&thermo.s298=5&thermo.t=x&thermo.hf0k=1..2", "thermo", FACETS)
+        expect(state.ranges).toEqual({ hf0k: { min: 1, max: 2 } })
+        expect(state.covers).toBeNull()
+        expect(state.ignored).toBe(3)
+    })
+
+    it("keeps no table key of any reserved name as a range", () => {
+        for (const name of RESERVED_KEYS) expect(readTableState(`?thermo.${name}=1..2`, "thermo", FACETS).ranges[name]).toBeUndefined()
+    })
+
     it("does not write defaults: the default role and an empty selection leave no key", () => {
         const state = readTableState("?thermo.level=lot_a&thermo.level.role=energy", "thermo", FACETS)
         expect(writeTableState("", "thermo", FACETS, state)).toBe("?thermo.level=lot_a")
-        expect(writeTableState("", "thermo", FACETS, { filters: {}, sort: null })).toBe("")
+        expect(writeTableState("", "thermo", FACETS, EMPTY_STATE)).toBe("")
     })
 
     it("falls back to the default role for one it does not know, and ignores a sort with no direction", () => {
@@ -78,7 +109,7 @@ describe("readTableState and writeTableState", () => {
     })
 
     it("keeps every key that is not the table's own", () => {
-        const next = writeTableState("?conformer=cg_1&selection=default&statmech.status=approved&thermo.status=old", "thermo", FACETS, { filters: { status: { role: "", values: ["new"] } }, sort: null })
+        const next = writeTableState("?conformer=cg_1&selection=default&statmech.status=approved&thermo.status=old", "thermo", FACETS, { ...EMPTY_STATE, filters: { status: { role: "", values: ["new"] } } })
         expect(new URLSearchParams(next).getAll("conformer")).toEqual(["cg_1"])
         expect(new URLSearchParams(next).get("selection")).toBe("default")
         expect(new URLSearchParams(next).get("statmech.status")).toBe("approved")
@@ -168,5 +199,60 @@ describe("useTableUrlState", () => {
         act(() => { dropped = probe.api.thermo.dropStale({ status: new Set(["approved"]) }, new Set()) })
         expect(dropped).toEqual({ values: 0, sort: false })
         expect(search()).toBe("?thermo.status=approved")
+    })
+})
+
+describe("view state in the hook", () => {
+    it("writes and removes group, collapse, columns, unit, ranges and coverage under the table's own keys", () => {
+        mount("/?conformer=cg_1")
+        act(() => probe.api.thermo.setGroup("level"))
+        act(() => probe.api.thermo.setIdentical(false))
+        act(() => probe.api.thermo.setColumns({ show: ["hf0k"], hide: ["phase"] }))
+        act(() => probe.api.thermo.setUnit("kcal"))
+        act(() => probe.api.thermo.setCovers({ from: 1000 }))
+        act(() => probe.api.thermo.setRange("h298f", { min: 80, max: 100 }))
+        expect(search()).toBe("?conformer=cg_1&thermo.h298f=80..100&thermo.t=1000&thermo.group=level&thermo.identical=show&thermo.cols=%2Bhf0k%2C-phase&thermo.unit=kcal")
+        act(() => probe.api.thermo.setGroup(null))
+        act(() => probe.api.thermo.setIdentical(true))
+        act(() => probe.api.thermo.setColumns({ show: [], hide: [] }))
+        act(() => probe.api.thermo.setUnit(null))
+        act(() => probe.api.thermo.setCovers(null))
+        act(() => probe.api.thermo.setRange("h298f", null))
+        expect(search()).toBe("?conformer=cg_1")
+    })
+
+    it("keeps two tables' view state apart", () => {
+        mount("/?statmech.group=level", ["thermo", "statmech"])
+        act(() => probe.api.thermo.setGroup("energy"))
+        expect(search()).toBe("?statmech.group=level&thermo.group=energy")
+        expect(probe.api.statmech.state.group).toBe("level")
+    })
+
+    it("replaces the history entry while a range is typed, and pushes one for a discrete change", () => {
+        mount("/")
+        act(() => probe.api.thermo.setGroup("level"))
+        act(() => probe.api.thermo.setRange("h298f", { min: 8 }))
+        act(() => probe.api.thermo.setRange("h298f", { min: 80 }))
+        expect(search()).toBe("?thermo.h298f=80..&thermo.group=level")
+        act(() => probe.go(-1))
+        expect(search()).toBe("?thermo.group=level")
+        act(() => probe.go(-1))
+        expect(search()).toBe("")
+    })
+
+    it("clears filters, ranges and coverage together, and keeps the sort, group and columns", () => {
+        mount("/?thermo.status=approved&thermo.h298f=1..2&thermo.t=300&thermo.sort=s298.asc&thermo.group=level")
+        act(() => probe.api.thermo.clearAll())
+        expect(search()).toBe("?thermo.sort=s298.asc&thermo.group=level")
+    })
+
+    it("drops an unknown group, unknown columns, a range on a column that is not numeric and a bound that was not a number, and says how many", () => {
+        mount("/?thermo.group=nope&thermo.cols=%2Bhf0k%2C-ghost&thermo.h298f=1..2&thermo.phase=3..4&thermo.s298=x..2&thermo.unit=furlong")
+        let dropped = { values: 0, sort: false }
+        act(() => {
+            dropped = probe.api.thermo.dropStale({}, new Set(), { numeric: new Set(["h298f", "s298"]), groups: new Set(["level"]), columns: new Set(["hf0k", "phase"]), units: new Set(["kj", "kcal"]) })
+        })
+        expect(dropped).toEqual({ values: 5, sort: false })
+        expect(search()).toBe("?thermo.h298f=1..2&thermo.cols=%2Bhf0k")
     })
 })

@@ -14,7 +14,7 @@ import { OrderNote } from "./OrderNote"
 import { ListNotes, NumbersTable, WalkStatus } from "./NumbersTable"
 
 /** The tables of this page that carry a filter toolbar, each under its own prefix in the query string. */
-const TABLE_IDS = { thermo: "thermo", statmech: "statmech" } as const
+const TABLE_IDS = { thermo: "thermo", statmech: "statmech", transport: "transport" } as const
 
 /** The link to the molecule's compare page: this entry holds two records of a kind, or one that another version also has. */
 function CompareLink({ speciesRef, entryRef, thermo, statmech }: { speciesRef: string; entryRef: string; thermo: number; statmech: number }) {

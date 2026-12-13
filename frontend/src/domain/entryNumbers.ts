@@ -6,10 +6,12 @@ import type { ThermoRecord } from "../api/thermoApi"
 import type { TransportRecord } from "../api/transportApi"
 import type { SourceLevel } from "../components/ValueSource"
 import { orderWords } from "./paging"
-import { formatQuantity, type QuantitySpecKey } from "./quantityFormat"
+import { statmechRecordFingerprint, thermoRecordFingerprint, transportRecordFingerprint } from "./identicalRecordGroups"
+import { fixed, formatQuantity, type QuantitySpecKey } from "./quantityFormat"
+import { JOULES_PER_CALORIE } from "./thermoNasa"
 import { resolveProductLevels, type ProductLevels } from "./productLevels"
 import { THERMO_MODEL_KIND_WORDS } from "./thermoModelKind"
-import { statmechMethod, thermoMethod, transportMethod, NO_LEVEL_TEXT, type MethodSummary } from "./methodSummary"
+import { methodFingerprint, statmechMethod, thermoMethod, transportMethod, NO_LEVEL_TEXT, type MethodSummary } from "./methodSummary"
 import { words } from "./provenanceFormat"
 import { publicPointGroup } from "./publicText"
 
@@ -32,7 +34,16 @@ export type NumberValue = {
     /** The stored value, when the shown one is rounded. */
     full?: string
     absent?: string
+    /** The stored code behind a word (a phase, a model form), so a filter keeps the code and not the wording. */
+    code?: string
+    /** What the stored number measures, when it can be shown in another unit. */
+    dimension?: Dimension
+    /** The stored ± spread, for the same conversion. */
+    spreadRaw?: number | null
 }
+
+/** Quantities a table can show in another unit from the stored number. */
+export type Dimension = "energy_kj_mol" | "entropy_j_mol_k"
 
 /** What a thermo record says it describes, from `thermodynamic_target` only. */
 export type Describes = {
@@ -60,6 +71,10 @@ export type NumberRow = {
     conformerGroupRef: string | null
     /** The licence block the record carries, when the archive sent one. */
     license: RecordLicense | null
+    /** What makes two records one: every value shown, the review status, what the record describes and its whole method. */
+    identity: string
+    /** The temperature range the record covers, [min, max] in K; null when it states none. */
+    coverage: [number, number] | null
 }
 
 export const NO_LEVEL_KEY = NO_LEVEL_TEXT
@@ -94,8 +109,8 @@ const PHASE_WORDS: Readonly<Record<string, string>> = { gas: "Gas", liquid: "Liq
 function wordOrCode(id: string, label: string, code: string | null | undefined, wording: Readonly<Record<string, string>>): NumberValue {
     if (!code) return { id, label, kind: "text", value: null, unit: null, raw: null }
     return Object.hasOwn(wording, code)
-        ? { id, label, kind: "text", value: wording[code], unit: null, raw: wording[code] }
-        : { id, label, kind: "code", value: code, unit: null, raw: code }
+        ? { id, label, kind: "text", value: wording[code], unit: null, raw: wording[code], code }
+        : { id, label, kind: "code", value: code, unit: null, raw: code, code }
 }
 
 function yesNo(id: string, label: string, flag: boolean | null | undefined): NumberValue {
@@ -104,12 +119,16 @@ function yesNo(id: string, label: string, flag: boolean | null | undefined): Num
 }
 
 /** A number through its `QUANTITY_SPECS` entry; the spread, when given, is formatted by its own spec. */
-function quantity(id: string, label: string, spec: QuantitySpecKey, raw: number | null | undefined, spread?: { spec: QuantitySpecKey; raw: number | null | undefined }): NumberValue {
+function quantity(id: string, label: string, spec: QuantitySpecKey, raw: number | null | undefined, spread?: { spec: QuantitySpecKey; raw: number | null | undefined }, dimension?: Dimension): NumberValue {
     const main = formatQuantity(spec, raw)
     if (!main) return { id, label, kind: "number", value: null, unit: null, raw: null }
     const plus = spread ? formatQuantity(spread.spec, spread.raw) : null
     const value = main.value.replace("-", "−") + (plus ? ` ± ${plus.value}` : "")
-    return { id, label, kind: "number", value, unit: main.unit, raw: raw ?? null, exponent: main.exponent, ...(main.full && !plus && { full: main.full }) }
+    return {
+        id, label, kind: "number", value, unit: main.unit, raw: raw ?? null, exponent: main.exponent,
+        ...(main.full && !plus && { full: main.full }),
+        ...(dimension && { dimension, spreadRaw: plus ? (spread?.raw ?? null) : null }),
+    }
 }
 
 /** A whole number as stored, which has no rounding to apply. */
@@ -222,14 +241,15 @@ export function thermoRow(record: ThermoRecord): NumberRow {
         ? `${formatQuantity("thermo_temperature_k", coverage.record_min_k)?.value}–${formatQuantity("thermo_temperature_k", coverage.record_max_k)?.value}`
         : null
     const describes = describesOf(record)
+    const method = thermoMethod(record, thermoRecordProductLevels(record), thermoLevelsFromProvenance(record))
     return {
         kind: "thermo",
         ref: record.thermo_ref,
         review: record.review.status,
         values: [
-            quantity(formation ? "h298f" : "h298", formation ? "Enthalpy of formation, 298 K" : "Enthalpy, 298 K", "thermo_h298_kj_mol", record.h298_kj_mol, { spec: "thermo_h298_uncertainty_kj_mol", raw: record.h298_uncertainty_kj_mol }),
-            quantity("s298", "Entropy, 298 K", "thermo_s298_j_mol_k", record.s298_j_mol_k, { spec: "thermo_s298_uncertainty_j_mol_k", raw: record.s298_uncertainty_j_mol_k }),
-            quantity("hf0k", "Enthalpy of formation, 0 K", "thermo_enthalpy_formation_0k_kj_mol", record.enthalpy_formation_0k_kj_mol, { spec: "thermo_enthalpy_formation_0k_uncertainty_kj_mol", raw: record.enthalpy_formation_0k_uncertainty_kj_mol }),
+            quantity(formation ? "h298f" : "h298", formation ? "Enthalpy of formation, 298 K" : "Enthalpy, 298 K", "thermo_h298_kj_mol", record.h298_kj_mol, { spec: "thermo_h298_uncertainty_kj_mol", raw: record.h298_uncertainty_kj_mol }, "energy_kj_mol"),
+            quantity("s298", "Entropy, 298 K", "thermo_s298_j_mol_k", record.s298_j_mol_k, { spec: "thermo_s298_uncertainty_j_mol_k", raw: record.s298_uncertainty_j_mol_k }, "entropy_j_mol_k"),
+            quantity("hf0k", "Enthalpy of formation, 0 K", "thermo_enthalpy_formation_0k_kj_mol", record.enthalpy_formation_0k_kj_mol, { spec: "thermo_enthalpy_formation_0k_uncertainty_kj_mol", raw: record.enthalpy_formation_0k_uncertainty_kj_mol }, "energy_kj_mol"),
             quantity("pref", "Reference pressure", "thermo_reference_pressure_bar", record.reference_pressure_bar),
             { id: "trange", label: "Temperature range covered", kind: "number", value: range, unit: range ? "K" : null, raw: coverage?.record_min_k ?? null },
             wordOrCode("phase", "Phase", record.phase, PHASE_WORDS),
@@ -238,16 +258,24 @@ export function thermoRow(record: ThermoRecord): NumberRow {
         levels: shown,
         levelsFromProvenance: thermoLevelsFromProvenance(record),
         levelKey: levelKeyOf(shown),
-        method: thermoMethod(record, thermoRecordProductLevels(record), thermoLevelsFromProvenance(record)),
+        method,
         describes,
         conformerGroupRef: provenance?.conformer_group_ref ?? describes.groupRef ?? null,
         license: record.license ?? null,
+        identity: JSON.stringify([
+            thermoRecordFingerprint(record), record.enthalpy_reference_kind ?? null, record.enthalpy_formation_0k_kj_mol ?? null,
+            record.enthalpy_formation_0k_uncertainty_kj_mol ?? null, record.reference_pressure_bar ?? null, record.phase ?? null,
+            [describes.kind, describes.groupRef ?? null, describes.code ?? null, describes.implied],
+            provenance?.conformer_group_ref ?? describes.groupRef ?? null, record.review.status, methodFingerprint(method),
+        ]),
+        coverage: coverage?.record_min_k != null && coverage?.record_max_k != null ? [coverage.record_min_k, coverage.record_max_k] : null,
     }
 }
 
 export function statmechRow(record: StatmechRecord): NumberRow {
     const core = record.statmech
     const shown = levelsOf(resolveProductLevels(record.levels, record.source_calculations))
+    const method = statmechMethod(record, resolveProductLevels(record.levels, record.source_calculations))
     return {
         kind: "statmech",
         ref: core.statmech_ref,
@@ -268,10 +296,12 @@ export function statmechRow(record: StatmechRecord): NumberRow {
         levels: shown,
         levelsFromProvenance: false,
         levelKey: levelKeyOf(shown),
-        method: statmechMethod(record, resolveProductLevels(record.levels, record.source_calculations)),
+        method,
         describes: null,
         conformerGroupRef: null,
         license: core.license ?? null,
+        identity: JSON.stringify([statmechRecordFingerprint(record), core.review.status, methodFingerprint(method)]),
+        coverage: null,
     }
 }
 
@@ -290,6 +320,7 @@ function transportLevels(record: TransportRecord): SourceLevel[] {
 export function transportRow(record: TransportRecord): NumberRow {
     const core = record.transport
     const shown = transportLevels(record)
+    const method = transportMethod(record)
     return {
         kind: "transport",
         ref: core.transport_ref,
@@ -304,24 +335,44 @@ export function transportRow(record: TransportRecord): NumberRow {
         levels: shown,
         levelsFromProvenance: false,
         levelKey: levelKeyOf(shown),
-        method: transportMethod(record),
+        method,
         describes: null,
         conformerGroupRef: null,
         license: core.license ?? null,
+        identity: JSON.stringify([transportRecordFingerprint(record), core.review.status, methodFingerprint(method)]),
+        coverage: null,
     }
 }
 
-/** Rows grouped by `levelKey`: groups in first-seen order, rows inside a group in their given order. */
-export function groupByLevel<R extends NumberRow>(rows: readonly R[]): { key: string; rows: R[] }[] {
-    const groups = new Map<string, R[]>()
-    for (const row of rows) groups.set(row.levelKey, [...(groups.get(row.levelKey) ?? []), row])
-    return [...groups].map(([key, members]) => ({ key, rows: members }))
+export type ThermoUnit = "kj" | "kcal"
+
+const CONVERTED: Readonly<Record<Dimension, { unit: string; digits: number }>> = {
+    energy_kj_mol: { unit: "kcal/mol", digits: 2 },
+    entropy_j_mol_k: { unit: "cal/mol·K", digits: 2 },
 }
 
-/** How many distinct level keys the rows carry; the toggle is offered only when there are two or more. */
-export function distinctLevelCount(rows: readonly NumberRow[]): number {
-    return new Set(rows.map((row) => row.levelKey)).size
+/**
+ * A value in the unit the reader chose, from the stored number: kJ/mol becomes kcal/mol and J/mol·K cal/mol·K at
+ * 4.184 J per calorie, to the digits its own spec prints, the ± spread converted the same way. Anything that is not an
+ * energy or entropy, and any absent value, is returned as it is. The stored number stays in `raw`.
+ */
+export function inThermoUnit(value: NumberValue, unit: ThermoUnit): NumberValue {
+    if (unit === "kj" || !value.dimension || typeof value.raw !== "number") return value
+    const target = CONVERTED[value.dimension]
+    const main = fixed(value.raw / JOULES_PER_CALORIE, target.digits, target.unit)
+    if (!main) return value
+    const plus = typeof value.spreadRaw === "number" ? fixed(value.spreadRaw / JOULES_PER_CALORIE, target.digits) : null
+    const { full: _full, ...rest } = value
+    void _full
+    return { ...rest, value: main.value.replace("-", "−") + (plus ? ` ± ${plus.value}` : ""), unit: target.unit }
 }
+
+/** How a column is shown: 1 always, 2 by default, 3 hidden until the reader turns it on. */
+export type ColumnPriority = 1 | 2 | 3
+
+const COLUMN_PRIORITY: Readonly<Record<string, ColumnPriority>> = { hf0k: 3 }
+
+export const numberColumnPriority = (id: string): ColumnPriority => COLUMN_PRIORITY[id] ?? 2
 
 const KIND_NAMES: Record<NumberKind, string> = { thermo: "Thermochemistry", statmech: "Statistical mechanics", transport: "Transport" }
 

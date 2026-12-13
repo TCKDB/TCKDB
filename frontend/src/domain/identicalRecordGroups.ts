@@ -1,5 +1,6 @@
 import type { StatmechRecord } from "../api/statmechApi"
 import type { ThermoRecord } from "../api/thermoApi"
+import type { TransportRecord } from "../api/transportApi"
 
 /**
  * Groups thermo/statmech records that report the SAME scientific content
@@ -146,5 +147,21 @@ export function statmechRecordFingerprint(record: StatmechRecord): string {
         frequency_scale_factor_value: core.frequency_scale_factor_value ?? null,
         scale_factor: fsf ? { value: fsf.value, scale_kind: fsf.scale_kind } : null,
         scale_factor_level_of_theory: lot ? { method: lot.method, basis: lot.basis ?? null, dispersion: lot.dispersion ?? null } : null,
+    })
+}
+
+/**
+ * Transport identity fingerprint: `scientific_origin` and the five transport values. Ref, review and provenance are
+ * left out, as in the other fingerprints; a table that must keep different methods apart adds its own method key.
+ */
+export function transportRecordFingerprint(record: TransportRecord): string {
+    const core = record.transport
+    return JSON.stringify({
+        scientific_origin: core.scientific_origin,
+        sigma_angstrom: core.sigma_angstrom ?? null,
+        epsilon_over_k_k: core.epsilon_over_k_k ?? null,
+        dipole_debye: core.dipole_debye ?? null,
+        polarizability_angstrom3: core.polarizability_angstrom3 ?? null,
+        rotational_relaxation: core.rotational_relaxation ?? null,
     })
 }

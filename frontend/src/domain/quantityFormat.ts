@@ -285,3 +285,43 @@ export function formatQuantity(
     if (spec.kind === "fixed") return fixed(value, spec.digits, unit)
     return spec.kind === "significant" ? significant(value, spec.digits, unit) : scientific(value, spec.digits, unit)
 }
+
+// ---------------------------------------------------------------------------
+// Decimal alignment
+// ---------------------------------------------------------------------------
+
+/** A shown number as a string, or with the exponent it prints beside it; null for a missing value. */
+export type PadInput = string | null | { value: string | null; exponent?: string }
+
+const LAST_NUMBER = /(\d+)(?:\.(\d+))?\D*$/
+
+/** The digits after the point of the last number in a shown value; 0 when it has no point. */
+export function fractionDigits(shown: string): number {
+    return LAST_NUMBER.exec(shown)?.[2]?.length ?? 0
+}
+
+/**
+ * For each shown value, how many digit widths to leave after its last digit so the decimal points of a column line up.
+ * A pad is a count, never characters: nothing is added to the shown text, so no digit is printed that was not given.
+ * A column with an exponent anywhere, or where only some cells carry a ± spread, is only right-aligned.
+ */
+export function alignmentPads(values: readonly PadInput[]): number[] {
+    const shown = values.map((input) => (typeof input === "string" || input === null ? { value: input, exponent: undefined } : input))
+    const present = shown.filter((cell): cell is { value: string; exponent: string | undefined } => cell.value !== null)
+    const spreads = present.filter((cell) => cell.value.includes("±")).length
+    const flat = present.some((cell) => cell.exponent !== undefined) || (spreads > 0 && spreads < present.length)
+    if (flat) return shown.map(() => 0)
+    const widest = Math.max(0, ...present.map((cell) => fractionDigits(cell.value)))
+    return shown.map((cell) => (cell.value === null ? 0 : widest - fractionDigits(cell.value)))
+}
+
+/**
+ * For each shown value, whether it has no decimal point while another value of the column has one, so its pad must
+ * also leave room for the point. Follows the same rule as `alignmentPads` for columns that are only right-aligned.
+ */
+export function alignmentPoints(values: readonly PadInput[]): boolean[] {
+    const pads = alignmentPads(values)
+    const shown = values.map((input) => (typeof input === "string" || input === null ? input : input.value))
+    const anyPoint = shown.some((value, index) => value !== null && (pads[index] > 0 || fractionDigits(value) > 0))
+    return shown.map((value, index) => anyPoint && value !== null && fractionDigits(value) === 0 && pads[index] > 0)
+}

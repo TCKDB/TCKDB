@@ -54,6 +54,7 @@ export function SpeciesValues({ species }: { species: SpeciesOverview }) {
                         label="Table of values for this molecule"
                         groupLabels={NO_LABELS}
                         hrefs={valueRecordLinks}
+                        versionName={(row) => (row.entryRef ? labels.get(row.entryRef) ?? "Another version" : "Version not stated by the archive")}
                         version={(row) => (row.entryRef
                             ? <>
                                 <Link to={`/species-entries/${row.entryRef}`}>{labels.get(row.entryRef) ?? "Another version"}</Link>

@@ -3,7 +3,9 @@ import type { SpeciesEntryProjection } from "../api/speciesEntryApi"
 import { entryLede } from "./entryLede"
 import type { LevelOfTheory } from "../api/scientificSchemas"
 import type { ThermoRecord } from "../api/thermoApi"
-import { groupByLevel, levelPartKey, levelParts, numberColumns, numbersOrderSentence, pointGroupParts, thermoRow, type NumberValue } from "./entryNumbers"
+import type { StatmechRecord } from "../api/statmechApi"
+import type { TransportRecord } from "../api/transportApi"
+import { inThermoUnit, levelPartKey, levelParts, numberColumns, numbersOrderSentence, pointGroupParts, statmechRow, thermoRow, transportRow, type NumberValue } from "./entryNumbers"
 import { THERMO_MODEL_KIND_WORDS } from "./thermoModelKind"
 import { orderWords } from "./paging"
 
@@ -159,18 +161,112 @@ describe("grouping by level of theory", () => {
         provenance: { software_release: { software: "Gaussian", version: "16" } },
     } as unknown as ThermoRecord)
 
-    it("keeps records whose levels share a label but have different refs in different groups", () => {
+    it("keys records whose levels share a label but have different refs apart", () => {
         const a = row("thm_a", "lot_a")
         const b = row("thm_b", "lot_b")
         const c = row("thm_c", "lot_a")
         expect(a.levelKey).not.toBe(b.levelKey)
         expect(a.levelKey).toBe(c.levelKey)
-        const groups = groupByLevel([a, b, c])
-        expect(groups.map((group) => group.rows.map((member) => member.ref))).toEqual([["thm_a", "thm_c"], ["thm_b"]])
     })
 
     it("keys a level part by its ref, else by its label", () => {
         expect(levelPartKey({ label: "b3lyp/def2tzvp", level: lot("lot_a") })).toBe("lot_a")
         expect(levelPartKey({ label: "b3lyp/def2tzvp" })).toBe("b3lyp/def2tzvp")
+    })
+})
+
+describe("record identity", () => {
+    const arkane = { software_release_ref: "s_ark", software: "Arkane", version: "4.0.0" }
+    const arc = { workflow_tool_release_ref: "w_arc", workflow_tool: "ARC", version: "1.1.0" }
+    const level = lot("lot_h", "hf")
+    const thermo = (extra: Record<string, unknown> = {}): ThermoRecord => ({
+        thermo_ref: "thm_1", scientific_origin: "computed", model_kind: "nasa", review: { status: "not_reviewed" },
+        h298_kj_mol: 218, h298_uncertainty_kj_mol: 0.501, s298_j_mol_k: 114.7, enthalpy_reference_kind: "formation_298k", phase: "gas",
+        reference_pressure_bar: 1,
+        nasa: { t_low: 100, t_mid: 1000, t_high: 3000, low_temperature_coefficients: [1, 2, 3, 4, 5, 6, 7], high_temperature_coefficients: [8, 9, 10, 11, 12, 13, 14] },
+        temperature_coverage: { record_min_k: 100, record_max_k: 3000, covers_requested_range: true, extrapolation_distance_k: 0 },
+        thermodynamic_target: { kind: "equilibrium_ensemble", conformer_group_ref: null, declared_by: "depositor" },
+        levels: { geometry: level, frequency: level, energy: level, energy_source: "opt" },
+        provenance: { software_release: arkane, workflow_tool_release: arc, conformer_group_ref: null },
+        ...extra,
+    }) as unknown as ThermoRecord
+    const identity = (extra: Record<string, unknown> = {}) => thermoRow(thermo(extra)).identity
+
+    it("is equal for two thermo records that match in values and method, whatever their refs", () => {
+        expect(identity({ thermo_ref: "thm_2" })).toBe(identity())
+    })
+
+    it("differs when any one of these differs on its own", () => {
+        const base = identity()
+        const changes: Record<string, Record<string, unknown>> = {
+            "fitting version": { provenance: { software_release: { ...arkane, version: "3.2.0" }, workflow_tool_release: arc, conformer_group_ref: null } },
+            "workflow tool": { provenance: { software_release: arkane, workflow_tool_release: null, conformer_group_ref: null } },
+            "review status": { review: { status: "approved" } },
+            "conformer group": { provenance: { software_release: arkane, workflow_tool_release: arc, conformer_group_ref: "cg_1" } },
+            "described target": { thermodynamic_target: { kind: "single_conformer", conformer_group_ref: "cg_1", declared_by: "depositor" } },
+            "NASA coefficients": { nasa: { t_low: 100, t_mid: 1000, t_high: 3000, low_temperature_coefficients: [1, 2, 3, 4, 5, 6, 7.5], high_temperature_coefficients: [8, 9, 10, 11, 12, 13, 14] } },
+            "uncertainty beyond rounding": { h298_uncertainty_kj_mol: 0.504 },
+            "phase": { phase: "liquid" },
+            "reference pressure": { reference_pressure_bar: 2 },
+            "enthalpy reference": { enthalpy_reference_kind: null },
+            "0 K enthalpy": { enthalpy_formation_0k_kj_mol: 215.2 },
+            "level": { levels: { geometry: level, frequency: level, energy: lot("lot_other", "mp2"), energy_source: "opt" } },
+        }
+        for (const [name, patch] of Object.entries(changes)) expect(identity(patch), name).not.toBe(base)
+    })
+
+    it("builds statmech and transport identities from values, review and method", () => {
+        const statmech = (core: Record<string, unknown> = {}, software = arkane) => statmechRow({
+            statmech: { statmech_ref: "stm_1", scientific_origin: "computed", point_group: "Kh", external_symmetry: 1, review: { status: "not_reviewed" }, ...core },
+            levels: { geometry: level, frequency: level, energy: level, energy_source: "opt" }, software_release: software, workflow_tool_release: arc,
+        } as unknown as StatmechRecord).identity
+        expect(statmech({ statmech_ref: "stm_2" })).toBe(statmech())
+        expect(statmech({ external_symmetry: 2 })).not.toBe(statmech())
+        expect(statmech({ review: { status: "approved" } })).not.toBe(statmech())
+        expect(statmech({}, { ...arkane, version: "3.2.0" })).not.toBe(statmech())
+        const transport = (core: Record<string, unknown> = {}, program = "Molpro") => transportRow({
+            transport: { transport_ref: "trn_1", scientific_origin: "computed", sigma_angstrom: 3.8, review: { status: "not_reviewed" }, ...core },
+            source_calculations: [{ role: "dipole", calculation_ref: "c1", level_of_theory: level, software_release: { software: program, version: "2022" } }],
+        } as unknown as TransportRecord).identity
+        expect(transport({ transport_ref: "trn_2" })).toBe(transport())
+        expect(transport({ sigma_angstrom: 3.9 })).not.toBe(transport())
+        expect(transport({}, "ORCA")).not.toBe(transport())
+    })
+
+    it("carries the temperature range a record covers, as a pair", () => {
+        expect(thermoRow(thermo()).coverage).toEqual([100, 3000])
+        expect(thermoRow(thermo({ temperature_coverage: null })).coverage).toBeNull()
+    })
+
+    it("carries stored codes for the enum values, so filters never store words", () => {
+        const values = thermoRow(thermo()).values
+        expect(values.find((value) => value.id === "phase")?.code).toBe("gas")
+        expect(values.find((value) => value.id === "model")?.code).toBe("nasa")
+    })
+})
+
+describe("inThermoUnit", () => {
+    const row = thermoRow({
+        thermo_ref: "thm_u", scientific_origin: "computed", review: { status: "not_reviewed" }, enthalpy_reference_kind: "formation_298k",
+        h298_kj_mol: 143.9, h298_uncertainty_kj_mol: 4.184, s298_j_mol_k: 200.5,
+    } as unknown as ThermoRecord)
+    const value = (id: string) => row.values.find((candidate) => candidate.id === id) as NumberValue
+
+    it("converts kJ/mol to kcal/mol and J/mol·K to cal/mol·K from the stored number, keeping the spec's two digits", () => {
+        const h = inThermoUnit(value("h298f"), "kcal")
+        expect([h.value, h.unit]).toEqual(["34.39 ± 1.00", "kcal/mol"])
+        const s = inThermoUnit(value("s298"), "kcal")
+        expect([s.value, s.unit]).toEqual(["47.92", "cal/mol·K"])
+    })
+
+    it("leaves the stored unit alone for kJ, and any value that is not an energy or entropy", () => {
+        expect(inThermoUnit(value("h298f"), "kj")).toBe(value("h298f"))
+        const phase = thermoRow({ thermo_ref: "t", scientific_origin: "computed", review: { status: "not_reviewed" }, phase: "gas" } as unknown as ThermoRecord).values.find((candidate) => candidate.id === "phase") as NumberValue
+        expect(inThermoUnit(phase, "kcal")).toBe(phase)
+    })
+
+    it("keeps an absent value absent", () => {
+        const missing = thermoRow({ thermo_ref: "t", scientific_origin: "computed", review: { status: "not_reviewed" }, h298_kj_mol: null } as unknown as ThermoRecord).values[0]
+        expect(inThermoUnit(missing, "kcal").value).toBeNull()
     })
 })

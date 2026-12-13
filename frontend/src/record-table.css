@@ -164,8 +164,9 @@
     background: var(--surface-sunken);
 }
 
-.record-table .entry-numbers-group th {
-    position: static;
+/* A value's header lines up with its numbers on the right. */
+.record-table th.record-table-num .record-table-sort {
+    text-align: end;
 }
 
 /* One run of text: the label and its unit wrap together, with the sort mark after them. */
@@ -209,7 +210,9 @@
 
 /* Tighter side padding than a plain data table, so the method column fits beside the values at desktop width. */
 .entry-numbers-table.record-table thead th,
-.entry-numbers-table.record-table tr[id] > * {
+.entry-numbers-table.record-table tr[id] > *,
+.entry-numbers-table.record-table tr.record-table-same > *,
+.entry-numbers-table.record-table tr.record-table-group-range > * {
     padding-inline: var(--s-2);
 }
 
@@ -269,8 +272,10 @@
     overflow-x: auto;
 }
 
-/* Keyboard focus scrolls clear of the sticky header and record column; RecordTable sets their measured size over these. */
+/* Keyboard focus scrolls clear of the sticky header and record column; RecordTable sets their measured size over these.
+   The box is also the containing block of the hidden text, so it clips that text instead of the page widening. */
 .record-table-box {
+    position: relative;
     container-type: inline-size;
     scroll-padding-top: 3rem;
     scroll-padding-left: 8rem;
@@ -383,4 +388,355 @@
     .method-details-table td:nth-of-type(2)::before { content: "Qualifiers"; }
     .method-details-table td:nth-of-type(3)::before { content: "Program"; }
     .method-details-table td:nth-of-type(4)::before { content: "From"; }
+}
+
+/* ---- Ranges, grouping, identical records, columns and density ---- */
+
+.record-table-views {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--s-2) var(--s-4);
+}
+
+.record-table-view-field,
+.record-table-check,
+.record-table-radio,
+.record-table-bound {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    color: var(--ink);
+    font: var(--type-ui-font);
+    letter-spacing: var(--type-ui-tracking);
+}
+
+.record-table-select,
+.record-table-bound-input {
+    padding: .3rem .5rem;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font: var(--type-ui-font);
+}
+
+.record-table-bound-input {
+    font: var(--type-data-font);
+    inline-size: 8rem;
+}
+
+.record-table-radios,
+.record-table-range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1) var(--s-3);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.record-table-radios legend,
+.record-table-range legend {
+    float: left;
+    padding: 0;
+    margin-right: var(--s-2);
+    color: var(--ink-2);
+    font: var(--type-ui-font);
+    letter-spacing: var(--type-ui-tracking);
+}
+
+.record-table-range legend {
+    float: none;
+    flex-basis: 100%;
+}
+
+.record-table-range-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1) var(--s-3);
+    flex-basis: 100%;
+}
+
+.record-table-more-panel {
+    gap: var(--s-4);
+}
+
+.record-table-more-panel .facet-panel {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.record-table-panel-wrap {
+    position: relative;
+}
+
+.record-table-view-panel {
+    position: absolute;
+    z-index: 5;
+    min-width: 16rem;
+    max-inline-size: min(24rem, 100vw - 2rem);
+}
+
+.record-table-columns-button + .record-table-view-panel {
+    inset-inline-end: 0;
+}
+
+.record-table-columns-button,
+.record-table-more-button {
+    padding: .3rem .65rem;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--accent);
+    font: var(--type-ui-font);
+    letter-spacing: var(--type-ui-tracking);
+    cursor: pointer;
+}
+
+.record-table-columns-button:hover,
+.record-table-columns-button[aria-expanded="true"] {
+    border-color: var(--accent);
+    background: var(--accent-50);
+}
+
+.record-table-columns-button:focus-visible,
+.record-table-group-toggle:focus-visible,
+.record-table-same-toggle:focus-visible,
+.record-table-select:focus-visible,
+.record-table-bound-input:focus-visible,
+.record-table-check input:focus-visible,
+.record-table-radio input:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.record-table-summary-note {
+    color: var(--ink-2);
+}
+
+.record-table-group-note {
+    margin: var(--s-2) 0;
+}
+
+/* Group header and the range under it: a band across the table, not a row of values. */
+.record-table .record-table-group th {
+    padding: var(--s-2);
+    background: var(--surface-sunken);
+    color: var(--ink);
+    text-align: left;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+/* The header spans every column; its button stays in view, and wraps, when the box scrolls sideways. */
+.record-table-group-toggle {
+    position: sticky;
+    left: var(--s-2);
+    max-inline-size: calc(100vw - 4rem);
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--s-1);
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.record-table-group-mark {
+    color: var(--accent);
+}
+
+.record-table-group-label {
+    font-weight: 600;
+}
+
+.record-table-group-count {
+    color: var(--ink-2);
+    font-weight: 400;
+}
+
+.record-table .record-table-group-range > * {
+    color: var(--ink-2);
+    background: var(--surface-sunken);
+    font: var(--type-note-font);
+}
+
+.record-table .record-table-group-range th {
+    background: var(--surface-sunken);
+}
+
+/* The range's numbers use the data rows' face and pad, so their decimal points sit under the column's. */
+.record-table .record-table-group-range .record-table-range-values {
+    font: var(--type-value-font);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.record-table .record-table-group-range .record-table-range-absent {
+    display: block;
+    font: var(--type-note-font);
+}
+
+/* One row standing for identical records, and the members shown under it when it is opened. */
+.record-table-same-toggle {
+    display: block;
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-weight: 600;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: var(--accent-underline);
+    text-underline-offset: .15em;
+    cursor: pointer;
+}
+
+.record-table-same-names {
+    display: block;
+    margin-top: var(--s-1);
+    color: var(--ink-2);
+    font: var(--type-note-font);
+    white-space: nowrap;
+}
+
+.entry-numbers-table.record-table tr.record-table-member[id] > th {
+    padding-left: var(--s-6);
+}
+
+/* Numbers sit on their right edge, digits of one width; the pad keeps decimal points in line without adding a digit.
+   The element selector keeps this above `.entry-numbers-table td`. */
+.record-table th.record-table-num,
+.record-table td.record-table-num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Digit widths a number is padded by after its last digit; each padded cell sets its own. */
+:root {
+    --pad: 0;
+}
+
+/* A cell with no point, in a column that has them, leaves room for the point as well as its digits. */
+.record-table-num-pad[data-point] {
+    inline-size: auto;
+}
+
+.record-table-num-pad[data-point]::before {
+    content: ".";
+    display: inline-block;
+    margin-inline-end: calc(var(--pad) * 1ch);
+    visibility: hidden;
+}
+
+.record-table-num-pad {
+    display: inline-block;
+    inline-size: calc(var(--pad) * 1ch);
+    /* A `ch` is the width of a digit in the number's own face. */
+    font-family: var(--mono);
+    font-weight: 600;
+}
+
+.record-table-absent-dash {
+    color: var(--muted);
+}
+
+.record-table-deposited ul,
+.record-table-members ul {
+    margin: var(--s-1) 0 0;
+    padding-left: var(--s-4);
+}
+
+/* Compact rows: one line each; the method's second line moves into its title. */
+.record-table[data-density="compact"] tbody tr[id] > *,
+.record-table[data-density="compact"] tbody tr.record-table-same > * {
+    padding-block: var(--s-1);
+    block-size: 2rem;
+    white-space: nowrap;
+}
+
+/* The members' names wrap under the toggle in a cell of their own width, so the record column stays narrow. */
+.record-table[data-density="compact"] .record-table-same-names {
+    display: block;
+    max-inline-size: 16rem;
+    margin: 0;
+    white-space: normal;
+}
+
+.record-table[data-density="compact"] .entry-numbers-review,
+.record-table[data-density="compact"] .entry-numbers-version {
+    display: inline;
+    margin: 0 0 0 var(--s-2);
+}
+
+.record-table[data-density="compact"] .entry-numbers-record,
+.record-table[data-density="compact"] .record-table-same-toggle {
+    display: inline;
+}
+
+.record-table[data-density="compact"] td.record-table-method {
+    min-width: 13rem;
+}
+
+/* Words columns stay narrow and wrap, so they cannot push the method column off the box and a link in them stays whole. */
+.record-table[data-density="compact"] tbody tr[id] > td.record-table-text,
+.record-table[data-density="compact"] tbody tr.record-table-same > td.record-table-text {
+    min-inline-size: 5rem;
+    max-inline-size: 6.5rem;
+    overflow-wrap: anywhere;
+}
+
+
+/* A value's header gets a width of its own, so its label and unit do not stack into a tall column. */
+.record-table[data-density="compact"] thead th.record-table-num {
+    min-inline-size: 6rem;
+}
+
+.record-table[data-density="compact"] .method-cell {
+    /* A table cell ignores its own max-width, so the cap and the ellipsis sit on the button inside it. */
+    width: auto;
+    max-inline-size: 13rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+    .record-table-more-button,
+    .record-table-columns-button,
+    .record-table-select,
+    .record-table-bound-input,
+    .record-table-group-toggle,
+    .record-table-same-toggle {
+        min-height: 44px;
+    }
+
+    .record-table-check,
+    .record-table-radio {
+        min-height: 44px;
+    }
+
+    .record-table-check input,
+    .record-table-radio input {
+        inline-size: 1.5rem;
+        block-size: 1.5rem;
+        flex: none;
+    }
+
+    .record-table-view-panel {
+        position: static;
+    }
 }
