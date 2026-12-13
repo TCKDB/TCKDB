@@ -1,0 +1,40 @@
+import type { Dropped } from "./useTableUrlState"
+
+export type FilterChip = { key: string; text: string; onRemove: () => void }
+
+/**
+ * What the filters hide, in words: how many records of how many are shown, one removable chip per ticked value, and
+ * Clear all. It states a count and never calls the remaining records better. The change is spoken once, by the page's
+ * announcer, so this block is not a live region of its own.
+ */
+export function FilterSummary({ shown, total, chips, dropped, onClear }: {
+    shown: number
+    total: number
+    chips: readonly FilterChip[]
+    /** What the link asked for that did not apply and was removed. */
+    dropped: Dropped
+    onClear: () => void
+}) {
+    const notes = [
+        dropped.values > 0 ? `${dropped.values} ${dropped.values === 1 ? "filter" : "filters"} from the link no longer ${dropped.values === 1 ? "applies" : "apply"}.` : null,
+        dropped.sort ? "The sort from the link no longer applies." : null,
+    ].filter((note): note is string => note !== null)
+    if (chips.length === 0 && notes.length === 0) return null
+    return (
+        <div className="record-table-summary">
+            {chips.length > 0 && (
+                <>
+                    <span className="record-table-summary-count">Showing {shown} of {total} {total === 1 ? "record" : "records"}</span>
+                    {chips.map((chip) => (
+                        <button key={chip.key} type="button" className="record-table-chip" aria-label={`Remove filter ${chip.text}`} onClick={chip.onRemove}>
+                            <span className="t-preserve-case">{chip.text}</span> <span aria-hidden="true">✕</span>
+                        </button>
+                    ))}
+                    <button type="button" className="record-table-clear" onClick={onClear}>Clear all</button>
+                </>
+            )}
+            {shown === 0 && chips.length > 0 && <span className="record-table-summary-none">No record matches these filters.</span>}
+            {notes.map((note) => <span key={note} className="record-table-summary-dropped">{note}</span>)}
+        </div>
+    )
+}

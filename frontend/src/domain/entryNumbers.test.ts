@@ -3,7 +3,7 @@ import type { SpeciesEntryProjection } from "../api/speciesEntryApi"
 import { entryLede } from "./entryLede"
 import type { LevelOfTheory } from "../api/scientificSchemas"
 import type { ThermoRecord } from "../api/thermoApi"
-import { groupByLevel, isOneLevelThroughout, levelPartKey, levelParts, numberColumns, numbersOrderSentence, pointGroupParts, thermoRow, type NumberValue } from "./entryNumbers"
+import { groupByLevel, levelPartKey, levelParts, numberColumns, numbersOrderSentence, pointGroupParts, thermoRow, type NumberValue } from "./entryNumbers"
 import { THERMO_MODEL_KIND_WORDS } from "./thermoModelKind"
 import { orderWords } from "./paging"
 
@@ -77,30 +77,13 @@ const stages = (geometry: LevelOfTheory, frequency: LevelOfTheory, energy: Level
     { role: "energy", label: "b3lyp/def2tzvp", level: energy },
 ]
 
-describe("isOneLevelThroughout", () => {
-    const one = stages(lot("lot_a"), lot("lot_a"), lot("lot_a"))
-
-    it("collapses only when all three stages carry one level ref and the record names one program", () => {
-        expect(isOneLevelThroughout({ levels: one, programs: ["Gaussian 16"], levelsFromProvenance: false })).toBe(true)
-    })
-
-    it("keeps the roles when the levels share a label but have different refs", () => {
+describe("levelParts", () => {
+    it("keeps the roles apart when the levels share a label but have different refs", () => {
         const split = stages(lot("lot_a"), lot("lot_a"), lot("lot_b"))
-        expect(isOneLevelThroughout({ levels: split, programs: ["Gaussian 16"], levelsFromProvenance: false })).toBe(false)
         expect(levelParts(split).map((part) => part.roles)).toEqual([["geometry", "frequency"], ["energy"]])
     })
 
-    it("keeps the roles when one level ref was run by two programs", () => {
-        expect(isOneLevelThroughout({ levels: one, programs: ["Gaussian 16", "ORCA 5.0"], levelsFromProvenance: false })).toBe(false)
-    })
-
-    it("keeps the roles when a stage has no level ref", () => {
-        const noRef = [one[0], one[1], { role: "energy", label: "b3lyp/def2tzvp", level: { method: "b3lyp", basis: "def2tzvp" } as LevelOfTheory }]
-        expect(isOneLevelThroughout({ levels: noRef, programs: ["Gaussian 16"], levelsFromProvenance: false })).toBe(false)
-        expect(isOneLevelThroughout({ levels: one.slice(0, 2), programs: ["Gaussian 16"], levelsFromProvenance: false })).toBe(false)
-    })
-
-    it("never collapses a level copied from provenance into all three stages", () => {
+    it("marks a level copied from provenance into all three stages", () => {
         const record = {
             thermo_ref: "thm_p", scientific_origin: "computed", review: { status: "not_reviewed" }, h298_kj_mol: 1,
             provenance: { level_of_theory: lot("lot_a"), software_release: { software: "Gaussian", version: "16" } },
@@ -108,12 +91,33 @@ describe("isOneLevelThroughout", () => {
         const row = thermoRow(record)
         expect(row.levelsFromProvenance).toBe(true)
         expect(row.levels.map((level) => level.role)).toEqual(["geometry", "frequency", "energy"])
-        expect(isOneLevelThroughout(row)).toBe(false)
+    })
+})
+
+describe("column ids", () => {
+    const base = { thermo_ref: "thm_c", scientific_origin: "computed", review: { status: "not_reviewed" }, h298_kj_mol: 1, s298_j_mol_k: 2 }
+    const ids = (extra: Record<string, unknown>) => thermoRow({ ...base, ...extra } as unknown as ThermoRecord).values.map((value) => value.id)
+
+    it("gives every value a stable id, keeping formation and non-formation enthalpy apart", () => {
+        expect(ids({ enthalpy_reference_kind: "formation_298k" })).toEqual(["h298f", "s298", "hf0k", "pref", "trange", "phase", "model"])
+        expect(ids({ enthalpy_reference_kind: null })[0]).toBe("h298")
+    })
+
+    it("keeps the stored number for sorting", () => {
+        const values = thermoRow({ ...base, h298_kj_mol: 143.9004 } as unknown as ThermoRecord).values
+        expect(values.find((value) => value.id === "h298")?.raw).toBe(143.9004)
+    })
+
+    it("builds columns from ids, so the two enthalpies are two columns", () => {
+        const formation = thermoRow({ ...base, enthalpy_reference_kind: "formation_298k" } as unknown as ThermoRecord)
+        const plain = thermoRow({ ...base, enthalpy_reference_kind: null } as unknown as ThermoRecord)
+        expect(numberColumns([formation, plain]).map((column) => column.id).slice(0, 2)).toEqual(["h298f", "s298"])
+        expect(numberColumns([formation, plain]).map((column) => column.id)).toContain("h298")
     })
 })
 
 describe("numberColumns", () => {
-    const value = (label: string, text: string | null, extra: Partial<NumberValue> = {}): NumberValue => ({ label, kind: "number", value: text, unit: "kJ/mol", ...extra })
+    const value = (label: string, text: string | null, extra: Partial<NumberValue> = {}): NumberValue => ({ id: label, label, kind: "number", value: text, unit: "kJ/mol", raw: null, ...extra })
 
     it("folds a field that is missing in a single record", () => {
         const columns = numberColumns([{ values: [value("H", "1"), value("S", null)] }])

@@ -36,6 +36,7 @@ from app.services.archive import core as archive_core
 from app.services.archive.registry import (
     EXCLUDED_TABLES,
     INCLUDED_TABLES,
+    MIGRATION_WRITTEN_TABLES,
     PRESEEDED_TABLES,
     included_tables_in_fk_order,
     validate_registry,
@@ -106,6 +107,45 @@ def test_registry_classifies_every_orm_table_and_codec() -> None:
     ]
     assert "execution_environment_manifest" in names
     assert names.index("execution_environment_manifest") < names.index("calculation")
+
+
+def test_account_request_state_is_excluded_and_the_group_list_is_archived() -> None:
+    assert {"contributor_group", "contributor_group_membership"} <= set(INCLUDED_TABLES)
+    assert {"account_request", "account_invite"} <= set(EXCLUDED_TABLES)
+    assert not {"account_request", "account_invite"} & set(MIGRATION_WRITTEN_TABLES)
+
+
+def test_archive_round_trip_preserves_groups_merge_forwarding_and_memberships(db_session) -> None:
+    from app.db.models.contributor_group import ContributorGroup, ContributorGroupMembership
+    from app.services import contributor_groups
+
+    admin = AppUser(username="archive-group-admin", role=AppUserRole.admin)
+    member = AppUser(username="archive-group-member", role=AppUserRole.user)
+    db_session.add_all([admin, member])
+    db_session.flush()
+    older = contributor_groups.create_group(db_session, name="Older", description="first", actor=admin)
+    newer = contributor_groups.create_group(db_session, name="Newer", description=None, actor=admin)
+    contributor_groups.add_membership(db_session, member, older, actor=admin)
+    contributor_groups.merge_group(db_session, older, newer, actor=admin)
+    assert older.id < newer.id
+    older_ref, newer_ref = older.public_ref, newer.public_ref
+
+    archive = io.BytesIO()
+    write_archive(db_session, archive)
+    _empty_archive_tables(db_session)
+    assert db_session.scalar(select(ContributorGroup)) is None
+
+    report = restore_archive(db_session, io.BytesIO(archive.getvalue()))
+
+    assert report.table_row_counts["contributor_group"] == 2
+    groups_by_ref = {g.public_ref: g for g in db_session.scalars(select(ContributorGroup))}
+    assert groups_by_ref[older_ref].merged_into_group_id == groups_by_ref[newer_ref].id
+    assert groups_by_ref[older_ref].status.value == "merged"
+    memberships = db_session.scalars(select(ContributorGroupMembership)).all()
+    live = [m for m in memberships if m.ended_at is None]
+    ended = [m for m in memberships if m.ended_at is not None]
+    assert [m.group_id for m in live] == [groups_by_ref[newer_ref].id]
+    assert [m.end_reason.value for m in ended] == ["group_merged"]
 
 
 def test_archive_registry_fails_closed_without_execution_environment_manifest() -> None:

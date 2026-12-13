@@ -1,0 +1,318 @@
+import type { LevelOfTheory } from "../api/scientificSchemas"
+import type { StatmechRecord } from "../api/statmechApi"
+import type { ThermoRecord } from "../api/thermoApi"
+import type { TransportRecord } from "../api/transportApi"
+import { baseLabel, inlineQualifiers, levelKey, levelLine, type LevelFields, type LevelKey, type Qualifier } from "./levelLabel"
+import type { ProductLevels } from "./productLevels"
+import { words } from "./provenanceFormat"
+
+/** What a record's method is made of: each stage's level with the program that ran it, never one flat list. */
+
+export type Program = { name: string; version: string | null; ref: string | null }
+
+export type MethodRole = {
+    /** `energy`, `geometry` or `frequency`; for transport the role word of the source calculation. */
+    role: string
+    level: LevelOfTheory
+    program: Program | null
+    /** `not_on_record`: the record names no program for this role; nothing is filled in from another role. */
+    programState: "recorded" | "not_on_record"
+    calculationRef: string | null
+    calculationType: string | null
+}
+
+export type MethodSummary = {
+    roles: MethodRole[]
+    /** The program that fitted the record (Arkane, MESS, ...), never an electronic-structure program. */
+    fitting: Program | null
+    tool: Program | null
+    composite: { name: string; ref: string } | null
+    /** One provenance level stands in for every stage. */
+    levelsFromProvenance: boolean
+    energySource: string | null
+    /** `stages`: energy, geometry and frequency. `calculations`: one role per source calculation. */
+    style: "stages" | "calculations"
+}
+
+export const NO_LEVEL_TEXT = "No level of theory recorded"
+
+const STAGE_ROLES = ["energy", "geometry", "frequency"] as const
+/** The source-calculation role that supplies each stage. */
+const CALCULATION_ROLE: Readonly<Record<string, string>> = { energy: "sp", geometry: "opt", frequency: "freq" }
+
+type Wire = Record<string, unknown>
+
+function isWire(value: unknown): value is Wire {
+    return typeof value === "object" && value !== null
+}
+
+function text(value: unknown): string | null {
+    return typeof value === "string" && value.trim() !== "" ? value : null
+}
+
+/** A program from a software or workflow-tool release object; null for anything else. */
+export function programOf(release: unknown): Program | null {
+    if (!isWire(release)) return null
+    const name = text(release.software) ?? text(release.workflow_tool)
+    if (!name) return null
+    return { name, version: text(release.version), ref: text(release.software_release_ref) ?? text(release.workflow_tool_release_ref) }
+}
+
+type RoleCalculation = { ref: string | null; type: string | null; program: Program | null }
+
+/** The calculation each stage links, from `calculation_settings`, else the source calculations, else the record's own refs. */
+function calculationsByRole(record: {
+    calculation_settings?: readonly { role: string; calculation_ref?: string | null; calculation_type?: string | null }[] | null
+    source_calculations?: readonly { role: string; calculation_ref?: string | null; calculation_type?: string | null; software_release?: unknown }[] | null
+}, fallbackRefs: Partial<Record<string, string | null | undefined>> = {}): Map<string, RoleCalculation> {
+    const out = new Map<string, RoleCalculation>()
+    for (const role of STAGE_ROLES) {
+        const setting = (record.calculation_settings ?? []).find((candidate) => candidate.role === role && candidate.calculation_ref)
+        const source = (record.source_calculations ?? []).find((candidate) => candidate.role === CALCULATION_ROLE[role])
+        const ref = setting?.calculation_ref ?? source?.calculation_ref ?? fallbackRefs[role] ?? null
+        out.set(role, { ref, type: setting?.calculation_type ?? (source ? (text((source as Wire).calculation_type) ?? CALCULATION_ROLE[role]) : null), program: programOf(source?.software_release) })
+    }
+    return out
+}
+
+/** The per-role program the server sends on `levels` (`geometry_software_release`, ...), read from the raw wire object. */
+function wireProgram(levels: unknown, role: string): Program | null {
+    return isWire(levels) ? programOf(levels[`${role}_software_release`]) : null
+}
+
+function stageRoles(levels: ProductLevels, rawLevels: unknown, calculations: Map<string, RoleCalculation>, primary: { ref: string | null; program: Program | null } | null): MethodRole[] {
+    const out: MethodRole[] = []
+    for (const role of STAGE_ROLES) {
+        const level = levels[role]
+        if (!level) continue
+        const calculation = calculations.get(role)
+        const program = wireProgram(rawLevels, role)
+            ?? calculation?.program
+            ?? (primary && primary.ref && primary.ref === calculation?.ref ? primary.program : null)
+        out.push({
+            role, level, program, programState: program ? "recorded" : "not_on_record",
+            calculationRef: calculation?.ref ?? null, calculationType: calculation?.type ?? null,
+        })
+    }
+    return out
+}
+
+function compositeOf(roles: readonly MethodRole[]): MethodSummary["composite"] {
+    const scheme = roles.find((item) => item.role === "energy")?.level.composite_scheme
+    return scheme ? { name: scheme.name, ref: scheme.composite_scheme_ref } : null
+}
+
+export function thermoMethod(record: ThermoRecord, levels: ProductLevels, levelsFromProvenance: boolean): MethodSummary {
+    const provenance = record.provenance
+    const calculations = calculationsByRole(record, { energy: provenance?.sp_calculation_ref, frequency: provenance?.freq_calculation_ref })
+    const primary = provenance?.primary_calculation
+    const roles = stageRoles(levels, record.levels, calculations, primary ? { ref: primary.calculation_ref ?? null, program: programOf(primary.software) } : null)
+    return {
+        roles, fitting: programOf(provenance?.software_release), tool: programOf(provenance?.workflow_tool_release),
+        composite: compositeOf(roles), levelsFromProvenance, energySource: levels.energy_source ?? null, style: "stages",
+    }
+}
+
+export function statmechMethod(record: StatmechRecord, levels: ProductLevels): MethodSummary {
+    const roles = stageRoles(levels, record.levels, calculationsByRole(record as Parameters<typeof calculationsByRole>[0]), null)
+    return {
+        roles, fitting: programOf(record.software_release), tool: programOf(record.workflow_tool_release),
+        composite: compositeOf(roles), levelsFromProvenance: false, energySource: levels.energy_source ?? null, style: "stages",
+    }
+}
+
+export function transportMethod(record: TransportRecord): MethodSummary {
+    const roles: MethodRole[] = []
+    for (const calculation of record.source_calculations ?? []) {
+        const level = calculation.level_of_theory
+        if (!level) continue
+        const role = words(calculation.role) ?? calculation.role
+        if (roles.some((existing) => existing.role === role && baseLabel(existing.level) === baseLabel(level))) continue
+        const program = programOf(calculation.software_release)
+        roles.push({
+            role, level, program, programState: program ? "recorded" : "not_on_record",
+            calculationRef: calculation.calculation_ref ?? null, calculationType: text((calculation as Wire).calculation_type),
+        })
+    }
+    return {
+        roles, fitting: programOf(record.software_release), tool: programOf(record.workflow_tool_release),
+        composite: null, levelsFromProvenance: false, energySource: null, style: "calculations",
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Names and the level line
+// ---------------------------------------------------------------------------
+
+/** The fields a level is printed from: a composite recipe's name stands for the level; catalogue names win over the stored spelling. */
+export function displayLevel(level: LevelOfTheory): LevelFields {
+    const scheme = level.composite_scheme
+    if (scheme) return { ...level, method: scheme.name, basis: null }
+    const methodName = text((level as Wire).method_name)
+    const basisName = text((level as Wire).basis_name)
+    if (!methodName && !basisName) return level
+    return { ...level, method: methodName ?? level.method, basis: basisName ?? level.basis }
+}
+
+/** The name the level is stored under, shown in the details when it differs from the printed one. */
+export function depositedAs(level: LevelOfTheory): string | null {
+    const shown = baseLabel(displayLevel(level))
+    const stored = level.basis ? `${level.method}/${level.basis}` : level.method
+    return shown === stored ? null : stored
+}
+
+export type LinePart =
+    | { type: "level"; level: LevelOfTheory; shown: LevelFields }
+    | { type: "text"; text: string }
+
+const sameMethodAndBasis = (a: LevelOfTheory, b: LevelOfTheory) =>
+    a.method.trim().toLowerCase() === b.method.trim().toLowerCase() && (a.basis ?? "").trim().toLowerCase() === (b.basis ?? "").trim().toLowerCase()
+
+function levelPart(level: LevelOfTheory): LinePart {
+    return { type: "level", level, shown: displayLevel(level) }
+}
+
+/**
+ * Line 1 of the method cell as parts. Energy first, then ` // geometry` only when the geometry level differs, then
+ * `(freq: ...)` only when the frequency level differs from the geometry in method or basis. When a stage is missing, or
+ * the calculations are not stages, each distinct level is followed by the roles it played.
+ */
+export function methodLineParts(summary: MethodSummary): LinePart[] {
+    const roles = summary.roles
+    if (roles.length === 0) return [{ type: "text", text: NO_LEVEL_TEXT }]
+    const byRole = (name: string) => roles.find((item) => item.role === name)?.level ?? null
+    const energy = byRole("energy")
+    const geometry = byRole("geometry")
+    const frequency = byRole("frequency")
+    if (summary.style === "stages" && energy && geometry && frequency) {
+        const parts: LinePart[] = [levelPart(energy)]
+        if (levelKey(geometry) !== levelKey(energy)) parts.push({ type: "text", text: " // " }, levelPart(geometry))
+        if (summary.levelsFromProvenance) parts.push({ type: "text", text: " (stage not recorded)" })
+        else if (!sameMethodAndBasis(frequency, geometry)) parts.push({ type: "text", text: " (freq: " }, levelPart(frequency), { type: "text", text: ")" })
+        return parts
+    }
+    const distinct: { level: LevelOfTheory; roles: string[] }[] = []
+    for (const item of roles) {
+        const found = distinct.find((candidate) => levelKey(candidate.level) === levelKey(item.level))
+        if (found) found.roles.push(item.role)
+        else distinct.push({ level: item.level, roles: [item.role] })
+    }
+    const parts: LinePart[] = []
+    distinct.forEach((entry, index) => {
+        if (index > 0) parts.push({ type: "text", text: " · " })
+        parts.push(levelPart(entry.level), { type: "text", text: ` (${entry.roles.join(", ")})` })
+    })
+    return parts
+}
+
+/** Line 1 as plain text; `inline` names the qualifiers that tell two levels of one table apart. */
+export function shortLine(summary: MethodSummary, inline: ReadonlyMap<LevelKey, Qualifier[]> = new Map()): string {
+    return methodLineParts(summary).map((part) => (part.type === "text" ? part.text : levelLine(part.shown, inline))).join("")
+}
+
+/** The qualifiers to print inline for every level of these summaries. */
+export function inlineForSummaries(summaries: readonly MethodSummary[]): Map<LevelKey, Qualifier[]> {
+    return inlineQualifiers(summaries.flatMap((summary) => summary.roles.map((item) => displayLevel(item.level))))
+}
+
+// ---------------------------------------------------------------------------
+// Programs
+// ---------------------------------------------------------------------------
+
+/** A version without the program's own name in front of it. */
+function bareVersion(program: Program): string | null {
+    const version = program.version?.trim()
+    if (!version) return null
+    return version.toLowerCase().startsWith(program.name.toLowerCase()) ? version.slice(program.name.length).trim() || null : version
+}
+
+function major(version: string): string | null {
+    return /^(\d+)/.exec(version)?.[1] ?? null
+}
+
+/** `6`, `6.0` and `6.0.0` are one version. */
+function normalised(version: string): string {
+    return version.replace(/(\.0+)+$/, "")
+}
+
+/** The parts of a version, split on dots; `6.0` and `6` read alike because a missing part counts as 0. */
+function parts(version: string): string[] {
+    return normalised(version).split(".")
+}
+
+/** `version` up to the first part that tells it apart from every other version in `others`, at least the major. */
+function shortest(version: string, others: ReadonlySet<string>): string {
+    const mine = parts(version)
+    let keep = 1
+    for (const other of others) {
+        const theirs = parts(other)
+        if (theirs.join(".") === mine.join(".")) continue
+        let at = 0
+        while (at < Math.max(mine.length, theirs.length) && (mine[at] ?? "0") === (theirs[at] ?? "0")) at += 1
+        keep = Math.max(keep, at + 1)
+    }
+    return Array.from({ length: keep }, (_, index) => mine[index] ?? "0").join(".")
+}
+
+/**
+ * A function printing a program's name and major version. Where two programs of one name and major in `summaries`
+ * differ inside that major, those print the version up to the first part that differs, so no two different programs
+ * read alike in one table.
+ */
+export function programLabeler(summaries: readonly MethodSummary[]): (program: Program) => string {
+    const seen = new Map<string, Set<string>>()
+    const key = (program: Program, version: string) => `${program.name}\u0000${major(version)}`
+    for (const summary of summaries) {
+        for (const program of programsOfSummary(summary)) {
+            const version = bareVersion(program)
+            if (!version || major(version) === null) continue
+            const bucket = seen.get(key(program, version)) ?? new Set<string>()
+            bucket.add(normalised(version))
+            seen.set(key(program, version), bucket)
+        }
+    }
+    return (program) => {
+        const version = bareVersion(program)
+        if (!version) return program.name
+        const first = major(version)
+        if (first === null) return `${program.name} ${version}`
+        const bucket = seen.get(key(program, version))
+        return `${program.name} ${bucket && bucket.size > 1 ? shortest(version, bucket) : first}`
+    }
+}
+
+function programsOfSummary(summary: MethodSummary): Program[] {
+    return [...summary.roles.flatMap((item) => (item.program ? [item.program] : [])), ...(summary.fitting ? [summary.fitting] : []), ...(summary.tool ? [summary.tool] : [])]
+}
+
+/** A program with its full version, or the words saying the record leaves the version out. */
+export function fullProgram(program: Program): string {
+    if (!program.version) return `${program.name} (version not recorded)`
+    return program.version.toLowerCase().startsWith(program.name.toLowerCase()) ? program.version : `${program.name} ${program.version}`
+}
+
+const programId = (program: Program) => `${program.name}\u0000${program.version ?? ""}`
+
+/** The electronic-structure programs in role order, once each. */
+export function structurePrograms(summary: MethodSummary): Program[] {
+    const out: Program[] = []
+    for (const item of summary.roles) {
+        if (item.program && !out.some((existing) => programId(existing) === programId(item.program as Program))) out.push(item.program)
+    }
+    return out
+}
+
+/** Line 2 as the two halves around the separator: the programs that ran the levels, then the program that fitted and the tool. */
+export function programSegments(summary: MethodSummary, label: (program: Program) => string): { structure: string[]; rest: string[] } {
+    return {
+        structure: structurePrograms(summary).map(label),
+        rest: [summary.fitting, summary.tool].flatMap((program) => (program ? [label(program)] : [])),
+    }
+}
+
+export function programLine(summary: MethodSummary, label: (program: Program) => string): string {
+    const { structure, rest } = programSegments(summary, label)
+    const head = structure.join(" · ")
+    if (rest.length === 0) return head
+    return head ? `${head} │ ${rest.join(" · ")}` : `│ ${rest.join(" · ")}`
+}

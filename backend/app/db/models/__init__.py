@@ -9,6 +9,7 @@ from app.services.public_refs import (
 
 from . import (
     accepted_science_repair,
+    account_request,
     api_key,
     app_user,
     artifact_compression_queue,
@@ -16,6 +17,7 @@ from . import (
     author,
     calculation,
     composite_scheme,
+    contributor_group,
     dataset_release,
     deposit_warning,
     energy_correction,
@@ -74,6 +76,7 @@ _install_composite_commit_guard()
 
 __all__ = [
     "accepted_science_repair",
+    "account_request",
     "api_key",
     "app_user",
     "artifact_compression_queue",
@@ -81,6 +84,7 @@ __all__ = [
     "author",
     "calculation",
     "composite_scheme",
+    "contributor_group",
     "dataset_release",
     "deposit_warning",
     "energy_correction",

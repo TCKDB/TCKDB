@@ -127,6 +127,9 @@ PREFIXES: dict[str, str] = {
     "MolecularPropertyObservation": "mpo",
     # A name of a species. Opaque: a name is an event by a curator or an import, and a retired name keeps its ref.
     "SpeciesName": "snm",
+    # A contributor group and a request for an account. Opaque: a group is a maintained list entry, a request an event.
+    "ContributorGroup": "grp",
+    "AccountRequest": "areq",
 }
 
 # Classes whose ref is content-derived from existing identity columns.

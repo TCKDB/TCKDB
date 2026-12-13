@@ -1,6 +1,26 @@
 {
   "components": {
     "schemas": {
+      "AccountGroupRef": {
+        "additionalProperties": false,
+        "description": "A group named on an account in the admin account list.",
+        "properties": {
+          "group_ref": {
+            "title": "Group Ref",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_ref",
+          "name"
+        ],
+        "title": "AccountGroupRef",
+        "type": "object"
+      },
       "ActivationEnergyUnits": {
         "enum": [
           "j_mol",
@@ -767,6 +787,77 @@
         "title": "AdminEnergyCorrectionSchemeProvenanceResponse",
         "type": "object"
       },
+      "AdminGroup": {
+        "additionalProperties": false,
+        "description": "A group as a maintainer sees it.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Username"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "group_ref": {
+            "title": "Group Ref",
+            "type": "string"
+          },
+          "member_count": {
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "merged_into_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged Into Ref"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ContributorGroupStatus"
+          }
+        },
+        "required": [
+          "group_ref",
+          "name",
+          "description",
+          "status",
+          "merged_into_ref",
+          "member_count",
+          "created_at",
+          "created_by_username"
+        ],
+        "title": "AdminGroup",
+        "type": "object"
+      },
       "AdminMachineReviewFindingRead": {
         "additionalProperties": false,
         "description": "One finding exactly as the machine reviewer wrote it.\n\n``message``, ``recommended_action`` and ``evidence_keys`` are the reviewer's\nown machine-generated text. ``curator_task_id`` is the curator task whose\nfingerprint is this finding, ``null`` for an ``info`` finding and before\ntasks are built. The record the finding concerns is the enclosing record;\nthe matching key is not published.",
@@ -1409,6 +1500,13 @@
             ],
             "title": "Full Name"
           },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/AccountGroupRef"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -1432,7 +1530,8 @@
           "affiliation",
           "role",
           "is_active",
-          "created_at"
+          "created_at",
+          "groups"
         ],
         "title": "AdminUserResponse",
         "type": "object"
@@ -18018,6 +18117,16 @@
         "title": "ContributionBundleSubmittedRecord",
         "type": "object"
       },
+      "ContributorGroupStatus": {
+        "description": "Whether a contributor group takes members: ``merged`` forwards to another group, ``retired`` is closed.",
+        "enum": [
+          "active",
+          "merged",
+          "retired"
+        ],
+        "title": "ContributorGroupStatus",
+        "type": "string"
+      },
       "CoordinateUnit": {
         "enum": [
           "angstrom",
@@ -24803,6 +24912,128 @@
           "name"
         ],
         "title": "GroupAdditivitySchemeRef",
+        "type": "object"
+      },
+      "GroupCreateRequest": {
+        "additionalProperties": false,
+        "description": "A new group: a name, unique ignoring case, and an optional description.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 240,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "GroupCreateRequest",
+        "type": "object"
+      },
+      "GroupMember": {
+        "additionalProperties": false,
+        "description": "One live member of a group.",
+        "properties": {
+          "added_by_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By Username"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "full_name",
+          "joined_at",
+          "added_by_username"
+        ],
+        "title": "GroupMember",
+        "type": "object"
+      },
+      "GroupMergeRequest": {
+        "additionalProperties": false,
+        "description": "The group to merge into.",
+        "properties": {
+          "into_group_ref": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Into Group Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "into_group_ref"
+        ],
+        "title": "GroupMergeRequest",
+        "type": "object"
+      },
+      "GroupUpdateRequest": {
+        "additionalProperties": false,
+        "description": "Fields of a group to change; a field left out is kept, and ``description: null`` clears it.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "GroupUpdateRequest",
         "type": "object"
       },
       "HPCModuleRuntime": {
@@ -35003,6 +35234,37 @@
         "title": "MeliusBacComponentKind",
         "type": "string"
       },
+      "MembershipResponse": {
+        "additionalProperties": false,
+        "description": "An account's live membership of a group.",
+        "properties": {
+          "group_ref": {
+            "title": "Group Ref",
+            "type": "string"
+          },
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "group_ref",
+          "name",
+          "joined_at"
+        ],
+        "title": "MembershipResponse",
+        "type": "object"
+      },
       "MethodCatalogueBrowseResponse": {
         "description": "Response envelope for ``GET /scientific/methods``.",
         "properties": {
@@ -36191,6 +36453,32 @@
           "A"
         ],
         "title": "MultiArrheniusTerm",
+        "type": "object"
+      },
+      "MyGroup": {
+        "additionalProperties": false,
+        "description": "A group the signed-in account belongs to.",
+        "properties": {
+          "group_ref": {
+            "title": "Group Ref",
+            "type": "string"
+          },
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_ref",
+          "name",
+          "joined_at"
+        ],
+        "title": "MyGroup",
         "type": "object"
       },
       "NameMatchMode": {
@@ -45953,6 +46241,37 @@
         "title": "PaginatedResponse[AdminCuratorTaskResponse]",
         "type": "object"
       },
+      "PaginatedResponse_AdminGroup_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminGroup"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "skip": {
+            "title": "Skip",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "skip",
+          "limit"
+        ],
+        "title": "PaginatedResponse[AdminGroup]",
+        "type": "object"
+      },
       "PaginatedResponse_AdminUserResponse_": {
         "properties": {
           "items": {
@@ -45982,6 +46301,37 @@
           "limit"
         ],
         "title": "PaginatedResponse[AdminUserResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_GroupMember_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GroupMember"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "skip": {
+            "title": "Skip",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "skip",
+          "limit"
+        ],
+        "title": "PaginatedResponse[GroupMember]",
         "type": "object"
       },
       "PaginatedResponse_MachineReviewJobRead_": {
@@ -46044,6 +46394,37 @@
           "limit"
         ],
         "title": "PaginatedResponse[MachineReviewLessonRead]",
+        "type": "object"
+      },
+      "PaginatedResponse_PublicGroup_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicGroup"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "skip": {
+            "title": "Skip",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "skip",
+          "limit"
+        ],
+        "title": "PaginatedResponse[PublicGroup]",
         "type": "object"
       },
       "PaginatedResponse_RecordDeletionSummary_": {
@@ -47183,6 +47564,38 @@
           "reproducibility"
         ],
         "title": "PublicAssessmentSummary",
+        "type": "object"
+      },
+      "PublicGroup": {
+        "additionalProperties": false,
+        "description": "A group as the public list shows it: name and description only.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "group_ref": {
+            "title": "Group Ref",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_ref",
+          "name",
+          "description"
+        ],
+        "title": "PublicGroup",
         "type": "object"
       },
       "RateOrientation": {
@@ -90520,6 +90933,207 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/accounts/{username}/groups/{group_ref}": {
+      "delete": {
+        "description": "End an account's membership of a group. An account's last group is refused (409 ``last_group_membership``).",
+        "operationId": "delete_membership_api_v1_admin_accounts__username__groups__group_ref__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "group_ref",
+            "required": true,
+            "schema": {
+              "title": "Group Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Membership",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "Put an account in a group: 201 when this call adds it, 200 when it already belongs.",
+        "operationId": "put_membership_api_v1_admin_accounts__username__groups__group_ref__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "group_ref",
+            "required": true,
+            "schema": {
+              "title": "Group Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembershipResponse"
+                }
+              }
+            },
+            "description": "The account was already a member."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembershipResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Membership",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/artifact-storage/capacity": {
       "get": {
         "description": "Whether the object store is currently refusing writes for want of room.\n\nThe same head-of-log computation ``/status`` reports, without the\nfree-space probe — this is the operator's view of the record itself.",
@@ -90838,6 +91452,624 @@
           }
         },
         "summary": "Attach Energy Correction Scheme Provenance",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/groups": {
+      "get": {
+        "description": "Every group with its status and live member count, by name; ``status`` narrows.",
+        "operationId": "list_groups_api_v1_admin_groups_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ContributorGroupStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_AdminGroup_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "List Groups",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "Add a group; a name differing only in case from an existing one is refused with 409 ``group_name_taken``.",
+        "operationId": "create_group_api_v1_admin_groups_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Group",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/groups/{group_ref}": {
+      "patch": {
+        "description": "Rename a group or change its description; only an active group is edited (409 ``group_not_active``).",
+        "operationId": "update_group_api_v1_admin_groups__group_ref__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_ref",
+            "required": true,
+            "schema": {
+              "title": "Group Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Group",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/groups/{group_ref}/members": {
+      "get": {
+        "description": "The live members of a group, by username.",
+        "operationId": "list_group_members_api_v1_admin_groups__group_ref__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_ref",
+            "required": true,
+            "schema": {
+              "title": "Group Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_GroupMember_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "List Group Members",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/groups/{group_ref}/merge": {
+      "post": {
+        "description": "Merge this group into another: its live members move, and pending requests and earlier merges follow.",
+        "operationId": "merge_group_api_v1_admin_groups__group_ref__merge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_ref",
+            "required": true,
+            "schema": {
+              "title": "Group Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Merge Group",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/groups/{group_ref}/retire": {
+      "post": {
+        "description": "Close a group to new members and to the public list; a group with live members is refused.",
+        "operationId": "retire_group_api_v1_admin_groups__group_ref__retire_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_ref",
+            "required": true,
+            "schema": {
+              "title": "Group Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retire Group",
         "tags": [
           "admin"
         ]
@@ -93160,7 +94392,7 @@
     },
     "/api/v1/admin/users": {
       "get": {
-        "description": "List accounts and their roles (admin only).\n\n``PATCH /admin/users/{user_id}/role`` is keyed on a numeric user id;\nthis listing gives an admin those ids.\n\nOrdering is by ``username``, which carries a uniqueness constraint\nand is therefore a total order -- no tie-break needed, and no\nunstable page boundaries. It is also the thing an admin is scanning\nfor. ``role`` narrows; everything else the caller filters client-side\noff the returned fields.",
+        "description": "List accounts and their roles (admin only).\n\n``PATCH /admin/users/{user_id}/role`` is keyed on a numeric user id;\nthis listing gives an admin those ids.\n\nOrdering is by ``username``, which carries a uniqueness constraint\nand is therefore a total order -- no tie-break needed, and no\nunstable page boundaries. It is also the thing an admin is scanning\nfor. ``role`` narrows; ``no_group`` keeps only accounts in no group; everything\nelse the caller filters client-side off the returned fields. Each item lists the\ngroups the account belongs to now.",
         "operationId": "list_users_api_v1_admin_users_get",
         "parameters": [
           {
@@ -93177,6 +94409,16 @@
                 }
               ],
               "title": "Role"
+            }
+          },
+          {
+            "in": "query",
+            "name": "no_group",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "No Group",
+              "type": "boolean"
             }
           },
           {
@@ -94095,6 +95337,76 @@
           }
         },
         "summary": "Me",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/me/groups": {
+      "get": {
+        "description": "The groups the signed-in account belongs to now (a session or an API key).",
+        "operationId": "my_groups_api_v1_auth_me_groups_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyGroup"
+                  },
+                  "title": "Response My Groups Api V1 Auth Me Groups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "My Groups",
         "tags": [
           "auth"
         ]
@@ -99874,6 +101186,63 @@
         "summary": "Get Geometry",
         "tags": [
           "geometries"
+        ]
+      }
+    },
+    "/api/v1/groups": {
+      "get": {
+        "description": "The active contributor groups, by name: public, and only a name and a description each.",
+        "operationId": "list_public_groups_api_v1_groups_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_PublicGroup_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "List Public Groups",
+        "tags": [
+          "groups"
         ]
       }
     },
