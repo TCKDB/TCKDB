@@ -625,6 +625,11 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Digit widths a number is padded by after its last digit; each padded cell sets its own. */
+:root {
+    --pad: 0;
+}
+
 /* A cell with no point, in a column that has them, leaves room for the point as well as its digits. */
 .record-table-num-pad[data-point] {
     inline-size: auto;
