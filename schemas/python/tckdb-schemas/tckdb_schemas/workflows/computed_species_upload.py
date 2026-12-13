@@ -36,7 +36,7 @@ from tckdb_schemas.enums import (
     TorsionTreatmentKind,
     TransportCalculationRole,
 )
-from tckdb_schemas.fragments.artifact import ArtifactIn
+from tckdb_schemas.fragments.artifact import ArtifactCarryingRequest, ArtifactIn
 from tckdb_schemas.fragments.execution_environment import ExecutionEnvironmentManifestPayload
 from tckdb_schemas.fragments.calculation import (
     CalculationConstraintCreate,
@@ -920,7 +920,7 @@ class StatmechInBundle(SchemaBase):
 # ---------------------------------------------------------------------------
 
 
-class ComputedSpeciesUploadRequest(SchemaBase):
+class ComputedSpeciesUploadRequest(ArtifactCarryingRequest):
     """Bundle upload payload for one computed species result.
 
     ``workflow_tool_release`` is the bundle-level default: the thermo,

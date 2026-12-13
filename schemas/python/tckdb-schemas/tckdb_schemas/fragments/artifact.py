@@ -3,16 +3,42 @@ calculation-targeted artifact upload endpoint."""
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
+import io
 import os
 import unicodedata
+from typing import Any, Literal
 
-from pydantic import Field, model_validator
+import zstandard
+from pydantic import (
+    Field,
+    PrivateAttr,
+    SerializationInfo,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
+from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.common import SchemaBase
 from tckdb_schemas.enums import ArtifactKind
 
 #: Per-component limit on most filesystems (ext4, NTFS, APFS).
 MAX_FILENAME_LENGTH = 255
+
+#: Maximum size for a single artifact (bytes), 64 MiB, raw.
+MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
+
+#: Maximum total raw size across all artifacts in one request (bytes), 200 MiB.
+MAX_TOTAL_UPLOAD_BYTES = 200 * 1024 * 1024
+
+#: ``model_dump`` context key that makes a decoded zstd artifact dump as the frame it arrived as.
+WIRE_FORM_CONTEXT_KEY = "artifact_wire_form"
+
+_ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+_ZSTD_SIZE_UNKNOWN = -1
 
 #: Per-kind filename extension allowlist. Compared case-insensitively
 #: against the single trailing extension — ``foo.log.exe`` is rejected
@@ -76,6 +102,130 @@ def _validate_filename(value: str, kind: ArtifactKind) -> str:
     return value
 
 
+def _refusal(code: str, detail: str, **context: Any) -> CodedValidationError:
+    return CodedValidationError(code, detail, context=context, message_prefix=False)
+
+
+def _too_large(size: int) -> CodedValidationError:
+    return _refusal(
+        "artifact_too_large",
+        f"Artifact exceeds maximum size: {size:,} bytes (limit: {MAX_ARTIFACT_BYTES:,} bytes).",
+        size_bytes=size,
+        limit_bytes=MAX_ARTIFACT_BYTES,
+    )
+
+
+def _total_too_large(total: int) -> CodedValidationError:
+    return _refusal(
+        "artifact_total_size_too_large",
+        f"Total artifact upload size {total:,} bytes exceeds limit of {MAX_TOTAL_UPLOAD_BYTES:,} bytes.",
+        total_bytes=total,
+        limit_bytes=MAX_TOTAL_UPLOAD_BYTES,
+    )
+
+
+def _decompression_failed(reason: str) -> CodedValidationError:
+    return _refusal("artifact_decompression_failed", f"Artifact content is not one complete zstd frame: {reason}.")
+
+
+def _decompressed_too_large(declared_bytes: int) -> CodedValidationError:
+    return _refusal(
+        "artifact_decompressed_too_large",
+        f"Artifact content decompresses to more than its declared {declared_bytes:,} bytes.",
+        declared_bytes=declared_bytes,
+    )
+
+
+def decode_zstd_frame(frame: bytes, declared_bytes: int) -> bytes:
+    """The raw file inside one zstd frame, never expanding it past ``declared_bytes``.
+
+    :raises CodedValidationError: ``artifact_decompression_failed`` for anything that is not exactly one complete
+        frame, ``artifact_decompressed_too_large`` for a frame that holds more than ``declared_bytes``.
+    """
+    if not frame.startswith(_ZSTD_MAGIC):
+        raise _decompression_failed("no zstd magic number")
+    try:
+        header_size = zstandard.frame_content_size(frame)
+    except zstandard.ZstdError as exc:
+        raise _decompression_failed("unreadable frame header") from exc
+    if header_size != _ZSTD_SIZE_UNKNOWN and header_size > declared_bytes:
+        raise _decompressed_too_large(declared_bytes)
+    # Bounded first: a frame with no size header, or a false one, cannot expand past the cap.
+    try:
+        with zstandard.ZstdDecompressor().stream_reader(io.BytesIO(frame), read_across_frames=False) as reader:
+            bounded = reader.read(declared_bytes + 1)
+    except zstandard.ZstdError as exc:
+        raise _decompression_failed("corrupt data") from exc
+    if len(bounded) > declared_bytes:
+        raise _decompressed_too_large(declared_bytes)
+    del bounded
+    inflater = zstandard.ZstdDecompressor().decompressobj()
+    try:
+        raw = inflater.decompress(frame)
+    except zstandard.ZstdError as exc:
+        raise _decompression_failed("corrupt data") from exc
+    if not inflater.eof:
+        raise _decompression_failed("the frame is truncated")
+    if inflater.unused_data:
+        raise _decompression_failed("data follows the frame")
+    return raw
+
+
+def _artifact_entries(data: Any) -> list[dict[str, Any]]:
+    """Every dict in a raw request body that looks like an artifact (carries ``content_base64``)."""
+    found: list[dict[str, Any]] = []
+    stack = [data]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            if "content_base64" in node:
+                found.append(node)
+            else:
+                stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return found
+
+
+def check_declared_artifact_totals(data: Any) -> None:
+    """Refuse a request body whose raw artifact bytes pass the caps, before any frame is decoded.
+
+    Runs only when some artifact is zstd: an identity-only request is judged where it always was. A zstd artifact
+    counts as its declared ``bytes``, an identity one as the size its base64 decodes to. A value that is not
+    well-formed is left to field validation.
+
+    :raises CodedValidationError: ``artifact_too_large`` or ``artifact_total_size_too_large``.
+    """
+    entries = _artifact_entries(data)
+    if not any(entry.get("content_encoding") == "zstd" for entry in entries):
+        return
+    total = 0
+    for entry in entries:
+        if entry.get("content_encoding") == "zstd":
+            declared = entry.get("bytes")
+            if isinstance(declared, int) and not isinstance(declared, bool):
+                if declared > MAX_ARTIFACT_BYTES:
+                    raise _too_large(declared)
+                total += max(declared, 0)
+        elif isinstance(entry.get("content_base64"), str):
+            total += len(entry["content_base64"]) * 3 // 4
+    if total > MAX_TOTAL_UPLOAD_BYTES:
+        raise _total_too_large(total)
+
+
+class ArtifactCarryingRequest(SchemaBase):
+    """A request body that holds artifacts, anywhere inside it.
+
+    Its raw artifact total is checked against :data:`MAX_TOTAL_UPLOAD_BYTES` before any zstd artifact is decoded.
+    """
+
+    @model_validator(mode="before")
+    @classmethod
+    def _check_declared_artifact_totals(cls, data: Any) -> Any:
+        check_declared_artifact_totals(data)
+        return data
+
+
 class ArtifactIn(SchemaBase):
     """An artifact (file) attached to a calculation — upload transport only.
 
@@ -95,7 +245,12 @@ class ArtifactIn(SchemaBase):
         :data:`KIND_ALLOWED_EXTENSIONS` for the supplied ``kind`` and
         must pass the character / length / leading-character rules in
         :func:`_validate_filename`.
-    :param content_base64: Base64-encoded file content.
+    :param content_base64: Base64-encoded file content, or under
+        ``content_encoding="zstd"`` the base64 of one zstd frame of the file.
+    :param content_encoding: ``identity`` (the default) sends the file as is;
+        ``zstd`` sends one zstd frame, which the server decompresses once,
+        while the request is validated. ``sha256`` and ``bytes`` always
+        describe the raw file, and are required under ``zstd``.
     :param sha256: Optional SHA-256 hash declared by the uploader. Must be
         64 lowercase hex characters; if provided, the server verifies it
         matches the content.
@@ -106,8 +261,18 @@ class ArtifactIn(SchemaBase):
     kind: ArtifactKind
     filename: str = Field(min_length=1, max_length=MAX_FILENAME_LENGTH)
     content_base64: str = Field(min_length=1)
+    content_encoding: Literal["identity", "zstd"] = Field(
+        default="identity",
+        description=(
+            "How content_base64 is encoded: identity, or zstd (one zstd frame of the file). "
+            "Under zstd, sha256 and bytes are required and describe the raw file."
+        ),
+    )
     sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     bytes: int | None = Field(default=None, gt=0)
+
+    #: The frame as sent, kept so a queued request can be stored as small as it arrived.
+    _wire_frame_base64: str | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def _check_filename(self) -> "ArtifactIn":
@@ -117,3 +282,54 @@ class ArtifactIn(SchemaBase):
             self, "filename", _validate_filename(self.filename, self.kind)
         )
         return self
+
+    @model_validator(mode="after")
+    def _decode_content(self) -> "ArtifactIn":
+        """Replace a zstd frame with the raw file it holds, so every reader after this sees the file."""
+        if self.content_encoding != "zstd":
+            return self
+        if self.sha256 is None or self.bytes is None:
+            raise _refusal(
+                "artifact_zstd_declaration_missing",
+                "A zstd artifact must declare the sha256 and the size of the raw file.",
+            )
+        if self.bytes > MAX_ARTIFACT_BYTES:
+            raise _too_large(self.bytes)
+        try:
+            frame = base64.b64decode(self.content_base64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise _refusal(
+                "artifact_invalid_base64",
+                "Artifact content is not valid base64.",
+                depositor_supplied={"filename": self.filename},
+            ) from exc
+        raw = decode_zstd_frame(frame, self.bytes)
+        if len(raw) != self.bytes:
+            raise _refusal(
+                "artifact_size_mismatch",
+                f"Size mismatch: declared {self.bytes:,} bytes, actual {len(raw):,} bytes.",
+                declared_bytes=self.bytes,
+                actual_bytes=len(raw),
+            )
+        computed = hashlib.sha256(raw).hexdigest()
+        if computed != self.sha256:
+            raise _refusal(
+                "artifact_sha256_mismatch",
+                f"SHA-256 mismatch: declared {self.sha256}, computed {computed}.",
+                declared_sha256=self.sha256,
+                computed_sha256=computed,
+            )
+        self._wire_frame_base64 = self.content_base64
+        object.__setattr__(self, "content_base64", base64.b64encode(raw).decode("ascii"))
+        object.__setattr__(self, "content_encoding", "identity")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler, info: SerializationInfo) -> dict[str, Any]:
+        """The raw file by default; the frame it arrived as when the dump context asks for the wire form."""
+        data = handler(self)
+        context = info.context
+        if self._wire_frame_base64 is not None and isinstance(context, dict) and context.get(WIRE_FORM_CONTEXT_KEY):
+            data["content_base64"] = self._wire_frame_base64
+            data["content_encoding"] = "zstd"
+        return data

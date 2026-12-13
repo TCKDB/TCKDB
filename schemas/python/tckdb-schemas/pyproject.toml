@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tckdb-schemas"
-version = "0.207.13"
+version = "0.208.0"
 description = "Pure Pydantic wire-contract schemas for TCKDB upload payloads."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -35,8 +35,10 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "pydantic>=2.6",
+    # 2.7 added the serialization context a decoded zstd artifact is dumped as its frame under.
+    "pydantic>=2.7",
     "email-validator>=2",
+    "zstandard>=0.23",
 ]
 
 [project.optional-dependencies]
