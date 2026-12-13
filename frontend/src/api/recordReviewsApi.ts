@@ -1,9 +1,15 @@
 import { throwForFailedResponse } from "./authApi"
+import { z } from "zod"
 import {
+    RecordReviewCheckSchema,
+    RecordReviewEventSchema,
     RecordReviewSchema,
     ReviewQueuePageSchema,
     type RecordReview,
+    type RecordReviewCheck,
+    type RecordReviewEvent,
     type RecordReviewStatus,
+    type ReviewQueueOrder,
     type ReviewQueuePage,
 } from "../types/recordReview"
 
@@ -111,10 +117,13 @@ export async function listReviewQueue(options: {
     status?: RecordReviewStatus
     recordType?: string
     submissionId?: number
+    /** `flagged_first` lists records with a warning, finding or gap first; the default sends no `order`. */
+    order?: ReviewQueueOrder
     limit: number
     offset?: number
 }): Promise<ReviewQueuePage> {
     const params = new URLSearchParams()
+    if (options.order === "flagged_first") params.set("order", "flagged_first")
     if (options.status) params.set("status", options.status)
     if (options.recordType) params.set("record_type", options.recordType)
     if (options.submissionId !== undefined) params.set("submission_id", String(options.submissionId))
@@ -174,6 +183,53 @@ export async function setRecordReviewStatus(args: {
     if (!response.ok) return throwForFailedResponse(response)
 
     const parsed = RecordReviewSchema.safeParse(await response.json())
+    if (!parsed.success) throw new RecordReviewResponseError()
+    return parsed.data
+}
+
+/**
+ * Mark one record checked: `POST /api/v1/record-reviews/{type}/{id}/check` (curator or admin).
+ *
+ * A check approves nothing and changes no status. The server refuses a curator who deposited the record
+ * (403 `record_self_check`). A 2xx whose body cannot be read throws `RecordReviewResponseError`: the check HAS been
+ * recorded, so the page must not say it failed.
+ */
+export async function markRecordChecked(args: {
+    recordType: string
+    recordId: number
+}): Promise<RecordReviewCheck> {
+    const response = await fetch(
+        `${BASE}/${encodeURIComponent(args.recordType)}/${args.recordId}/check`,
+        {
+            method: "POST",
+            credentials: "include",
+            headers: { Accept: "application/json", "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+        },
+    )
+    if (!response.ok) return throwForFailedResponse(response)
+
+    const parsed = RecordReviewCheckSchema.safeParse(await response.json())
+    if (!parsed.success) throw new RecordReviewResponseError()
+    return parsed.data
+}
+
+/** One record's review history, oldest first: `GET /api/v1/record-reviews/{type}/{id}/events` (curator or admin). */
+export async function listRecordReviewEvents(args: {
+    recordType: string
+    recordId: number
+}): Promise<RecordReviewEvent[]> {
+    const response = await fetch(
+        `${BASE}/${encodeURIComponent(args.recordType)}/${args.recordId}/events?limit=200`,
+        {
+            method: "GET",
+            credentials: "include",
+            headers: { Accept: "application/json" },
+        },
+    )
+    if (!response.ok) return throwForFailedResponse(response)
+
+    const parsed = z.array(RecordReviewEventSchema).safeParse(await response.json())
     if (!parsed.success) throw new RecordReviewResponseError()
     return parsed.data
 }

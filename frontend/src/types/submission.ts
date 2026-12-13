@@ -71,3 +71,58 @@ export const SubmissionOverviewPageSchema = z.object({
     limit: z.number().int(),
 })
 export type SubmissionOverviewPage = z.infer<typeof SubmissionOverviewPageSchema>
+
+/**
+ * `GET /submissions/{id}/approval-sample`: the records an approval needs checked, the rule that chose them and whether
+ * each is checked. Words (`rule`, `reason`, `record_type`) stay strings: an unfamiliar one is shown as words.
+ */
+export const ApprovalSampleRecordSchema = z.object({
+    record_type: z.string(),
+    record_id: z.number().int(),
+    record_ref: z.string().nullable().default(null),
+    container_type: z.string().nullable().default(null),
+    container_ref: z.string().nullable().default(null),
+    reason: z.string(),
+    checked: z.boolean(),
+    checked_by: z.number().int().nullable().default(null),
+    checked_at: z.string().nullable().default(null),
+})
+export type ApprovalSampleRecord = z.infer<typeof ApprovalSampleRecordSchema>
+
+export const ApprovalSampleSchema = z.object({
+    submission_ref: z.string(),
+    recorded: z.boolean(),
+    rule: z.string(),
+    reviewable_count: z.number().int(),
+    flagged_count: z.number().int(),
+    unflagged_count: z.number().int(),
+    sample_size: z.number().int(),
+    full_review_below: z.number().int(),
+    sample_floor: z.number().int(),
+    required_count: z.number().int(),
+    unchecked_count: z.number().int(),
+    required_records: z.array(ApprovalSampleRecordSchema),
+})
+export type ApprovalSample = z.infer<typeof ApprovalSampleSchema>
+
+/** `POST /submissions/{id}/approve`, reduced to what the panel reports. Records stay loosely typed: they are worded, not routed on. */
+const ApprovalRecordRefSchema = z.object({
+    record_type: z.string(),
+    record_ref: z.string().nullable().default(null),
+})
+export const SubmissionApproveSchema = z.object({
+    approved_record_count: z.number().int().default(0),
+    skipped_record_count: z.number().int().default(0),
+    skipped_records: z
+        .array(
+            ApprovalRecordRefSchema.extend({
+                reason: z.string(),
+                evidence_gaps: z.array(z.string()).default([]),
+                required_sources: z.array(z.unknown()).default([]),
+            }),
+        )
+        .default([]),
+    superseded_records_kept: z.array(ApprovalRecordRefSchema).default([]),
+    calculations_left_in_place: z.array(ApprovalRecordRefSchema).default([]),
+})
+export type SubmissionApprove = z.infer<typeof SubmissionApproveSchema>

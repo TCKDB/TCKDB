@@ -37,6 +37,14 @@ export const ALL_STATUSES: readonly RecordReviewStatus[] = [
     "deprecated",
 ]
 
+/** A field a record leaves unstated that approval needs, with TCKDB's own sentence for it. */
+export const EvidenceGapSchema = z.object({
+    code: z.string(),
+    field: z.string(),
+    message: z.string(),
+})
+export type EvidenceGap = z.infer<typeof EvidenceGapSchema>
+
 /**
  * One review row.
  *
@@ -81,6 +89,8 @@ export const RecordReviewSchema = z.object({
     note: z.string().nullable().default(null),
     // Server-computed: false when the reader may not approve this row (hides "approved"). Null leaves it offered.
     actor_may_approve: z.boolean().nullable().default(null),
+    // `.default([])` so a server that predates the field still parses.
+    evidence_gaps: z.array(EvidenceGapSchema).default([]),
     created_at: z.string(),
     created_by: z.number().int().nullable().default(null),
 })
@@ -235,9 +245,35 @@ export const ReviewQueueMachineFindingsSchema = z.object({
 })
 export type ReviewQueueMachineFindings = z.infer<typeof ReviewQueueMachineFindingsSchema>
 
-/** A review row as the queue serves it: the review plus its machine-findings summary. */
+/** A deposit warning that is current on a record, in TCKDB's words. */
+export const DepositWarningSchema = z.object({
+    code: z.string(),
+    message: z.string(),
+    field: z.string(),
+    register_entry: z.number().int().nullable().default(null),
+})
+export type DepositWarning = z.infer<typeof DepositWarningSchema>
+
+/**
+ * The latest result of one scientific check on a record. `outcome` stays a string: it is shown as words, and one this
+ * build does not know reads as itself. The figures of a comparison (difference, tolerance, schemes compared) are inside
+ * `message`, which is TCKDB's sentence; nothing here parses it.
+ */
+export const ScientificCheckSchema = z.object({
+    check: z.string(),
+    outcome: z.string(),
+    code: z.string(),
+    message: z.string(),
+    checked_at: z.string().nullable().default(null),
+})
+export type ScientificCheck = z.infer<typeof ScientificCheckSchema>
+
+/** A review row as the queue serves it: the review plus its machine-findings summary, warnings, checks and flag. */
 export const ReviewQueueRecordSchema = RecordReviewSchema.extend({
     machine_findings: ReviewQueueMachineFindingsSchema.nullable().default(null),
+    deposit_warnings: z.array(DepositWarningSchema).default([]),
+    scientific_checks: z.array(ScientificCheckSchema).default([]),
+    flagged: z.boolean().default(false),
 })
 export type ReviewQueueRecord = z.infer<typeof ReviewQueueRecordSchema>
 
@@ -260,3 +296,27 @@ export const ReviewQueuePageSchema = z.object({
     limit: z.number().int(),
 })
 export type ReviewQueuePage = z.infer<typeof ReviewQueuePageSchema>
+
+/** `POST /record-reviews/{type}/{id}/check`: who marked the record checked and when. The record's status is unchanged. */
+export const RecordReviewCheckSchema = z.object({
+    record_type: z.string(),
+    record_id: z.number().int(),
+    record_ref: z.string().nullable().default(null),
+    checked_by: z.number().int(),
+    checked_at: z.string(),
+})
+export type RecordReviewCheck = z.infer<typeof RecordReviewCheckSchema>
+
+/** One event of a record's review history. `event_kind` stays a string; an unfamiliar one reads as words. */
+export const RecordReviewEventSchema = z.object({
+    event_kind: z.string(),
+    from_status: z.string().nullable().default(null),
+    to_status: z.string().nullable().default(null),
+    actor_user_id: z.number().int().nullable().default(null),
+    note: z.string().nullable().default(null),
+    created_at: z.string(),
+})
+export type RecordReviewEvent = z.infer<typeof RecordReviewEventSchema>
+
+/** Which order the queue lists subjects in: newest first, or the subjects and records with something flagged first. */
+export type ReviewQueueOrder = "default" | "flagged_first"

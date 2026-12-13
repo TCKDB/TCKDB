@@ -34,6 +34,11 @@ const CASES: Array<[string, Record<string, unknown>]> = [
     ["SubmissionRead", fx.submission()],
     ["SubmissionAuditEventRead", fx.auditEvent()],
     ["SubmissionRecordLinkRead", fx.recordLink()],
+    ["EvidenceGapRead", fx.evidenceGap()],
+    ["RecordReviewCheckRead", fx.recordReviewCheck()],
+    ["RecordReviewEventRead", fx.recordReviewEvent()],
+    ["SubmissionApprovalSampleRead", fx.approvalSample()],
+    ["SubmissionApprovalSampleRequiredRecordRead", fx.approvalSampleRecord()],
 ]
 
 describe("machine-review fixtures match the API contract", () => {
