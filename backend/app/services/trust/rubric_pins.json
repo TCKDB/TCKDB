@@ -25,10 +25,10 @@
       "2": "514b8cc7ff3dea6150482bdfeb3d7e6b2546fbc2393c933c9e22a28984700c96"
     },
     "tckdb_reproducibility": {
-      "1": "36942d84551b6113efeab1ab018ad170fa94820d5792a346b4445f6c6dd568df"
+      "1": "73554c4af1aad835713df5af6c3ce91fb65680b5c1368bb0c3048a9d365407c6"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "069b21a640343160dd655d05149a5912cf7f7a1fddf38b9825c34ebac6d1c32f"
+      "1": "bc6cc21698a924e8fb841bfaad7d9e260e41a552b36273cf031165ed81a5d7f0"
     }
   },
   "unbumped_overrides": [
@@ -912,6 +912,16 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "public_refs.PREFIXES gained entries for ContributorGroup and AccountRequest, a module constant the fingerprint walk reads. A prefix is looked up by the class name of the record being given a ref, and neither new class is a record any check of these rubrics grades, so no verdict can change; the unbumped override records that."
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "network_solve_energy_transfer gained scientific_origin and literature_id, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "network_solve_energy_transfer gained scientific_origin and literature_id, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
     }
   ]
 }

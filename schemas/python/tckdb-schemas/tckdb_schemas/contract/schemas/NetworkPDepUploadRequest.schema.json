@@ -1425,7 +1425,7 @@
     },
     "EnergyTransferIn": {
       "additionalProperties": false,
-      "description": "Energy transfer model parameters for a network solve.\n\n``scope`` declares what the model was specified over. ⟨ΔE⟩down is a\nproperty of a (well, collider) pair, and ``per_well`` — the default —\nrecords it that way. But Arkane, RMG and MESS inputs routinely declare one\nsingle-exponential-down for the entire network, and demanding a per-pair\nentry for such a run would force the depositor to paste one number N\ntimes, fabricating specificity the calculation never had. ``network_wide``\nlets that be said honestly.\n\n:param scope: ``per_well`` (names a state and a collider) or\n    ``network_wide`` (names neither, by declaration).\n:param state_key: Local key of the well this applies to. Required for\n    ``per_well``, forbidden for ``network_wide``.\n:param collider_species_key: Local key of the collider species. Required\n    for ``per_well``, forbidden for ``network_wide``.\n:param model: Energy transfer model name (e.g. ``single_exponential_down``).\n:param alpha0_cm_inv: Average downward energy transfer at reference temperature.\n:param t_exponent: Temperature exponent for the energy transfer model.\n:param t_ref_k: Reference temperature in K.\n:param note: Optional note.",
+      "description": "Energy transfer model parameters for a network solve.\n\n``scope`` declares what the model was specified over. ⟨ΔE⟩down is a\nproperty of a (well, collider) pair, and ``per_well`` — the default —\nrecords it that way. But Arkane, RMG and MESS inputs routinely declare one\nsingle-exponential-down for the entire network, and demanding a per-pair\nentry for such a run would force the depositor to paste one number N\ntimes, fabricating specificity the calculation never had. ``network_wide``\nlets that be said honestly.\n\n:param scope: ``per_well`` (names a state and a collider) or\n    ``network_wide`` (names neither, by declaration).\n:param state_key: Local key of the well this applies to. Required for\n    ``per_well``, forbidden for ``network_wide``.\n:param collider_species_key: Local key of the collider species. Required\n    for ``per_well``, forbidden for ``network_wide``.\n:param model: Energy transfer model name (e.g. ``single_exponential_down``).\n:param alpha0_cm_inv: Average downward energy transfer at reference temperature.\n:param t_exponent: Temperature exponent for the energy transfer model.\n:param t_ref_k: Reference temperature in K.\n:param note: Optional note.\n:param scientific_origin: Where the parameters come from (computed, experimental, estimated);\n    omitted means not stated.\n:param literature: Optional literature the parameters are taken from.",
       "properties": {
         "alpha0_cm_inv": {
           "exclusiveMinimum": 0,
@@ -1444,6 +1444,17 @@
           "default": null,
           "title": "Collider Species Key"
         },
+        "literature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LiteratureUploadRequest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "model": {
           "minLength": 1,
           "title": "Model",
@@ -1460,6 +1471,17 @@
           ],
           "default": null,
           "title": "Note"
+        },
+        "scientific_origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScientificOriginKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "scope": {
           "$ref": "#/$defs/NetworkEnergyTransferScope",

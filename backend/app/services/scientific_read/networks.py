@@ -1434,6 +1434,8 @@ def _build_energy_transfer_for_solve(
             t_exponent=row.NetworkSolveEnergyTransfer.t_exponent,
             t_ref_k=row.NetworkSolveEnergyTransfer.t_ref_k,
             note=row.NetworkSolveEnergyTransfer.note,
+            scientific_origin=row.NetworkSolveEnergyTransfer.scientific_origin,
+            literature=_build_literature_summary(session, row.NetworkSolveEnergyTransfer.literature_id),
         )
         for row in rows
     ]

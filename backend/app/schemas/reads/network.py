@@ -27,6 +27,7 @@ from app.db.models.common import (
     NetworkSpeciesRole,
     NetworkStateKind,
     PressureUnit,
+    ScientificOriginKind,
     TemperatureUnit,
 )
 from app.schemas.common import ORMBaseSchema
@@ -124,7 +125,9 @@ class NetworkSolveEnergyTransferRead(ORMBaseSchema):
     ``scope`` says what the declaration was specified over, so a consumer can
     tell a well-resolved ⟨ΔE⟩down from one model declared for the whole
     network. On a ``network_wide`` row ``state_id`` and
-    ``collider_species_entry_id`` are null by declaration.
+    ``collider_species_entry_id`` are null by declaration. ``scientific_origin``
+    and ``literature`` are what the depositor states for the parameters; null
+    means not stated.
     """
 
     id: int
@@ -137,6 +140,9 @@ class NetworkSolveEnergyTransferRead(ORMBaseSchema):
     t_exponent: float | None = None
     t_ref_k: float | None = None
     note: str | None = None
+    scientific_origin: ScientificOriginKind | None = None
+    literature_id: int | None = None
+    literature: LiteratureRead | None = None
 
 
 class NetworkSolveStateEnergySourceRead(BaseModel):

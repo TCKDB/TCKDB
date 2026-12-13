@@ -3789,8 +3789,11 @@ Table network_solve_energy_transfer {
   t_exponent double
   t_ref_k double
   note text
+  scientific_origin ScientificOriginKind
+  literature_id bigint [ref: > literature.id]
 
   indexes {
+    literature_id [name: 'ix_network_solve_energy_transfer_literature_id']
     solve_id [unique, name: 'uq_network_solve_energy_transfer_network_wide']
     (solve_id, state_id, collider_species_entry_id) [unique, name: 'uq_network_solve_energy_transfer_scope']
   }

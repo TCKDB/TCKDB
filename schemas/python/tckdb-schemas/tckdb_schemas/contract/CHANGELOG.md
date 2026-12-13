@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.209.0 - 2026-12-13
+
+`EnergyTransferIn` gains optional `scientific_origin` (`computed`, `experimental` or `estimated`) and `literature` (the fragment transport uses). An omitted origin is stored as not stated, not as `computed`.
+
 ## 0.208.2 - 2026-12-13
 
 No schema changed. The refusal-code list gains `group_has_members`, `group_merge_into_self`, `group_name_taken`, `group_not_active`, `last_group_membership` (409) and `group_not_found`, `user_not_found` (404), from the contributor-group admin routes.

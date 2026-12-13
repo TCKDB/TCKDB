@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.270.0
+
+No client behaviour changed: the `tckdb-schemas` window moves to `>=0.209,<0.210`. An energy-transfer entry may carry `scientific_origin` and `literature`; the client sends the entries it is given as they are.
+
 ## 0.269.0
 
 No client behaviour changed. The parity ledger lists `GET /api/v1/record-reviews/{record_type}/{record_id}/events` with the other curator review routes.

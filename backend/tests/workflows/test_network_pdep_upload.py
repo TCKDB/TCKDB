@@ -21,7 +21,9 @@ from app.db.models.common import (
     CalculationType,
     NetworkEnergyTransferScope,
     NetworkSolveKind,
+    ScientificOriginKind,
 )
+from app.db.models.literature import Literature
 from app.db.models.network import Network, NetworkReaction, NetworkSpecies
 from app.db.models.network_pdep import (
     NetworkChannel,
@@ -3476,3 +3478,76 @@ def test_network_solve_bath_gas_sum_over_the_api(client) -> None:
     response = client.post("/api/v1/uploads/networks/pdep", json=payload)
     assert response.status_code == 422
     assert response.json()["code"] == "kinetics_bath_gas_mole_fraction_sum"
+
+
+# ---------------------------------------------------------------------------
+# Where the energy-transfer model came from
+# ---------------------------------------------------------------------------
+
+_ET_NOTE = "by analogy to N3H5, private communication (J. Jasper, Argonne)"
+
+
+def _network_wide_payload(**entry) -> dict:
+    payload = _full_payload()
+    payload["solve"]["energy_transfer"] = [
+        {"scope": "network_wide", "model": "single_exponential_down", "alpha0_cm_inv": 300, "t_ref_k": 300, **entry}
+    ]
+    return payload
+
+
+def _stored_energy_transfer(session, network) -> NetworkSolveEnergyTransfer:
+    solve = session.scalars(select(NetworkSolve).where(NetworkSolve.network_id == network.id)).one()
+    return session.scalars(
+        select(NetworkSolveEnergyTransfer).where(NetworkSolveEnergyTransfer.solve_id == solve.id)
+    ).one()
+
+
+def test_energy_transfer_stores_declared_origin_and_note(db_conn) -> None:
+    payload = _network_wide_payload(scientific_origin="estimated", note=_ET_NOTE)
+    with _rolled_back_session(db_conn) as session:
+        network = persist_network_pdep_upload(session, NetworkPDepUploadRequest(**payload))
+        session.flush()
+        row = _stored_energy_transfer(session, network)
+        assert row.scientific_origin is ScientificOriginKind.estimated
+        assert row.literature_id is None
+        assert row.note == _ET_NOTE
+
+
+def test_energy_transfer_without_origin_stores_null(db_conn) -> None:
+    """An origin nobody stated stays NULL, whatever the solve cites."""
+    payload = _network_wide_payload()
+    payload["solve"]["literature"] = {"kind": "article", "title": "Solve literature"}
+    with _rolled_back_session(db_conn) as session:
+        network = persist_network_pdep_upload(session, NetworkPDepUploadRequest(**payload))
+        session.flush()
+        solve = session.scalars(select(NetworkSolve).where(NetworkSolve.network_id == network.id)).one()
+        assert solve.literature_id is not None
+        row = _stored_energy_transfer(session, network)
+        assert row.scientific_origin is None
+        assert row.literature_id is None
+
+
+def test_energy_transfer_literature_is_resolved_and_linked(db_conn, monkeypatch) -> None:
+    monkeypatch.setattr("app.services.literature_resolution.fetch_doi_metadata", lambda doi: {})
+    payload = _network_wide_payload(
+        scientific_origin="computed",
+        literature={"kind": "article", "title": "Energy transfer by trajectories", "year": 2020},
+    )
+    with _rolled_back_session(db_conn) as session:
+        network = persist_network_pdep_upload(session, NetworkPDepUploadRequest(**payload))
+        session.flush()
+        row = _stored_energy_transfer(session, network)
+        assert session.get(Literature, row.literature_id).title == "Energy transfer by trajectories"
+
+
+def test_energy_transfer_literature_reuses_a_row_the_solve_already_cites(db_conn, monkeypatch) -> None:
+    monkeypatch.setattr("app.services.literature_resolution.fetch_doi_metadata", lambda doi: {})
+    cited = {"doi": "10.1000/et.shared", "kind": "article", "title": "Shared citation"}
+    payload = _network_wide_payload(scientific_origin="experimental", literature=dict(cited))
+    payload["solve"]["literature"] = dict(cited)
+    with _rolled_back_session(db_conn) as session:
+        network = persist_network_pdep_upload(session, NetworkPDepUploadRequest(**payload))
+        session.flush()
+        solve = session.scalars(select(NetworkSolve).where(NetworkSolve.network_id == network.id)).one()
+        row = _stored_energy_transfer(session, network)
+        assert row.literature_id == solve.literature_id

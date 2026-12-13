@@ -76,6 +76,14 @@ dataset must never require a code release.
 - The API `equation` field is unchanged (its sides are still joined by `=`); the site rewrites that one separator when it shows the string.
 - No migration and no new environment variable. Frontend only.
 
+## Backend: a network's energy-transfer model states where it came from (Unreleased)
+
+- An energy-transfer entry of `POST /uploads/networks/pdep` may set `scientific_origin` (`computed`, `experimental` or `estimated`) and `literature` (the fragment a transport block takes), beside `note`. Omitted, both are stored as not stated (NULL): the origin is not defaulted to `computed` and nothing is taken from the solve or from a transport record. Literature is resolved as for transport, and its warnings carry the field `solve.energy_transfer[i].literature.`.
+- `network_solve_energy_transfer` gains `scientific_origin` and `literature_id`, both nullable; stored rows stay NULL. `GET /scientific/network-solves/{ref}?include=energy_transfer` returns `scientific_origin` and a `literature` summary on each row, and `GET /networks/{id}/solves/{solve_id}` returns `scientific_origin`, `literature_id` and `literature` on `energy_transfers[]` and the singular alias.
+- `network_wide_energy_transfer_scope` is unchanged and is still emitted for a network-wide entry whether or not an origin is declared.
+- The PDep ingester reads an optional `energy_transfer` entry (`scientific_origin`, `note`, `literature`) from the `--transport-sources` file. With one, the network-wide entry carries it and the fixed note is not written; without one the entry is as before. `energy_transfer` is reserved and cannot be a species label; an entry for a run with no `energyTransferModel` is an error.
+- Migration `e7a3c9b1d548`: two nullable columns, one foreign key and one index; `downgrade` drops them. No new environment variable. The reproducibility rubrics `tckdb_reproducibility` and `tckdb_reproducibility_ts_statmech` are re-pinned without a version bump: no check reads the columns and a NULL is left out of the digest. `tckdb-schemas` 0.209.0. Producer contract, `NetworkPDepUploadRequest.schema.json`, `schema.dbml`, schema reference and OpenAPI snapshot regenerated; `tckdb-client` unchanged.
+
 ## Backend: the approval plan lists every record the approval would refuse to approve (Unreleased)
 
 - A linked record that holds a rejected identity record (an applied energy correction on a rejected transition state entry, say), or that the requesting curator deposited, is no longer listed under `would_approve` in `GET /submissions/{ref}/approval-plan`. It is listed in `blocking_records` with `refusal_code` `identity_record_rejected` (and `identity_records`, the rejected identity records) or `record_self_approval`, and the plan's `refusal_code` is `submission_approval_blocked`. A linked record whose own status cannot move to `approved` is likewise no longer under `would_approve`.
