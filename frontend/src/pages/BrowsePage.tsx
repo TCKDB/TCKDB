@@ -139,11 +139,23 @@ export default function BrowsePage() {
         if (state.status === "ready") setLastEcho({ key: listKey, echo: state.result.withoutData })
     }, [state, listKey])
     const heldEcho = lastEcho !== null && lastEcho.key === listKey ? lastEcho.echo : null
+    // What the archive made of the typed formula, for the Formula field. Held while a reload runs so the line stays put.
+    const [formulaFeedback, setFormulaFeedback] = useState<{ formula: string; searched: string | null; error: string | null } | null>(null)
+    useEffect(() => {
+        if (state.status === "ready" && (state.result.kind === "species" || state.result.kind === "vdw") && state.result.formulaTyped === filters.formula) {
+            setFormulaFeedback({ formula: filters.formula, searched: state.result.formulaSearched, error: null })
+        } else if (state.status === "invalid" && state.code === INVALID_FORMULA_CODE && state.formula === filters.formula) {
+            setFormulaFeedback({ formula: filters.formula, searched: null, error: state.detail })
+        }
+    }, [state, filters.formula])
+    const heldFormula = formulaFeedback !== null && formulaFeedback.formula === filters.formula ? formulaFeedback : null
+    const formulaError = heldFormula?.error ?? null
+    const formulaNote = heldFormula?.searched && heldFormula.searched !== filters.formula.trim() ? heldFormula.searched : null
     const content = BROWSE_KIND_CONTENT[kind]
     const related = RELATED_BROWSE_KIND[kind]
     useDocumentTitle(content.breadcrumbLabel)
     const narrow = useMediaQuery(NARROW_QUERY)
-    const filterForm = <BrowseFilterForm filters={filters} kind={kind} onChange={updateFilters} />
+    const filterForm = <BrowseFilterForm filters={filters} formulaError={formulaError} formulaNote={formulaNote} kind={kind} onChange={updateFilters} />
     const activeFilters = countActiveFilters(filters)
 
     return (
@@ -215,6 +227,9 @@ function BrowseReference({ kind, filters, result }: { kind: BrowseKind; filters:
     )
 }
 
+/** The archive's code for a `formula` that is not a formula. */
+const INVALID_FORMULA_CODE = "invalid_formula"
+
 const BROWSE_REFERENCE_EXPLANATION = "These entries exist only for values deposited without a complete set of calculations with output files behind them. They are shown as reported."
 
 function BrowseResults({ kind, filters, offset, setOffset, state, heldEcho, includeWithoutData, onToggleWithoutData }: {
@@ -261,6 +276,8 @@ function browseParts({ kind, filters, offset, setOffset, state, heldEcho }: {
     // transient outage (5xx/network, where "try again later" is honest
     // advice). See `useBrowse`'s doc comment for the full classification.
     if (state.status === "invalid") {
+        // A refused formula is explained under the Formula field, which the reader is typing in.
+        if (state.code === INVALID_FORMULA_CODE) return { lead: null, echo: null, rest: null }
         return { lead: <p className="browse-status" role="alert">{state.detail}</p>, echo: null, rest: null }
     }
     if (state.status === "malformed") {

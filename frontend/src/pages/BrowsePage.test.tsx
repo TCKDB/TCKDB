@@ -353,7 +353,7 @@ describe("browse page: kind selection queries the right endpoint with the right 
         await screen.findByText(/records · showing/)
         server.use(http.get("/api/v1/scientific/species/browse", () => { speciesCallsAfterSwitch += 1; return HttpResponse.json(speciesEnvelope(0, 20, twoSpecies)) }))
         await clickKindLink("Transition states")
-        expect(await screen.findByText("A = B")).toBeVisible()
+        expect(await screen.findByText("A → B")).toBeVisible()
         await waitFor(() => expect(tsCalls).toBeGreaterThan(0))
         expect(speciesCallsAfterSwitch).toBe(0)
         await waitFor(() => expect(window.location.pathname).toBe("/transition-states"))
@@ -376,7 +376,7 @@ describe("browse page: kind selection queries the right endpoint with the right 
         server.use(...handlers())
         renderAt("/transition-states")
         expect(await screen.findByRole("heading", { name: "Browse transition states" })).toBeVisible()
-        expect(await screen.findByText("A = B")).toBeVisible()
+        expect(await screen.findByText("A → B")).toBeVisible()
         expect(window.location.pathname).toBe("/transition-states")
     })
 
@@ -409,7 +409,7 @@ describe("browse page: kind selection queries the right endpoint with the right 
         let capturedUrl: URL | undefined
         server.use(...handlers({ captureTsUrl: (url) => { capturedUrl = url } }))
         renderAt("/transition-states?participant_smiles=CCO")
-        expect(await screen.findByText("A = B")).toBeVisible()
+        expect(await screen.findByText("A → B")).toBeVisible()
         expect(screen.getByLabelText("SMILES")).toHaveValue("CCO")
         await waitFor(() => expect(capturedUrl?.searchParams.get("participant_smiles")).toBe("CCO"))
     })
@@ -418,7 +418,7 @@ describe("browse page: kind selection queries the right endpoint with the right 
         let capturedUrl: URL | undefined
         server.use(...handlers({ captureTsUrl: (url) => { capturedUrl = url } }))
         renderAt("/transition-states")
-        expect(await screen.findByText("A = B")).toBeVisible()
+        expect(await screen.findByText("A → B")).toBeVisible()
         expect(screen.getByLabelText("SMILES")).toHaveValue("")
         await waitFor(() => expect(capturedUrl).toBeDefined())
         expect(capturedUrl?.searchParams.has("participant_smiles")).toBe(false)
@@ -429,7 +429,7 @@ describe("browse page: kind selection queries the right endpoint with the right 
         renderAt("/species?participant_smiles=CCO")
         await screen.findByText(/records · showing/)
         await clickKindLink("Transition states")
-        expect(await screen.findByText("A = B")).toBeVisible()
+        expect(await screen.findByText("A → B")).toBeVisible()
         // Switching to transition_state AFTER mount does not retroactively
         // apply a species-kind URL's participant_smiles -- the seed is
         // read once, on mount, for whatever kind was resolved then.
@@ -486,7 +486,7 @@ describe("browse page: legacy /species?kind= redirects to the kind's own path", 
         renderAt("/species?kind=transition_state&participant_smiles=CCO")
         await waitFor(() => expect(window.location.pathname).toBe("/transition-states"))
         expect(new URLSearchParams(window.location.search).get("participant_smiles")).toBe("CCO")
-        expect(await screen.findByText("A = B")).toBeVisible()
+        expect(await screen.findByText("A → B")).toBeVisible()
         expect(screen.getByLabelText("SMILES")).toHaveValue("CCO")
         expect(window.history.length).toBe(historyLengthBefore)
     })
@@ -550,7 +550,7 @@ describe("browse page: switching kinds preserves shared filters and drops inappl
         let lastSpeciesUrl: URL | undefined
         server.use(...handlers({ captureSpeciesUrl: (url) => { lastSpeciesUrl = url } }))
         renderAt("/transition-states")
-        await screen.findByText("A = B")
+        await screen.findByText("A → B")
 
         await user.selectOptions(screen.getByLabelText("Status"), "optimized")
         await waitFor(() => expect(screen.getByLabelText("Status")).toHaveValue("optimized"))
@@ -578,7 +578,7 @@ describe("browse page: switching kinds preserves shared filters and drops inappl
             }),
         )
         renderAt("/transition-states")
-        await screen.findByText("A = B")
+        await screen.findByText("A → B")
 
         await waitFor(() => expect(screen.getByLabelText("Method").querySelectorAll("option")).toHaveLength(2))
         await user.selectOptions(screen.getByLabelText("Method"), "b3lyp")
@@ -605,7 +605,7 @@ describe("browse page: switching kinds preserves shared filters and drops inappl
             captureTsUrl: (url) => { lastTsUrl = url },
         }))
         renderAt("/transition-states")
-        await screen.findByText("A = B")
+        await screen.findByText("A → B")
 
         await user.type(screen.getByLabelText("Charge"), "0")
         await user.type(screen.getByLabelText("Multiplicity"), "2")
@@ -770,6 +770,94 @@ describe("browse page: the four empty/failure states are distinguishable", () =>
     })
 })
 
+// A browse handler that echoes the formula it was sent and the Hill form it searched for, as the archive does.
+function formulaHandlers(searchedFor: (typed: string) => string, refuse?: (typed: string) => { code: string; detail: string } | null) {
+    return [
+        ...emptyVocabHandlers(),
+        http.get("/api/v1/scientific/species/browse", ({ request }) => {
+            const typed = new URL(request.url).searchParams.get("formula") ?? ""
+            const refusal = typed ? refuse?.(typed) ?? null : null
+            if (refusal) return HttpResponse.json(refusal, { status: 422 })
+            const envelope = speciesEnvelope(0, 20, twoSpecies)
+            if (typed) envelope.request.filter = { formula: typed, formula_searched: searchedFor(typed) } as typeof envelope.request.filter
+            return HttpResponse.json(envelope)
+        }),
+    ]
+}
+
+describe("browse page: the Formula field says what the archive searched for", () => {
+    it("shows 'Searched for <Hill formula>' under the field when it differs from what was typed", async () => {
+        const user = userEvent.setup()
+        server.use(...formulaHandlers(() => "CH4O"))
+        renderAt("/species")
+        await screen.findByText(/records · showing/)
+
+        await user.type(screen.getByLabelText("Formula"), "CH3OH")
+
+        const note = await screen.findByText(/Searched for/)
+        expect(note).toHaveTextContent("Searched for CH4O")
+        expect(screen.getByLabelText("Formula").getAttribute("aria-describedby")).toContain(note.id)
+    })
+
+    it("shows no note when the typed formula is already the Hill formula", async () => {
+        const user = userEvent.setup()
+        server.use(...formulaHandlers((typed) => typed))
+        renderAt("/species")
+        await screen.findByText(/records · showing/)
+
+        await user.type(screen.getByLabelText("Formula"), "CH4")
+        await screen.findByText(/records · showing/)
+        await waitFor(() => expect(screen.getByLabelText("Formula")).toHaveValue("CH4"))
+        await new Promise((resolve) => setTimeout(resolve, 400))
+
+        expect(screen.queryByText(/Searched for/)).not.toBeInTheDocument()
+    })
+
+    it("shows the same note on the van der Waals listing", async () => {
+        const user = userEvent.setup()
+        server.use(...formulaHandlers(() => "CH6O"))
+        renderAt("/vdw-complexes")
+        await screen.findByLabelText("Formula")
+
+        await user.type(screen.getByLabelText("Formula"), "H6CO")
+
+        expect(await screen.findByText(/Searched for/)).toHaveTextContent("Searched for CH6O")
+    })
+
+    it("puts the archive's reason for a refused formula under the field, once, and marks the field invalid", async () => {
+        const user = userEvent.setup()
+        const detail = "Not a molecular formula: an element symbol starts with a capital letter (character 1); e.g. CH4, Co for cobalt."
+        server.use(...formulaHandlers(() => "", () => ({ code: "invalid_formula", detail })))
+        renderAt("/species")
+        await screen.findByText(/records · showing/)
+
+        await user.type(screen.getByLabelText("Formula"), "ch4")
+
+        const messages = await screen.findAllByText(detail)
+        expect(messages).toHaveLength(1)
+        expect(messages[0]).toHaveAttribute("role", "alert")
+        const input = screen.getByLabelText("Formula")
+        expect(input).toHaveAttribute("aria-invalid", "true")
+        expect(input.getAttribute("aria-describedby")).toContain(messages[0].id)
+        expect(screen.queryByText(/Searched for/)).not.toBeInTheDocument()
+    })
+
+    it("still reports another 422 in the list area and leaves the Formula field unmarked", async () => {
+        const user = userEvent.setup()
+        const detail = "elements= names too many symbols."
+        server.use(...formulaHandlers(() => "", () => ({ code: "too_many_element_symbols", detail })))
+        renderAt("/species")
+        await screen.findByText(/records · showing/)
+
+        await user.type(screen.getByLabelText("Formula"), "CH4")
+
+        const alert = await screen.findByRole("alert")
+        expect(alert).toHaveTextContent(detail)
+        expect(alert).toHaveClass("browse-status")
+        expect(screen.getByLabelText("Formula")).not.toHaveAttribute("aria-invalid")
+    })
+})
+
 describe("browse page: the coded error contract is respected, not collapsed into one outage message", () => {
     it("a 422 surfaces the archive's own validation reason, including the list form of `detail`, instead of the generic outage copy", async () => {
         server.use(...handlers({
@@ -887,26 +975,26 @@ describe("browse page: a species row and a TS row each render their OWN fields",
         renderAt("/species")
         await screen.findByText(/records · showing/)
         await clickKindLink("Transition states")
-        await screen.findByText("A = B")
+        await screen.findByText("A → B")
         const rows = document.querySelectorAll(".ts-browse-row")
         expect(rows).toHaveLength(2)
         const rowOne = rows[0] as HTMLElement
         const rowTwo = rows[1] as HTMLElement
 
-        expect(within(rowOne).getByText("A = B")).toBeVisible()
+        expect(within(rowOne).getByText("A → B")).toBeVisible()
         expect(within(rowOne).getByText(/R Addition MultipleBond/)).toBeVisible()
         expect(within(rowOne).getByText(/charge 0 · spin doublet/)).toBeVisible()
         expect(within(rowOne).getByText(/Evidence: opt · freq · sp · irc · geometry validation \(4 calculations\)/)).toBeVisible()
         expect(within(rowOne).queryByText(/scf stability/)).not.toBeInTheDocument()
-        expect(within(rowOne).queryByText("C = D + [H]")).not.toBeInTheDocument()
+        expect(within(rowOne).queryByText("C → D + [H]")).not.toBeInTheDocument()
 
-        expect(within(rowTwo).getByText("C = D + [H]")).toBeVisible()
+        expect(within(rowTwo).getByText("C → D + [H]")).toBeVisible()
         expect(within(rowTwo).getByText(/H Abstraction/)).toBeVisible()
         expect(within(rowTwo).getByText(/charge −1 · spin singlet/)).toBeVisible()
         expect(within(rowTwo).getByText(/Evidence: opt · freq · sp · scf stability \(4 calculations\)/)).toBeVisible()
         expect(within(rowTwo).queryByText(/geometry validation/)).not.toBeInTheDocument()
         expect(within(rowTwo).queryByText(/· irc/)).not.toBeInTheDocument()
-        expect(within(rowTwo).queryByText("A = B")).not.toBeInTheDocument()
+        expect(within(rowTwo).queryByText("A → B")).not.toBeInTheDocument()
     })
 
     it("renders 'family not recorded' and 'Equation not recorded' fallbacks -- the live archive has 16/34 TS records with family: null", async () => {
@@ -916,7 +1004,7 @@ describe("browse page: a species row and a TS row each render their OWN fields",
         renderAt("/species")
         await screen.findByText(/records · showing/)
         await clickKindLink("Transition states")
-        await screen.findByText("E = F")
+        await screen.findByText("E → F")
         const rows = document.querySelectorAll(".ts-browse-row")
         expect(rows).toHaveLength(2)
         expect(within(rows[0] as HTMLElement).getByText(/family not recorded/)).toBeVisible()
@@ -980,10 +1068,10 @@ describe("browse page: vocabulary-backed filters reach the real browse query, an
             ...handlers(),
         )
         renderAt("/transition-states")
-        expect(await screen.findByText("A = B")).toBeVisible()
+        expect(await screen.findByText("A → B")).toBeVisible()
         expect(await screen.findByText("Could not load method list.")).toBeVisible()
         // The listing behind it is unaffected -- both TS rows are still there.
-        expect(screen.getByText("C = D + [H]")).toBeVisible()
+        expect(screen.getByText("C → D + [H]")).toBeVisible()
     })
 
     it("selecting a Method value, then switching back to Any, adds then removes method= on the outgoing /transition-states/browse request", async () => {
@@ -994,7 +1082,7 @@ describe("browse page: vocabulary-backed filters reach the real browse query, an
             ...handlers({ captureTsUrl: (url) => { lastTsUrl = url } }),
         )
         renderAt("/transition-states")
-        await screen.findByText("A = B")
+        await screen.findByText("A → B")
         await waitFor(() => expect(screen.getByLabelText("Method").querySelectorAll("option")).toHaveLength(2))
 
         await user.selectOptions(screen.getByLabelText("Method"), "b3lyp")
@@ -1492,7 +1580,7 @@ describe("phone filters: one disclosure above the list", () => {
         narrowScreen()
         server.use(...handlers())
         renderAt("/transition-states")
-        expect(await screen.findByText("A = B")).toBeVisible()
+        expect(await screen.findByText("A → B")).toBeVisible()
         const summary = screen.getByText("Filters")
         const details = summary.closest("details") as HTMLDetailsElement
         expect(details.open).toBe(false)
@@ -1504,7 +1592,7 @@ describe("phone filters: one disclosure above the list", () => {
         narrowScreen()
         server.use(...handlers())
         renderAt("/transition-states?participant_smiles=CCO")
-        expect(await screen.findByText("A = B")).toBeVisible()
+        expect(await screen.findByText("A → B")).toBeVisible()
         const summary = screen.getByText("Filters (1)")
         expect((summary.closest("details") as HTMLDetailsElement).open).toBe(true)
         expect(screen.getByLabelText("SMILES")).toHaveValue("CCO")

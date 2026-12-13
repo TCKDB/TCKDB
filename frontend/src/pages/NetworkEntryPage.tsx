@@ -40,6 +40,7 @@ import { TableScroll } from "../components/TableScroll"
 import { LicenceLabel } from "../components/LicenceLabel"
 import { LicenceNoticesFor } from "../components/LicenceNotices"
 import { licenceWords } from "../domain/licenceWords"
+import { writtenEquation } from "../domain/reactionEquation"
 
 /**
  * `/networks/:networkRef` -- identity, the network map and energy levels with their tables, the k(T,P) heat map, reactions, energies,
@@ -488,7 +489,7 @@ function ReactionsSection({ channels, reactionEntries, totalChannels }: {
                         {rows.map((row) => (
                             <tr key={`${row.channelKey ?? "unkeyed"}-${row.reactionEntryRef}`} id={`reaction-row-${row.reactionEntryRef}`}>
                                 <td data-label="Equation">
-                                    {row.entry ? <code className="data">{row.entry.equation}</code> : <span className="record-identity-absent-inline">not recorded</span>}
+                                    {row.entry ? <code className="data">{writtenEquation(row.entry.equation)}</code> : <span className="record-identity-absent-inline">not recorded</span>}
                                 </td>
                                 <td data-label="Channel">
                                     <code className="data">{row.channelNumber}</code>

@@ -41,6 +41,7 @@ from app.schemas.reads.scientific_frequency_scale_factor import (
     ScientificFrequencyScaleFactorDetailResponse,
     ScientificFrequencyScaleFactorRecord,
 )
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.common import shown_predicate, validate_includes, where_visible
 from app.services.scientific_read.composite_binding import composite_scheme_summary
 from app.services.scientific_read.energy_correction_schemes import applied_target_visible
@@ -300,6 +301,8 @@ def _build_lot_summary(
         level_of_theory_ref=lot.public_ref,
         method=lot.method,
         basis=lot.basis,
+        method_name=catalogue_names(session).method_name(lot.method),
+        basis_name=catalogue_names(session).basis_name(lot.basis),
         dispersion=lot.dispersion,
         solvent=lot.solvent,
         spin_treatment=lot.spin_treatment,

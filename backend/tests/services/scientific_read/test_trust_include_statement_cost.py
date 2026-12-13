@@ -51,6 +51,7 @@ from app.schemas.reads.scientific_transition_state_search import (
     TransitionStatesSearchRequest,
 )
 from app.schemas.reads.scientific_transport_search import TransportSearchRequest
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.kinetics_search import search_kinetics
 from app.services.scientific_read.statmech_search import search_statmech
 from app.services.scientific_read.thermo_search import search_thermo
@@ -114,7 +115,12 @@ def _marginal_cost(
     limit: int,
     token: str = "trust",
 ) -> int:
-    """Statements the *token* adds to a page of *limit* records."""
+    """Statements the *token* adds to a page of *limit* records.
+
+    The catalogue-names lookup is loaded once per session on the first level read, so the first arm of a pair would
+    otherwise carry its statements and the other would not. It is warmed first and never counted.
+    """
+    catalogue_names(session)
     without_response: list[Any] = []
     without = _count_statements(
         session,

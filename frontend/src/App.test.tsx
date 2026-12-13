@@ -790,11 +790,12 @@ it("routes a reaction ref to the chooser page (ReactionOverviewPage)", async () 
     // bare `findByRole("heading", {level: 1})` immediately and race the
     // real content).
     expect(await screen.findByText("rxn_abc")).toBeVisible()
-    // The sign sits inside a span with its own `aria-label` ("equals"), which replaces the glyph in the
+    // The sign sits inside a span with its own `aria-label` ("reacts to form"), which replaces the glyph in the
     // accessible name, so this asserts against the h1's visible `textContent` instead.
     const h1 = document.querySelector("h1")
-    expect(h1?.textContent).toContain("=")
-    expect(h1?.textContent).not.toMatch(/[⇌→]/)
+    expect(h1?.textContent).toContain("→")
+    expect(h1?.textContent).not.toContain("⇌")
+    expect(h1?.textContent).not.toMatch(/ = /)
     expect(screen.getByRole("link", { name: "Reaction entry: Version 1" })).toHaveAttribute("href", "/reaction-entries/rxe_abc")
     // `/reactions` (exact) now renders a real page (BrowsePage) too, not a
     // placeholder -- confirms `/reactions/:reactionRef` still resolves to

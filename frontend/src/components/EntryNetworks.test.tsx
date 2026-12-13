@@ -161,7 +161,8 @@ describe("EntryNetworks", () => {
         expect(screen.getByTestId("sections")).toHaveTextContent("none")
         release()
         await screen.findByRole("heading", { name: "Networks" })
-        expect(screen.getByTestId("sections")).toHaveTextContent("entry-networks")
+        // The heading renders on the data commit; its contents-list entry registers from an effect after it.
+        await waitFor(() => expect(screen.getByTestId("sections")).toHaveTextContent(/^entry-networks$/))
     })
 
     it("says the archive is busy, with the wait, when the read is rate-limited", async () => {

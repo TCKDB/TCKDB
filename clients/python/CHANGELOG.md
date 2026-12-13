@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.267.0
+## 0.268.0
 
 No client behaviour changed. The parity ledger lists `GET /api/v1/record-reviews/{record_type}/{record_id}/events` with the other curator review routes.
+
+## 0.267.0
+
+`RejectionCode` gains `INVALID_FORMULA`. No client behaviour changed.
 
 ## 0.266.0
 

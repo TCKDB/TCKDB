@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models.level_of_theory import LevelOfTheory
 from app.schemas.reads.scientific_common import LevelOfTheorySummary
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.composite_binding import composite_scheme_summaries
 from app.services.scientific_read.handles import canonical_level_of_theory_id
 
@@ -56,6 +57,8 @@ def load_declared_energy_summaries(
             level_of_theory_ref=lot.public_ref,
             method=lot.method,
             basis=lot.basis,
+            method_name=catalogue_names(session).method_name(lot.method),
+            basis_name=catalogue_names(session).basis_name(lot.basis),
             dispersion=lot.dispersion,
             solvent=lot.solvent,
             spin_treatment=lot.spin_treatment,

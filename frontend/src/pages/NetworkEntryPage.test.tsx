@@ -182,7 +182,7 @@ function handleEverything(overrides: {
     handleNetworkDetail(networkDetailFixture(overrides.record))
     handleSolveDetail("nsolve_test1", overrides.stateEnergies ?? [], overrides.channelBarriers ?? [])
     handleThermo(overrides.thermoCounts ?? { spe_well: 0, spe_h2: 0 })
-    handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+    handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
     handleKtpEvaluate()
 }
 
@@ -196,7 +196,7 @@ describe("NetworkEntryPage -- identity, evidence, reactions, review", () => {
         expect(screen.getByRole("heading", { name: "Evidence on this network" })).toBeVisible()
         expect(screen.getByRole("heading", { name: "Reactions" })).toBeVisible()
         expect(screen.getByRole("heading", { name: "Review" })).toBeVisible()
-        expect(await screen.findByText("NN <=> [H][H] + N=N")).toBeVisible()
+        expect(await screen.findByText("NN → [H][H] + N=N")).toBeVisible()
     })
 
     it("renders the network map section and the k(T,P) section", async () => {
@@ -417,13 +417,13 @@ describe("NetworkEntryPage -- no depositor-typed text", () => {
             { state_composition_hash: "hash_bim", energy_kj_mol: 50, energy_zero_convention: "lowest_state", correction_convention: "electronic_only", convention_note: note },
         ], [barrier])
         handleThermo({ spe_well: 0, spe_h2: 0 })
-        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
         handleKtpEvaluate((temperaturesK, pressuresBar) => plantSentinels(defaultKtpFits(temperaturesK, pressuresBar), ["channel_key"]).value)
 
         const { container } = page()
         // The fixture reached the page: ref, equation, and the energy diagram all rendered.
         expect(await screen.findByText(NETWORK_REF)).toBeVisible()
-        expect(await screen.findByText("NN <=> [H][H] + N=N")).toBeVisible()
+        expect(await screen.findByText("NN → [H][H] + N=N")).toBeVisible()
         await waitFor(() => expect(container.querySelectorAll(".net-map-link").length).toBeGreaterThan(0))
         await waitFor(() => expect(container.querySelectorAll(".net-pes-link").length).toBeGreaterThan(0))
         expect(container.querySelectorAll("svg.net-pes-svg .net-pes-ts-bar")).toHaveLength(1)
@@ -641,7 +641,7 @@ describe("NetworkEntryPage -- energy diagram", () => {
             record: { network_solve: { network_solve_ref: "nsolve_test1" }, state_energies: [], channel_barriers: [{ channel_key: "channel_1", forward_barrier_kj_mol: 1, reverse_barrier_kj_mol: 2 }] },
         })))
         handleThermo({ spe_well: 0, spe_h2: 0 })
-        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
         handleKtpEvaluate()
         const { container } = page()
         await screen.findByRole("heading", { name: "Energy levels" })
@@ -650,7 +650,7 @@ describe("NetworkEntryPage -- energy diagram", () => {
         expect(container.querySelector(".net-pes-link")).toBeNull()
         expect(container.querySelector("svg.net-pes-svg")).toBeNull()
         expect(container.querySelector("figure.net-map")).not.toBeNull()
-        expect(await screen.findByText("NN <=> [H][H] + N=N")).toBeInTheDocument()
+        expect(await screen.findByText("NN → [H][H] + N=N")).toBeInTheDocument()
     })
 })
 
@@ -698,7 +698,7 @@ describe("NetworkEntryPage — every ref that has a record page is a link to it"
         handleNetworkDetail(networkDetailFixture())
         handleSolveDetail("nsolve_test1")
         handleThermo({ spe_well: 0, spe_h2: 0 })
-        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
         handleKtpEvaluate()
         page()
         const link = await screen.findByRole("link", { name: /^Reaction entry, channel \d+$/ })
@@ -710,7 +710,7 @@ describe("NetworkEntryPage — every ref that has a record page is a link to it"
         handleNetworkDetail(networkDetailFixture())
         handleSolveDetail("nsolve_test1")
         handleThermo({ spe_well: 0, spe_h2: 0 })
-        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
         handleKtpEvaluate()
         page()
         const link = await screen.findByRole("link", { name: /^Transition state, channel \d+$/ })
@@ -739,7 +739,7 @@ describe("NetworkEntryPage — solve-internal source calculations link to the ca
             source_calculation_ref: "calc_state1",
         }])
         handleThermo({ spe_well: 0, spe_h2: 0 })
-        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
         handleKtpEvaluate()
         page()
         const link = await waitForLink("/calculations/calc_state1")
@@ -760,7 +760,7 @@ describe("NetworkEntryPage — solve-internal source calculations link to the ca
             source_calculation_ref: "calc_barrier1",
         }])
         handleThermo({ spe_well: 0, spe_h2: 0 })
-        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
         handleKtpEvaluate()
         page()
         const link = await waitForLink("/calculations/calc_barrier1")
@@ -791,18 +791,18 @@ describe("NetworkEntryPage — an unreadable solve degrades, it does not blank t
         handleNetworkDetail(networkDetailFixture())
         malformedSolve()
         handleThermo({ spe_well: 0, spe_h2: 0 })
-        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
         handleKtpEvaluate()
         page()
         expect(await screen.findByRole("heading", { name: "Pressure-dependent network" })).toBeVisible()
-        expect(await screen.findByText("NN <=> [H][H] + N=N")).toBeInTheDocument()
+        expect(await screen.findByText("NN → [H][H] + N=N")).toBeInTheDocument()
     })
 
     it("says the energies were unreadable rather than rendering as though none exist", async () => {
         handleNetworkDetail(networkDetailFixture())
         malformedSolve()
         handleThermo({ spe_well: 0, spe_h2: 0 })
-        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
         handleKtpEvaluate()
         const { container } = page()
         await screen.findByRole("heading", { name: "Pressure-dependent network" })
@@ -836,7 +836,7 @@ describe("NetworkEntryPage -- k(T,P) heat map", () => {
         handleNetworkDetail(networkDetailFixture())
         handleSolveDetail("nsolve_test1")
         handleThermo({ spe_well: 0, spe_h2: 0 })
-        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
         const requests = handleKtpEvaluate()
         page()
         const pressure = await screen.findByRole("slider", { name: "Pressure" })
@@ -862,7 +862,7 @@ describe("NetworkEntryPage -- k(T,P) heat map", () => {
         handleNetworkDetail(networkDetailFixture())
         handleSolveDetail("nsolve_test1")
         handleThermo({ spe_well: 0, spe_h2: 0 })
-        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
         handleKtpEvaluate((temperaturesK, pressuresBar) => [
             ktpFitFixture({
                 network_kinetics_ref: "nk_cheb1",
@@ -941,7 +941,7 @@ describe("NetworkEntryPage -- k(T,P) heat map", () => {
         }))
         handleSolveDetail("nsolve_test1")
         handleThermo({ spe_well: 0, spe_h2: 0 })
-        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleReactionEntry("rxe_test1", "NN = [H][H] + N=N")
         page()
         const heading = await screen.findByRole("heading", { name: "k(T,P)" })
         await waitFor(() => expect(heading.closest("section")!.textContent ?? "").toContain("records no temperature and pressure range"))

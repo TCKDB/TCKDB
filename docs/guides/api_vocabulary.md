@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 454 | `backend/app/api/code_catalogue.py` |
-| **total** | **795** | |
+| Refusal codes a caller can receive | 455 | `backend/app/api/code_catalogue.py` |
+| **total** | **796** | |
 
 ## How a record is named
 
@@ -848,7 +848,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (354 codes)
+### HTTP 422 (355 codes)
 
 | Code | Names |
 | --- | --- |
@@ -955,6 +955,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `include_not_implemented_yet` | a thing |
 | `include_reference_needs_scientific_route` | a thing |
 | `invalid_cursor` | a thing |
+| `invalid_formula` | a thing |
 | `invalid_handle` | a thing |
 | `invalid_pagination` | a thing |
 | `invalid_property_kind` | a thing |

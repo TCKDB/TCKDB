@@ -41,6 +41,7 @@ from app.schemas.reads.scientific_composite_scheme import (
     ScientificCompositeSchemeDetailResponse,
     ScientificCompositeSchemeRecord,
 )
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.common import validate_includes
 from app.services.scientific_read.composite_binding import composite_scheme_summaries
 from app.services.scientific_read.handles import resolve_composite_scheme_handle
@@ -189,6 +190,8 @@ def _level_summaries(session: Session, lot_ids: set[int]) -> dict[int, LevelOfTh
             level_of_theory_ref=lot.public_ref,
             method=lot.method,
             basis=lot.basis,
+            method_name=catalogue_names(session).method_name(lot.method),
+            basis_name=catalogue_names(session).basis_name(lot.basis),
             dispersion=lot.dispersion,
             solvent=lot.solvent,
             spin_treatment=lot.spin_treatment,
