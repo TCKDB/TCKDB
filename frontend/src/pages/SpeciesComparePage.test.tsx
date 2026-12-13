@@ -297,3 +297,24 @@ describe("molecule compare page licences", () => {
         expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })
+
+describe("molecule compare page: every entry hidden by default", () => {
+    it("opens under a banner instead of saying the molecule was not found", async () => {
+        server.use(http.get("/api/v1/scientific/species/search", ({ request }) => {
+            if (new URL(request.url).searchParams.get("include_rejected") === "true") return HttpResponse.json(speciesPayload())
+            return HttpResponse.json({ records: [{ ...speciesPayload().records[0], entries: [] }], request: { hidden_by_default: { counts: { rejected: 1, deprecated: 0 }, include_with: { rejected: "include_rejected=true", deprecated: "include_deprecated=true" }, counted: "species_entries" } } })
+        }), ...handlers())
+        window.history.replaceState({}, "", `/species/${speciesRef}/compare`)
+        render(<App />)
+        expect(await screen.findByText("Every entry of this molecule was rejected")).toBeVisible()
+        expect(screen.queryByRole("heading", { name: "Molecule not found" })).not.toBeInTheDocument()
+        expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
+    })
+
+    it("still says not found for a molecule that does not exist", async () => {
+        server.use(http.get("/api/v1/scientific/species/search", () => HttpResponse.json({ records: [], request: {} })), ...handlers())
+        window.history.replaceState({}, "", `/species/${speciesRef}/compare`)
+        render(<App />)
+        expect(await screen.findByRole("heading", { name: "Molecule not found" })).toBeVisible()
+    })
+})

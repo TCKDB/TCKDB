@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildEquationSides, equationText, schemeAriaLabel, type EquationParticipantInput } from "./reactionEquation"
+import { buildEquationSides, equationText, schemeAriaLabel, writtenEquation, type EquationParticipantInput } from "./reactionEquation"
 
 function participant(overrides: Partial<EquationParticipantInput> & Pick<EquationParticipantInput, "species_entry_ref" | "smiles" | "participant_index">): EquationParticipantInput {
     return { stoichiometry: 1, ...overrides }
@@ -103,13 +103,13 @@ describe("buildEquationSides", () => {
 })
 
 describe("equationText", () => {
-    it("writes SMILES with coefficients; an entry's sides are joined by =, a rate's by its arrow", () => {
+    it("writes SMILES with coefficients; an entry's sides are joined by →, a rate's by its own arrow", () => {
         const reactants = [
             participant({ species_entry_ref: "spe_a", smiles: "[NH2]", formula: "NH2", participant_index: 0 }),
             participant({ species_entry_ref: "spe_a", smiles: "[NH2]", formula: "NH2", participant_index: 1 }),
         ]
         const products = [participant({ species_entry_ref: "spe_b", smiles: "NN", participant_index: 0 })]
-        expect(equationText(reactants, products)).toBe("2 [NH2] = NN")
+        expect(equationText(reactants, products)).toBe("2 [NH2] → NN")
         expect(equationText(reactants, products, "reversible")).toBe("2 [NH2] ⇌ NN")
         expect(equationText(reactants, products, "one_way")).toBe("2 [NH2] → NN")
     })
@@ -119,7 +119,7 @@ describe("equationText", () => {
             [participant({ species_entry_ref: "a", smiles: "C", formula: "CH4", participant_index: 0 }), participant({ species_entry_ref: "b", smiles: "[OH]", formula: "HO", participant_index: 1 })],
             [participant({ species_entry_ref: "c", smiles: "[CH3]", formula: "CH3", participant_index: 0 }), participant({ species_entry_ref: "d", smiles: "O", formula: "H2O", participant_index: 1 })],
         )
-        expect(text).toBe("C + [OH] = [CH3] + O")
+        expect(text).toBe("C + [OH] → [CH3] + O")
     })
 })
 
@@ -130,5 +130,18 @@ describe("schemeAriaLabel", () => {
             [participant({ species_entry_ref: "c", smiles: "O", formula: "H2O", participant_index: 0 })],
         )
         expect(schemeAriaLabel(sides.reactants, sides.products, "one_way")).toBe("C plus [OH] reacts to form O")
+    })
+})
+
+describe("writtenEquation", () => {
+    it("writes the served separator as an arrow and leaves a double bond in a SMILES alone", () => {
+        expect(writtenEquation("NN = [H][H] + N=N")).toBe("NN → [H][H] + N=N")
+        expect(writtenEquation("A = B")).toBe("A → B")
+    })
+
+    it("returns a string without exactly one separator unchanged", () => {
+        expect(writtenEquation("N=N")).toBe("N=N")
+        expect(writtenEquation("A = B = C")).toBe("A = B = C")
+        expect(writtenEquation("")).toBe("")
     })
 })

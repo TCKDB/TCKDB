@@ -1252,6 +1252,8 @@ describe("EntryThermoSection: thermo records register in the ToC", () => {
         pageWithToc()
         await screen.findByText("thm_empty_nasa")
 
+        // Positive check first, awaited: registration has run before the absence is asserted.
+        expect(await screen.findByRole("link", { name: "Heat capacity vs. temperature" })).toBeVisible()
         expect(screen.queryByRole("link", { name: /NASA-7/ })).not.toBeInTheDocument()
         // Positive: the record itself still rendered (its own defensive
         // "No NASA-7 polynomial recorded" message), so this isn't "nothing

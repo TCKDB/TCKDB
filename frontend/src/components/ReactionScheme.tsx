@@ -17,7 +17,7 @@ function Participant({ participant }: { participant: EquationParticipant }) {
 }
 
 /** The reaction as a row: one side, the sign between them, the other side. Each molecule links to its entry. */
-export function ReactionScheme({ reactants, products, arrow = "equals" }: {
+export function ReactionScheme({ reactants, products, arrow = "one_way" }: {
     reactants: EquationParticipantInput[]
     products: EquationParticipantInput[]
     arrow?: EquationArrow

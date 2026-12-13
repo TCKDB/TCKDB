@@ -100,10 +100,10 @@ export function ReactionBrowseRow({ record, reference = false }: { record: React
             <div className="browse-row-headline">
                 <p className="reaction-browse-row-title">
                     {/* Deliberately NO `aria-label` here: the equation is the
-                        Link's own visible content (the sign's "equals"
+                        Link's own visible content (the sign's "reacts to form"
                         aria-label included), so the browser's own
                         accname computation already reads as an English
-                        sentence -- e.g. "[NH2] + [NH2] equals NN". A served
+                        sentence -- e.g. "[NH2] + [NH2] reacts to form NN". A served
                         `record.equation` string is NOT a substitute: it
                         need not share the rendered words, a WCAG 2.5.3
                         "Label in Name" failure.

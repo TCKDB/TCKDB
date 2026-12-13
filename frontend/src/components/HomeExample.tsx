@@ -14,14 +14,15 @@ function examplePath(state: Extract<HomeExampleState, { ref: string }>): string 
 /** The line under the search that opens the example record. */
 export function SeeExample({ state }: { state: HomeExampleState }) {
     if (state.status !== "molecule" && state.status !== "reaction") return null
-    // One inline run inside the link: a flex link would underline each piece apart, with gaps at every "+" and "=".
+    // One inline run inside the link: a flex link would underline each piece apart, with gaps at every "+" and arrow.
     const name = state.status === "molecule" && state.smiles
         ? <>See an example: <code className="data">{state.smiles}</code></>
         : state.status === "reaction" && state.record.species
             // One link names the whole reaction, so its participants are text here, never links of their own.
             ? <>See an example: <ReactionEquation reactants={state.record.species.reactants} products={state.record.species.products} linkParticipants={false} /></>
             : state.status === "reaction" ? <>See an example reaction</> : <>See an example</>
-    return <p className="home-see-example"><Link to={examplePath(state)}><span>{name} →</span></Link></p>
+    // A reaction ends in its own arrow's product side, so only a molecule gets the link arrow after it.
+    return <p className="home-see-example"><Link to={examplePath(state)}><span>{name}{state.status === "molecule" ? " →" : ""}</span></Link></p>
 }
 
 /**

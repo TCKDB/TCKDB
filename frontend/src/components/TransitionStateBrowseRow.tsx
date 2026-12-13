@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom"
 import type { TransitionStateBrowseRecord } from "../api/browseApi"
 import { chargeDisplay, spinDisplay } from "../domain/chemistryFormat"
+import { writtenEquation } from "../domain/reactionEquation"
 import { Fragment, type ReactNode } from "react"
 import { LevelLabel } from "./LevelLabel"
 import { ReactionFamilyValue } from "./ReactionFamilyValue"
@@ -156,7 +157,7 @@ export function TransitionStateBrowseRow({ record }: { record: TransitionStateBr
         record.evidence_summary.has_scf_stability && "scf stability",
     ].filter((label): label is string => Boolean(label))
 
-    const equation = record.reaction.equation ?? "Equation not recorded"
+    const equation = record.reaction.equation ? writtenEquation(record.reaction.equation) : "Equation not recorded"
     const target = tsRowTarget(record)
 
     // The depositor's own `transition_state.label` (e.g. "TS0"/"TS1") does

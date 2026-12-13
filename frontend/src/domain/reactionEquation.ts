@@ -64,14 +64,13 @@ function collapseSide(participants: EquationParticipantInput[]): EquationPartici
 }
 
 /**
- * What joins the two sides. `equals`: a reaction entry as written, which states no direction. `one_way` and
- * `reversible`: a rate, drawn from what it consumes to what it produces.
+ * What joins the two sides. `one_way`: a reaction entry as written, and a one-way rate, drawn from what it consumes
+ * to what it produces. `reversible`: a rate that runs both ways.
  */
-export type EquationArrow = "equals" | "one_way" | "reversible"
+export type EquationArrow = "one_way" | "reversible"
 
-const ARROW_GLYPHS: Readonly<Record<EquationArrow, string>> = { equals: "=", one_way: "→", reversible: "⇌" }
+const ARROW_GLYPHS: Readonly<Record<EquationArrow, string>> = { one_way: "→", reversible: "⇌" }
 const ARROW_WORDS: Readonly<Record<EquationArrow, string>> = {
-    equals: "equals",
     one_way: "reacts to form",
     reversible: "reacts reversibly with",
 }
@@ -89,11 +88,21 @@ export function buildEquationSides(
     return { reactants: collapseSide(reactants), products: collapseSide(products) }
 }
 
-/** The equation as plain text for a page title: "C + [OH] = [CH3] + O". */
+/**
+ * The served `equation` string as the site writes it: its one ` = ` separator becomes an arrow. A SMILES has no
+ * spaces, so a spaced ` = ` can only be the separator and a double bond ("N=N") is never touched. A string without
+ * exactly one such separator comes back as it was.
+ */
+export function writtenEquation(served: string): string {
+    const parts = served.split(" = ")
+    return parts.length === 2 ? `${parts[0]} ${arrowGlyph("one_way")} ${parts[1]}` : served
+}
+
+/** The equation as plain text for a page title: "C + [OH] → [CH3] + O". */
 export function equationText(
     reactants: EquationParticipantInput[],
     products: EquationParticipantInput[],
-    arrow: EquationArrow = "equals",
+    arrow: EquationArrow = "one_way",
 ): string {
     const sides = buildEquationSides(reactants, products)
     const side = (participants: EquationParticipant[]) => participants
@@ -106,7 +115,7 @@ const spoken = (participant: EquationParticipant) =>
     `${participant.coefficient > 1 ? `${participant.coefficient} ` : ""}${participant.smiles}`
 
 /** The equation read aloud: SMILES, "plus" between molecules and the sign between the sides in words. */
-export function schemeAriaLabel(reactants: EquationParticipant[], products: EquationParticipant[], arrow: EquationArrow = "equals"): string {
+export function schemeAriaLabel(reactants: EquationParticipant[], products: EquationParticipant[], arrow: EquationArrow = "one_way"): string {
     const side = (participants: EquationParticipant[]) => participants.map(spoken).join(" plus ")
     return `${side(reactants)} ${arrowWords(arrow)} ${side(products)}`
 }

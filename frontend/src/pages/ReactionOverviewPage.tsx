@@ -10,6 +10,8 @@ import type { ListMeta } from "../api/listEnvelope"
 import type { PageRequest } from "../domain/paging"
 import { BROWSE_KIND_PATHS } from "../api/browseApi"
 import { Breadcrumbs } from "../components/Breadcrumbs"
+import { HiddenRecordBanner } from "../components/HiddenRecordBanner"
+import type { HiddenStatus } from "../api/hiddenByDefaultFallback"
 import { EvidenceChecklist } from "../components/EvidenceChecklist"
 import { Lede } from "../components/Lede"
 import { RecordGlyph } from "../components/RecordGlyph"
@@ -32,7 +34,7 @@ import { chooserHeaderSourceNote } from "../domain/reactionChooser"
 import { usePagedList } from "../hooks/usePagedList"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
-import { equationText } from "../domain/reactionEquation"
+import { equationText, writtenEquation } from "../domain/reactionEquation"
 import { ReactionFamilyValue } from "../components/ReactionFamilyValue"
 import { TableScroll } from "../components/TableScroll"
 
@@ -88,6 +90,7 @@ function ReactionChooser({ reactionRef }: { reactionRef: string }) {
         <ChooserDocument
             reactionRef={reactionRef}
             headerRecord={firstPage.record.records[0]}
+            revealed={firstPage.record.revealed}
             firstPageEntries={firstPage.record.records.map((record) => ({ ref: record.reaction_entry_ref, position: record.deposit_position }))}
             total={firstPage.record.pagination.total}
             kineticsTotal={firstPage.record.records.reduce((sum, record) => sum + record.availability.kinetics_count, 0)}
@@ -100,10 +103,12 @@ function ReactionChooser({ reactionRef }: { reactionRef: string }) {
     )
 }
 
-function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, kineticsTotal, records, pageStatus, reviewSummary, meta, onPage }: {
+function ChooserDocument({ reactionRef, headerRecord, revealed, firstPageEntries, total, kineticsTotal, records, pageStatus, reviewSummary, meta, onPage }: {
     reactionRef: string
     /** The first entry of the first page: the source of the title and equation, whatever page the table is on. */
     headerRecord: ReactionOverviewRecord
+    /** The statuses the default read left every entry out for; empty when the reaction was listed. */
+    revealed: readonly HiddenStatus[]
     /** The first page of entries with their version numbers, the same page the header comes from. */
     firstPageEntries: readonly { ref: string; position: number }[]
     total: number
@@ -157,7 +162,7 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                                         </div>
                                         <div className="record-identity-fact-wide">
                                             <dt>Equation (as deposited)</dt>
-                                            <dd><code className="data">{first.equation}</code></dd>
+                                            <dd><code className="data">{writtenEquation(first.equation)}</code></dd>
                                         </div>
                                     </dl>
                                 </div>
@@ -166,6 +171,7 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                     </>
                 )}
             >
+                {revealed.length > 0 && <HiddenRecordBanner variant="overview" kind="reaction" statuses={revealed} />}
                 <section className="ledger-section" aria-labelledby="entries-heading">
                     <SectionHeading id="entries-heading">Reaction entries</SectionHeading>
                     <p className="note">Each entry writes the reaction its own way round and states its own family. Whether a rate is reversible, and which side it consumes, is stated on each rate record.</p>

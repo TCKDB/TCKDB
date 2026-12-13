@@ -4,6 +4,7 @@ import { BROWSE_KIND_PATHS } from "../api/browseApi"
 import type { SpeciesOverview } from "../api/speciesOverviewApi"
 import { AlsoKnownAs } from "../components/AlsoKnownAs"
 import { Breadcrumbs } from "../components/Breadcrumbs"
+import { HiddenRecordBanner } from "../components/HiddenRecordBanner"
 import { SpeciesFace } from "../components/Formula"
 import { PageShell } from "../components/PageShell"
 import { SpeciesRelationshipMap } from "../components/RelationshipMap"
@@ -92,6 +93,7 @@ function SpeciesDocument({ species }: { species: SpeciesOverview }) {
                     />
                 </>}
             >
+                {species.revealed.length > 0 && <HiddenRecordBanner variant="overview" kind="molecule" statuses={species.revealed} />}
                 <AlsoKnownAs />
                 <SpeciesVersions species={species} />
                 <SpeciesValues species={species} />
