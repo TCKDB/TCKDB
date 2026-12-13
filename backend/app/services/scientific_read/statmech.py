@@ -15,7 +15,7 @@ remain behind ``GET /scientific/calculations/{ref}``.
 from __future__ import annotations
 
 from sqlalchemy import and_, exists, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.api.errors import not_found
 from app.db.models.calculation import (
@@ -596,7 +596,10 @@ def _build_levels(
         for calc in session.scalars(
             select(Calculation)
             .where(Calculation.id.in_(all_ids))
-            .options(selectinload(Calculation.freq_result))
+            .options(
+                selectinload(Calculation.freq_result),
+                joinedload(Calculation.software_release).joinedload(SoftwareRelease.software),
+            )
         ).all()
     }
 
@@ -661,12 +664,21 @@ def _build_levels(
     geometry = _build_lot_summary(session, derived.geometry_lot_id)
     frequency = _build_lot_summary(session, derived.frequency_lot_id)
     energy = _build_lot_summary(session, derived.energy_lot_id)
-    releases = _bulk_software_summaries(
-        session, {calc.software_release_id for calc in calcs.values() if calc.software_release_id is not None}
-    )
     software = level_software(
         plan,
-        {cid: releases.get(calc.software_release_id) for cid, calc in calcs.items()},
+        {
+            cid: (
+                SoftwareReleaseSummary(
+                    software_release_id=calc.software_release.id,
+                    software_release_ref=calc.software_release.public_ref,
+                    software=calc.software_release.software.name,
+                    version=calc.software_release.version,
+                )
+                if calc.software_release is not None
+                else None
+            )
+            for cid, calc in calcs.items()
+        },
         shown={level for level, summary in (("geometry", geometry), ("frequency", frequency), ("energy", energy)) if summary},
     )
     levels = ScientificLevelsSummary(
