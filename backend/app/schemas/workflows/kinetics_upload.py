@@ -3,6 +3,7 @@ from typing import Self
 
 from pydantic import ConfigDict, Field, StrictBool, field_validator, model_validator
 from tckdb_schemas.coded_error import CodedValidationError
+from tckdb_schemas.fragments.kinetics_arrhenius import arrhenius_a_refusal, summed_arrhenius_a_refusal
 from tckdb_schemas.fragments.kinetics_bath_gas import (
     KineticsBathGasUpload,
     check_kinetics_bath_gas,
@@ -707,6 +708,25 @@ class KineticsUploadRequest(SchemaBase):
         forbidden = [name for name, has_value in present.items() if has_value and name not in allowed_children]
         if forbidden:
             raise ValueError(f"model_kind='{self.model_kind.value}' forbids {', '.join(forbidden)}.")
+        return self
+
+    @model_validator(mode="after")
+    def validate_arrhenius_a(self) -> Self:
+        """Each single expression has a finite ``a`` above zero; terms of a sum any finite sign."""
+        rate_is_scalar_expression = self.model_kind not in {KineticsModelKind.plog, KineticsModelKind.chebyshev}
+        refusal = arrhenius_a_refusal(self.a, field="a", alone=rate_is_scalar_expression)
+        if refusal is None and self.falloff is not None:
+            refusal = arrhenius_a_refusal(self.falloff.low_a, field="falloff.low_a", alone=True)
+        if refusal is None:
+            refusal = summed_arrhenius_a_refusal(
+                ("sum", f"arrhenius_entries[{i}].a", e.a) for i, e in enumerate(self.arrhenius_entries)
+            )
+        if refusal is None:
+            refusal = summed_arrhenius_a_refusal(
+                (e.pressure_bar, f"plog_entries[{i}].a", e.a) for i, e in enumerate(self.plog_entries)
+            )
+        if refusal is not None:
+            raise refusal
         return self
 
     @model_validator(mode="before")

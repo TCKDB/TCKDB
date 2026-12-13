@@ -62,6 +62,7 @@ from tckdb_schemas.bundle_source_rules import (
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.enums import CalculationType as PayloadCalculationType
 from tckdb_schemas.fragments.calculation import SCFStabilityBase
+from tckdb_schemas.fragments.kinetics_arrhenius import summed_arrhenius_a_refusal
 from tckdb_schemas.fragments.kinetics_bath_gas import check_bath_gas_mole_fraction_sum
 from tckdb_schemas.fragments.kinetics_evidence import (
     ENERGY_CORRECTION_CONVENTION_DESCRIPTION,
@@ -1190,6 +1191,16 @@ class PlogKineticsIn(SchemaBase):
                 "PLOG entries must be unique by (pressure_bar, entry_index); "
                 "duplicate pairs would collide on the composite primary key."
             )
+        return self
+
+    @model_validator(mode="after")
+    def validate_arrhenius_a(self) -> Self:
+        """A pressure with one entry is one expression (``a`` > 0); entries sharing a pressure are a sum."""
+        refusal = summed_arrhenius_a_refusal(
+            (e.pressure_bar, f"entries[{i}].a", e.a) for i, e in enumerate(self.entries)
+        )
+        if refusal is not None:
+            raise refusal
         return self
 
 
