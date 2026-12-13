@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Frontend: a link to a rejected or deprecated record opens it under a banner (Unreleased)
+
+- A species entry page, a molecule page and a reaction page, and the compare pages of the last two, read their record through a search that leaves rejected and deprecated records out by default. When that search found nothing and its `hidden_by_default` counts said records were left out, the page showed "Entry not found", "Molecule not found" or "Reaction not found" for a record that exists and is linked from method and calculation pages.
+- The page now reads once more with `include_rejected` and/or `include_deprecated` for exactly the statuses the first read counted, and opens the record. An entry carries a banner "This record was rejected" (or "deprecated"), the reader sentence for that status, the curator's note when the read carries one, and that the record is left out of default lists and searches. A molecule or reaction has no review status of its own, so its banner says every entry was rejected or deprecated.
+- "Not found" is shown only when the reference is not there: that read is made once, with no include flag. A listed record makes no second read and shows no banner. One helper, `readWithHiddenFallback`, and one component, `HiddenRecordBanner`, serve all five pages.
+- Calculation, conformer, transition state entry, reaction entry, network and geometry pages are unchanged: their detail-by-ref routes already return rejected and deprecated records. No API, schema or migration change.
+
 ## Backend: artifacts may be uploaded as zstd frames (Unreleased)
 
 - An artifact on `POST /uploads/computed-species`, `/uploads/computed-reaction`, `/uploads/networks/pdep`, their `/jobs` counterparts and `POST /calculations/{ref}/artifacts` may set `content_encoding` to `zstd`. `content_base64` then holds one zstd frame of the file and `sha256` and `bytes` are required and describe the raw file. The default, `identity`, is unchanged.
