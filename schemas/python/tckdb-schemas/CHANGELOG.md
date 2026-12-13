@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.210.2 - 2026-12-13
+
+No schema changed. The producer contract now says an idempotency key covers each attached file as its raw content, whatever its `content_encoding`.
+
 ## 0.210.1 - 2026-12-13
 
 No schema changed. The refusal-code list gains the account-request and invite-link codes.

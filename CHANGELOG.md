@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: an idempotency key covers an artifact's raw file (Unreleased)
+
+- The payload hash behind an `Idempotency-Key` counts each artifact (any object holding `content_base64`, including a ThermoML upload) as its raw file: `content_base64`, `content_encoding`, `sha256` and `bytes` become the raw file's SHA-256 and size. An identity file is decoded and hashed; a zstd file uses its declared `sha256` and `bytes`, which validation checks against the frame, and is not decompressed. Every other field, including `filename` and `kind`, counts as before.
+- The same key sent once identity and once zstd, or at another zstd level, now replays the stored response instead of answering `idempotency_conflict`. A changed byte, filename or kind is still 409. An artifact whose content cannot be read this way (bad base64, a zstd file missing `sha256` or `bytes`, an identity file whose declared `sha256` or `bytes` disagree with it) hashes as sent and is refused as before: a zstd problem at validation on every route, an identity content problem in the synchronous route or, on a `/jobs` route, when the job runs.
+- A request with no artifact hashes exactly as before. A keyed request carrying artifacts that was stored before this change answers 409 if retried with the same key within its 30 days.
+- No migration and no new environment variable. `tckdb-schemas` 0.210.2, `tckdb-client` 0.273.0. Producer contract regenerated.
+
 ## Web UI: filter panels stay open; level and program options pair a value with its step (Unreleased)
 
 - A facet panel in the entry tables stays open until it is closed: by its button, a new Done button, or Escape (the last two return focus to the button), or by opening another panel of the same table. A click elsewhere on the page, a scroll, or using the other table leaves it open, and each table keeps its own. The panel sits under the filter row and never covers the rows.

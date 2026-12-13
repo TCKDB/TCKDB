@@ -4,7 +4,8 @@ Provides a route-level dependency (``idempotency_dependency``) that:
 
 1. Reads the optional ``Idempotency-Key`` header.
 2. Validates it (raising ``InvalidIdempotencyKey`` on bad shape).
-3. Hashes the canonical JSON request body.
+3. Hashes the canonical JSON request body, each artifact counting as its
+   raw file rather than its transport encoding.
 4. Looks up an existing record on the route's write session.
 5. Returns an ``IdempotencyContext`` the route uses to (a) replay an
    existing response or (b) record a fresh response after the write.
@@ -51,6 +52,7 @@ from fastapi import Depends, Header, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import event
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import SessionLocal, get_current_user, get_write_db
 from app.db.models.app_user import AppUser
@@ -63,8 +65,8 @@ from app.services.idempotency import (
     IDEMPOTENCY_RECEIPT_RECORDED,
     IDEMPOTENCY_REPLAYED_HEADER,
     ReceiptWriteFailed,
-    canonical_payload_hash,
     lookup_or_conflict,
+    request_payload_hash,
     retry_receipt_after_commit,
     validate_idempotency_key,
     write_receipt_isolated,
@@ -308,7 +310,8 @@ async def idempotency_dependency(
         payload_obj = None
     else:
         payload_obj = json.loads(body_bytes.decode("utf-8"))
-    payload_hash = canonical_payload_hash(payload_obj)
+    # Decoding large artifacts must not block the event loop.
+    payload_hash = await run_in_threadpool(request_payload_hash, payload_obj)
     endpoint = _endpoint_key(request)
     method = request.method
 
