@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from itertools import count
 
+from sqlalchemy import func, select
+
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionRecordType
 from app.db.models.record_review import RecordReview
 from app.db.models.submission import Submission, SubmissionAuditEvent
-from sqlalchemy import func, select
-from tests._approval_plan_world import make_submission
 from app.services.record_refs import resolve_record_public_refs
+from tests._approval_plan_world import make_submission
 from tests._approval_sample import check_required_records
-from tests._approval_sources_world import entry, reaction_world
+from tests._approval_sources_world import reaction_world
 from tests.services.scientific_read._factories import (
     make_applied_energy_correction,
     make_energy_correction_scheme,
@@ -33,6 +34,13 @@ def ref(session, record_type, record_id):
 def entries(session, keys) -> list[dict]:
     """``{record_type, record_ref}`` of each key as the plan reads them; ``record_ref`` is ``None`` without a public ref."""
     return [{"record_type": k[0].value, "record_ref": ref(session, *k)} for k in keys]
+
+
+def _as_refused(entries_read: list[dict]) -> list[dict]:
+    """Plan entries as the 409 context gives them: the keys the plan fills in with a default are left out."""
+    return [
+        {key: value for key, value in item.items() if value not in (None, [])} for item in entries_read
+    ]
 
 
 def _plan(client, submission_id: int):
@@ -123,7 +131,7 @@ def test_approval_of_a_correction_on_a_rejected_identity_is_refused_as_the_plan_
 
     assert refused.status_code == 409, refused.text
     assert refused.json()["code"] == "submission_approval_blocked"
-    assert refused.json()["context"]["blocking_records"] == planned["blocking_records"]
+    assert refused.json()["context"]["blocking_records"] == _as_refused(planned["blocking_records"])
     db_session.expire_all()
     assert db_session.get(Submission, submission.id).status.value == "pending"
     review = db_session.scalar(
@@ -181,8 +189,12 @@ def _deposited_by(session, depositor: AppUser, uploader_id: int, checker: AppUse
     """A submission another account uploaded, linking a record ``depositor`` deposited; the sample checked by ``checker``."""
     from app.services.record_review import ensure_record_review
 
-    species_entry = make_species_entry(session, make_species(session))
-    key = (T.species_entry, species_entry.id)
+    correction = make_applied_energy_correction(
+        session,
+        target_species_entry=make_species_entry(session, make_species(session)),
+        scheme=make_energy_correction_scheme(session),
+    )
+    key = (T.applied_energy_correction, correction.id)
     ensure_record_review(session, record_type=key[0], record_id=key[1], created_by=depositor.id)
     submission = make_submission(session, uploader_id, [key])
     check_required_records(session, submission.id, checker)
@@ -205,8 +217,8 @@ def test_plan_blocks_a_record_the_requesting_curator_deposited(
     assert entries(db_session, [key])[0] not in own["would_approve"]
     assert own["blocking_records"] == [
         {
-            "record_type": "species_entry",
-            "record_ref": ref(db_session, *key),
+            "record_type": "applied_energy_correction",
+            "record_ref": None,
             "review_status": "not_reviewed",
             "target_status": "approved",
             "refusal_code": "record_self_approval",
@@ -215,7 +227,7 @@ def test_plan_blocks_a_record_the_requesting_curator_deposited(
     ]
     assert refused.status_code == 409, refused.text
     assert refused.json()["code"] == "submission_approval_blocked"
-    assert refused.json()["context"]["blocking_records"] == own["blocking_records"]
+    assert refused.json()["context"]["blocking_records"] == _as_refused(own["blocking_records"])
     assert entries(db_session, [key])[0] in others["would_approve"]
     assert others["blocking_records"] == []
     assert others["refusal_code"] is None
@@ -226,7 +238,7 @@ def test_the_uploaders_plan_names_submission_self_approval(
 ) -> None:
     uploader = login_as(_api_curator_user)
     other = _curator(db_session, "checker")
-    submission, _key = _deposited_by(db_session, other, uploader.id, other)
+    submission, _key = _deposited_by(db_session, other, uploader.id, uploader)
 
     planned = _plan(client, submission.id)
     approved = _approve(client, submission.id)
