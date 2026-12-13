@@ -18,7 +18,12 @@ from sqlalchemy import and_, exists, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.errors import not_found
-from app.db.models.calculation import Calculation
+from app.db.models.calculation import (
+    Calculation,
+    CalculationDependency,
+    CalculationInputGeometry,
+    CalculationOutputGeometry,
+)
 from app.db.models.common import (
     RecordReviewStatus,
     SubmissionRecordType,
@@ -131,6 +136,19 @@ _TRUST_EAGER_LOADS = (
     selectinload(Transport.source_calculations)
     .selectinload(TransportSourceCalculation.calculation)
     .selectinload(Calculation.path_search_result),
+    selectinload(Transport.source_calculations)
+    .selectinload(TransportSourceCalculation.calculation)
+    .selectinload(Calculation.child_dependencies)
+    .selectinload(CalculationDependency.parent_calculation)
+    .selectinload(Calculation.geometry_validation),
+    selectinload(Transport.source_calculations)
+    .selectinload(TransportSourceCalculation.calculation)
+    .selectinload(Calculation.input_geometries)
+    .selectinload(CalculationInputGeometry.geometry),
+    selectinload(Transport.source_calculations)
+    .selectinload(TransportSourceCalculation.calculation)
+    .selectinload(Calculation.output_geometries)
+    .selectinload(CalculationOutputGeometry.geometry),
 )
 
 # Public seam for consumers that must load the same evidence graph before

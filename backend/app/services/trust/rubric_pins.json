@@ -7,22 +7,22 @@
       "2": "5323b004a5edd5a2b2283c13bd1325a9e282c1b6528a6ee16c0ad03a7b6086e1"
     },
     "computed_kinetics": {
-      "2": "8cb89ad6806e4a63ca28e55cd948a642b3d134d4ee602d53cf9c62905e7c3b65"
+      "2": "34a0b08847ecb60fc6c717586a2f2d352e5a15f9a71d3d62ff6f7c268ec32410"
     },
     "computed_statmech": {
-      "2": "9ad8556de6abee0de17c70e848402a9fda5b00f38d3ef529282d788f57dd0b8c"
+      "2": "a2b872c38986e5fc49b2cbc56f349ee8a3dbf54acf5e2fc7efe847f04a6b51ce"
     },
     "computed_thermo": {
-      "2": "6746dc23b80b0e6e1661277c85c0cf5151ada1ca5d517a6380b71c0dc86bf81a"
+      "2": "ae7f84cab153c28ba7276936c53ce5e5f42eee00db7c3325578016de0478be06"
     },
     "computed_transition_state": {
       "3": "38193611e6639aa3ef254998bbf6a5c23fa200692e98e7de4d60fa9c6504604c"
     },
     "computed_transport": {
-      "2": "f14035ab3ceb774c20e0869ac3a99419b51a82f3a14184e58c0db216a673cefa"
+      "2": "724a1a2d49b65d8cceb9a1f871cefb4c4b59f2ddf3325c44b3a5db65f08f9dd8"
     },
     "computed_ts_statmech": {
-      "2": "514b8cc7ff3dea6150482bdfeb3d7e6b2546fbc2393c933c9e22a28984700c96"
+      "2": "aa82897f457bbc3e5b949496abef21336b09ee9d012b3648033adc7b9c9c2be1"
     },
     "tckdb_reproducibility": {
       "1": "73554c4af1aad835713df5af6c3ce91fb65680b5c1368bb0c3048a9d365407c6"
@@ -926,7 +926,27 @@
     {
       "name": "computed_kinetics",
       "version": 2,
+      "reason": "geometry_validation_present_for_source_calculations and geometry_validation_not_failed_for_source_calculations read the optimization each species source ran on (its own freq_on or single_point_on parent) and leave out transition-state-owned, single-atom and composite sources; a checked source that reaches no optimization counts as missing. Outcomes move only between passed, missing and not_applicable (optional check) and between not_applicable and warning (zero-weight check); trust is computed on read and the machine-review context hash carries the per-check sets. The resolver is shared with the thermo, statmech and transport checks."
+    },
+    {
+      "name": "computed_thermo",
+      "version": 2,
       "reason": "geometry_validation_present_for_source_calculations and geometry_validation_not_failed_for_source_calculations read the optimization each species source ran on (its own freq_on or single_point_on parent) and leave out transition-state-owned, single-atom and composite sources; a checked source that reaches no optimization counts as missing. Outcomes move only between passed, missing and not_applicable (optional check) and between not_applicable and warning (zero-weight check); trust is computed on read and the machine-review context hash carries the per-check sets."
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "geometry_validation_present_for_source_calculations and geometry_validation_not_failed_for_source_calculations read the optimization each species source ran on (its own freq_on or single_point_on parent) and leave out transition-state-owned, single-atom and composite sources; a checked source that reaches no optimization counts as missing. Outcomes move only between passed, missing and not_applicable (optional check) and between not_applicable and warning (zero-weight check); trust is computed on read and the machine-review context hash carries the per-check sets."
+    },
+    {
+      "name": "computed_transport",
+      "version": 2,
+      "reason": "geometry_validation_present_for_source_calculations and geometry_validation_not_failed_for_source_calculations read the optimization each species source ran on (its own freq_on or single_point_on parent) and leave out transition-state-owned, single-atom and composite sources; a checked source that reaches no optimization counts as missing. Outcomes move only between passed, missing and not_applicable (optional check) and between not_applicable and warning (zero-weight check); trust is computed on read and the machine-review context hash carries the per-check sets."
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "shares the statmech check runners; a transition-state-owned record still judges each source on itself, so no outcome changes."
     }
   ]
 }

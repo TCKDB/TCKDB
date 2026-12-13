@@ -22,6 +22,7 @@ refused (:class:`~app.versioning.UnknownVersion`).
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Optional
 
 from app.db.models.calculation import Calculation
@@ -560,18 +561,15 @@ def _geometry_parents(calc: Calculation) -> list[Calculation]:
     ]
 
 
-def _kinetics_geometry_sources(kinetics: Kinetics) -> list[Calculation | None]:
-    """For each strong source that can carry geometry validation, the same-species opt it ran on, else None.
+def _source_geometry_opts(calcs: Iterable[Calculation]) -> list[Calculation | None]:
+    """For each source that can carry geometry validation, the same-species opt it ran on, else None.
 
     A source resolves to itself when it is an opt, else to the parent of its own freq_on or single_point_on
     edge. Transition-state-owned, single-atom and composite sources, and sources on a composite parent,
     cannot be validated by construction and are left out.
     """
     resolved: list[Calculation | None] = []
-    for link in kinetics.source_calculations:
-        calc = link.calculation
-        if link.role not in _KINETICS_STRONG_SOURCE_ROLES or calc is None:
-            continue
+    for calc in calcs:
         if (
             calc.transition_state_entry_id is not None
             or calc.type is CalculationType.composite
@@ -599,26 +597,21 @@ def _kinetics_geometry_sources(kinetics: Kinetics) -> list[Calculation | None]:
     return resolved
 
 
-def _check_geometry_validation_present_for_source_calculations(
-    kinetics: Kinetics,
-) -> EvidenceOutcome:
-    """Return passed when every checkable strong source rests on an opt that carries geometry validation."""
-    sources = _kinetics_geometry_sources(kinetics)
+def _source_geometry_present(opts: list[Calculation | None]) -> EvidenceOutcome:
+    """Return passed when every checkable source rests on an opt that carries geometry validation."""
     # A checkable source that reaches no opt counts as missing, so withholding a parent never raises the score.
-    if not sources:
+    if not opts:
         return EvidenceOutcome.not_applicable
     return _bool_outcome(
-        all(opt is not None and opt.geometry_validation is not None for opt in sources)
+        all(opt is not None and opt.geometry_validation is not None for opt in opts)
     )
 
 
-def _check_geometry_validation_not_failed_for_source_calculations(
-    kinetics: Kinetics,
-) -> EvidenceOutcome:
+def _source_geometry_not_failed(opts: list[Calculation | None]) -> EvidenceOutcome:
     """Return passed/warning based on geometry-validation status of the opts the source calcs ran on."""
     validations = [
         opt.geometry_validation
-        for opt in _kinetics_geometry_sources(kinetics)
+        for opt in opts
         if opt is not None and opt.geometry_validation is not None
     ]
     if not validations:
@@ -631,6 +624,28 @@ def _check_geometry_validation_not_failed_for_source_calculations(
         # ``fail`` is an automated heuristic mismatch: advisory, never a hard fail (rubric v2).
         return EvidenceOutcome.warning
     return EvidenceOutcome.passed
+
+
+def _kinetics_geometry_opts(kinetics: Kinetics) -> list[Calculation | None]:
+    return _source_geometry_opts(
+        link.calculation
+        for link in kinetics.source_calculations
+        if link.role in _KINETICS_STRONG_SOURCE_ROLES and link.calculation is not None
+    )
+
+
+def _check_geometry_validation_present_for_source_calculations(
+    kinetics: Kinetics,
+) -> EvidenceOutcome:
+    """Return passed when every checkable strong source rests on an opt that carries geometry validation."""
+    return _source_geometry_present(_kinetics_geometry_opts(kinetics))
+
+
+def _check_geometry_validation_not_failed_for_source_calculations(
+    kinetics: Kinetics,
+) -> EvidenceOutcome:
+    """Return passed/warning based on geometry-validation status of the opts the source calcs ran on."""
+    return _source_geometry_not_failed(_kinetics_geometry_opts(kinetics))
 
 
 def _check_irc_evidence_present(kinetics: Kinetics) -> EvidenceOutcome:
@@ -990,41 +1005,24 @@ def _check_source_calculation_has_non_hard_failed_evidence(
     )
 
 
+def _thermo_geometry_opts(thermo: Thermo) -> list[Calculation | None]:
+    return _source_geometry_opts(
+        _thermo_source_calculations_for_roles(thermo, _THERMO_STRONG_SOURCE_ROLES)
+    )
+
+
 def _check_thermo_geometry_validation_present_for_source_calculations(
     thermo: Thermo,
 ) -> EvidenceOutcome:
-    """Return passed when strong source calculations carry geometry validation."""
-    strong_calcs = _thermo_source_calculations_for_roles(
-        thermo, _THERMO_STRONG_SOURCE_ROLES
-    )
-    if not strong_calcs:
-        return EvidenceOutcome.not_applicable
-    return _bool_outcome(
-        all(calc.geometry_validation is not None for calc in strong_calcs)
-    )
+    """Return passed when every checkable strong source rests on an opt that carries geometry validation."""
+    return _source_geometry_present(_thermo_geometry_opts(thermo))
 
 
 def _check_thermo_geometry_validation_not_failed_for_source_calculations(
     thermo: Thermo,
 ) -> EvidenceOutcome:
-    """Return passed/warning based on geometry-validation status on source calcs."""
-    validations = [
-        calc.geometry_validation
-        for calc in _thermo_source_calculations_for_roles(
-            thermo, _THERMO_STRONG_SOURCE_ROLES
-        )
-        if calc.geometry_validation is not None
-    ]
-    if not validations:
-        return EvidenceOutcome.not_applicable
-    if any(
-        validation.validation_status
-        in (ValidationStatus.warning, ValidationStatus.fail)
-        for validation in validations
-    ):
-        # ``fail`` is an automated heuristic mismatch: advisory, never a hard fail (rubric v2).
-        return EvidenceOutcome.warning
-    return EvidenceOutcome.passed
+    """Return passed/warning based on geometry-validation status of the opts the source calcs ran on."""
+    return _source_geometry_not_failed(_thermo_geometry_opts(thermo))
 
 
 def _check_statmech_present(thermo: Thermo) -> EvidenceOutcome:
@@ -1386,41 +1384,31 @@ def _check_statmech_source_calculation_has_non_hard_failed_evidence(
     )
 
 
+def _statmech_is_ts_owned(statmech: Statmech) -> bool:
+    """Whether a transition-state entry, not a species entry, owns the record."""
+    return statmech.species_entry_id is None and statmech.transition_state_entry_id is not None
+
+
+def _statmech_geometry_opts(statmech: Statmech) -> list[Calculation | None]:
+    calcs = _statmech_source_calculations_for_roles(statmech, _STATMECH_STRONG_SOURCE_ROLES)
+    # A transition-state-owned record judges each source on itself.
+    if _statmech_is_ts_owned(statmech):
+        return [*calcs]
+    return _source_geometry_opts(calcs)
+
+
 def _check_statmech_geometry_validation_present_for_source_calculations(
     statmech: Statmech,
 ) -> EvidenceOutcome:
-    """Return passed when strong source calculations carry geometry validation."""
-    strong_calcs = _statmech_source_calculations_for_roles(
-        statmech, _STATMECH_STRONG_SOURCE_ROLES
-    )
-    if not strong_calcs:
-        return EvidenceOutcome.not_applicable
-    return _bool_outcome(
-        all(calc.geometry_validation is not None for calc in strong_calcs)
-    )
+    """Return passed when every checkable strong source rests on an opt that carries geometry validation."""
+    return _source_geometry_present(_statmech_geometry_opts(statmech))
 
 
 def _check_statmech_geometry_validation_not_failed_for_source_calculations(
     statmech: Statmech,
 ) -> EvidenceOutcome:
-    """Return passed/warning based on geometry-validation status on source calcs."""
-    validations = [
-        calc.geometry_validation
-        for calc in _statmech_source_calculations_for_roles(
-            statmech, _STATMECH_STRONG_SOURCE_ROLES
-        )
-        if calc.geometry_validation is not None
-    ]
-    if not validations:
-        return EvidenceOutcome.not_applicable
-    if any(
-        validation.validation_status
-        in (ValidationStatus.warning, ValidationStatus.fail)
-        for validation in validations
-    ):
-        # ``fail`` is an automated heuristic mismatch: advisory, never a hard fail (rubric v2).
-        return EvidenceOutcome.warning
-    return EvidenceOutcome.passed
+    """Return passed/warning based on geometry-validation status of the opts the source calcs ran on."""
+    return _source_geometry_not_failed(_statmech_geometry_opts(statmech))
 
 
 def _check_torsions_recorded_if_hindered_rotor_treatment(
@@ -1731,41 +1719,24 @@ def _check_transport_source_calculation_has_non_hard_failed_evidence(
     )
 
 
+def _transport_geometry_opts(transport: Transport) -> list[Calculation | None]:
+    return _source_geometry_opts(
+        _transport_source_calculations_for_roles(transport, _TRANSPORT_STRONG_SOURCE_ROLES)
+    )
+
+
 def _check_transport_geometry_validation_present_for_source_calculations(
     transport: Transport,
 ) -> EvidenceOutcome:
-    """Return passed when strong source calculations carry geometry validation."""
-    strong_calcs = _transport_source_calculations_for_roles(
-        transport, _TRANSPORT_STRONG_SOURCE_ROLES
-    )
-    if not strong_calcs:
-        return EvidenceOutcome.not_applicable
-    return _bool_outcome(
-        all(calc.geometry_validation is not None for calc in strong_calcs)
-    )
+    """Return passed when every checkable strong source rests on an opt that carries geometry validation."""
+    return _source_geometry_present(_transport_geometry_opts(transport))
 
 
 def _check_transport_geometry_validation_not_failed_for_source_calculations(
     transport: Transport,
 ) -> EvidenceOutcome:
-    """Return passed/warning based on geometry-validation status on source calcs."""
-    validations = [
-        calc.geometry_validation
-        for calc in _transport_source_calculations_for_roles(
-            transport, _TRANSPORT_STRONG_SOURCE_ROLES
-        )
-        if calc.geometry_validation is not None
-    ]
-    if not validations:
-        return EvidenceOutcome.not_applicable
-    if any(
-        validation.validation_status
-        in (ValidationStatus.warning, ValidationStatus.fail)
-        for validation in validations
-    ):
-        # ``fail`` is an automated heuristic mismatch: advisory, never a hard fail (rubric v2).
-        return EvidenceOutcome.warning
-    return EvidenceOutcome.passed
+    """Return passed/warning based on geometry-validation status of the opts the source calcs ran on."""
+    return _source_geometry_not_failed(_transport_geometry_opts(transport))
 
 
 def _check_transport_not_rejected_or_deprecated_if_applicable(
@@ -2157,13 +2128,21 @@ COMPUTED_THERMO: EvidenceRubric = EvidenceRubric(
         EvidenceCheckSpec(
             name="geometry_validation_present_for_source_calculations",
             kind=EvidenceCheckKind.optional,
-            explain="Strong source calculations should carry geometry-validation evidence.",
+            explain=(
+                "Each opt, freq or sp source owned by a species should rest on an optimization that carries geometry "
+                "validation: the source itself when it is an opt, else the opt named by its freq_on or "
+                "single_point_on edge. Sources owned by a transition state, single-atom sources and composite "
+                "geometries are left out; not applicable when none is left. A source that reaches no opt counts "
+                "as missing."
+            ),
             runner=_check_thermo_geometry_validation_present_for_source_calculations,
         ),
         EvidenceCheckSpec(
             name="geometry_validation_not_failed_for_source_calculations",
             kind=EvidenceCheckKind.warning,
-            explain="Source calculation geometry validation is warning (advisory).",
+            explain=(
+                "Geometry validation of the optimizations the source calculations ran on is warning (advisory)."
+            ),
             runner=_check_thermo_geometry_validation_not_failed_for_source_calculations,
         ),
         EvidenceCheckSpec(
@@ -2341,13 +2320,23 @@ COMPUTED_STATMECH: EvidenceRubric = EvidenceRubric(
         EvidenceCheckSpec(
             name="geometry_validation_present_for_source_calculations",
             kind=EvidenceCheckKind.optional,
-            explain="Strong source calculations should carry geometry-validation evidence.",
+            explain=(
+                "A record owned by a transition state judges each source on itself. For a record owned by a species, "
+                "each opt, freq or scan source should rest on an optimization that carries geometry "
+                "validation: the source itself when it is an opt, else the opt named by its freq_on or "
+                "single_point_on edge. Sources owned by a transition state, single-atom sources and composite "
+                "geometries are left out; not applicable when none is left. A source that reaches no opt counts "
+                "as missing. A scan source reaches no opt and counts as missing."
+            ),
             runner=_check_statmech_geometry_validation_present_for_source_calculations,
         ),
         EvidenceCheckSpec(
             name="geometry_validation_not_failed_for_source_calculations",
             kind=EvidenceCheckKind.warning,
-            explain="Source calculation geometry validation is warning (advisory).",
+            explain=(
+                "Geometry validation of the optimizations the source calculations ran on is warning (advisory). "
+                "A record owned by a transition state judges each source on itself."
+            ),
             runner=_check_statmech_geometry_validation_not_failed_for_source_calculations,
         ),
         EvidenceCheckSpec(
@@ -2518,13 +2507,22 @@ COMPUTED_TRANSPORT: EvidenceRubric = EvidenceRubric(
         EvidenceCheckSpec(
             name="geometry_validation_present_for_source_calculations",
             kind=EvidenceCheckKind.optional,
-            explain="Strong source calculations should carry geometry-validation evidence.",
+            explain=(
+                "Each full-transport, dipole, polarizability or supporting-geometry source owned by a species should "
+                "rest on an optimization that carries geometry "
+                "validation: the source itself when it is an opt, else the opt named by its freq_on or "
+                "single_point_on edge. Sources owned by a transition state, single-atom sources and composite "
+                "geometries are left out; not applicable when none is left. A source that reaches no opt counts "
+                "as missing."
+            ),
             runner=_check_transport_geometry_validation_present_for_source_calculations,
         ),
         EvidenceCheckSpec(
             name="geometry_validation_not_failed_for_source_calculations",
             kind=EvidenceCheckKind.warning,
-            explain="Source calculation geometry validation is warning (advisory).",
+            explain=(
+                "Geometry validation of the optimizations the source calculations ran on is warning (advisory)."
+            ),
             runner=_check_transport_geometry_validation_not_failed_for_source_calculations,
         ),
         EvidenceCheckSpec(

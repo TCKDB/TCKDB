@@ -1801,6 +1801,217 @@ class TestKineticsSourceGeometryResolution:
         assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is EvidenceOutcome.missing
 
 
+class _SpeciesRecordGeometryKit:
+    """Make, link and evaluate one species-owned record type for the source-geometry checks."""
+
+    def __init__(self, make, link, source_role, opt_role, by_id, loaded):
+        self.make, self.link = make, link
+        self.source_role, self.opt_role = source_role, opt_role
+        self.by_id, self.loaded = by_id, loaded
+
+
+_SPECIES_RECORD_KITS = {
+    "thermo": _SpeciesRecordGeometryKit(
+        make=lambda db: _make_thermo(db),
+        link=lambda db, rec, calc, role: _link_thermo_source(db, thermo=rec, calculation=calc, role=role),
+        source_role=ThermoCalculationRole.freq,
+        opt_role=ThermoCalculationRole.opt,
+        by_id=evaluate_computed_thermo,
+        loaded=evaluate_loaded_thermo,
+    ),
+    "statmech": _SpeciesRecordGeometryKit(
+        make=lambda db: _make_statmech(db),
+        link=lambda db, rec, calc, role: _link_statmech_source(db, statmech=rec, calculation=calc, role=role),
+        source_role=StatmechCalculationRole.freq,
+        opt_role=StatmechCalculationRole.opt,
+        by_id=evaluate_computed_statmech,
+        loaded=evaluate_loaded_statmech,
+    ),
+    "transport": _SpeciesRecordGeometryKit(
+        make=lambda db: _make_transport(db),
+        link=lambda db, rec, calc, role: _link_transport_source(db, transport=rec, calculation=calc, role=role),
+        source_role=TransportCalculationRole.full_transport,
+        opt_role=TransportCalculationRole.full_transport,
+        by_id=evaluate_computed_transport,
+        loaded=evaluate_loaded_transport,
+    ),
+}
+
+
+@pytest.fixture(params=sorted(_SPECIES_RECORD_KITS))
+def geometry_kit(request) -> _SpeciesRecordGeometryKit:
+    return _SPECIES_RECORD_KITS[request.param]
+
+
+def _freq_on(db_session, parent):
+    return _make_dependent_calc(
+        db_session,
+        calc_type=CalculationType.freq,
+        parent=parent,
+        role=CalculationDependencyRole.freq_on,
+    )
+
+
+def _record_geometry_checks(db_session, kit, record) -> dict[str, EvidenceOutcome]:
+    """The two source-geometry checks, asserted equal through both evaluator entrypoints."""
+    db_session.refresh(record)
+    by_id = kit.by_id(db_session, record.id)
+    loaded = kit.loaded(record)
+    assert by_id.checks[_PRESENT] is loaded.checks[_PRESENT]
+    assert by_id.checks.get(_NOT_FAILED) is loaded.checks.get(_NOT_FAILED)
+    return {_PRESENT: by_id.checks[_PRESENT], _NOT_FAILED: by_id.checks.get(_NOT_FAILED)}
+
+
+class TestSpeciesRecordSourceGeometryResolution:
+    """Thermo, statmech and transport judge a strong source on the opt it ran on, as kinetics does."""
+
+    def test_freq_source_resolves_to_its_validated_parent_opt(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        freq = _freq_on(db_session, _make_minimal_opt_calc(db_session))
+        geometry_kit.link(db_session, record, freq, geometry_kit.source_role)
+
+        checks = _record_geometry_checks(db_session, geometry_kit, record)
+        assert checks[_PRESENT] is EvidenceOutcome.passed
+        assert checks[_NOT_FAILED] is None
+
+    def test_sp_source_resolves_to_its_validated_parent_opt(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        sp = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.sp,
+            parent=_make_minimal_opt_calc(db_session),
+            role=CalculationDependencyRole.single_point_on,
+        )
+        geometry_kit.link(db_session, record, sp, geometry_kit.source_role)
+
+        assert _record_geometry_checks(db_session, geometry_kit, record)[_PRESENT] is EvidenceOutcome.passed
+
+    def test_freq_source_with_no_parent_opt_is_missing(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        freq = _make_dependent_calc(db_session, calc_type=CalculationType.freq, natoms=3)
+        geometry_kit.link(db_session, record, freq, geometry_kit.source_role)
+
+        checks = _record_geometry_checks(db_session, geometry_kit, record)
+        assert checks[_PRESENT] is EvidenceOutcome.missing
+        assert checks[_NOT_FAILED] is EvidenceOutcome.not_applicable
+
+    def test_parent_opt_without_validation_row_is_missing(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        freq = _freq_on(db_session, _make_minimal_opt_calc(db_session, geom_validation=None))
+        geometry_kit.link(db_session, record, freq, geometry_kit.source_role)
+
+        checks = _record_geometry_checks(db_session, geometry_kit, record)
+        assert checks[_PRESENT] is EvidenceOutcome.missing
+        assert checks[_NOT_FAILED] is EvidenceOutcome.not_applicable
+
+    def test_unresolved_source_beside_a_resolved_one_is_missing(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        resolved = _freq_on(db_session, _make_minimal_opt_calc(db_session))
+        unresolved = _make_dependent_calc(db_session, calc_type=CalculationType.sp, natoms=3)
+        geometry_kit.link(db_session, record, resolved, geometry_kit.source_role)
+        geometry_kit.link(db_session, record, unresolved, geometry_kit.source_role)
+
+        assert _record_geometry_checks(db_session, geometry_kit, record)[_PRESENT] is EvidenceOutcome.missing
+
+    def test_withholding_the_unvalidated_parent_does_not_raise_the_score(self, db_session, geometry_kit):
+        from app.services.selection_kernel.evidence_view import evidence_subject
+
+        record = geometry_kit.make(db_session)
+        opt = _make_minimal_opt_calc(db_session, geom_validation=None)
+        geometry_kit.link(db_session, record, _freq_on(db_session, opt), geometry_kit.source_role)
+        db_session.refresh(record)
+
+        shown = geometry_kit.loaded(record)
+        withheld = geometry_kit.loaded(evidence_subject(record, {opt.public_ref}))
+        assert shown.checks[_PRESENT] is EvidenceOutcome.missing
+        assert withheld.checks[_PRESENT] is EvidenceOutcome.missing
+        assert withheld.evidence_completeness <= shown.evidence_completeness
+
+    @pytest.mark.parametrize("status", [ValidationStatus.fail, ValidationStatus.warning])
+    def test_parent_validation_that_did_not_pass_is_a_warning(self, db_session, geometry_kit, status):
+        record = geometry_kit.make(db_session)
+        freq = _freq_on(db_session, _make_minimal_opt_calc(db_session, geom_validation=status))
+        geometry_kit.link(db_session, record, freq, geometry_kit.source_role)
+
+        checks = _record_geometry_checks(db_session, geometry_kit, record)
+        assert checks[_PRESENT] is EvidenceOutcome.passed
+        assert checks[_NOT_FAILED] is EvidenceOutcome.warning
+
+    def test_only_ts_owned_sources_are_not_applicable(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        geometry_kit.link(
+            db_session, record, _make_ts_owned_calc(db_session, CalculationType.freq), geometry_kit.source_role
+        )
+
+        checks = _record_geometry_checks(db_session, geometry_kit, record)
+        assert checks[_PRESENT] is EvidenceOutcome.not_applicable
+        assert checks[_NOT_FAILED] is EvidenceOutcome.not_applicable
+
+    def test_single_atom_source_is_not_applicable(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        atom = _make_dependent_calc(db_session, calc_type=CalculationType.sp, natoms=1)
+        geometry_kit.link(db_session, record, atom, geometry_kit.source_role)
+
+        assert _record_geometry_checks(db_session, geometry_kit, record)[_PRESENT] is (
+            EvidenceOutcome.not_applicable
+        )
+
+    def test_composite_source_is_left_out(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        composite = _make_dependent_calc(db_session, calc_type=CalculationType.composite)
+        geometry_kit.link(db_session, record, composite, geometry_kit.source_role)
+
+        assert _record_geometry_checks(db_session, geometry_kit, record)[_PRESENT] is (
+            EvidenceOutcome.not_applicable
+        )
+
+    def test_source_on_a_composite_parent_is_left_out(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        composite = _make_dependent_calc(db_session, calc_type=CalculationType.composite)
+        geometry_kit.link(db_session, record, _freq_on(db_session, composite), geometry_kit.source_role)
+
+        assert _record_geometry_checks(db_session, geometry_kit, record)[_PRESENT] is (
+            EvidenceOutcome.not_applicable
+        )
+
+    def test_parent_owned_by_another_species_entry_does_not_count(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        stray = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.freq,
+            parent=_make_minimal_opt_calc(db_session),
+            role=CalculationDependencyRole.freq_on,
+            species_entry_id=_make_species_entry(db_session, _make_species(db_session)).id,
+        )
+        geometry_kit.link(db_session, record, stray, geometry_kit.source_role)
+
+        assert _record_geometry_checks(db_session, geometry_kit, record)[_PRESENT] is EvidenceOutcome.missing
+
+    def test_edge_that_is_not_a_geometry_edge_is_not_followed(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        freq = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.freq,
+            parent=_make_minimal_opt_calc(db_session),
+            role=CalculationDependencyRole.arkane_source,
+            natoms=3,
+        )
+        geometry_kit.link(db_session, record, freq, geometry_kit.source_role)
+
+        assert _record_geometry_checks(db_session, geometry_kit, record)[_PRESENT] is EvidenceOutcome.missing
+
+    def test_opt_source_is_judged_on_itself(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        geometry_kit.link(db_session, record, _make_minimal_opt_calc(db_session), geometry_kit.opt_role)
+        assert _record_geometry_checks(db_session, geometry_kit, record)[_PRESENT] is EvidenceOutcome.passed
+
+    def test_opt_source_without_validation_is_missing(self, db_session, geometry_kit):
+        record = geometry_kit.make(db_session)
+        opt = _make_minimal_opt_calc(db_session, geom_validation=None)
+        geometry_kit.link(db_session, record, opt, geometry_kit.opt_role)
+        assert _record_geometry_checks(db_session, geometry_kit, record)[_PRESENT] is EvidenceOutcome.missing
+
+
 # ---------------------------------------------------------------------------
 # 11. Computed thermo rubric
 # ---------------------------------------------------------------------------

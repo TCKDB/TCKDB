@@ -219,7 +219,7 @@ def scan_population(session: Session, *, species_entry_id: int, request: H298Req
 
 
 def unavailable_evidence(session: Session, rows: list[Thermo]) -> frozenset[str]:
-    """The calculations these records cite that the reader cannot open: withheld under the profile, or naming no row.
+    """The calculations (sources and the parents they rest on) these records cite that the reader cannot open: withheld under the profile, or naming no row.
 
     Withheld == unknown: such evidence is treated exactly like a reference to nothing, so a withheld supporting
     calculation
@@ -228,7 +228,10 @@ def unavailable_evidence(session: Session, rows: list[Thermo]) -> frozenset[str]
     """
     refs: set[str] = set()
     for t in rows:
-        refs.update(link.calculation.public_ref for link in t.source_calculations if link.calculation is not None)
+        for link in t.source_calculations:
+            if link.calculation is not None:
+                refs.add(link.calculation.public_ref)
+                refs.update(dep.parent_calculation.public_ref for dep in link.calculation.child_dependencies)
         for support in (t.protocol_declaration or {}).get("supporting_calculations") or ():
             if isinstance(support, dict) and support.get("calculation_ref"):
                 refs.add(support["calculation_ref"])
