@@ -2379,6 +2379,13 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 
 Refusals a client can receive that no producer route's code path was traced to: read-API, curation and account refusals, and any code raised through a path the static trace cannot follow.
 
+- `account_has_credential` (409)
+- `account_inactive` (409)
+- `account_request_group_action_invalid` (422)
+- `account_request_group_required` (422)
+- `account_request_not_found` (404)
+- `account_request_not_pending` (409)
+- `account_requests_closed` (403)
 - `assessment_input_check_limit` (422)
 - `browse_parameter_removed` (422)
 - `calculation_handle_conflict` (422)
@@ -2431,6 +2438,10 @@ Refusals a client can receive that no producer route's code path was traced to: 
 - `invalid_range` (422)
 - `invalid_structure_query` (422)
 - `invalid_temperature_range` (422)
+- `invite_already_used` (410)
+- `invite_expired` (410)
+- `invite_invalid` (404)
+- `invite_not_found` (404)
 - `irc_result_not_found` (404)
 - `kinetics_selection_population_too_large` (422)
 - `last_admin_demotion` (409)
@@ -2484,6 +2495,7 @@ Refusals a client can receive that no producer route's code path was traced to: 
 - `observation_identity_hint_conflict` (422)
 - `observation_identity_target_not_ground_state_minimum` (422)
 - `offset_too_large` (422)
+- `orcid_taken` (409)
 - `orientation_requires_reaction_sides` (422)
 - `owner_missing` (404)
 - `parameter_renamed` (422)

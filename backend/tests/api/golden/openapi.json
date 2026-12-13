@@ -21,6 +21,145 @@
         "title": "AccountGroupRef",
         "type": "object"
       },
+      "AccountRequestCreate": {
+        "additionalProperties": false,
+        "description": "What the public form sends. Exactly one of ``group_ref`` and ``proposed_group_name`` names the group.",
+        "properties": {
+          "affiliation": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affiliation"
+          },
+          "email": {
+            "maxLength": 254,
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Full Name",
+            "type": "string"
+          },
+          "group_ref": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Ref"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "orcid": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orcid"
+          },
+          "proposed_group_name": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed Group Name"
+          },
+          "requested_username": {
+            "maxLength": 40,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "title": "Requested Username",
+            "type": "string"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          }
+        },
+        "required": [
+          "requested_username",
+          "full_name",
+          "email"
+        ],
+        "title": "AccountRequestCreate",
+        "type": "object"
+      },
+      "AccountRequestGroupOutcome": {
+        "description": "How a request's group choice was settled when it was approved.",
+        "enum": [
+          "requested_existing",
+          "proposed_accepted",
+          "proposed_merged",
+          "proposed_declined"
+        ],
+        "title": "AccountRequestGroupOutcome",
+        "type": "string"
+      },
+      "AccountRequestReceived": {
+        "additionalProperties": false,
+        "description": "The one answer the public form gives.",
+        "properties": {
+          "status": {
+            "const": "received",
+            "default": "received",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "AccountRequestReceived",
+        "type": "object"
+      },
+      "AccountRequestStatus": {
+        "description": "Where a request for an account stands.",
+        "enum": [
+          "pending",
+          "approved",
+          "declined"
+        ],
+        "title": "AccountRequestStatus",
+        "type": "string"
+      },
       "ActivationEnergyUnits": {
         "enum": [
           "j_mol",
@@ -337,6 +476,249 @@
           "source"
         ],
         "title": "ActualProtocolDeclaration",
+        "type": "object"
+      },
+      "AdminAccountRequest": {
+        "additionalProperties": false,
+        "description": "A request as a maintainer sees it: the only place the address is served.",
+        "properties": {
+          "affiliation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affiliation"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created Username"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By Username"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "email_matches_existing_account": {
+            "title": "Email Matches Existing Account",
+            "type": "boolean"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "group_outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountRequestGroupOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invite_status": {
+            "enum": [
+              "none",
+              "live",
+              "expired",
+              "redeemed",
+              "revoked"
+            ],
+            "title": "Invite Status",
+            "type": "string"
+          },
+          "last_submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Submitted At"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "orcid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orcid"
+          },
+          "orcid_matches_existing_account": {
+            "title": "Orcid Matches Existing Account",
+            "type": "boolean"
+          },
+          "orcid_matches_other_request": {
+            "title": "Orcid Matches Other Request",
+            "type": "boolean"
+          },
+          "personal_data_purged": {
+            "title": "Personal Data Purged",
+            "type": "boolean"
+          },
+          "prior_requests": {
+            "items": {
+              "$ref": "#/components/schemas/PriorRequest"
+            },
+            "title": "Prior Requests",
+            "type": "array"
+          },
+          "proposed_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed Group Name"
+          },
+          "request_ref": {
+            "title": "Request Ref",
+            "type": "string"
+          },
+          "requested_group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountGroupRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requested_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Username"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountRequestStatus"
+          },
+          "submit_count": {
+            "title": "Submit Count",
+            "type": "integer"
+          },
+          "username_matches_existing_account": {
+            "title": "Username Matches Existing Account",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_ref",
+          "status",
+          "created_at",
+          "submit_count",
+          "last_submitted_at",
+          "requested_username",
+          "full_name",
+          "email",
+          "orcid",
+          "affiliation",
+          "message",
+          "requested_group",
+          "proposed_group_name",
+          "decided_at",
+          "decided_by_username",
+          "decision_note",
+          "group_outcome",
+          "created_username",
+          "invite_status",
+          "email_matches_existing_account",
+          "orcid_matches_existing_account",
+          "orcid_matches_other_request",
+          "username_matches_existing_account",
+          "prior_requests",
+          "personal_data_purged"
+        ],
+        "title": "AdminAccountRequest",
         "type": "object"
       },
       "AdminCuratorTaskAssignRequest": {
@@ -2457,6 +2839,126 @@
         ],
         "title": "ApprovalSampleRule",
         "type": "string"
+      },
+      "ApproveRequest": {
+        "additionalProperties": false,
+        "description": "How to answer a request: the username (default: the requested one) and what happens to the group.",
+        "properties": {
+          "accepted_name": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Name"
+          },
+          "extra_group_refs": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Extra Group Refs",
+            "type": "array"
+          },
+          "group_action": {
+            "enum": [
+              "use_requested",
+              "accept_proposed",
+              "merge_proposed",
+              "decline_proposed"
+            ],
+            "title": "Group Action",
+            "type": "string"
+          },
+          "group_ref": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Ref"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 3,
+                "pattern": "^[A-Za-z0-9._-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "group_action"
+        ],
+        "title": "ApproveRequest",
+        "type": "object"
+      },
+      "ApproveResponse": {
+        "additionalProperties": false,
+        "description": "The new account, its groups and its invite link; the token is not shown again.",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/AccountGroupRef"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "invite": {
+            "$ref": "#/components/schemas/ApprovedInvite"
+          },
+          "request_ref": {
+            "title": "Request Ref",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_ref",
+          "username",
+          "groups",
+          "invite"
+        ],
+        "title": "ApproveResponse",
+        "type": "object"
+      },
+      "ApprovedInvite": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "expires_at"
+        ],
+        "title": "ApprovedInvite",
+        "type": "object"
       },
       "ArrheniusAUnits": {
         "enum": [
@@ -18647,6 +19149,43 @@
         "title": "DeclarationSource",
         "type": "object"
       },
+      "DeclineRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "DeclineRequest",
+        "type": "object"
+      },
+      "DeclineResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "request_ref": {
+            "title": "Request Ref",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountRequestStatus"
+          }
+        },
+        "required": [
+          "request_ref",
+          "status"
+        ],
+        "title": "DeclineResponse",
+        "type": "object"
+      },
       "DeferredTask": {
         "description": "Recognised tasks this release does not evaluate. They validate, then answer ``unsupported_task``.",
         "enum": [
@@ -26104,6 +26643,104 @@
         ],
         "title": "Intent",
         "type": "string"
+      },
+      "InviteInspectResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "full_name",
+          "expires_at"
+        ],
+        "title": "InviteInspectResponse",
+        "type": "object"
+      },
+      "InviteIssued": {
+        "additionalProperties": false,
+        "description": "A fresh invite link's token, shown once.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "token",
+          "expires_at"
+        ],
+        "title": "InviteIssued",
+        "type": "object"
+      },
+      "InviteRedeemBody": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "maxLength": 1024,
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ],
+        "title": "InviteRedeemBody",
+        "type": "object"
+      },
+      "InviteTokenBody": {
+        "additionalProperties": false,
+        "description": "An invite token, sent in the body so it never sits in a URL.",
+        "properties": {
+          "token": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "InviteTokenBody",
+        "type": "object"
       },
       "IsotopeConvention": {
         "enum": [
@@ -46281,6 +46918,37 @@
         "title": "OutputGeometryEntry",
         "type": "object"
       },
+      "PaginatedResponse_AdminAccountRequest_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminAccountRequest"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "skip": {
+            "title": "Skip",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "skip",
+          "limit"
+        ],
+        "title": "PaginatedResponse[AdminAccountRequest]",
+        "type": "object"
+      },
       "PaginatedResponse_AdminCuratorTaskResponse_": {
         "properties": {
           "items": {
@@ -47609,6 +48277,38 @@
         ],
         "title": "PressureUnit",
         "type": "string"
+      },
+      "PriorRequest": {
+        "additionalProperties": false,
+        "description": "An earlier request from the same address or ORCID iD.",
+        "properties": {
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "request_ref": {
+            "title": "Request Ref",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountRequestStatus"
+          }
+        },
+        "required": [
+          "request_ref",
+          "status",
+          "decided_at"
+        ],
+        "title": "PriorRequest",
+        "type": "object"
       },
       "ProfileRecommendation": {
         "description": "Whether the records in a response carry a TCKDB recommendation.\n\nEchoed alongside :class:`ReadProfile` so a consumer never has to infer\nthe epistemic status of a payload from the profile token alone. The three\nvalues are deliberately distinct claims, and none of them is derivable\nfrom :class:`ReadProfile` alone.\n\n``none``                    the records are candidates. TCKDB is not\n                            telling you which one to use.\n``approved_floor_only``     the ``approved`` review floor was applied to\n                            the records a list, search, browse, select or\n                            export returned, and **nothing more is\n                            claimed**. Those records were accepted by a\n                            human reviewer, which is not the same as TCKDB\n                            recommending them over their siblings, and no\n                            attributed ``release_selection`` stands behind\n                            them. A detail page and the linked evidence of\n                            a returned record may be unreviewed: they\n                            carry their review badge, and the approval\n                            above does not apply to them. ``rejected`` and\n                            ``deprecated`` records are withheld.\n``tckdb_curated_release``   these records *are* the ones an attributed,\n                            append-only ``release_selection`` names, in a\n                            published release. Only the\n                            ``/scientific/releases/*`` endpoints emit\n                            this, because only they serve records that\n                            were resolved *through* a selection.",
@@ -91004,6 +91704,455 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/account-requests": {
+      "post": {
+        "description": "Ask for an account. A maintainer decides; the answer is the same whatever the request turns out to be.\n\nA taken username, an address or ORCID iD that already has an account, a repeat of a pending request and a filled\nhoneypot all answer 202 with this one body, so the form cannot be used to look anyone up. The caller learns the\noutcome from the maintainer, out of band.",
+        "operationId": "request_account_api_v1_account_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountRequestCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRequestReceived"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Account",
+        "tags": [
+          "groups"
+        ]
+      }
+    },
+    "/api/v1/admin/account-requests": {
+      "get": {
+        "description": "Account requests in one status, oldest first. The only read that serves a requester's address.\n\nReading the queue also clears the personal fields of decided requests past their retention window.",
+        "operationId": "list_account_requests_api_v1_admin_account_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AccountRequestStatus",
+              "default": "pending"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_AdminAccountRequest_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "List Account Requests",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/account-requests/{request_ref}": {
+      "get": {
+        "description": "One account request, with its flags and the earlier requests from the same address or ORCID iD.",
+        "operationId": "get_account_request_api_v1_admin_account_requests__request_ref__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_ref",
+            "required": true,
+            "schema": {
+              "title": "Request Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccountRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "Get Account Request",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/account-requests/{request_ref}/approve": {
+      "post": {
+        "description": "Create the account, put it in its groups and mint its invite link; the token is shown here once.\n\nAny refusal leaves nothing behind and the request stays pending.",
+        "operationId": "approve_account_request_api_v1_admin_account_requests__request_ref__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_ref",
+            "required": true,
+            "schema": {
+              "title": "Request Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproveResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Account Request",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/account-requests/{request_ref}/decline": {
+      "post": {
+        "description": "Decline a pending request. The note is for maintainers; nothing is sent to the requester.",
+        "operationId": "decline_account_request_api_v1_admin_account_requests__request_ref__decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_ref",
+            "required": true,
+            "schema": {
+              "title": "Request Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclineResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decline Account Request",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/accounts/{username}/groups/{group_ref}": {
       "delete": {
         "description": "End an account's membership of a group. An account's last group is refused (409 ``last_group_membership``).",
@@ -91200,6 +92349,179 @@
           }
         },
         "summary": "Put Membership",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/accounts/{username}/invite": {
+      "delete": {
+        "description": "Revoke an account's unredeemed invite link.",
+        "operationId": "revoke_invite_api_v1_admin_accounts__username__invite_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Invite",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "Mint a new invite link for an account that has no password yet, revoking its earlier link.\n\nAn account that already has a password is refused (409 ``account_has_credential``).",
+        "operationId": "reissue_invite_api_v1_admin_accounts__username__invite_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteIssued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reissue Invite",
         "tags": [
           "admin"
         ]
@@ -95259,6 +96581,90 @@
           }
         },
         "summary": "Revoke Key",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/invites/inspect": {
+      "post": {
+        "description": "Who an unspent invite link is for and when it expires, without using it up.\n\nThe token travels in the body so it never sits in a URL. The refusals are those of redeeming.",
+        "operationId": "inspect_invite_api_v1_auth_invites_inspect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteTokenBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteInspectResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inspect Invite",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/invites/redeem": {
+      "post": {
+        "description": "Set the password of the account an invite link names, spend the link and start a session for it.",
+        "operationId": "redeem_invite_link_api_v1_auth_invites_redeem_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteRedeemBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Redeem Invite Link",
         "tags": [
           "auth"
         ]

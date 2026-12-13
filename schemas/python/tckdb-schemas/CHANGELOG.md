@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.209.2 - 2026-12-13
+
+No schema changed. The refusal-code list gains the account-request and invite-link codes.
+
 ## 0.209.1 - 2026-12-13
 
 No schema changed. The worked composite payloads move out of `PRODUCER_CONTRACT.md` into `WORKED_PAYLOADS.md` beside it (`python -m tckdb_schemas.contract --worked` prints its path, `tckdb_schemas.contract.worked_payloads_path()` returns it), and the excluded-routes table lists each reason once.

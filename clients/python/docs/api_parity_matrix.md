@@ -13,8 +13,8 @@ Every operation in the backend's OpenAPI document (`backend/tests/api/golden/ope
 |---|---|
 | typed | 137 |
 | raw_only | 111 |
-| not_applicable | 74 |
-| **total** | **322** |
+| not_applicable | 83 |
+| **total** | **331** |
 
 ## Typed coverage
 
@@ -369,12 +369,24 @@ Deliberately reachable only through the generic request helpers. Each group stat
 
 Admin, auth, and curator-internal surface that a producer/consumer client is not meant to drive.
 
+> Filed by a person in a browser, never by a pipeline: the public request-an-account form.
+
+| Operation | raw HTTP | typed client | iterator | example | contract test |
+|---|---|---|---|---|---|
+| `POST /api/v1/account-requests` | yes | — | — | — | — |
+
 > Admin-only operation, gated on the admin role. Out of scope for the contributor/consumer client.
 
 | Operation | raw HTTP | typed client | iterator | example | contract test |
 |---|---|---|---|---|---|
+| `GET /api/v1/admin/account-requests` | yes | — | — | — | — |
+| `GET /api/v1/admin/account-requests/{request_ref}` | yes | — | — | — | — |
+| `POST /api/v1/admin/account-requests/{request_ref}/approve` | yes | — | — | — | — |
+| `POST /api/v1/admin/account-requests/{request_ref}/decline` | yes | — | — | — | — |
 | `DELETE /api/v1/admin/accounts/{username}/groups/{group_ref}` | yes | — | — | — | — |
 | `PUT /api/v1/admin/accounts/{username}/groups/{group_ref}` | yes | — | — | — | — |
+| `DELETE /api/v1/admin/accounts/{username}/invite` | yes | — | — | — | — |
+| `POST /api/v1/admin/accounts/{username}/invite` | yes | — | — | — | — |
 | `GET /api/v1/admin/artifact-storage/capacity` | yes | — | — | — | — |
 | `POST /api/v1/admin/artifact-storage/capacity/clear` | yes | — | — | — | — |
 | `PATCH /api/v1/admin/energy-correction-schemes/{ref}/provenance` | yes | — | — | — | — |
@@ -454,6 +466,8 @@ Admin, auth, and curator-internal surface that a producer/consumer client is not
 | `GET /api/v1/auth/api-keys` | yes | — | — | — | — |
 | `POST /api/v1/auth/api-keys` | yes | — | — | — | — |
 | `DELETE /api/v1/auth/api-keys/{key_id}` | yes | — | — | — | — |
+| `POST /api/v1/auth/invites/inspect` | yes | — | — | — | — |
+| `POST /api/v1/auth/invites/redeem` | yes | — | — | — | — |
 | `POST /api/v1/auth/login` | yes | — | — | — | — |
 | `POST /api/v1/auth/logout` | yes | — | — | — | — |
 | `POST /api/v1/auth/register` | yes | — | — | — | — |
