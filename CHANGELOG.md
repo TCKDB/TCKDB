@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: formula search accepts any notation (Unreleased)
+
+- A `formula` filter on `GET /scientific/species/search`, `/species/browse` (species and van der Waals complexes), `/thermo/search` and `/species-calculations/search` finds a molecule however its formula is written. Any element order, repeated elements and condensed groups (`CH3OH` is `CH4O`, `CH3CH2OH` is `C2H6O`), an explicit 1 (`C1H4`), surrounding whitespace and parenthesised groups with a multiplier (`(CH3)2CO` is `C3H6O`) are summed and matched against the stored formula. Before, only the stored spelling (`H4N2`, not `N2H4`) matched.
+- Element symbols are case-sensitive: `Co` is cobalt and `CO` is carbon monoxide. An ion carries its charge last (`CH3+`, `SO4-2`); a formula without one is the neutral molecule.
+- `request.filter.formula_searched` carries the stored formula that was searched for, next to `request.filter.formula` as typed.
+- Text that is not a formula is refused with 422 `invalid_formula` instead of an empty 200: an unknown element symbol, a lower-case symbol, D or T, a stray character, an unbalanced parenthesis, a zero count or a malformed charge. `context` carries `reason` and `position`, and `symbol` for an unknown element; the message does not repeat the typed text. The filter is checked before any handle is looked up.
+- Browse molecules shows `Searched for <formula>` under the Formula field when it differs from what was typed, and the archive's reason for a refusal under the field. The home search reads a parenthesised formula with a multiplier, such as `(CH3)2CO`, as a formula.
+- No migration and no new environment variable. `tckdb-schemas` 0.208.1, `tckdb-client` 0.267.0. Producer contract, rejection-code client, API vocabulary and OpenAPI snapshot regenerated.
+
 ## Frontend: a link to a rejected or deprecated record opens it under a banner (Unreleased)
 
 - A species entry page, a molecule page and a reaction page, and the compare pages of the last two, read their record through a search that leaves rejected and deprecated records out by default. When that search found nothing and its `hidden_by_default` counts said records were left out, the page showed "Entry not found", "Molecule not found" or "Reaction not found" for a record that exists and is linked from method and calculation pages.

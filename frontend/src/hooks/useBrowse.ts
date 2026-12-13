@@ -34,7 +34,9 @@ const REQUEST_DEBOUNCE_MS = 200
 export type BrowseState =
     | { status: "loading" }
     | { status: "ready"; result: BrowseResult }
-    | { status: "invalid"; detail: string }
+    // `formula` is the formula text the refused request carried, so a reader can tell the refusal is about what is
+    // typed now and not about an earlier edit.
+    | { status: "invalid"; detail: string; code?: string; formula: string }
     | { status: "malformed" }
     // See `ScientificRateLimitError` -- distinct from `unavailable` because
     // "try again later" is not honest here: `requestScientificJson` already
@@ -61,7 +63,7 @@ export function useBrowse(kind: BrowseKind, filters: BrowseFilters, offset: numb
                         return
                     }
                     if (error instanceof ScientificApiError && error.status === 422) {
-                        setState({ status: "invalid", detail: error.message })
+                        setState({ status: "invalid", detail: error.message, code: error.code, formula: filters.formula })
                         return
                     }
                     if (error instanceof ScientificApiError && /malformed/i.test(error.message)) {

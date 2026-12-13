@@ -41,6 +41,7 @@ from sqlalchemy.orm import Session
 
 from app.api.error_contract import CodedValueError, reject_unsupported_filters
 from app.api.errors import NotFoundError, not_found
+from app.chemistry.formula_query import parse_formula_query
 from app.chemistry.method_families import MethodClassFilter
 from app.db.models.calculation import (
     Calculation,
@@ -246,6 +247,9 @@ def search_species_calculations(
     _validate_ranking(request)
     if request.smiles is not None:
         query_identity_and_charge(request.smiles, charge=request.charge)
+    # Read before any lookup: a ref path ignores the formula, and a formula that is not one is still refused.
+    if request.formula is not None:
+        parse_formula_query(request.formula)
 
     # Reconcile species_id+species_ref, species_entry_id+
     # species_entry_ref, and level_of_theory_id+level_of_theory_ref.
@@ -1409,6 +1413,8 @@ def _filter_echo(request: SpeciesCalculationsSearchRequest) -> dict[str, object]
         v = getattr(request, field)
         if v is not None:
             echo[field] = v
+    if request.formula is not None:
+        echo["formula_searched"] = parse_formula_query(request.formula)
     if request.electronic_state_kind is not None:
         echo["electronic_state_kind"] = request.electronic_state_kind.value
     if request.species_entry_kind is not None:

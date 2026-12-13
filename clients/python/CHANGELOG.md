@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.267.0
+
+`RejectionCode` gains `INVALID_FORMULA`. No client behaviour changed.
+
 ## 0.266.0
 
 Types only: no client behaviour changed.

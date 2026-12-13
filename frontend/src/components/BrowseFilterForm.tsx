@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { useMemo, type ReactNode } from "react"
 import type { BrowseFilters, BrowseKind } from "../api/browseApi"
 import { loadBasisSets, loadMethods, loadReactionFamilies, loadSoftwareNames, loadSoftwareVersions, loadWorkflowToolNames, loadWorkflowToolVersions } from "../api/vocabApi"
 import type { VocabRecordKind } from "../api/vocabApi"
@@ -26,10 +26,14 @@ function fieldId(label: string) {
  * pattern rather than `IdentifierSearch`'s submit-on-Enter form: a
  * catalogue narrowing is closer to "pick a facet" than "submit a query".
  */
-export function BrowseFilterForm({ kind, filters, onChange }: {
+export function BrowseFilterForm({ kind, filters, onChange, formulaNote, formulaError }: {
     kind: BrowseKind
     filters: BrowseFilters
     onChange: (patch: Partial<BrowseFilters>) => void
+    /** The Hill formula the archive searched for, when it differs from what was typed. */
+    formulaNote?: string | null
+    /** The archive's reason the typed formula is not a formula. */
+    formulaError?: string | null
 }) {
     // "reaction" shows none of charge/multiplicity/the six
     // provenance selects -- `/reactions/browse` accepts none of them (see
@@ -50,7 +54,7 @@ export function BrowseFilterForm({ kind, filters, onChange }: {
                  * moving the whole group first is enough -- no need to
                  * flatten it.
                  */}
-                {kind !== "transition_state" && !isReaction && <CompositionFields filters={filters} onChange={onChange} />}
+                {kind !== "transition_state" && !isReaction && <CompositionFields filters={filters} onChange={onChange} formulaNote={formulaNote} formulaError={formulaError} />}
                 {kind === "transition_state" && <TransitionStateFindabilityFields filters={filters} onChange={onChange} />}
                 {isReaction && <ReactionFindabilityFields filters={filters} onChange={onChange} />}
 
@@ -73,7 +77,12 @@ export function BrowseFilterForm({ kind, filters, onChange }: {
     )
 }
 
-function CompositionFields({ filters, onChange }: { filters: BrowseFilters; onChange: (patch: Partial<BrowseFilters>) => void }) {
+function CompositionFields({ filters, onChange, formulaNote, formulaError }: {
+    filters: BrowseFilters
+    onChange: (patch: Partial<BrowseFilters>) => void
+    formulaNote?: string | null
+    formulaError?: string | null
+}) {
     return <>
         {/* Structure leads Formula: a SMILES is what a chemist reaches for
             first, and this archive is searched by structure far more often
@@ -81,7 +90,14 @@ function CompositionFields({ filters, onChange }: { filters: BrowseFilters; onCh
             Formula"); the same order is already applied to the exact-
             identifier search on the home page. */}
         <StructureField filters={filters} onChange={onChange} />
-        <TextField label="Formula" onChange={(value) => onChange({ formula: value })} value={filters.formula} />
+        <TextField
+            error={formulaError}
+            hint="Any element order: CH3OH, H4C, (CH3)2CO. Element symbols are case-sensitive: Co is cobalt, CO is carbon monoxide."
+            label="Formula"
+            note={formulaNote ? <>Searched for <code>{formulaNote}</code></> : null}
+            onChange={(value) => onChange({ formula: value })}
+            value={filters.formula}
+        />
         <TextField label="Elements" onChange={(value) => onChange({ elements: value })} placeholder="C,N,S" value={filters.elements} />
         <SelectField
             label="Element match"
@@ -488,15 +504,22 @@ function EvidenceChecks({ filters, onChange }: { filters: BrowseFilters; onChang
 }
 
 /** A text field. Its `hint` opens from a "?" beside the label, so nothing takes space until asked for. */
-function TextField({ label, value, onChange, placeholder, hint }: {
+function TextField({ label, value, onChange, placeholder, hint, note, error }: {
     label: string
     value: string
     onChange: (value: string) => void
     placeholder?: string
     hint?: string
+    /** What the archive did with the text, shown under the input. */
+    note?: ReactNode
+    /** Why the archive refused the text, shown under the input. */
+    error?: string | null
 }) {
     const id = fieldId(label)
     const hintId = `${id}-hint`
+    const noteId = `${id}-note`
+    const errorId = `${id}-error`
+    const describedBy = [hint ? hintId : null, note ? noteId : null, error ? errorId : null].filter(Boolean).join(" ")
     return (
         <div className="browse-filter-field">
             <div className="browse-filter-field-head">
@@ -504,12 +527,15 @@ function TextField({ label, value, onChange, placeholder, hint }: {
                 {hint && <Term note={hint} label={`About ${label}`} popoverId={hintId}>?</Term>}
             </div>
             <input
-                aria-describedby={hint ? hintId : undefined}
+                aria-describedby={describedBy || undefined}
+                aria-invalid={error ? true : undefined}
                 id={id}
                 onChange={(event) => onChange(event.target.value)}
                 placeholder={placeholder}
                 value={value}
             />
+            {note && !error && <p className="browse-filter-note" id={noteId}>{note}</p>}
+            {error && <p className="browse-filter-error" id={errorId} role="alert">{error}</p>}
         </div>
     )
 }

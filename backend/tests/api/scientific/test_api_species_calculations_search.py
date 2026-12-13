@@ -270,3 +270,43 @@ def test_post_submission_ref_omitted_for_anonymous_caller(client, db_session):
     assert resp.status_code == 200
     rec = resp.json()["records"][0]
     assert "submission_ref" not in rec["provenance"]
+
+
+def test_get_by_a_reordered_formula_finds_the_calculations_and_states_what_was_searched(client, db_session):
+    _, entry = _seed(db_session, smiles="[OH]")
+    calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
+
+    resp = client.get("/api/v1/scientific/species-calculations/search?formula=OH")
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert calc.public_ref in {r["calculation"]["calculation_ref"] for r in body["records"]}
+    assert body["request"]["filter"]["formula"] == "OH"
+    assert body["request"]["filter"]["formula_searched"] == "HO"
+
+
+def test_get_by_a_formula_that_does_not_parse_is_a_coded_422(client, db_session):
+    resp = client.get("/api/v1/scientific/species-calculations/search?formula=C(H")
+
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["code"] == "invalid_formula"
+
+
+def test_a_formula_that_does_not_parse_is_refused_even_with_a_species_ref(client, db_session):
+    species, _ = _seed(db_session, smiles="CC")
+
+    resp = client.get(
+        f"/api/v1/scientific/species-calculations/search?species_ref={species.public_ref}&formula=C(H"
+    )
+
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["code"] == "invalid_formula"
+
+
+def test_a_formula_that_does_not_parse_is_refused_before_a_missing_handle_is_looked_up(client, db_session):
+    resp = client.get(
+        "/api/v1/scientific/species-calculations/search?species_entry_id=999999&formula=C(H"
+    )
+
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["code"] == "invalid_formula"
