@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.chemistry.formula_query import parse_formula_query
 from app.db.models.common import SubmissionRecordType
 from app.db.models.thermo import Thermo
 from app.schemas.reads._method_family import echo_source_provenance
@@ -311,6 +312,8 @@ def _filter_echo(request: ThermoSearchRequest) -> dict[str, object]:
         v = getattr(request, field)
         if v is not None:
             echo[field] = v
+    if request.formula is not None:
+        echo["formula_searched"] = parse_formula_query(request.formula)
     if request.electronic_state_kind is not None:
         echo["electronic_state_kind"] = request.electronic_state_kind.value
     if request.species_entry_kind is not None:

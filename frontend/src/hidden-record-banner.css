@@ -1,0 +1,28 @@
+/* `components/HiddenRecordBanner.tsx`: the notice over a rejected or deprecated record opened by its link. Design tokens only. */
+.hidden-record-banner {
+    display: grid;
+    gap: var(--s-2);
+    max-width: var(--measure-prose);
+    margin: 0 0 var(--s-5);
+    padding: var(--s-3) var(--s-4);
+    border: 1px solid var(--notice-border);
+    border-left-width: 3px;
+    border-radius: var(--radius);
+    background: var(--notice-bg);
+    color: var(--notice-text);
+    font: var(--type-value-font);
+}
+
+.hidden-record-banner p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.hidden-record-banner-title {
+    font: var(--type-heading-3-font);
+    letter-spacing: var(--type-heading-3-tracking);
+}
+
+.hidden-record-banner-note {
+    white-space: pre-wrap;
+}

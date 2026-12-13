@@ -426,3 +426,69 @@ describe("ReactionOverviewPage -- electronic-state labels and term symbols", () 
         expectNoDepositorText()
     })
 })
+
+describe("ReactionOverviewPage -- every entry hidden by default", () => {
+    const HIDDEN_REF = "rxn_allentrieshiddenabcdefghijk"
+
+    function allHidden(status: "rejected" | "deprecated") {
+        const reads: URLSearchParams[] = []
+        server.use(http.get("/api/v1/scientific/reactions/search", ({ request }) => {
+            const query = new URL(request.url).searchParams
+            reads.push(query)
+            if (query.get(`include_${status}`) === "true") {
+                const response = searchResponse()
+                response.records = response.records.map((record) => ({ ...record, reaction_ref: HIDDEN_REF, review: { status } }))
+                return HttpResponse.json(response)
+            }
+            return HttpResponse.json({
+                review_summary: { total: 0, not_reviewed: 0, approved: 0, under_review: 0, deprecated: 0, rejected: 0 },
+                records: [],
+                pagination: { offset: 0, limit: 50, returned: 0, total: 0 },
+                request: { hidden_by_default: { counts: { rejected: 0, deprecated: 0, [status]: 2 }, include_with: { rejected: "include_rejected=true", deprecated: "include_deprecated=true" }, counted: "reaction_entries" } },
+            })
+        }))
+        page(HIDDEN_REF)
+        return reads
+    }
+
+    it("lists the entries under a banner when every one was deprecated", async () => {
+        const reads = allHidden("deprecated")
+        expect(await screen.findByText("Every entry of this reaction was deprecated")).toBeVisible()
+        expect(screen.getByText(/left out of default lists/)).toBeVisible()
+        expect(screen.queryByText("Reaction not found")).not.toBeInTheDocument()
+        expect(screen.getAllByRole("row").slice(1)).toHaveLength(2)
+        expect(reads.some((query) => query.has("include_deprecated"))).toBe(true)
+        expect(reads.some((query) => query.has("include_rejected"))).toBe(false)
+    })
+
+    it("names rejected entries as rejected", async () => {
+        allHidden("rejected")
+        expect(await screen.findByText("Every entry of this reaction was rejected")).toBeVisible()
+    })
+
+    it("still says not found after one read when the reaction does not exist", async () => {
+        const reads: URLSearchParams[] = []
+        server.use(http.get("/api/v1/scientific/reactions/search", ({ request }) => {
+            reads.push(new URL(request.url).searchParams)
+            return HttpResponse.json({
+                review_summary: { total: 0, not_reviewed: 0, approved: 0, under_review: 0, deprecated: 0, rejected: 0 },
+                records: [], pagination: { offset: 0, limit: 50, returned: 0, total: 0 },
+            })
+        }))
+        page("rxn_doesnotexistabcdefghijklmn")
+        expect(await screen.findByText("Reaction not found")).toBeVisible()
+        expect(reads.every((query) => !query.has("include_rejected") && !query.has("include_deprecated"))).toBe(true)
+    })
+
+    it("shows no banner and asks for no hidden records when the reaction is visible", async () => {
+        const reads: URLSearchParams[] = []
+        server.use(http.get("/api/v1/scientific/reactions/search", ({ request }) => {
+            reads.push(new URL(request.url).searchParams)
+            return HttpResponse.json(searchResponse())
+        }))
+        page(REACTION_REF)
+        await screen.findByRole("link", { name: "Reaction entry: Version 1" })
+        expect(screen.queryByText(/Every entry of this reaction/)).not.toBeInTheDocument()
+        expect(reads.every((query) => !query.has("include_rejected") && !query.has("include_deprecated"))).toBe(true)
+    })
+})

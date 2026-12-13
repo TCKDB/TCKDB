@@ -2420,6 +2420,7 @@ Refusals a client can receive that no producer route's code path was traced to: 
 - `include_not_implemented_yet` (422)
 - `include_reference_needs_scientific_route` (422)
 - `invalid_cursor` (422)
+- `invalid_formula` (422)
 - `invalid_pagination` (422)
 - `invalid_property_kind` (422)
 - `invalid_range` (422)

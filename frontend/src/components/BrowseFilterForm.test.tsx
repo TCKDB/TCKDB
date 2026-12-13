@@ -1083,3 +1083,34 @@ describe("Reactant and product structures: the matching rules sit in notes opene
         expect(reactantNote.id).not.toBe(productNote.id)
     })
 })
+
+describe("the Formula field's note and error", () => {
+    function renderFormula(props: { formulaNote?: string | null; formulaError?: string | null }) {
+        server.use(...metaHandlers())
+        render(<BrowseFilterForm filters={EMPTY_BROWSE_FILTERS} formulaError={props.formulaError} formulaNote={props.formulaNote} kind="species" onChange={() => {}} />)
+        return screen.getByLabelText("Formula")
+    }
+
+    it("states the formula searched for, and describes the input with it", () => {
+        const input = renderFormula({ formulaNote: "CH4O" })
+        const note = screen.getByText(/Searched for/)
+        expect(note).toHaveTextContent("Searched for CH4O")
+        expect(input.getAttribute("aria-describedby")).toContain(note.id)
+        expect(input).not.toHaveAttribute("aria-invalid")
+    })
+
+    it("shows the refusal as an alert under the input and marks the input invalid", () => {
+        const input = renderFormula({ formulaError: "Not a molecular formula." })
+        const error = screen.getByRole("alert")
+        expect(error).toHaveTextContent("Not a molecular formula.")
+        expect(input).toHaveAttribute("aria-invalid", "true")
+        expect(input.getAttribute("aria-describedby")).toContain(error.id)
+    })
+
+    it("shows neither without a note or an error", () => {
+        const input = renderFormula({})
+        expect(screen.queryByText(/Searched for/)).not.toBeInTheDocument()
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+        expect(input).not.toHaveAttribute("aria-invalid")
+    })
+})

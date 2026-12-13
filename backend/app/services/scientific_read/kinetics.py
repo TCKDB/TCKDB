@@ -110,6 +110,7 @@ from app.services.composite_verification import verify_composite_calculations
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.reaction_orientation import rate_orientations
 from app.services.scientific_read import reference_tier
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.common import (
     attach_rests_on,
     build_pagination,
@@ -1181,11 +1182,13 @@ class _CalcMeta:
         "id",
         "lot_aux_basis",
         "lot_basis",
+        "lot_basis_name",
         "lot_cabs_basis",
         "lot_core_treatment",
         "lot_dispersion",
         "lot_id",
         "lot_method",
+        "lot_method_name",
         "lot_pno_truncation",
         "lot_ref",
         "lot_relativistic_hamiltonian",
@@ -1228,6 +1231,8 @@ class _CalcMeta:
         lot_relativistic_hamiltonian: RelativisticHamiltonian | None = None,
         lot_pno_truncation: PnoTruncation | None = None,
         lot_ri_approximation: RiApproximation | None = None,
+        lot_method_name: str | None = None,
+        lot_basis_name: str | None = None,
     ):
         self.composite_scheme = composite_scheme
         self.id = id
@@ -1237,6 +1242,8 @@ class _CalcMeta:
         self.lot_ref = lot_ref
         self.lot_method = lot_method
         self.lot_basis = lot_basis
+        self.lot_method_name = lot_method_name
+        self.lot_basis_name = lot_basis_name
         self.lot_dispersion = lot_dispersion
         self.lot_solvent = lot_solvent
         self.lot_core_treatment = lot_core_treatment
@@ -1310,6 +1317,7 @@ def _calc_metadata(
         .where(Calculation.id.in_(calc_ids))
     ).all()
     schemes = composite_scheme_summaries(session, [row[3] for row in rows])
+    names = catalogue_names(session)
     return {
         row[0]: _CalcMeta(
             id=row[0],
@@ -1320,6 +1328,8 @@ def _calc_metadata(
             lot_ref=row[5],
             lot_method=row[6],
             lot_basis=row[7],
+            lot_method_name=names.method_name(row[6]),
+            lot_basis_name=names.basis_name(row[7]),
             lot_dispersion=row[8],
             lot_solvent=row[9],
             software_release_id=row[10],
@@ -1864,6 +1874,8 @@ def _lot_summary_for_calc(meta: _CalcMeta | None) -> LevelOfTheorySummary | None
         level_of_theory_ref=meta.lot_ref,
         method=meta.lot_method or "",
         basis=meta.lot_basis,
+        method_name=meta.lot_method_name,
+        basis_name=meta.lot_basis_name,
         dispersion=meta.lot_dispersion,
         solvent=meta.lot_solvent,
         core_treatment=meta.lot_core_treatment,
@@ -1991,6 +2003,14 @@ def _build_kinetics_levels(
         energy_source=derived.energy_source,
         geometry_source=derived.geometry_source,
         frequency_source=derived.frequency_source,
+        # The program of the calculation each level was read from; no level, no program.
+        geometry_software_release=(
+            _software_summary_for_calc(calc_meta.get(ts_opt_calc_id)) if geometry is not None else None
+        ),
+        frequency_software_release=(
+            _software_summary_for_calc(calc_meta.get(ts_freq_calc_id)) if frequency is not None else None
+        ),
+        energy_software_release=_software_summary_for_calc(energy_meta) if energy_summary is not None else None,
         composite_energy_verification=record_composite_verification(
             energy_source=derived.energy_source,
             typed_composite_ids=[ts_sp_calc_id] if ts_sp_calc_id is not None and energy_is_composite else [],
@@ -2031,16 +2051,18 @@ def _without_levels_from_withheld_calculations(
     opt, freq, sp = (c is not None and c in withheld for c in (opt_calc_id, freq_calc_id, sp_calc_id))
     update: dict[str, object] = {}
     if (freq and levels.frequency_source == "freq") or (opt and levels.frequency_source == "opt"):
-        update.update(frequency=None, frequency_source=None)
+        update.update(frequency=None, frequency_source=None, frequency_software_release=None)
     if (opt and levels.geometry_source == "opt") or (sp and levels.geometry_source == "composite_recipe"):
-        update.update(geometry=None, geometry_source=None)
+        update.update(geometry=None, geometry_source=None, geometry_software_release=None)
     if (
         (sp and levels.energy_source in ("sp", "composite"))
         or (opt and levels.energy_source == "opt")
     ):
-        update.update(energy=None, energy_source=None, composite_energy_verification=None)
+        update.update(
+            energy=None, energy_source=None, composite_energy_verification=None, energy_software_release=None
+        )
     if (sp and levels.frequency_source == "composite_recipe"):
-        update.update(frequency=None, frequency_source=None)
+        update.update(frequency=None, frequency_source=None, frequency_software_release=None)
     if not update:
         return levels
     masked = levels.model_copy(update=update)

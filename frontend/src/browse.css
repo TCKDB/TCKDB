@@ -125,6 +125,25 @@
     cursor: not-allowed;
 }
 
+.browse-filter-note,
+.browse-filter-error {
+    margin: 0;
+    font: var(--type-note-font);
+    overflow-wrap: anywhere;
+}
+
+.browse-filter-note {
+    color: var(--muted);
+}
+
+.browse-filter-error {
+    color: var(--warning);
+}
+
+.browse-filter-field input[aria-invalid="true"] {
+    border-color: var(--warning);
+}
+
 .browse-filter-hint {
     max-width: var(--measure-note);
     margin: 0;

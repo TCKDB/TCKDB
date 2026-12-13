@@ -60,6 +60,20 @@ def test_every_construction_site_passes_the_legacy_shape():
     assert missing == [], f"ScientificLevelsSummary built without legacy_composite_shape at: {missing}"
 
 
+_ROLE_PROGRAMS = ("geometry_software_release", "frequency_software_release", "energy_software_release")
+
+
+def test_every_construction_site_passes_the_program_of_each_role():
+    """Each ``*_software_release`` defaults to ``None``, which reads as "no program recorded for that role".
+
+    A builder that forgot one would silently drop a program that is on record, so each site passes all three.
+    """
+    assert len(_calls()) >= 4
+    for keyword in _ROLE_PROGRAMS:
+        missing = [_site(p, line) for p, line, kw, _ in _calls() if keyword not in kw]
+        assert missing == [], f"ScientificLevelsSummary built without {keyword} at: {missing}"
+
+
 def test_no_construction_site_passes_notation():
     passed = [_site(p, line) for p, line, kw, _ in _calls() if "notation" in kw]
     assert passed == [], f"notation is derived on read and must not be passed: {passed}"

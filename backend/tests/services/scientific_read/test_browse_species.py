@@ -12,19 +12,21 @@ from __future__ import annotations
 import pytest
 from rdkit import Chem
 from rdkit.Chem import inchi as _inchi
+from sqlalchemy import select
+from tckdb_schemas.coded_error import CodedValidationError
 
 from app.db.models.common import (
     RecordReviewStatus,
     SpeciesEntryStateKind,
     SubmissionRecordType,
 )
-from app.db.models.species import SpeciesEntry
+from app.db.models.species import Species, SpeciesEntry
 from app.schemas.reads.scientific_species import (
     ElementMatchMode,
     SpeciesBrowseRequest,
     SpeciesEntrySectionRefs,
 )
-from app.services.scientific_read.species import browse_species
+from app.services.scientific_read.species import _formula_expr, browse_species
 from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
@@ -168,15 +170,136 @@ def test_browse_by_formula_narrows_and_is_served_back(db_session):
     assert all(r.formula == "H2O" for r in response.records)
 
 
-def test_browse_by_formula_nonexistent_returns_empty(db_session):
+def test_browse_by_formula_that_matches_no_species_returns_empty(db_session):
     make_species(db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("BRFX"))
 
-    response = browse_species(
-        db_session, _request(formula="DOES_NOT_EXIST")
-    )
+    response = browse_species(db_session, _request(formula="XeF99999"))
 
     assert response.records == []
     assert response.pagination.total == 0
+
+
+# One species per row; the typed formulas are every way a chemist writes it.
+_FORMULA_SPECIES = {
+    "methane": ("C", 0, 1),
+    "methanol": ("CO", 0, 1),
+    "hydrazine": ("NN", 0, 1),
+    "ethanol": ("CCO", 0, 1),
+    "acetone": ("CC(C)=O", 0, 1),
+    "hydroxyl": ("[OH]", 0, 2),
+    "methyl": ("[CH3]", 0, 2),
+    "methyl_cation": ("[CH3+]", 1, 1),
+    "cobalt": ("[Co]", 0, 4),
+    "carbon_monoxide": ("[C-]#[O+]", 0, 1),
+}
+
+
+@pytest.fixture
+def formula_species(db_session):
+    return {
+        name: make_species(
+            db_session,
+            smiles=smiles,
+            charge=charge,
+            multiplicity=multiplicity,
+            inchi_key=next_inchi_key(f"BRVAR{index}"),
+        )
+        for index, (name, (smiles, charge, multiplicity)) in enumerate(_FORMULA_SPECIES.items())
+    }
+
+
+@pytest.mark.parametrize(
+    ("typed", "found"),
+    [
+        ("CH4", "methane"),
+        ("H4C", "methane"),
+        ("C1H4", "methane"),
+        (" CH4 ", "methane"),
+        ("CH4O", "methanol"),
+        ("CH3OH", "methanol"),
+        ("HOCH3", "methanol"),
+        ("N2H4", "hydrazine"),
+        ("H4N2", "hydrazine"),
+        ("CH3CH2OH", "ethanol"),
+        ("C2H6O", "ethanol"),
+        ("(CH3)2CO", "acetone"),
+        ("C3H6O", "acetone"),
+        ("OH", "hydroxyl"),
+        ("HO", "hydroxyl"),
+        ("CH3", "methyl"),
+        ("CH3+", "methyl_cation"),
+        ("Co", "cobalt"),
+        ("CO", "carbon_monoxide"),
+    ],
+)
+def test_browse_by_formula_finds_the_species_however_it_is_written(db_session, formula_species, typed, found):
+    response = browse_species(db_session, _request(formula=typed))
+
+    returned = {r.species_id for r in response.records}
+    assert formula_species[found].id in returned
+    others = {s.id for name, s in formula_species.items() if name != found}
+    # Every species seeded here has its own formula, so none of the others may match.
+    assert not (returned & others)
+
+
+@pytest.mark.parametrize(
+    ("smiles", "charge", "multiplicity"),
+    [
+        ("Cl", 0, 1),
+        ("F", 0, 1),
+        ("[AlH3]", 0, 1),
+        ("[Ca]([H])[H]", 0, 1),
+        ("[Na]O", 0, 1),
+        ("OS(=O)(=O)O", 0, 1),
+        ("[O-]S(=O)(=O)[O-]", -2, 1),
+        ("[NH4+]", 1, 1),
+        ("[OH-]", -1, 1),
+        ("FC(F)(F)Cl", 0, 1),
+        ("C[Si](C)(C)C", 0, 1),
+    ],
+)
+def test_browse_finds_a_species_by_the_formula_the_archive_serves_for_it(db_session, smiles, charge, multiplicity):
+    """The parser and the cartridge agree on the stored notation, element order and charge suffix included."""
+    species = make_species(
+        db_session, smiles=smiles, charge=charge, multiplicity=multiplicity, inchi_key=next_inchi_key("BRSERVED")
+    )
+    stored = db_session.scalar(select(_formula_expr()).where(Species.id == species.id))
+
+    response = browse_species(db_session, _request(formula=stored))
+
+    assert species.id in {r.species_id for r in response.records}
+    assert response.request.filter["formula_searched"] == stored
+
+
+def test_browse_cobalt_and_carbon_monoxide_do_not_find_each_other(db_session, formula_species):
+    cobalt = {r.species_id for r in browse_species(db_session, _request(formula="Co")).records}
+    monoxide = {r.species_id for r in browse_species(db_session, _request(formula="CO")).records}
+
+    assert formula_species["cobalt"].id in cobalt
+    assert formula_species["carbon_monoxide"].id not in cobalt
+    assert formula_species["carbon_monoxide"].id in monoxide
+    assert formula_species["cobalt"].id not in monoxide
+
+
+def test_browse_echoes_the_formula_it_searched_for(db_session):
+    response = browse_species(db_session, _request(formula="N2H4"))
+
+    assert response.request.filter["formula"] == "N2H4"
+    assert response.request.filter["formula_searched"] == "H4N2"
+
+
+def test_browse_echoes_no_formula_searched_without_a_formula(db_session):
+    response = browse_species(db_session, _request())
+
+    assert "formula_searched" not in response.request.filter
+
+
+@pytest.mark.parametrize("typed", ["ch4", "Xx4", "C(H4", "CH4)", "C0H4", "C H4", "D2O", "CH4+0", ""])
+def test_browse_refuses_a_formula_that_does_not_parse(db_session, typed):
+    with pytest.raises(CodedValidationError) as caught:
+        browse_species(db_session, _request(formula=typed))
+
+    assert caught.value.code == "invalid_formula"
 
 
 # ---------------------------------------------------------------------------

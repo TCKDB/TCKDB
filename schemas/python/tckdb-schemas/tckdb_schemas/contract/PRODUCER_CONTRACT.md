@@ -236,6 +236,10 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 `EnergyTransferIn` gains optional `scientific_origin` (`computed`, `experimental` or `estimated`) and `literature` (the fragment transport uses). An omitted origin is stored as not stated, not as `computed`.
 
+### 0.208.1 - 2026-12-13
+
+No schema changed. The refusal-code list gains `invalid_formula` (422: a `formula` filter on a species, thermo or species-calculations read whose text is not a molecular formula; `context` carries `reason`, `position` and, for an unknown element symbol, `symbol`; the message never repeats the typed text).
+
 ### 0.208.0 - 2026-12-13
 
 `ArtifactIn` gains `content_encoding`, `identity` (the default, unchanged) or `zstd`: `content_base64` then holds one zstd frame of the file, and `sha256` and `bytes` are required and describe the raw file. The server decompresses it once, while the request is validated, never past the declared `bytes`; a declared size over 64 MiB, or raw artifacts totalling over 200 MiB in one request, are refused before any decode. New 422 codes: `artifact_decompression_failed`, `artifact_decompressed_too_large`, `artifact_zstd_declaration_missing`. The package needs `zstandard>=0.23` and `pydantic>=2.7`.
@@ -247,10 +251,6 @@ No schema changed. The `artifact_integrity_failed` escape hatch no longer names 
 ### 0.207.12 - 2026-12-12
 
 No schema changed. Approving a record returns `superseded_records_kept`; `required_sources_not_approved` (409) also covers an approval the database refuses at commit.
-
-### 0.207.11 - 2026-12-12
-
-No schema changed. The refusal-code list gains `selection_source_withdrawn` (422: a release selection, or a publish of a release holding one, names a record with a rejected or deprecated required source; the message names the record and each source by public ref and status). A source that was never approved or was reopened for review does not raise it.
 
 ## Every producer route
 

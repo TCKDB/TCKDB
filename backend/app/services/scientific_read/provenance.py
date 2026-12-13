@@ -89,6 +89,7 @@ from app.services.scientific_read.calculations import (
     _build_scan_include_summary,
     build_calculation_trust_fragment,
 )
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.common import (
     detail_visible_statuses,
     evidence_withheld_under_profile,
@@ -913,6 +914,8 @@ def _build_calculations_section(
                     level_of_theory_ref=row[4],
                     method=row[5] or "",
                     basis=row[6],
+                    method_name=catalogue_names(session).method_name(row[5] or ""),
+                    basis_name=catalogue_names(session).basis_name(row[6]),
                     dispersion=row[7],
                     solvent=row[8],
                     core_treatment=row[15],
