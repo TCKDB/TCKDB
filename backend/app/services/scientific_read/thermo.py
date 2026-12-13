@@ -86,6 +86,7 @@ from app.services.calculation_levels import (
 from app.services.composite_verification import verify_composite_calculations
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.scientific_read import reference_tier
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.common import (
     attach_rests_on,
     build_pagination,
@@ -1077,6 +1078,7 @@ def _calc_lot_meta(session: Session, calc_ids: set[int]) -> dict[int, dict]:
         .where(Calculation.id.in_(calc_ids))
     ).all()
     schemes = composite_scheme_summaries(session, [row[2] for row in rows])
+    names = catalogue_names(session)
     return {
         row[0]: {
             "type": row[1],
@@ -1084,6 +1086,8 @@ def _calc_lot_meta(session: Session, calc_ids: set[int]) -> dict[int, dict]:
             "lot_ref": row[3],
             "lot_method": row[4],
             "lot_basis": row[5],
+            "lot_method_name": names.method_name(row[4]),
+            "lot_basis_name": names.basis_name(row[5]),
             "lot_dispersion": row[6],
             "lot_solvent": row[7],
             "composite_scheme": schemes.get(row[2]),
@@ -1419,6 +1423,8 @@ def _lot_summary(meta: dict) -> LevelOfTheorySummary | None:
         level_of_theory_ref=meta["lot_ref"],
         method=meta["lot_method"] or "",
         basis=meta["lot_basis"],
+        method_name=meta["lot_method_name"],
+        basis_name=meta["lot_basis_name"],
         dispersion=meta["lot_dispersion"],
         solvent=meta["lot_solvent"],
         core_treatment=meta["lot_core_treatment"],

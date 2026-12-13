@@ -129,6 +129,7 @@ from app.schemas.reads.scientific_common import (
 from app.services.composite_verification import verify_composite_calculation
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.execution_environment_integrity import manifest_integrity_evidence
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.common import (
     fetch_review_badges,
     linked_evidence_predicate,
@@ -822,6 +823,8 @@ def _build_lot_summary(
         level_of_theory_ref=lot.public_ref,
         method=lot.method,
         basis=lot.basis,
+        method_name=catalogue_names(session).method_name(lot.method),
+        basis_name=catalogue_names(session).basis_name(lot.basis),
         dispersion=lot.dispersion,
         solvent=lot.solvent,
         spin_treatment=lot.spin_treatment,

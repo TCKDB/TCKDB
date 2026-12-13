@@ -65,6 +65,7 @@ from app.db.models.common import CalculationType, SubmissionRecordType
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.species import ConformerObservation
 from app.schemas.reads.scientific_common import LevelOfTheorySummary
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.common import linked_evidence_predicate, where_visible
 from app.services.scientific_read.composite_binding import composite_scheme_summaries
 
@@ -217,6 +218,8 @@ def _build(
             level_of_theory_ref=row.public_ref,
             method=row.method,
             basis=row.basis,
+            method_name=catalogue_names(session).method_name(row.method),
+            basis_name=catalogue_names(session).basis_name(row.basis),
             dispersion=row.dispersion,
             solvent=row.solvent,
             core_treatment=row.core_treatment,

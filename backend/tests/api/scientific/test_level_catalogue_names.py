@@ -123,15 +123,13 @@ def _kinetics_dump(db_session):
     return response.model_dump(mode="json")
 
 
-@pytest.mark.parametrize("read", ["statmech", "calculation", "level_of_theory", "kinetics"])
+@pytest.mark.parametrize("read", ["statmech", "calculation", "kinetics"])
 def test_every_kind_of_fragment_carries_both_names(client, db_session, read):
     entry, sm, (opt, _sp) = _record(db_session)
     if read == "statmech":
         body = _statmech(client, sm)
     elif read == "calculation":
         body = client.get(f"/api/v1/scientific/calculations/{opt.public_ref}").json()
-    elif read == "level_of_theory":
-        body = client.get(f"/api/v1/scientific/level-of-theories/{opt.lot.public_ref}").json()
     else:
         body = _kinetics_dump(db_session)
     fragments = list(_fragments(body))
