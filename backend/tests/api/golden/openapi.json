@@ -32314,6 +32314,17 @@
             ],
             "title": "Basis"
           },
+          "basis_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis Name"
+          },
           "cabs_basis": {
             "anyOf": [
               {
@@ -32380,6 +32391,17 @@
           "method": {
             "title": "Method",
             "type": "string"
+          },
+          "method_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method Name"
           },
           "pno_truncation": {
             "anyOf": [
@@ -60594,7 +60616,7 @@
         "type": "object"
       },
       "ScientificLevelsSummary": {
-        "description": "Geometry / frequency / energy levels of theory, derived at read time.\n\n``geometry``, ``frequency``, ``energy`` and ``energy_source`` are never\nstored, and never behind an ``include=`` token: recomputed on\nevery read from whichever ``opt``/``freq``/``sp``/``composite``/\n``imported`` source calculations the record links right now, per\n``app.services.calculation_levels.derive_levels`` (R1):\n\n* ``geometry`` — the ``opt`` role's level of theory; when no ``opt``\n  is linked, the internal geometry level of a linked program-run\n  ``composite`` that has an output geometry of its own (its scheme's\n  recipe level), ``geometry_source=\"composite_recipe\"``.\n* ``frequency`` — the ``freq`` role's level, or the ``opt``'s own\n  level when no separate ``freq`` is linked but the optimisation\n  calculation itself carries frequency results; failing both, the\n  internal frequency level of that composite's scheme\n  (``frequency_source=\"composite_recipe\"``).\n* ``energy`` — a linked ``composite``'s level when exactly one\n  composite level is linked; otherwise the linked ``sp``s' shared\n  level when they agree; otherwise the ``opt``'s own level (an\n  optimisation's final energy *is* the single-point value at its own\n  level of theory); otherwise a linked ``imported`` calculation's\n  level; ``null`` when linked ``sp``s (or ``composite``s) disagree on\n  level of theory (see ``energy_source=\"ambiguous\"`` below).\n* ``energy_source`` names which role answered ``energy`` -- ``'composite'``,\n  ``'sp'``, ``'opt'``, or ``'imported'`` -- or ``'ambiguous'``\n  when two or more linked ``sp`` calculations (a multi-conformer\n  ensemble's per-conformer single points, say) or two or more linked\n  ``composite`` calculations run at different\n  levels of theory, so no single energy level of theory can be\n  reported for the record as a whole; or ``null`` when nothing\n  linked can answer it.\n* ``geometry_source`` is ``'opt'`` or ``'composite_recipe'`` (or ``null``\n  when ``geometry`` is); ``frequency_source`` is ``'freq'``, ``'opt'``\n  or ``'composite_recipe'`` (or ``null`` when ``frequency`` is). A\n  ``'composite_recipe'`` level is what the named method runs\n  internally, stated by the method's catalogue entry, not a\n  calculation anybody deposited.\n\nAny field may be ``null`` independently of the others: a record with\nonly a ``freq`` link, for instance, reports a ``frequency`` level and\n``geometry``/``energy`` both ``null``.\n\n``notation`` is the chemist's shorthand for the two levels that matter to a\nnumber, derived from ``energy`` and ``geometry`` on every read and never\nstored (see :func:`levels_notation` for the exact rules).\n\n``composite_energy_verification`` is set when the record's energy comes from\na ``composite`` calculation (``energy_source=\"composite\"``): how far that\nenergy has been checked. ``null`` for every other source, and for a record\nwhose composite energy is ``\"ambiguous\"``.\n\n``legacy_composite_shape`` annotates a record built the way depositors did\nbefore the ``composite`` calculation type existed. It is an annotation only:\nthe levels above are derived exactly as they always were.\n\n``declared_energy`` is the one exception to \"derived at read time\": see\nits field comment.",
+        "description": "Geometry / frequency / energy levels of theory, derived at read time.\n\n``geometry``, ``frequency``, ``energy`` and ``energy_source`` are never\nstored, and never behind an ``include=`` token: recomputed on\nevery read from whichever ``opt``/``freq``/``sp``/``composite``/\n``imported`` source calculations the record links right now, per\n``app.services.calculation_levels.derive_levels`` (R1):\n\n* ``geometry`` — the ``opt`` role's level of theory; when no ``opt``\n  is linked, the internal geometry level of a linked program-run\n  ``composite`` that has an output geometry of its own (its scheme's\n  recipe level), ``geometry_source=\"composite_recipe\"``.\n* ``frequency`` — the ``freq`` role's level, or the ``opt``'s own\n  level when no separate ``freq`` is linked but the optimisation\n  calculation itself carries frequency results; failing both, the\n  internal frequency level of that composite's scheme\n  (``frequency_source=\"composite_recipe\"``).\n* ``energy`` — a linked ``composite``'s level when exactly one\n  composite level is linked; otherwise the linked ``sp``s' shared\n  level when they agree; otherwise the ``opt``'s own level (an\n  optimisation's final energy *is* the single-point value at its own\n  level of theory); otherwise a linked ``imported`` calculation's\n  level; ``null`` when linked ``sp``s (or ``composite``s) disagree on\n  level of theory (see ``energy_source=\"ambiguous\"`` below).\n* ``energy_source`` names which role answered ``energy`` -- ``'composite'``,\n  ``'sp'``, ``'opt'``, or ``'imported'`` -- or ``'ambiguous'``\n  when two or more linked ``sp`` calculations (a multi-conformer\n  ensemble's per-conformer single points, say) or two or more linked\n  ``composite`` calculations run at different\n  levels of theory, so no single energy level of theory can be\n  reported for the record as a whole; or ``null`` when nothing\n  linked can answer it.\n* ``geometry_source`` is ``'opt'`` or ``'composite_recipe'`` (or ``null``\n  when ``geometry`` is); ``frequency_source`` is ``'freq'``, ``'opt'``\n  or ``'composite_recipe'`` (or ``null`` when ``frequency`` is). A\n  ``'composite_recipe'`` level is what the named method runs\n  internally, stated by the method's catalogue entry, not a\n  calculation anybody deposited.\n\nAny field may be ``null`` independently of the others: a record with\nonly a ``freq`` link, for instance, reports a ``frequency`` level and\n``geometry``/``energy`` both ``null``.\n\n``notation`` is the chemist's shorthand for the two levels that matter to a\nnumber, derived from ``energy`` and ``geometry`` on every read and never\nstored (see :func:`levels_notation` for the exact rules).\n\n``composite_energy_verification`` is set when the record's energy comes from\na ``composite`` calculation (``energy_source=\"composite\"``): how far that\nenergy has been checked. ``null`` for every other source, and for a record\nwhose composite energy is ``\"ambiguous\"``.\n\n``legacy_composite_shape`` annotates a record built the way depositors did\nbefore the ``composite`` calculation type existed. It is an annotation only:\nthe levels above are derived exactly as they always were.\n\n``geometry_software_release``, ``frequency_software_release`` and ``energy_software_release`` name the program\nthat ran each role: the one software release shared by the calculations that supplied that level (the same\nsuppliers the settings behind the level come from). Each is ``null`` when its level is, when no supplier records a\nprogram, or when the suppliers ran in different releases; never taken from another role or another record.\n\n``declared_energy`` is the one exception to \"derived at read time\": see\nits field comment.",
         "properties": {
           "composite_energy_verification": {
             "anyOf": [
@@ -60620,6 +60642,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/LevelOfTheorySummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "energy_software_release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoftwareReleaseSummary"
               },
               {
                 "type": "null"
@@ -60654,6 +60686,16 @@
               }
             ]
           },
+          "frequency_software_release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoftwareReleaseSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "frequency_source": {
             "anyOf": [
               {
@@ -60674,6 +60716,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/LevelOfTheorySummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "geometry_software_release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoftwareReleaseSummary"
               },
               {
                 "type": "null"
