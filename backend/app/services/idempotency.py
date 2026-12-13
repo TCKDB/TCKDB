@@ -144,8 +144,9 @@ def _raw_file_of(artifact: dict[str, Any]) -> tuple[str, int] | None:
         return None
     digest = hashlib.sha256(raw).hexdigest()
     # A declaration that disagrees with the file is a refusal waiting to happen: leave it to be hashed as sent.
-    if ("sha256" in artifact and artifact["sha256"] != digest) or (
-        "bytes" in artifact and _declared_int(artifact["bytes"]) != len(raw)
+    # A null declaration is read as absent, as ArtifactIn reads it.
+    if (artifact.get("sha256") is not None and artifact["sha256"] != digest) or (
+        artifact.get("bytes") is not None and _declared_int(artifact["bytes"]) != len(raw)
     ):
         return None
     return digest, len(raw)

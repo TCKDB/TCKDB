@@ -218,6 +218,11 @@ def test_an_identity_artifact_with_matching_declarations_is_canonicalised():
     assert request_payload_hash(_body(declared)) == request_payload_hash(_body(_identity()))
 
 
+def test_null_identity_declarations_count_as_absent():
+    nulls = _identity(sha256=None, bytes=None, content_encoding="identity")
+    assert request_payload_hash(_body(nulls)) == request_payload_hash(_body(_zstd()))
+
+
 def test_the_walk_finds_the_dicts_the_schema_walk_finds():
     body = {
         "a": [_identity(), {"b": {"c": [_zstd(), {"d": 1}]}}],

@@ -1460,7 +1460,8 @@ displacement disagrees"), and TCKDB keeps it apart from not knowing.
 might retry. A retry with the same key and the same body replays the stored
 response instead of depositing twice; the same key with a different body is
 refused. An attached file counts as its raw content, so a retry that sends
-the same file with another `content_encoding` is still the same body. Some routes require the header -- the route tables below say which.
+the same file with another `content_encoding` is still the same body. Some
+routes require the header -- the route tables below say which.
 See `clients/python/docs/uploads_and_idempotency.md`.
 
 **Refuse, don't guess.** TCKDB refuses a payload it cannot interpret rather
