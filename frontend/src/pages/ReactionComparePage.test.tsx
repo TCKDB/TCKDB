@@ -121,7 +121,7 @@ describe("reaction compare page", () => {
         await table()
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/Compare rate coefficients for/)
-        await waitFor(() => expect(document.title).toBe("C + [OH] = [CH3] + O · Compare · TCKDB"))
+        await waitFor(() => expect(document.title).toBe("C + [OH] → [CH3] + O · Compare · TCKDB"))
         expect(titleHasKind(document.title, "/reactions/:ref/compare")).toBe(true)
         expect(screen.getByText(/nothing is filled in from another record/)).toBeInTheDocument()
         expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Reactions" })).toBeInTheDocument()
@@ -299,8 +299,10 @@ describe("reaction compare page", () => {
             expect(heading.id).toMatch(/^compare-profile-\d$/)
         }
         const contents = await screen.findByRole("navigation", { name: "Sections on this page" })
-        await waitFor(() => expect(contents).toHaveTextContent("wb97xd/def2tzvp · Gaussian 16"))
-        expect(contents).toHaveTextContent("ccsdt/ccpvtz · Orca 6.0")
+        await waitFor(() => {
+            expect(contents).toHaveTextContent("wb97xd/def2tzvp · Gaussian 16")
+            expect(contents).toHaveTextContent("ccsdt/ccpvtz · Orca 6.0")
+        })
         expect(contents.textContent).not.toMatch(/compare-profile/)
         const section = headings[0].parentElement as HTMLElement
         // The heading already says the level and program: the profile does not say them again.

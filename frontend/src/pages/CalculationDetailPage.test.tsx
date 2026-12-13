@@ -512,7 +512,7 @@ describe("CalculationDetailPage", () => {
         })))
         page()
         const h1 = await findLoaded("Frequency")
-        await waitFor(() => expect(h1).toHaveTextContent("Frequency calculation of the C + [OH] = [CH3] + O transition state"))
+        await waitFor(() => expect(h1).toHaveTextContent("Frequency calculation of the C + [OH] → [CH3] + O transition state"))
         // The title names the reaction, so the identity sentence is not repeated, and the equation is not a link row.
         expect(within(h1).queryByRole("link")).toBeNull()
         expect(screen.queryByText(/A transition state has no SMILES identity/)).toBeNull()
@@ -1920,7 +1920,13 @@ describe("CalculationDetailPage", () => {
             await findLoaded("Single-point")
 
             const toc = await screen.findByRole("navigation", { name: "Sections on this page" })
-            await waitFor(() => expect(within(toc).getAllByRole("link").length).toBeGreaterThan(3))
+            // Entries register from effects after the commit that shows them, so wait for every one.
+            await waitFor(() => {
+                const labels = within(toc).getAllByRole("link").map((link) => link.textContent)
+                for (const heading of ["Result", "Geometries", "Depends on", "What this produced", "Review history", "Further evidence"]) {
+                    expect(labels).toContain(heading)
+                }
+            })
             const labels = within(toc).getAllByRole("link").map((link) => link.textContent)
 
             // Individual on-demand sections no longer register their own ToC

@@ -20,8 +20,8 @@ describe("ReactionScheme", () => {
                 />
             </MemoryRouter>,
         )
-        expect(screen.getByRole("group", { name: "2 [NH2] equals NN" })).toBeInTheDocument()
-        expect(document.querySelector(".reaction-scheme-arrow")?.textContent).toBe("=")
+        expect(screen.getByRole("group", { name: "2 [NH2] reacts to form NN" })).toBeInTheDocument()
+        expect(document.querySelector(".reaction-scheme-arrow")?.textContent).toBe("→")
         expect(document.querySelector(".reaction-scheme sub")).toBeNull()
     })
 
@@ -48,7 +48,7 @@ describe("ReactionScheme: names", () => {
                 />
             </MemoryRouter>,
         )
-        const scheme = screen.getByRole("group", { name: "C plus [OH] equals [CH3] plus O" })
+        const scheme = screen.getByRole("group", { name: "C plus [OH] reacts to form [CH3] plus O" })
         expect(scheme.querySelector("sub")).toBeNull()
         expect(scheme.textContent).not.toContain("CH4")
         expect(scheme.querySelector(".reaction-scheme-smiles")).toBeNull()

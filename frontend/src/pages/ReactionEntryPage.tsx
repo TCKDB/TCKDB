@@ -34,7 +34,7 @@ import { RecordLink } from "../components/RecordLink"
 import { CopyButton, RefsDisclosure, type RefEntry } from "../components/RefsDisclosure"
 import { formatQuantity } from "../domain/quantityFormat"
 import { levelOfTheoryPath } from "../domain/methodsLinks"
-import { buildEquationSides, type EquationParticipant } from "../domain/reactionEquation"
+import { arrowGlyph, buildEquationSides, writtenEquation, type EquationParticipant } from "../domain/reactionEquation"
 import { participantChips } from "../domain/participantFacets"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
@@ -355,24 +355,23 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
 // identity cell: this table never folds the species-entry ref or
 // its copy button into the identity cell.
 /**
- * The served `equation` string is the written form and is left as the server wrote it. When the participant rows
- * are loaded this line is rebuilt from them instead, so that each side's entries read apart: a Z to E isomerisation
- * is `CC=CC = CC=CC` in the served string (both participants are entries of one species) and
- * `CC=CC [Z] = CC=CC [E]` here. Built from the same collapsed sides as the hero equation (one participant per
- * distinct entry, a coefficient only when it is greater than 1), joined by the server's `=`, which states no
- * direction. Falls back to the served string when the participants are not loaded.
+ * The served `equation` string, written with an arrow. When the participant rows are loaded this line is rebuilt
+ * from them instead, so that each side's entries read apart: a Z to E isomerisation is `CC=CC → CC=CC` in the
+ * served string (both participants are entries of one species) and `CC=CC [Z] → CC=CC [E]` here. Built from the
+ * same collapsed sides as the hero equation (one participant per distinct entry, a coefficient only when it is
+ * greater than 1). Falls back to the served string when the participants are not loaded.
  */
 function equationWithEntries(
     served: string,
     reactants: ReactionEntrySpeciesParticipant[],
     products: ReactionEntrySpeciesParticipant[],
 ): string {
-    if (reactants.length === 0 || products.length === 0) return served
+    if (reactants.length === 0 || products.length === 0) return writtenEquation(served)
     const sides = buildEquationSides(reactants, products)
     const side = (participants: EquationParticipant[]) => participants
         .map((p) => `${p.coefficient > 1 ? `${p.coefficient} ` : ""}${p.smiles}${p.chips.length > 0 ? ` [${p.chips.join(", ")}]` : ""}`)
         .join(" + ")
-    return `${side(sides.reactants)} = ${side(sides.products)}`
+    return `${side(sides.reactants)} ${arrowGlyph("one_way")} ${side(sides.products)}`
 }
 
 function ParticipantsTable({ label, participants }: {

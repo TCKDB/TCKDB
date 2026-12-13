@@ -120,11 +120,12 @@ describe("ReactionEquation", () => {
     const water = [participant({ species_entry_ref: "spe_a", smiles: "O", formula: "H2O", participant_index: 0 })]
     const methane = [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })]
 
-    it("joins an entry's two sides with = when no arrow is given: an entry states no direction", () => {
+    it("joins an entry's two sides with → when no arrow is given", () => {
         const { container } = renderEquation(water, methane)
-        expect(container.querySelector('[aria-label="equals"]')?.textContent).toBe("=")
+        expect(container.querySelector('[aria-label="reacts to form"]')?.textContent).toBe("→")
+        expect(container.querySelector('[aria-label="equals"]')).toBeNull()
         expect(container.textContent).not.toContain("⇌")
-        expect(container.textContent).not.toContain("→")
+        expect(container.textContent).not.toContain("=")
     })
 
     it("draws a rate with ⇌ when reversible and → when one way, each with its own aria-label", () => {
@@ -159,7 +160,7 @@ describe("ReactionEquation: linkParticipants opt-out", () => {
         )
         expect(container.querySelector("a")).toBeNull()
         expect(container.querySelector("sub")).toBeNull()
-        expect(container.textContent?.replace(/\s/g, " ")).toBe("O = C")
+        expect(container.textContent?.replace(/\s/g, " ")).toBe("O → C")
     })
 
     // Same collision the linked test above guards, without the per-
