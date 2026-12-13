@@ -1597,6 +1597,17 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "git status could not be run in the repository root. "
                 "Raised by the publication-deposit builder (backend/scripts/ops/build_publication_deposit.py) or the deposit service it wraps, an operator CLI with no HTTP route. No request can receive it. Catalogued so a client can import the spelling and so the closure guard checks it still exists; reclassify before exposing deposit building through an API."
             )),
+    ApiCode("group_has_members", 409, Surface.message_prefix,
+            "backend/app/services/contributor_groups.py"),
+    ApiCode("group_merge_into_self", 409, Surface.message_prefix,
+            "backend/app/services/contributor_groups.py"),
+    ApiCode("group_name_taken", 409, Surface.message_prefix,
+            "backend/app/services/contributor_groups.py",
+            note="Names are compared ignoring case and across every group status, so a merged or retired name is not reusable."),
+    ApiCode("group_not_active", 409, Surface.message_prefix,
+            "backend/app/services/contributor_groups.py"),
+    ApiCode("group_not_found", 404, Surface.coded_exception,
+            "backend/app/services/contributor_groups.py"),
     ApiCode("handle_not_found", 404, Surface.coded_exception,
             "backend/app/services/scientific_read/calculation_paths.py"),
     ApiCode("handle_type_mismatch", 422, Surface.coded_exception,
@@ -1803,6 +1814,9 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "the caller is always an active admin and any demotion of someone else leaves one standing by "
                 "construction."
             )),
+    ApiCode("last_group_membership", 409, Surface.message_prefix,
+            "backend/app/services/contributor_groups.py",
+            note="An account keeps at least one group, so ending its only live membership is refused."),
     ApiCode("level_of_theory_handle_conflict", 422, Surface.message_prefix,
             "backend/app/services/scientific_read/handles.py",
             shape=Shape.relationship),
@@ -3653,6 +3667,8 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/chemistry/units.py"),
     ApiCode("unsupported_release_record_type", 422, Surface.message_prefix,
             "backend/app/services/release/records.py"),
+    ApiCode("user_not_found", 404, Surface.coded_exception,
+            "backend/app/services/contributor_groups.py"),
     ApiCode("username_taken", 409, Surface.message_prefix,
             "backend/app/api/routes/auth.py",
             note=(

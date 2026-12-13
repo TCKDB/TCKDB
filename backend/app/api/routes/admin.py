@@ -35,9 +35,11 @@ from app.db.models.common import (
     MachineReviewStatus,
     SubmissionRecordType,
 )
+from app.db.models.contributor_group import ContributorGroup, ContributorGroupMembership
 from app.db.models.energy_correction import EnergyCorrectionScheme
 from app.db.models.machine_review_curator_task import MachineReviewCuratorTask
 from app.db.models.submission import Submission
+from app.schemas.entities.contributor_group import AccountGroupRef
 from app.schemas.fragments.refs import SoftwareReleaseRef, WorkflowToolReleaseRef
 from app.schemas.reads.scientific_assessment import MadeUnder
 from app.schemas.upload_warning import UploadWarning
@@ -137,11 +139,13 @@ class AdminUserResponse(BaseModel):
     role: AppUserRole
     is_active: bool
     created_at: datetime
+    groups: list[AccountGroupRef]
 
 
 @router.get("/users", response_model=PaginatedResponse[AdminUserResponse])
 def list_users(
     role: AppUserRole | None = None,
+    no_group: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     _admin: AppUser = Depends(require_admin),
@@ -155,12 +159,22 @@ def list_users(
     Ordering is by ``username``, which carries a uniqueness constraint
     and is therefore a total order -- no tie-break needed, and no
     unstable page boundaries. It is also the thing an admin is scanning
-    for. ``role`` narrows; everything else the caller filters client-side
-    off the returned fields.
+    for. ``role`` narrows; ``no_group`` keeps only accounts in no group; everything
+    else the caller filters client-side off the returned fields. Each item lists the
+    groups the account belongs to now.
     """
     filters = []
     if role is not None:
         filters.append(AppUser.role == role)
+    if no_group:
+        filters.append(
+            ~select(ContributorGroupMembership.id)
+            .where(
+                ContributorGroupMembership.user_id == AppUser.id,
+                ContributorGroupMembership.ended_at.is_(None),
+            )
+            .exists()
+        )
 
     total = session.scalar(select(func.count()).select_from(AppUser).where(*filters))
     users = session.scalars(
@@ -170,6 +184,18 @@ def list_users(
         .offset(offset)
         .limit(limit)
     ).all()
+    groups_by_user: dict[int, list[AccountGroupRef]] = {}
+    if users:
+        for user_id, ref, name in session.execute(
+            select(ContributorGroupMembership.user_id, ContributorGroup.public_ref, ContributorGroup.name)
+            .join(ContributorGroup, ContributorGroup.id == ContributorGroupMembership.group_id)
+            .where(
+                ContributorGroupMembership.user_id.in_([u.id for u in users]),
+                ContributorGroupMembership.ended_at.is_(None),
+            )
+            .order_by(func.lower(ContributorGroup.name), ContributorGroup.id)
+        ):
+            groups_by_user.setdefault(user_id, []).append(AccountGroupRef(group_ref=ref, name=name))
     return PaginatedResponse(
         items=[
             AdminUserResponse(
@@ -180,6 +206,7 @@ def list_users(
                 role=user.role,
                 is_active=user.is_active,
                 created_at=user.created_at,
+                groups=groups_by_user.get(user.id, []),
             )
             for user in users
         ],
