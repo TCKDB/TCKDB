@@ -36,13 +36,13 @@ const NBSP = " "
  *
  * Every `+` and the arrow itself break with `&nbsp;<symbol><wbr> ` -- an
  * `&nbsp;` before the symbol keeps it glued to the PRECEDING participant
- * (a line never starts with a bare `+`/`=`), and the `<wbr>` right after it
+ * (a line never starts with a bare `+` or arrow), and the `<wbr>` right after it
  * is the one legal break point, so a long SMILES either side wraps at the
  * operator rather than at an arbitrary character.
  *
- * `arrow` says what joins the sides (`EquationArrow`): `equals`, the default, for a reaction entry as written;
- * `one_way` or `reversible` for a rate, whose sides are what it consumes and produces. The sign carries an
- * `aria-label` so a screen reader can tell the glyphs apart.
+ * `arrow` says what joins the sides (`EquationArrow`): `one_way`, the default, for a reaction entry as written;
+ * `reversible` for a rate that runs both ways. The sign carries an `aria-label` so a screen reader can tell the
+ * glyphs apart.
  *
  * `linkParticipants` (default `true`, so every current caller --
  * `ReactionEntryPage`/`ReactionOverviewPage` -- is unaffected) opts a
@@ -58,7 +58,7 @@ const NBSP = " "
 export function ReactionEquation({
     reactants,
     products,
-    arrow = "equals",
+    arrow = "one_way",
     linkParticipants = true,
 }: {
     reactants: EquationParticipantInput[]

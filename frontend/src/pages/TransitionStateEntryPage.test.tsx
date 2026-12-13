@@ -1502,12 +1502,13 @@ describe("TransitionStateEntryPage -- the redesigned page", () => {
         level_of_theory: { method: "b3lyp", basis: "def2tzvp", display: "b3lyp/def2tzvp" },
     }
 
-    it("states no reversibility for the reaction: the title joins the sides with = and the Reaction section has no such fact", async () => {
+    it("states no reversibility for the reaction: the title joins the sides with → and the Reaction section has no such fact", async () => {
         withRecord()
         page()
         const heading = await screen.findByRole("heading", { level: 1, name: /^Transition state of/ })
-        await waitFor(() => expect(heading.querySelector('[aria-label="equals"]')?.textContent).toBe("="))
-        expect(heading.textContent).not.toMatch(/[⇌→]/)
+        await waitFor(() => expect(heading.querySelector('[aria-label="reacts to form"]')?.textContent).toBe("→"))
+        expect(heading.textContent).not.toContain("⇌")
+        expect(heading.textContent).not.toMatch(/ = /)
         const section = document.getElementById("reaction-context")?.closest("section") as HTMLElement
         expect(within(section).getByText("Family")).toBeInTheDocument()
         expect(within(section).queryByText("Reversible")).not.toBeInTheDocument()
@@ -1532,7 +1533,7 @@ describe("TransitionStateEntryPage -- the redesigned page", () => {
         await waitFor(() => expect(heading).toHaveTextContent(/^Transition state of C \+/))
         expect(heading.textContent).not.toMatch(/\b(tse|rxe|rxn|ts)_[a-z0-9]+/)
         expect(heading.textContent).not.toContain("TS0")
-        await waitFor(() => expect(document.title).toBe("C + [OH] = [CH3] + O · Transition state · TCKDB"))
+        await waitFor(() => expect(document.title).toBe("C + [OH] → [CH3] + O · Transition state · TCKDB"))
         expect(titleHasKind(document.title, "/transition-state-entries/:ref")).toBe(true)
     })
 
