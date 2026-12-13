@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.208.0 - 2026-12-13
+
+`ArtifactIn` gains `content_encoding`, `identity` (the default, unchanged) or `zstd`: `content_base64` then holds one zstd frame of the file, and `sha256` and `bytes` are required and describe the raw file. The server decompresses it once, while the request is validated, never past the declared `bytes`; a declared size over 64 MiB, or raw artifacts totalling over 200 MiB in one request, are refused before any decode. New 422 codes: `artifact_decompression_failed`, `artifact_decompressed_too_large`, `artifact_zstd_declaration_missing`. The package needs `zstandard>=0.23` and `pydantic>=2.7`.
+
 ## 0.207.13 - 2026-12-12
 
 No schema changed. The `artifact_integrity_failed` escape hatch no longer names a masked download.

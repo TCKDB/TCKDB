@@ -18,6 +18,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
+from tckdb_schemas.fragments.artifact import WIRE_FORM_CONTEXT_KEY
 
 from app.api.client_version import require_supported_tckdb_client
 from app.api.deps import get_current_user, get_db, get_write_db
@@ -59,7 +60,8 @@ def _enqueue(session: Session, kind: UploadJobKind, request, user_id: int) -> Jo
     job = UploadJob(
         kind=kind,
         status=UploadJobStatus.queued,
-        payload=request.model_dump(mode="json"),
+        # A zstd artifact is queued as the frame it arrived as, and decoded again when the job runs.
+        payload=request.model_dump(mode="json", context={WIRE_FORM_CONTEXT_KEY: True}),
         # Derived here, from the request as sent: the stored payload has had
         # any rewritten field normalised, so the worker cannot re-derive these.
         request_warnings=[

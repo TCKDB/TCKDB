@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 451 | `backend/app/api/code_catalogue.py` |
-| **total** | **792** | |
+| Refusal codes a caller can receive | 454 | `backend/app/api/code_catalogue.py` |
+| **total** | **795** | |
 
 ## How a record is named
 
@@ -848,7 +848,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (351 codes)
+### HTTP 422 (354 codes)
 
 | Code | Names |
 | --- | --- |
@@ -857,6 +857,8 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `applied_energy_correction_source_key_undeclared` | a thing |
 | `applied_energy_correction_value_conflict` | a relationship — read `context` |
 | `arrhenius_a_units_molecularity_mismatch` | a relationship — read `context` |
+| `artifact_decompressed_too_large` | a relationship — read `context` |
+| `artifact_decompression_failed` | a thing |
 | `artifact_empty` | a thing |
 | `artifact_encoded_payload_too_large` | a relationship — read `context` |
 | `artifact_invalid_base64` | a thing |
@@ -866,6 +868,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `artifact_too_large` | a relationship — read `context` |
 | `artifact_total_encoded_payload_too_large` | a relationship — read `context` |
 | `artifact_total_size_too_large` | a relationship — read `context` |
+| `artifact_zstd_declaration_missing` | a relationship — read `context` |
 | `assessment_input_check_limit` | a relationship — read `context` |
 | `atom_map_atoms_unaccounted_for` | a relationship — read `context` |
 | `atom_map_contradicts_irc_mapping` | a relationship — read `context` |

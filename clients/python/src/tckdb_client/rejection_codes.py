@@ -90,6 +90,8 @@ class RejectionCode(str, Enum):
     APPLIED_ENERGY_CORRECTION_VALUE_CONFLICT = "applied_energy_correction_value_conflict"
     APPROVED_RECORD_BASIS_LOST = "approved_record_basis_lost"
     ARRHENIUS_A_UNITS_MOLECULARITY_MISMATCH = "arrhenius_a_units_molecularity_mismatch"
+    ARTIFACT_DECOMPRESSED_TOO_LARGE = "artifact_decompressed_too_large"
+    ARTIFACT_DECOMPRESSION_FAILED = "artifact_decompression_failed"
     ARTIFACT_EMPTY = "artifact_empty"
     ARTIFACT_ENCODED_PAYLOAD_TOO_LARGE = "artifact_encoded_payload_too_large"
     ARTIFACT_INVALID_BASE64 = "artifact_invalid_base64"
@@ -99,6 +101,7 @@ class RejectionCode(str, Enum):
     ARTIFACT_TOO_LARGE = "artifact_too_large"
     ARTIFACT_TOTAL_ENCODED_PAYLOAD_TOO_LARGE = "artifact_total_encoded_payload_too_large"
     ARTIFACT_TOTAL_SIZE_TOO_LARGE = "artifact_total_size_too_large"
+    ARTIFACT_ZSTD_DECLARATION_MISSING = "artifact_zstd_declaration_missing"
     ASSESSMENT_INPUT_CHECK_LIMIT = "assessment_input_check_limit"
     ATOM_MAP_ATOMS_UNACCOUNTED_FOR = "atom_map_atoms_unaccounted_for"
     ATOM_MAP_CONTRADICTS_IRC_MAPPING = "atom_map_contradicts_irc_mapping"
@@ -544,6 +547,8 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.APPLIED_ENERGY_CORRECTION_SOURCE_KEY_UNDECLARED,
         RejectionCode.APPLIED_ENERGY_CORRECTION_VALUE_CONFLICT,
         RejectionCode.ARRHENIUS_A_UNITS_MOLECULARITY_MISMATCH,
+        RejectionCode.ARTIFACT_DECOMPRESSED_TOO_LARGE,
+        RejectionCode.ARTIFACT_DECOMPRESSION_FAILED,
         RejectionCode.ARTIFACT_EMPTY,
         RejectionCode.ARTIFACT_ENCODED_PAYLOAD_TOO_LARGE,
         RejectionCode.ARTIFACT_INVALID_BASE64,
@@ -553,6 +558,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.ARTIFACT_TOO_LARGE,
         RejectionCode.ARTIFACT_TOTAL_ENCODED_PAYLOAD_TOO_LARGE,
         RejectionCode.ARTIFACT_TOTAL_SIZE_TOO_LARGE,
+        RejectionCode.ARTIFACT_ZSTD_DECLARATION_MISSING,
         RejectionCode.ASSESSMENT_INPUT_CHECK_LIMIT,
         RejectionCode.ATOM_MAP_ATOMS_UNACCOUNTED_FOR,
         RejectionCode.ATOM_MAP_CONTRADICTS_IRC_MAPPING,
@@ -971,6 +977,8 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.APPLIED_ENERGY_CORRECTION_VALUE_CONFLICT: frozenset({422}),
     RejectionCode.APPROVED_RECORD_BASIS_LOST: frozenset({409}),
     RejectionCode.ARRHENIUS_A_UNITS_MOLECULARITY_MISMATCH: frozenset({422}),
+    RejectionCode.ARTIFACT_DECOMPRESSED_TOO_LARGE: frozenset({422}),
+    RejectionCode.ARTIFACT_DECOMPRESSION_FAILED: frozenset({422}),
     RejectionCode.ARTIFACT_EMPTY: frozenset({422}),
     RejectionCode.ARTIFACT_ENCODED_PAYLOAD_TOO_LARGE: frozenset({422}),
     RejectionCode.ARTIFACT_INVALID_BASE64: frozenset({422}),
@@ -980,6 +988,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.ARTIFACT_TOO_LARGE: frozenset({422}),
     RejectionCode.ARTIFACT_TOTAL_ENCODED_PAYLOAD_TOO_LARGE: frozenset({422}),
     RejectionCode.ARTIFACT_TOTAL_SIZE_TOO_LARGE: frozenset({422}),
+    RejectionCode.ARTIFACT_ZSTD_DECLARATION_MISSING: frozenset({422}),
     RejectionCode.ASSESSMENT_INPUT_CHECK_LIMIT: frozenset({422}),
     RejectionCode.ATOM_MAP_ATOMS_UNACCOUNTED_FOR: frozenset({422}),
     RejectionCode.ATOM_MAP_CONTRADICTS_IRC_MAPPING: frozenset({422}),

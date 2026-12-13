@@ -117,6 +117,8 @@ def _strict_b64decode(filename: str, content_base64: str) -> bytes:
 
 
 def _decode_one(artifact_in: ArtifactIn) -> _DecodedArtifact:
+    # A zstd artifact is decoded while the request is validated; a reader here only ever sees the raw file.
+    assert artifact_in.content_encoding == "identity", "artifact reached persistence still encoded"
     uploaded = _strict_b64decode(artifact_in.filename, artifact_in.content_base64)
     uploaded_sha = validate_artifact(
         uploaded,

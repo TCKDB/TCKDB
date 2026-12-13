@@ -41,6 +41,7 @@ import zstandard
 from boto3.s3.transfer import TransferConfig
 from botocore.exceptions import BotoCoreError, ClientError
 from tckdb_schemas.coded_error import CodedValidationError
+from tckdb_schemas.fragments.artifact import MAX_ARTIFACT_BYTES, MAX_TOTAL_UPLOAD_BYTES
 
 from app.db.models.common import (
     ArtifactIntegrityFinding,
@@ -77,11 +78,8 @@ ZSTD_LEVEL = 19
 #: Suffix of the object key an artifact is stored under when it is held zstd-compressed.
 ZSTD_KEY_SUFFIX = ".zst"
 
-#: Maximum size for a single artifact (bytes), 64 MiB; its base64 form fits the 100 MB upload-route body limit.
-MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
-
-#: Maximum total upload size across all artifacts in one request (bytes). 200 MB.
-MAX_TOTAL_UPLOAD_BYTES = 200 * 1024 * 1024
+# ``MAX_ARTIFACT_BYTES`` (64 MiB raw; its base64 form fits the 100 MB upload-route body limit) and
+# ``MAX_TOTAL_UPLOAD_BYTES`` (200 MiB per request) come from the wire package, which also enforces them on zstd uploads.
 
 #: Maximum base64-encoded length for a single artifact.  Rejects oversized
 #: payloads BEFORE base64 decoding so a client cannot force the server to

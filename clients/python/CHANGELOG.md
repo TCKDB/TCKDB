@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.265.0
+
+Opt-in zstd for attached files. Needs a server that takes `content_encoding` on an artifact: an older server answers 422 `extra_forbidden` to a zstd upload, and an identity upload is unchanged.
+
+- `Calculation.add_artifact(..., content_encoding="zstd", zstd_level=3)` and `TCKDBClient.upload_artifact(..., content_encoding="zstd", zstd_level=3)` send one zstd frame of the file with the raw file's `sha256` and `bytes`. `zstd_level` is 1 to 19; anything else raises `TCKDBBuilderValidationError` (`ValueError` on the client method). `identity` is the default.
+- `PlannedArtifactUpload` carries `content_encoding` and `zstd_level`; `upload_artifacts(..., content_encoding=None, zstd_level=None)` overrides them for the whole plan.
+- A file is compressed once, whether it is planned inline or sent in the second phase. The inline budget (`INLINE_TOTAL_BUDGET_BYTES`) counts the frame, and a new `MAX_TOTAL_UPLOAD_BYTES` (200 MiB) counts the raw files of one request; `upload_artifacts(batch_by_calculation=True)` starts a new request at either limit.
+- The same idempotency key sent once identity and once zstd is two different requests: the server answers 409.
+- Depends on `zstandard>=0.23` and `tckdb-schemas>=0.208,<0.209`.
+
 ## 0.264.0
 
 `RejectionCode` gains `SELECTION_SOURCE_WITHDRAWN`. No client behaviour changed.

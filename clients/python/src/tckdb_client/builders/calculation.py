@@ -22,7 +22,7 @@ from tckdb_schemas.enums import SpinTreatment
 from tckdb_schemas.fragments.execution_environment import ExecutionEnvironmentManifestPayload
 from tckdb_schemas.structure_declarations import ActualProtocolDeclaration
 
-from tckdb_client.builders.artifact import Artifact
+from tckdb_client.builders.artifact import DEFAULT_ZSTD_LEVEL, Artifact
 from tckdb_client.builders.geometry import Geometry
 from tckdb_client.builders.validation import (
     TCKDBBuilderValidationError,
@@ -313,8 +313,14 @@ class Calculation:
         label: str | None = None,
         sha256: str | None = None,
         bytes: int | None = None,
+        content_encoding: str = "identity",
+        zstd_level: int = DEFAULT_ZSTD_LEVEL,
     ) -> Artifact:
         """Attach a local file to this calculation for later upload.
+
+        ``content_encoding="zstd"`` sends the file as one zstd frame at
+        ``zstd_level`` (1 to 19) with the raw file's sha256 and size; the
+        default sends it as is.
 
         File existence is not checked here — the path is materialised
         when the artifact plan is executed (so reused manifests don't
@@ -330,6 +336,8 @@ class Calculation:
             label=label,
             sha256=sha256,
             bytes=bytes,
+            content_encoding=content_encoding,
+            zstd_level=zstd_level,
         )
         self.artifacts.append(artifact)
         return artifact

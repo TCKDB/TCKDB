@@ -35,6 +35,7 @@ from tckdb_schemas.bundle_source_rules import (
 )
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.common import SchemaBase
+from tckdb_schemas.fragments.artifact import ArtifactCarryingRequest
 from tckdb_schemas.enums import (
     ActivationEnergyUnits,
     ArrheniusAUnits,
@@ -1585,7 +1586,7 @@ class BundleKineticsIn(SchemaBase):
 # ---------------------------------------------------------------------------
 
 
-class ComputedReactionUploadRequest(SchemaBase):
+class ComputedReactionUploadRequest(ArtifactCarryingRequest):
     """Unified upload for elementary kinetics from one computational workflow.
 
     One payload = one Arkane run:
