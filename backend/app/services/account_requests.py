@@ -137,23 +137,16 @@ def submit(session: Session, body: AccountRequestCreate) -> None:
     table = AccountRequest.__table__
     with _scrubbed_driver_errors("submission"):
         purge_expired(session)
-        # A repeat of an address already pending adds no row, so a full queue still answers it.
-        repeat = session.scalar(
-            select(AccountRequest.id).where(
-                AccountRequest.status == AccountRequestStatus.pending,
-                func.lower(AccountRequest.email) == func.lower(body.email),
-            )
+        # The cap answers every caller alike, so a full queue says nothing about which addresses are waiting.
+        pending = session.scalar(
+            select(func.count())
+            .select_from(AccountRequest)
+            .where(AccountRequest.status == AccountRequestStatus.pending)
         )
-        if repeat is None:
-            pending = session.scalar(
-                select(func.count())
-                .select_from(AccountRequest)
-                .where(AccountRequest.status == AccountRequestStatus.pending)
+        if (pending or 0) >= settings.account_request_max_pending:
+            raise AccountRequestRefused(
+                ACCOUNT_REQUEST_QUEUE_FULL, 503, "Too many requests are waiting for review; try again later."
             )
-            if (pending or 0) >= settings.account_request_max_pending:
-                raise AccountRequestRefused(
-                    ACCOUNT_REQUEST_QUEUE_FULL, 503, "Too many requests are waiting for review; try again later."
-                )
         # A Core insert does not run the mapper's public-ref listener, so the ref is set here.
         stmt = pg_insert(table).values(
             public_ref=make_opaque_ref("areq"),

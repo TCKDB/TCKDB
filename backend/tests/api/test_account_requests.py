@@ -121,16 +121,14 @@ class TestPublicForm:
         assert resp.status_code == 503
         assert resp.json()["code"] == "account_request_queue_full"
 
-    def test_a_repeat_of_a_pending_address_is_answered_when_the_queue_is_full(
-        self, anon, admin, group_ref, db_session, monkeypatch
-    ):
+    def test_a_full_queue_answers_a_new_address_and_a_repeat_alike(self, anon, admin, group_ref, monkeypatch):
         monkeypatch.setattr(settings, "account_request_max_pending", 1)
         assert submit(anon, group_ref).status_code == 202
-        again = submit(anon, group_ref, email="NEW.person@example.org")
-        assert again.status_code == 202
-        assert again.json() == RECEIVED
-        assert first_pending(admin)["submit_count"] == 2
-        assert submit(anon, group_ref, email="two@example.org", requested_username="two").status_code == 503
+        fresh = submit(anon, group_ref, email="two@example.org", requested_username="two")
+        repeat = submit(anon, group_ref, email="NEW.person@example.org")
+        assert fresh.status_code == repeat.status_code == 503
+        assert fresh.content == repeat.content
+        assert first_pending(admin)["submit_count"] == 1
 
     def test_unknown_group_is_a_404(self, anon):
         resp = submit(anon, "grp_doesnotexist")
