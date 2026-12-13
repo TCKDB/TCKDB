@@ -110,7 +110,7 @@ from app.services.scientific_read.handles import resolve_statmech_handle
 from app.services.scientific_read.internal_ids import (
     filter_internal_ids_from_resolved,
 )
-from app.services.scientific_read.role_settings import LevelPlan, attach_calculation_settings, make_level_plan
+from app.services.scientific_read.role_settings import LevelPlan, attach_calculation_settings, level_software, make_level_plan
 from app.services.scientific_read.species_identity import (
     ENTRY_FACET_COLUMNS,
     STEREO_DISPLAY,
@@ -576,6 +576,9 @@ def _build_levels(
         return (
             ScientificLevelsSummary(
                 declared_energy=declared,
+                geometry_software_release=None,
+                frequency_software_release=None,
+                energy_software_release=None,
                 composite_energy_verification=None,
                 legacy_composite_shape=None,
             ),
@@ -653,6 +656,14 @@ def _build_levels(
     geometry = _build_lot_summary(session, derived.geometry_lot_id)
     frequency = _build_lot_summary(session, derived.frequency_lot_id)
     energy = _build_lot_summary(session, derived.energy_lot_id)
+    releases = _bulk_software_summaries(
+        session, {calc.software_release_id for calc in calcs.values() if calc.software_release_id is not None}
+    )
+    software = level_software(
+        plan,
+        {cid: releases.get(calc.software_release_id) for cid, calc in calcs.items()},
+        shown={level for level, summary in (("geometry", geometry), ("frequency", frequency), ("energy", energy)) if summary},
+    )
     levels = ScientificLevelsSummary(
         geometry=geometry,
         frequency=frequency,
@@ -660,6 +671,9 @@ def _build_levels(
         energy_source=derived.energy_source,
         geometry_source=derived.geometry_source,
         frequency_source=derived.frequency_source,
+        geometry_software_release=software["geometry"],
+        frequency_software_release=software["frequency"],
+        energy_software_release=software["energy"],
         declared_energy=declared,
         composite_energy_verification=record_composite_verification(
             energy_source=derived.energy_source,

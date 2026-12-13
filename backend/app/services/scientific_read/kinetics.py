@@ -2003,6 +2003,14 @@ def _build_kinetics_levels(
         energy_source=derived.energy_source,
         geometry_source=derived.geometry_source,
         frequency_source=derived.frequency_source,
+        # The program of the calculation each level was read from; no level, no program.
+        geometry_software_release=(
+            _software_summary_for_calc(calc_meta.get(ts_opt_calc_id)) if geometry is not None else None
+        ),
+        frequency_software_release=(
+            _software_summary_for_calc(calc_meta.get(ts_freq_calc_id)) if frequency is not None else None
+        ),
+        energy_software_release=_software_summary_for_calc(energy_meta) if energy_summary is not None else None,
         composite_energy_verification=record_composite_verification(
             energy_source=derived.energy_source,
             typed_composite_ids=[ts_sp_calc_id] if ts_sp_calc_id is not None and energy_is_composite else [],
@@ -2043,16 +2051,18 @@ def _without_levels_from_withheld_calculations(
     opt, freq, sp = (c is not None and c in withheld for c in (opt_calc_id, freq_calc_id, sp_calc_id))
     update: dict[str, object] = {}
     if (freq and levels.frequency_source == "freq") or (opt and levels.frequency_source == "opt"):
-        update.update(frequency=None, frequency_source=None)
+        update.update(frequency=None, frequency_source=None, frequency_software_release=None)
     if (opt and levels.geometry_source == "opt") or (sp and levels.geometry_source == "composite_recipe"):
-        update.update(geometry=None, geometry_source=None)
+        update.update(geometry=None, geometry_source=None, geometry_software_release=None)
     if (
         (sp and levels.energy_source in ("sp", "composite"))
         or (opt and levels.energy_source == "opt")
     ):
-        update.update(energy=None, energy_source=None, composite_energy_verification=None)
+        update.update(
+            energy=None, energy_source=None, composite_energy_verification=None, energy_software_release=None
+        )
     if (sp and levels.frequency_source == "composite_recipe"):
-        update.update(frequency=None, frequency_source=None)
+        update.update(frequency=None, frequency_source=None, frequency_software_release=None)
     if not update:
         return levels
     masked = levels.model_copy(update=update)

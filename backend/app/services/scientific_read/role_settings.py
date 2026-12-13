@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.schemas.reads.scientific_calculation import RoleCalculationSettings
+from app.schemas.reads.scientific_common import SoftwareReleaseSummary
 from app.services.scientific_read.effective_settings import effective_settings_from, load_settings_inputs
 
 LEVELS = ("geometry", "frequency", "energy")
@@ -69,6 +70,36 @@ def pick_level_calculations(plan: LevelPlan) -> dict[str, tuple[int | None, str 
             out[level] = (shown[0], None)
         else:
             out[level] = (None, "not_linked")
+    return out
+
+
+def level_software(
+    plan: LevelPlan,
+    software_of: Mapping[int, SoftwareReleaseSummary | None],
+    *,
+    shown: Collection[str],
+) -> dict[str, SoftwareReleaseSummary | None]:
+    """Level -> the software release that ran it, from the calculations that supplied the level.
+
+    The release is the one every shown supplier (a supplier the review profile does not withhold) ran in. It is ``None``
+    when the level is not in ``shown``, when its source is ambiguous or absent, when every supplier is withheld, when a
+    shown supplier records no release, or when the shown suppliers ran in different releases. A role's release is
+    never taken from another role's calculation.
+
+    :param plan: The record's :class:`LevelPlan`.
+    :param software_of: Calculation id -> its release summary (``None`` for a calculation that records none).
+    :param shown: The levels the record reports; a level not in it has no program.
+    """
+    out: dict[str, SoftwareReleaseSummary | None] = {}
+    for level in LEVELS:
+        source, ids = plan.suppliers.get(level, (None, ()))
+        suppliers = [cid for cid in ids if cid not in plan.withheld]
+        releases = [software_of.get(cid) for cid in suppliers]
+        distinct = {r.software_release_id for r in releases if r is not None}
+        if level not in shown or source in (None, "ambiguous") or not suppliers or None in releases or len(distinct) != 1:
+            out[level] = None
+        else:
+            out[level] = releases[0]
     return out
 
 
