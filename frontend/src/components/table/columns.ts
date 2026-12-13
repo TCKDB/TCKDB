@@ -79,42 +79,47 @@ export function valueColumn<R>(column: Omit<RecordColumn<R>, "type"> & { numeric
 /** A value standing for "the record names none", so the facet can filter on absence. */
 export const NONE_VALUE = "~none"
 
-export type FacetRole = { id: string; label: string }
+/** One choice of a facet's list: the stored tokens it stands for (all ticked together) and its words. */
+export type FacetOptionDef = {
+    id: string
+    tokens: string[]
+    label: string
+    /** The words for one token of a merged option on its own, for a link that ticked only some of them. */
+    tokenLabels?: Readonly<Record<string, string>>
+}
 
 export type FacetDef<R> = {
     id: string
     /** The button's name. */
     label: string
-    /** A facet whose values depend on the role a stage played; absent for the others. */
-    roles?: readonly FacetRole[]
-    defaultRole?: string
-    /** What the filter chip says in front of its value, per role. */
-    chipLabel: (role: string) => string
-    /** The values of one row under a role; none when the row has none. */
-    values: (row: R, role: string) => string[]
-    /** The words for each value present among `rows` under a role. */
-    labels: (rows: readonly R[], role: string) => Map<string, string>
+    /** What the filter chip says in front of its option. */
+    chipLabel: string
+    /** The tokens of one row; none when the row has none. A token is what the URL keeps. */
+    values: (row: R) => string[]
+    /** The options present among `rows`, in the order they are listed. */
+    options: (rows: readonly R[]) => FacetOptionDef[]
+    /**
+     * Tokens for a value from an older link, which named a value (and maybe the role it was read under) instead of a
+     * pair. `role` is null when the link named none. Absent for a facet whose old values were tokens already.
+     */
+    legacy?: (rows: readonly R[], value: string, role: string | null) => string[]
     /** Words for a facet with nothing to filter on. */
     emptyNote?: string
     /** Offered inside "More filters" rather than as a button of its own. */
     more?: boolean
 }
 
-export const facetColumnId = (facetId: string, role: string): string => `${facetId}:${role}`
+export const facetColumnId = (facetId: string): string => `facet:${facetId}`
 
-export function facetRole<R>(facet: FacetDef<R>): string {
-    return facet.defaultRole ?? facet.roles?.[0]?.id ?? ""
-}
-
-/** A hidden column whose values are the facet's, so the table library filters and counts them. */
+/** A hidden column whose values are the facet's tokens, so the table library filters and counts them. */
 export function facetColumns<R>(facets: readonly FacetDef<R>[]): ColumnDef<R>[] {
-    return facets.flatMap((facet) => (facet.roles && facet.roles.length > 0 ? facet.roles.map((role) => role.id) : [""]).map((role) => ({
-        id: facetColumnId(facet.id, role),
-        accessorFn: (row: R) => facet.values(row, role),
-        getUniqueValues: (row: R) => facet.values(row, role),
+    return facets.map((facet) => ({
+        id: facetColumnId(facet.id),
+        accessorFn: (row: R) => facet.values(row),
+        getUniqueValues: (row: R) => facet.values(row),
         filterFn: "arrIncludesSome" as const,
         enableSorting: false,
-    })))
+    }))
 }
 
 // ---------------------------------------------------------------------------

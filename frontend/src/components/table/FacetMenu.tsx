@@ -1,46 +1,35 @@
-import type { FacetRole } from "./columns"
-
-export type FacetOption = { value: string; label: string; count: number }
+/** One choice of a facet's panel: how many records have it under the other filters, and whether it is ticked. */
+export type FacetOption = { id: string; tokens: readonly string[]; label: string; count: number; ticked: boolean }
 
 /**
- * The panel of one facet: the role it is read under (when it has roles) and a checkbox per value present in the
- * table, each with how many records have it under the other active filters. Ticking two values keeps records with either.
+ * The panel of one facet: a checkbox per option present in the table, each with how many records have it under the
+ * other active filters. An option no record has is not listed; a ticked one stays so it can be unticked, and says
+ * so in words. Ticking two options keeps records with either. The panel stays open until the reader closes it:
+ * `onDone` is its Done button, which a panel inside another panel leaves out.
  */
-export function FacetMenu({ id, label, roles, role, options, selected, emptyNote, onRole, onToggle }: {
+export function FacetMenu({ id, label, options, emptyNote, onToggle, onDone }: {
     id: string
     label: string
-    roles?: readonly FacetRole[]
-    role: string
     options: readonly FacetOption[]
-    selected: readonly string[]
     emptyNote?: string
-    onRole: (role: string) => void
-    onToggle: (value: string, checked: boolean) => void
+    /** Flips the option from its state now, not from the box the reader saw, so quick clicks add up. */
+    onToggle: (option: FacetOption) => void
+    onDone?: () => void
 }) {
     return (
         <div id={id} className="facet-panel" role="group" aria-label={`${label} filter`}>
-            {roles && roles.length > 1 && (
-                <fieldset className="facet-roles">
-                    <legend>{label} as used for</legend>
-                    {roles.map((candidate) => (
-                        <label key={candidate.id} className="facet-choice">
-                            <input type="radio" name={`${id}-role`} checked={role === candidate.id} onChange={() => onRole(candidate.id)} />
-                            {candidate.label}
-                        </label>
-                    ))}
-                </fieldset>
-            )}
             <fieldset className="facet-values">
                 <legend>{label}</legend>
                 {options.length === 0
                     ? <p className="note">{emptyNote ?? "No values to filter on."}</p>
                     : options.map((option) => (
-                        <label key={option.value} className="facet-choice">
-                            <input type="checkbox" checked={selected.includes(option.value)} onChange={(event) => onToggle(option.value, event.target.checked)} />
-                            <span className="facet-choice-label t-preserve-case">{option.label} ({option.count})</span>
+                        <label key={option.id} className="facet-choice">
+                            <input type="checkbox" checked={option.ticked} onChange={() => onToggle(option)} />
+                            <span className="facet-choice-label t-preserve-case">{option.label} ({option.count > 0 ? option.count : "none with the other filters"})</span>
                         </label>
                     ))}
             </fieldset>
+            {onDone && <button type="button" className="record-table-done" aria-label={`Done with ${label} filter`} onClick={onDone}>Done</button>}
         </div>
     )
 }

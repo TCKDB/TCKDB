@@ -10,6 +10,7 @@ import { LocationProbe } from "../../test/LocationProbe"
 import { rankingWords, textOf } from "../../test/rankingWords"
 import { Announcer } from "../Announcer"
 import { NumbersTable } from "../NumbersTable"
+import { forgetCheckedLinks } from "./useTableUrlState"
 
 afterEach(cleanup)
 
@@ -156,7 +157,7 @@ describe("filters", () => {
         await user.click(screen.getByRole("checkbox", { name: "approved (2)" }))
         await user.click(button(/^Workflow tool/))
         expect(screen.getByRole("checkbox", { name: "ARC (2)" })).toBeVisible()
-        expect(screen.getByRole("checkbox", { name: "none recorded (0)" })).toBeVisible()
+        expect(screen.queryByRole("checkbox", { name: /none recorded/ })).toBeNull()
     })
 
     it("keeps records with either of two ticked values in one facet, and only those with both facets' values across facets", async () => {
@@ -173,31 +174,27 @@ describe("filters", () => {
         expect(ids()).toEqual(["t4"])
     })
 
-    it("filters the level by role: geometry keeps exactly the rows whose geometry level matches", async () => {
+    it("filters the level by the step it ran in: the geometry and frequency level is one option, and ticking it keeps exactly those records", async () => {
         const user = userEvent.setup()
         show()
         await user.click(button("Level of theory"))
-        expect(screen.getByRole("radio", { name: "energy" })).toBeChecked()
-        await user.click(screen.getByRole("radio", { name: "geometry" }))
-        await user.click(screen.getByRole("checkbox", { name: /^wb97xd\/def2tzvp/ }))
+        expect(within(screen.getByRole("group", { name: "Level of theory filter" })).queryByRole("radio")).toBeNull()
+        await user.click(screen.getByRole("checkbox", { name: /^wb97xd\/def2tzvp · geometry, frequencies/ }))
         expect(ids()).toEqual(["t3", "t4"])
-        expect(search()).toBe("?thermo.level=lot_g2&thermo.level.role=geometry")
-        await user.click(screen.getByRole("radio", { name: "energy" }))
-        expect(ids()).toEqual([])
-        expect(search()).toBe("?thermo.level=lot_g2")
+        expect(search()).toBe("?thermo.level=lot_g2.geometry&thermo.level=lot_g2.frequency")
+        await user.click(screen.getByRole("checkbox", { name: /^ccsdt\/ccpvtz · energy/ }))
+        expect(ids()).toEqual(["t1", "t3", "t4"])
     })
 
-    it("filters by the program that ran a role, by the fitting program and by workflow tool, including none", async () => {
+    it("filters by the program that ran a step, by the fitting program and by workflow tool, including none", async () => {
         const user = userEvent.setup()
         show()
-        await tick(user, "Program", "Gaussian")
+        await tick(user, "Program", "Gaussian 16 · energy")
         expect(ids()).toEqual(["t2", "t4"])
-        await user.click(screen.getByRole("radio", { name: "fitting" }))
-        expect(ids()).toEqual([])
-        await user.click(screen.getByRole("checkbox", { name: /^Gaussian/ }))
-        await user.click(screen.getByRole("checkbox", { name: /^Arkane/ }))
+        await user.click(screen.getByRole("checkbox", { name: /^Gaussian 16 · energy/ }))
+        await user.click(screen.getByRole("checkbox", { name: /^Arkane 4 · fitting/ }))
         expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
-        await user.click(screen.getByRole("checkbox", { name: /^Arkane/ }))
+        await user.click(screen.getByRole("checkbox", { name: /^Arkane 4 · fitting/ }))
         await user.click(button("Workflow tool"))
         await user.click(screen.getByRole("checkbox", { name: /^none recorded/ }))
         expect(ids()).toEqual(["t3"])
@@ -213,7 +210,7 @@ describe("filters", () => {
         await user.click(screen.getByRole("button", { name: "Remove filter Status: approved" }))
         expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
         expect(document.querySelector(".record-table-summary")).toBeNull()
-        await tick(user, "Status", "approved")
+        await user.click(screen.getByRole("checkbox", { name: /^approved/ }))
         await user.click(button(/^Workflow tool/))
         await user.click(screen.getByRole("checkbox", { name: /^ARC/ }))
         expect(document.querySelector(".record-table-summary")).toHaveTextContent("Workflow tool: ARC")
@@ -237,16 +234,17 @@ describe("filters", () => {
         show(SPECS, "/?thermo.level=lot_e2&thermo.status=gone&conformer=cg_1")
         expect(ids()).toEqual(["t2", "t4"])
         expect(screen.getByText("1 filter from the link no longer applies.")).toBeVisible()
-        expect(search()).toBe("?conformer=cg_1&thermo.level=lot_e2")
+        expect(search()).toBe("?conformer=cg_1&thermo.level=lot_e2.energy")
     })
 
-    it("says the sort, not a filter, was dropped when the link sorts a column the table lacks, and drops the role of an emptied filter", () => {
+    it("says the sort, not a filter, was dropped when the link sorts a column the table lacks, and removes an emptied filter from the address", () => {
         show(SPECS, "/?thermo.sort=nope.desc&thermo.level=lot_gone&thermo.level.role=geometry&thermo.status=approved")
         const summary = document.querySelector(".record-table-summary") as HTMLElement
         expect(summary).toHaveTextContent("1 filter from the link no longer applies.")
         expect(summary).toHaveTextContent("The sort from the link no longer applies.")
         expect(search()).toBe("?thermo.status=approved")
         cleanup()
+        forgetCheckedLinks()
         show(SPECS, "/?thermo.sort=nope.desc")
         expect(screen.getByText("The sort from the link no longer applies.")).toBeVisible()
         expect(screen.queryByText(/filter from the link/)).toBeNull()
@@ -281,18 +279,6 @@ describe("filters", () => {
         expect(document.querySelector(".announcer")).toHaveTextContent("2 of 4 records shown")
     })
 
-    it("keeps a ticked level readable when the role changes to one that level is not used for", async () => {
-        const user = userEvent.setup()
-        show(SPECS, "/?thermo.level=lot_e1")
-        await user.click(button(/^Level of theory/))
-        await user.click(screen.getByRole("radio", { name: "geometry" }))
-        expect(ids()).toEqual([])
-        expect(screen.getByRole("checkbox", { name: /^ccsdt\/ccpvtz \(0\)/ })).toBeChecked()
-        const summary = document.querySelector(".record-table-summary") as HTMLElement
-        expect(summary).toHaveTextContent("Geometry level: ccsdt/ccpvtz")
-        expect(summary).not.toHaveTextContent("lot_")
-    })
-
     it("speaks a filter change once: the summary is not a live region of its own", async () => {
         const user = userEvent.setup()
         show()
@@ -325,12 +311,12 @@ describe("filters", () => {
         expect(button("Status")).toHaveFocus()
     })
 
-    it("closes a facet on a click elsewhere", async () => {
+    it("leaves a facet open on a click elsewhere", async () => {
         const user = userEvent.setup()
         show()
         await user.click(button("Status"))
         await user.click(document.body)
-        expect(button("Status")).toHaveAttribute("aria-expanded", "false")
+        expect(button("Status")).toHaveAttribute("aria-expanded", "true")
     })
 })
 

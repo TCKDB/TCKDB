@@ -44,6 +44,16 @@ describe("record-table.css", () => {
         expect(phone).toMatch(/\.record-table-sort,\s*\.method-cell\s*\{[^}]*min-height:\s*44px/)
     })
 
+    it("makes the Done button of a facet panel a 44px target on a phone", () => {
+        const phone = css.slice(css.indexOf("@media (max-width: 40rem)"))
+        expect(phone).toMatch(/\.record-table-done,[^{]*\{[^}]*min-height:\s*44px/)
+    })
+
+    it("keeps a facet panel in the flow under the filter row, so it never covers the rows it filters", () => {
+        expect(rule(".facet-panel")).not.toMatch(/position:\s*(absolute|fixed)/)
+        expect(rule(".record-table-filter")).not.toMatch(/position:\s*(absolute|fixed)/)
+    })
+
     it("stacks the method details by role on a phone, labelling each field, and keeps the header for screen readers", () => {
         const phone = css.slice(css.indexOf("@media (max-width: 40rem)"))
         expect(phone).toMatch(/\.method-details-table td\s*\{[^}]*display:\s*block/)

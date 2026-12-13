@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
-import { baseSearch, recordSearch } from "./pendingSearch"
+import { baseSearch, recordSearch, settleSearch } from "./pendingSearch"
 
-export type FacetSelection = { role: string; values: string[] }
+/** The tokens ticked in one facet; `legacyRole` is the role an older link read them under, kept only until the link is checked. */
+export type FacetSelection = { values: string[]; legacyRole?: string }
 export type SortState = { id: string; desc: boolean }
 /** Either bound may be missing; both missing is no filter. */
 export type RangeBounds = { min?: number; max?: number }
@@ -22,14 +23,12 @@ export type TableState = {
     identical: boolean
     cols: ColumnChoices
     unit: string | null
-    /** Values the link carried that could not be read at all; reported once by `dropStale`. */
+    /** Values the link carried that could not be read at all; reported once by `reconcileLink`. */
     ignored: number
 }
 
-/** What the URL needs to know about a facet: its id and the roles it can be read under. */
-export type FacetShape = { id: string; roles?: readonly string[]; defaultRole?: string }
-
-const defaultRoleOf = (facet: FacetShape): string => facet.defaultRole ?? facet.roles?.[0] ?? ""
+/** What the URL needs to know about a facet: its id. */
+export type FacetShape = { id: string }
 
 export const EMPTY_STATE: TableState = {
     filters: {}, sort: null, ranges: {}, covers: null, group: null, identical: true, cols: { show: [], hide: [] }, unit: null, ignored: 0,
@@ -58,22 +57,22 @@ function parseCovers(text: string): CoverState | null {
 const boundsText = (bounds: RangeBounds) => `${bounds.min ?? ""}..${bounds.max ?? ""}`
 const hasBounds = (bounds: RangeBounds) => bounds.min !== undefined || bounds.max !== undefined
 
-/** The table's state from a query string. Unknown roles fall back to the default; a sort with no direction or a bound that is not a number is ignored. */
+/** The table's state from a query string. A sort with no direction or a bound that is not a number is ignored; an older link's `<facet>.role` is kept to translate its values, and counts as ignored when it has none. */
 export function readTableState(search: string, tableId: string, facets: readonly FacetShape[]): TableState {
     const params = new URLSearchParams(search)
     const filters: Record<string, FacetSelection> = {}
+    let ignored = 0
     for (const facet of facets) {
         const values = [...new Set(params.getAll(key(tableId, facet.id)).filter((value) => value !== ""))]
-        const asked = params.get(key(tableId, facet.id, "role"))
-        const role = asked && facet.roles?.includes(asked) ? asked : defaultRoleOf(facet)
-        if (values.length > 0 || role !== defaultRoleOf(facet)) filters[facet.id] = { role, values }
+        const legacyRole = params.get(key(tableId, facet.id, "role"))
+        if (values.length > 0) filters[facet.id] = { values, ...(legacyRole && { legacyRole }) }
+        else if (legacyRole !== null) ignored += 1
     }
     const sort = /^(.+)\.(asc|desc)$/.exec(params.get(key(tableId, "sort")) ?? "")
 
     const own = new Set<string>([...RESERVED_KEYS, ...facets.map((facet) => facet.id), ...facets.map((facet) => `${facet.id}.role`)])
     const prefix = `${tableId}.`
     const ranges: Record<string, RangeBounds> = {}
-    let ignored = 0
     for (const [name, value] of params) {
         if (!name.startsWith(prefix) || own.has(name.slice(prefix.length))) continue
         const bounds = parseBounds(value)
@@ -111,7 +110,7 @@ export function writeTableState(search: string, tableId: string, facets: readonl
         const selection = state.filters[facet.id]
         if (!selection) continue
         for (const value of selection.values) params.append(key(tableId, facet.id), value)
-        if (selection.role !== defaultRoleOf(facet)) params.set(key(tableId, facet.id, "role"), selection.role)
+        if (selection.legacyRole) params.set(key(tableId, facet.id, "role"), selection.legacyRole)
     }
     for (const [id, bounds] of Object.entries(state.ranges)) if (hasBounds(bounds)) params.set(key(tableId, id), boundsText(bounds))
     if (state.covers) params.set(key(tableId, "t"), state.covers.to === undefined ? String(state.covers.from) : `${state.covers.from}..${state.covers.to}`)
@@ -125,7 +124,7 @@ export function writeTableState(search: string, tableId: string, facets: readonl
     return text ? `?${text}` : ""
 }
 
-/** What `dropStale` removed: values from a link that no longer apply, and whether a sort on a missing column went too. */
+/** What `reconcileLink` removed: values from a link that no longer apply, and whether a sort on a missing column went too. */
 export type Dropped = { values: number; sort: boolean }
 
 /** What a table can actually offer, so a link naming anything else can be dropped. */
@@ -136,10 +135,28 @@ export type ValidView = {
     units: ReadonlySet<string>
 }
 
+/** What one facet can check a link's values against. */
+export type FacetCheck = {
+    /** Every token some record has. */
+    known: ReadonlySet<string>
+    /** Tokens for a value an older link named, with the role it was read under (null when it named none); none when it names nothing the table has. */
+    legacy?: (value: string, role: string | null) => string[]
+    /** Every token of each option the given tokens belong to, so an option named in part is named whole. */
+    widen?: (tokens: string[]) => string[]
+}
+
+export type LinkCheck = {
+    facets: Readonly<Record<string, FacetCheck>>
+    /** The list is every record there is, so a value no record has may be dropped. */
+    complete: boolean
+    sortable: ReadonlySet<string>
+    valid?: ValidView
+}
+
 export type TableStateApi = {
     state: TableState
-    setValues: (facetId: string, values: string[]) => void
-    setRole: (facetId: string, role: string) => void
+    /** Sets a facet's tokens; a function receives the tokens as they are now, including those of a write not yet rendered. */
+    setValues: (facetId: string, values: string[] | ((current: string[]) => string[])) => void
     setSort: (sort: SortState | null) => void
     /** A range being typed: the first bound of a column pushes a history entry, later edits replace it. */
     setRange: (columnId: string, bounds: RangeBounds | null) => void
@@ -151,11 +168,22 @@ export type TableStateApi = {
     /** Clears the filters, ranges and coverage; the sort and the view (group, columns, unit) stay. */
     clearAll: () => void
     /**
-     * Removes filter values that match no row, the role of a filter left with none, a sort on a column the table does
-     * not have and, when `valid` is given, ranges, groups, columns and units it cannot offer; replaces the history
-     * entry and returns how many were removed.
+     * Checks what the link brought, once per page load for this table and path: values of an older format are
+     * translated, and (when the list is whole) values no record has, a sort on a column the table does not have and
+     * ranges, groups, columns and units it cannot offer are removed. Replaces the history entry and returns how many
+     * were removed; null when this table's link was already checked, so what the reader set since is never touched.
      */
-    dropStale: (present: Readonly<Record<string, ReadonlySet<string>>>, sortable: ReadonlySet<string>, valid?: ValidView) => Dropped
+    reconcileLink: (check: LinkCheck) => Dropped | null
+}
+
+/** The tables whose link was checked in this page load, by path and table id; it outlives the table's own mount. */
+const checkedLinks = new Set<string>()
+
+const unique = (tokens: readonly string[]): string[] => [...new Set(tokens)]
+
+/** Forgets every checked link, so a test starts from a fresh page load. */
+export function forgetCheckedLinks(): void {
+    checkedLinks.clear()
 }
 
 /**
@@ -167,68 +195,91 @@ export function useTableUrlState(tableId: string | null, facets: readonly FacetS
     const location = useLocation()
     const navigate = useNavigate()
     const [local, setLocal] = useState<TableState>(EMPTY_STATE)
+    useEffect(() => settleSearch(location.search), [location.search])
     const shapes = useMemo(() => facets, [facets])
     const fromUrl = useMemo(() => (tableId ? readTableState(location.search, tableId, shapes) : EMPTY_STATE), [location.search, tableId, shapes])
     const state = tableId ? fromUrl : local
 
-    const commit = useCallback((next: TableState, replace = false) => {
-        if (!tableId) { setLocal(next); return }
-        const search = writeTableState(baseSearch(location.search), tableId, shapes, next)
+    // A setter builds on the state as it is now, not as last rendered: a write that has not rendered yet is in `baseSearch`.
+    type Update = (current: TableState) => { next: TableState; replace?: boolean }
+    const apply = useCallback((update: Update) => {
+        if (!tableId) { setLocal((current) => update(current).next); return }
+        const base = baseSearch(location.search)
+        const { next, replace = false } = update(readTableState(base, tableId, shapes))
+        const search = writeTableState(base, tableId, shapes, next)
         recordSearch(location.search, search)
         navigate({ pathname: location.pathname, search, hash: "" }, { replace })
     }, [tableId, navigate, location.pathname, location.search, shapes])
 
-    const roleOf = useCallback((facetId: string): string => {
-        const facet = shapes.find((candidate) => candidate.id === facetId)
-        return state.filters[facetId]?.role ?? (facet ? defaultRoleOf(facet) : "")
-    }, [shapes, state.filters])
-
-    const setValues = useCallback((facetId: string, values: string[]) => {
-        commit({ ...state, filters: { ...state.filters, [facetId]: { role: roleOf(facetId), values } } })
-    }, [commit, state, roleOf])
-    const setRole = useCallback((facetId: string, role: string) => {
-        commit({ ...state, filters: { ...state.filters, [facetId]: { role, values: state.filters[facetId]?.values ?? [] } } })
-    }, [commit, state])
-    const setSort = useCallback((sort: SortState | null) => commit({ ...state, sort }), [commit, state])
-    const setRange = useCallback((columnId: string, bounds: RangeBounds | null) => {
-        const ranges = { ...state.ranges }
-        if (bounds && hasBounds(bounds)) ranges[columnId] = bounds
+    const setValues = useCallback((facetId: string, values: string[] | ((current: string[]) => string[])) => apply((current) => {
+        const chosen = typeof values === "function" ? values(current.filters[facetId]?.values ?? []) : values
+        const filters = { ...current.filters }
+        if (chosen.length > 0) filters[facetId] = { values: chosen }
+        else delete filters[facetId]
+        return { next: { ...current, filters } }
+    }), [apply])
+    const setSort = useCallback((sort: SortState | null) => apply((current) => ({ next: { ...current, sort } })), [apply])
+    const setRange = useCallback((columnId: string, bounds: RangeBounds | null) => apply((current) => {
+        const ranges = { ...current.ranges }
+        const set = Boolean(bounds) && hasBounds(bounds as RangeBounds)
+        if (bounds && set) ranges[columnId] = bounds
         else delete ranges[columnId]
-        commit({ ...state, ranges }, Boolean(state.ranges[columnId]) && Boolean(bounds) && hasBounds(bounds as RangeBounds))
-    }, [commit, state])
-    const setCovers = useCallback((covers: CoverState | null) => commit({ ...state, covers }, Boolean(state.covers) && Boolean(covers)), [commit, state])
-    const setGroup = useCallback((group: string | null) => commit({ ...state, group }), [commit, state])
-    const setIdentical = useCallback((collapsed: boolean) => commit({ ...state, identical: collapsed }), [commit, state])
-    const setColumns = useCallback((cols: ColumnChoices) => commit({ ...state, cols }), [commit, state])
-    const setUnit = useCallback((unit: string | null) => commit({ ...state, unit }), [commit, state])
-    const clearAll = useCallback(() => commit({ ...state, filters: {}, ranges: {}, covers: null }), [commit, state])
-    const dropStale = useCallback((present: Readonly<Record<string, ReadonlySet<string>>>, sortable: ReadonlySet<string>, valid?: ValidView): Dropped => {
-        let values = state.ignored
+        return { next: { ...current, ranges }, replace: Boolean(current.ranges[columnId]) && set }
+    }), [apply])
+    const setCovers = useCallback((covers: CoverState | null) => apply((current) => ({ next: { ...current, covers }, replace: Boolean(current.covers) && Boolean(covers) })), [apply])
+    const setGroup = useCallback((group: string | null) => apply((current) => ({ next: { ...current, group } })), [apply])
+    const setIdentical = useCallback((collapsed: boolean) => apply((current) => ({ next: { ...current, identical: collapsed } })), [apply])
+    const setColumns = useCallback((cols: ColumnChoices) => apply((current) => ({ next: { ...current, cols } })), [apply])
+    const setUnit = useCallback((unit: string | null) => apply((current) => ({ next: { ...current, unit } })), [apply])
+    const clearAll = useCallback(() => apply((current) => ({ next: { ...current, filters: {}, ranges: {}, covers: null } })), [apply])
+    const reconcileLink = useCallback((check: LinkCheck): Dropped | null => {
+        const checkedKey = `${location.pathname}|${tableId ?? ""}`
+        if (!tableId || checkedLinks.has(checkedKey)) return null
+        let dropped = state.ignored
+        let changed = false
         const filters: Record<string, FacetSelection> = {}
         for (const [facetId, selection] of Object.entries(state.filters)) {
-            const kept = selection.values.filter((value) => present[facetId]?.has(value))
-            values += selection.values.length - kept.length
-            if (kept.length === 0 && selection.values.length > 0) continue
-            filters[facetId] = { ...selection, values: kept }
+            const facet = check.facets[facetId]
+            const kept: string[] = []
+            let untranslated = false
+            for (const value of selection.values) {
+                if (!facet || facet.known.has(value)) { kept.push(value); continue }
+                const translated = facet.legacy?.(value, selection.legacyRole ?? null) ?? []
+                if (translated.length > 0) { kept.push(...translated); changed = true }
+                else if (check.complete) { dropped += 1; changed = true }
+                else { kept.push(value); untranslated = true }
+            }
+            const values = facet?.widen ? facet.widen(unique(kept)) : unique(kept)
+            if (values.length !== unique(kept).length) changed = true
+            // A value that could not be translated yet keeps the role it was read under, so it means the same on the next pass.
+            if (selection.legacyRole && !untranslated) changed = true
+            if (values.length > 0) filters[facetId] = { values, ...(untranslated && selection.legacyRole && { legacyRole: selection.legacyRole }) }
         }
-        const sort = state.sort && !sortable.has(state.sort.id) ? null : state.sort
-        const sortDropped = Boolean(state.sort) && !sort
-        let next: TableState = { ...state, filters, sort, ignored: 0 }
-        if (valid) {
-            const ranges = Object.fromEntries(Object.entries(state.ranges).filter(([id]) => valid.numeric.has(id)))
-            values += Object.keys(state.ranges).length - Object.keys(ranges).length
-            const group = state.group && valid.groups.has(state.group) ? state.group : null
-            if (state.group && !group) values += 1
-            const show = state.cols.show.filter((id) => valid.columns.has(id))
-            const hide = state.cols.hide.filter((id) => valid.columns.has(id))
-            values += state.cols.show.length + state.cols.hide.length - show.length - hide.length
-            const unit = state.unit && valid.units.has(state.unit) ? state.unit : null
-            if (state.unit && !unit) values += 1
-            next = { ...next, ranges, group, cols: { show, hide }, unit }
+        let next: TableState = { ...state, filters, ignored: 0 }
+        let sortDropped = false
+        if (check.complete) {
+            const sort = state.sort && !check.sortable.has(state.sort.id) ? null : state.sort
+            sortDropped = Boolean(state.sort) && !sort
+            next = { ...next, sort }
+            const valid = check.valid
+            if (valid) {
+                const ranges = Object.fromEntries(Object.entries(state.ranges).filter(([id]) => valid.numeric.has(id)))
+                dropped += Object.keys(state.ranges).length - Object.keys(ranges).length
+                const group = state.group && valid.groups.has(state.group) ? state.group : null
+                if (state.group && !group) dropped += 1
+                const show = state.cols.show.filter((id) => valid.columns.has(id))
+                const hide = state.cols.hide.filter((id) => valid.columns.has(id))
+                dropped += state.cols.show.length + state.cols.hide.length - show.length - hide.length
+                const unit = state.unit && valid.units.has(state.unit) ? state.unit : null
+                if (state.unit && !unit) dropped += 1
+                next = { ...next, ranges, group, cols: { show, hide }, unit }
+            }
+            checkedLinks.add(checkedKey)
         }
-        if (values > 0 || sortDropped) commit(next, true)
-        return { values, sort: sortDropped }
-    }, [commit, state])
+        const result: Dropped = check.complete ? { values: dropped, sort: sortDropped } : { values: 0, sort: false }
+        if (changed || result.values > 0 || result.sort) apply(() => ({ next, replace: true }))
+        return result
+    }, [apply, state, location.pathname, tableId])
 
-    return { state, setValues, setRole, setSort, setRange, setCovers, setGroup, setIdentical, setColumns, setUnit, clearAll, dropStale }
+    return { state, setValues, setSort, setRange, setCovers, setGroup, setIdentical, setColumns, setUnit, clearAll, reconcileLink }
 }

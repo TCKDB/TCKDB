@@ -28,7 +28,7 @@ import { EntryTransportSection } from "../components/EntryTransportSection"
 import { PageShell } from "../components/PageShell"
 import { SectionHeading } from "../components/PageSections"
 import { EntryIdentity } from "../components/SpeciesEntrySummary"
-import { baseSearch, recordSearch } from "../components/table/pendingSearch"
+import { baseSearch, recordSearch, settleSearch } from "../components/table/pendingSearch"
 import { RetryCountdown } from "../components/RetryCountdown"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { DEFAULT_SECTION, isEntrySection, LEGACY_ENTRY_SECTION_ALIASES } from "../domain/speciesEntrySections"
@@ -257,6 +257,7 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
     // URL with `/geometry` when this page first rendered, but this render
     // still saw `/calculations` and wrote it straight back.
     const location = useLocation()
+    useEffect(() => settleSearch(location.search), [location.search])
     function writeConformerParam(conformerGroupRef: string, byPage: boolean) {
         const next = new URLSearchParams(baseSearch(location.search))
         next.set("conformer", conformerGroupRef)

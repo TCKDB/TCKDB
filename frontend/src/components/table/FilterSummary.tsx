@@ -2,12 +2,27 @@ import type { Dropped } from "./useTableUrlState"
 
 export type FilterChip = { key: string; text: string; onRemove: () => void }
 
+/** One removable chip per ticked option, and Clear all. */
+export function FilterChips({ chips, onClear }: { chips: readonly FilterChip[]; onClear: () => void }) {
+    return (
+        <>
+            {chips.map((chip) => (
+                <button key={chip.key} type="button" className="record-table-chip" aria-label={`Remove filter ${chip.text}`} onClick={chip.onRemove}>
+                    <span className="t-preserve-case">{chip.text}</span> <span aria-hidden="true">✕</span>
+                </button>
+            ))}
+            <button type="button" className="record-table-clear" onClick={onClear}>Clear all</button>
+        </>
+    )
+}
+
 /**
- * What the filters hide, in words: how many records of how many are shown, one removable chip per ticked value, and
- * Clear all. It states a count and never calls the remaining records better. The change is spoken once, by the page's
+ * What the filters hide, in words: how many records of how many are shown, one removable chip per ticked option, and
+ * Clear all. It states a count and never calls the remaining records better. When no record is left the chips and
+ * Clear all move into the table (`empty`), so there is one of each. The change is spoken once, by the page's
  * announcer, so this block is not a live region of its own.
  */
-export function FilterSummary({ shown, total, chips, dropped, note, onClear }: {
+export function FilterSummary({ shown, total, chips, dropped, note, empty = false, onClear }: {
     shown: number
     total: number
     chips: readonly FilterChip[]
@@ -15,6 +30,8 @@ export function FilterSummary({ shown, total, chips, dropped, note, onClear }: {
     dropped: Dropped
     /** Said after the chips: what a filter does to records it cannot judge. */
     note?: string
+    /** No record is shown, so the table holds the chips and Clear all. */
+    empty?: boolean
     onClear: () => void
 }) {
     const notes = [
@@ -27,16 +44,10 @@ export function FilterSummary({ shown, total, chips, dropped, note, onClear }: {
             {chips.length > 0 && (
                 <>
                     <span className="record-table-summary-count">Showing {shown} of {total} {total === 1 ? "record" : "records"}</span>
-                    {chips.map((chip) => (
-                        <button key={chip.key} type="button" className="record-table-chip" aria-label={`Remove filter ${chip.text}`} onClick={chip.onRemove}>
-                            <span className="t-preserve-case">{chip.text}</span> <span aria-hidden="true">✕</span>
-                        </button>
-                    ))}
-                    <button type="button" className="record-table-clear" onClick={onClear}>Clear all</button>
+                    {!empty && <FilterChips chips={chips} onClear={onClear} />}
                 </>
             )}
             {note && <span className="record-table-summary-note">{note}</span>}
-            {shown === 0 && chips.length > 0 && <span className="record-table-summary-none">No record matches these filters.</span>}
             {notes.map((note) => <span key={note} className="record-table-summary-dropped">{note}</span>)}
         </div>
     )

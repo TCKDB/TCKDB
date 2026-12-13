@@ -9,18 +9,25 @@ import { useOverflows } from "../../hooks/useOverflows"
 import { alignmentPads, alignmentPoints } from "../../domain/quantityFormat"
 import "../../record-table.css"
 import {
-    boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, facetRole, filterOf, rangeColumnId, sortColumn,
-    type CellContext, type FacetDef, type GroupingDef, type RecordColumn, type Shown,
+    boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, filterOf, rangeColumnId, sortColumn,
+    type CellContext, type FacetDef, type FacetOptionDef, type GroupingDef, type RecordColumn, type Shown,
 } from "./columns"
+import type { FacetOption } from "./FacetMenu"
 import { FilterBar, type FacetView } from "./FilterBar"
-import { FilterSummary, type FilterChip } from "./FilterSummary"
+import { FilterChips, FilterSummary, type FilterChip } from "./FilterSummary"
 import { GroupHeader, GroupRange } from "./GroupHeader"
 import { toDisplay } from "./boundFormat"
 import { CoverFilter, RangeFilter } from "./RangeFilter"
 import { columnRange, layoutRows } from "./rowLayout"
 import { useTableDensity } from "./useTableDensity"
-import { useTableUrlState, type Dropped, type FacetShape, type ValidView } from "./useTableUrlState"
+import { useTableUrlState, type Dropped, type FacetCheck, type FacetShape, type ValidView } from "./useTableUrlState"
 import { ViewControls, type UnitChoice } from "./ViewControls"
+
+/** What a ticked token that is only part of an option says: that option's words for the token alone. */
+function orphanText(options: readonly FacetOptionDef[], token: string): string {
+    const option = options.find((candidate) => candidate.tokens.includes(token))
+    return option?.tokenLabels?.[token] ?? option?.label ?? token
+}
 
 /** More rows than this and the box gets a height of its own, so the header can stay in view while the rows scroll. */
 export const TALL_ROWS = 12
@@ -82,11 +89,12 @@ export function RecordTable<R>({
     const [openRow, setOpenRow] = useState<string | null>(null)
     const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
     const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(new Set())
+    const [boxInline, setBoxInline] = useState(0)
     const [dropped, setDropped] = useState<Dropped>({ values: 0, sort: false })
     const interactive = Boolean(tableId)
     const activeFacets = useMemo(() => (tableId ? facets : (NO_FACETS as readonly FacetDef<R>[])), [tableId, facets])
 
-    const shapes = useMemo<FacetShape[]>(() => activeFacets.map((facet) => ({ id: facet.id, roles: facet.roles?.map((role) => role.id), defaultRole: facetRole(facet) })), [activeFacets])
+    const shapes = useMemo<FacetShape[]>(() => activeFacets.map((facet) => ({ id: facet.id })), [activeFacets])
     const url = useTableUrlState(tableId ?? null, shapes)
     const { state } = url
 
@@ -113,7 +121,7 @@ export function RecordTable<R>({
     const columnFilters = useMemo<ColumnFiltersState>(() => [
         ...activeFacets.flatMap((facet) => {
             const selection = state.filters[facet.id]
-            return selection && selection.values.length > 0 ? [{ id: facetColumnId(facet.id, selection.role), value: selection.values }] : []
+            return selection && selection.values.length > 0 ? [{ id: facetColumnId(facet.id), value: selection.values }] : []
         }),
         ...Object.entries(state.ranges).flatMap(([id, bounds]) => (boundIds.has(id) ? [{ id: rangeColumnId(id), value: bounds }] : [])),
         ...(coverColumn && state.covers ? [{ id: coversColumnId(coverColumn.id), value: state.covers }] : []),
@@ -134,41 +142,61 @@ export function RecordTable<R>({
     })
     const shownRows = table.getRowModel().rows.map((row) => row.original)
 
-    // Values from a link that match no record are dropped once, when the whole list first arrives. Later changes are
-    // the reader's own: a value that matches nothing under a new role stays ticked, at zero.
-    const reconciled = useRef(false)
+    // What a link brought is checked once per page load, when the table first has its data: values of an older format
+    // are translated and, for a whole list, values no record has are dropped. What the reader sets afterwards is never
+    // checked, so a filter that leaves no record stays, however often the table is mounted again.
+    const facetOptions = useMemo(() => activeFacets.map((facet) => facet.options(rows)), [activeFacets, rows])
+    const facetChecks = useMemo(() => Object.fromEntries(activeFacets.map((facet, index): [string, FacetCheck] => [facet.id, {
+        known: new Set(rows.flatMap((row) => facet.values(row))),
+        legacy: facet.legacy ? (value, role) => facet.legacy?.(rows, value, role) ?? [] : undefined,
+        // A merged option means every record uses the value in all its steps, so naming one step keeps the same rows.
+        widen: (tokens) => [...new Set(tokens.flatMap((token) => facetOptions[index].find((option) => option.tokens.includes(token))?.tokens ?? [token]))],
+    }])), [activeFacets, rows, facetOptions])
     useEffect(() => {
-        if (!tableId || !complete || reconciled.current) return
-        reconciled.current = true
-        const present: Record<string, Set<string>> = {}
-        for (const facet of activeFacets) {
-            const selection = state.filters[facet.id]
-            if (selection) present[facet.id] = new Set(rows.flatMap((row) => facet.values(row, selection.role)))
-        }
+        if (!tableId || rows.length === 0) return
         const valid: ValidView = {
             numeric: boundIds,
             groups: new Set(groupings.map((candidate) => candidate.id)),
             columns: new Set(hideable.map((column) => column.id)),
             units: new Set(units.map((choice) => choice.id)),
         }
-        const gone = url.dropStale(present, sortableIds, valid)
-        if (gone.values > 0 || gone.sort) setDropped(gone)
-    }, [tableId, complete, rows, activeFacets, state, url, sortableIds, boundIds, groupings, hideable, units])
+        const gone = url.reconcileLink({ facets: facetChecks, complete, sortable: sortableIds, valid })
+        if (gone && (gone.values > 0 || gone.sort)) setDropped(gone)
+    }, [tableId, complete, rows, facetChecks, url, sortableIds, boundIds, groupings, hideable, units])
 
-    const facetViews = useMemo<FacetView[]>(() => activeFacets.map((facet) => {
-        const role = state.filters[facet.id]?.role ?? facetRole(facet)
+    // Each facet's options are those of every record; a count follows the other filters. The bar lists the options
+    // that have a record under them, and keeps one the reader unticked in an open panel until the panel is reopened.
+    const facetStates = useMemo(() => activeFacets.map((facet, index) => {
         const selected = state.filters[facet.id]?.values ?? []
-        const labels = facet.labels(rows, role)
-        const counts = table.getColumn(facetColumnId(facet.id, role))?.getFacetedUniqueValues() ?? new Map<unknown, number>()
-        const present = new Set(rows.flatMap((row) => facet.values(row, role)))
-        const values = [...new Set([...present, ...selected])]
-        const options = values
-            .map((value) => ({ value, label: labels.get(value) ?? value, count: counts.get(value) ?? 0 }))
-            .sort((a, b) => a.label.localeCompare(b.label, "en"))
-        return { id: facet.id, label: facet.label, roles: facet.roles, role, options, selected, emptyNote: facet.emptyNote, more: facet.more }
+        const chosen = new Set(selected)
+        const present = (table.getColumn(facetColumnId(facet.id))?.getFacetedRowModel().rows ?? []).map((row) => new Set(facet.values(row.original)))
+        const all = facetOptions[index].map((option): FacetOption => ({
+            id: option.id, tokens: option.tokens, label: option.label,
+            count: present.filter((tokens) => option.tokens.some((token) => tokens.has(token))).length,
+            ticked: option.tokens.some((token) => chosen.has(token)),
+        }))
+        const covered = new Set(all.filter((option) => option.ticked).flatMap((option) => option.tokens))
+        const entries = [
+            ...all.filter((option) => option.ticked).map((option) => ({ key: option.id, text: option.label, tokens: [...option.tokens] })),
+            ...selected.filter((token) => !covered.has(token)).map((token) => ({
+                key: token, text: orphanText(facetOptions[index], token), tokens: [token],
+            })),
+        ]
+        const view: FacetView = {
+            id: facet.id, label: facet.label, options: all, selected: entries.length,
+            emptyNote: facet.emptyNote, more: facet.more,
+        }
+        return { facet, view, entries }
     // `table` is stable; the faceted counts follow the filters, which are in `columnFilters`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }), [activeFacets, rows, state.filters, columnFilters])
+    }), [activeFacets, facetOptions, state.filters, columnFilters, rows])
+    const facetViews = useMemo(() => facetStates.map((entry) => entry.view), [facetStates])
+
+    const toggleOption = (facetId: string, option: FacetOption) => {
+        url.setValues(facetId, (selected) => (option.tokens.some((token) => selected.includes(token))
+            ? selected.filter((token) => !option.tokens.includes(token))
+            : [...selected, ...option.tokens]))
+    }
 
     const boundText = (column: RecordColumn<R>, bounds: { min?: number; max?: number }): string => {
         const scale = column.scale ?? 1
@@ -179,21 +207,14 @@ export function RecordTable<R>({
     }
 
     const chips = useMemo<FilterChip[]>(() => {
-        const facetChips = activeFacets.flatMap((facet) => {
-            const view = facetViews.find((candidate) => candidate.id === facet.id)
-            if (!view) return []
-            return view.selected.map((value) => {
-                const option = view.options.find((candidate) => candidate.value === value)
-                return {
-                    key: `${facet.id}:${value}`,
-                    text: `${facet.chipLabel(view.role)}: ${option?.label ?? value}`,
-                    onRemove: () => {
-                        url.setValues(facet.id, view.selected.filter((candidate) => candidate !== value))
-                        focusToolbar()
-                    },
-                }
-            })
-        })
+        const facetChips = facetStates.flatMap(({ facet, entries }) => entries.map((entry) => ({
+            key: `${facet.id}:${entry.key}`,
+            text: `${facet.chipLabel}: ${entry.text}`,
+            onRemove: () => {
+                url.setValues(facet.id, (current) => current.filter((token) => !entry.tokens.includes(token)))
+                focusToolbar()
+            },
+        })))
         const rangeChips = Object.entries(state.ranges).flatMap(([id, bounds]) => {
             const column = resolved.find((candidate) => candidate.id === id && boundIds.has(id))
             return column ? [{ key: `range:${id}`, text: `${column.header}: ${boundText(column, bounds)}`, onRemove: () => { url.setRange(id, null); focusToolbar() } }] : []
@@ -207,7 +228,7 @@ export function RecordTable<R>({
             : []
         return [...facetChips, ...rangeChips, ...coverChips]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeFacets, facetViews, url, state.ranges, state.covers, resolved, boundIds, coverColumn])
+    }, [facetStates, url, state.ranges, state.covers, resolved, boundIds, coverColumn])
 
     function focusToolbar() {
         window.setTimeout(() => toolbarRef.current?.querySelector<HTMLElement>(".record-table-facet-button")?.focus(), 0)
@@ -241,6 +262,7 @@ export function RecordTable<R>({
         const measure = () => {
             const head = box.querySelector("thead")
             const column = box.querySelector("thead th.record-table-sticky")
+            setBoxInline(box.clientWidth)
             if (head) box.style.scrollPaddingTop = `${head.getBoundingClientRect().height}px`
             if (column) box.style.scrollPaddingLeft = `${column.getBoundingClientRect().width}px`
         }
@@ -465,7 +487,7 @@ export function RecordTable<R>({
         </>
     ) : undefined
     const moreCount = Object.keys(state.ranges).filter((id) => boundIds.has(id)).length + (coverColumn && state.covers ? 1 : 0)
-        + facetViews.filter((facet) => facet.more).reduce((sum, facet) => sum + facet.selected.length, 0)
+        + facetViews.filter((facet) => facet.more).reduce((sum, facet) => sum + facet.selected, 0)
     const hasMore = moreContent !== undefined || facetViews.some((facet) => facet.more)
     const bounded = chips.some((chip) => chip.key.startsWith("range:") || chip.key === "covers")
 
@@ -475,7 +497,7 @@ export function RecordTable<R>({
             {showToolbar && (
                 <div className="record-table-toolbar" ref={toolbarRef}>
                     {interactive && activeFacets.length > 0 && (
-                        <FilterBar facets={facetViews} onValues={url.setValues} onRole={url.setRole} more={hasMore ? (moreContent ?? null) : undefined} moreCount={moreCount} />
+                        <FilterBar facets={facetViews} onToggle={toggleOption} more={hasMore ? (moreContent ?? null) : undefined} moreCount={moreCount} />
                     )}
                     {views && (
                         <ViewControls
@@ -503,6 +525,7 @@ export function RecordTable<R>({
                             chips={chips}
                             dropped={dropped}
                             note={bounded ? BOUND_NOTE : undefined}
+                            empty={filtered && shownRows.length === 0}
                             onClear={() => { url.clearAll(); focusToolbar() }}
                         />
                     )}
@@ -559,6 +582,18 @@ export function RecordTable<R>({
                             })}
                         </tr>
                     </thead>
+                    {filtered && shownRows.length === 0 && (
+                        <tbody>
+                            <tr className="record-table-empty">
+                                <td colSpan={visible.length}>
+                                    <div className="record-table-empty-body" style={boxInline > 0 ? { inlineSize: boxInline } : undefined}>
+                                        <p className="record-table-empty-words">No record matches these filters.</p>
+                                        <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    )}
                     {layout.map((group, index) => {
                         const bodyId = `${domId}-group-${index}`
                         const isOpen = group.key === null || !closedGroups.has(group.key)
