@@ -3,5 +3,6 @@
 from tckdb_schemas.fragments.artifact import (
     KIND_ALLOWED_EXTENSIONS,
     MAX_FILENAME_LENGTH,
+    ArtifactCarryingRequest,
     ArtifactIn,
 )

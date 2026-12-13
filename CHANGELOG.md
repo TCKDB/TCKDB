@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: artifacts may be uploaded as zstd frames (Unreleased)
+
+- An artifact on `POST /uploads/computed-species`, `/uploads/computed-reaction`, `/uploads/networks/pdep`, their `/jobs` counterparts and `POST /calculations/{ref}/artifacts` may set `content_encoding` to `zstd`. `content_base64` then holds one zstd frame of the file and `sha256` and `bytes` are required and describe the raw file. The default, `identity`, is unchanged.
+- The frame is decompressed once, while the request body is validated, so the checks that read a deck or log at validation time see the raw file. Everything after that (upload-time masking, signature and UTF-8 checks, SP-energy and Hessian-method reads, the software banner, evidence-basis rechecks, dedupe) is unchanged and sees the raw file; the stored object, row and download are those of an identity upload of the same file. A same file sent identity and then zstd stores one object.
+- Limits are checked before decoding where they can be: a declared `bytes` over 64 MiB is `artifact_too_large`, and a request whose declared raw artifact sizes total over 200 MiB is `artifact_total_size_too_large`. Decompression is bounded by the declared `bytes`, takes exactly one frame, and then checks the raw length and digest. New 422 codes: `artifact_decompression_failed` (not exactly one complete frame), `artifact_decompressed_too_large` (the frame holds more than the declared `bytes`) and `artifact_zstd_declaration_missing`.
+- A job route validates the frame when the job is submitted, so a bad frame is refused at once and queues nothing. The queued request keeps the frame as sent and decodes it again when the job runs.
+- An idempotency key hashes the request as sent: the same key with the same zstd body replays, and the same key with the other encoding is `idempotency_conflict` (409).
+- No migration and no new environment variable. `tckdb-schemas` 0.208.0 (needs `zstandard` and `pydantic>=2.7`), `tckdb-client` 0.265.0. Producer contract, rejection-code client and OpenAPI snapshot regenerated.
+
 ## Backend: a Gaussian log is masked when it is uploaded, and only the masked copy is stored (Unreleased)
 
 - Every upload path that stores an artifact (`POST /calculations/{ref}/artifacts` and the inline artifacts of the bundle uploads) replaces the timing values of a Gaussian output log with `<masked>` before the file is stored: the `Leave Link` timestamp, `cpu:` and `elap:` values, `Job cpu time`, `Elapsed time`, `Time for triples` and the `Normal`/`Error termination` timestamp. Labels and line count are kept. Detection is by the `Entering Gaussian System` banner, whatever the artifact kind. Any other file is stored as sent.

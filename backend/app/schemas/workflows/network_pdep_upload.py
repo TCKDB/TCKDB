@@ -42,7 +42,7 @@ from app.db.models.common import (
     TemperatureUnit,
 )
 from app.schemas.common import SchemaBase
-from app.schemas.fragments.artifact import ArtifactIn
+from app.schemas.fragments.artifact import ArtifactCarryingRequest, ArtifactIn
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.schemas.fragments.refs import (
     SoftwareReleaseRef,
@@ -1656,7 +1656,7 @@ def _collect_all_geometry_keys(request: "NetworkPDepUploadRequest") -> list[str]
     return keys
 
 
-class NetworkPDepUploadRequest(SchemaBase):
+class NetworkPDepUploadRequest(ArtifactCarryingRequest):
     """Unified upload payload for a pressure-dependent reaction network.
 
     A single request contains species (with conformers and calculations),

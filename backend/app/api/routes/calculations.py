@@ -84,7 +84,7 @@ from app.schemas.entities.calculation import (
     CalculationSPResultRead,
     CalculationWavefunctionDiagnosticRead,
 )
-from app.schemas.fragments.artifact import ArtifactIn
+from app.schemas.fragments.artifact import ArtifactCarryingRequest, ArtifactIn
 from app.schemas.upload_warning import UploadWarning
 from app.services.artifact_persistence import (
     link_artifacts_to_deposit_submission,
@@ -642,7 +642,7 @@ def list_artifacts(
 # ---------------------------------------------------------------------------
 
 
-class ArtifactsUploadRequest(BaseModel):
+class ArtifactsUploadRequest(ArtifactCarryingRequest):
     """Inline batch artifact upload payload.
 
     All artifacts in the batch are validated end-to-end before any
@@ -654,6 +654,7 @@ class ArtifactsUploadRequest(BaseModel):
     # the OpenAPI document, and in the producer contract, which validates it
     # against this model on every generation (generate_producer_contract.py).
     model_config = ConfigDict(
+        extra="ignore",
         json_schema_extra={
             "x-tckdb-example-requires": (
                 "a calculation the caller deposited (or owns through a live submission), "
