@@ -89,7 +89,7 @@
     "computed_ts_statmech:geometry_validation_not_failed_for_source_calculations": "Source calculation geometry validation is warning (advisory).",
     "computed_calculation:geometry_validation_passed_or_warning": "Geometry validation status is warning (advisory).",
     "computed_calculation:geometry_validation_present": "Opt calculations should carry geometry-validation evidence.",
-    "computed_kinetics:geometry_validation_present_for_source_calculations": "Each energy or frequency source owned by a species should rest on an optimization that carries geometry validation: the source itself when it is an opt, else the opt named by its freq_on or single_point_on edge. Sources owned by a transition state, single-atom sources and composite geometries are left out; not applicable when no remaining source reaches an opt.",
+    "computed_kinetics:geometry_validation_present_for_source_calculations": "Each energy or frequency source owned by a species should rest on an optimization that carries geometry validation: the source itself when it is an opt, else the opt named by its freq_on or single_point_on edge. Sources owned by a transition state, single-atom sources and composite geometries are left out; not applicable when none is left. A source that reaches no opt counts as missing.",
     "computed_statmech:geometry_validation_present_for_source_calculations": "Strong source calculations should carry geometry-validation evidence.",
     "computed_thermo:geometry_validation_present_for_source_calculations": "Strong source calculations should carry geometry-validation evidence.",
     "computed_transition_state:geometry_validation_present_for_source_calculations": "At least one opt/irc/path_search source calc should carry geometry validation.",
