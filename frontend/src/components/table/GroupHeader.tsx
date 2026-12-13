@@ -7,7 +7,8 @@ const recordCount = (count: number): string => `${count} ${count === 1 ? "record
 
 /**
  * The header row of one group: a button that hides or shows its rows, the group's name and how many records it holds.
- * The row is a `rowgroup` header, so a screen reader announces the group as the rows are read.
+ * The row is a `rowgroup` header in the same `tbody` as the group's rows, so a screen reader ties each row to its group.
+ * `bodyId` names that `tbody`; the button points at it only while the rows are shown.
  */
 export function GroupHeader({ columns, label, count, open, onToggle, bodyId }: {
     columns: number
@@ -20,7 +21,7 @@ export function GroupHeader({ columns, label, count, open, onToggle, bodyId }: {
     return (
         <tr className="record-table-group">
             <th scope="rowgroup" colSpan={columns}>
-                <button type="button" className="record-table-group-toggle" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
+                <button type="button" className="record-table-group-toggle" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={onToggle}>
                     <span className="record-table-group-mark" aria-hidden="true">{open ? "▾" : "▸"}</span>
                     <span className="record-table-group-label">{label}</span>
                     <span className="record-table-group-count"> · {recordCount(count)}</span>

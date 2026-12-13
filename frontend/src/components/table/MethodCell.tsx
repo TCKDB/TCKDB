@@ -1,5 +1,5 @@
 import { Fragment } from "react"
-import { methodLineParts, programLine, programSegments, type MethodSummary, type Program } from "../../domain/methodSummary"
+import { methodLineParts, programLine, programSegments, shortLine, type MethodSummary, type Program } from "../../domain/methodSummary"
 import { LevelLabel } from "../LevelLabel"
 
 /**
@@ -14,7 +14,7 @@ export function MethodCell({ summary, recordName, label, open, detailId, onToggl
     open: boolean
     detailId: string
     onToggle: () => void
-    /** One line: the programs move into the button's title (and stay in its name for a screen reader). */
+    /** One line: the levels may be cut short, so the title holds the whole method line and the programs (which stay in the name for a screen reader). */
     compact?: boolean
 }) {
     const parts = methodLineParts(summary)
@@ -28,7 +28,7 @@ export function MethodCell({ summary, recordName, label, open, detailId, onToggl
             aria-expanded={open}
             aria-controls={open ? detailId : undefined}
             onClick={onToggle}
-            title={compact && programs ? programs : undefined}
+            title={compact ? [shortLine(summary), programs].filter(Boolean).join("\n") : undefined}
         >
             <span className="record-table-visually-hidden">Method of {recordName}: </span>
             <span className="method-cell-levels">

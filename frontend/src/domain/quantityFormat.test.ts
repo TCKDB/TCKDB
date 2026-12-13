@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { ABSENT, alignmentPads, DEPOSITED_SPEC_KEYS, evaluated, fillValue, fixed, fractionDigits, formatQuantity, QUANTITY_SPECS, scientific, type QuantitySpec } from "./quantityFormat"
+import { ABSENT, alignmentPads, alignmentPoints, DEPOSITED_SPEC_KEYS, evaluated, fillValue, fixed, fractionDigits, formatQuantity, QUANTITY_SPECS, scientific, type QuantitySpec } from "./quantityFormat"
 
 describe("fixed", () => {
     it("rounds to the requested number of digits", () => {
@@ -291,5 +291,17 @@ describe("fractionDigits and alignmentPads", () => {
 
     it("never changes the shown text: pads are counts, not characters", () => {
         for (const pad of alignmentPads(["1", "1.25"])) expect(Number.isInteger(pad)).toBe(true)
+    })
+})
+
+describe("alignmentPoints", () => {
+    it("flags a cell with no point beside cells that have one", () => {
+        expect(alignmentPoints(["1", "1.01325", "0.5"])).toEqual([true, false, false])
+    })
+
+    it("flags nothing when no cell has a point, when a value is missing, or when the column is only right-aligned", () => {
+        expect(alignmentPoints(["1", "10", "100"])).toEqual([false, false, false])
+        expect(alignmentPoints(["1", null, "1.5"])).toEqual([true, false, false])
+        expect(alignmentPoints(["1", { value: "1.2", exponent: "−3" }])).toEqual([false, false])
     })
 })

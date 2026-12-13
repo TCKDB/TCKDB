@@ -314,3 +314,14 @@ export function alignmentPads(values: readonly PadInput[]): number[] {
     const widest = Math.max(0, ...present.map((cell) => fractionDigits(cell.value)))
     return shown.map((cell) => (cell.value === null ? 0 : widest - fractionDigits(cell.value)))
 }
+
+/**
+ * For each shown value, whether it has no decimal point while another value of the column has one, so its pad must
+ * also leave room for the point. Follows the same rule as `alignmentPads` for columns that are only right-aligned.
+ */
+export function alignmentPoints(values: readonly PadInput[]): boolean[] {
+    const pads = alignmentPads(values)
+    const shown = values.map((input) => (typeof input === "string" || input === null ? input : input.value))
+    const anyPoint = shown.some((value, index) => value !== null && (pads[index] > 0 || fractionDigits(value) > 0))
+    return shown.map((value, index) => anyPoint && value !== null && fractionDigits(value) === 0 && pads[index] > 0)
+}

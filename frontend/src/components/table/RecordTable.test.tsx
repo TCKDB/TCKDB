@@ -576,6 +576,27 @@ describe("grouping", () => {
         expect(ids()).toEqual(["t1", "t3", "t2", "t4"])
     })
 
+    it("keeps a group's header, range and records in one tbody, and drops aria-controls while the records are hidden", async () => {
+        const user = userEvent.setup()
+        show(SPECS, "/?thermo.group=energy")
+        const bodies = Array.from(document.querySelectorAll("tbody"))
+        expect(bodies).toHaveLength(2)
+        for (const body of bodies) {
+            expect(body.querySelector("th[scope=rowgroup]")).not.toBeNull()
+            expect(body.querySelector("tr.record-table-group-range")).not.toBeNull()
+            expect(body.querySelectorAll("tr[id]").length).toBeGreaterThan(0)
+        }
+        const toggle = screen.getByRole("button", { name: /ccsdt.*2 records/ })
+        const controlled = toggle.getAttribute("aria-controls") as string
+        expect(document.getElementById(controlled)).toBe(toggle.closest("tbody"))
+        await user.click(toggle)
+        expect(toggle).not.toHaveAttribute("aria-controls")
+        expect(toggle.closest("tbody")?.querySelectorAll("tr[id]")).toHaveLength(0)
+        for (const element of Array.from(document.querySelectorAll("[aria-controls]"))) {
+            for (const id of (element.getAttribute("aria-controls") ?? "").split(" ")) expect(document.getElementById(id), id).not.toBeNull()
+        }
+    })
+
     it("writes the choice to the URL, and Back undoes it", async () => {
         const user = userEvent.setup()
         show()
@@ -626,7 +647,10 @@ describe("identical records", () => {
         expect(ids()).toEqual(["d1", "d2", "d3", "d4"])
         expect(names()).toEqual(["Thermo record 1", "Thermo record 2", "Thermo record 3", "Thermo record 4"])
         expect(toggle.getAttribute("aria-controls")).toBe("thermo-d1 thermo-d2 thermo-d3")
+        expect(toggle.querySelector(".record-table-group-mark")).toHaveTextContent("▾")
+        expect(document.querySelectorAll("tr.record-table-member")).toHaveLength(3)
         await user.click(toggle)
+        expect(toggle.querySelector(".record-table-group-mark")).toHaveTextContent("▸")
         expect(ids()).toEqual(["d4"])
     })
 
@@ -775,7 +799,33 @@ describe("density", () => {
         await user.click(screen.getByRole("radio", { name: "Compact" }))
         expect(document.querySelector(".method-cell-programs")).toBeNull()
         expect(document.querySelector(".method-cell")).toHaveAttribute("title", expect.stringContaining("ORCA 6"))
+        expect(document.querySelector(".method-cell")).toHaveAttribute("title", expect.stringMatching(/ccsdt\/ccpvtz.*\/\/.*\n/))
         await user.click(screen.getByRole("radio", { name: "Comfortable" }))
+    })
+
+    it("keeps the choice for the page view when storage reads but cannot save", async () => {
+        const user = userEvent.setup()
+        const storage = new MemoryStorage()
+        storage.setItem("tckdb.table-density", "comfortable")
+        storage.setItem = () => { throw new Error("quota") }
+        Object.defineProperty(window, "localStorage", { value: storage, configurable: true })
+        show()
+        await user.click(screen.getByRole("radio", { name: "Compact" }))
+        expect(document.querySelector("table.record-table")).toHaveAttribute("data-density", "compact")
+        await user.click(screen.getByRole("radio", { name: "Comfortable" }))
+        expect(document.querySelector("table.record-table")).toHaveAttribute("data-density", "comfortable")
+    })
+
+    it("keeps a cut-short words cell's whole text in its title when compact, and drops the title when comfortable again", async () => {
+        const user = userEvent.setup()
+        show()
+        const words = () => Array.from(document.querySelectorAll("tbody td.record-table-text"))
+        expect(words().length).toBeGreaterThan(0)
+        expect(words().every((cell) => !cell.hasAttribute("title"))).toBe(true)
+        await user.click(screen.getByRole("radio", { name: "Compact" }))
+        for (const cell of words()) expect(cell).toHaveAttribute("title", cell.textContent ?? "")
+        await user.click(screen.getByRole("radio", { name: "Comfortable" }))
+        expect(words().every((cell) => !cell.hasAttribute("title"))).toBe(true)
     })
 
     it("renders comfortable, without failing, when the browser's storage throws", () => {
@@ -797,6 +847,8 @@ describe("numbers", () => {
         const pads = cell.map((one) => (one.querySelector(".record-table-num-pad") as HTMLElement | null)?.style.getPropertyValue("--pad") ?? "0")
         expect(pads).toEqual(["5", "0", "4"])
         expect(cell.map((one) => one.textContent)).toEqual(["1", "1.01325", "0.5"])
+        const points = cell.map((one) => one.querySelector(".record-table-num-pad")?.hasAttribute("data-point") ?? false)
+        expect(points).toEqual([true, false, false])
         for (const one of cell) expect(one.querySelector(".record-table-num-pad")?.getAttribute("aria-hidden") ?? "true").toBe("true")
     })
 

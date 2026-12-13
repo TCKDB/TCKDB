@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import raw from "./record-table.css?raw"
+import entryNumbers from "./entry-numbers.css?raw"
 
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, "")
 
@@ -70,10 +71,47 @@ describe("record-table.css", () => {
     })
 
     it("right-aligns numbers in digits of one width, and sizes a pad in digit widths", () => {
-        expect(rule(".record-table-num")).toMatch(/text-align:\s*end/)
-        expect(rule(".record-table-num")).toMatch(/font-variant-numeric:\s*tabular-nums/)
+        expect(rule(".record-table td.record-table-num")).toMatch(/text-align:\s*end/)
+        expect(rule(".record-table th.record-table-num")).toMatch(/text-align:\s*end/)
+        expect(rule(".record-table td.record-table-num")).toMatch(/font-variant-numeric:\s*tabular-nums/)
         expect(rule(".record-table-num-pad")).toMatch(/inline-size:\s*calc\(var\(--pad\) \* 1ch\)/)
         expect(rule(".record-table-num-pad")).toMatch(/display:\s*inline-block/)
+        expect(rule(".record-table-num-pad")).toMatch(/font-family:\s*var\(--mono\)/)
+    })
+
+    it("wins the text-align of numeric cells over every table rule that sets it to the left", () => {
+        const specificity = (selector: string): number[] => {
+            const bare = selector.replace(/:not\(([^)]*)\)/g, " $1")
+            const ids = (bare.match(/#[\w-]+/g) ?? []).length
+            const classes = (bare.match(/\.[\w-]+|\[[^\]]*\]|:(?!:)[\w-]+/g) ?? []).length
+            const elements = (bare.replace(/\[[^\]]*\]/g, "").replace(/[.#:][\w-]+/g, "").match(/(?:^|[\s>+~])[a-z][\w-]*/gi) ?? []).length
+            return [ids, classes, elements]
+        }
+        const beats = (a: number[], b: number[]) => (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) > 0
+        const sheet = entryNumbers.replace(/\/\*[\s\S]*?\*\//g, "")
+        const lefts: string[] = []
+        for (const match of sheet.matchAll(/(?:^|\n)([^{}@]+)\{([^}]*)\}/g)) {
+            if (/text-align:\s*(left|start)/.test(match[2])) lefts.push(...match[1].split(",").map((entry) => entry.trim()))
+        }
+        // The rule this test exists for must be among them, or the loop below would pass having checked nothing.
+        expect(lefts).toContain(".entry-numbers-table td")
+        const mineAll: string[] = []
+        for (const match of css.matchAll(/(?:^|\n)([^{}@]+)\{([^}]*)\}/g)) {
+            if (/text-align:\s*end/.test(match[2])) mineAll.push(...match[1].split(",").map((entry) => entry.trim()).filter((entry) => entry.includes("record-table-num")))
+        }
+        for (const cell of ["th", "td"]) {
+            // A selector that reaches this kind of cell: ends in its element, or names the class alone.
+            const reaching = mineAll.filter((entry) => entry.endsWith(`${cell}.record-table-num`) || entry.endsWith(" .record-table-num") || entry === ".record-table-num")
+            expect(reaching.length, `a text-align: end rule for ${cell}.record-table-num`).toBeGreaterThan(0)
+            const mine = reaching.map(specificity).reduce((best, next) => (beats(next, best) ? next : best))
+            for (const left of lefts.filter((entry) => entry.includes(".entry-numbers-table") && entry.endsWith(cell))) {
+                expect(beats(mine, specificity(left)), `${left} outranks the numeric rule`).toBe(true)
+            }
+        }
+    })
+
+    it("indents the members of an opened row past the row's own padding", () => {
+        expect(rule(".entry-numbers-table.record-table tr.record-table-member[id] > th")).toMatch(/padding-left:\s*var\(--s-6\)/)
     })
 
     it("sets compact rows to one 32px line", () => {

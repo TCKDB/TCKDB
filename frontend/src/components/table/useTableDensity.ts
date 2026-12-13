@@ -6,8 +6,11 @@ export const DENSITY_KEY = "tckdb.table-density"
 
 const listeners = new Set<() => void>()
 let fallback: Density = "comfortable"
+// Set once a save failed: from then on this page view's own choice outranks what storage still holds.
+let unsaved = false
 
 function read(): Density {
+    if (unsaved) return fallback
     try {
         const stored = window.localStorage.getItem(DENSITY_KEY)
         if (stored === "compact" || stored === "comfortable") return stored
@@ -20,9 +23,11 @@ function read(): Density {
 function write(density: Density): void {
     try {
         window.localStorage.setItem(DENSITY_KEY, density)
+        unsaved = false
     } catch {
         // Not saved; `fallback` keeps it for this page view.
         fallback = density
+        unsaved = true
     }
     for (const listener of listeners) listener()
 }

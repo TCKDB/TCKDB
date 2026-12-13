@@ -6,7 +6,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperti
 import { useLocation } from "react-router-dom"
 import { useAnnounce } from "../../hooks/useAnnounce"
 import { useOverflows } from "../../hooks/useOverflows"
-import { alignmentPads } from "../../domain/quantityFormat"
+import { alignmentPads, alignmentPoints } from "../../domain/quantityFormat"
 import "../../record-table.css"
 import {
     boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, facetRole, filterOf, rangeColumnId, sortColumn,
@@ -304,7 +304,7 @@ export function RecordTable<R>({
 
     // Decimal points line up by a pad after the last digit of each cell; no digit is added to the text.
     const pads = useMemo(() => {
-        const byColumn = new Map<string, Map<R, number>>()
+        const byColumn = new Map<string, Map<R, { pad: number; point: boolean }>>()
         for (const column of visible) {
             if (column.type !== "quantity" || !column.shown || column.unitInCell) continue
             const cells = shownRows.map((row) => {
@@ -312,7 +312,8 @@ export function RecordTable<R>({
                 return shown ? { value: shown.text, exponent: shown.exponent } : null
             })
             const counts = alignmentPads(cells)
-            byColumn.set(column.id, new Map(shownRows.map((row, index) => [row, counts[index]])))
+            const points = alignmentPoints(cells)
+            byColumn.set(column.id, new Map(shownRows.map((row, index) => [row, { pad: counts[index], point: points[index] }])))
         }
         return byColumn
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -325,11 +326,20 @@ export function RecordTable<R>({
 
     const dataCell = (column: RecordColumn<R>, row: R, context: CellContext) => {
         const numeric = column.type === "quantity" || column.type === "range"
-        const pad = pads.get(column.id)?.get(row) ?? 0
+        const { pad = 0, point = false } = pads.get(column.id)?.get(row) ?? {}
+        const words = column.type === "text" || column.type === "enum"
         return (
-            <td key={column.id} className={[column.type === "method" ? "record-table-method" : "", numeric ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}>
+            <td
+                key={column.id}
+                // A words cell cut short by a compact row keeps its whole text in its title.
+                ref={compact && words ? (cell) => {
+                    if (!cell) return undefined
+                    cell.title = cell.textContent ?? ""
+                    return () => cell.removeAttribute("title")
+                } : undefined}
+                className={[column.type === "method" ? "record-table-method" : "", words ? "record-table-text" : "", numeric ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}>
                 {column.cell(row, context)}
-                {pad > 0 && <span className="record-table-num-pad" aria-hidden="true" style={{ "--pad": pad } as CSSProperties} />}
+                {pad > 0 && <span className="record-table-num-pad" aria-hidden="true" data-point={point ? "" : undefined} style={{ "--pad": pad } as CSSProperties} />}
             </td>
         )
     }
@@ -378,6 +388,7 @@ export function RecordTable<R>({
                                         return next
                                     })}
                                 >
+                                    <span className="record-table-group-mark" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>{" "}
                                     {members.length} identical records
                                 </button>
                                 {text && <span className="record-table-same-names">{text.names}</span>}
@@ -542,24 +553,22 @@ export function RecordTable<R>({
                         if (group.key === null || !grouping) return <tbody key="all">{items}</tbody>
                         const groupKey = group.key
                         return (
-                            <Fragment key={groupKey}>
-                                <tbody className="record-table-group-head">
-                                    <GroupHeader
-                                        columns={visible.length}
-                                        label={grouping.heading(group.rows)}
-                                        count={group.rows.length}
-                                        open={isOpen}
-                                        bodyId={bodyId}
-                                        onToggle={() => setClosedGroups((current) => {
-                                            const next = new Set(current)
-                                            if (!next.delete(groupKey)) next.add(groupKey)
-                                            return next
-                                        })}
-                                    />
-                                    {group.rows.length >= 2 && <GroupRange columns={visible} rows={group.rows} />}
-                                </tbody>
-                                {isOpen && <tbody id={bodyId}>{items}</tbody>}
-                            </Fragment>
+                            <tbody key={groupKey} id={bodyId} className="record-table-group-body">
+                                <GroupHeader
+                                    columns={visible.length}
+                                    label={grouping.heading(group.rows)}
+                                    count={group.rows.length}
+                                    open={isOpen}
+                                    bodyId={bodyId}
+                                    onToggle={() => setClosedGroups((current) => {
+                                        const next = new Set(current)
+                                        if (!next.delete(groupKey)) next.add(groupKey)
+                                        return next
+                                    })}
+                                />
+                                {group.rows.length >= 2 && <GroupRange columns={visible} rows={group.rows} />}
+                                {isOpen && items}
+                            </tbody>
                         )
                     })}
                 </table>

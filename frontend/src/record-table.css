@@ -164,6 +164,11 @@
     background: var(--surface-sunken);
 }
 
+/* A value's header lines up with its numbers on the right. */
+.record-table th.record-table-num .record-table-sort {
+    text-align: end;
+}
+
 /* One run of text: the label and its unit wrap together, with the sort mark after them. */
 .record-table-sort {
     display: inline-block;
@@ -205,7 +210,8 @@
 
 /* Tighter side padding than a plain data table, so the method column fits beside the values at desktop width. */
 .entry-numbers-table.record-table thead th,
-.entry-numbers-table.record-table tr[id] > * {
+.entry-numbers-table.record-table tr[id] > *,
+.entry-numbers-table.record-table tr.record-table-same > * {
     padding-inline: var(--s-2);
 }
 
@@ -525,7 +531,11 @@
     letter-spacing: 0;
 }
 
+/* The header spans every column; its button stays in view, and wraps, when the box scrolls sideways. */
 .record-table-group-toggle {
+    position: sticky;
+    left: var(--s-2);
+    max-inline-size: calc(100vw - 4rem);
     display: inline-flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -586,19 +596,36 @@
     white-space: nowrap;
 }
 
-.record-table tr.record-table-member > th {
-    padding-left: var(--s-5);
+.entry-numbers-table.record-table tr.record-table-member[id] > th {
+    padding-left: var(--s-6);
 }
 
-/* Numbers sit on their right edge, digits of one width; the pad keeps decimal points in line without adding a digit. */
-.record-table-num {
+/* Numbers sit on their right edge, digits of one width; the pad keeps decimal points in line without adding a digit.
+   The element selector keeps this above `.entry-numbers-table td`. */
+.record-table th.record-table-num,
+.record-table td.record-table-num {
     text-align: end;
     font-variant-numeric: tabular-nums;
+}
+
+/* A cell with no point, in a column that has them, leaves room for the point as well as its digits. */
+.record-table-num-pad[data-point] {
+    inline-size: auto;
+}
+
+.record-table-num-pad[data-point]::before {
+    content: ".";
+    display: inline-block;
+    margin-inline-end: calc(var(--pad) * 1ch);
+    visibility: hidden;
 }
 
 .record-table-num-pad {
     display: inline-block;
     inline-size: calc(var(--pad) * 1ch);
+    /* A `ch` is the width of a digit in the number's own face. */
+    font-family: var(--mono);
+    font-weight: 600;
 }
 
 .record-table-absent-dash {
@@ -619,6 +646,10 @@
     white-space: nowrap;
 }
 
+.record-table[data-density="compact"] .record-table-same-names {
+    margin: 0 0 0 var(--s-2);
+}
+
 .record-table[data-density="compact"] .entry-numbers-review,
 .record-table[data-density="compact"] .entry-numbers-version {
     display: inline;
@@ -632,8 +663,25 @@
 }
 
 .record-table[data-density="compact"] td.record-table-method {
+    min-width: 12rem;
+    max-width: 20rem;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Words columns stay narrow and are cut short with an ellipsis (the cell's title holds the whole text), so they cannot push the method column off the box. */
+.record-table[data-density="compact"] tbody tr[id] > td.record-table-text,
+.record-table[data-density="compact"] tbody tr.record-table-same > td.record-table-text {
+    min-inline-size: 5rem;
+    max-inline-size: 7.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+
+/* A value's header gets a width of its own, so its label and unit do not stack into a tall column. */
+.record-table[data-density="compact"] thead th.record-table-num {
+    min-inline-size: 6rem;
 }
 
 .record-table[data-density="compact"] .method-cell {
