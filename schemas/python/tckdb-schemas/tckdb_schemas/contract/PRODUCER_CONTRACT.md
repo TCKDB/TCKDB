@@ -4781,7 +4781,7 @@ Payload model `app.api.routes.calculations.ArtifactsUploadRequest`; JSON Schema 
 - [`handle_not_found`](REFUSAL_CODES.md#c-handle-not-found) (404)
 - [`handle_type_mismatch`](REFUSAL_CODES.md#c-handle-type-mismatch) (422): expected a {kind_label} {noun} (prefix {expected_prefix}) but got prefix {prefix}
 - [`invalid_handle`](REFUSAL_CODES.md#c-invalid-handle) (422): {stripped} is neither an integer id nor a <prefix>_<body> public ref
-- [`artifact_decompressed_too_large`](REFUSAL_CODES.md#c-artifact-decompressed-too-large) (422)
+- [`artifact_decompressed_too_large`](REFUSAL_CODES.md#c-artifact-decompressed-too-large) (422): Artifact content decompresses to more than its declared {declared_bytes} bytes.
 
 ### Routes
 

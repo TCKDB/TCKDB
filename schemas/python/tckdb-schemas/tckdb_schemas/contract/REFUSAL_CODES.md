@@ -80,14 +80,14 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 
 - Status: 422; client-facing; arrives as: coded_exception; defined in `schemas/python/tckdb-schemas/tckdb_schemas/fragments/artifact.py`.
 - The body's `context` names the things involved.
-- Message: not found by the static search.
+- Message: 'Artifact content decompresses to more than its declared {declared_bytes} bytes.'
 
 <a id="c-artifact-decompression-failed"></a>
 
 #### `artifact_decompression_failed`
 
 - Status: 422; client-facing; arrives as: coded_exception; defined in `schemas/python/tckdb-schemas/tckdb_schemas/fragments/artifact.py`.
-- Message: not found by the static search.
+- Message: 'Artifact content is not one complete zstd frame: {reason}.'
 
 <a id="c-artifact-empty"></a>
 
@@ -203,7 +203,7 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 
 - Status: 422; client-facing; arrives as: coded_exception; defined in `schemas/python/tckdb-schemas/tckdb_schemas/fragments/artifact.py`.
 - The body's `context` names the things involved.
-- Message: not found by the static search.
+- Message: 'A zstd artifact must declare the sha256 and the size of the raw file.'
 
 <a id="c-atom-map-atoms-unaccounted-for"></a>
 

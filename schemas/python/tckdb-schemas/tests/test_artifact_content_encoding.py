@@ -157,7 +157,12 @@ def test_a_wrong_raw_size_is_refused():
 
 @pytest.mark.parametrize("missing", ["sha256", "bytes"])
 def test_a_zstd_artifact_must_declare_the_raw_sha256_and_size(missing):
-    assert _refused(_zstd(_frame(), **{missing: None})) == "artifact_zstd_declaration_missing"
+    with pytest.raises(ValidationError) as caught:
+        ArtifactIn.model_validate(_zstd(_frame(), **{missing: None}))
+    error = caught.value.errors()[0]["ctx"]["error"]
+
+    assert error.code == "artifact_zstd_declaration_missing"
+    assert error.context == {"missing": [missing]}
 
 
 def test_a_frame_that_is_not_base64_is_refused():

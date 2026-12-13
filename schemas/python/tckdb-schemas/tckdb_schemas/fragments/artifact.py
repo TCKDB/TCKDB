@@ -136,14 +136,20 @@ def _total_too_large(total: int) -> CodedValidationError:
 
 
 def _decompression_failed(reason: str) -> CodedValidationError:
-    return _refusal("artifact_decompression_failed", f"Artifact content is not one complete zstd frame: {reason}.")
+    return CodedValidationError(
+        "artifact_decompression_failed",
+        f"Artifact content is not one complete zstd frame: {reason}.",
+        context={"reason": reason},
+        message_prefix=False,
+    )
 
 
 def _decompressed_too_large(declared_bytes: int) -> CodedValidationError:
-    return _refusal(
+    return CodedValidationError(
         "artifact_decompressed_too_large",
         f"Artifact content decompresses to more than its declared {declared_bytes:,} bytes.",
-        declared_bytes=declared_bytes,
+        context={"declared_bytes": declared_bytes},
+        message_prefix=False,
     )
 
 
@@ -318,9 +324,11 @@ class ArtifactIn(SchemaBase):
         if self.content_encoding != "zstd":
             return self
         if self.sha256 is None or self.bytes is None:
-            raise _refusal(
+            raise CodedValidationError(
                 "artifact_zstd_declaration_missing",
                 "A zstd artifact must declare the sha256 and the size of the raw file.",
+                context={"missing": [name for name in ("sha256", "bytes") if getattr(self, name) is None]},
+                message_prefix=False,
             )
         if self.bytes > MAX_ARTIFACT_BYTES:
             raise _too_large(self.bytes)
