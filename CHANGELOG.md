@@ -34,6 +34,15 @@ dataset must never require a code release.
 - Browse molecules shows `Searched for <formula>` under the Formula field when it differs from what was typed, and the archive's reason for a refusal under the field. The home search reads a parenthesised formula with a multiplier, such as `(CH3)2CO`, as a formula.
 - No migration and no new environment variable. `tckdb-schemas` 0.208.1, `tckdb-client` 0.267.0. Producer contract, rejection-code client, API vocabulary and OpenAPI snapshot regenerated.
 
+## Frontend: a reaction entry is written with an arrow (Unreleased)
+
+- A reaction entry reads reactants → products on every page and title that writes it: the entry heading, breadcrumb, tab title, browse rows, compare page, transition-state pages, search results and the home example. It is read aloud as "reacts to form". Before, the sides were joined by `=`.
+- A rate record keeps its own sign: → when it runs one way, ⇌ when it is reversible.
+- The search examples (the Try chip, the input placeholder, the help and error text) write the arrow as `->`. Every arrow accepted before is still accepted and means the same search.
+- The home "See an example" link for a reaction ends at the products. The trailing link arrow stays on a molecule example.
+- The API `equation` field is unchanged (its sides are still joined by `=`); the site rewrites that one separator when it shows the string.
+- No migration and no new environment variable. Frontend only.
+
 ## Backend: the approval plan lists every record the approval would refuse to approve (Unreleased)
 
 - A linked record that holds a rejected identity record (an applied energy correction on a rejected transition state entry, say), or that the requesting curator deposited, is no longer listed under `would_approve` in `GET /submissions/{ref}/approval-plan`. It is listed in `blocking_records` with `refusal_code` `identity_record_rejected` (and `identity_records`, the rejected identity records) or `record_self_approval`, and the plan's `refusal_code` is `submission_approval_blocked`. A linked record whose own status cannot move to `approved` is likewise no longer under `would_approve`.

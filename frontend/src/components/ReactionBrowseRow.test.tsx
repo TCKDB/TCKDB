@@ -50,7 +50,7 @@ function record(overrides: Partial<ReactionBrowseRecord> = {}): ReactionBrowseRe
 
 // The row must render the SHARED `ReactionEquation` component, not a
 // forked plain-text rendering: formulas carry subscripts, and the two sides
-// are joined by `=`. Each assertion here is precise enough that
+// are joined by an arrow. Each assertion here is precise enough that
 // mutating the corresponding field in `record()` (or swapping which prop
 // the row passes to `ReactionEquation`) makes the assertion fail -- not a
 // loose substring check that would still pass on a differently-wrong row.
@@ -70,13 +70,13 @@ describe("ReactionBrowseRow: equation rendering (via the shared ReactionEquation
         expect(title.textContent).not.toContain("CH3 ")
     })
 
-    it("joins the two sides with = and its own aria-label, and draws no arrow: an entry states no direction", () => {
+    it("joins the two sides with → and its own aria-label, and never with = or ⇌", () => {
         renderRow(record())
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        expect(row.querySelector('[aria-label="equals"]')?.textContent).toBe("=")
-        expect(row.textContent).not.toMatch(/[⇌→]/)
+        expect(row.querySelector('[aria-label="reacts to form"]')?.textContent).toBe("→")
+        expect(row.querySelector('[aria-label="equals"]')).toBeNull()
+        expect(row.textContent).not.toContain("⇌")
         expect(row.querySelector('[aria-label="reacts reversibly with"]')).toBeNull()
-        expect(row.querySelector('[aria-label="reacts to form"]')).toBeNull()
     })
 
     // MUTATION CHECK: if the row re-enabled participant links (dropped
@@ -226,7 +226,7 @@ describe("ReactionBrowseRow: ref, link targets, and the stretched-link/selectabl
     it("the title links to /reactions/:reaction_ref (the chooser), never /reaction-entries/:ref directly", () => {
         renderRow(record({ reaction_entry_ref: "rxe_specific", reaction_ref: "rxn_specific" }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const title = within(row).getByRole("link", { name: /equals/ })
+        const title = within(row).getByRole("link", { name: /reacts to form/ })
         expect(title).toHaveAttribute("href", "/reactions/rxn_specific")
         expect(title).not.toHaveAttribute("href", "/reaction-entries/rxe_specific")
     })
@@ -244,7 +244,7 @@ describe("ReactionBrowseRow: ref, link targets, and the stretched-link/selectabl
     it("the entry link is NOT nested inside the title link", () => {
         renderRow(record())
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const title = within(row).getByRole("link", { name: /equals/ })
+        const title = within(row).getByRole("link", { name: /reacts to form/ })
         const entryLink = within(row).getByRole("link", { name: /^View this deposit, / })
         expect(title.contains(entryLink)).toBe(false)
         expect(entryLink.contains(title)).toBe(false)
@@ -268,12 +268,12 @@ describe("ReactionBrowseRow: ref, link targets, and the stretched-link/selectabl
     // letter by letter instead of reading the formula. The fix is no
     // `aria-label` at all: the browser's own accname computation already
     // reads as a sentence, because the arrow's own nested `aria-label`
-    // ("equals") is picked up by that
+    // ("reacts to form") is picked up by that
     // computation same as any other descendant text.
     it("the title link carries NO aria-label -- its accessible name is computed from its own visible content, not `record.equation`", () => {
         renderRow(record({ reaction_ref: "rxn_specific", equation: "O + [CH3] = C + [OH]" }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const link = within(row).getByRole("link", { name: /equals/ })
+        const link = within(row).getByRole("link", { name: /reacts to form/ })
         expect(link).toHaveAttribute("href", "/reactions/rxn_specific")
         expect(link).not.toHaveAttribute("aria-label")
         // MUTATION CHECK: the raw served `equation` string must NOT be
@@ -287,7 +287,7 @@ describe("ReactionBrowseRow: ref, link targets, and the stretched-link/selectabl
         delete withoutEquation.equation
         renderRow(withoutEquation)
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const link = within(row).getByRole("link", { name: /equals/ })
+        const link = within(row).getByRole("link", { name: /reacts to form/ })
         expect(link).toHaveAttribute("href", "/reactions/rxn_specific")
         expect(link).not.toHaveAttribute("aria-label")
         expect(link.textContent).toContain("CH3")
@@ -311,7 +311,7 @@ describe("ReactionBrowseRow: ref, link targets, and the stretched-link/selectabl
     it("the title link wraps the equation content -- no nested <a> inside it", () => {
         renderRow(record())
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const link = within(row).getByRole("link", { name: /equals/ })
+        const link = within(row).getByRole("link", { name: /reacts to form/ })
         expect(link.textContent).toContain("CH3")
         expect(link.querySelector("a")).toBeNull()
     })
@@ -335,7 +335,7 @@ describe("ReactionBrowseRow: stretched-link CSS mechanic (computed styles)", () 
     it("the stretched-link overlay (the title link's own ::after) is absolutely positioned -- same mechanic as the TS row's .browse-row-title::after", () => {
         renderRow(record())
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const link = within(row).getByRole("link", { name: /equals/ })
+        const link = within(row).getByRole("link", { name: /reacts to form/ })
         expect(link).toHaveClass("browse-row-title")
         // jsdom does not compute pseudo-element styles, so the overlay
         // rule itself is covered by source-text assertions in

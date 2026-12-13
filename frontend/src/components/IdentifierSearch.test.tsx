@@ -479,6 +479,8 @@ describe("reaction mode: label, placeholder, and help text are reaction-specific
         expect(screen.queryByLabelText("Molecule: name, formula, SMILES, InChI, InChIKey or TCKDB ref")).not.toBeInTheDocument()
         const input = screen.getByLabelText("Reaction: exact equation, SMILES or TCKDB ref")
         expect(input.getAttribute("placeholder")).toMatch(/rxn_|rxe_/)
+        expect(input.getAttribute("placeholder")).toContain("NN,[H] -> N,[NH2]")
+        expect(input.getAttribute("placeholder")).not.toContain("<>")
         expect(input.getAttribute("placeholder")).not.toContain("formula")
         expect(screen.getByText(/Entries written either way round are found/)).toBeVisible()
         // The help text does not explain arrow semantics at all -- every
@@ -731,7 +733,7 @@ describe("reaction mode: a one-sided equation (products-only or reactants-only) 
         await searchReactions(user, "<> [NH2]")
 
         const region = await screen.findByRole("region", { name: "Reactions found" })
-        expect(within(region).getByRole("heading", { name: "Reactions matching = [NH2]" })).toBeVisible()
+        expect(within(region).getByRole("heading", { name: "Reactions matching → [NH2]" })).toBeVisible()
     })
 })
 

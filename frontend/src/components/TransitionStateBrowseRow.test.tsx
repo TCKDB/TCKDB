@@ -329,13 +329,13 @@ describe("TransitionStateBrowseRow: link wraps only the equation", () => {
         // whole-row link produced (equation + family + charge/spin + both
         // pills + evidence text + ref) is gone, and so is the depositor
         // label ("TS0").
-        expect(link).toHaveAccessibleName("A = B")
+        expect(link).toHaveAccessibleName("A → B")
         expect(link).toHaveAttribute("href", "/transition-state-entries/tse_one")
     })
 
     it("keeps the bare equation as the accessible name when no reaction entry ref was served", () => {
         renderRow(record({ reaction: { reaction_ref: "rxn_one", reaction_entry_ref: null, equation: "A = B", family: "R_Addition_MultipleBond" } }))
-        expect(screen.getByRole("link")).toHaveAccessibleName("A = B")
+        expect(screen.getByRole("link")).toHaveAccessibleName("A → B")
     })
 
     it("does not contain the ref, the pills, or the evidence line", () => {
@@ -387,7 +387,7 @@ describe("TransitionStateBrowseRow: link wraps only the equation", () => {
             reaction: { reaction_ref: "rxn_one", reaction_entry_ref: "rxe_one", equation: "Z = W", family: null },
         }))
         expect(screen.queryByRole("link")).not.toBeInTheDocument()
-        expect(screen.getByText("Z = W")).toBeVisible()
+        expect(screen.getByText("Z → W")).toBeVisible()
     })
 })
 
@@ -435,7 +435,7 @@ describe("TransitionStateBrowseRow -- no depositor-typed text", () => {
         value.transition_state_entry.unmapped_smiles = ADVERSARIAL.unmappedSmiles
         renderRow(value)
         // The fixture reached the row: its entry ref link and equation rendered.
-        expect(screen.getAllByText(/rxe_deposit_one|A = B/).length).toBeGreaterThan(0)
+        expect(screen.getAllByText(/rxe_deposit_one|A → B/).length).toBeGreaterThan(0)
 
         expectNoDepositorText()
         expectNoAdversarialText()
