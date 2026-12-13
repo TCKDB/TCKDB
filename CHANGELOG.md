@@ -31,9 +31,18 @@ dataset must never require a code release.
 - Value columns and the Method column sort from their headers (ascending, descending, the archive's order). A sorted table says "Sorted by you: ... This is not a recommendation." with a link back to the archive's order. Records without a value sort last in both directions, and records keep their numbers and links when sorted or filtered.
 - Filters and sort are kept in the address as `thermo.*` and `statmech.*` keys (`thermo.status`, `thermo.level` and `thermo.level.role`, `thermo.program` and `thermo.program.role`, `thermo.tool`, `thermo.sort`), with level refs rather than labels. Defaults are not written, other parameters such as `conformer` are kept, Back undoes a change, and a value in a link that matches no record is dropped with a note.
 - The Source column is now Method: line 1 is the energy level, then `// geometry level` only where it differs, then `(freq: ...)` only where the frequency level differs from the geometry level in method or basis; line 2 is the programs that ran the levels, then, after `│`, the fitting program and the workflow tool. The whole cell opens a details row with each role's level, qualifiers, program and calculation. Versions are shortened to the major unless two programs of one table differ inside it, and then print up to the first part that differs (`ORCA 6.0`, `ORCA 6.1`); the compare page names programs the same way across its columns. The cell's accessible name is its visible text with "Method of <record>:" in front.
-- A program is named against a role only when the record ties it to that role; a role with no program on the record says so instead of borrowing one. This fixes ORCA, Arkane or ARC being printed after the geometry level on the species entry and compare pages. Per-role software sent on `levels` (`geometry_software` and the like) is used when present.
+- A program is named against a role only when the record ties it to that role; a role with no program on the record says so instead of borrowing one. This fixes ORCA, Arkane or ARC being printed after the geometry level on the species entry and compare pages. Per-role software sent on `levels` (`geometry_software_release` and the like) is used when present.
 - The table header and record column stay in view inside the scroll box, which gets a height of its own above 12 records, and keyboard focus scrolls clear of them. A filter or sort change is spoken once, and a facet opened from the keyboard moves focus into its panel.
 - New frontend dependency `@tanstack/react-table`, imported only inside `components/table`. No migration, no new environment variable, no backend change.
+
+## Frontend: a reaction entry is written with an arrow (Unreleased)
+
+- A reaction entry reads reactants → products on every page and title that writes it: the entry heading, breadcrumb, tab title, browse rows, compare page, transition-state pages, search results and the home example. It is read aloud as "reacts to form". Before, the sides were joined by `=`.
+- A rate record keeps its own sign: → when it runs one way, ⇌ when it is reversible.
+- The search examples (the Try chip, the input placeholder, the help and error text) write the arrow as `->`. Every arrow accepted before is still accepted and means the same search.
+- The home "See an example" link for a reaction ends at the products. The trailing link arrow stays on a molecule example.
+- The API `equation` field is unchanged (its sides are still joined by `=`); the site rewrites that one separator when it shows the string.
+- No migration and no new environment variable. Frontend only.
 
 ## Backend: the approval plan lists every record the approval would refuse to approve (Unreleased)
 

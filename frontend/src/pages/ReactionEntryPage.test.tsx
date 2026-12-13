@@ -849,7 +849,7 @@ describe("ReactionEntryPage -- Participants table: the reference has its own col
         const { container } = page()
         await screen.findAllByText("Model kind")
         const fact = Array.from(container.querySelectorAll(".record-identity-header dt")).find((el) => el.textContent === "Equation (as deposited)")
-        expect(fact?.nextElementSibling?.textContent).toBe("CC=CC [Z isomer] = CC=CC [E isomer]")
+        expect(fact?.nextElementSibling?.textContent).toBe("CC=CC [Z isomer] → CC=CC [E isomer]")
         const reactantCell = container.querySelector('table[aria-label="Reactant participants"] td[data-label="Species"]')
         expect(reactantCell?.textContent).toContain("Z isomer")
         const productCell = container.querySelector('table[aria-label="Product participants"] td[data-label="Species"]')
@@ -893,7 +893,7 @@ describe("ReactionEntryPage -- Participants table: the reference has its own col
         })
         const { container } = page()
         await screen.findAllByText("Model kind")
-        expect(factText(container)).toBe("2 [H] = [H][H]")
+        expect(factText(container)).toBe("2 [H] → [H][H]")
         const hero = container.querySelector("h1")?.textContent ?? ""
         expect(hero).toMatch(/^2 /)
         expect(hero).not.toMatch(/4/)
@@ -903,7 +903,7 @@ describe("ReactionEntryPage -- Participants table: the reference has its own col
         handleFull(mockFull())
         const { container } = page()
         await screen.findAllByText("Model kind")
-        expect(factText(container)).toBe("O + [CH3] = C + [OH]")
+        expect(factText(container)).toBe("O + [CH3] → C + [OH]")
     })
 
     it("no participant ref is printed outside References", async () => {
@@ -1299,12 +1299,13 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         return term?.nextElementSibling as HTMLElement
     }
 
-    it("the entry states no reversibility: no Reversible fact in its header and = in its title", async () => {
+    it("the entry states no reversibility: no Reversible fact in its header and → in its title", async () => {
         handleFull(mockFull())
         page()
         const title = await screen.findByRole("heading", { level: 1, name: /\[CH3\]/ })
-        expect(title.querySelector('[aria-label="equals"]')?.textContent).toBe("=")
-        expect(title.textContent).not.toMatch(/[⇌→]/)
+        expect(title.querySelector('[aria-label="reacts to form"]')?.textContent).toBe("→")
+        expect(title.textContent).not.toContain("⇌")
+        expect(title.textContent).not.toMatch(/ = /)
         const header = document.querySelector(".record-identity-facts") as HTMLElement
         expect(within(header).queryByText("Reversible")).not.toBeInTheDocument()
     })
@@ -1369,7 +1370,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         handleFull(mockFull())
         page()
         await screen.findAllByText("Model kind")
-        const scheme = screen.getByRole("group", { name: "O plus [CH3] equals C plus [OH]" })
+        const scheme = screen.getByRole("group", { name: "O plus [CH3] reacts to form C plus [OH]" })
         expect(within(scheme).getAllByRole("link")).toHaveLength(4)
     })
 
@@ -1475,9 +1476,9 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         page()
         const h1 = await screen.findByRole("heading", { level: 1, name: /^(?!Loading )/ })
         await screen.findAllByText("Model kind")
-        expect(h1.textContent?.replaceAll("\u00a0", " ")).toBe("O + [CH3] = C + [OH]")
+        expect(h1.textContent?.replaceAll("\u00a0", " ")).toBe("O + [CH3] → C + [OH]")
         expect(h1.querySelector("sub")).toBeNull()
-        expect(document.title).toBe("O + [CH3] = C + [OH] · Reaction entry · TCKDB")
+        expect(document.title).toBe("O + [CH3] → C + [OH] · Reaction entry · TCKDB")
     })
 
     it("names two isomers of one formula in the title by their SMILES", async () => {
