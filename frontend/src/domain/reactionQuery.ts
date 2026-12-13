@@ -8,8 +8,8 @@
  *     find reactions where these appear together on one side, either side
  *     of the stored reaction) -- `NN` or `NN,[H]`
  *   - a full equation, reactants and products separated by an arrow, each
- *     side a comma-list -- `NN,[H] <> N,[NH2]`
- *   - a ONE-SIDED equation -- `<> [NH2]` (products only) or `[NH2] <>`
+ *     side a comma-list -- `NN,[H] -> N,[NH2]`
+ *   - a ONE-SIDED equation -- `-> [NH2]` (products only) or `[NH2] ->`
  *     (reactants only), the arrow with exactly one side left empty. See
  *     `classifyReactionQuery`'s own comment on the one case this rejects
  *     (BOTH sides empty) and why a one-sided equation is not a narrower
@@ -46,7 +46,7 @@ export type ReactionQueryClassification =
     | { valid: true; kind: "equation"; reactants: string[]; products: string[] }
     | { valid: false; message: string }
 
-const EQUATION_EXAMPLE = "NN,[H] <> N,[NH2]"
+const EQUATION_EXAMPLE = "NN,[H] -> N,[NH2]"
 
 /**
  * Every arrow shape this grammar accepts -- liberal on purpose (owner:
@@ -85,13 +85,13 @@ export function classifyReactionQuery(input: string): ReactionQueryClassificatio
     const splitIndex = value.indexOf(arrow)
     const reactants = splitSmilesList(value.slice(0, splitIndex))
     const products = splitSmilesList(value.slice(splitIndex + arrow.length))
-    // One side may be empty -- "<> [NH2]" (products only, reactants
-    // unconstrained) or "[NH2] <>" (reactants only) both parse (owner:
+    // One side may be empty -- "-> [NH2]" (products only, reactants
+    // unconstrained) or "[NH2] ->" (reactants only) both parse (owner:
     // "what if they only know the products but not the reactants"). The
     // ONLY rejected shape is an arrow with NOTHING on either side, still a
     // parse error, not a valid empty-both-sides query. This is honest
     // rather than a narrowing convenience: every search here runs `orientation=any` (see this module's own top
-    // comment), so `<> [NH2]` and a bare `[NH2]` participation query hit the same rows, whichever side an entry
+    // comment), so `-> [NH2]` and a bare `[NH2]` participation query hit the same rows, whichever side an entry
     // writes it on. The side written does not filter anything;
     // `IdentifierSearch.tsx` sends only the side actually given (the empty
     // side contributes no query param at all, matching how a bare

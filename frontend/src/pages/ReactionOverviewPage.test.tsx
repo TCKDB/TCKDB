@@ -175,15 +175,16 @@ describe("ReactionOverviewPage", () => {
         expect(screen.getByText("Not reviewed").closest("div")?.textContent).toContain("4")
     })
 
-    it("renders the h1 from the first entry's participants, joined by = with no arrow", async () => {
+    it("renders the h1 from the first entry's participants, joined by →", async () => {
         server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(searchResponse())))
         page(REACTION_REF)
         // `findByRole` retries until a match appears -- the LOADING state
         // also renders an `<h1>` ("Loading reaction…"), so this specifically
         // waits for the one carrying the equation, not just any h1.
         const h1 = await screen.findByRole("heading", { level: 1, name: /^NN\b/ })
-        expect(h1.querySelector('[aria-label="equals"]')?.textContent).toBe("=")
-        expect(h1.textContent).not.toMatch(/[⇌→]/)
+        expect(h1.querySelector('[aria-label="reacts to form"]')?.textContent).toBe("→")
+        expect(h1.textContent).not.toContain("⇌")
+        expect(h1.textContent).not.toMatch(/ = /)
     })
 
     it("marks an entry's family outside TCKDB's own as the depositor's, and reads not recorded only for none at all", async () => {
@@ -252,7 +253,7 @@ describe("ReactionOverviewPage", () => {
         await screen.findByRole("link", { name: "Reaction entry: Version 1" })
         const dt = Array.from(document.querySelectorAll(".record-identity-header dt")).find((el) => el.textContent === "Equation (as deposited)")
         expect(dt).not.toBeUndefined()
-        expect(dt!.nextElementSibling?.textContent).toBe("NN = [H][H] + N=N")
+        expect(dt!.nextElementSibling?.textContent).toBe("NN → [H][H] + N=N")
     })
 
     // `EvidenceChecklist`'s collapsed summary must not be a fixed 6-row

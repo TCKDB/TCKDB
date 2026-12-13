@@ -22,7 +22,7 @@ import { SpeciesFace } from "./Formula"
 import { ReactionEquation } from "./ReactionEquation"
 import { ReactionFamilyValue } from "./ReactionFamilyValue"
 import { versionWords } from "../domain/recordWords"
-import { WRITTEN_OPPOSITE_NOTE } from "../domain/reactionEquation"
+import { arrowGlyph, WRITTEN_OPPOSITE_NOTE } from "../domain/reactionEquation"
 import { SectionErrorBoundary } from "./SectionErrorBoundary"
 
 type SearchMode = "species" | "reactions"
@@ -45,7 +45,7 @@ const FIELD_LABEL: Record<SearchMode, string> = {
 
 const PLACEHOLDER: Record<SearchMode, string> = {
     species: "Name, formula, SMILES, InChI, InChIKey or spc_/spe_ ref",
-    reactions: "e.g. NN,[H] <> N,[NH2], a structure, or rxn_/rxe_ ref",
+    reactions: "e.g. NN,[H] -> N,[NH2], a structure, or rxn_/rxe_ ref",
 }
 
 const HELP: Record<SearchMode, string> = {
@@ -85,7 +85,7 @@ type ReactionQuerySuccess = Extract<ReactionQueryClassification, { valid: true }
  * The "Reactions matching …" heading and the "no match" honesty message
  * both need to describe, in words, what was actually searched -- built
  * once here so the two can never quietly disagree about what the query
- * meant. The two sides are joined by "=" whichever arrow the reader typed: every search runs `orientation=any`
+ * meant. The two sides are joined by "→" whichever arrow the reader typed: every search runs `orientation=any`
  * (see `searchReactionEquation`), and a row whose entry is written the other way round says so itself
  * (`ReactionMatchRow`). A one-sided equation leaves one side empty; `.trim()` drops the stray edge space.
  */
@@ -93,7 +93,7 @@ function describeReactionQuery(query: ReactionQuerySuccess): string {
     if (query.kind === "participation") {
         return query.smiles.length > 1 ? `${query.smiles.join(" and ")} together` : query.smiles[0]
     }
-    return `${query.reactants.join(" + ")} = ${query.products.join(" + ")}`.trim()
+    return `${query.reactants.join(" + ")} ${arrowGlyph("one_way")} ${query.products.join(" + ")}`.trim()
 }
 
 /**
