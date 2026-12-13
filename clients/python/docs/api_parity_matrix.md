@@ -13,8 +13,8 @@ Every operation in the backend's OpenAPI document (`backend/tests/api/golden/ope
 |---|---|
 | typed | 137 |
 | raw_only | 109 |
-| not_applicable | 65 |
-| **total** | **311** |
+| not_applicable | 66 |
+| **total** | **312** |
 
 ## Typed coverage
 
@@ -408,6 +408,7 @@ Admin, auth, and curator-internal surface that a producer/consumer client is not
 | `GET /api/v1/record-reviews/{record_type}/{record_id}` | yes | — | — | — | — |
 | `PATCH /api/v1/record-reviews/{record_type}/{record_id}` | yes | — | — | — | — |
 | `POST /api/v1/record-reviews/{record_type}/{record_id}/check` | yes | — | — | — | — |
+| `GET /api/v1/record-reviews/{record_type}/{record_id}/events` | yes | — | — | — | — |
 | `POST /api/v1/releases` | yes | — | — | — | — |
 | `POST /api/v1/releases/policies` | yes | — | — | — | — |
 | `POST /api/v1/releases/{release_handle}/doi` | yes | — | — | — | — |
