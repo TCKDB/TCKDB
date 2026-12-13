@@ -53,7 +53,7 @@ export const READER_HIDDEN_RECORD = {
     curatorNote: "Curator's note",
     leftOut: "It is left out of default lists and searches.",
     overviewTitle: (kind: "molecule" | "reaction", statuses: string) => `Every entry of this ${kind} was ${statuses}`,
-    overviewBody: "It is left out of default lists and searches. Each entry below shows its own review status.",
+    overviewBody: "It is left out of default lists and searches. Each entry shows its own review status.",
 } as const
 
 /** The statuses a banner names: one word, or both joined when the read lifted both. */
