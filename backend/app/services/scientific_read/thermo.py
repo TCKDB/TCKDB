@@ -131,7 +131,12 @@ from app.services.scientific_read.internal_ids import (
 )
 from app.services.scientific_read.keyset import Paging
 from app.services.scientific_read.reference_tier import count_reference_from_badges
-from app.services.scientific_read.role_settings import LevelPlan, attach_calculation_settings, level_software, make_level_plan
+from app.services.scientific_read.role_settings import (
+    LevelPlan,
+    attach_calculation_settings,
+    level_software,
+    make_level_plan,
+)
 from app.services.scientific_read.supersession import fetch_supersession_notices
 from app.services.selection_filters import filter_by_provenance, source_provenance_kwargs
 from app.services.trust import (

@@ -110,7 +110,12 @@ from app.services.scientific_read.handles import resolve_statmech_handle
 from app.services.scientific_read.internal_ids import (
     filter_internal_ids_from_resolved,
 )
-from app.services.scientific_read.role_settings import LevelPlan, attach_calculation_settings, level_software, make_level_plan
+from app.services.scientific_read.role_settings import (
+    LevelPlan,
+    attach_calculation_settings,
+    level_software,
+    make_level_plan,
+)
 from app.services.scientific_read.species_identity import (
     ENTRY_FACET_COLUMNS,
     STEREO_DISPLAY,
