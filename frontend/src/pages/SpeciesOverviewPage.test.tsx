@@ -424,7 +424,7 @@ describe("molecule overview: all values for this molecule", () => {
         expect(row.textContent).not.toContain(excitedEntryRef)
     })
 
-    it("walks later pages and offers the level toggle for two or more levels", async () => {
+    it("walks later pages and groups by level or by version from the Group by control, in the page's own state", async () => {
         const user = userEvent.setup()
         const many = Array.from({ length: 120 }, (_, index) => thermoRow(`thm_${index}`, index % 2 ? entryRef : excitedEntryRef, index % 3 ? lotA : lotB, index))
         const calls: URL[] = []
@@ -432,9 +432,31 @@ describe("molecule overview: all values for this molecule", () => {
         const region = await valuesRegion()
         await waitFor(() => expect(rowIds(region)).toHaveLength(120))
         expect(calls.some((call) => Number(call.searchParams.get("offset")) > 0)).toBe(true)
-        await user.click(screen.getByRole("button", { name: "Group by level of theory" }))
-        expect(screen.getByRole("button", { name: "Group by level of theory" })).toHaveAttribute("aria-pressed", "true")
-        expect(region.querySelectorAll(".entry-numbers-group")).toHaveLength(2)
+        await user.selectOptions(within(region).getByLabelText("Group by"), "Level of theory")
+        expect(region.querySelectorAll(".record-table-group")).toHaveLength(2)
+        await user.selectOptions(within(region).getByLabelText("Group by"), "Version")
+        expect(region.querySelectorAll(".record-table-group")).toHaveLength(2)
+        // The molecule page keeps this to itself: no table key reaches the address.
+        expect(window.location.search).toBe("")
+    })
+
+    it("collapses identical records of one version, and never two records of different versions", async () => {
+        const user = userEvent.setup()
+        await open(speciesPayload(), {
+            thermo: [
+                thermoRow("thm_g1", entryRef, lotA, 143.9), thermoRow("thm_g2", entryRef, lotA, 143.9), thermoRow("thm_g3", entryRef, lotA, 143.9),
+                thermoRow("thm_e1", excitedEntryRef, lotA, 143.9), thermoRow("thm_e2", excitedEntryRef, lotA, 143.9),
+            ],
+            statmech: [],
+        })
+        const region = await valuesRegion()
+        await waitFor(() => expect(region.querySelectorAll("tr.record-table-same")).toHaveLength(2))
+        expect(rowIds(region)).toEqual([])
+        const labels = Array.from(region.querySelectorAll("tr.record-table-same th")).map((cell) => cell.textContent ?? "")
+        expect(labels[0]).toContain("3 identical records")
+        expect(labels[1]).toContain("2 identical records")
+        await user.click(within(region).getByRole("button", { name: "3 identical records" }))
+        expect(rowIds(region)).toEqual(["thermo-thm_g1", "thermo-thm_g2", "thermo-thm_g3"])
     })
 
     it("says so when there are no values, and when the values could not be loaded", async () => {

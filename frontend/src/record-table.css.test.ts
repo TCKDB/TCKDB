@@ -69,6 +69,27 @@ describe("record-table.css", () => {
         expect(phone).toMatch(/\.facet-choice input\s*\{[^}]*inline-size:\s*1\.5rem/)
     })
 
+    it("right-aligns numbers in digits of one width, and sizes a pad in digit widths", () => {
+        expect(rule(".record-table-num")).toMatch(/text-align:\s*end/)
+        expect(rule(".record-table-num")).toMatch(/font-variant-numeric:\s*tabular-nums/)
+        expect(rule(".record-table-num-pad")).toMatch(/inline-size:\s*calc\(var\(--pad\) \* 1ch\)/)
+        expect(rule(".record-table-num-pad")).toMatch(/display:\s*inline-block/)
+    })
+
+    it("sets compact rows to one 32px line", () => {
+        const compact = /\.record-table\[data-density="compact"\] tbody tr\[id\] > \*[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? ""
+        expect(compact).toMatch(/block-size:\s*2rem/)
+        expect(compact).toMatch(/white-space:\s*nowrap/)
+    })
+
+    it("makes the new controls 44px targets on a phone, and their checkboxes 24px", () => {
+        const phone = css.slice(css.indexOf("@media (max-width: 40rem)"))
+        for (const selector of [".record-table-more-button", ".record-table-columns-button", ".record-table-select", ".record-table-group-toggle"]) {
+            expect(phone, selector).toMatch(new RegExp(`${selector.replace(".", "\\.")}[^{]*\\{[^}]*min-height:\\s*44px`))
+        }
+        expect(phone).toMatch(/\.record-table-check input,[^{]*\{[^}]*inline-size:\s*1\.5rem/)
+    })
+
     it("draws no shadow", () => {
         expect(css).not.toMatch(/box-shadow:\s*(?!none)/)
     })
