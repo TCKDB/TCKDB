@@ -31,4 +31,3 @@ def list_public_groups(
         skip=offset,
         limit=limit,
     )
-
