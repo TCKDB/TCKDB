@@ -492,6 +492,21 @@ def test_a_hess_file_that_held_no_matrix_does_not_say_a_hessian_was_found():
 
 
 @pytest.mark.parametrize(
+    "reason", ["log_prints_no_hessian", "block_dimension_mismatch", "masses_missing", "mass_element_mismatch"]
+)
+def test_the_reasons_a_log_has_no_readable_hessian_render_their_own_sentence(reason):
+    text = render_message("hessian_not_stored_unparseable", {"reason": reason})
+    assert text is not None and text.endswith("The artifact itself is stored; only the Hessian is not.")
+    assert text != render_message("hessian_not_stored_unparseable", {"reason": "log_block_unreadable"})
+
+
+def test_a_log_that_prints_no_hessian_does_not_say_a_hessian_was_found():
+    text = render_message("hessian_not_stored_unparseable", {"reason": "log_prints_no_hessian"})
+    assert "was found to store" in text and "A Hessian was found" not in text
+    assert render_message("hessian_not_stored_unparseable", {"reason": "not_a_reason"}) is None
+
+
+@pytest.mark.parametrize(
     ("context", "expected"),
     [
         (

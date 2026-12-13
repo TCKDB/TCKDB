@@ -14,7 +14,7 @@ v1 (deferred).
 **Where it runs:** every path that persists a Hessian-bearing artifact — the
 dedicated artifacts route (``POST /calculations/{id}/artifacts``) and
 artifacts attached *inline* through the contribution-bundle workflows
-(``computed_species`` / ``computed_reaction``). Both Gaussian/Molpro output
+(``computed_species`` / ``computed_reaction``). Gaussian, Molpro and Q-Chem output
 logs (``kind='output_log'``, matrix in the log) and ORCA ``.hess`` files
 (``kind='hessian'``, no program banner) are handled; the ORCA path is
 dispatched by artifact *kind* because a ``.hess`` cannot be sniffed by
@@ -44,10 +44,13 @@ error is logged and swallowed, matching the sibling energy hook.
 a file whose whole purpose is to be one) and still stored nothing, it returns a
 warn-tier :class:`UploadWarning` naming why, as the sibling hooks do. These are
 their own codes (``hessian_not_stored_*``), not the geometry-link block codes
-reused as warnings, so the refuse-versus-warn split stays clean. A
-log that simply carries no matrix -- most freq logs, every ORCA output log --
-is not a failure and says nothing, and neither does losing a race to a
-concurrent uploader that stored the same Hessian.
+reused as warnings, so the refuse-versus-warn split stays clean. A log whose
+frequency job prints no readable matrix warns ``hessian_not_stored_unparseable``
+with ``log_prints_no_hessian`` (Q-Chem by its job type, Gaussian by its route,
+Molpro by its deck; a composite route without ``freq`` states no frequency job).
+An ORCA output log, which never holds the matrix, a log with no frequency job and
+a log of an unrecognised program say nothing, and neither does losing a race to
+a concurrent uploader that stored the same Hessian.
 
 Three more cases are named: a ``kind='hessian'`` file sent to a
 calculation that is not a ``freq`` (it exists to carry a matrix, and the
@@ -98,8 +101,9 @@ from app.services.ess_software_detection import detect_software_from_text
 from app.services.gaussian_archive_hessian import read_gaussian_archive_hessian
 from app.services.hessian_parsing import (
     GAUSSIAN_HESSIAN_MARKER,
-    HESSIAN_PARSER,
     MOLPRO_HESSIAN_MARKER,
+    REASON_BLOCK_UNREADABLE,
+    REASON_NO_HESSIAN,
     ParsedHessian,
     parse_hessian_from_artifact,
 )
@@ -117,7 +121,6 @@ W_HESSIAN_NOT_STORED_NOT_FREQUENCY = "hessian_not_stored_not_frequency_calculati
 _FIELD = "artifacts"
 #: SQLSTATE of a unique-key violation: losing the race to store the same calculation's Hessian.
 _UNIQUE_VIOLATION = "23505"
-
 
 
 def _not_stored(code: str, filename: str, reason: str, field: str = _FIELD, **facts: object) -> UploadWarning:
@@ -144,7 +147,7 @@ class _Outcome:
 
     warning: UploadWarning | None = None
 
-#: Artifact kinds that can carry a Cartesian Hessian: Gaussian/Molpro output
+#: Artifact kinds that can carry a Cartesian Hessian: Gaussian, Molpro and Q-Chem output
 #: logs, and the ORCA ``.hess`` file.
 _HESSIAN_ARTIFACT_KINDS = (ArtifactKind.output_log, ArtifactKind.hessian)
 
@@ -255,15 +258,9 @@ def _extract_and_store(
             return _Outcome(
                 _not_stored(W_HESSIAN_NOT_STORED_UNPARSEABLE, artifact_in.filename, "sent_as_hessian", field)
             )
-        if GAUSSIAN_HESSIAN_MARKER in text or MOLPRO_HESSIAN_MARKER in text or _qchem_block_printed(text):
-            # The program printed a force-constant block and no complete matrix came out of it: a
-            # truncated block, or one the parser declines on purpose. Not the same as a log with no block.
-            return _Outcome(
-                _not_stored(W_HESSIAN_NOT_STORED_UNPARSEABLE, artifact_in.filename, "log_block_unreadable", field)
-            )
-        archive = _archive_refusal(text)
-        if archive is not None:
-            return _Outcome(_not_stored(W_HESSIAN_NOT_STORED_UNPARSEABLE, artifact_in.filename, archive, field))
+        reason = _log_without_matrix_reason(text)
+        if reason is not None:
+            return _Outcome(_not_stored(W_HESSIAN_NOT_STORED_UNPARSEABLE, artifact_in.filename, reason, field))
         return _Outcome()
 
     geometry_id, refusal = _resolve_input_geometry_id(
@@ -275,20 +272,37 @@ def _extract_and_store(
     return _Outcome(_insert(session, calculation, geometry_id, parsed, artifact_in.filename, field, written_by))
 
 
-def _qchem_block_printed(text: str) -> bool:
-    """Whether a Q-Chem log prints a Hessian label in a frequency job, so a miss is a block that was declined."""
-    if detect_software_from_text(text) != "qchem":
-        return False
-    from app.services.qchem_parameter_parser import log_prints_hessian_block
+def _log_without_matrix_reason(text: str) -> str | None:
+    """Why an output log that yielded no matrix says so, or ``None`` when it has nothing to say.
 
-    return log_prints_hessian_block(text)
+    A printed force-constant block that gave no complete matrix is a truncated or declined block. A log with no block
+    answers only when its frequency job is stated: Gaussian by its route, Molpro by its deck, Q-Chem by its job type.
+    ORCA keeps the matrix in the ``.hess``, so its log, and any log with no frequency job, says nothing.
+    """
+    if GAUSSIAN_HESSIAN_MARKER in text or MOLPRO_HESSIAN_MARKER in text:
+        return REASON_BLOCK_UNREADABLE
+    software = detect_software_from_text(text)
+    if software == "qchem":
+        from app.services.qchem_parameter_parser import read_hessian
+
+        return read_hessian(text).reason
+    if software == "gaussian":
+        archive = read_gaussian_archive_hessian(text).reason
+        if archive is not None:
+            return archive
+        return REASON_NO_HESSIAN if _gaussian_states_frequency_job(text) else None
+    if software == "molpro":
+        from app.services.molpro_parameter_parser import deck_runs_frequencies
+
+        return REASON_NO_HESSIAN if deck_runs_frequencies(text) else None
+    return None
 
 
-def _archive_refusal(text: str) -> str | None:
-    """The reason an archive Hessian in a Gaussian log was not read, or ``None``."""
-    if detect_software_from_text(text) != "gaussian":
-        return None
-    return read_gaussian_archive_hessian(text).reason
+def _gaussian_states_frequency_job(text: str) -> bool:
+    from app.services.gaussian_parameter_parser import all_route_texts
+    from app.services.parameter_reconciliation import _route_job_keywords
+
+    return any("freq" in _route_job_keywords(route) for route in all_route_texts(text))
 
 
 def _resolve_input_geometry_id(
@@ -443,8 +457,8 @@ def _insert(
                 natoms=parsed.natoms,
                 lower_triangle_hartree_bohr2=parsed.lower_triangle_hartree_bohr2,
                 source=parsed.source,
-                parser_name=HESSIAN_PARSER.name,
-                parser_version=str(HESSIAN_PARSER.version),
+                parser_name=parsed.parser.name,
+                parser_version=str(parsed.parser.version),
             )
         )
         session.flush()

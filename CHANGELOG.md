@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a Q-Chem 6.1 Hessian is read, and a frequency log with no readable Hessian says so (Unreleased)
+
+- A Q-Chem frequency job that prints no Cartesian Hessian block but prints `Mass-Weighted Hessian Matrix:` (6.1 with `VIBMAN_PRINT 4`) now stores its Hessian: the block is un-weighted with the masses the same job prints, `H_ij = M_ij sqrt(m_i m_j)`, and kept in Eh/bohr^2 like any other. A job that prints a Cartesian block is read from that block. The `Projected` mass-weighted copy is never read. A block whose size is not three times the job's frame, a job with no masses or masses for other atoms, and an unsymmetric or malformed block are refused, and no mass is assumed. The frame and geometry checks are unchanged.
+- The row is stamped `qchem_mass_weighted_hessian` (version 1) in `parser_name`, with `source` still `parsed_log`. The Hessian reanalysis judges it against its own print format, `qchem_mass_weighted_log` (six decimals of the mass-weighted block scaled by the masses, and the five-decimal printed masses).
+- A frequency log that yields no Hessian now warns instead of being silent: `hessian_not_stored_unparseable` with `context.reason` `log_prints_no_hessian` for a Q-Chem job with no Hessian block, a Gaussian log whose route has `freq` and no force-constant or archive block, and a Molpro deck that runs `frequencies` without `print,hessian`. The mass-weighted block adds the reasons `block_dimension_mismatch`, `masses_missing` and `mass_element_mismatch`. An ORCA output log (the matrix is in the `.hess`), a log with no frequency job, and a log whose program is not recognised stay silent. `output_log_not_fully_read` no longer names `hessian` for a log that carries one of these warnings.
+- No migration and no new environment variable. `tckdb-schemas` 0.208.1 (message text and the closed reason set); `tckdb-client` unchanged. Producer contract regenerated.
+
 ## Backend: multi-job Q-Chem logs bind by job type, and an unbound log says why (Unreleased)
 
 - A Q-Chem log or deck of several jobs (`@@@`) binds the job whose `JOBTYPE` fits the calculation, at its level of theory, with no deck needed when one job fits. New in the table: an `irc` calculation binds `rpath`, a `scan` binds `pes_scan`, a `path_search` binds `fsm`. `JOBTYPE optimization`, `frequency` and `single_point` bind like `opt`, `freq` and `sp`, and a job with no `JOBTYPE` is a single point. Before, such a calculation matched every job at its level and bound none.

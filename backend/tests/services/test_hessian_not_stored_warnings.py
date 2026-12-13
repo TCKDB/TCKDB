@@ -115,6 +115,87 @@ def test_a_log_with_a_force_constant_block_but_no_matrix_warns(db_conn) -> None:
         assert _hessian_rows(session) == 0
 
 
+def _log_artifact(name: str, text: str) -> ArtifactIn:
+    return ArtifactIn(
+        kind=ArtifactKind.output_log, filename=name, content_base64=base64.b64encode(text.encode()).decode()
+    )
+
+
+_GAUSSIAN_FREQ_LOG = """ Entering Gaussian System, Link 0=g16
+ Gaussian 16:  ES64L-G16RevC.01 3-Jul-2019
+ ----------------------------------------------------------------------
+ #P B3LYP/6-31G(d) freq
+ ----------------------------------------------------------------------
+"""
+
+_MOLPRO_FREQ_LOG = """ ***  PROGRAM SYSTEM MOLPRO  ***
+ Version 2022.1 linked 1 Jan 2022
+ Variables initialized (1), Commands initialized (2)
+"""
+
+
+def _molpro_log(deck: str) -> str:
+    head, tail = _MOLPRO_FREQ_LOG.split(" Variables initialized (1), Commands initialized (2)\n")
+    return f"{head} Variables initialized (1)\n{deck}\n Commands initialized (2)\n{tail}"
+
+
+def _qchem_freq_log_without_a_hessian() -> str:
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent.parent / "fixtures" / "qchem" / "C2H6_freq_QChem.out"
+    return path.read_text().replace("Hessian of the SCF Energy", "Hessian of the Other Energy")
+
+
+def _warning_reason(db_conn, text: str, name: str = "freq.log"):
+    with _isolated_session(db_conn) as session:
+        calc = _freq_calc_with_one_input_geometry(session)
+        warning = _hook(session, calc, _log_artifact(name, text))
+        assert _hessian_rows(session) == 0
+        return warning
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(_qchem_freq_log_without_a_hessian(), id="qchem"),
+        pytest.param(_GAUSSIAN_FREQ_LOG, id="gaussian"),
+        pytest.param(_molpro_log("geometry={H;H,H,0.74}\nhf\n{frequencies}"), id="molpro"),
+    ],
+)
+def test_a_frequency_log_that_prints_no_hessian_says_so(db_conn, text) -> None:
+    """Never a silent outcome: a log whose frequency job prints no readable matrix carries the coded warning."""
+    warning = _warning_reason(db_conn, text)
+    assert warning is not None and warning.code == "hessian_not_stored_unparseable"
+    assert warning.context["reason"] == "log_prints_no_hessian"
+    assert warning.context["depositor_supplied"] == {"artifact_filename": "freq.log"}
+    assert "freq.log" not in warning.message
+    assert "A Hessian was found" not in warning.message
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param("no matrix, no banner\n", id="no_banner"),
+        pytest.param(_molpro_log("geometry={H;H,H,0.74}\nhf\n"), id="molpro_without_a_frequency_job"),
+        pytest.param(_molpro_log("no matrix here\n"), id="molpro_stub"),
+        pytest.param(_GAUSSIAN_FREQ_LOG.replace(" freq", " sp"), id="gaussian_without_a_frequency_job"),
+        pytest.param(" O R C A\n Program Version 6.0.0\n", id="orca_log"),
+    ],
+)
+def test_a_log_with_no_frequency_job_or_no_reading_of_its_own_stays_silent(db_conn, text) -> None:
+    assert _warning_reason(db_conn, text) is None
+
+
+def test_a_qchem_log_with_an_unreadable_mass_weighted_block_gives_its_reason(db_conn) -> None:
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent.parent / "fixtures" / "qchem" / "CH2OH_freq_QChem61.out"
+    text = path.read_text()
+    warning = _warning_reason(db_conn, text.replace("Atom    2 Element O", "Atom    2 Element N"))
+    assert warning is not None and warning.code == "hessian_not_stored_unparseable"
+    assert warning.context["reason"] == "mass_element_mismatch"
+
+
 def test_a_hess_file_on_a_non_frequency_calculation_warns_without_parsing(db_conn, monkeypatch) -> None:
     def must_not_parse(*args, **kwargs):
         raise AssertionError("the calculation-type gate needs no parse to warn")
