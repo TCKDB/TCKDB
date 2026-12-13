@@ -31,6 +31,7 @@ __all__ = [
     "CONTRACT_FILENAME",
     "REFUSAL_CODES_FILENAME",
     "WARNING_CODES_FILENAME",
+    "WORKED_PAYLOADS_FILENAME",
     "changelog_path",
     "changes_since",
     "json_schema",
@@ -42,6 +43,8 @@ __all__ = [
     "schema_path",
     "warning_codes_markdown",
     "warning_codes_path",
+    "worked_payloads_markdown",
+    "worked_payloads_path",
 ]
 
 #: The markdown contract's file name inside this package.
@@ -52,6 +55,8 @@ CHANGELOG_FILENAME = "CHANGELOG.md"
 REFUSAL_CODES_FILENAME = "REFUSAL_CODES.md"
 #: The warning code reference (every warning an accepted deposit can return), shipped beside the contract.
 WARNING_CODES_FILENAME = "WARNING_CODES.md"
+#: The worked composite payloads, shipped beside the contract.
+WORKED_PAYLOADS_FILENAME = "WORKED_PAYLOADS.md"
 _SCHEMA_DIR = "schemas"
 _SCHEMA_SUFFIX = ".schema.json"
 
@@ -91,6 +96,16 @@ def warning_codes_path() -> Path:
 def warning_codes_markdown() -> str:
     """The warning code reference's markdown text."""
     return warning_codes_path().read_text(encoding="utf-8")
+
+
+def worked_payloads_path() -> Path:
+    """Filesystem path of ``WORKED_PAYLOADS.md``, the complete composite-energy bundles the contract points to."""
+    return _root() / WORKED_PAYLOADS_FILENAME
+
+
+def worked_payloads_markdown() -> str:
+    """The worked payloads' markdown text."""
+    return worked_payloads_path().read_text(encoding="utf-8")
 
 
 def schema_names() -> list[str]:
