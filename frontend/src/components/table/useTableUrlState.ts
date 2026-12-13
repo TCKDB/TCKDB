@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
+import { baseSearch, recordSearch } from "./pendingSearch"
 
 export type FacetSelection = { role: string; values: string[] }
 export type SortState = { id: string; desc: boolean }
@@ -78,7 +79,9 @@ export function useTableUrlState(tableId: string | null, facets: readonly FacetS
 
     const commit = useCallback((next: TableState, replace = false) => {
         if (!tableId) { setLocal(next); return }
-        navigate({ pathname: location.pathname, search: writeTableState(location.search, tableId, shapes, next), hash: "" }, { replace })
+        const search = writeTableState(baseSearch(location.search), tableId, shapes, next)
+        recordSearch(location.search, search)
+        navigate({ pathname: location.pathname, search, hash: "" }, { replace })
     }, [tableId, navigate, location.pathname, location.search, shapes])
 
     const roleOf = useCallback((facetId: string): string => {

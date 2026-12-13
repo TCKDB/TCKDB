@@ -32,6 +32,11 @@ describe("record-table.css", () => {
         expect(rule(".record-table td.record-table-method")).toMatch(/max-width:\s*28rem/)
     })
 
+    it("contains the hidden text of a method cell, so it cannot widen the page past the box", () => {
+        expect(rule(".record-table-visually-hidden")).toMatch(/position:\s*absolute/)
+        expect(rule(".method-cell")).toMatch(/position:\s*relative/)
+    })
+
     it("makes every control a 44px target on a phone", () => {
         const phone = css.slice(css.indexOf("@media (max-width: 40rem)"))
         expect(phone).toMatch(/\.record-table-facet-button,[^{]*\{[^}]*min-height:\s*44px/)

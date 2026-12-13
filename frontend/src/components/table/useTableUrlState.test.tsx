@@ -3,6 +3,7 @@ import { useEffect } from "react"
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom"
 import { afterEach, describe, expect, it } from "vitest"
 import { LocationProbe } from "../../test/LocationProbe"
+import { baseSearch } from "./pendingSearch"
 import { readTableState, useTableUrlState, writeTableState, type FacetShape, type TableStateApi } from "./useTableUrlState"
 
 afterEach(cleanup)
@@ -138,6 +139,26 @@ describe("useTableUrlState", () => {
     it("drops the role of a filter whose every value was dropped", () => {
         mount("/?thermo.level=lot_gone&thermo.level.role=geometry&conformer=cg_1")
         act(() => { probe.api.thermo.dropStale({ level: new Set(["lot_a"]) }, new Set()) })
+        expect(search()).toBe("?conformer=cg_1")
+    })
+
+    it("keeps both tables' drops and the page's own keys when they land in one turn", async () => {
+        mount("/?thermo.level=lot_gone&statmech.level=lot_gone&conformer=cg_1&selection=default", ["thermo", "statmech"])
+        act(() => {
+            probe.api.thermo.dropStale({ level: new Set(["lot_a"]) }, new Set())
+            probe.api.statmech.dropStale({ level: new Set(["lot_a"]) }, new Set())
+        })
+        expect(search()).toBe("?conformer=cg_1&selection=default")
+    })
+
+    it("lets a write after a drop in one turn build on the drop", () => {
+        mount("/?thermo.level=lot_gone&thermo.level.role=geometry", ["thermo"])
+        act(() => {
+            probe.api.thermo.dropStale({ level: new Set(["lot_a"]) }, new Set())
+            const next = new URLSearchParams(baseSearch(probe.where().search))
+            next.set("conformer", "cg_1")
+            probe.go(`/?${next}`)
+        })
         expect(search()).toBe("?conformer=cg_1")
     })
 
