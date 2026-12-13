@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.271.0
+
+`RejectionCode` gains `KINETICS_ARRHENIUS_A_NOT_POSITIVE`.
+
+- `Kinetics.modified_arrhenius` refuses `A` that is zero, negative, NaN or infinite with `kinetics_arrhenius_a_not_positive` (it refused only `A <= 0` before). A positive `A` builds as before.
+- Depends on `tckdb-schemas>=0.210,<0.211`.
+
 ## 0.270.0
 
 No client behaviour changed: the `tckdb-schemas` window moves to `>=0.209,<0.210`. An energy-transfer entry may carry `scientific_origin` and `literature`; the client sends the entries it is given as they are.

@@ -971,6 +971,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `invalid_range` | a relationship — read `context` |
 | `invalid_structure_query` | a thing |
 | `invalid_temperature_range` | a relationship — read `context` |
+| `kinetics_arrhenius_a_not_positive` | a relationship — read `context` |
 | `kinetics_bath_gas_at_high_pressure_limit` | a relationship — read `context` |
 | `kinetics_bath_gas_duplicate_species` | a relationship — read `context` |
 | `kinetics_bath_gas_mole_fraction_sum` | a relationship — read `context` |
