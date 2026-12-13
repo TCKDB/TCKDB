@@ -37,6 +37,11 @@ dataset must never require a code release.
 - The old "Group by level of theory" button is replaced by the Group by control.
 - No migration, no environment variable and no backend change.
 
+## Packaging: worked composite payloads move beside the producer contract (Unreleased)
+
+- The worked composite payloads leave `PRODUCER_CONTRACT.md` for `WORKED_PAYLOADS.md` in the same directory (`python -m tckdb_schemas.contract --worked` prints its path), and the contract's excluded-routes table lists each reason once. The contract is 716 KB, down from 731 KB.
+- No migration, no new environment variable. `tckdb-schemas` 0.209.1: no schema changed. Producer contract regenerated.
+
 ## Web UI and backend: curators check records and approve a whole submission (Unreleased)
 
 - Record review has an Order control (newest first, flagged first), kept in the address as `?order=`. Under flagged first the paging buttons read Previous and Next.

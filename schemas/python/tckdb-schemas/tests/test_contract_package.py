@@ -142,6 +142,17 @@ def test_the_warning_code_reference_ships_beside_the_contract() -> None:
     assert text.count('<a id="w-') > 80
 
 
+def test_the_worked_payloads_ship_beside_the_contract() -> None:
+    worked = contract.worked_payloads_path()
+    assert worked.is_file()
+    assert worked.name == contract.WORKED_PAYLOADS_FILENAME == "WORKED_PAYLOADS.md"
+    assert worked.parent == contract.path().parent
+    text = contract.worked_payloads_markdown()
+    assert text.startswith("# TCKDB worked payloads")
+    assert text.count("```json") == 2
+    assert "WORKED_PAYLOADS.md" in contract.markdown()
+
+
 def _run(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-m", "tckdb_schemas.contract", *args],
@@ -216,6 +227,7 @@ def test_the_wheel_ships_the_contract(tmp_path: pathlib.Path) -> None:
     assert "tckdb_schemas/contract/CHANGELOG.md" in names
     assert "tckdb_schemas/contract/REFUSAL_CODES.md" in names
     assert "tckdb_schemas/contract/WARNING_CODES.md" in names
+    assert "tckdb_schemas/contract/WORKED_PAYLOADS.md" in names
     shipped_schemas = {name for name in names if name.startswith("tckdb_schemas/contract/schemas/")}
     expected = {f"tckdb_schemas/contract/schemas/{name}.schema.json" for name in contract.schema_names()}
     assert shipped_schemas == expected

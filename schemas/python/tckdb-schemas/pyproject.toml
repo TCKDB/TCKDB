@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tckdb-schemas"
-version = "0.209.0"
+version = "0.209.1"
 description = "Pure Pydantic wire-contract schemas for TCKDB upload payloads."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -72,6 +72,7 @@ tckdb_schemas = [
     "contract/CHANGELOG.md",
     "contract/REFUSAL_CODES.md",
     "contract/WARNING_CODES.md",
+    "contract/WORKED_PAYLOADS.md",
     "contract/schemas/*.schema.json",
 ]
 
