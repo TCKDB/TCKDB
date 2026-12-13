@@ -26,6 +26,7 @@ from tckdb_schemas.enums import (
     SpinTreatment,
 )
 from tckdb_schemas.literature import LiteratureUploadRequest
+from tckdb_schemas.software import program_key
 from tckdb_schemas.upload_warning import UploadWarning
 from tckdb_schemas.utils import normalize_optional_text, normalize_required_text
 
@@ -246,7 +247,8 @@ class SoftwareReleaseRef(SchemaBase):
            act on).
 
         2. Split off the leading whitespace-delimited token. If it does
-           **not** case-insensitively match the declared ``name``, this
+           **not** match the declared ``name`` once case and separators
+           (whitespace, dots, hyphens, underscores) are folded, this
            is the mismatch case: the version is the observed fact (it
            came from parsing a real ESS banner) and the name is the
            inherited one (a producer's own default/previous value bleeding into
@@ -277,10 +279,8 @@ class SoftwareReleaseRef(SchemaBase):
         if not remainder:
             return self
 
-        if (
-            leading_token.rstrip(_LEADING_TOKEN_PUNCTUATION).lower()
-            != self.name.lower()
-        ):
+        banner_program = program_key(leading_token.rstrip(_LEADING_TOKEN_PUNCTUATION))
+        if not banner_program or banner_program != program_key(self.name):
             self._version_warning_code = W_SOFTWARE_RELEASE_NAME_LOOKS_WRONG
             self._version_warning_context = {
                 "depositor_supplied": {

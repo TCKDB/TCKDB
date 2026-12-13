@@ -53,7 +53,7 @@ from typing import NamedTuple
 
 from tckdb_schemas.enums import HessianMethod
 from tckdb_schemas.ess_software_detection import detect_software_from_text
-from tckdb_schemas.software import normalize_software_name
+from tckdb_schemas.software import normalize_software_name, program_key
 
 __all__ = [
     "ORCA_MULTI_JOB",
@@ -221,7 +221,7 @@ def reported_hessian_method(software: str | None, text: str) -> HessianMethod | 
     """
     if software == "orca":
         return orca_reported_hessian_method(text)
-    if software is not None and re.sub(r"[\s_-]+", "", software.lower()) == "qchem":
+    if software is not None and program_key(software) == "qchem":
         found = qchem_reported_hessian(text)
         return found.method if found is not None else None
     return None
