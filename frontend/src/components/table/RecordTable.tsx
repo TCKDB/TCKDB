@@ -10,7 +10,7 @@ import { alignmentPads, alignmentPoints } from "../../domain/quantityFormat"
 import "../../record-table.css"
 import {
     boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, facetRole, filterOf, rangeColumnId, sortColumn,
-    type CellContext, type FacetDef, type GroupingDef, type RecordColumn,
+    type CellContext, type FacetDef, type GroupingDef, type RecordColumn, type Shown,
 } from "./columns"
 import { FilterBar, type FacetView } from "./FilterBar"
 import { FilterSummary, type FilterChip } from "./FilterSummary"
@@ -42,7 +42,7 @@ const BOUND_NOTE = "Records that do not state a value for a filtered column are 
  */
 export function RecordTable<R>({
     rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groupings = NO_GROUPINGS as readonly GroupingDef<R>[],
-    identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, complete = false,
+    identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, footnote, complete = false,
 }: {
     /** Every row of the list, in the archive's order. */
     rows: readonly R[]
@@ -67,6 +67,8 @@ export function RecordTable<R>({
     detail?: (row: R, members: readonly R[]) => ReactNode
     /** What a collapsed row's record cell says: its members' names, and what is shared by them (status, version). */
     collapsedRecord?: (rows: readonly R[]) => { names: ReactNode; shared: ReactNode }
+    /** A line under the table that depends on what it shows: the rows left after the filters and the ids of the columns shown. */
+    footnote?: (shown: readonly R[], columnIds: ReadonlySet<string>) => ReactNode
     /** The list is every record there is, so a filter value from a link that matches none may be dropped. */
     complete?: boolean
 }) {
@@ -319,6 +321,17 @@ export function RecordTable<R>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [visible, table.getRowModel().rows])
 
+    // The pad of a range row's last number, so its decimal point sits where the column's numbers have theirs.
+    const rangePad = (column: RecordColumn<R>, last: Shown): { pad: number; point: boolean } => {
+        const none = { pad: 0, point: false }
+        if (column.type !== "quantity" || !column.shown || column.unitInCell) return none
+        const cells = [...shownRows.map((row) => column.shown?.(row) ?? null), last]
+            .map((shown) => (shown ? { value: shown.text, exponent: shown.exponent } : null))
+        if (cells.some((cell) => cell?.value.includes("±"))) return none
+        const at = cells.length - 1
+        return { pad: alignmentPads(cells)[at], point: alignmentPoints(cells)[at] }
+    }
+
     const compact = density === "compact"
     const contextFor = (key: string): CellContext => ({
         detailOpen: openRow === key, detailId: `${domId}-${key}`, toggleDetail: () => setOpenRow(openRow === key ? null : key), compact,
@@ -391,8 +404,8 @@ export function RecordTable<R>({
                                     <span className="record-table-group-mark" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>{" "}
                                     {members.length} identical records
                                 </button>
-                                {text && <span className="record-table-same-names">{text.names}</span>}
                                 {text?.shared}
+                                {text && <span className="record-table-same-names">{text.names}</span>}
                             </th>
                         )
                         : dataCell(column, first, context)))}
@@ -566,7 +579,7 @@ export function RecordTable<R>({
                                         return next
                                     })}
                                 />
-                                {group.rows.length >= 2 && <GroupRange columns={visible} rows={group.rows} />}
+                                {group.rows.length >= 2 && <GroupRange columns={visible} rows={group.rows} padOf={rangePad} />}
                                 {isOpen && items}
                             </tbody>
                         )
@@ -577,6 +590,7 @@ export function RecordTable<R>({
             {layout.some((group) => group.items.some((item) => item.kind === "same")) && (
                 <p className="note record-table-identical-note">Identical records have the same values, status and method; each is one click away.</p>
             )}
+            {footnote?.(shownRows, new Set(visible.map((column) => column.id)))}
         </>
     )
 }

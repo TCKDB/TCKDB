@@ -6,6 +6,7 @@ import type { ThermoRecord } from "../api/thermoApi"
 import type { LevelOfTheory } from "../api/scientificSchemas"
 import { thermoRow } from "../domain/entryNumbers"
 import { LocationProbe } from "../test/LocationProbe"
+import css from "../record-table.css?raw"
 import { NumbersTable } from "./NumbersTable"
 
 afterEach(cleanup)
@@ -168,6 +169,62 @@ describe("NumbersTable absent values", () => {
         expect(document.querySelector(".record-table-absent-dash")).toBeNull()
         expect(screen.queryByText(/A dash/)).toBeNull()
         expect(screen.getByText(/Not recorded in any of these records: .*enthalpy of formation, 0 K/i)).toBeVisible()
+    })
+})
+
+describe("NumbersTable legend, version groups and the range row", () => {
+    const record = (ref: string, extra: Record<string, unknown>) => ({
+        ...thermoRow({
+            thermo_ref: ref, scientific_origin: "computed", model_kind: "nasa", review: { status: "not_reviewed" },
+            h298_kj_mol: 10, s298_j_mol_k: 200, enthalpy_reference_kind: "formation_298k", phase: "gas", ...extra,
+        } as unknown as ThermoRecord),
+        entryRef: "spe_a",
+    })
+    const table = (rows: ReturnType<typeof record>[], entry = "/") => render(
+        <MemoryRouter initialEntries={[entry]}>
+            <NumbersTable
+                rows={rows} caption="Values" label="Values table" groupLabels={new Map()}
+                hrefs={() => ({ to: null, entryPath: null })} tableIds={{ thermo: "thermo" }} listComplete={{ thermo: true }}
+                version={(row) => <a href={`/species-entries/${row.entryRef}`}>Version 1</a>}
+                versionName={() => "Version 1"}
+            />
+        </MemoryRouter>,
+    )
+    const dashed = [record("thm_a", { reference_pressure_bar: 1 }), record("thm_b", { reference_pressure_bar: null, h298_kj_mol: 11 })]
+
+    it("says what a dash means only while a row that draws one is shown", () => {
+        table(dashed)
+        expect(screen.getByText(/A dash \(–\) means/)).toBeVisible()
+        cleanup()
+        table(dashed, "/?thermo.h298f=..10.5")
+        expect(document.querySelector(".record-table-absent-dash")).toBeNull()
+        expect(screen.queryByText(/A dash/)).toBeNull()
+        cleanup()
+        table(dashed, "/?thermo.h298f=500..")
+        expect(document.querySelectorAll("tbody tr[id]")).toHaveLength(0)
+        expect(screen.queryByText(/A dash/)).toBeNull()
+    })
+
+    it("heads a version group with the version's name as text, not a link inside the toggle", () => {
+        table(dashed, "/?thermo.group=version")
+        const toggle = document.querySelector("button.record-table-group-toggle") as HTMLElement
+        expect(toggle).toHaveTextContent("Version 1 · 2 records")
+        expect(toggle.querySelector("a, button")).toBeNull()
+    })
+
+    it("ends a range's last number in the pad that lines its decimal point up with the column's", () => {
+        table([record("thm_a", { reference_pressure_bar: 1 }), record("thm_b", { reference_pressure_bar: 2.25 }), record("thm_c", { reference_pressure_bar: 3.5 })], "/?thermo.group=energy")
+        const ranges = [...document.querySelectorAll("tr.record-table-group-range .record-table-range-values")]
+        const withPad = ranges.find((cell) => cell.textContent?.includes("1 to 3.5"))
+        expect(withPad).toBeDefined()
+        expect(withPad?.querySelector(".record-table-num-pad")).toHaveStyle("--pad: 1")
+    })
+})
+
+describe("NumbersTable phone width", () => {
+    it("makes the scroll box the containing block of the hidden words, so a dash far to the right cannot widen the page", () => {
+        expect(css).toMatch(/\.record-table-box\s*\{[^}]*position:\s*relative/)
+        expect(css).toMatch(/\.record-table-visually-hidden\s*\{[^}]*position:\s*absolute/)
     })
 })
 

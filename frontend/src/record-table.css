@@ -190,6 +190,11 @@
     color: var(--accent);
 }
 
+/* The scroll box is the containing block of the hidden text, so the box clips it instead of the page widening. */
+.record-table-box {
+    position: relative;
+}
+
 .record-table-visually-hidden {
     position: absolute;
     width: 1px;
@@ -211,7 +216,8 @@
 /* Tighter side padding than a plain data table, so the method column fits beside the values at desktop width. */
 .entry-numbers-table.record-table thead th,
 .entry-numbers-table.record-table tr[id] > *,
-.entry-numbers-table.record-table tr.record-table-same > * {
+.entry-numbers-table.record-table tr.record-table-same > *,
+.entry-numbers-table.record-table tr.record-table-group-range > * {
     padding-inline: var(--s-2);
 }
 
@@ -540,6 +546,7 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--s-1);
+    min-height: 24px;
     padding: 0;
     border: 0;
     background: none;
@@ -573,9 +580,22 @@
     background: var(--surface-sunken);
 }
 
+/* The range's numbers use the data rows' face and pad, so their decimal points sit under the column's. */
+.record-table .record-table-group-range .record-table-range-values {
+    font: var(--type-value-font);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.record-table .record-table-group-range .record-table-range-absent {
+    display: block;
+    font: var(--type-note-font);
+}
+
 /* One row standing for identical records, and the members shown under it when it is opened. */
 .record-table-same-toggle {
     display: block;
+    min-height: 24px;
     padding: 0;
     border: 0;
     background: none;
@@ -646,8 +666,12 @@
     white-space: nowrap;
 }
 
+/* The members' names wrap under the toggle in a cell of their own width, so the record column stays narrow. */
 .record-table[data-density="compact"] .record-table-same-names {
-    margin: 0 0 0 var(--s-2);
+    display: block;
+    max-inline-size: 16rem;
+    margin: 0;
+    white-space: normal;
 }
 
 .record-table[data-density="compact"] .entry-numbers-review,
@@ -657,23 +681,19 @@
 }
 
 .record-table[data-density="compact"] .entry-numbers-record,
-.record-table[data-density="compact"] .record-table-same-toggle,
-.record-table[data-density="compact"] .record-table-same-names {
+.record-table[data-density="compact"] .record-table-same-toggle {
     display: inline;
 }
 
 .record-table[data-density="compact"] td.record-table-method {
-    min-width: 12rem;
-    max-width: 20rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 13rem;
 }
 
 /* Words columns stay narrow and are cut short with an ellipsis (the cell's title holds the whole text), so they cannot push the method column off the box. */
 .record-table[data-density="compact"] tbody tr[id] > td.record-table-text,
 .record-table[data-density="compact"] tbody tr.record-table-same > td.record-table-text {
     min-inline-size: 5rem;
-    max-inline-size: 7.5rem;
+    max-inline-size: 6.5rem;
     overflow: hidden;
     text-overflow: ellipsis;
 }
@@ -685,6 +705,9 @@
 }
 
 .record-table[data-density="compact"] .method-cell {
+    /* A table cell ignores its own max-width, so the cap and the ellipsis sit on the button inside it. */
+    width: auto;
+    max-inline-size: 13rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

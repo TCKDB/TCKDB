@@ -91,13 +91,15 @@ const THERMO_UNITS = [
  * the filter toolbar, whose state is kept in the URL under that id; `listComplete` says that kind's list is whole.
  * Outside the short form every table also offers grouping, collapse of identical records, columns and density.
  */
-export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupLabels, hrefs, version, compact = false, tableIds, listComplete }: {
+export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupLabels, hrefs, version, versionName, compact = false, tableIds, listComplete }: {
     rows: readonly R[]
     caption: string
     label: string
     groupLabels: Map<string, string>
     hrefs: (row: R) => { to: string | null; entryPath: string | null }
     version?: (row: R) => ReactNode
+    /** The version's name as plain text, for a group heading (a heading holds no link). */
+    versionName?: (row: R) => string
     /** The short form: no level count, no controls and every record on its own row. */
     compact?: boolean
     tableIds?: Partial<Record<NumberKind, string>>
@@ -122,6 +124,7 @@ export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupL
                     groupLabels={groupLabels}
                     hrefs={hrefs}
                     version={version}
+                    versionName={versionName}
                     positions={positions}
                     tableId={tableIds?.[kind]}
                     complete={listComplete?.[kind] ?? false}
@@ -152,7 +155,7 @@ function shownOf(value: NumberValue | undefined): Shown | null {
     return { text: value.value, ...(value.exponent !== undefined && { exponent: value.exponent }) }
 }
 
-function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, groupLabels, hrefs, version, positions, tableId, complete }: {
+function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, groupLabels, hrefs, version, versionName, positions, tableId, complete }: {
     kind: NumberKind
     rows: readonly R[]
     caption: string
@@ -161,6 +164,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
     groupLabels: Map<string, string>
     hrefs: (row: R) => { to: string | null; entryPath: string | null }
     version?: (row: R) => ReactNode
+    versionName?: (row: R) => string
     positions: Map<R, number>
     tableId?: string
     complete: boolean
@@ -244,7 +248,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
         ]
     }
 
-    const withVersion = version !== undefined && rows.some((row) => (row as { entryRef?: string | null }).entryRef !== undefined)
+    const withVersion = versionName !== undefined && rows.some((row) => (row as { entryRef?: string | null }).entryRef !== undefined)
     const groupings: GroupingDef<R>[] = useMemo(() => {
         const energyLevel = (row: R) => row.method.roles.find((item) => item.role === "energy")?.level ?? null
         const line = (summary: MethodSummary) => shortLine(summary, inline)
@@ -280,16 +284,21 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                 heading: (members) => reviewWord(members[0].review),
             },
         ]
-        if (withVersion) list.push({ id: "version", label: "Version", key: (row) => (row as { entryRef?: string | null }).entryRef ?? "", heading: (members) => version?.(members[0]) })
+        if (withVersion) list.push({ id: "version", label: "Version", key: (row) => (row as { entryRef?: string | null }).entryRef ?? "", heading: (members) => versionName?.(members[0]) })
         return list
     // `labelOf` and `inline` follow `rows`; `version` is the page's own render function.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [rows, labelOf, inline, withVersion])
 
-    const sawDash = rows.some((row) => columns.some((column) => !column.allAbsent && (() => {
-        const value = row.values.find((candidate) => valueId(candidate) === column.id)
-        return !value || (value.value === null && value.absent === undefined)
-    })()))
+    /** Said under the table only when a dash is drawn: a value missing from a row shown, in a column shown. */
+    const dashLegend = (shown: readonly R[], columnIds: ReadonlySet<string>) => shown.some((row) => (
+        (withDescribes && columnIds.has("describes") && row.describes === null)
+        || columns.some((column) => {
+            if (column.allAbsent || !columnIds.has(column.id)) return false
+            const value = row.values.find((candidate) => valueId(candidate) === column.id)
+            return !value || (value.value === null && value.absent === undefined)
+        })
+    )) && <p className="note record-table-dash-legend">A dash (–) means the record does not state the value.</p>
     const Heading = compact ? "h4" : "h3"
     return (
         <div className="entry-numbers-kind-block">
@@ -307,6 +316,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                 groupings={compact ? undefined : groupings}
                 identity={compact ? undefined : (row) => row.identity}
                 units={convertible ? THERMO_UNITS : undefined}
+                footnote={dashLegend}
                 unitNotes={convertible ? { kcal: "Converted from kJ/mol and J/mol·K for display; each record's details give the deposited values." } : undefined}
                 collapsedRecord={(members) => ({
                     names: memberNames(kind, members.flatMap((member) => positions.get(member) ?? [])),
@@ -327,7 +337,6 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                     />
                 )}
             />
-            {sawDash && <p className="note record-table-dash-legend">A dash (–) means the record does not state the value.</p>}
             {hidden.length > 0 && <p className="note entry-numbers-absent-note">{rows.length === 1 ? "Not recorded in this record: " : "Not recorded in any of these records: "}{hidden.map((column) => lowerFirst(column.label)).join("; ")}.</p>}
         </div>
     )
