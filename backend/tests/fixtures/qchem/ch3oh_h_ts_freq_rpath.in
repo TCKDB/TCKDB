@@ -1,0 +1,38 @@
+$molecule
+0 2
+C       0.48408056    0.32260108   -0.03877588
+O      -0.81288128   -0.12056469    0.11891514
+H       0.74905271    0.97948542    0.78662881
+H       0.70475444    0.76625073   -1.01363316
+H       1.30668613   -0.65139330    0.05330955
+H      -1.08284910   -0.60699693   -0.66173853
+H       1.92133573   -1.45743639    0.11670178
+$end
+$rem
+   JOBTYPE       freq
+   METHOD        wb97x-d3
+   UNRESTRICTED  True
+   BASIS         def2-tzvp
+   XC_GRID 3
+   MEM_TOTAL     38707
+$end
+
+
+@@@
+$molecule
+read
+$end
+$rem
+   JOBTYPE       rpath
+   METHOD        wb97x-d3
+   UNRESTRICTED  True
+   BASIS         def2-tzvp
+   XC_GRID 3
+   SCF_GUESS     read
+   MEM_TOTAL     38707
+   RPATH_DIRECTION -1
+   RPATH_MAX_CYCLES 100
+$end
+
+
+

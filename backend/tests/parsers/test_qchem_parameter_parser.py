@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.services import parameter_reconciliation
 from app.services import qchem_parameter_parser as q
 from app.services.ess_software_detection import detect_software_from_text
 from app.services.hessian_parsing import parse_hessian_from_artifact
@@ -572,6 +573,87 @@ def test_a_job_at_another_level_is_not_the_calculations():
 
 def test_an_sp_calculation_binds_an_sp_job_and_a_general_basis_matches_any_declared_basis():
     assert q.job_type(bind_qchem_job(_calc("sp", "M08-SO", "cc-pVTZ"), _text("npropyl.out"))) == "sp"
+
+
+def _deck(*jobtypes: str | None, method: str = "wb97x-d3", basis: str = "def2-tzvp") -> str:
+    """A written deck of one job per entry; ``None`` leaves JOBTYPE out."""
+    jobs = []
+    for kind in jobtypes:
+        kind_line = f"   JOBTYPE       {kind}\n" if kind else ""
+        jobs.append(
+            "$molecule\n0 1\nH 0 0 0\nH 0 0 0.74\n$end\n"
+            f"$rem\n{kind_line}   METHOD        {method}\n   BASIS         {basis}\n$end\n"
+        )
+    return "\n@@@\n".join(jobs)
+
+
+IRC_LOG = "ch3oh_h_ts_freq_rpath.out"
+IRC_DECK = "ch3oh_h_ts_freq_rpath.in"
+
+
+@pytest.mark.parametrize("name", [IRC_LOG, IRC_DECK])
+def test_an_irc_calculation_binds_the_rpath_job_of_a_freq_rpath_text(name):
+    job = bind_qchem_job(_calc("irc", "wB97X-D3", "def2-TZVP"), _text(name))
+    assert job is not None and q.job_type(job) == "rpath"
+
+
+@pytest.mark.parametrize("name", [IRC_LOG, IRC_DECK])
+def test_a_freq_calculation_binds_the_freq_job_of_a_freq_rpath_text(name):
+    job = bind_qchem_job(_calc("freq", "wB97X-D3", "def2-TZVP"), _text(name))
+    assert job is not None and q.job_type(job) == "freq"
+
+
+def test_the_rpath_job_of_the_log_is_read_for_its_own_settings():
+    job = bind_qchem_job(_calc("irc", "wB97X-D3", "def2-TZVP"), _text(IRC_LOG))
+    rows = _rows(q.parse_qchem_log(job))
+    assert "RPATH_DIRECTION" in rows
+
+
+@pytest.mark.parametrize(
+    ("calc_type", "kinds", "bound"),
+    [
+        ("scan", ("opt", "pes_scan"), "pes_scan"),
+        ("opt", ("opt", "pes_scan"), "opt"),
+        ("path_search", ("fsm", "ts"), "fsm"),
+        ("opt", ("fsm", "ts"), "ts"),
+        ("irc", ("freq", "rpath"), "rpath"),
+    ],
+)
+def test_a_calculation_binds_the_job_of_its_kind(calc_type, kinds, bound):
+    job = bind_qchem_job(_calc(calc_type, "wB97X-D3", "def2-TZVP"), _deck(*kinds))
+    assert job is not None and q.job_type(job) == bound
+
+
+@pytest.mark.parametrize(
+    ("kinds", "calc_type"),
+    [(("optimization", "frequency"), "opt"), (("optimization", "frequency"), "freq"), (("single_point", "freq"), "sp")],
+)
+def test_a_jobtype_alias_binds_like_its_short_form(kinds, calc_type):
+    assert bind_qchem_job(_calc(calc_type, "wB97X-D3", "def2-TZVP"), _deck(*kinds)) is not None
+
+
+def test_a_job_without_a_jobtype_is_a_single_point():
+    job = bind_qchem_job(_calc("sp", "wB97X-D3", "def2-TZVP"), _deck(None, "freq"))
+    assert job is not None and q.job_type(job) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "calc", "reason"),
+    [
+        ("ts004630.log", _calc("freq", "wB97X-D3", "def2-TZVP"), "several_jobs_of_type"),
+        ("qchem_output.out", _calc("freq", "B3LYP", "6-31G*"), "level_mismatch"),
+        ("qchem_output.out", _calc("irc", "wB97X-D3", "6-311++G(3df,3pd)"), "no_job_of_type"),
+        ("qchem_output.out", SimpleNamespace(type=SimpleNamespace(value="freq"), lot=None), "no_level_declared"),
+    ],
+)
+def test_a_job_that_is_not_bound_names_the_cause(name, calc, reason):
+    binding = parameter_reconciliation.qchem_job_binding(calc, _text(name))
+    assert binding.job is None and binding.reason == reason
+
+
+def test_a_bound_job_carries_no_reason():
+    binding = parameter_reconciliation.qchem_job_binding(_calc("irc", "wB97X-D3", "def2-TZVP"), _text(IRC_LOG))
+    assert binding.job is not None and binding.reason is None
 
 
 # ---------------------------------------------------------------------------
