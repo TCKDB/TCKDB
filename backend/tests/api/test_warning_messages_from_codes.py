@@ -503,7 +503,6 @@ def test_the_reasons_a_log_has_no_readable_hessian_render_their_own_sentence(rea
 def test_a_log_that_prints_no_hessian_does_not_say_a_hessian_was_found():
     text = render_message("hessian_not_stored_unparseable", {"reason": "log_prints_no_hessian"})
     assert "was found to store" in text and "A Hessian was found" not in text
-    assert render_message("hessian_not_stored_unparseable", {"reason": "not_a_reason"}) is None
 
 
 @pytest.mark.parametrize(

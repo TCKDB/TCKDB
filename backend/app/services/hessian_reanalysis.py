@@ -59,7 +59,9 @@ amount.** Each printed element ``H_ij`` carries an absolute half-ULP
 ``e_ij`` fixed by its print format (:class:`HessianPrintFormat`):
 Gaussian's log block has six significant figures (``0.410282D-01``, so
 ``e = 0.5 * 10^(floor(log10|H|) - 5)``), Molpro's has seven decimals
-(``e = 5e-8`` flat), ORCA's ``.hess`` has eleven significant figures.
+(``e = 5e-8`` flat), ORCA's ``.hess`` has eleven significant figures. A Q-Chem matrix rebuilt from its mass-weighted
+block carries that block's six decimals scaled by ``sqrt(m_i m_j)``, plus the rounding of the five-decimal masses
+printed beside it (:func:`element_half_ulps`).
 To first order in those roundings the mass-weighted eigenvalue of a mode
 with unit mass-weighted eigenvector ``v`` moves by at most
 
@@ -189,6 +191,7 @@ from app.db.models.calculation import Calculation, CalculationFreqMode, Calculat
 from app.db.models.common import HessianSource
 from app.db.models.geometry import GeometryAtom
 from app.services.calc_isotopes import entry_isotope_counts
+from app.services.hessian_parsing import QCHEM_MASS_WEIGHTED_PARSER
 from app.services.scientific_read.imaginary_mode_projection import (
     ProjectionStatus,
     build_imaginary_mode_projection,
@@ -242,6 +245,10 @@ class HessianPrintFormat(str, Enum):
     #: Q-Chem's square ``Hessian of the SCF Energy`` / ``Final Hessian.`` block, ``0.5730729``: seven decimals,
     #: absolute.
     qchem_log = "qchem_log"
+
+    #: A Q-Chem matrix rebuilt from the ``Mass-Weighted Hessian Matrix:`` block, ``0.051460``: six decimals of
+    #: ``M``, un-weighted by the five-decimal masses the job prints, so the element's half-ULP follows the masses.
+    qchem_mass_weighted_log = "qchem_mass_weighted_log"
 
     #: Gaussian archive block, ``0.52772493``: eight decimals, absolute.
     gaussian_archive = "gaussian_archive"
@@ -376,7 +383,17 @@ class HessianReanalysis:
         return self.within_tolerance_count == self.stored_count
 
 
-def element_half_ulps(hessian_hartree_bohr2: np.ndarray, print_format: HessianPrintFormat) -> np.ndarray:
+#: Half-ULP of the mass-weighted block's six decimals and of the printed masses' five decimals.
+_MASS_WEIGHTED_HALF_ULP = 0.5e-6
+_PRINTED_MASS_HALF_ULP = 0.5e-5
+_MASS_WEIGHTED_FORMAT_BASIS = "calc_hessian.source=parsed_log parser=qchem_mass_weighted_hessian software={name}"
+
+
+def element_half_ulps(
+    hessian_hartree_bohr2: np.ndarray,
+    print_format: HessianPrintFormat,
+    masses_amu: Sequence[float] | None = None,
+) -> np.ndarray:
     """Absolute half-ULP of every element as it was printed, hartree/bohr^2.
 
     For a significant-figure format the half-ULP of a non-zero element
@@ -384,10 +401,21 @@ def element_half_ulps(hessian_hartree_bohr2: np.ndarray, print_format: HessianPr
     says only that ``|H|`` is below half a unit in the last place of the
     smallest magnitude the format can show, which is taken as ``0.5 *
     10^-n``. For an absolute-decimals format every element has the same
-    half-ULP.
+    half-ULP. For the mass-weighted Q-Chem format (``masses_amu`` required, one per atom) element ``ij`` is
+    ``0.5e-6 sqrt(m_i m_j) + |H_ij| (0.5e-5 / 2 m_i + 0.5e-5 / 2 m_j)``: the block's rounding scaled by the
+    un-weighting, plus the rounding of the printed masses it was un-weighted with.
     """
 
     matrix = np.asarray(hessian_hartree_bohr2, dtype=float)
+    if print_format is HessianPrintFormat.qchem_mass_weighted_log:
+        if masses_amu is None:
+            raise ValueError("the mass-weighted print format needs the masses")
+        mass = np.repeat(np.asarray(masses_amu, dtype=float), 3)
+        if mass.shape[0] != matrix.shape[0]:
+            raise ValueError("one mass per atom is needed")
+        root = np.sqrt(np.outer(mass, mass))
+        relative = _PRINTED_MASS_HALF_ULP / (2.0 * mass)
+        return _MASS_WEIGHTED_HALF_ULP * root + np.abs(matrix) * (relative[:, None] + relative[None, :])
     if print_format in _ABSOLUTE_DECIMALS:
         return np.full(matrix.shape, 0.5 * 10.0 ** (-_ABSOLUTE_DECIMALS[print_format]))
     figures = _SIGNIFICANT_FIGURES[print_format]
@@ -437,11 +465,13 @@ def mode_tolerance_cm1(
 def resolve_print_format(
     source: HessianSource | None,
     software_name: str | None,
+    parser_name: str | None = None,
 ) -> tuple[HessianPrintFormat, str]:
     """Pick the print format from provenance, falling back to the coarsest.
 
     ``parsed_hess`` is ORCA's format; ``parsed_log`` is Gaussian's, Molpro's or
-    Q-Chem's, told apart by the calculation's software name. Anything
+    Q-Chem's, told apart by the calculation's software name; a Q-Chem row stamped ``qchem_mass_weighted_hessian`` was
+    rebuilt from the mass-weighted block. Anything
     else -- an fchk, an uploaded or derived matrix, a log from a program
     with no format registered here -- gets the coarsest format, and the
     returned basis string says so.
@@ -456,6 +486,8 @@ def resolve_print_format(
         if "molpro" in name:
             return HessianPrintFormat.molpro_log, f"calc_hessian.source=parsed_log software={name}"
         if program_key(name) == "qchem":
+            if parser_name == QCHEM_MASS_WEIGHTED_PARSER.name:
+                return HessianPrintFormat.qchem_mass_weighted_log, _MASS_WEIGHTED_FORMAT_BASIS.format(name=name)
             return HessianPrintFormat.qchem_log, f"calc_hessian.source=parsed_log software={name}"
         if "gaussian" in name:
             return HessianPrintFormat.gaussian_log, f"calc_hessian.source=parsed_log software={name}"
@@ -550,7 +582,7 @@ def compare_spectrum(
         1 for earlier, later in pairwise(stored_in_index_order) if earlier > later
     )
     stored_sorted = sorted(stored_modes, key=lambda pair: (pair[1], pair[0]))
-    half_ulps = element_half_ulps(matrix, print_format)
+    half_ulps = element_half_ulps(matrix, print_format, masses)
 
     comparisons: list[ModeComparison] = []
     for (mode_index, stored), mode in zip(stored_sorted, recovered, strict=True):
@@ -743,7 +775,7 @@ def reanalyse_calculation(
     release = calculation.software_release
     if release is not None and release.software is not None:
         software_name = release.software.name
-    print_format, basis = resolve_print_format(hessian.source, software_name)
+    print_format, basis = resolve_print_format(hessian.source, software_name, hessian.parser_name)
     try:
         matrix = unpack_lower_triangle(hessian.lower_triangle_hartree_bohr2, hessian.natoms)
         result = compare_spectrum(
@@ -923,6 +955,7 @@ def hessian_reanalysis(
                     HessianPrintFormat.gaussian_log.value: "6 significant figures",
                     HessianPrintFormat.molpro_log.value: "7 decimals",
                     HessianPrintFormat.qchem_log.value: "7 decimals",
+                    HessianPrintFormat.qchem_mass_weighted_log.value: "6 decimals of the mass-weighted matrix, 5 of the masses",
                     HessianPrintFormat.gaussian_archive.value: "8 decimals",
                     HessianPrintFormat.orca_hess.value: "11 significant figures",
                 },

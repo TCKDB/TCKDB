@@ -192,6 +192,41 @@ def test_element_half_ulps_follow_the_print_format():
     assert np.all(orca < gaussian)
 
 
+def test_the_mass_weighted_print_format_scales_with_the_masses_and_the_element():
+    """Six decimals of ``M`` un-weighted by ``sqrt(m_i m_j)``, plus the five-decimal printed masses, per element."""
+
+    masses = [15.99491, 1.00783]
+    matrix = np.array([[0.6, 0.1], [0.1, 0.02]]).repeat(3, axis=0).repeat(3, axis=1)
+    half_ulps = element_half_ulps(matrix, HessianPrintFormat.qchem_mass_weighted_log, masses_amu=masses)
+
+    def expected(i, j):
+        mi, mj = masses[i // 3], masses[j // 3]
+        return 0.5e-6 * (mi * mj) ** 0.5 + abs(matrix[i, j]) * (0.5e-5 / (2 * mi) + 0.5e-5 / (2 * mj))
+
+    for i, j in [(0, 0), (0, 3), (3, 3)]:
+        assert half_ulps[i, j] == pytest.approx(expected(i, j), rel=1e-12)
+    assert half_ulps[0, 0] > 0.5e-6 * 15.99491 - 1e-12
+    with pytest.raises(ValueError):
+        element_half_ulps(matrix, HessianPrintFormat.qchem_mass_weighted_log)
+
+
+@pytest.mark.parametrize(
+    ("parser_name", "expected_format"),
+    [
+        ("qchem_mass_weighted_hessian", HessianPrintFormat.qchem_mass_weighted_log),
+        ("hessian", HessianPrintFormat.qchem_log),
+        (None, HessianPrintFormat.qchem_log),
+    ],
+)
+def test_a_qchem_row_rebuilt_from_the_mass_weighted_block_has_its_own_print_format(parser_name, expected_format):
+    print_format, basis = resolve_print_format(HessianSource.parsed_log, "Q-Chem", parser_name=parser_name)
+    assert print_format is expected_format
+    assert not basis.startswith("fallback")
+    # The stamp says nothing about other programs.
+    other, _ = resolve_print_format(HessianSource.parsed_log, "gaussian", parser_name="qchem_mass_weighted_hessian")
+    assert other is HessianPrintFormat.gaussian_log
+
+
 def test_the_per_mode_allowance_is_the_eigenvector_weighted_sensitivity():
     """Term 2 is ``sum_ij |u_i||u_j| e_ij`` with ``u = v / sqrt(m)``, checked
     against a hand computation on the diatomic: the stretch eigenvector is
