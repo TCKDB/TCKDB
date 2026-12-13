@@ -787,6 +787,70 @@ def test_job_type_is_read_through_the_route_tokeniser(route, calc_type, expected
     assert _job_type_matches(calc_type.value, route) is expected
 
 
+def _must_not_read_the_deck():
+    raise AssertionError("the deck was read though one job matched")
+
+
+def _binding(calc_type, deck=lambda: None, *, method="wB97XD", basis="def2-SVP", text=_LINK1_LOG):
+    from types import SimpleNamespace
+
+    from app.services import parameter_reconciliation
+
+    calc = SimpleNamespace(type=SimpleNamespace(value=calc_type), lot=SimpleNamespace(method=method, basis=basis))
+    return parameter_reconciliation.gaussian_job_binding(calc, text, deck)
+
+
+def test_a_unique_link1_job_binds_without_reading_the_deck():
+    binding = _binding("opt", _must_not_read_the_deck, method="B3LYP")
+    assert binding.reason is None and "opt b3lyp/def2svp" in binding.job
+
+
+def test_a_link1_irc_job_binds_without_a_deck():
+    log = _LINK1_LOG.replace("# sp wb97xd/def2svp geom=allcheck guess=read int=finegrid", "# irc=(calcfc) wb97xd/def2svp geom=allcheck guess=read int=finegrid", 1)
+    assert log != _LINK1_LOG  # an in-memory edit: job 2 becomes the log's only irc job
+    binding = _binding("irc", _must_not_read_the_deck, text=log)
+    assert binding.reason is None and "int=finegrid" in binding.job
+
+
+@pytest.mark.parametrize(
+    ("calc_type", "kwargs", "deck", "bound", "reason"),
+    [
+        ("sp", {}, lambda: None, False, "several_jobs_of_type"),
+        ("sp", {}, lambda: _JOB2_DECK, True, None),
+        ("sp", {}, lambda: _JOB2_DECK + "\n--Link1--\n" + _JOB3_DECK, False, "deck_does_not_tell_jobs_apart"),
+        ("freq", {"method": "B3LYP"}, lambda: None, False, "no_job_of_type"),
+        ("opt", {"method": "MP2"}, lambda: None, False, "level_mismatch"),
+        ("sp", {"method": "B3LYP"}, lambda: None, False, "level_mismatch"),
+    ],
+)
+def test_gaussian_binding_names_the_cause(calc_type, kwargs, deck, bound, reason):
+    binding = _binding(calc_type, deck, **kwargs)
+    assert (binding.job is not None) is bound and binding.reason == reason
+    if bound:
+        assert "int=finegrid" in binding.job  # job 2, not job 3
+
+
+def test_a_link1_job_of_the_type_whose_route_names_no_level_is_a_level_mismatch():
+    log = _LINK1_LOG.replace("# sp wb97xd/def2svp geom=allcheck guess=read int=finegrid", "# irc=(calcfc) geom=allcheck guess=read int=finegrid", 1)
+    assert log != _LINK1_LOG
+    assert _binding("irc", text=log).reason == "level_mismatch"
+
+
+def test_an_unbound_link1_warning_carries_the_cause_and_the_calculation_type(db_conn):
+    with Session(db_conn) as session, session.begin():
+        calc = _g16_calc(session)
+        [warning] = [w for w in _upload(session, calc, _LINK1_LOG) if w.code == _NOT_BOUND]
+        assert warning.context["reason"] == "several_jobs_of_type"
+        assert warning.context["calculation_type"] == "sp" and warning.context["software"] == "gaussian"
+        assert "input deck" in warning.message
+
+        two_routes = _g16_calc(session)
+        _upload(session, two_routes, _JOB2_DECK + "\n--Link1--\n" + _JOB3_DECK, ArtifactKind.input)
+        [warning] = [w for w in _upload(session, two_routes, _LINK1_LOG) if w.code == _NOT_BOUND]
+        assert warning.context["reason"] == "deck_does_not_tell_jobs_apart"
+        assert "same request as the log" not in warning.message
+
+
 # ---------------------------------------------------------------------------
 # Gaussian: a stricter SCF request than `tight` must not report the `tight` threshold (the ordering rule)
 # ---------------------------------------------------------------------------

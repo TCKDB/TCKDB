@@ -56,6 +56,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -474,10 +475,18 @@ def _route_canonical(route: str) -> tuple[set[tuple[str, str]], frozenset[str]]:
     return pairs, frozenset(v for k, v in pairs if k == "dispersion.correction")
 
 
-def bind_gaussian_job(
+@dataclass(frozen=True)
+class JobBinding:
+    """The job of a multi-job text that is a calculation, or why no single job is (``reason`` is ``None`` when bound)."""
+
+    job: str | None
+    reason: str | None = None
+
+
+def gaussian_job_binding(
     calculation: Calculation, text: str, deck_text: Callable[[], str | None] = lambda: None
-) -> str | None:
-    """The job of a Gaussian log that is this calculation, or ``None`` when no single job is.
+) -> JobBinding:
+    """The job of a Gaussian log that is this calculation, and when none is, the cause.
 
     The rule, in order:
 
@@ -485,30 +494,35 @@ def bind_gaussian_job(
     2. Otherwise the candidates are the jobs whose echoed first route has the calculation's job type (``opt``,
        ``freq`` or ``irc`` keyword present; ``sp``: no job keyword at all) and its level of theory (route method and
        basis equal the calculation's, compared as the declared-level check compares them, dispersion included). One
-       candidate is the job.
+       candidate is the job, with no deck read.
     3. Several candidates (``--Link1--`` jobs at one level differing only in keywords, e.g. two single points on
        different grids) are told apart by the calculation's stored input deck: the job whose route states exactly the
        settings the deck's route states. A deck that holds more than one route, or no deck, cannot tell them apart.
        The tie is never broken from stored parameter rows: the log outranks the deck, so a deck's rows are gone once
        a log has been read, and a typed row can be a partial set that matches a sibling's shorter route.
-    4. No candidate, or several still: ``None``. Nothing is read from the log, and no other job's value stands in.
+    4. No candidate, or several still: no job. Nothing is read from the log, and no other job's value stands in.
 
-    ``deck_text`` is called only when step 3 is reached.
+    The reasons are ``no_level_declared``, ``no_job_of_type``, ``level_mismatch``, ``several_jobs_of_type`` (no deck
+    stored) and ``deck_does_not_tell_jobs_apart``. ``deck_text`` is called only when step 3 is reached.
     """
     from app.services.gaussian_parameter_parser import all_route_texts, parse_method_basis
     from app.services.reported_settings_parser import gaussian_jobs
 
     jobs = gaussian_jobs(text)
     if len(jobs) == 1:
-        return jobs[0]
+        return JobBinding(jobs[0])
     lot = calculation.lot
     if lot is None or not lot.method:
-        return None
+        return JobBinding(None, "no_level_declared")
     calc_type = getattr(calculation.type, "value", calculation.type)
+    of_type = 0
     matches: list[tuple[str, set[tuple[str, str]]]] = []  # (job text, the canonical settings of its route)
     for job in jobs:
         routes = all_route_texts(job)
-        found = parse_method_basis(routes[0]) if routes else None
+        if not routes or not _job_type_matches(calc_type, routes[0]):
+            continue
+        of_type += 1
+        found = parse_method_basis(routes[0])
         if not found:
             continue
         pairs, dispersions = _route_canonical(routes[0])
@@ -517,45 +531,71 @@ def bind_gaussian_job(
         basis = found["basis"]
         if lot.basis and basis.strip().lower() not in _NO_BASIS and _basis_key(lot.basis) != _basis_key(basis):
             continue
-        if _job_type_matches(calc_type, routes[0]):
-            matches.append((job, pairs))
+        matches.append((job, pairs))
+    if not matches:
+        return JobBinding(None, "level_mismatch" if of_type else "no_job_of_type")
     if len(matches) > 1:
         deck = deck_text()
-        deck_routes = all_route_texts(deck) if deck else []
+        if deck is None:
+            return JobBinding(None, "several_jobs_of_type")
+        deck_routes = all_route_texts(deck)
         if len(deck_routes) == 1:
             known, _ = _route_canonical(deck_routes[0])
             matches = [m for m in matches if m[1] == known]
-    return matches[0][0] if len(matches) == 1 else None
+        if len(matches) != 1:
+            return JobBinding(None, "deck_does_not_tell_jobs_apart")
+    return JobBinding(matches[0][0])
 
 
-#: The Q-Chem job types that fit each calculation type; a type not listed here is told apart by level alone.
-_QCHEM_JOB_TYPES = {"opt": {"opt", "ts"}, "freq": {"freq"}, "sp": {"sp"}}
+def bind_gaussian_job(
+    calculation: Calculation, text: str, deck_text: Callable[[], str | None] = lambda: None
+) -> str | None:
+    """The job of a Gaussian log that is this calculation, or ``None`` when no single job is (see
+    :func:`gaussian_job_binding`)."""
+    return gaussian_job_binding(calculation, text, deck_text).job
 
 
-def bind_qchem_job(calculation: Calculation, text: str) -> str | None:
-    """The job of a Q-Chem log or deck that is this calculation, or ``None`` when no single job is.
+#: The Q-Chem ``JOBTYPE`` values that fit each calculation type; a type not listed (``conf``, ``composite``) is told
+#: apart by level alone.
+_QCHEM_JOB_TYPES = {
+    "opt": {"opt", "ts"},
+    "freq": {"freq"},
+    "sp": {"sp"},
+    "irc": {"rpath"},
+    "scan": {"pes_scan"},
+    "path_search": {"fsm"},
+}
+_QCHEM_JOBTYPE_ALIASES = {"optimization": "opt", "frequency": "freq", "single_point": "sp"}
+
+
+def qchem_job_binding(calculation: Calculation, text: str) -> JobBinding:
+    """The job of a Q-Chem log or deck that is this calculation, and when none is, the cause.
 
     A text of one job is that job. Otherwise the candidates are the jobs whose echoed input has the calculation's job
-    type (``opt`` fits ``JOBTYPE opt`` and ``ts``) and its level of theory (method and basis equal the calculation's,
-    compared as the declared-level check compares them; a general basis matches any); exactly one is the job. Jobs
-    that cannot be told apart, or none, give ``None``: nothing is read from the text and no other job's value
-    stands in.
+    type (see :data:`_QCHEM_JOB_TYPES`: ``opt`` fits ``JOBTYPE opt`` and ``ts``, ``irc`` fits ``rpath``; the long
+    spellings of ``JOBTYPE`` count, and a job with none is a single point) and its level of theory (method and basis
+    equal the calculation's, compared as the declared-level check compares them; a general basis matches any). Exactly
+    one is the job; the text, deck or log, is never asked to break a tie. The reasons are ``no_level_declared``,
+    ``no_job_of_type``, ``level_mismatch`` and ``several_jobs_of_type``.
     """
     from app.services.qchem_parameter_parser import job_type, parse_method_basis_jobs, qchem_jobs
 
     jobs = qchem_jobs(text)
     if len(jobs) == 1:
-        return text
+        return JobBinding(text)
     lot = calculation.lot
     if lot is None or not lot.method:
-        return None
+        return JobBinding(None, "no_level_declared")
     calc_type = getattr(calculation.type, "value", calculation.type)
     declared_keys = _program_method_keys(_method_keys(lot.method), "qchem")
+    of_type = 0
     matches = []
     for job in jobs:
-        kind = job_type(job)
-        if kind is None or (calc_type in _QCHEM_JOB_TYPES and kind not in _QCHEM_JOB_TYPES[calc_type]):
+        kind = job_type(job) or "sp"  # Q-Chem's default JOBTYPE is sp
+        kind = _QCHEM_JOBTYPE_ALIASES.get(kind, kind)
+        if calc_type in _QCHEM_JOB_TYPES and kind not in _QCHEM_JOB_TYPES[calc_type]:
             continue
+        of_type += 1
         (level,) = parse_method_basis_jobs(job) or [None]
         if level is None or not level["methods"]:
             continue
@@ -565,7 +605,17 @@ def bind_qchem_job(calculation: Calculation, text: str) -> str | None:
         if lot.basis and basis and basis.strip().lower() not in _NO_BASIS and _basis_key(lot.basis) != _basis_key(basis):
             continue
         matches.append(job)
-    return matches[0] if len(matches) == 1 else None
+    if len(matches) == 1:
+        return JobBinding(matches[0])
+    if matches:
+        return JobBinding(None, "several_jobs_of_type")
+    return JobBinding(None, "level_mismatch" if of_type else "no_job_of_type")
+
+
+def bind_qchem_job(calculation: Calculation, text: str) -> str | None:
+    """The job of a Q-Chem log or deck that is this calculation, or ``None`` when no single job is (see
+    :func:`qchem_job_binding`)."""
+    return qchem_job_binding(calculation, text).job
 
 
 def level_of_theory_is_compared(

@@ -76,13 +76,13 @@ from app.services.output_log_coverage import note_output_log_read, note_output_l
 from app.services.parameter_observation import ParserObservation
 from app.services.parameter_reconciliation import (
     W_OUTPUT_LOG_JOB_NOT_BOUND,
-    bind_gaussian_job,
-    bind_qchem_job,
     declared_parameter_warnings,
+    gaussian_job_binding,
     level_of_theory_is_compared,
     level_of_theory_qualifier_warnings,
     level_of_theory_warnings,
     merge_artifact_observations,
+    qchem_job_binding,
     reported_setting_disagreements,
     reported_setting_warnings,
 )
@@ -309,11 +309,11 @@ def _the_calculations_job(
     deck: CalculationArtifact | None = None,
     client_box: list | None = None,
     strict: bool = False,
-) -> tuple[str, bool]:
+) -> tuple[str, str | None]:
     """``(text to read, unbound)``: a Gaussian or Q-Chem log is cut to the job that is this calculation (see
-    :func:`app.services.parameter_reconciliation.bind_gaussian_job` and ``bind_qchem_job``).
+    :func:`app.services.parameter_reconciliation.gaussian_job_binding` and ``qchem_job_binding``).
 
-    When no single job is, the whole text is returned with ``unbound`` set: the caller reads nothing that belongs to a
+    When no single job is, the whole text is returned with ``unbound`` set to the cause (``reason`` of the binding): the caller reads nothing that belongs to a
     job from it (no echoed request, no reported value), so another job's value never stands in. Decks and the other
     programs' logs pass through; a Q-Chem deck of several jobs is cut the same way and passes through whole when no
     single job is the calculation's. Gaussian jobs the log cannot tell apart are told apart by the calculation's stored
@@ -321,12 +321,12 @@ def _the_calculations_job(
     instead).
     """
     if software == "qchem":
-        job = bind_qchem_job(calculation, text)
-        if job is not None:
-            return job, False
-        return text, artifact_kind is not ArtifactKind.input
+        binding = qchem_job_binding(calculation, text)
+        if binding.job is not None:
+            return binding.job, None
+        return text, None if artifact_kind is ArtifactKind.input else binding.reason
     if software != "gaussian" or artifact_kind is ArtifactKind.input:
-        return text, False
+        return text, None
     session.flush()
 
     def deck_text() -> str | None:
@@ -342,8 +342,8 @@ def _the_calculations_job(
             logger.warning("deck not read to tell Gaussian jobs apart for calculation id=%s: %s", calculation.id, exc)
             return None
 
-    job = bind_gaussian_job(calculation, text, deck_text)
-    return (text, True) if job is None else (job, False)
+    binding = gaussian_job_binding(calculation, text, deck_text)
+    return (text, binding.reason) if binding.job is None else (binding.job, None)
 
 
 def extract_and_store_calculation_parameters(
@@ -398,7 +398,8 @@ def extract_and_store_calculation_parameters(
 
     software = _resolve_software(calculation, artifact_text)
     is_deck = artifact_kind is ArtifactKind.input
-    artifact_text, unbound_log = _the_calculations_job(session, calculation, software, artifact_text, artifact_kind)
+    artifact_text, unbound_reason = _the_calculations_job(session, calculation, software, artifact_text, artifact_kind)
+    unbound_log = unbound_reason is not None
     parsed = _run_parser(software, artifact_text)
     if unbound_log:
         parsed = {**parsed, "parameters": []}
@@ -482,6 +483,8 @@ def extract_and_store_calculation_parameters(
                     code=W_OUTPUT_LOG_JOB_NOT_BOUND,
                     context={
                         "software": software,
+                        "reason": unbound_reason,
+                        "calculation_type": getattr(calculation.type, "value", calculation.type),
                         "depositor_supplied": {"log_sha256": hashlib.sha256(artifact_text.encode()).hexdigest()[:16]},
                     },
                 )

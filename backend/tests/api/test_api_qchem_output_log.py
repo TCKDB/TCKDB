@@ -460,6 +460,33 @@ def test_a_log_that_holds_two_jobs_of_the_calculations_kind_is_not_bound_and_rea
     resp = _attach(client, calc_id, _artifact("ts004630.log", content=text.encode()))
     assert "output_log_job_not_bound" in _codes(resp)
     assert _rows(client, calc_id, ArtifactKind.output_log) == {}
+    (warning,) = [w for w in resp.json()["warnings"] if w["code"] == "output_log_job_not_bound"]
+    assert warning["context"]["reason"] == "several_jobs_of_type"
+    assert warning["context"]["calculation_type"] == "freq" and warning["context"]["software"] == "qchem"
+    assert "input deck" not in warning["message"]  # a Q-Chem deck cannot tell the two jobs apart either
+
+
+def _irc_calculation(client, name: str = "ch3oh_h_ts_freq_rpath.out") -> int:
+    xyz = _echoed_xyz(name)
+    return _create(
+        client,
+        xyz=xyz,
+        smiles=_smiles_for(xyz),
+        multiplicity=_multiplicity_for(xyz),
+        calc_type="irc",
+        method="wB97X-D3",
+        basis="def2-TZVP",
+        software={"name": "Q-Chem", "version": "6.1"},
+    )
+
+
+def test_an_irc_calculation_on_a_freq_rpath_log_is_bound_and_reads_the_rpath_echo(client):
+    calc_id = _irc_calculation(client)
+    resp = _attach(client, calc_id, _artifact("ch3oh_h_ts_freq_rpath.out"))
+    assert "output_log_job_not_bound" not in _codes(resp)
+    rows = _rows(client, calc_id, ArtifactKind.output_log)
+    assert "RPATH_DIRECTION" in rows and rows["RPATH_DIRECTION"].raw_value == "-1"
+    assert "RPATH_MAX_CYCLES" in rows
 
 
 # ---------------------------------------------------------------------------

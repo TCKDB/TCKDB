@@ -234,8 +234,8 @@ RENDERED: dict[str, str] = {
     ),
     "output_log_job_not_bound": (
         "The output log holds several jobs, and no single job could be matched to this calculation, so the "
-        "settings in it were not read. Deposit the input deck in the same request as the log (or before it), or "
-        "deposit a log that holds only this job."
+        "settings in it were not read. For a Gaussian log, deposit the input deck in the same request as the log (or "
+        "before it); otherwise deposit a log that holds only this job."
     ),
     "level_of_theory_disagrees_with_artifact": (
         "The method, the basis set, or a method qualifier (relativistic Hamiltonian, PNO truncation, RI "
@@ -1178,6 +1178,25 @@ COMPOSITE_TOTAL_UNVERIFIABLE_REASONS: dict[str, str] = {
     "no_total_deposited": "no electronic_energy_hartree was deposited to compare",
 }
 
+#: Why no job of a multi-job output log was matched to a calculation. TCKDB's tokens, with the clause each reads as.
+OUTPUT_LOG_JOB_NOT_BOUND_REASONS: dict[str, str] = {
+    "no_level_declared": "The calculation declares no method, so a job cannot be chosen by level; declare its level of theory.",
+    "no_job_of_type": "None of its jobs is of type {calculation_type}.",
+    "level_mismatch": (
+        "Its jobs that could be this calculation's job are at another method or basis than the declared level of theory; "
+        "check the declared level."
+    ),
+    "several_jobs_of_type": (
+        "Several of its jobs could be this calculation's job: they are at the declared level, and of its type where "
+        "the program records one."
+    ),
+    "deck_does_not_tell_jobs_apart": (
+        "Several of its jobs could be this calculation's job, and the stored input deck does not "
+        "tell them apart (it holds more than one route, or its route is no single job's); deposit a log that holds "
+        "only this job."
+    ),
+}
+
 #: The quantities of a composite energy a log can disagree with.
 _COMPOSITE_QUANTITIES = frozenset({"e0_hartree", "recipe_zpe_hartree", "electronic_energy_hartree"})
 
@@ -1479,6 +1498,34 @@ def _composite_total_unverifiable(context: Mapping[str, Any]) -> str | None:
         f"{COMPOSITE_TOTAL_UNVERIFIABLE_REASONS[reason]}. It was stored as sent; TCKDB recomputes a total only to "
         "check it and never stores one."
     )
+
+
+def _job_not_bound(context: Mapping[str, Any]) -> str | None:
+    software = _token(context.get("software"))
+    reason = context.get("reason")
+    name = OUTPUT_LOG_PROGRAMS.get(software or "")
+    lead = (
+        f"The {name + ' ' if name else ''}output log holds several jobs, and no single job could be matched to this "
+        "calculation, so the settings in it were not read."
+    )
+    if reason is None:
+        # A row stored without a cause states none.
+        return f"{lead} Deposit a log that holds only this job." if software == "qchem" else None
+    if not isinstance(reason, str) or reason not in OUTPUT_LOG_JOB_NOT_BOUND_REASONS:
+        return None
+    clause = OUTPUT_LOG_JOB_NOT_BOUND_REASONS[reason]
+    if reason == "no_job_of_type":
+        calculation_type = _token(context.get("calculation_type"))
+        clause = clause.format(calculation_type=calculation_type) if calculation_type else "None of its jobs is of this calculation's type."
+    if reason == "several_jobs_of_type":
+        if software == "gaussian":
+            clause += (
+                " Deposit the input deck in the same request as the log (or before it) so its route can pick one, or "
+                "deposit a log that holds only this job."
+            )
+        else:
+            clause += " Nothing TCKDB reads tells them apart; deposit a log that holds only this job."
+    return f"{lead} {clause}"
 
 
 _RECORD_KINDS = frozenset({"statmech", "thermo"})
@@ -2291,6 +2338,7 @@ _WITH_CONTEXT: dict[str, Any] = {
     "network_solve_lennard_jones_not_linked": _lennard_jones_not_linked,
     "network_channel_barrierless_treatment_not_stated": _barrierless_treatment_not_stated,
     "output_log_not_fully_read": _output_log_not_fully_read,
+    "output_log_job_not_bound": _job_not_bound,
     "hessian_not_stored_unparseable": _hessian_not_stored("hessian_not_stored_unparseable"),
     "hessian_not_stored_failed": _hessian_not_stored("hessian_not_stored_failed"),
     "hessian_not_stored_no_unique_input_geometry": _hessian_not_stored("hessian_not_stored_no_unique_input_geometry"),
@@ -2427,6 +2475,7 @@ def _closed_values(key: str, code: str) -> Any:
             "composite_total_unverifiable": frozenset(COMPOSITE_TOTAL_UNVERIFIABLE_REASONS),
             "energy_level_stored_without_source_calculations": frozenset({"none", "ambiguous", "contradiction"}),
             "network_fit_error_not_computed": frozenset(_FIT_ERROR_NOT_COMPUTED_WHY),
+            "output_log_job_not_bound": frozenset(OUTPUT_LOG_JOB_NOT_BOUND_REASONS),
         }
         if code.startswith("hessian_not_stored_"):
             return _HESSIAN_REASONS
@@ -2654,6 +2703,7 @@ def field_keys(field: str, name: str) -> list[str]:
 
 __all__ = [
     "COMPOSITE_TOTAL_UNVERIFIABLE_REASONS",
+    "OUTPUT_LOG_JOB_NOT_BOUND_REASONS",
     "NOT_COMPARED_REASONS",
     "RENDERED",
     "STEREO_NOT_REPRESENTED_REASONS",
