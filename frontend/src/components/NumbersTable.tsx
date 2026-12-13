@@ -14,6 +14,7 @@ import {
     type MethodSummary,
 } from "../domain/methodSummary"
 import { formatQuantity } from "../domain/quantityFormat"
+import { JOULES_PER_CALORIE } from "../domain/thermoNasa"
 import { reviewWord } from "../domain/reviewWords"
 import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
@@ -77,7 +78,6 @@ function lowerFirst(label: string): string {
 /** Said once above the tables when a method line uses the `//` or bracket notation. */
 const NOTATION_NOTE = "A method line reads energy level // geometry level. Frequencies use the geometry level unless the line says freq:. The second line names the programs that ran the levels, then, after │, the program that fitted the record and the workflow tool."
 
-const CALORIE = 4.184
 
 const THERMO_UNITS = [
     { id: "kj", label: "kJ/mol, J/mol·K" },
@@ -221,7 +221,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                     priority: numberColumnPriority(column.id),
                     value: (row) => row.values.find((candidate) => valueId(candidate) === column.id)?.raw ?? null,
                     shown: (row) => shownOf(cellOf(row, column.id)),
-                    scale: thermoUnit === "kcal" && sample ? CALORIE : 1,
+                    scale: thermoUnit === "kcal" && sample ? JOULES_PER_CALORIE : 1,
                     unitInCell: column.unitInCell,
                     ...(isSpan && {
                         range: (row: R) => row.coverage,

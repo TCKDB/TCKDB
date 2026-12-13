@@ -190,11 +190,6 @@
     color: var(--accent);
 }
 
-/* The scroll box is the containing block of the hidden text, so the box clips it instead of the page widening. */
-.record-table-box {
-    position: relative;
-}
-
 .record-table-visually-hidden {
     position: absolute;
     width: 1px;
@@ -277,8 +272,10 @@
     overflow-x: auto;
 }
 
-/* Keyboard focus scrolls clear of the sticky header and record column; RecordTable sets their measured size over these. */
+/* Keyboard focus scrolls clear of the sticky header and record column; RecordTable sets their measured size over these.
+   The box is also the containing block of the hidden text, so it clips that text instead of the page widening. */
 .record-table-box {
+    position: relative;
     container-type: inline-size;
     scroll-padding-top: 3rem;
     scroll-padding-left: 8rem;
@@ -689,13 +686,12 @@
     min-width: 13rem;
 }
 
-/* Words columns stay narrow and are cut short with an ellipsis (the cell's title holds the whole text), so they cannot push the method column off the box. */
+/* Words columns stay narrow and wrap, so they cannot push the method column off the box and a link in them stays whole. */
 .record-table[data-density="compact"] tbody tr[id] > td.record-table-text,
 .record-table[data-density="compact"] tbody tr.record-table-same > td.record-table-text {
     min-inline-size: 5rem;
     max-inline-size: 6.5rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
 }
 
 
