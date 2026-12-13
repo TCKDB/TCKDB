@@ -18,12 +18,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from tckdb_schemas.software import program_key as program_key
+
 from app.schemas.fragments.refs import SoftwareReleaseRef
-
-
-def program_key(name: str | None) -> str:
-    """A program's name folded for comparison: ``Q-Chem``, ``QChem`` and the detector's ``qchem`` are one program."""
-    return re.sub(r"[\s_-]+", "", (name or "").strip().lower())
 
 
 @dataclass

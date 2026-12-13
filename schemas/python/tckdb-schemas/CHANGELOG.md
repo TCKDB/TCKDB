@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.210.5 - 2026-12-13
+
+No schema changed. A `software_release.version` that is a program banner (`Q-Chem 6.1`) is split into the version when the banner's program matches `software_release.name` once case, whitespace, dots, hyphens and underscores are ignored, so `Q-Chem`, `QChem`, `Q_Chem` and `qchem` are one program and `software_release_name_looks_wrong` is not raised for them. A different program (`gaussian` with `ORCA 6.0.0`, `g16` with `Gaussian 16`, `orca5` with `ORCA 5.0.4`) still raises it. New `tckdb_schemas.software.program_key`.
+
 ## 0.210.4 - 2026-12-13
 
 No schema changed. `hessian_not_stored_unparseable` gains four `context.reason` values, each with its message sentence: `log_prints_no_hessian` (the log's frequency job prints no force-constant matrix that is read), `block_dimension_mismatch`, `masses_missing` and `mass_element_mismatch` (a Q-Chem mass-weighted Hessian block that cannot be un-weighted). A Q-Chem 6.1 log with `VIBMAN_PRINT 4` and no Cartesian block now stores its Hessian. A Gaussian, Molpro or Q-Chem log whose frequency job prints no readable Hessian carries `log_prints_no_hessian`; an ORCA output log and a log with no frequency job stay silent.

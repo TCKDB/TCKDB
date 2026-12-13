@@ -28,6 +28,8 @@ from app.db.models.calculation import (
     CalculationArtifact,
     CalculationDependency,
     CalculationGeometryValidation,
+    CalculationInputGeometry,
+    CalculationOutputGeometry,
     CalculationSCFStability,
 )
 from app.db.models.common import (
@@ -238,7 +240,17 @@ _TRUST_EAGER_LOADS = (
     .selectinload(Calculation.scf_stability),
     selectinload(Kinetics.source_calculations)
     .selectinload(KineticsSourceCalculation.calculation)
-    .selectinload(Calculation.child_dependencies),
+    .selectinload(Calculation.child_dependencies)
+    .selectinload(CalculationDependency.parent_calculation)
+    .selectinload(Calculation.geometry_validation),
+    selectinload(Kinetics.source_calculations)
+    .selectinload(KineticsSourceCalculation.calculation)
+    .selectinload(Calculation.input_geometries)
+    .selectinload(CalculationInputGeometry.geometry),
+    selectinload(Kinetics.source_calculations)
+    .selectinload(KineticsSourceCalculation.calculation)
+    .selectinload(Calculation.output_geometries)
+    .selectinload(CalculationOutputGeometry.geometry),
 )
 
 # Public seam for consumers that must load the same evidence graph before

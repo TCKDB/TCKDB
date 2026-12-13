@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: kinetics source geometry is judged on the optimization it ran on, and `Q-Chem` is `qchem` (Unreleased)
+
+- The kinetics check `geometry_validation_present_for_source_calculations` could not pass for any computed reaction: its sources are single-point and frequency calculations, and only an optimization carries a geometry validation. Each energy or frequency source owned by a species now rests on the optimization it names: the source itself when it is an opt, else the parent of its own `freq_on` or `single_point_on` edge, owned by the same species entry. It passes when every such source reaches a validated optimization, and is `missing` when one reaches an optimization with no validation or reaches none while another does.
+- Sources owned by a transition state, single-atom sources, composite sources and sources on a composite parent cannot be validated and are left out. When none is left the check is `not_applicable`; a source that reaches no optimization counts as missing, so withholding a parent never raises the score. A failed or warned validation on the parent shows on `geometry_validation_not_failed_for_source_calculations` as a warning, as it did for an opt source.
+- Under `profile=curated` and in a selection, a rejected, deprecated or unavailable parent optimization is read as absent, as a withheld source calculation already is.
+- `computed_kinetics` stays at version 2: the change moves checks between passed, missing and not applicable, and its pin is recorded with the reason. The thermo, statmech and transport source-geometry checks are unchanged.
+- `Q-Chem 6.1` declared with the name `qchem` (or `QChem`, `Q_Chem`, `q.chem`) is split into the version `6.1` with no `software_release_name_looks_wrong`; a program that is really different still warns. The backend and the schemas package share one `program_key`, which now also ignores dots.
+- No migration and no new environment variable. `tckdb-schemas` 0.210.5. `tckdb-client` is unchanged. Producer contract regenerated.
+
 ## Backend: a Q-Chem 6.1 Hessian is read, and a frequency log with no readable Hessian says so (Unreleased)
 
 - A Q-Chem frequency job that prints no Cartesian Hessian block but prints `Mass-Weighted Hessian Matrix:` (6.1 with `VIBMAN_PRINT 4`) now stores its Hessian: the block is un-weighted with the masses the same job prints, `H_ij = M_ij sqrt(m_i m_j)`, and kept in Eh/bohr^2 like any other. A job that prints a Cartesian block is read from that block. The `Projected` mass-weighted copy is never read. A block whose size is not three times the job's frame, a job with no masses or masses for other atoms, and an unsymmetric or malformed block are refused, and no mass is assumed. The frame and geometry checks are unchanged.

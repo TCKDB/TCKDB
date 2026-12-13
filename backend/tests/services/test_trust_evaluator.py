@@ -27,6 +27,7 @@ from app.db.models.calculation import (
     ArtifactIntegrityEvent,
     Calculation,
     CalculationArtifact,
+    CalculationDependency,
     CalculationFreqResult,
     CalculationGeometryValidation,
     CalculationInputGeometry,
@@ -40,6 +41,7 @@ from app.db.models.common import (
     ArtifactIntegrityDetectionContext,
     ArtifactIntegrityFinding,
     ArtifactKind,
+    CalculationDependencyRole,
     CalculationGeometryRole,
     CalculationType,
     EnergyCorrectionApplicationRole,
@@ -124,7 +126,11 @@ from app.services.trust.evaluator import (
     fitting_interval_is_definitionally_invalid,
     validity_range_is_definitionally_invalid,
 )
-from tests.services.scientific_read._factories import break_custody
+from tests.services.scientific_read._factories import (
+    break_custody,
+    make_transition_state,
+    make_transition_state_entry,
+)
 
 # ---------------------------------------------------------------------------
 # Local ORM helpers — direct inserts; rolled back at end of test
@@ -1530,6 +1536,269 @@ class TestComputedKineticsEvaluator:
         assert result.rubric == "computed_kinetics"
         assert result.evidence_completeness >= 0.0
         assert result.is_certified is False
+
+
+_PRESENT = "geometry_validation_present_for_source_calculations"
+_NOT_FAILED = "geometry_validation_not_failed_for_source_calculations"
+
+
+def _make_dependent_calc(
+    db_session: Session,
+    *,
+    calc_type: CalculationType,
+    parent: Calculation | None = None,
+    role: CalculationDependencyRole | None = None,
+    species_entry_id: int | None = None,
+    natoms: int | None = None,
+) -> Calculation:
+    """A species-owned calculation, optionally depending on ``parent`` through ``role``."""
+    if species_entry_id is None:
+        species_entry_id = (
+            parent.species_entry_id
+            if parent is not None
+            else _make_species_entry(db_session, _make_species(db_session)).id
+        )
+    calc = Calculation(type=calc_type, species_entry_id=species_entry_id)
+    db_session.add(calc)
+    db_session.flush()
+    if natoms is not None:
+        geom = Geometry(natoms=natoms, geom_hash=_next_geom_hash(), xyz_text="dummy")
+        db_session.add(geom)
+        db_session.flush()
+        db_session.add(
+            CalculationInputGeometry(calculation_id=calc.id, geometry_id=geom.id, input_order=1)
+        )
+    if parent is not None:
+        db_session.add(
+            CalculationDependency(
+                parent_calculation_id=parent.id,
+                child_calculation_id=calc.id,
+                dependency_role=role,
+            )
+        )
+    db_session.flush()
+    db_session.refresh(calc)
+    return calc
+
+
+def _make_ts_owned_calc(db_session: Session, calc_type: CalculationType) -> Calculation:
+    ts = make_transition_state(db_session, reaction_entry=_make_reaction_entry(db_session))
+    tse = make_transition_state_entry(db_session, transition_state=ts)
+    calc = Calculation(type=calc_type, transition_state_entry_id=tse.id)
+    db_session.add(calc)
+    db_session.flush()
+    db_session.refresh(calc)
+    return calc
+
+
+def _source_geometry_checks(
+    db_session: Session, kinetics: Kinetics
+) -> dict[str, EvidenceOutcome]:
+    """The two source-geometry checks, asserted equal through both evaluator entrypoints."""
+    db_session.refresh(kinetics)
+    by_id = evaluate_computed_kinetics(db_session, kinetics.id)
+    loaded = evaluate_loaded_kinetics(kinetics)
+    assert by_id.checks[_PRESENT] is loaded.checks[_PRESENT]
+    assert by_id.checks.get(_NOT_FAILED) is loaded.checks.get(_NOT_FAILED)
+    # A warning-kind check is recorded only when it fires or is not applicable.
+    return {_PRESENT: by_id.checks[_PRESENT], _NOT_FAILED: by_id.checks.get(_NOT_FAILED)}
+
+
+def _link(db_session, kinetics, calc, role):
+    _link_kinetics_source(db_session, kinetics=kinetics, calculation=calc, role=role)
+
+
+class TestKineticsSourceGeometryResolution:
+    """Strong kinetics sources are judged on the opt they ran on, not on themselves."""
+
+    def test_species_sources_resolve_to_validated_parent_opts(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        r_opt = _make_minimal_opt_calc(db_session)
+        p_opt = _make_minimal_opt_calc(db_session)
+        f_opt = _make_minimal_opt_calc(db_session)
+        r_sp = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.sp,
+            parent=r_opt,
+            role=CalculationDependencyRole.single_point_on,
+        )
+        p_sp = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.sp,
+            parent=p_opt,
+            role=CalculationDependencyRole.single_point_on,
+        )
+        r_freq = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.freq,
+            parent=f_opt,
+            role=CalculationDependencyRole.freq_on,
+        )
+        _link(db_session, kinetics, r_sp, KineticsCalculationRole.reactant_energy)
+        _link(db_session, kinetics, p_sp, KineticsCalculationRole.product_energy)
+        _link(db_session, kinetics, r_freq, KineticsCalculationRole.freq)
+
+        checks = _source_geometry_checks(db_session, kinetics)
+        assert checks[_PRESENT] is EvidenceOutcome.passed
+        assert checks[_NOT_FAILED] is None
+
+    def test_parent_opt_without_validation_row_is_missing(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        opt = _make_minimal_opt_calc(db_session, geom_validation=None)
+        sp = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.sp,
+            parent=opt,
+            role=CalculationDependencyRole.single_point_on,
+        )
+        _link(db_session, kinetics, sp, KineticsCalculationRole.reactant_energy)
+
+        checks = _source_geometry_checks(db_session, kinetics)
+        assert checks[_PRESENT] is EvidenceOutcome.missing
+        assert checks[_NOT_FAILED] is EvidenceOutcome.not_applicable
+
+    def test_only_ts_owned_sources_are_not_applicable(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        _link(
+            db_session,
+            kinetics,
+            _make_ts_owned_calc(db_session, CalculationType.sp),
+            KineticsCalculationRole.ts_energy,
+        )
+        _link(
+            db_session,
+            kinetics,
+            _make_ts_owned_calc(db_session, CalculationType.freq),
+            KineticsCalculationRole.freq,
+        )
+
+        checks = _source_geometry_checks(db_session, kinetics)
+        assert checks[_PRESENT] is EvidenceOutcome.not_applicable
+        assert checks[_NOT_FAILED] is EvidenceOutcome.not_applicable
+
+    def test_single_atom_and_ts_sources_are_not_applicable(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        atom_sp = _make_dependent_calc(db_session, calc_type=CalculationType.sp, natoms=1)
+        _link(db_session, kinetics, atom_sp, KineticsCalculationRole.reactant_energy)
+        _link(
+            db_session,
+            kinetics,
+            _make_ts_owned_calc(db_session, CalculationType.sp),
+            KineticsCalculationRole.ts_energy,
+        )
+
+        assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is (
+            EvidenceOutcome.not_applicable
+        )
+
+    def test_source_with_no_edge_to_an_opt_is_missing_when_alone(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        sp = _make_dependent_calc(db_session, calc_type=CalculationType.sp, natoms=3)
+        _link(db_session, kinetics, sp, KineticsCalculationRole.reactant_energy)
+
+        assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is (
+            EvidenceOutcome.missing
+        )
+
+    def test_unresolved_source_beside_a_resolved_one_is_missing(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        opt = _make_minimal_opt_calc(db_session)
+        resolved = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.sp,
+            parent=opt,
+            role=CalculationDependencyRole.single_point_on,
+        )
+        unresolved = _make_dependent_calc(db_session, calc_type=CalculationType.sp, natoms=3)
+        _link(db_session, kinetics, resolved, KineticsCalculationRole.reactant_energy)
+        _link(db_session, kinetics, unresolved, KineticsCalculationRole.product_energy)
+
+        assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is EvidenceOutcome.missing
+
+    @pytest.mark.parametrize("status", [ValidationStatus.fail, ValidationStatus.warning])
+    def test_parent_validation_that_did_not_pass_is_a_warning(self, db_session, status):
+        kinetics = _make_kinetics(db_session)
+        opt = _make_minimal_opt_calc(db_session, geom_validation=status)
+        sp = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.sp,
+            parent=opt,
+            role=CalculationDependencyRole.single_point_on,
+        )
+        _link(db_session, kinetics, sp, KineticsCalculationRole.reactant_energy)
+
+        checks = _source_geometry_checks(db_session, kinetics)
+        assert checks[_PRESENT] is EvidenceOutcome.passed
+        assert checks[_NOT_FAILED] is EvidenceOutcome.warning
+
+    def test_composite_source_is_left_out(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        composite = _make_dependent_calc(db_session, calc_type=CalculationType.composite)
+        _link(db_session, kinetics, composite, KineticsCalculationRole.reactant_energy)
+
+        assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is (
+            EvidenceOutcome.not_applicable
+        )
+
+    def test_source_on_a_composite_parent_is_left_out(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        composite = _make_dependent_calc(db_session, calc_type=CalculationType.composite)
+        sp = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.freq,
+            parent=composite,
+            role=CalculationDependencyRole.freq_on,
+        )
+        _link(db_session, kinetics, sp, KineticsCalculationRole.freq)
+
+        assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is (
+            EvidenceOutcome.not_applicable
+        )
+
+    def test_parent_owned_by_another_species_entry_does_not_count(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        good_opt = _make_minimal_opt_calc(db_session)
+        good = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.sp,
+            parent=good_opt,
+            role=CalculationDependencyRole.single_point_on,
+        )
+        foreign_opt = _make_minimal_opt_calc(db_session)
+        stray = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.sp,
+            parent=foreign_opt,
+            role=CalculationDependencyRole.single_point_on,
+            species_entry_id=_make_species_entry(db_session, _make_species(db_session)).id,
+        )
+        _link(db_session, kinetics, good, KineticsCalculationRole.reactant_energy)
+        _link(db_session, kinetics, stray, KineticsCalculationRole.product_energy)
+
+        assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is EvidenceOutcome.missing
+
+    def test_edge_that_is_not_a_geometry_edge_is_not_followed(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        opt = _make_minimal_opt_calc(db_session)
+        sp = _make_dependent_calc(
+            db_session,
+            calc_type=CalculationType.sp,
+            parent=opt,
+            role=CalculationDependencyRole.arkane_source,
+            natoms=3,
+        )
+        _link(db_session, kinetics, sp, KineticsCalculationRole.reactant_energy)
+
+        assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is (
+            EvidenceOutcome.missing
+        )
+
+    def test_opt_source_is_judged_on_itself(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        opt = _make_minimal_opt_calc(db_session, geom_validation=None)
+        _link(db_session, kinetics, opt, KineticsCalculationRole.ts_energy)
+
+        assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is EvidenceOutcome.missing
 
 
 # ---------------------------------------------------------------------------

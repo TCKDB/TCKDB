@@ -8,8 +8,9 @@ authorized same-subject adjudication restores the record for fresh decisions and
 
 from __future__ import annotations
 
-from app.db.models.calculation import CalculationGeometryValidation
+from app.db.models.calculation import CalculationDependency, CalculationGeometryValidation
 from app.db.models.common import (
+    CalculationDependencyRole,
     CalculationType,
     KineticsCalculationRole,
     StructureFindingKind,
@@ -178,15 +179,64 @@ def test_k2_two_determinations_one_with_a_geometry_fail_compete_and_the_flagged_
     flagged_calc, _, flagged_role = sources.energy()
     clean = record(db_session, world, "clean", sources, links=[(clean_calc, clean_role)])
     flagged = record(db_session, world, "flagged", sources, links=[(flagged_calc, flagged_role)])
-    db_session.add(
-        CalculationGeometryValidation(
-            calculation_id=flagged_calc.id, species_smiles="[H]", is_isomorphic=False, rmsd=0.9, n_mappings=1,
-            validation_status=ValidationStatus.fail, validation_reason="probe",
-        )
+    flagged_opt, _, _ = sources.optimised()
+    db_session.add_all(
+        [
+            CalculationDependency(
+                parent_calculation_id=flagged_opt.id,
+                child_calculation_id=flagged_calc.id,
+                dependency_role=CalculationDependencyRole.single_point_on,
+            ),
+            CalculationGeometryValidation(
+                calculation_id=flagged_opt.id, species_smiles="[H]", is_isomorphic=False, rmsd=0.9, n_mappings=1,
+                validation_status=ValidationStatus.fail, validation_reason="probe",
+            ),
+        ]
     )
     db_session.flush()
+    db_session.refresh(flagged_calc)
     result = select(db_session, world.entry)
     assert result.outcome.value == "incomparable_alternatives" and result.selected_determination_ref is None
     advisory = {a.kinetics_ref: a.advisory for a in result.assessment.assessments}
     assert any("geometry_validation_not_failed_for_source_calculations" in i for i in advisory[flagged.public_ref])
     assert not any("geometry_validation_not_failed_for_source_calculations" in i for i in advisory[clean.public_ref])
+
+
+def test_a_source_on_an_unavailable_parent_opt_is_not_judged_on_that_opt(db_session, world):
+    """Kills: ``unavailable_evidence`` or the evidence view leaving out the parents a source rests on."""
+    from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+    from app.services.kinetics_selection.loader import unavailable_evidence
+    from app.services.scientific_read.profile import reset_current_read_profile
+    from app.services.selection_kernel.evidence_view import evidence_subject
+    from app.services.trust import EvidenceOutcome, evaluate_loaded_kinetics
+    from tests.services.kinetics_selection.test_selection import curated
+    from tests.services.scientific_read._factories import set_review
+
+    check = "geometry_validation_not_failed_for_source_calculations"
+    sources = Sources(db_session, world)
+    sp, _, _ = sources.energy()
+    opt, _, _ = sources.optimised()
+    db_session.add_all(
+        [
+            CalculationDependency(
+                parent_calculation_id=opt.id,
+                child_calculation_id=sp.id,
+                dependency_role=CalculationDependencyRole.single_point_on,
+            ),
+            CalculationGeometryValidation(
+                calculation_id=opt.id, species_smiles="[H]", is_isomorphic=False, validation_status=ValidationStatus.fail
+            ),
+        ]
+    )
+    db_session.flush()
+    k = record(db_session, world, "d", sources, links=[(sp, R.reactant_energy)])
+    assert evaluate_loaded_kinetics(k).checks[check] is EvidenceOutcome.warning  # the control: nothing is withheld
+
+    set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=opt.id, status=RecordReviewStatus.rejected)
+    token = curated()
+    try:
+        unavailable = unavailable_evidence(db_session, [k])
+        assert opt.public_ref in unavailable
+        assert evaluate_loaded_kinetics(evidence_subject(k, unavailable)).checks[check] is EvidenceOutcome.not_applicable
+    finally:
+        reset_current_read_profile(token)

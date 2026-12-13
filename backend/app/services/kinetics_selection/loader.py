@@ -413,7 +413,7 @@ def _network_context(session: Session, ids: set[int]) -> dict[int, tuple[str, st
 
 
 def unavailable_evidence(session: Session, rows: list[Kinetics]) -> frozenset[str]:
-    """The calculations and network solves these records cite that the reader cannot open: withheld, or naming no row.
+    """The calculations (sources and the parents they rest on) and network solves these records cite that the reader cannot open: withheld, or naming no row.
 
     Withheld == unknown: such evidence is treated exactly like a reference to nothing, so a withheld supporting
     calculation
@@ -422,7 +422,10 @@ def unavailable_evidence(session: Session, rows: list[Kinetics]) -> frozenset[st
     """
     refs: set[str] = set()
     for k in rows:
-        refs.update(link.calculation.public_ref for link in k.source_calculations if link.calculation is not None)
+        for link in k.source_calculations:
+            if link.calculation is not None:
+                refs.add(link.calculation.public_ref)
+                refs.update(dep.parent_calculation.public_ref for dep in link.calculation.child_dependencies)
         for support in (k.protocol_declaration or {}).get("supporting_calculations") or ():
             if isinstance(support, dict) and support.get("calculation_ref"):
                 refs.add(support["calculation_ref"])

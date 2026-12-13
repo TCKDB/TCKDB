@@ -7,7 +7,7 @@
       "2": "5323b004a5edd5a2b2283c13bd1325a9e282c1b6528a6ee16c0ad03a7b6086e1"
     },
     "computed_kinetics": {
-      "2": "55423a6216f8ee865bd1b86efae25973ca3276563f5e2ca18fc11a9e4224f88f"
+      "2": "8cb89ad6806e4a63ca28e55cd948a642b3d134d4ee602d53cf9c62905e7c3b65"
     },
     "computed_statmech": {
       "2": "9ad8556de6abee0de17c70e848402a9fda5b00f38d3ef529282d788f57dd0b8c"
@@ -922,6 +922,11 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "network_solve_energy_transfer gained scientific_origin and literature_id, which the fingerprint walk reaches through the model and the unchanged-default table. No check reads them and a NULL is left out of the record digest, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "geometry_validation_present_for_source_calculations and geometry_validation_not_failed_for_source_calculations read the optimization each species source ran on (its own freq_on or single_point_on parent) and leave out transition-state-owned, single-atom and composite sources; a checked source that reaches no optimization counts as missing. Outcomes move only between passed, missing and not_applicable (optional check) and between not_applicable and warning (zero-weight check); trust is computed on read and the machine-review context hash carries the per-check sets."
     }
   ]
 }

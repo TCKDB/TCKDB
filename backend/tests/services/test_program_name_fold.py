@@ -8,7 +8,7 @@ from app.schemas.fragments.refs import SoftwareReleaseRef
 from app.services.software_reconciliation import program_key, reconcile_software_provenance
 
 
-@pytest.mark.parametrize("spelling", ["Q-Chem", "QChem", "qchem", " Q-CHEM ", "q_chem", "Q Chem"])
+@pytest.mark.parametrize("spelling", ["Q-Chem", "QChem", "qchem", " Q-CHEM ", "q_chem", "Q Chem", "q.chem"])
 def test_every_spelling_of_qchem_is_one_program(spelling):
     assert program_key(spelling) == "qchem"
 
@@ -16,6 +16,11 @@ def test_every_spelling_of_qchem_is_one_program(spelling):
 @pytest.mark.parametrize("name", ["Gaussian", "ORCA", "Molpro", "Psi4", "xtb", "NWChem"])
 def test_the_other_programs_keep_their_lowercase_name(name):
     assert program_key(name) == name.lower()
+
+
+@pytest.mark.parametrize("pair", [("g16", "gaussian"), ("orca5", "orca"), ("qchem", "orca")])
+def test_programs_that_only_resemble_each_other_stay_apart(pair):
+    assert program_key(pair[0]) != program_key(pair[1])
 
 
 def test_a_declared_q_chem_and_a_parsed_qchem_do_not_mismatch_on_the_name():

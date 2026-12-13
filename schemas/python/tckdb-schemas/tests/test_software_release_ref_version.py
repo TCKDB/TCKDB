@@ -24,6 +24,7 @@ broke.
 
 from __future__ import annotations
 
+import pytest
 from tckdb_schemas.fragments.refs import (
     W_SOFTWARE_RELEASE_NAME_LOOKS_WRONG,
     W_SOFTWARE_RELEASE_VERSION_IS_COMPOSITE,
@@ -98,6 +99,37 @@ def test_mismatched_name_warns_with_its_own_code() -> None:
     assert warning.context["depositor_supplied"]["name"] == "gaussian"
     assert warning.context["depositor_supplied"]["version"] == "ORCA 6.0.0"
     assert "gaussian" not in warning.message and "ORCA" not in warning.message
+
+
+# ---------------------------------------------------------------------------
+# A name that differs only in case or punctuation is the same program
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["qchem", "QChem", "Q-Chem", "Q_Chem", "q.chem", "Q Chem"])
+def test_qchem_banner_matches_every_spelling_of_the_name(name: str) -> None:
+    ref = SoftwareReleaseRef(name=name, version="Q-Chem 6.1")
+    assert ref.version == "6.1"
+    warning = ref.version_warning()
+    assert warning is not None
+    assert warning.code == W_SOFTWARE_RELEASE_VERSION_IS_COMPOSITE
+
+
+@pytest.mark.parametrize(
+    ("name", "version"),
+    [
+        ("gaussian", "ORCA 6.0.0"),
+        ("g16", "Gaussian 16"),
+        ("orca5", "ORCA 5.0.4"),
+        ("gaussian", "Q-Chem 6.1"),
+    ],
+)
+def test_a_different_program_still_warns_the_name_looks_wrong(name: str, version: str) -> None:
+    ref = SoftwareReleaseRef(name=name, version=version)
+    assert ref.version == version
+    warning = ref.version_warning()
+    assert warning is not None
+    assert warning.code == W_SOFTWARE_RELEASE_NAME_LOOKS_WRONG
 
 
 # ---------------------------------------------------------------------------

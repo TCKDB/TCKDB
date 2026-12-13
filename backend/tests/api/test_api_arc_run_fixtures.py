@@ -218,3 +218,19 @@ def test_arc_runs_aggregate_conformer_consolidation(client, db_session) -> None:
             f"{label}: expected one conformer_group per species_entry "
             f"({len(entries)}), got {group_count}"
         )
+
+
+@pytest.mark.parametrize("scenario", ["rotor_scan_8", "reaction_1"])
+def test_arc_run_kinetics_source_geometry_check_passes(scenario, client, db_session) -> None:
+    """Species sources rest on validated opts through their freq_on / single_point_on edges."""
+    from app.services.trust.evaluator import evaluate_computed_kinetics
+    from app.services.trust.models import EvidenceOutcome
+
+    (payload_file,) = (ARC_RUNS_DIR / scenario / "tckdb_payloads").rglob("*.payload.json")
+    payload = json.loads(payload_file.read_text(encoding="utf-8"))
+    resp = client.post("/api/v1/uploads/computed-reaction", json=payload)
+    assert 200 <= resp.status_code < 300, resp.text[:2000]
+
+    for kinetics_id in resp.json()["kinetics_ids"]:
+        checks = evaluate_computed_kinetics(db_session, kinetics_id).checks
+        assert checks["geometry_validation_present_for_source_calculations"] is EvidenceOutcome.passed

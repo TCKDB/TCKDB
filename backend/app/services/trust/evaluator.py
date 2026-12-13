@@ -29,6 +29,8 @@ from sqlalchemy.orm import Session, selectinload
 from app.db.models.calculation import (
     Calculation,
     CalculationDependency,
+    CalculationInputGeometry,
+    CalculationOutputGeometry,
 )
 from app.db.models.common import (
     KineticsCalculationRole,
@@ -1130,6 +1132,19 @@ def evaluate_computed_kinetics(
             selectinload(Kinetics.source_calculations)
             .selectinload(KineticsSourceCalculation.calculation)
             .selectinload(Calculation.path_search_result),
+            selectinload(Kinetics.source_calculations)
+            .selectinload(KineticsSourceCalculation.calculation)
+            .selectinload(Calculation.child_dependencies)
+            .selectinload(CalculationDependency.parent_calculation)
+            .selectinload(Calculation.geometry_validation),
+            selectinload(Kinetics.source_calculations)
+            .selectinload(KineticsSourceCalculation.calculation)
+            .selectinload(Calculation.input_geometries)
+            .selectinload(CalculationInputGeometry.geometry),
+            selectinload(Kinetics.source_calculations)
+            .selectinload(KineticsSourceCalculation.calculation)
+            .selectinload(Calculation.output_geometries)
+            .selectinload(CalculationOutputGeometry.geometry),
         )
     )
     kinetics = session.scalars(statement).one_or_none()

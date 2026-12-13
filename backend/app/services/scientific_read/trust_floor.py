@@ -88,16 +88,31 @@ def transition_state_entry_without_hidden_calculations(entry: TransitionStateEnt
 
 @contextmanager
 def kinetics_without_hidden_calculations(kinetics: Kinetics) -> Iterator[None]:
-    """The kinetics record's source-calculation links with those to hidden calculations taken out."""
+    """The kinetics record's source-calculation links, and the parents they rest on, with hidden calculations taken out."""
     if current_read_profile().review_floor is None:
         yield
         return
     links = list(kinetics.source_calculations)
-    hidden = _hidden_calculation_ids(object_session(kinetics), [link.calculation for link in links])
+    calcs = [link.calculation for link in links if link.calculation is not None]
+    related: list[Any] = list(calcs)
+    for calc in calcs:
+        related.extend(dep.parent_calculation for dep in calc.child_dependencies)
+    hidden = _hidden_calculation_ids(object_session(kinetics), related)
     if not hidden:
         yield
         return
-    with _swapped([(kinetics, "source_calculations", [lk for lk in links if lk.calculation_id not in hidden])]):
+    visible = [lk for lk in links if lk.calculation_id not in hidden]
+    swaps: list[tuple[Any, str, Any]] = [(kinetics, "source_calculations", visible)]
+    for link in visible:
+        if link.calculation is not None:
+            swaps.append(
+                (
+                    link.calculation,
+                    "child_dependencies",
+                    [d for d in link.calculation.child_dependencies if d.parent_calculation_id not in hidden],
+                )
+            )
+    with _swapped(swaps):
         yield
 
 

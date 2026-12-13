@@ -542,32 +542,84 @@ def _check_source_calculation_result_blocks_present(
     )
 
 
+# Edges whose child ran on the parent opt's geometry.
+_GEOMETRY_PARENT_ROLES: frozenset[CalculationDependencyRole] = frozenset(
+    {
+        CalculationDependencyRole.single_point_on,
+        CalculationDependencyRole.freq_on,
+    }
+)
+
+
+def _geometry_parents(calc: Calculation) -> list[Calculation]:
+    """The parents of ``calc``'s own freq_on / single_point_on edges."""
+    return [
+        dep.parent_calculation
+        for dep in calc.child_dependencies
+        if dep.dependency_role in _GEOMETRY_PARENT_ROLES
+    ]
+
+
+def _kinetics_geometry_sources(kinetics: Kinetics) -> list[Calculation | None]:
+    """For each strong source that can carry geometry validation, the same-species opt it ran on, else None.
+
+    A source resolves to itself when it is an opt, else to the parent of its own freq_on or single_point_on
+    edge. Transition-state-owned, single-atom and composite sources, and sources on a composite parent,
+    cannot be validated by construction and are left out.
+    """
+    resolved: list[Calculation | None] = []
+    for link in kinetics.source_calculations:
+        calc = link.calculation
+        if link.role not in _KINETICS_STRONG_SOURCE_ROLES or calc is None:
+            continue
+        if (
+            calc.transition_state_entry_id is not None
+            or calc.type is CalculationType.composite
+            or _calculation_is_single_atom(calc)
+        ):
+            continue
+        parents = _geometry_parents(calc)
+        if any(parent.type is CalculationType.composite for parent in parents):
+            continue
+        if calc.type is CalculationType.opt:
+            resolved.append(calc)
+            continue
+        resolved.append(
+            next(
+                (
+                    parent
+                    for parent in parents
+                    if parent.type is CalculationType.opt
+                    and parent.transition_state_entry_id is None
+                    and parent.species_entry_id == calc.species_entry_id
+                ),
+                None,
+            )
+        )
+    return resolved
+
+
 def _check_geometry_validation_present_for_source_calculations(
     kinetics: Kinetics,
 ) -> EvidenceOutcome:
-    """Return passed when strong source calculations carry geometry validation."""
-    strong_calcs = [
-        link.calculation
-        for link in kinetics.source_calculations
-        if link.role in _KINETICS_STRONG_SOURCE_ROLES and link.calculation is not None
-    ]
-    if not strong_calcs:
+    """Return passed when every checkable strong source rests on an opt that carries geometry validation."""
+    sources = _kinetics_geometry_sources(kinetics)
+    # A checkable source that reaches no opt counts as missing, so withholding a parent never raises the score.
+    if not sources:
         return EvidenceOutcome.not_applicable
     return _bool_outcome(
-        all(calc.geometry_validation is not None for calc in strong_calcs)
+        all(opt is not None and opt.geometry_validation is not None for opt in sources)
     )
 
 
 def _check_geometry_validation_not_failed_for_source_calculations(
     kinetics: Kinetics,
 ) -> EvidenceOutcome:
-    """Return passed/warning based on geometry-validation status on source calcs."""
+    """Return passed/warning based on geometry-validation status of the opts the source calcs ran on."""
     validations = [
-        link.calculation.geometry_validation
-        for link in kinetics.source_calculations
-        if link.role in _KINETICS_STRONG_SOURCE_ROLES
-        and link.calculation is not None
-        and link.calculation.geometry_validation is not None
+        opt.geometry_validation
+        for opt in _kinetics_geometry_sources(kinetics)
+        if opt is not None and opt.geometry_validation is not None
     ]
     if not validations:
         return EvidenceOutcome.not_applicable
@@ -1936,13 +1988,21 @@ COMPUTED_KINETICS: EvidenceRubric = EvidenceRubric(
         EvidenceCheckSpec(
             name="geometry_validation_present_for_source_calculations",
             kind=EvidenceCheckKind.optional,
-            explain="Strong source calculations should carry geometry-validation evidence.",
+            explain=(
+                "Each energy or frequency source owned by a species should rest on an optimization that "
+                "carries geometry validation: the source itself when it is an opt, else the opt named by "
+                "its freq_on or single_point_on edge. Sources owned by a transition state, single-atom "
+                "sources and composite geometries are left out; not applicable when none is left. A "
+                "source that reaches no opt counts as missing."
+            ),
             runner=_check_geometry_validation_present_for_source_calculations,
         ),
         EvidenceCheckSpec(
             name="geometry_validation_not_failed_for_source_calculations",
             kind=EvidenceCheckKind.warning,
-            explain="Source calculation geometry validation is warning (advisory).",
+            explain=(
+                "Geometry validation of the optimizations the source calculations ran on is warning (advisory)."
+            ),
             runner=_check_geometry_validation_not_failed_for_source_calculations,
         ),
         EvidenceCheckSpec(
