@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest"
+import raw from "./record-table.css?raw"
+
+const css = raw.replace(/\/\*[\s\S]*?\*\//g, "")
+
+/** The declarations of the first rule whose selector list names exactly `selector`. */
+function rule(selector: string): string {
+    for (const match of css.matchAll(/(?:^|\n)([^{}@]+)\{([^}]*)\}/g)) {
+        if (match[1].split(",").some((candidate) => candidate.trim() === selector)) return match[2]
+    }
+    return ""
+}
+
+describe("record-table.css", () => {
+    it("sticks the header and the record column inside the box, each on an opaque background", () => {
+        expect(rule(".record-table thead th")).toMatch(/position:\s*sticky/)
+        expect(rule(".record-table thead th")).toMatch(/top:\s*0/)
+        expect(rule(".record-table thead th")).toMatch(/background:\s*var\(--surface-sunken\)/)
+        expect(rule(".record-table .record-table-sticky")).toMatch(/position:\s*sticky/)
+        expect(rule(".record-table .record-table-sticky")).toMatch(/left:\s*0/)
+        expect(rule(".record-table .record-table-sticky")).toMatch(/background:\s*var\(--surface\)/)
+        expect(rule(".record-table thead th.record-table-sticky")).toMatch(/z-index:\s*3/)
+    })
+
+    it("gives the box a height of its own only in the tall variant", () => {
+        expect(rule(".record-table-box--tall")).toMatch(/max-height:\s*min\(70vh, 44rem\)/)
+        expect(rule(".record-table-box")).not.toMatch(/max-height/)
+    })
+
+    it("keeps the method column readable: wide enough for a level line, never wider than a long one", () => {
+        expect(rule(".record-table td.record-table-method")).toMatch(/min-width:\s*18rem/)
+        expect(rule(".record-table td.record-table-method")).toMatch(/max-width:\s*28rem/)
+    })
+
+    it("makes every control a 44px target on a phone", () => {
+        const phone = css.slice(css.indexOf("@media (max-width: 40rem)"))
+        expect(phone).toMatch(/\.record-table-facet-button,[^{]*\{[^}]*min-height:\s*44px/)
+        expect(phone).toMatch(/\.record-table-sort,\s*\.method-cell\s*\{[^}]*min-height:\s*44px/)
+    })
+
+    it("draws no shadow", () => {
+        expect(css).not.toMatch(/box-shadow:\s*(?!none)/)
+    })
+})

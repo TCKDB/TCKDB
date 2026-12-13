@@ -16,7 +16,8 @@ import { OrderNote } from "../components/OrderNote"
 import { SectionHeading } from "../components/PageSections"
 import { PageShell } from "../components/PageShell"
 import { ReviewChip } from "../components/ReviewChip"
-import { levelPartKey, levelParts, numbersOrderSentence } from "../domain/entryNumbers"
+import { numbersOrderSentence } from "../domain/entryNumbers"
+import { methodLineParts, programLabeler, programLine } from "../domain/methodSummary"
 import { versionName } from "../domain/entryVersions"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import {
@@ -66,14 +67,17 @@ function Head({ column, position }: { column: CompareColumn; position: number })
     const { row } = column
     const { to } = valueRecordLinks({ ...row, entryRef: column.entryRef })
     const words = recordWords(position)
-    const program = row.programs.length > 0 ? row.programs.join(", ") : null
+    const programs = programLine(row.method, programLabeler([row.method]))
     return (
         <span className="compare-head">
             {to ? <RecordLink kind={column.kind} to={to} label={words} /> : words}
             <span>{column.kind === "thermo" ? "Thermochemistry" : "Statistical mechanics"}</span>
-            {row.levels.length > 0
-                ? <span>{levelParts(row.levels).map((part) => <span key={levelPartKey(part)} className="compare-level">{part.level ? <LevelLabel levelOfTheory={part.level} program={program} /> : <><span className="t-preserve-case">{part.label}</span>{program && ` · ${program}`}</>} ({part.roles.join(", ")})</span>)}</span>
-                : <span>No level of theory recorded</span>}
+            <span className="compare-level">
+                {methodLineParts(row.method).map((part, index) => (part.type === "text"
+                    ? part.text
+                    : <LevelLabel key={index} levelOfTheory={part.shown} />))}
+            </span>
+            {programs && <span className="compare-programs t-preserve-case">{programs}</span>}
             <ReviewChip status={row.review} explain={false} />
             <LicenceLabel license={row.license} />
         </span>

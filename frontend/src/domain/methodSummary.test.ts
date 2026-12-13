@@ -1,0 +1,219 @@
+import { describe, expect, it } from "vitest"
+import type { LevelOfTheory } from "../api/scientificSchemas"
+import type { StatmechRecord } from "../api/statmechApi"
+import type { ThermoRecord } from "../api/thermoApi"
+import type { TransportRecord } from "../api/transportApi"
+import { statmechRow, thermoRow, transportRow } from "./entryNumbers"
+import { programLabeler, programLine, shortLine, type MethodSummary } from "./methodSummary"
+
+const lot = (ref: string, method: string, basis: string, extra: Record<string, unknown> = {}): LevelOfTheory => ({
+    method, basis, display: `${method}/${basis}`, level_of_theory_ref: ref, ...extra,
+}) as LevelOfTheory
+const orcaSp = lot("lot_sp", "dlpno-ccsd(t)-f12", "cc-pvtz-f12")
+const gauss = lot("lot_geo", "wb97xd", "def2tzvp")
+const arkane = { software_release_ref: "srel_ark", software: "Arkane", version: "4.0.0" }
+const arc = { workflow_tool_release_ref: "wrel_arc", workflow_tool: "ARC", version: "1.1.0" }
+const orca = { software_release_ref: "srel_orca", software: "ORCA", version: "6.0.0" }
+const g16 = { software_release_ref: "srel_g16", software: "Gaussian", version: "16" }
+
+function thermo(extra: Record<string, unknown> = {}): ThermoRecord {
+    return {
+        thermo_ref: "thm_x", scientific_origin: "computed", model_kind: "nasa", review: { status: "not_reviewed" }, h298_kj_mol: 1,
+        levels: { geometry: gauss, frequency: gauss, energy: orcaSp, energy_source: "sp" },
+        calculation_settings: [
+            { role: "geometry", calculation_ref: "calc_opt", calculation_type: "opt" },
+            { role: "frequency", calculation_ref: "calc_freq", calculation_type: "freq" },
+            { role: "energy", calculation_ref: "calc_sp", calculation_type: "sp" },
+        ],
+        provenance: {
+            primary_calculation: { calculation_ref: "calc_sp", calculation_type: "sp", geometry_validation_status: "ok", scf_stability_status: "ok", software: orca },
+            software_release: arkane, workflow_tool_release: arc,
+        },
+        ...extra,
+    } as unknown as ThermoRecord
+}
+
+const method = (record: ThermoRecord): MethodSummary => thermoRow(record).method
+const role = (summary: MethodSummary, name: string) => summary.roles.find((candidate) => candidate.role === name)
+
+describe("thermo method: a program belongs to the role it ran in", () => {
+    it("ties the primary calculation's program to the energy role and says the geometry program is not on the record", () => {
+        const summary = method(thermo())
+        expect(role(summary, "energy")?.program).toMatchObject({ name: "ORCA", version: "6.0.0" })
+        expect(role(summary, "energy")?.programState).toBe("recorded")
+        expect(role(summary, "geometry")?.program).toBeNull()
+        expect(role(summary, "geometry")?.programState).toBe("not_on_record")
+        expect(role(summary, "frequency")?.programState).toBe("not_on_record")
+    })
+
+    it("keeps the fitting program and the workflow tool off every level", () => {
+        const summary = method(thermo())
+        expect(summary.fitting).toMatchObject({ name: "Arkane", version: "4.0.0" })
+        expect(summary.tool).toMatchObject({ name: "ARC", version: "1.1.0" })
+        for (const item of summary.roles) expect(["Arkane", "ARC"]).not.toContain(item.program?.name)
+    })
+
+    it("never fills a role's program from the primary calculation when the calculations differ", () => {
+        const summary = method(thermo({ calculation_settings: [{ role: "energy", calculation_ref: "calc_other", calculation_type: "sp" }] }))
+        expect(role(summary, "energy")?.programState).toBe("not_on_record")
+    })
+
+    it("reads per-role software from the raw record levels, ahead of the primary calculation", () => {
+        const record = thermo({
+            levels: {
+                geometry: gauss, frequency: gauss, energy: orcaSp, energy_source: "sp",
+                geometry_software: g16, frequency_software: g16, energy_software: { ...orca, version: "6.1.0" },
+            },
+        })
+        const summary = method(record)
+        expect(role(summary, "geometry")?.program).toMatchObject({ name: "Gaussian", version: "16", ref: "srel_g16" })
+        expect(role(summary, "frequency")?.program).toMatchObject({ name: "Gaussian" })
+        expect(role(summary, "energy")?.program).toMatchObject({ name: "ORCA", version: "6.1.0" })
+        expect(programLine(summary, programLabeler([summary]))).toBe("ORCA 6 · Gaussian 16 │ Arkane 4 · ARC 1")
+    })
+
+    it("reads the program of a source calculation by role when the response carries them", () => {
+        const record = thermo({
+            levels: null, calculation_settings: null,
+            source_calculations: [
+                { role: "opt", calculation_ref: "c1", level_of_theory: gauss, software_release: g16 },
+                { role: "sp", calculation_ref: "c2", level_of_theory: orcaSp, software_release: orca },
+            ],
+            provenance: { software_release: arkane },
+        })
+        const summary = method(record)
+        expect(role(summary, "geometry")?.program).toMatchObject({ name: "Gaussian" })
+        expect(role(summary, "energy")?.program).toMatchObject({ name: "ORCA" })
+    })
+
+    it("records where each role's calculation is, when the record links it", () => {
+        const summary = method(thermo())
+        expect(role(summary, "energy")).toMatchObject({ calculationRef: "calc_sp", calculationType: "sp" })
+        expect(role(summary, "geometry")).toMatchObject({ calculationRef: "calc_opt", calculationType: "opt" })
+    })
+})
+
+describe("statmech and transport methods", () => {
+    const statmech = (extra: Record<string, unknown> = {}): StatmechRecord => ({
+        statmech: { statmech_ref: "stm_x", scientific_origin: "computed", created_at: "x", review: { status: "not_reviewed" } },
+        software_release: arkane, workflow_tool_release: arc,
+        levels: { geometry: gauss, frequency: gauss, energy: orcaSp, energy_source: "sp" },
+        evidence_summary: {}, available_sections: {},
+        ...extra,
+    }) as unknown as StatmechRecord
+
+    it("names no electronic-structure program when the response carries none; Arkane is the fitting program", () => {
+        const summary = statmechRow(statmech()).method
+        expect(summary.roles.every((item) => item.programState === "not_on_record")).toBe(true)
+        expect(summary.fitting).toMatchObject({ name: "Arkane" })
+        expect(programLine(summary, programLabeler([summary]))).toBe("│ Arkane 4 · ARC 1")
+    })
+
+    it("takes per-role programs from source calculations by their role", () => {
+        const summary = statmechRow(statmech({
+            source_calculations: [
+                { role: "opt", calculation_ref: "c1", calculation_type: "opt", level_of_theory: gauss, software_release: g16 },
+                { role: "freq", calculation_ref: "c2", calculation_type: "freq", level_of_theory: gauss, software_release: g16 },
+                { role: "sp", calculation_ref: "c3", calculation_type: "sp", level_of_theory: orcaSp, software_release: orca },
+            ],
+        })).method
+        expect(role(summary, "geometry")?.program).toMatchObject({ name: "Gaussian" })
+        expect(role(summary, "energy")?.program).toMatchObject({ name: "ORCA" })
+        expect(role(summary, "energy")).toMatchObject({ calculationRef: "c3", calculationType: "sp" })
+    })
+
+    it("keeps transport roles under their own role words, each with its calculation's program", () => {
+        const record = {
+            transport: { transport_ref: "trn_1", scientific_origin: "computed", created_at: "x", review: { status: "not_reviewed" } },
+            software_release: null,
+            source_calculations: [
+                { role: "dipole", calculation_ref: "c1", calculation_type: "sp", level_of_theory: orcaSp, software_release: orca },
+                { role: "polarizability", calculation_ref: "c2", calculation_type: "sp", level_of_theory: gauss, software_release: g16 },
+            ],
+        } as unknown as TransportRecord
+        const summary = transportRow(record).method
+        expect(summary.roles.map((item) => item.role)).toEqual(["dipole", "polarizability"])
+        expect(summary.roles.map((item) => item.program?.name)).toEqual(["ORCA", "Gaussian"])
+        expect(shortLine(summary)).toBe("dlpno-ccsd(t)-f12/cc-pvtz-f12 (dipole) · wb97xd/def2tzvp (polarizability)")
+    })
+})
+
+describe("shortLine", () => {
+    it("is one level when all three stages share it", () => {
+        const level = lot("lot_a", "b3lyp", "def2tzvp")
+        expect(shortLine(method(thermo({ levels: { geometry: level, frequency: level, energy: level, energy_source: "opt" } })))).toBe("b3lyp/def2tzvp")
+    })
+
+    it("joins energy and geometry with // only when they differ", () => {
+        expect(shortLine(method(thermo()))).toBe("dlpno-ccsd(t)-f12/cc-pvtz-f12 // wb97xd/def2tzvp")
+    })
+
+    it("adds the frequency level only when it differs from the geometry level in method or basis", () => {
+        const spinOnly = { ...gauss, spin_treatment: "unrestricted" } as LevelOfTheory
+        expect(shortLine(method(thermo({ levels: { geometry: gauss, frequency: spinOnly, energy: orcaSp } })))).toBe("dlpno-ccsd(t)-f12/cc-pvtz-f12 // wb97xd/def2tzvp")
+        const other = lot("lot_f", "b3lyp", "6-31gd")
+        expect(shortLine(method(thermo({ levels: { geometry: gauss, frequency: other, energy: orcaSp } })))).toBe("dlpno-ccsd(t)-f12/cc-pvtz-f12 // wb97xd/def2tzvp (freq: b3lyp/6-31gd)")
+    })
+
+    it("puts the stages recorded in brackets when fewer than three are", () => {
+        expect(shortLine(method(thermo({ levels: { geometry: gauss, energy: orcaSp } }))))
+            .toBe("dlpno-ccsd(t)-f12/cc-pvtz-f12 (energy) · wb97xd/def2tzvp (geometry)")
+    })
+
+    it("says the stage is not recorded when one provenance level stands in for all three", () => {
+        const record = thermo({ levels: null, calculation_settings: null, provenance: { level_of_theory: gauss, software_release: arkane } })
+        const summary = method(record)
+        expect(summary.levelsFromProvenance).toBe(true)
+        expect(shortLine(summary)).toBe("wb97xd/def2tzvp (stage not recorded)")
+    })
+
+    it("lets a composite recipe's name stand for its level", () => {
+        const composite = lot("lot_cbs", "cbs-qb3", "", { composite_scheme: { composite_scheme_ref: "cs_1", kind: "recipe", name: "CBS-QB3" } })
+        const summary = method(thermo({ levels: { geometry: gauss, frequency: gauss, energy: composite, energy_source: "composite" } }))
+        expect(summary.composite).toEqual({ name: "CBS-QB3", ref: "cs_1" })
+        expect(shortLine(summary)).toBe("CBS-QB3 // wb97xd/def2tzvp")
+    })
+
+    it("uses catalogue names when the level carries them and the stored spelling otherwise", () => {
+        const named = lot("lot_n", "wb97xd", "def2tzvp", { method_name: "ωB97X-D", basis_name: "def2-TZVP" })
+        const summary = method(thermo({ levels: { geometry: named, frequency: named, energy: orcaSp } }))
+        expect(shortLine(summary)).toBe("dlpno-ccsd(t)-f12/cc-pvtz-f12 // ωB97X-D/def2-TZVP")
+    })
+
+    it("says no level was recorded for a record without levels", () => {
+        expect(shortLine(method(thermo({ levels: null, calculation_settings: null, provenance: {} })))).toBe("No level of theory recorded")
+    })
+})
+
+describe("programLabeler", () => {
+    const summaryOf = (...programs: { name: string; version: string | null }[]): MethodSummary => ({
+        roles: programs.map((program, index) => ({ role: ["energy", "geometry", "frequency"][index], level: gauss, program: { ...program, ref: null }, programState: "recorded", calculationRef: null, calculationType: null })),
+        fitting: null, tool: null, composite: null, levelsFromProvenance: false, energySource: null, style: "stages",
+    })
+    const label = (summaries: MethodSummary[], name: string, version: string | null) => programLabeler(summaries)({ name, version, ref: null })
+
+    it("prints the name and the major version", () => {
+        const all = [summaryOf({ name: "ORCA", version: "6.0.0" })]
+        expect(label(all, "ORCA", "6.0.0")).toBe("ORCA 6")
+        expect(label(all, "ORCA", "ORCA 6.0.0")).toBe("ORCA 6")
+    })
+
+    it("widens only where two programs of one name and major differ inside the major", () => {
+        const all = [summaryOf({ name: "ORCA", version: "6.0" }), summaryOf({ name: "ORCA", version: "6.1" }), summaryOf({ name: "Gaussian", version: "16" })]
+        expect(label(all, "ORCA", "6.0")).toBe("ORCA 6.0")
+        expect(label(all, "ORCA", "6.1")).toBe("ORCA 6.1")
+        expect(label(all, "Gaussian", "16")).toBe("Gaussian 16")
+    })
+
+    it("treats 6, 6.0 and 6.0.0 as one version", () => {
+        const all = [summaryOf({ name: "ORCA", version: "6.0.0" }), summaryOf({ name: "ORCA", version: "6" })]
+        expect(label(all, "ORCA", "6.0.0")).toBe("ORCA 6")
+    })
+
+    it("keeps a year, prints a missing version as the name, and a version with no leading number whole", () => {
+        const all = [summaryOf({ name: "Molpro", version: "2022.1" }), summaryOf({ name: "Mystery", version: null }), summaryOf({ name: "Odd", version: "rev-b" })]
+        expect(label(all, "Molpro", "2022.1")).toBe("Molpro 2022")
+        expect(label(all, "Mystery", null)).toBe("Mystery")
+        expect(label(all, "Odd", "rev-b")).toBe("Odd rev-b")
+    })
+})

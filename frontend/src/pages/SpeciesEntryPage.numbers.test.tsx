@@ -180,9 +180,9 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
 afterEach(() => { server.resetHandlers(); cleanup(); window.history.replaceState({}, "", "/") })
 afterAll(() => server.close())
 
-async function open(options: Options = {}) {
+async function open(options: Options = {}, search = "") {
     server.use(...handlers(options))
-    window.history.replaceState({}, "", `/species-entries/${entryRef}`)
+    window.history.replaceState({}, "", `/species-entries/${entryRef}${search}`)
     render(<App />)
     await screen.findByRole("heading", { name: "Numbers for this entry" })
     return screen.findByRole("region", { name: "Numbers for this entry" })
@@ -273,7 +273,7 @@ describe("molecule page: numbers for this entry", () => {
         for (const table of Array.from(region.querySelectorAll("table"))) {
             const columns = Array.from(table.querySelectorAll("thead th")).map((head) => head.textContent)
             expect(columns[0]).toBe("Record")
-            expect(columns[columns.length - 1]).toBe("Source")
+            expect(columns[columns.length - 1]).toBe("Method")
         }
         expect(heads(region.querySelector("#thermo-thm_a1") as HTMLElement)).toContain("Enthalpy of formation, 298 K (kJ/mol)")
         const row = region.querySelector("#thermo-thm_a2") as HTMLElement
@@ -381,23 +381,23 @@ describe("molecule page: numbers for this entry", () => {
     it("takes transport levels from the record's own source calculations", async () => {
         const region = await open({ transportRecords: [transportRecord, { ...transportRecord, transport: { ...transportRecord.transport, transport_ref: "trn_2" }, source_calculations: [] }] })
         await waitFor(() => expect(rowRefs(region)).toContain("transport-trn_2"))
-        expect(region.querySelector("#transport-trn_1 .entry-numbers-source")).toHaveTextContent("ccsdt/ccpvtz (dipole)")
-        expect(region.querySelector("#transport-trn_2 .entry-numbers-source")).not.toHaveTextContent("ccsdt")
+        expect(region.querySelector("#transport-trn_1 .record-table-method")).toHaveTextContent("ccsdt/ccpvtz (dipole)")
+        expect(region.querySelector("#transport-trn_2 .record-table-method")).not.toHaveTextContent("ccsdt")
     })
 
     it("gives every record the full source line, linked to the record's card in its tab and keeping its row anchor", async () => {
         const region = await open({ transportRecords: [transportRecord] })
         await waitFor(() => expect(rowRefs(region)).toHaveLength(5))
-        const source = region.querySelector("#thermo-thm_b1 .entry-numbers-source") as HTMLElement
+        const source = region.querySelector("#thermo-thm_b1 .record-table-method") as HTMLElement
         expect(source).toHaveTextContent("ccsdt/ccpvtz")
         expect(source).not.toHaveTextContent("(geometry")
-        expect(screen.getByText("A level with no roles listed was used for geometry, frequency and energy.")).toBeVisible()
-        expect(source).toHaveTextContent("Arkane 1.1.0")
+        expect(source).toHaveTextContent("│ Arkane 1")
+        expect(source).not.toHaveTextContent("Arkane 1.1.0")
         expect(source).not.toHaveTextContent("Review of this record")
         expect(within(region.querySelector("#thermo-thm_b1") as HTMLElement).getByRole("link", { name: /^Source: Thermo record \d$/ })).toHaveAttribute("href", `/species-entries/${entryRef}/thermo?conformer=cg_1#thermo-heading-thm_b1`)
         const value = region.querySelector("#thermo-thm_b1 .value-link") as HTMLElement
         expect(value).toHaveAttribute("href", `/species-entries/${entryRef}/thermo?conformer=cg_1#thermo-heading-thm_b1`)
-        expect(region.querySelector("#statmech-stm_1 .entry-numbers-source")).toHaveTextContent("Gaussian 16")
+        expect(region.querySelector("#statmech-stm_1 .record-table-method")).toHaveTextContent("│ Gaussian 16")
         expect(region.querySelector("#transport-trn_1 th")).toHaveTextContent("Transport record")
     })
 
@@ -507,13 +507,119 @@ describe("molecule page: numbers for this entry", () => {
         const toggle = screen.getByRole("button", { name: "Group by level of theory" })
         for (let step = 0; step < 120 && document.activeElement !== toggle; step += 1) await user.tab()
         expect(toggle).toHaveFocus()
+        for (const name of ["Status", "Level of theory", "Program", "Workflow tool"]) {
+            await user.tab()
+            expect(within(region).getAllByRole("button", { name }).find((button) => button === document.activeElement)).toBeDefined()
+        }
         await user.tab()
         expect(within(region).getAllByRole("region", { name: /^Table of numbers/ })[0]).toHaveFocus()
         await user.tab()
-        expect(within(region).getByRole("link", { name: "Source: Thermo record 1" })).toHaveFocus()
+        // The sortable headers come before the rows, in column order.
+        expect(document.activeElement).toHaveClass("record-table-sort")
+        const link = within(region).getByRole("link", { name: "Source: Thermo record 1" })
+        for (let step = 0; step < 20 && document.activeElement !== link; step += 1) await user.tab()
+        expect(link).toHaveFocus()
         await user.tab()
         const first = region.querySelector(".value-link") as HTMLElement
         expect(first).toHaveFocus()
         expect(first).toHaveTextContent("143.90")
     })
 })
+
+describe("molecule page: filters, sort and the method cell", () => {
+    const orca = { software_release_ref: "s_orca", software: "ORCA", version: "6.0.0" }
+    const tied = (ref: string) => ({
+        ...thermo(ref, lotB, 12.5, ensemble),
+        levels: { geometry: lotA, frequency: lotA, energy: lotB, energy_source: "sp" },
+        calculation_settings: [
+            { role: "geometry", calculation_ref: "calc_opt", calculation_type: "opt" },
+            { role: "energy", calculation_ref: "calc_sp", calculation_type: "sp" },
+        ],
+        provenance: {
+            primary_calculation: { calculation_ref: "calc_sp", calculation_type: "sp", geometry_validation_status: "ok", scf_stability_status: "ok", software: orca },
+            software_release: { software_release_ref: "srel", software: "Arkane", version: "4.0.0" },
+            workflow_tool_release: { workflow_tool_release_ref: "w", workflow_tool: "ARC", version: "1.1.0" },
+        },
+    })
+    const search = () => window.location.search
+    const toolbarCount = (region: HTMLElement) => region.querySelectorAll(".record-table-filter").length
+
+    it("ties the program to the role it ran in: ORCA on the energy level, nothing invented for the geometry, Arkane and ARC after the separator", async () => {
+        const user = userEvent.setup()
+        const region = await open({ thermoRecords: [tied("thm_o")], statmechRecords: [] })
+        await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_o"]))
+        const method = region.querySelector("#thermo-thm_o .record-table-method") as HTMLElement
+        expect(method.querySelector(".method-cell-levels")).toHaveTextContent("ccsdt/ccpvtz // wb97xd/def2tzvp")
+        expect(method.querySelector(".method-cell-programs")?.textContent).toBe("ORCA 6 │ Arkane 4 · ARC 1")
+        expect(method.querySelector(".method-cell-levels")).not.toHaveTextContent("ORCA")
+        await user.click(within(method).getByRole("button", { name: /^Method of Thermo record, details/ }))
+        const details = within(region).getByRole("group", { name: "Method of Thermo record" })
+        expect(within(details).getByRole("row", { name: /^Energy/ })).toHaveTextContent("ORCA 6.0.0")
+        expect(within(details).getByRole("row", { name: /^Geometry/ })).toHaveTextContent("program not on this record")
+        expect(within(details).getByRole("link", { name: "Single-point calculation" })).toHaveAttribute("href", "/calculations/calc_sp")
+    })
+
+    it("takes per-role programs from the record's own levels when the archive sends them, with no code change", async () => {
+        const record = { ...tied("thm_p"), levels: { geometry: lotA, frequency: lotA, energy: lotB, energy_source: "sp", geometry_software: { software_release_ref: "s_g", software: "Gaussian", version: "16" }, frequency_software: { software_release_ref: "s_g", software: "Gaussian", version: "16" } } }
+        const region = await open({ thermoRecords: [record], statmechRecords: [] })
+        await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_p"]))
+        expect(region.querySelector("#thermo-thm_p .method-cell-programs")?.textContent).toBe("ORCA 6 · Gaussian 16 │ Arkane 4 · ARC 1")
+    })
+
+    it("puts a filter toolbar above the thermo and statmech tables and none above transport", async () => {
+        const region = await open({ transportRecords: [transportRecord] })
+        await waitFor(() => expect(rowRefs(region)).toHaveLength(5))
+        expect(toolbarCount(region)).toBe(2)
+        const transport = region.querySelector("#transport-trn_1")?.closest(".entry-numbers-kind-block") as HTMLElement
+        expect(transport.querySelector(".record-table-filter")).toBeNull()
+        expect(transport.querySelector(".record-table-sort")).toBeNull()
+    })
+
+    it("leaves the URL clean with no table parameter, and keeps the archive's order", async () => {
+        const region = await open()
+        await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_a1", "thermo-thm_b1", "thermo-thm_a2", "statmech-stm_1"]))
+        expect(search()).not.toMatch(/thermo\.|statmech\./)
+        expect(document.querySelector(".entry-numbers .order-note")).toHaveTextContent("This order is not a recommendation.")
+    })
+
+    it("restores a filtered view from the link: one of three records, a chip, and the other table untouched", async () => {
+        const region = await open({}, "?thermo.level=lot_b")
+        await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_b1", "statmech-stm_1"]))
+        expect(region.querySelector(".record-table-summary")).toHaveTextContent("Showing 1 of 3 records")
+        expect(within(region).getByRole("button", { name: /^Remove filter Energy level: ccsdt\/ccpvtz/ })).toBeVisible()
+    })
+
+    it("keeps the conformer in the URL when a filter changes, and the two tables do not share keys", async () => {
+        const user = userEvent.setup()
+        const region = await open({}, "?conformer=cg_1")
+        await waitFor(() => expect(rowRefs(region)).toHaveLength(4))
+        const [thermoBar, statmechBar] = Array.from(region.querySelectorAll<HTMLElement>(".record-table-filter"))
+        await user.click(within(thermoBar).getByRole("button", { name: "Status" }))
+        await user.click(within(thermoBar).getByRole("checkbox", { name: /^approved/ }))
+        expect(search()).toContain("conformer=cg_1")
+        expect(search()).toContain("thermo.status=approved")
+        expect(search()).not.toContain("statmech.")
+        await user.click(within(statmechBar).getByRole("button", { name: "Status" }))
+        await user.click(within(statmechBar).getByRole("checkbox", { name: /^not reviewed/ }))
+        expect(search()).toContain("thermo.status=approved")
+        expect(search()).toContain("statmech.status=not_reviewed")
+        expect(rowRefs(region)).toEqual(["thermo-thm_a2", "statmech-stm_1"])
+    })
+
+    it("sorts by a value column from the link, names the sort as the reader's, and never renumbers", async () => {
+        const region = await open({}, "?thermo.sort=h298f.desc")
+        await waitFor(() => expect(rowRefs(region).filter((id) => id.startsWith("thermo-"))).toEqual(["thermo-thm_a1", "thermo-thm_b1", "thermo-thm_a2"]))
+        expect(region).toHaveTextContent("Sorted by you: Enthalpy of formation, 298 K, descending. This is not a recommendation.")
+        const names = Array.from(region.querySelectorAll("tbody tr[id^=thermo-] .entry-numbers-record")).map((cell) => cell.textContent)
+        expect(names).toEqual(["Thermo record 1", "Thermo record 2", "Thermo record 3"])
+    })
+
+    it("drops a value from the link that matches no record, and says so", async () => {
+        const region = await open({}, "?thermo.level=lot_gone&conformer=cg_1")
+        await waitFor(() => expect(rowRefs(region)).toHaveLength(4))
+        expect(await within(region).findByText("1 filter from the link no longer applies.")).toBeVisible()
+        expect(search()).not.toContain("thermo.level")
+        expect(search()).toContain("conformer=cg_1")
+    })
+})
+

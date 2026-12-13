@@ -15,10 +15,9 @@ describe("entry-numbers.css", () => {
         expect(rule(css, ".entry-numbers .section-intro a:focus-visible")).toContain("outline: 3px solid var(--focus-ring)")
     })
 
-    it("keeps the table at a readable width inside its own scroll box, with values unbroken and the source column free to wrap", () => {
+    it("keeps the table at a readable width inside its own scroll box, with values unbroken", () => {
         expect(rule(css, ".entry-numbers-table")).toMatch(/min-width: 36rem/)
         expect(rule(css, ".entry-numbers-table .value-link")).toContain("white-space: nowrap")
-        expect(rule(css, ".entry-numbers-table td.entry-numbers-source")).toContain("min-width")
         expect(rule(css, ".entry-numbers-table-box")).toContain("border")
     })
 

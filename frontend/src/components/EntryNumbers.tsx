@@ -13,6 +13,9 @@ import { SectionHeading } from "./PageSections"
 import { OrderNote } from "./OrderNote"
 import { ListNotes, NumbersTable, WalkStatus } from "./NumbersTable"
 
+/** The tables of this page that carry a filter toolbar, each under its own prefix in the query string. */
+const TABLE_IDS = { thermo: "thermo", statmech: "statmech" } as const
+
 /** The link to the molecule's compare page: this entry holds two records of a kind, or one that another version also has. */
 function CompareLink({ speciesRef, entryRef, thermo, statmech }: { speciesRef: string; entryRef: string; thermo: number; statmech: number }) {
     const state = useSpeciesOverview(speciesRef)
@@ -84,6 +87,8 @@ export function EntryNumbers({ entryRef, entryPath, conformerQuery, conformers, 
                         caption="Numbers for this entry, one row per record"
                         label="Table of numbers"
                         groupLabels={groupLabels}
+                        tableIds={compact ? undefined : TABLE_IDS}
+                        listComplete={{ thermo: !data.thermo.capped, statmech: !data.statmech.capped, transport: !data.transport.capped }}
                         hrefs={(row) => {
                             const query = row.conformerGroupRef ? `?conformer=${encodeURIComponent(row.conformerGroupRef)}` : conformerQuery
                             return { to: `${tabPath(row.kind)}${query}#${row.kind}-heading-${row.ref}`, entryPath }
