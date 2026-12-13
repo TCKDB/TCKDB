@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Iterator
 
 from pydantic import BaseModel, ValidationError
 from tckdb_schemas.coded_error import CodedValidationError
+from tckdb_schemas.fragments.kinetics_arrhenius import arrhenius_a_refusal
 from tckdb_schemas.fragments.kinetics_bath_gas import check_kinetics_bath_gas
 from tckdb_schemas.kinetics_declarations import (
     KineticsApplicabilityDeclaration,
@@ -502,10 +503,9 @@ class Kinetics:
             raise TCKDBBuilderValidationError(
                 f"Kinetics.A must be numeric, got {type(A).__name__}."
             )
-        if A <= 0:
-            raise TCKDBBuilderValidationError(
-                f"Kinetics.A must be > 0, got {A!r}."
-            )
+        refusal = arrhenius_a_refusal(float(A), field="Kinetics.A", alone=True)
+        if refusal is not None:
+            raise TCKDBBuilderValidationError(f"{refusal.code}: {refusal.detail}")
         if isinstance(n, bool) or not isinstance(n, (int, float)):
             raise TCKDBBuilderValidationError(
                 f"Kinetics.n must be numeric, got {type(n).__name__}."

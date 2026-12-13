@@ -63,6 +63,7 @@ READING_ORDER: tuple[str, ...] = (
     "Integral approximations on one electron",
     "Tabulated rates of a network",
     "Formation enthalpy at 0 K and 298 K",
+    "Sign of an Arrhenius expression",
 )
 
 
