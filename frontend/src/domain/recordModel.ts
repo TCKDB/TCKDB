@@ -108,13 +108,31 @@ export function looksLikeReferenceAttempt(value: string): boolean {
 function isFormula(value: string): boolean {
     const body = value.replace(/(?:[+-]\d*|\d+[+-])$/, "")
     if (!body) return false
+    // Parenthesised groups with a multiplier, e.g. (CH3)2CO. The multiplier is required: a digit after a closing
+    // parenthesis is not SMILES, while C(C)O is.
+    const groupAtoms: number[] = [0]
     let position = 0
     while (position < body.length) {
-        const token = /^([A-Z][a-z]?)(\d*)/.exec(body.slice(position))
+        const rest = body.slice(position)
+        if (rest.startsWith("(")) {
+            groupAtoms.push(0)
+            position += 1
+            continue
+        }
+        if (rest.startsWith(")")) {
+            const closed = groupAtoms.pop()
+            const count = /^\)(\d*)/.exec(rest)?.[1] ?? ""
+            if (groupAtoms.length === 0 || !closed || count === "" || count.startsWith("0")) return false
+            groupAtoms[groupAtoms.length - 1] += 1
+            position += 1 + count.length
+            continue
+        }
+        const token = /^([A-Z][a-z]?)(\d*)/.exec(rest)
         if (!token || !elementSymbols.has(token[1]) || (token[2].startsWith("0") && token[2] !== "")) return false
+        groupAtoms[groupAtoms.length - 1] += 1
         position += token[0].length
     }
-    return true
+    return groupAtoms.length === 1
 }
 
 function isPlausiblyBareSmiles(value: string): boolean {

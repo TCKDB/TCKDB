@@ -11,6 +11,7 @@ const REF_BODY = "aaaaaaaaaaaaaaaaaaaaaaaaaa"
 describe("classifyIdentifier", () => {
     it.each([
         ["H2O", "formula"], ["Cl2", "formula"], ["Ca", "formula"], ["Cr", "formula"],
+        ["N2H4", "formula"], ["(CH3)2CO", "formula"], ["Ca(OH)2", "formula"], ["((CH3)2C)2O", "formula"],
         ["spc_abcde234567abcde234567abcd", "species-ref"], ["spe_bcdef234567bcdef234567abcd", "species-entry-ref"],
         ["InChI=1S/H2O/h1H2", "inchi"], ["XLYOFNOQVPJJNP-UHFFFAOYSA-N", "inchi-key"],
     ])("classifies %s", (value, kind) => {
@@ -78,6 +79,18 @@ describe("classifyIdentifier", () => {
         expect(zero.valid).toBe(false)
         if (!uppercase.valid) expect(uppercase.message).toContain("26 lowercase base32 characters (a-z, 2-7)")
         if (!zero.valid) expect(zero.message).toContain("26 lowercase base32 characters (a-z, 2-7)")
+    })
+
+    it("reads a parenthesised group as a formula only when it carries a multiplier", () => {
+        // C(C)O and CC(C)C are SMILES; a digit after a closing parenthesis is not.
+        for (const smiles of ["C(C)O", "CC(C)C", "N(C)C"]) {
+            const result = classifyIdentifier(smiles)
+            expect(result.valid && result.identifier.kind).toBe("smiles")
+        }
+        for (const notFormula of ["(CH3", "CH3)2", "(CH3)0CO", "()2"]) {
+            const result = classifyIdentifier(notFormula)
+            expect(result.valid && result.identifier.kind).not.toBe("formula")
+        }
     })
 
     it("requires a deterministic prefix for formula/SMILES ambiguity", () => {

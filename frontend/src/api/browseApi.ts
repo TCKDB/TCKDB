@@ -598,7 +598,10 @@ export type BrowsePagination = z.infer<typeof paginationSchema>
 const speciesBrowseResponseSchema = z.object({
     records: z.array(scientificSpeciesRecordSchema),
     pagination: paginationSchema,
-    request: listRequestEchoSchema.optional(),
+    request: listRequestEchoSchema.extend({
+        /** The formula as sent, and what the archive searched for: the same formula in the stored (Hill) form. */
+        filter: z.object({ formula: z.string().nullish(), formula_searched: z.string().nullish() }).passthrough().nullish(),
+    }).optional(),
 }).passthrough()
 export type SpeciesBrowseRecord = z.infer<typeof scientificSpeciesRecordSchema>
 
@@ -738,7 +741,7 @@ const reactionBrowseResponseSchema = z.object({
  * entries holding no data of any tier. Each is `null` where the read makes no statement.
  */
 export type BrowseResult =
-    | { kind: "species" | "vdw"; records: SpeciesBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null; withoutData: WithoutDataEcho | null }
+    | { kind: "species" | "vdw"; records: SpeciesBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null; withoutData: WithoutDataEcho | null; formulaTyped: string | null; formulaSearched: string | null }
     | { kind: "transition_state"; records: TransitionStateBrowseRecord[]; pagination: BrowsePagination; referenceTier: null; withoutData: null }
     | { kind: "reaction"; records: ReactionBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null; withoutData: null }
 
@@ -762,7 +765,10 @@ export async function loadBrowse(
     const query = buildSpeciesBrowseQuery(kind, filters, offset, limit, includeWithoutData)
     const payload = await requestScientificJson(`/api/v1/scientific/species/browse?${query}`, signal)
     const parsed = parseScientificResponse(speciesBrowseResponseSchema, payload, "species browse")
-    return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: referenceTierOf(parsed), withoutData: withoutDataOf(parsed) }
+    return {
+        kind, records: parsed.records, pagination: parsed.pagination, referenceTier: referenceTierOf(parsed), withoutData: withoutDataOf(parsed),
+        formulaTyped: parsed.request?.filter?.formula ?? null, formulaSearched: parsed.request?.filter?.formula_searched ?? null,
+    }
 }
 
 // ---------------------------------------------------------------------------
