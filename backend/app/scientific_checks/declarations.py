@@ -52,6 +52,11 @@ from tckdb_schemas.fragments.calculation import (
     FreqResultPayload,
     assert_composite_result_arithmetic,
 )
+from tckdb_schemas.fragments.kinetics_arrhenius import (
+    W_KINETICS_ARRHENIUS_A_NOT_POSITIVE,
+    arrhenius_a_refusal,
+    summed_arrhenius_a_refusal,
+)
 from tckdb_schemas.fragments.kinetics_bath_gas import (
     BATH_GAS_SUM_TOLERANCE,
     W_KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT,
@@ -1868,6 +1873,29 @@ CHECK_A_FIT_IS_MEASURED_AGAINST_THE_TABLE_OF_ITS_DETERMINATION = ScientificCheck
     channel=CodeChannel.upload_warning,
     enforced_by=(PythonCheck(network_fit_error.persist_fit_errors),),
     escape_hatch="The deposit is accepted and no error is stored for a fit that could not be measured.",
+)
+
+
+# ---------------------------------------------------------------------------
+# Sign of an Arrhenius expression
+# ---------------------------------------------------------------------------
+
+CHECK_A_LONE_ARRHENIUS_EXPRESSION_HAS_A_POSITIVE_FINITE_A = ScientificCheck(
+    group="Sign of an Arrhenius expression",
+    sort_key=1,
+    code=(W_KINETICS_ARRHENIUS_A_NOT_POSITIVE,),
+    asserts=(
+        "An Arrhenius or modified-Arrhenius expression that stands alone (a single-fit record, a single-term "
+        "multi-Arrhenius set, a pressure with one PLOG entry, a falloff limit) has a finite, positive A, since "
+        "its rate has the sign of A at every temperature; a term of a sum may take either sign but must be finite."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(PythonCheck(arrhenius_a_refusal), PythonCheck(summed_arrhenius_a_refusal)),
+    escape_hatch=(
+        "Correct the fit or its units, or state the expression as one term of a sum (a DUPLICATE set or several "
+        "PLOG entries at one pressure) when a negative term is intended."
+    ),
 )
 
 

@@ -847,6 +847,8 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - The body's `context` names the things involved.
 - Message: '{field} is {a}: a lone Arrhenius expression needs a finite A greater than zero, and a term of a sum needs a finite A of either sign.'
 - Note: A lone Arrhenius expression (a single or modified Arrhenius rate, a falloff limit, or a PLOG pressure with one entry) has a pre-exponential factor that is not above zero, or any term, including a term of a sum, has a non-finite one.
+- Scientific check (block): An Arrhenius or modified-Arrhenius expression that stands alone (a single-fit record, a single-term multi-Arrhenius set, a pressure with one PLOG entry, a falloff limit) has a finite, positive A, since its rate has the sign of A at every temperature; a term of a sum may take either sign but must be finite.
+- If your chemistry is legitimate: Correct the fit or its units, or state the expression as one term of a sum (a DUPLICATE set or several PLOG entries at one pressure) when a negative term is intended.
 
 <a id="c-kinetics-bath-gas-at-high-pressure-limit"></a>
 

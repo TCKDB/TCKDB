@@ -1402,6 +1402,7 @@ class TestABathGasThatIsNotACompositionIsRefusedByName:
 #: ``test_scientific_check_register.py`` requires every envelope code to be named in this file; the test below makes
 #: the naming mean something, by opening the cited file and finding a test that posts a request and reads the code.
 PROVED_IN: dict[str, str] = {
+    "kinetics_arrhenius_a_not_positive": "api/test_api_kinetics_arrhenius_a.py",
     "network_channel_kind_mismatch": "workflows/test_network_channel_kind.py",
     "network_state_duplicate_composition": "workflows/test_network_pdep_duplicate_states.py",
     "network_state_duplicate_participant": "workflows/test_network_pdep_duplicate_states.py",

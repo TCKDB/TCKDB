@@ -8,6 +8,7 @@ New `tckdb_schemas.fragments.kinetics_arrhenius`: `arrhenius_a_refusal(a, *, fie
 - A single expression needs `a` above zero: a one- or modified-Arrhenius rate of any `n`, a falloff limit, and a PLOG pressure with one entry. A term of a sum (several entries at one pressure, or a multi-Arrhenius set) may have either finite sign; the summed rate is never evaluated. A non-finite `a` is refused on every term.
 - `a: null` and a positive `a` are unchanged.
 
+
 ## 0.209.1 - 2026-12-13
 
 No schema changed. The worked composite payloads move out of `PRODUCER_CONTRACT.md` into `WORKED_PAYLOADS.md` beside it (`python -m tckdb_schemas.contract --worked` prints its path, `tckdb_schemas.contract.worked_payloads_path()` returns it), and the excluded-routes table lists each reason once.
