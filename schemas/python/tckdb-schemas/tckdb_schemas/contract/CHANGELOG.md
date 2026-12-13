@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.210.4 - 2026-12-13
+
+No schema changed. `hessian_not_stored_unparseable` gains four `context.reason` values, each with its message sentence: `log_prints_no_hessian` (the log's frequency job prints no force-constant matrix that is read), `block_dimension_mismatch`, `masses_missing` and `mass_element_mismatch` (a Q-Chem mass-weighted Hessian block that cannot be un-weighted). A Q-Chem 6.1 log with `VIBMAN_PRINT 4` and no Cartesian block now stores its Hessian. A Gaussian, Molpro or Q-Chem log whose frequency job prints no readable Hessian carries `log_prints_no_hessian`; an ORCA output log and a log with no frequency job stay silent.
+
 ## 0.210.3 - 2026-12-13
 
 No schema changed. `output_log_job_not_bound` carries `reason` (`no_level_declared`, `no_job_of_type`, `level_mismatch`, `several_jobs_of_type`, `deck_does_not_tell_jobs_apart`) and `calculation_type`, and its sentence names the cause. It advises an input deck only for a Gaussian log whose jobs a deck can tell apart. A Q-Chem log binds an `irc` calculation to its `rpath` job, a `scan` to `pes_scan` and a `path_search` to `fsm`.

@@ -259,8 +259,8 @@ RENDERED: dict[str, str] = {
         "geometry to bind it to. The artifact itself is stored; only the Hessian is not."
     ),
     "hessian_not_stored_unparseable": (
-        "A Hessian was found in an uploaded artifact but not stored: it could not be read. The artifact "
-        "itself is stored; only the Hessian is not."
+        "No Hessian was stored from an uploaded artifact: none it holds could be read, or it prints none where one "
+        "was expected. The artifact itself is stored; only the Hessian is not."
     ),
     "hessian_not_stored_failed": (
         "A Hessian was found in an uploaded artifact but storing it failed. The artifact itself is stored; "
@@ -1948,6 +1948,24 @@ _HESSIAN_NOT_STORED = {
             "the archive lists its atoms in a form that is not read (a Z-matrix, or atomic numbers instead of "
             "element symbols), so the matrix cannot be tied to atoms."
         ),
+        "log_prints_no_hessian": (
+            "The log's frequency job prints no force-constant matrix that is read (Q-Chem: a Cartesian Hessian block, "
+            "or the mass-weighted block of VIBMAN_PRINT 4; Gaussian: a force-constant or archive block; Molpro: "
+            "print,hessian), so no Hessian was found to store."
+        ),
+        "block_dimension_mismatch": (
+            "A mass-weighted Hessian block was found in an uploaded log but not stored: its size or layout is not "
+            "that of a matrix over three times the atoms of the frame it is printed in."
+        ),
+        "masses_missing": (
+            "A mass-weighted Hessian block was found in an uploaded log but not stored: the job does not print a "
+            "mass for every atom of its frame to un-weight it with, and no mass is assumed."
+        ),
+        "mass_element_mismatch": (
+            "A mass-weighted Hessian block was found in an uploaded log but not stored: the masses the job prints "
+            "are not for the atoms of the frame the block is printed in (other elements, other atom count, or masses "
+            "that disagree), and no mass is assumed."
+        ),
         "archive_composite_geometry_mismatch": (
             "A Hessian was found in an uploaded artifact but not stored: the log has no force-constant block, and "
             "its archive block is a composite job's final one, whose atoms are at a different geometry from the "
@@ -2497,6 +2515,10 @@ _HESSIAN_REASONS = frozenset(
         "store_failed",
         "sent_as_hessian",
         "log_block_unreadable",
+        "log_prints_no_hessian",
+        "block_dimension_mismatch",
+        "masses_missing",
+        "mass_element_mismatch",
         "archive_block_unreadable",
         "archive_frame_inconsistent",
         "archive_atoms_unsupported",

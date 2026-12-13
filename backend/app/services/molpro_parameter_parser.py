@@ -696,6 +696,11 @@ def _statements(deck_lines: list[str]) -> list[tuple[str, str]]:
     return statements
 
 
+def deck_runs_frequencies(text: str) -> bool:
+    """Whether the deck the log echoes has a ``frequencies`` (or ``freq``) statement."""
+    return any(command in ("frequencies", "freq") for command, _ in _statements(_extract_deck_lines(text)))
+
+
 def _open_shell_variant(command: str) -> str | None:
     """``u`` or ``r`` for an unrestricted or partially spin-adapted coupled-cluster command."""
     return command[0] if command[0] in "ur" and command[1:].startswith("ccsd") else None

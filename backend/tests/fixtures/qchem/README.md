@@ -1,10 +1,12 @@
 # Q-Chem fixtures
 
-Real Q-Chem output logs, copied from the ARC and Arkane test data (both MIT-licensed) and, for `ch3oh_h_ts_freq_rpath`, from an ARC run of the group. User names and scratch paths are replaced with
-`user` and `/home/user`; cluster host names are left as printed; no number is edited.
+Real Q-Chem output logs, copied from the ARC and Arkane test data (both MIT-licensed) and, for `ch3oh_h_ts_freq_rpath` and
+`CH2OH_freq_QChem61.out`, from ARC runs of the group. User names and scratch paths are replaced with `user` and `/home/user`;
+no number is edited. Cluster host names are left as printed except in those two ARC-run logs, where they and the licensee are removed.
 
 | File | Source | Q-Chem | Contents |
 |---|---|---|---|
+| `CH2OH_freq_QChem61.out` | ARC run | 6.1.0 | hydroxymethyl radical, one frequency job with `VIBMAN_PRINT 4`: the mass-weighted Hessian only, no Cartesian block |
 | `C2H6_freq_QChem.out` | ARC `arc/testing/freq/C2H6_freq_QChem.out` | 4.4 | ethane, one frequency job (analytic Hessian) |
 | `CH4_sp.out` | Arkane `arkane/data/qchem/CH4_sp.out` | 4.4 | methane, one single-point job |
 | `ch3oh_h_ts_freq_rpath.in` | ARC Q-Chem 6.1 IRC run (group data) | n/a | the input deck of `ch3oh_h_ts_freq_rpath.out`: a frequency job, then an `rpath` job at the same level |

@@ -13,7 +13,7 @@ SI (J/m²); TCKDB keeps the program's native atomic units
 the single-point path keeps energies in Hartree. No unit conversion is
 applied here.
 
-Three source shapes are handled:
+Four source shapes are handled:
 
 * **Gaussian** — ``Force constants in Cartesian coordinates:`` block in the
   output log (the *last* one wins), printed as a lower-triangular set of
@@ -22,6 +22,9 @@ Three source shapes are handled:
   [a.u.]`` block in the output log, the same lower-triangular five-column
   layout (atom-axis row labels instead of integer indices).
   ``source = parsed_log``.
+* **Q-Chem** — the square ``Hessian of the SCF Energy`` / ``Final Hessian.`` block of a frequency job, or, when the
+  job prints none (6.1 with ``VIBMAN_PRINT 4``), its ``Mass-Weighted Hessian Matrix:`` block un-weighted with the
+  masses the job prints. ``source = parsed_log``; the second shape carries its own parser stamp.
 * **ORCA** — the ``$hessian`` block of a separate ``.hess`` file, a *full*
   (non-triangular) five-column layout whose first line is the matrix
   dimension. A ``.hess`` carries no program banner, so the caller
@@ -59,11 +62,20 @@ import re
 from dataclasses import dataclass
 
 from app.db.models.common import HessianSource
-from app.parser_registry import PARSERS
+from app.parser_registry import PARSERS, ParserInfo
 from app.services.ess_software_detection import detect_software_from_text
 
 #: Bumped when the parsing/packing contract changes; stored on every row.
 HESSIAN_PARSER = PARSERS.get("hessian")
+#: Stamped on a Q-Chem Hessian rebuilt from the mass-weighted block, so it is told apart from a printed one.
+QCHEM_MASS_WEIGHTED_PARSER = PARSERS.get("qchem_mass_weighted_hessian")
+
+#: Why a log's matrix was not read; each is a ``reason`` of ``hessian_not_stored_unparseable``.
+REASON_NO_HESSIAN = "log_prints_no_hessian"
+REASON_BLOCK_UNREADABLE = "log_block_unreadable"
+REASON_BLOCK_DIMENSION = "block_dimension_mismatch"
+REASON_MASSES_MISSING = "masses_missing"
+REASON_MASS_ELEMENT_MISMATCH = "mass_element_mismatch"
 
 #: Gaussian's output-log marker for the Cartesian force-constant matrix.
 GAUSSIAN_HESSIAN_MARKER = "Force constants in Cartesian coordinates:"
@@ -107,6 +119,7 @@ class ParsedHessian:
     lower_triangle_hartree_bohr2: list[float]
     source: HessianSource
     reference_coords_angstrom: list[tuple[str, float, float, float]] | None = None
+    parser: ParserInfo = HESSIAN_PARSER
 
 
 def _to_float(token: str) -> float:
@@ -425,18 +438,17 @@ def parse_orca_hess_force_constants(text: str) -> tuple[int, list[float]] | None
 
 def _parse_qchem_hessian(text: str) -> ParsedHessian | None:
     """The last frequency job's Hessian of a Q-Chem log, with the standard-orientation frame it is printed in."""
-    from app.services.qchem_parameter_parser import parse_hessian, parse_hessian_reference_atoms
+    from app.services.qchem_parameter_parser import read_hessian
 
-    result = parse_hessian(text)
-    frame = parse_hessian_reference_atoms(text)
-    if result is None or frame is None:
+    result = read_hessian(text)
+    if result.packed is None or result.natoms is None or result.frame is None:
         return None
-    natoms, packed = result
     return ParsedHessian(
-        natoms=natoms,
-        lower_triangle_hartree_bohr2=packed,
+        natoms=result.natoms,
+        lower_triangle_hartree_bohr2=result.packed,
         source=HessianSource.parsed_log,
-        reference_coords_angstrom=frame,
+        reference_coords_angstrom=result.frame,
+        parser=QCHEM_MASS_WEIGHTED_PARSER if result.mass_weighted else HESSIAN_PARSER,
     )
 
 

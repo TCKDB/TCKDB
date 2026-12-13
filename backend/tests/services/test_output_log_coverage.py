@@ -110,9 +110,13 @@ def test_input_geometry_row_matches_the_log_geometry_dispatch() -> None:
 
 
 def test_hessian_row_matches_the_hessian_dispatch(monkeypatch) -> None:
-    for module in (gaussian_parameter_parser, molpro_parameter_parser, qchem_parameter_parser):
+    for module in (gaussian_parameter_parser, molpro_parameter_parser):
         monkeypatch.setattr(module, "parse_hessian", lambda text: (1, [0.0] * 6))
-    monkeypatch.setattr(qchem_parameter_parser, "parse_hessian_reference_atoms", lambda text: [("H", 0.0, 0.0, 0.0)])
+    monkeypatch.setattr(
+        qchem_parameter_parser,
+        "read_hessian",
+        lambda text: qchem_parameter_parser.QchemHessianRead(natoms=1, packed=[0.0] * 6, frame=[("H", 0.0, 0.0, 0.0)]),
+    )
     monkeypatch.setattr(hessian_parsing, "parse_orca_hess_force_constants", lambda text: (1, [0.0] * 6))
     monkeypatch.setattr(hessian_parsing, "parse_orca_hess_reference_atoms", lambda text: None)
     wired = {

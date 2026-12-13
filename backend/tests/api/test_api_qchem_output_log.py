@@ -245,6 +245,84 @@ def test_a_44_frequency_log_stores_its_hessian_and_reads_its_settings(client):
     assert not [c for c in codes if c.startswith("hessian_not_stored")]
 
 
+LOG61 = "CH2OH_freq_QChem61.out"
+CH2OH = {"smiles": "[CH2]O", "multiplicity": 2}
+CH2OH_LEVEL = {"method": "wB97X-D3", "basis": "def2-TZVP"}
+
+
+def test_a_61_log_stores_the_hessian_rebuilt_from_its_mass_weighted_block(client):
+    calc_id = _create(
+        client,
+        xyz=_frame_xyz(LOG61),
+        calc_type="freq",
+        software={"name": "Q-Chem", "version": "6.1"},
+        **CH2OH,
+        **CH2OH_LEVEL,
+    )
+    resp = _attach(client, calc_id, _artifact(LOG61))
+
+    hessian = _hessian(client, calc_id)
+    assert hessian is not None and hessian.natoms == 5
+    assert hessian.source is HessianSource.parsed_log
+    assert (hessian.parser_name, hessian.parser_version) == ("qchem_mass_weighted_hessian", "1")
+    codes = _codes(resp)
+    assert not [c for c in codes if c.startswith("hessian_not_stored")]
+    for warning in resp.json()["warnings"]:
+        if warning["code"] == NOT_FULLY_READ:
+            assert "hessian" not in warning["context"]["not_read"]
+
+
+def test_a_61_hessian_is_reanalysed_against_its_own_print_format(client):
+    from app.db.models.calculation import CalculationFreqMode
+
+    calc_id = _create(
+        client,
+        xyz=_frame_xyz(LOG61),
+        calc_type="freq",
+        software={"name": "Q-Chem", "version": "6.1"},
+        **CH2OH,
+        **CH2OH_LEVEL,
+    )
+    _attach(client, calc_id, _artifact(LOG61))
+    session = client._db_session
+    frequencies = [
+        float(v) for line in (FIXTURES / LOG61).read_text().splitlines() if line.startswith(" Frequency:") for v in line.split()[1:]
+    ]
+    for index, value in enumerate(frequencies, start=1):
+        session.add(CalculationFreqMode(
+                calculation_id=calc_id, mode_index=index, frequency_cm1=value, is_imaginary=value < 0.0
+            ))
+    session.flush()
+    session.expire_all()
+
+    reanalysis = reanalyse_calculation(session, session.get(Calculation, calc_id))
+    assert reanalysis.hessian_print_format == HessianPrintFormat.qchem_mass_weighted_log.value
+    assert reanalysis.analysed and reanalysis.within_tolerance
+    assert reanalysis.stored_count == 9
+
+
+def test_a_61_log_without_its_blocks_is_stored_and_says_why_no_hessian(client):
+    text = (FIXTURES / LOG61).read_text()
+    cut = text.replace("Mass-Weighted Hessian Matrix:", "Something Else:")
+    assert cut != text
+    calc_id = _create(
+        client,
+        xyz=_frame_xyz(LOG61),
+        calc_type="freq",
+        software={"name": "Q-Chem", "version": "6.1"},
+        **CH2OH,
+        **CH2OH_LEVEL,
+    )
+    resp = _attach(client, calc_id, _artifact("no_blocks.out", content=cut.encode()))
+    assert _hessian(client, calc_id) is None
+    (warning,) = [w for w in resp.json()["warnings"] if w["code"] == "hessian_not_stored_unparseable"]
+    assert warning["context"]["reason"] == "log_prints_no_hessian"
+    assert warning["context"]["depositor_supplied"] == {"artifact_filename": "no_blocks.out"}
+    assert "A Hessian was found" not in warning["message"]
+    (coverage,) = [w for w in resp.json()["warnings"] if w["code"] == NOT_FULLY_READ] or [None]
+    assert coverage is None or "hessian" not in coverage["context"]["not_read"]
+
+
 def test_a_declared_level_the_log_contradicts_is_warned(client):
     calc_id = _create(
         client, xyz=_echoed_xyz("C2H6_freq_QChem.out"), calc_type="freq", **ETHANE, method="B3LYP", basis="6-311+G(d,p)"

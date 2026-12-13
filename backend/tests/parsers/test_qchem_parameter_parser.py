@@ -91,6 +91,7 @@ def test_a_passing_mention_of_q_chem_is_not_a_banner():
         ("ts004630.log", "5.1.0"),
         # The wrapper script prints "You are running Q-Chem version: 5.0.2"; the program banner says 5.1.0.
         ("formyl_azide.out", "5.1.0"),
+        ("CH2OH_freq_QChem61.out", "6.1.0"),
     ],
 )
 def test_the_version_is_the_program_banner_of_every_job(name, version):
@@ -676,8 +677,9 @@ def test_a_bound_job_carries_no_reason():
         parse_sp_energy_from_log,
     ],
 )
-def test_no_reader_raises_on_the_log_cclib_cannot_read(reader):
-    reader(_text("NO3_freq_QChem_fails_on_cclib.out"))
+@pytest.mark.parametrize("name", ["NO3_freq_QChem_fails_on_cclib.out", "CH2OH_freq_QChem61.out"])
+def test_no_reader_raises_on_the_hard_logs(reader, name):
+    reader(_text(name))
 
 
 def test_the_no3_log_reads_what_it_prints():
