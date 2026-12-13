@@ -237,9 +237,9 @@ def test_the_seaweedfs_capacity_signal_is_readable(seaweedfs_master, monkeypatch
         secret_key=artifact_storage.S3_SECRET_KEY,
         seaweedfs_master_url=seaweedfs_master,
     )
-    assert report is not None
     assert len(seen) == 1 and seen[0] is not None, seen
     assert not seen[0].below_min_free, seen[0]
+    assert report is not None
     assert report.volume_slot_bytes == seen[0].slot_room_bytes
 
 
