@@ -22,6 +22,7 @@
 .record-table-facet-button,
 .record-table-chip,
 .record-table-clear,
+.record-table-done,
 .record-table-back {
     padding: .3rem .65rem;
     border: 1px solid var(--control-border);
@@ -36,6 +37,7 @@
 .record-table-facet-button:hover,
 .record-table-chip:hover,
 .record-table-clear:hover,
+.record-table-done:hover,
 .record-table-back:hover {
     border-color: var(--accent);
     background: var(--accent-50);
@@ -57,6 +59,7 @@
 .record-table-facet-button:focus-visible,
 .record-table-chip:focus-visible,
 .record-table-clear:focus-visible,
+.record-table-done:focus-visible,
 .record-table-back:focus-visible,
 .record-table-sort:focus-visible,
 .facet-choice input:focus-visible,
@@ -92,16 +95,6 @@
     letter-spacing: var(--type-ui-tracking);
 }
 
-.facet-roles {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-1) var(--s-4);
-}
-
-.facet-roles legend {
-    width: 100%;
-}
-
 .facet-values {
     display: grid;
     gap: var(--s-1);
@@ -115,6 +108,10 @@
     gap: var(--s-2);
     padding: var(--s-1) 0;
     color: var(--ink);
+}
+
+.record-table-done {
+    justify-self: start;
 }
 
 .facet-choice-label {
@@ -327,6 +324,7 @@
     .record-table-facet-button,
     .record-table-chip,
     .record-table-clear,
+    .record-table-done,
     .record-table-back {
         min-height: 44px;
     }
@@ -739,4 +737,21 @@
     .record-table-view-panel {
         position: static;
     }
+}
+
+/* A filter that leaves no record: one row in the table says so and holds the way back. */
+.record-table-empty td {
+    padding: var(--s-4);
+}
+
+.record-table-empty-words {
+    margin: 0 0 var(--s-2);
+    color: var(--ink);
+}
+
+.record-table-empty-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
 }

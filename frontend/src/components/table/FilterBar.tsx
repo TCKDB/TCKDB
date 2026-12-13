@@ -1,63 +1,55 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { FacetMenu, type FacetOption } from "./FacetMenu"
-import type { FacetRole } from "./columns"
 
 /** One facet as the toolbar needs it: what to call it, what it offers and what is ticked. */
 export type FacetView = {
     id: string
     label: string
-    roles?: readonly FacetRole[]
-    role: string
     options: readonly FacetOption[]
-    selected: readonly string[]
+    /** How many choices are ticked, which is what the button counts. */
+    selected: number
     emptyNote?: string
     /** Offered in the "More filters" panel instead of as a button of its own. */
     more?: boolean
 }
 
 /**
- * `Filter:` and one button per facet, each opening its panel under the row. A panel is a plain disclosure, not a menu:
- * Escape or a click elsewhere closes it, and Escape returns focus to its button.
+ * `Filter:` and one button per facet, each opening its panel under the row. A panel is a plain disclosure, not a menu,
+ * and it stays open until the reader closes it: its button again, its Done button or Escape (the last two return focus
+ * to the button), or by opening another panel of this bar, which takes its place. A click elsewhere on the page or a
+ * scroll leaves it open, so a reader choosing several options is not sent back to the start.
  */
-export function FilterBar({ facets, onValues, onRole, more, moreCount = 0 }: {
+export function FilterBar({ facets, onToggle, more, moreCount = 0 }: {
     facets: readonly FacetView[]
-    onValues: (facetId: string, values: string[]) => void
-    onRole: (facetId: string, role: string) => void
+    onToggle: (facetId: string, option: FacetOption, checked: boolean) => void
     /** The ranges and coverage filters, and the facets marked `more`; offered under one "More filters" button. */
     more?: ReactNode
     moreCount?: number
 }) {
     const [open, setOpen] = useState<string | null>(null)
     const base = useId()
-    const wrapper = useRef<HTMLDivElement | null>(null)
     const focusPanel = useRef(false)
-    useEffect(() => {
-        if (open === null) return undefined
-        const away = (event: PointerEvent) => {
-            if (wrapper.current && !wrapper.current.contains(event.target as Node)) setOpen(null)
-        }
-        document.addEventListener("pointerdown", away)
-        return () => document.removeEventListener("pointerdown", away)
-    }, [open])
     // The panel sits after the whole row of buttons; opened with the keyboard, focus goes into it rather than past the other buttons.
     useEffect(() => {
         if (open === null || !focusPanel.current) return
         focusPanel.current = false
         document.getElementById(`${base}-${open}-panel`)?.querySelector<HTMLElement>("input")?.focus()
     }, [open, base])
+    const close = () => {
+        const trigger = open === null ? null : document.getElementById(`${base}-${open}`)
+        setOpen(null)
+        trigger?.focus()
+    }
     const buttons = facets.filter((facet) => !facet.more)
     const stacked = facets.filter((facet) => facet.more)
     const shown = buttons.find((facet) => facet.id === open)
     return (
         <div
-            ref={wrapper}
             className="record-table-filter"
             onKeyDown={(event) => {
                 if (event.key !== "Escape" || open === null) return
                 event.stopPropagation()
-                const trigger = document.getElementById(`${base}-${open}`)
-                setOpen(null)
-                trigger?.focus()
+                close()
             }}
         >
             <div className="record-table-filter-row">
@@ -75,7 +67,7 @@ export function FilterBar({ facets, onValues, onRole, more, moreCount = 0 }: {
                             setOpen(open === facet.id ? null : facet.id)
                         }}
                     >
-                        {facet.label}{facet.selected.length > 0 && <span className="record-table-facet-count"> ({facet.selected.length})</span>}
+                        {facet.label}{facet.selected > 0 && <span className="record-table-facet-count"> ({facet.selected})</span>}
                     </button>
                 ))}
                 {more !== undefined && (
@@ -102,28 +94,22 @@ export function FilterBar({ facets, onValues, onRole, more, moreCount = 0 }: {
                             key={facet.id}
                             id={`${base}-${facet.id}-panel`}
                             label={facet.label}
-                            roles={facet.roles}
-                            role={facet.role}
                             options={facet.options}
-                            selected={facet.selected}
                             emptyNote={facet.emptyNote}
-                            onRole={(role) => onRole(facet.id, role)}
-                            onToggle={(value, checked) => onValues(facet.id, checked ? [...facet.selected, value] : facet.selected.filter((candidate) => candidate !== value))}
+                            onToggle={(option, checked) => onToggle(facet.id, option, checked)}
                         />
                     ))}
+                    <button type="button" className="record-table-done" onClick={close}>Done</button>
                 </div>
             )}
             {shown && (
                 <FacetMenu
                     id={`${base}-${shown.id}-panel`}
                     label={shown.label}
-                    roles={shown.roles}
-                    role={shown.role}
                     options={shown.options}
-                    selected={shown.selected}
                     emptyNote={shown.emptyNote}
-                    onRole={(role) => onRole(shown.id, role)}
-                    onToggle={(value, checked) => onValues(shown.id, checked ? [...shown.selected, value] : shown.selected.filter((candidate) => candidate !== value))}
+                    onToggle={(option, checked) => onToggle(shown.id, option, checked)}
+                    onDone={close}
                 />
             )}
         </div>

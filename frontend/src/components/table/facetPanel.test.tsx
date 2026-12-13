@@ -1,0 +1,339 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import axe from "axe-core"
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom"
+import { afterEach, describe, expect, it } from "vitest"
+import type { LevelOfTheory } from "../../api/scientificSchemas"
+import type { StatmechRecord } from "../../api/statmechApi"
+import type { ThermoRecord } from "../../api/thermoApi"
+import { statmechRow, thermoRow } from "../../domain/entryNumbers"
+import { LocationProbe } from "../../test/LocationProbe"
+import { Announcer } from "../Announcer"
+import { NumbersTable } from "../NumbersTable"
+
+afterEach(cleanup)
+
+const lot = (ref: string, method: string, basis: string): LevelOfTheory => ({ method, basis, level_of_theory_ref: ref, display: `${method}/${basis}` }) as LevelOfTheory
+const E1 = lot("lot_e1", "ccsdt", "ccpvtz")
+const E2 = lot("lot_e2", "mp2", "ccpvdz")
+const G1 = lot("lot_g1", "b3lyp", "def2tzvp")
+const G2 = lot("lot_g2", "wb97xd", "def2tzvp")
+const orca = { software_release_ref: "s_orca", software: "ORCA", version: "6.0.0" }
+const gaussian = { software_release_ref: "s_g16", software: "Gaussian", version: "16" }
+const arkane = { software_release_ref: "s_ark", software: "Arkane", version: "4.0.0" }
+const arc = { workflow_tool_release_ref: "w_arc", workflow_tool: "ARC", version: "1.1.0" }
+
+type Spec = { ref: string; h: number; review?: string; energy?: LevelOfTheory; geometry?: LevelOfTheory; program?: unknown; tool?: unknown }
+
+function record(spec: Spec): ThermoRecord {
+    const geometry = spec.geometry ?? G1
+    return {
+        thermo_ref: spec.ref, scientific_origin: "computed", model_kind: "nasa", review: { status: spec.review ?? "not_reviewed" },
+        h298_kj_mol: spec.h, s298_j_mol_k: 200, enthalpy_reference_kind: "formation_298k", phase: "gas",
+        levels: { geometry, frequency: geometry, energy: spec.energy ?? E1, energy_source: "sp" },
+        calculation_settings: [{ role: "energy", calculation_ref: `calc_${spec.ref}`, calculation_type: "sp" }],
+        provenance: {
+            primary_calculation: { calculation_ref: `calc_${spec.ref}`, calculation_type: "sp", geometry_validation_status: "ok", scf_stability_status: "ok", software: spec.program ?? orca },
+            software_release: arkane,
+            workflow_tool_release: spec.tool === null ? null : (spec.tool ?? arc),
+        },
+    } as unknown as ThermoRecord
+}
+
+const SPECS: Spec[] = [
+    { ref: "t1", h: 10, review: "approved" },
+    { ref: "t2", h: -5, energy: E2, program: gaussian },
+    { ref: "t3", h: 7, geometry: G2, tool: null },
+    { ref: "t4", h: 30, review: "approved", energy: E2, geometry: G2, program: gaussian },
+]
+
+const source = (role: string, type: string, level: LevelOfTheory, program: unknown) => ({ role, calculation_ref: `calc_${type}`, calculation_type: type, review: { status: "not_reviewed" }, level_of_theory: level, software_release: program })
+
+function statmech(ref: string): StatmechRecord {
+    return {
+        statmech: { statmech_ref: ref, scientific_origin: "computed", statmech_treatment: "rrho_1d", rigid_rotor_kind: "asymmetric_top", review: { status: "not_reviewed" } },
+        software_release: arkane, workflow_tool_release: arc,
+        levels: { geometry: G1, frequency: G1, energy: E1, energy_source: "sp" },
+        source_calculations: [source("opt", "opt", G1, gaussian), source("freq", "freq", G1, gaussian), source("sp", "sp", E1, orca)],
+    } as unknown as StatmechRecord
+}
+
+function Nav() {
+    const navigate = useNavigate()
+    return (
+        <>
+            <button type="button" onClick={() => navigate("/other")}>Go elsewhere</button>
+            <button type="button" onClick={() => navigate(-1)}>Go back</button>
+        </>
+    )
+}
+
+function show(entry = "/", specs: Spec[] = SPECS) {
+    const rows = [...specs.map((spec) => thermoRow(record(spec))), statmechRow(statmech("s1")), statmechRow(statmech("s2"))]
+    return render(
+        <MemoryRouter initialEntries={[entry]}>
+            <Routes>
+                <Route path="/" element={(
+                    <>
+                        <NumbersTable
+                            rows={rows} caption="Values" label="Values table" groupLabels={new Map()} hrefs={() => ({ to: null, entryPath: null })}
+                            tableIds={{ thermo: "thermo", statmech: "statmech" }} listComplete={{ thermo: true, statmech: true }}
+                        />
+                        <Nav />
+                    </>
+                )}
+                />
+                <Route path="/other" element={<Nav />} />
+            </Routes>
+            <LocationProbe />
+            <Announcer />
+        </MemoryRouter>,
+    )
+}
+
+const block = (kind: "thermo" | "statmech") => screen.getByRole("heading", { name: kind === "thermo" ? /^Thermochemistry/ : /^Statistical mechanics/ }).closest(".entry-numbers-kind-block") as HTMLElement
+const ids = () => Array.from(document.querySelectorAll("#thermo-t1, #thermo-t2, #thermo-t3, #thermo-t4")).map((row) => row.id.replace("thermo-", ""))
+const search = () => screen.getByTestId("location-search").textContent
+const facetButton = (kind: "thermo" | "statmech", name: string | RegExp) => within(block(kind)).getByRole("button", { name })
+const panel = (kind: "thermo" | "statmech", name: string) => within(block(kind)).queryByRole("group", { name: `${name} filter` })
+
+describe("a facet panel stays open until the reader closes it", () => {
+    it("stays open, with its ticks, when the reader clicks elsewhere on the page or scrolls", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", "Program"))
+        await user.click(within(panel("thermo", "Program") as HTMLElement).getByRole("checkbox", { name: /^ORCA 6 · energy/ }))
+        await user.click(document.body)
+        await user.click(block("thermo").querySelector("table") as HTMLElement)
+        fireEvent.scroll(window)
+        fireEvent.scroll(document.body)
+        expect(panel("thermo", "Program")).not.toBeNull()
+        expect(facetButton("thermo", /^Program/)).toHaveAttribute("aria-expanded", "true")
+        expect(within(panel("thermo", "Program") as HTMLElement).getByRole("checkbox", { name: /^ORCA 6 · energy/ })).toBeChecked()
+        expect(ids()).toEqual(["t1", "t3"])
+    })
+
+    it("closes on its own button, on Done (focus back on the button) and on Escape (the same)", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", "Status"))
+        await user.click(facetButton("thermo", "Status"))
+        expect(panel("thermo", "Status")).toBeNull()
+        await user.click(facetButton("thermo", "Status"))
+        await user.click(within(panel("thermo", "Status") as HTMLElement).getByRole("button", { name: "Done" }))
+        expect(panel("thermo", "Status")).toBeNull()
+        expect(facetButton("thermo", "Status")).toHaveFocus()
+        await user.click(facetButton("thermo", "Status"))
+        await user.keyboard("{Escape}")
+        expect(panel("thermo", "Status")).toBeNull()
+        expect(facetButton("thermo", "Status")).toHaveFocus()
+    })
+
+    it("swaps panels inside one table and leaves the other table's panel alone", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", "Status"))
+        await user.click(facetButton("statmech", /^Level of theory/))
+        expect(panel("thermo", "Status")).not.toBeNull()
+        expect(panel("statmech", "Level of theory")).not.toBeNull()
+        await user.click(facetButton("thermo", /^Program/))
+        expect(panel("thermo", "Status")).toBeNull()
+        expect(panel("thermo", "Program")).not.toBeNull()
+        expect(panel("statmech", "Level of theory")).not.toBeNull()
+        await user.click(facetButton("thermo", "More filters"))
+        expect(panel("thermo", "Program")).toBeNull()
+        expect(within(block("thermo")).getByRole("group", { name: "More filters" })).toBeVisible()
+        expect(panel("statmech", "Level of theory")).not.toBeNull()
+    })
+
+    it("closes the More filters panel with its own Done button", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", "More filters"))
+        await user.click(within(within(block("thermo")).getByRole("group", { name: "More filters" })).getByRole("button", { name: "Done" }))
+        expect(within(block("thermo")).queryByRole("group", { name: "More filters" })).toBeNull()
+        expect(facetButton("thermo", "More filters")).toHaveFocus()
+    })
+
+    it("has no axe violation with a panel open", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", /^Level of theory/))
+        const result = await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } })
+        expect(result.violations.map((violation) => violation.id)).toEqual([])
+    })
+})
+
+describe("options pair a value with the step it ran in", () => {
+    it("has no role radio and no 'any' choice in any facet", async () => {
+        const user = userEvent.setup()
+        show()
+        for (const name of ["Level of theory", "Program"]) {
+            await user.click(facetButton("thermo", new RegExp(`^${name}`)))
+            expect(within(panel("thermo", name) as HTMLElement).queryByRole("radio")).toBeNull()
+            expect(panel("thermo", name)).not.toHaveTextContent(/\bany\b/i)
+        }
+    })
+
+    it("lists each program with the step it ran, only where that pair occurs", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", /^Program/))
+        const boxes = within(panel("thermo", "Program") as HTMLElement).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)
+        expect(boxes).toEqual(["Arkane 4 · fitting (4)", "Gaussian 16 · energy (2)", "ORCA 6 · energy (2)"])
+    })
+
+    it("lists a level with its step, and merges a level used in the same steps on every record into one option", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", /^Level of theory/))
+        const boxes = within(panel("thermo", "Level of theory") as HTMLElement).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)
+        expect(boxes).toEqual([
+            "b3lyp/def2tzvp · geometry, frequencies (2)", "ccsdt/ccpvtz · energy (2)", "mp2/ccpvdz · energy (2)", "wb97xd/def2tzvp · geometry, frequencies (2)",
+        ])
+    })
+
+    it("ticks a merged option into one pair per step, and its chip names every step", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", /^Level of theory/))
+        await user.click(screen.getByRole("checkbox", { name: /^b3lyp\/def2tzvp · geometry, frequencies/ }))
+        expect(search()).toBe("?thermo.level=lot_g1.geometry&thermo.level=lot_g1.frequency")
+        expect(ids()).toEqual(["t1", "t2"])
+        expect(screen.getByRole("button", { name: "Remove filter Level of theory: b3lyp/def2tzvp · geometry, frequencies" })).toBeVisible()
+        expect(facetButton("thermo", /^Level of theory/)).toHaveTextContent("Level of theory (1)")
+    })
+
+    it("keeps records with either of two ticked options, and writes refs and steps, never labels", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", /^Program/))
+        await user.click(screen.getByRole("checkbox", { name: /^Gaussian 16 · energy/ }))
+        expect(ids()).toEqual(["t2", "t4"])
+        await user.click(screen.getByRole("checkbox", { name: /^Arkane 4 · fitting/ }))
+        expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
+        expect(search()).toBe("?thermo.program=s_g16.energy&thermo.program=s_ark.fitting")
+        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Program: Gaussian 16 · energy")
+        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Program: Arkane 4 · fitting")
+        expect(facetButton("thermo", /^Program/)).toHaveTextContent("Program (2)")
+    })
+
+    it("never lists an option with count 0, and keeps a ticked one the other filters now exclude, reading it in words", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", /^Program/))
+        await user.click(screen.getByRole("checkbox", { name: /^Gaussian 16 · energy/ }))
+        await user.click(facetButton("thermo", /^Level of theory/))
+        const levels = within(panel("thermo", "Level of theory") as HTMLElement)
+        expect(levels.queryByRole("checkbox", { name: /ccsdt/ })).toBeNull()
+        for (const box of levels.getAllByRole("checkbox")) expect(box.closest("label")).not.toHaveTextContent("(0)")
+        await user.click(facetButton("thermo", /^Program/))
+        await user.click(screen.getByRole("checkbox", { name: /^ORCA 6 · energy/ }))
+        await user.click(facetButton("thermo", /^Level of theory/))
+        await user.click(screen.getByRole("checkbox", { name: /^mp2\/ccpvdz · energy/ }))
+        expect(ids()).toEqual(["t2", "t4"])
+        await user.click(facetButton("thermo", /^Program/))
+        const programs = within(panel("thermo", "Program") as HTMLElement)
+        expect(programs.getByRole("checkbox", { name: /^ORCA 6 · energy \(none with the other filters\)/ })).toBeChecked()
+        expect(programs.getByRole("checkbox", { name: /^Gaussian 16 · energy \(2\)/ })).toBeChecked()
+        for (const box of programs.getAllByRole("checkbox")) expect(box.closest("label")).not.toHaveTextContent("(0)")
+    })
+
+    it("counts the plain lists the same way: no zero, a ticked option in words", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", /^Status/))
+        await user.click(screen.getByRole("checkbox", { name: /^approved/ }))
+        await user.click(facetButton("thermo", /^Workflow tool/))
+        expect(screen.queryByRole("checkbox", { name: /none recorded/ })).toBeNull()
+        expect(screen.getByRole("checkbox", { name: "ARC (2)" })).toBeVisible()
+    })
+})
+
+describe("a link and the reader's own filters", () => {
+    it("reads an old link with a role: the pair becomes a chip and the address is rewritten without the role", () => {
+        show("/?thermo.program=ORCA&thermo.program.role=energy&conformer=cg_1")
+        expect(ids()).toEqual(["t1", "t3"])
+        expect(screen.getByRole("button", { name: "Remove filter Program: ORCA 6 · energy" })).toBeVisible()
+        expect(search()).toBe("?conformer=cg_1&thermo.program=s_orca.energy")
+        expect(screen.queryByText(/no longer applies/)).toBeNull()
+    })
+
+    it("reads an old level link with no role as the energy level", () => {
+        show("/?thermo.level=lot_e2")
+        expect(ids()).toEqual(["t2", "t4"])
+        expect(search()).toBe("?thermo.level=lot_e2.energy")
+    })
+
+    it("counts an old link whose pair does not exist in the note, and leaves no filter", () => {
+        show("/?thermo.program=ORCA&thermo.program.role=fitting")
+        expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
+        expect(screen.getByText("1 filter from the link no longer applies.")).toBeVisible()
+        expect(search()).toBe("")
+    })
+
+    it("drops a pair from a link that no record has, and keeps the others", () => {
+        show("/?thermo.program=s_orca.energy&thermo.program=s_orca.fitting&thermo.status=gone")
+        expect(ids()).toEqual(["t1", "t3"])
+        expect(screen.getByText("2 filters from the link no longer apply.")).toBeVisible()
+        expect(search()).toBe("?thermo.program=s_orca.energy")
+    })
+
+    it("names only the step a link ticked when it ticked part of a merged option, and finishes the option when it is ticked", async () => {
+        const user = userEvent.setup()
+        show("/?thermo.level=lot_g1.geometry")
+        expect(ids()).toEqual(["t1", "t2"])
+        expect(screen.getByRole("button", { name: "Remove filter Level of theory: b3lyp/def2tzvp · geometry" })).toBeVisible()
+        await user.click(facetButton("thermo", /^Level of theory\s*\(1\)/))
+        const box = screen.getByRole("checkbox", { name: /^b3lyp\/def2tzvp · geometry, frequencies/ })
+        expect(box).not.toBeChecked()
+        await user.click(box)
+        expect(box).toBeChecked()
+        expect(search()).toBe("?thermo.level=lot_g1.geometry&thermo.level=lot_g1.frequency")
+        expect(screen.getByRole("button", { name: "Remove filter Level of theory: b3lyp/def2tzvp · geometry, frequencies" })).toBeVisible()
+    })
+
+    it("keeps the filters the reader set when the page is left and come back to", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", /^Program/))
+        await user.click(screen.getByRole("checkbox", { name: /^Gaussian 16 · energy/ }))
+        await user.click(facetButton("thermo", /^Status/))
+        await user.click(screen.getByRole("checkbox", { name: /^approved/ }))
+        const before = search()
+        expect(before).toContain("thermo.program=s_g16.energy")
+        await user.click(screen.getByRole("button", { name: "Go elsewhere" }))
+        await user.click(screen.getByRole("button", { name: "Go back" }))
+        expect(search()).toBe(before)
+        expect(screen.queryByText(/no longer applies/)).toBeNull()
+    })
+
+    it("keeps a filter from the link that leaves no record across a return, and does not report it", async () => {
+        const user = userEvent.setup()
+        show("/?thermo.level=lot_e1.energy&thermo.program=s_g16.energy")
+        expect(ids()).toEqual([])
+        await user.click(screen.getByRole("button", { name: "Go elsewhere" }))
+        await user.click(screen.getByRole("button", { name: "Go back" }))
+        expect(ids()).toEqual([])
+        expect(search()).toBe("?thermo.level=lot_e1.energy&thermo.program=s_g16.energy")
+        expect(screen.queryByText(/no longer applies/)).toBeNull()
+    })
+})
+
+describe("a filter that leaves no record", () => {
+    it("says so in the table, with the chips and exactly one Clear all, and Clear all brings the rows back", async () => {
+        const user = userEvent.setup()
+        show("/?thermo.level=lot_e1.energy&thermo.program=s_g16.energy")
+        expect(ids()).toEqual([])
+        const body = within(block("thermo")).getByText("No record matches these filters.").closest("tbody") as HTMLElement
+        expect(within(body).getByRole("button", { name: "Remove filter Level of theory: ccsdt/ccpvtz · energy" })).toBeVisible()
+        expect(within(body).getByRole("button", { name: "Remove filter Program: Gaussian 16 · energy" })).toBeVisible()
+        expect(within(block("thermo")).getAllByRole("button", { name: "Clear all" })).toHaveLength(1)
+        expect(within(block("thermo")).getAllByRole("button", { name: /^Remove filter Program/ })).toHaveLength(1)
+        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Showing 0 of 4 records")
+        await user.click(within(block("thermo")).getByRole("button", { name: "Clear all" }))
+        expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+        expect(facetButton("thermo", "Status")).toHaveFocus()
+    })
+})

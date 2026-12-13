@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest"
 import { afterEach } from "vitest"
 import { configure } from "@testing-library/react"
 import { resetAllRequestCaches } from "../api/requestCache"
+import { forgetCheckedLinks } from "../components/table/useTableUrlState"
 
 /**
  * Testing Library's default `asyncUtilTimeout` is 1000ms, which is tuned for
@@ -39,6 +40,8 @@ configure({ asyncUtilTimeout: 5000 })
  */
 afterEach(() => {
     resetAllRequestCaches()
+    // A table's link is checked once per page load; each test is a fresh page load.
+    forgetCheckedLinks()
     // A title left by one test must not satisfy the next test's assertion.
     document.title = ""
 })
