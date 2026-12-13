@@ -374,7 +374,7 @@ def _replay_calculation_artifact(
     fresh_sha256 = hashlib.sha256(content).hexdigest()
     fresh_bytes = len(content)
 
-    # Replayed as is: the sidecar's idempotency key was minted for the file's own bytes.
+    # Replayed as is: the key covers the file's raw content, so this matches a first send in any encoding.
     declared_sha = sidecar.get("sha256")
     declared_bytes = sidecar.get("bytes")
     if declared_sha is not None and declared_sha.lower() != fresh_sha256:

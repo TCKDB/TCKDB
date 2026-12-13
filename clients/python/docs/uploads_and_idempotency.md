@@ -40,7 +40,7 @@ client.upload_artifacts(plan, batch_by_calculation=True, content_encoding="zstd"
 - The file travels as one zstd frame, with the raw file's `sha256` and `bytes`. `zstd_level` is 1 to 19 (default 3).
 - The server's limits apply to the raw file: 64 MiB per file and 200 MiB per request. `INLINE_TOTAL_BUDGET_BYTES` counts the frame, so more files fit inline.
 - The server stores and serves the raw file, exactly as for an uncompressed upload; the same file sent both ways is one stored object.
-- An idempotency key covers the request as sent. The same key with the same compressed body replays; the same key with the other encoding is a different request and answers 409.
+- An idempotency key covers each file's raw content and the request's other fields, not the encoding. The same key with the same file as identity, as zstd or at another `zstd_level` replays; a changed byte, filename or kind answers 409.
 - A server that predates `content_encoding` answers 422 `extra_forbidden`. A replayed sidecar (`replay`) always sends the file as is.
 
 ## Idempotency keys
