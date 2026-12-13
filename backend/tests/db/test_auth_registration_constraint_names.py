@@ -154,3 +154,11 @@ def test_the_mapping_covers_the_two_columns_the_model_declares_unique(db_session
     assert columns.get("uq_app_user_email") == {"email"}, columns
     assert "username_taken" in REGISTRATION_CONFLICTS["uq_app_user_username"]
     assert "email_taken" in REGISTRATION_CONFLICTS["uq_app_user_email"]
+
+
+def test_every_constraint_approval_classifies_exists_and_covers_each_unique_rule(db_session):
+    """Approval names username, address and ORCID iD, so its mapping must hold every ``app_user`` uniqueness rule."""
+    from app.services.account_requests import APPROVAL_CONFLICTS
+
+    live = _live_unique_constraint_names(db_session, AppUser.__tablename__)
+    assert set(APPROVAL_CONFLICTS) == live

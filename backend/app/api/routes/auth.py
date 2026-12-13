@@ -25,15 +25,19 @@ from app.api.server_faults import ServerFaultRoute
 from app.db.models.api_key import ApiKey
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole
+from app.schemas.entities.account_request import InviteInspectResponse, InviteRedeemBody, InviteTokenBody
 from app.schemas.entities.contributor_group import MyGroup
 from app.services.auth import (
     API_KEY_HEADER,
     DUMMY_PASSWORD_HASH,
     SESSION_COOKIE_NAME,
+    InviteRefused,
+    check_invite,
     create_api_key,
     create_session,
     hash_password,
     password_needs_rehash,
+    redeem_invite,
     revoke_api_key,
     revoke_session,
     session_ttl_for_role,
@@ -136,6 +140,17 @@ def _set_session_cookie(response: Response, token: str, ttl: timedelta) -> None:
         httponly=settings.session_cookie_httponly,
         samesite=settings.session_cookie_samesite,
         secure=settings.session_cookie_secure,
+    )
+
+
+def _me_response(user: AppUser) -> MeResponse:
+    return MeResponse(
+        id=user.id,
+        username=user.username,
+        email=user.email,
+        full_name=user.full_name,
+        role=user.role,
+        is_active=user.is_active,
     )
 
 
@@ -277,6 +292,52 @@ def register(
         role=user.role,
         is_active=user.is_active,
     )
+
+
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _invite_refusal(exc: InviteRefused) -> HTTPException:
+    if exc.status == 403:
+        # The sentence login gives an inactive account.
+        return HTTPException(status_code=403, detail=exc.detail)
+    return HTTPException(status_code=exc.status, detail=f"{exc.code}: {exc.detail}")
+
+
+@router.post("/invites/inspect", response_model=InviteInspectResponse)
+def inspect_invite(
+    body: InviteTokenBody,
+    response: Response,
+    session: Session = Depends(get_db),
+) -> InviteInspectResponse:
+    """Who an unspent invite link is for and when it expires, without using it up.
+
+    The token travels in the body so it never sits in a URL. The refusals are those of redeeming.
+    """
+    response.headers.update(_NO_STORE)
+    try:
+        invite, user = check_invite(session, body.token)
+    except InviteRefused as exc:
+        raise _invite_refusal(exc) from None
+    return InviteInspectResponse(username=user.username, full_name=user.full_name, expires_at=invite.expires_at)
+
+
+@router.post("/invites/redeem", response_model=MeResponse, status_code=201)
+def redeem_invite_link(
+    body: InviteRedeemBody,
+    response: Response,
+    session: Session = Depends(get_write_db, scope="function"),
+) -> MeResponse:
+    """Set the password of the account an invite link names, spend the link and start a session for it."""
+    response.headers.update(_NO_STORE)
+    try:
+        user = redeem_invite(session, body.token, body.password)
+    except InviteRefused as exc:
+        raise _invite_refusal(exc) from None
+    ttl = session_ttl_for_role(user.role)
+    _, token = create_session(session, user, ttl=ttl)
+    _set_session_cookie(response, token, ttl)
+    return _me_response(user)
 
 
 @router.post("/login", response_model=MeResponse)

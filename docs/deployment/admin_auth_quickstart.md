@@ -44,6 +44,12 @@ The script is idempotent:
   unless you pass `--force-role-change`. Without it the script exits with
   code 2 and says so.
 
+Accounts can also come from the request queue: an administrator approves a
+request at `POST /admin/account-requests/{request_ref}/approve`, which creates
+the account and returns a one-time invite link token for the person to set
+their own password. `backend/scripts/purge_account_requests.py` clears the
+personal fields of old decided requests and can run from cron.
+
 ## 2. Log in and mint an API key
 
 Use [`tckdb_auth.sh`](../../backend/scripts/tckdb_auth.sh) with any instance:

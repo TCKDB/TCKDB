@@ -665,6 +665,12 @@ class ApiCode:
 #: this from :mod:`app.scientific_checks`, whose entries claim something a
 #: referee could argue with and must stay expensive.
 CATALOGUE: tuple[ApiCode, ...] = (
+    ApiCode("account_has_credential", 409, Surface.message_prefix,
+            "backend/app/services/auth.py",
+            note="An invite link or a re-issue was asked for an account that already has a password; a password reset is not an invite."),
+    ApiCode("account_inactive", 409, Surface.message_prefix,
+            "backend/app/api/routes/admin_accounts.py",
+            note="Re-issuing an invite link for a disabled account. Redeeming a link for one answers the sentence login gives, with no code."),
     ApiCode("account_not_allowlisted", 422, Surface.message_prefix,
             "backend/app/services/deposit/build.py",
             reach=Reach.guard,
@@ -672,6 +678,19 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "An app_user row is not in the author allowlist the build was given. "
                 "Raised by the publication-deposit builder (backend/scripts/ops/build_publication_deposit.py) or the deposit service it wraps, an operator CLI with no HTTP route. No request can receive it. Catalogued so a client can import the spelling and so the closure guard checks it still exists; reclassify before exposing deposit building through an API."
             )),
+    ApiCode("account_request_group_action_invalid", 422, Surface.message_prefix,
+            "backend/app/services/account_requests.py"),
+    ApiCode("account_request_group_required", 422, Surface.message_prefix,
+            "backend/app/services/account_requests.py"),
+    ApiCode("account_request_not_found", 404, Surface.coded_exception,
+            "backend/app/services/account_requests.py"),
+    ApiCode("account_request_not_pending", 409, Surface.message_prefix,
+            "backend/app/services/account_requests.py"),
+    ApiCode("account_request_queue_full", 503, Surface.message_prefix,
+            "backend/app/services/account_requests.py",
+            note="Pending requests have reached ACCOUNT_REQUEST_MAX_PENDING. Retrying can succeed once a maintainer decides some."),
+    ApiCode("account_requests_closed", 403, Surface.message_prefix,
+            "backend/app/api/routes/account_requests.py"),
     ApiCode("actor_outside_allowlist", 422, Surface.message_prefix,
             "backend/app/services/deposit/build.py",
             reach=Reach.guard,
@@ -929,6 +948,18 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "Content-Length, given_bytes. Not applied to the selected-network-export route, which keeps "
                 "network_export_body_too_large."
             )),
+    ApiCode("invite_already_used", 410, Surface.message_prefix,
+            "backend/app/services/auth.py"),
+    ApiCode("invite_expired", 410, Surface.message_prefix,
+            "backend/app/services/auth.py"),
+    ApiCode("invite_invalid", 404, Surface.message_prefix,
+            "backend/app/services/auth.py",
+            note="An unknown token and a revoked one answer alike."),
+    ApiCode("invite_not_found", 404, Surface.message_prefix,
+            "backend/app/api/routes/admin_accounts.py"),
+    ApiCode("orcid_taken", 409, Surface.message_prefix,
+            "backend/app/services/account_requests.py",
+            note="Approval only. The ORCID iD on a request is the requester's claim and is not checked; an account that holds it blocks the approval."),
     ApiCode("request_body_too_large", 413, Surface.response_literal,
             "backend/app/api/proxy_body_limit.py",
             shape=Shape.relationship,
@@ -1359,7 +1390,7 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("email_taken", 409, Surface.message_prefix,
             "backend/app/api/routes/auth.py",
             note=(
-                "Registration only, and paired with username_taken. Both arrive at 23505 -- a unique violation says "
+                "Registration and account approval, and paired with username_taken. Both arrive at 23505 -- a unique violation says "
                 "nothing about which rule fired -- so the two are told apart by the constraint name psycopg reports "
                 "in exc.orig.diag, not by the SQLSTATE and not by parsing the driver's message. A sign-up form can "
                 "then highlight the input at fault. Discloses nothing registration does not already disclose by "

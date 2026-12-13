@@ -29,3 +29,7 @@ def backed_deposits(client, db_session):
     client.request = request
     yield
     client.request = original
+
+
+# Fixtures for the account-request and invite tests.
+from tests.api._registration_support import admin, anon, app, group_ref

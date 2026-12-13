@@ -1,16 +1,19 @@
-"""Public reads for account registration: the list of groups a requester can pick from."""
+"""Public routes for account registration: the groups a requester can pick from and the request form itself."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.config import settings
+from app.api.deps import get_db, get_write_db
 from app.api.routes._pagination import PaginatedResponse
 from app.api.server_faults import ServerFaultRoute
+from app.schemas.entities.account_request import AccountRequestCreate, AccountRequestReceived
 from app.schemas.entities.contributor_group import PublicGroup
-from app.services import contributor_groups
+from app.services import account_requests, contributor_groups
+from app.services.account_requests import AccountRequestRefused
 
 router = APIRouter(route_class=ServerFaultRoute)
 
@@ -31,3 +34,23 @@ def list_public_groups(
         skip=offset,
         limit=limit,
     )
+
+
+@router.post("/account-requests", response_model=AccountRequestReceived, status_code=202)
+def request_account(
+    body: AccountRequestCreate,
+    session: Session = Depends(get_write_db, scope="function"),
+) -> AccountRequestReceived:
+    """Ask for an account. A maintainer decides; the answer is the same whatever the request turns out to be.
+
+    A taken username, an address or ORCID iD that already has an account, a repeat of a pending request and a filled
+    honeypot all answer 202 with this one body, so the form cannot be used to look anyone up. The caller learns the
+    outcome from the maintainer, out of band.
+    """
+    if not settings.account_requests_enabled:
+        raise HTTPException(status_code=403, detail="account_requests_closed: Account requests are closed here.")
+    try:
+        account_requests.submit(session, body)
+    except AccountRequestRefused as exc:
+        raise HTTPException(status_code=exc.status, detail=f"{exc.code}: {exc.detail}") from None
+    return AccountRequestReceived()

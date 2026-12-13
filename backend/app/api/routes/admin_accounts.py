@@ -1,7 +1,7 @@
-"""Admin routes for contributor groups and account memberships.
+"""Admin routes for contributor groups, account memberships, account requests and invite links.
 
-Every route needs a logged-in admin (a session, not an API key). Groups and memberships are addressed by public ref and
-username, never by id.
+Every route needs a logged-in admin (a session, not an API key). Groups, memberships and requests are addressed by
+public ref and username, never by id.
 """
 
 from __future__ import annotations
@@ -16,8 +16,16 @@ from app.api.deps import get_db, get_write_db, require_session_admin
 from app.api.routes._pagination import PaginatedResponse
 from app.api.server_faults import ServerFaultRoute
 from app.db.models.app_user import AppUser
-from app.db.models.common import ContributorGroupStatus
+from app.db.models.common import AccountRequestStatus, ContributorGroupStatus
 from app.db.models.contributor_group import ContributorGroup, ContributorGroupMembership
+from app.schemas.entities.account_request import (
+    AdminAccountRequest,
+    ApproveRequest,
+    ApproveResponse,
+    DeclineRequest,
+    DeclineResponse,
+    InviteIssued,
+)
 from app.schemas.entities.contributor_group import (
     AdminGroup,
     GroupCreateRequest,
@@ -26,13 +34,14 @@ from app.schemas.entities.contributor_group import (
     GroupUpdateRequest,
     MembershipResponse,
 )
-from app.services import contributor_groups
+from app.services import account_requests, auth, contributor_groups
+from app.services.account_requests import AccountRequestRefused
 from app.services.contributor_groups import GroupRefused
 
 router = APIRouter(route_class=ServerFaultRoute)
 
 
-def _refusal(exc: GroupRefused) -> HTTPException:
+def _refusal(exc: GroupRefused | AccountRequestRefused) -> HTTPException:
     return HTTPException(status_code=exc.status, detail=f"{exc.code}: {exc.detail}")
 
 
@@ -238,4 +247,101 @@ def delete_membership(
         contributor_groups.end_membership(session, user, group, actor=admin)
     except GroupRefused as exc:
         raise _refusal(exc) from None
+    return Response(status_code=204)
+
+
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+@router.get("/account-requests", response_model=PaginatedResponse[AdminAccountRequest])
+def list_account_requests(
+    status: AccountRequestStatus = AccountRequestStatus.pending,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _admin: AppUser = Depends(require_session_admin),
+    session: Session = Depends(get_write_db, scope="function"),
+) -> PaginatedResponse[AdminAccountRequest]:
+    """Account requests in one status, oldest first. The only read that serves a requester's address.
+
+    Reading the queue also clears the personal fields of decided requests past their retention window.
+    """
+    items, total = account_requests.list_queue(session, status=status, limit=limit, offset=offset)
+    return PaginatedResponse(items=items, total=total, skip=offset, limit=limit)
+
+
+@router.get("/account-requests/{request_ref}", response_model=AdminAccountRequest)
+def get_account_request(
+    request_ref: str,
+    _admin: AppUser = Depends(require_session_admin),
+    session: Session = Depends(get_write_db, scope="function"),
+) -> AdminAccountRequest:
+    """One account request, with its flags and the earlier requests from the same address or ORCID iD."""
+    return account_requests.get_request(session, request_ref)
+
+
+@router.post("/account-requests/{request_ref}/approve", response_model=ApproveResponse, status_code=201)
+def approve_account_request(
+    request_ref: str,
+    body: ApproveRequest,
+    response: Response,
+    admin: AppUser = Depends(require_session_admin),
+    session: Session = Depends(get_write_db, scope="function"),
+) -> ApproveResponse:
+    """Create the account, put it in its groups and mint its invite link; the token is shown here once.
+
+    Any refusal leaves nothing behind and the request stays pending.
+    """
+    response.headers.update(_NO_STORE)
+    try:
+        return account_requests.approve(session, request_ref, body, actor=admin)
+    except (AccountRequestRefused, GroupRefused) as exc:
+        raise _refusal(exc) from None
+
+
+@router.post("/account-requests/{request_ref}/decline", response_model=DeclineResponse)
+def decline_account_request(
+    request_ref: str,
+    body: DeclineRequest,
+    admin: AppUser = Depends(require_session_admin),
+    session: Session = Depends(get_write_db, scope="function"),
+) -> DeclineResponse:
+    """Decline a pending request. The note is for maintainers; nothing is sent to the requester."""
+    try:
+        row = account_requests.decline(session, request_ref, note=body.note, actor=admin)
+    except AccountRequestRefused as exc:
+        raise _refusal(exc) from None
+    return DeclineResponse(request_ref=row.public_ref, status=row.status)
+
+
+@router.post("/accounts/{username}/invite", response_model=InviteIssued, status_code=201)
+def reissue_invite(
+    username: str,
+    response: Response,
+    admin: AppUser = Depends(require_session_admin),
+    session: Session = Depends(get_write_db, scope="function"),
+) -> InviteIssued:
+    """Mint a new invite link for an account that has no password yet, revoking its earlier link.
+
+    An account that already has a password is refused (409 ``account_has_credential``).
+    """
+    response.headers.update(_NO_STORE)
+    user = contributor_groups.get_user_by_username(session, username)
+    if user.password_hash is not None:
+        raise HTTPException(status_code=409, detail="account_has_credential: This account already has a password.")
+    if not user.is_active:
+        raise HTTPException(status_code=409, detail="account_inactive: This account is inactive.")
+    row, token = auth.issue_invite(session, user, actor=admin)
+    return InviteIssued(username=user.username, token=token, expires_at=row.expires_at)
+
+
+@router.delete("/accounts/{username}/invite", status_code=204)
+def revoke_invite(
+    username: str,
+    _admin: AppUser = Depends(require_session_admin),
+    session: Session = Depends(get_write_db, scope="function"),
+) -> Response:
+    """Revoke an account's unredeemed invite link."""
+    user = contributor_groups.get_user_by_username(session, username)
+    if not auth.revoke_live_invite(session, user):
+        raise HTTPException(status_code=404, detail="invite_not_found: The account has no live invite link.")
     return Response(status_code=204)
