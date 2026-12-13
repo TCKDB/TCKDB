@@ -42,6 +42,7 @@ EXCLUDED: dict[tuple[str, str], str] = {
     ("GET", "/api/v1/admin/machine-review/lessons"): "an authenticated administrative listing, not the browse surface",
     ("GET", "/api/v1/admin/record-deletions"): "an authenticated administrative listing, not the browse surface",
     ("GET", "/api/v1/admin/users"): "an authenticated administrative listing, not the browse surface",
+    ("GET", "/api/v1/admin/account-requests"): "an authenticated administrative listing, not the browse surface",
     ("GET", "/api/v1/admin/groups"): "an authenticated administrative listing, not the browse surface",
     ("GET", "/api/v1/admin/groups/{group_ref}/members"): "an authenticated administrative listing, not the browse surface",
     ("GET", "/api/v1/groups"): "a short list of active group names that maintainers keep, not the browse surface",

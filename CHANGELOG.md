@@ -34,6 +34,14 @@ dataset must never require a code release.
 - A filter combination that leaves no record says "No record matches these filters." in the table, with the chips and one Clear all, inside the visible part of the table on a phone.
 - No backend, schema or contract change.
 
+## Backend: a lone Arrhenius expression needs a finite A above zero (Unreleased)
+
+- A kinetics upload whose single expression has a pre-exponential factor `a` that is zero, negative, NaN or infinite is refused with 422 `kinetics_arrhenius_a_not_positive`. The single expressions are a one- or modified-Arrhenius rate (any `n`), a falloff `a` and `falloff.low_a`, and a PLOG pressure with one entry. The context names `field`, `a`, `expression` and `reason`.
+- A term of a sum (several PLOG entries at one pressure, or a multi-Arrhenius set) may have either finite sign: the rule judges terms, never the summed rate. A non-finite `a` is refused on every term. A null `a` and a positive `a` are unchanged. On a PLOG or Chebyshev record the scalar `a` is a placeholder and only its finiteness is checked.
+- Covered routes: `POST /uploads/kinetics`, `/uploads/computed-reaction`, `/uploads/networks/pdep`, their `/jobs` counterparts, and `/bundles/dry-run` and `/bundles/submit` for a bundle's kinetics records. A refusal queues no job and stores nothing.
+- `tckdb_schemas.fragments.kinetics_arrhenius.arrhenius_a_refusal` lets a producer check a value before sending. `Kinetics.modified_arrhenius` in the client now also refuses NaN and infinity.
+- No migration and no new environment variable. `tckdb-schemas` 0.210.0, `tckdb-client` 0.271.0. Producer contract, rejection-code client, API vocabulary and scientific check register regenerated.
+
 ## Web UI: ranges, grouping, identical records, columns and density in the entry tables (Unreleased)
 
 - The thermo, statmech and transport tables under "Numbers for this entry", and the table of values on the molecule page, have a Group by control: level of theory, energy level, method (any basis), programs, workflow tool, review status, and on the molecule page version. A group has a header with its name, its record count and a button that hides its rows. Under a group of two or more records a "Range in this group" row gives each numeric column as `min to max` (one value when they agree, with how many records state none); its numbers use the data rows' face and line up with their decimal points. A version group is headed by the version's name as plain text, not a link. Groups follow the order their first record has in the archive's list, whatever the sort, and the page says so.
@@ -50,6 +58,19 @@ dataset must never require a code release.
 
 - The worked composite payloads leave `PRODUCER_CONTRACT.md` for `WORKED_PAYLOADS.md` in the same directory (`python -m tckdb_schemas.contract --worked` prints its path), and the contract's excluded-routes table lists each reason once. The contract is 716 KB, down from 731 KB.
 - No migration, no new environment variable. `tckdb-schemas` 0.209.1: no schema changed. Producer contract regenerated.
+
+## Backend: account requests and invite links (Unreleased)
+
+- `POST /api/v1/account-requests` is a public form: requested username, full name, email, optional ORCID iD and affiliation, a group (`group_ref`, or a proposed group name) and a message. It always answers 202 with `{"status": "received"}`, whether the request is new, a repeat, from an address or ORCID iD that already has an account, or caught by the honeypot field, so it cannot be used to look anyone up. A repeat of a pending address (any case) counts a submission and keeps the first one's fields. Refusals: 403 `account_requests_closed`, 404 `group_not_found`, 422, 429 (new `account_request` bucket) and 503 `account_request_queue_full`.
+- The ORCID iD is stored as entered (normalised) and is not verified: nothing on the request or the account says the requester controls it. Two pending requests may carry the same one; the queue flags both.
+- Maintainer routes, each needing a logged-in admin session (an API key is refused with 401): `GET /admin/account-requests` (pending by default) and `GET /admin/account-requests/{request_ref}`, the only reads that serve a requester's address, with flags for an address, ORCID iD or username that matches an account and for earlier requests; `POST .../approve` and `POST .../decline`; `POST` and `DELETE /admin/accounts/{username}/invite` to re-issue or revoke a link. A re-issue is refused for an account with a password or a live API key (409 `account_has_credential`) and for a maintainer or curator (409 `account_role_not_invitable`).
+- Approval creates a `user` account with no password, puts it in its groups (the requested group, an accepted or merged proposal, plus any extra groups) and returns a one-time `tckinv_` token; only its SHA-256 is stored and it is not shown again. Any refusal (`username_taken`, `email_taken`, `orcid_taken`, `group_name_taken`, `account_request_group_required`, `account_request_group_action_invalid`, `account_request_not_pending`) leaves nothing behind. A link whose account already has a password is not issued (`account_has_credential`); there is no password-reset link.
+- `POST /auth/invites/inspect` and `POST /auth/invites/redeem` take the token in the body (never a URL) and share the `login` rate-limit bucket. Redeeming sets the password, uses the link up and starts a session. Refusals: 404 `invite_invalid`, 410 `invite_expired` and `invite_already_used`.
+- Declined requests lose their personal fields 90 days after the decision and approved ones 30 days after; pending requests are kept. The purge runs when the queue is read or the form is posted, and from `backend/scripts/purge_account_requests.py [--dry-run]`.
+- `GET /meta` gains `account_registration` (`open`, `by_request` or `closed`). Hosted modes still refuse `AUTH_ALLOW_OPEN_REGISTRATION=true` at boot.
+- A database failure on the form or a decision answers 503 `account_request_unavailable` or 500 `account_request_failed` with no value in the body or the log, and text fields refuse control characters with a 422. A full queue answers every submission with 503, a new address and a repeat alike. The ORCID iD input may be up to 64 characters, so a pasted profile URL is accepted.
+- New environment variables: `ACCOUNT_REQUESTS_ENABLED` (default `true`), `ACCOUNT_INVITE_TTL_HOURS` (168), `ACCOUNT_REQUEST_MAX_PENDING` (200), `ACCOUNT_REQUEST_DECLINED_RETENTION_DAYS` (90), `ACCOUNT_REQUEST_APPROVED_RETENTION_DAYS` (30) and `RATE_LIMIT_ACCOUNT_REQUEST_PER_HOUR` (5).
+- No migration and no model change. `tckdb-schemas` 0.210.1 (refusal codes only), `tckdb-client` 0.272.0 (new `RejectionCode` members; the new routes are not applicable to the client). Producer contract, rejection-code client, API vocabulary, parity matrix and OpenAPI snapshot regenerated.
 
 ## Web UI and backend: curators check records and approve a whole submission (Unreleased)
 

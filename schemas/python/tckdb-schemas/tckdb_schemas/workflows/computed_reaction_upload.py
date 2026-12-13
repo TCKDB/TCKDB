@@ -63,6 +63,7 @@ from tckdb_schemas.fragments.calculation import (
     PathSearchResultPayload,
 )
 from tckdb_schemas.fragments.geometry import GeometryPayload
+from tckdb_schemas.fragments.kinetics_arrhenius import arrhenius_a_refusal
 from tckdb_schemas.fragments.kinetics_bath_gas import (
     BundleKineticsBathGasIn,
     check_kinetics_bath_gas,
@@ -1546,6 +1547,14 @@ class BundleKineticsIn(SchemaBase):
             raise CodedValidationError(
                 code, message, context=kinetics_declaration_context(code, message), message_prefix=False
             )
+        return self
+
+    @model_validator(mode="after")
+    def validate_arrhenius_a(self) -> Self:
+        """A fit's ``a`` is one expression: finite and greater than zero (``kinetics_arrhenius_a_not_positive``)."""
+        refusal = arrhenius_a_refusal(self.a, field="a", alone=True)
+        if refusal is not None:
+            raise refusal
         return self
 
     @model_validator(mode="after")

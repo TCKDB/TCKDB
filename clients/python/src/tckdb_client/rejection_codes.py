@@ -83,6 +83,14 @@ class RejectionCode(str, Enum):
     can be used wherever the raw code was.
     """
 
+    ACCOUNT_HAS_CREDENTIAL = "account_has_credential"
+    ACCOUNT_INACTIVE = "account_inactive"
+    ACCOUNT_REQUEST_GROUP_ACTION_INVALID = "account_request_group_action_invalid"
+    ACCOUNT_REQUEST_GROUP_REQUIRED = "account_request_group_required"
+    ACCOUNT_REQUEST_NOT_FOUND = "account_request_not_found"
+    ACCOUNT_REQUEST_NOT_PENDING = "account_request_not_pending"
+    ACCOUNT_REQUESTS_CLOSED = "account_requests_closed"
+    ACCOUNT_ROLE_NOT_INVITABLE = "account_role_not_invitable"
     AMBIGUOUS_CONFORMER_SELECTION_LOCATOR = "ambiguous_conformer_selection_locator"
     ANONYMOUS_BODY_TOO_LARGE = "anonymous_body_too_large"
     APPLIED_ENERGY_CORRECTION_SOURCE_CALCULATION_OWNER_MISMATCH = "applied_energy_correction_source_calculation_owner_mismatch"
@@ -217,7 +225,12 @@ class RejectionCode(str, Enum):
     INVALID_RANGE = "invalid_range"
     INVALID_STRUCTURE_QUERY = "invalid_structure_query"
     INVALID_TEMPERATURE_RANGE = "invalid_temperature_range"
+    INVITE_ALREADY_USED = "invite_already_used"
+    INVITE_EXPIRED = "invite_expired"
+    INVITE_INVALID = "invite_invalid"
+    INVITE_NOT_FOUND = "invite_not_found"
     IRC_RESULT_NOT_FOUND = "irc_result_not_found"
+    KINETICS_ARRHENIUS_A_NOT_POSITIVE = "kinetics_arrhenius_a_not_positive"
     KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT = "kinetics_bath_gas_at_high_pressure_limit"
     KINETICS_BATH_GAS_DUPLICATE_SPECIES = "kinetics_bath_gas_duplicate_species"
     KINETICS_BATH_GAS_MOLE_FRACTION_SUM = "kinetics_bath_gas_mole_fraction_sum"
@@ -325,6 +338,7 @@ class RejectionCode(str, Enum):
     OBSERVATION_IDENTITY_HINT_CONFLICT = "observation_identity_hint_conflict"
     OBSERVATION_IDENTITY_TARGET_NOT_GROUND_STATE_MINIMUM = "observation_identity_target_not_ground_state_minimum"
     OFFSET_TOO_LARGE = "offset_too_large"
+    ORCID_TAKEN = "orcid_taken"
     ORIENTATION_REQUIRES_REACTION_SIDES = "orientation_requires_reaction_sides"
     OUTPUT_LOG_SIGNATURE_UNRECOGNIZED = "output_log_signature_unrecognized"
     OWNER_MISSING = "owner_missing"
@@ -550,6 +564,8 @@ class RejectionCode(str, Enum):
 #: payload may be sent again under the same idempotency key.
 VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
     {
+        RejectionCode.ACCOUNT_REQUEST_GROUP_ACTION_INVALID,
+        RejectionCode.ACCOUNT_REQUEST_GROUP_REQUIRED,
         RejectionCode.AMBIGUOUS_CONFORMER_SELECTION_LOCATOR,
         RejectionCode.APPLIED_ENERGY_CORRECTION_SOURCE_CALCULATION_OWNER_MISMATCH,
         RejectionCode.APPLIED_ENERGY_CORRECTION_SOURCE_KEY_UNDECLARED,
@@ -660,6 +676,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.INVALID_RANGE,
         RejectionCode.INVALID_STRUCTURE_QUERY,
         RejectionCode.INVALID_TEMPERATURE_RANGE,
+        RejectionCode.KINETICS_ARRHENIUS_A_NOT_POSITIVE,
         RejectionCode.KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT,
         RejectionCode.KINETICS_BATH_GAS_DUPLICATE_SPECIES,
         RejectionCode.KINETICS_BATH_GAS_MOLE_FRACTION_SUM,
@@ -917,6 +934,10 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
 #: (404, 426, 429); read the HTTP status for those.
 CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
     {
+        RejectionCode.ACCOUNT_HAS_CREDENTIAL,
+        RejectionCode.ACCOUNT_INACTIVE,
+        RejectionCode.ACCOUNT_REQUEST_NOT_PENDING,
+        RejectionCode.ACCOUNT_ROLE_NOT_INVITABLE,
         RejectionCode.APPROVED_RECORD_BASIS_LOST,
         RejectionCode.ATOM_MAP_ELEMENT_NOT_CONSERVED,
         RejectionCode.ATOM_MAP_NOT_A_BIJECTION,
@@ -947,6 +968,7 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.MACHINE_REVIEW_REMOTE_RUNNER_UNAVAILABLE,
         RejectionCode.MANIFEST_ALREADY_FROZEN,
         RejectionCode.NETWORK_SOLVE_REPORTED_REQUIRES_LITERATURE,
+        RejectionCode.ORCID_TAKEN,
         RejectionCode.RECORD_DELETION_CITED,
         RejectionCode.RECORD_DELETION_IN_PUBLISHED_RELEASE,
         RejectionCode.RECORD_IMMUTABLE,
@@ -984,6 +1006,14 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
 #: wire boundary and again in the schema reports the same code from
 #: both, at two different statuses.
 REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
+    RejectionCode.ACCOUNT_HAS_CREDENTIAL: frozenset({409}),
+    RejectionCode.ACCOUNT_INACTIVE: frozenset({409}),
+    RejectionCode.ACCOUNT_REQUEST_GROUP_ACTION_INVALID: frozenset({422}),
+    RejectionCode.ACCOUNT_REQUEST_GROUP_REQUIRED: frozenset({422}),
+    RejectionCode.ACCOUNT_REQUEST_NOT_FOUND: frozenset({404}),
+    RejectionCode.ACCOUNT_REQUEST_NOT_PENDING: frozenset({409}),
+    RejectionCode.ACCOUNT_REQUESTS_CLOSED: frozenset({403}),
+    RejectionCode.ACCOUNT_ROLE_NOT_INVITABLE: frozenset({409}),
     RejectionCode.AMBIGUOUS_CONFORMER_SELECTION_LOCATOR: frozenset({422}),
     RejectionCode.ANONYMOUS_BODY_TOO_LARGE: frozenset({413}),
     RejectionCode.APPLIED_ENERGY_CORRECTION_SOURCE_CALCULATION_OWNER_MISMATCH: frozenset({422}),
@@ -1118,7 +1148,12 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.INVALID_RANGE: frozenset({422}),
     RejectionCode.INVALID_STRUCTURE_QUERY: frozenset({422}),
     RejectionCode.INVALID_TEMPERATURE_RANGE: frozenset({422}),
+    RejectionCode.INVITE_ALREADY_USED: frozenset({410}),
+    RejectionCode.INVITE_EXPIRED: frozenset({410}),
+    RejectionCode.INVITE_INVALID: frozenset({404}),
+    RejectionCode.INVITE_NOT_FOUND: frozenset({404}),
     RejectionCode.IRC_RESULT_NOT_FOUND: frozenset({404}),
+    RejectionCode.KINETICS_ARRHENIUS_A_NOT_POSITIVE: frozenset({422}),
     RejectionCode.KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT: frozenset({422}),
     RejectionCode.KINETICS_BATH_GAS_DUPLICATE_SPECIES: frozenset({422}),
     RejectionCode.KINETICS_BATH_GAS_MOLE_FRACTION_SUM: frozenset({422}),
@@ -1226,6 +1261,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.OBSERVATION_IDENTITY_HINT_CONFLICT: frozenset({422}),
     RejectionCode.OBSERVATION_IDENTITY_TARGET_NOT_GROUND_STATE_MINIMUM: frozenset({422}),
     RejectionCode.OFFSET_TOO_LARGE: frozenset({422}),
+    RejectionCode.ORCID_TAKEN: frozenset({409}),
     RejectionCode.ORIENTATION_REQUIRES_REACTION_SIDES: frozenset({422}),
     RejectionCode.OUTPUT_LOG_SIGNATURE_UNRECOGNIZED: frozenset({422}),
     RejectionCode.OWNER_MISSING: frozenset({404}),

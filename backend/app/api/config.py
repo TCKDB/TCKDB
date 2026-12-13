@@ -45,6 +45,17 @@ class Settings(BaseSettings):
     # tooling.
     auth_allow_open_registration: bool = True
 
+    # Request-an-account form and the invite links that answer it. Independent of open registration, which hosted
+    # modes still refuse at boot.
+    account_requests_enabled: bool = True
+    # Hours an invite link stays redeemable.
+    account_invite_ttl_hours: int = Field(168, ge=1)
+    # Pending requests accepted before the form answers 503.
+    account_request_max_pending: int = Field(200, ge=1)
+    # Days after a decision before a declined or approved request's personal fields are cleared.
+    account_request_declined_retention_days: int = Field(90, ge=1)
+    account_request_approved_retention_days: int = Field(30, ge=1)
+
     # Internal-ID visibility policy. When ``False`` (the
     # default, intended for hosted production), the scientific read
     # API hides internal integer primary keys (``*_id`` fields,
@@ -115,6 +126,8 @@ class Settings(BaseSettings):
     # target. Both are keyed by client IP.
     rate_limit_auth_login_per_minute: int = 10
     rate_limit_register_per_hour: int = 10
+    # Request-an-account form, per client IP.
+    rate_limit_account_request_per_hour: int = 5
 
     # Caps on one contribution bundle, shared by ``/bundles/dry-run`` and
     # ``/bundles/submit``. Measured on what the repo holds: the

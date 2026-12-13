@@ -665,6 +665,12 @@ class ApiCode:
 #: this from :mod:`app.scientific_checks`, whose entries claim something a
 #: referee could argue with and must stay expensive.
 CATALOGUE: tuple[ApiCode, ...] = (
+    ApiCode("account_has_credential", 409, Surface.message_prefix,
+            "backend/app/services/auth.py",
+            note="An invite link or a re-issue was asked for an account that already has a password; a password reset is not an invite."),
+    ApiCode("account_inactive", 409, Surface.message_prefix,
+            "backend/app/api/routes/admin_accounts.py",
+            note="Re-issuing an invite link for a disabled account. Redeeming a link for one answers the sentence login gives, with no code."),
     ApiCode("account_not_allowlisted", 422, Surface.message_prefix,
             "backend/app/services/deposit/build.py",
             reach=Reach.guard,
@@ -672,6 +678,28 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "An app_user row is not in the author allowlist the build was given. "
                 "Raised by the publication-deposit builder (backend/scripts/ops/build_publication_deposit.py) or the deposit service it wraps, an operator CLI with no HTTP route. No request can receive it. Catalogued so a client can import the spelling and so the closure guard checks it still exists; reclassify before exposing deposit building through an API."
             )),
+    ApiCode("account_request_failed", 500, Surface.message_prefix,
+            "backend/app/services/account_requests.py",
+            note="The database refused a request-form write or a decision; the message names no value and a retry will meet the same refusal."),
+    ApiCode("account_request_group_action_invalid", 422, Surface.message_prefix,
+            "backend/app/services/account_requests.py"),
+    ApiCode("account_request_group_required", 422, Surface.message_prefix,
+            "backend/app/services/account_requests.py"),
+    ApiCode("account_request_not_found", 404, Surface.coded_exception,
+            "backend/app/services/account_requests.py"),
+    ApiCode("account_request_not_pending", 409, Surface.message_prefix,
+            "backend/app/services/account_requests.py"),
+    ApiCode("account_request_queue_full", 503, Surface.message_prefix,
+            "backend/app/services/account_requests.py",
+            note="Pending requests have reached ACCOUNT_REQUEST_MAX_PENDING. Retrying can succeed once a maintainer decides some."),
+    ApiCode("account_request_unavailable", 503, Surface.message_prefix,
+            "backend/app/services/account_requests.py",
+            note="The database was briefly unable to take a request-form write or a decision (lock, timeout or lost connection); retrying can succeed."),
+    ApiCode("account_requests_closed", 403, Surface.message_prefix,
+            "backend/app/api/routes/account_requests.py"),
+    ApiCode("account_role_not_invitable", 409, Surface.message_prefix,
+            "backend/app/api/routes/admin_accounts.py",
+            note="A re-issue was asked for a maintainer or curator account; only a plain contributor account gets an invite link."),
     ApiCode("actor_outside_allowlist", 422, Surface.message_prefix,
             "backend/app/services/deposit/build.py",
             reach=Reach.guard,
@@ -929,6 +957,18 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "Content-Length, given_bytes. Not applied to the selected-network-export route, which keeps "
                 "network_export_body_too_large."
             )),
+    ApiCode("invite_already_used", 410, Surface.message_prefix,
+            "backend/app/services/auth.py"),
+    ApiCode("invite_expired", 410, Surface.message_prefix,
+            "backend/app/services/auth.py"),
+    ApiCode("invite_invalid", 404, Surface.message_prefix,
+            "backend/app/services/auth.py",
+            note="An unknown token and a revoked one answer alike."),
+    ApiCode("invite_not_found", 404, Surface.message_prefix,
+            "backend/app/api/routes/admin_accounts.py"),
+    ApiCode("orcid_taken", 409, Surface.message_prefix,
+            "backend/app/services/account_requests.py",
+            note="Approval only. The ORCID iD on a request is the requester's claim and is not checked; an account that holds it blocks the approval."),
     ApiCode("request_body_too_large", 413, Surface.response_literal,
             "backend/app/api/proxy_body_limit.py",
             shape=Shape.relationship,
@@ -1359,7 +1399,7 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("email_taken", 409, Surface.message_prefix,
             "backend/app/api/routes/auth.py",
             note=(
-                "Registration only, and paired with username_taken. Both arrive at 23505 -- a unique violation says "
+                "Registration and account approval, and paired with username_taken. Both arrive at 23505 -- a unique violation says "
                 "nothing about which rule fired -- so the two are told apart by the constraint name psycopg reports "
                 "in exc.orig.diag, not by the SQLSTATE and not by parsing the driver's message. A sign-up form can "
                 "then highlight the input at fault. Discloses nothing registration does not already disclose by "
@@ -1703,6 +1743,16 @@ CATALOGUE: tuple[ApiCode, ...] = (
             )),
     ApiCode("irc_result_not_found", 404, Surface.coded_exception,
             "backend/app/services/scientific_read/calculation_paths.py"),
+    ApiCode("kinetics_arrhenius_a_not_positive", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py",
+            shape=Shape.relationship,
+            note=(
+                "A lone Arrhenius expression (a single or modified Arrhenius rate, a falloff limit, or a PLOG "
+                "pressure with one entry) has a pre-exponential factor that is not above zero, or any term, "
+                "including a term of a sum, has a non-finite one. A term of a sum may have either finite sign. "
+                "context carries field, a, expression (single or term_of_sum) and reason (not_positive or "
+                "not_finite)."
+            )),
     ApiCode("kinetics_bath_gas_at_high_pressure_limit", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_bath_gas.py",
             shape=Shape.relationship,

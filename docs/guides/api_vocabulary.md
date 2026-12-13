@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 48 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 462 | `backend/app/api/code_catalogue.py` |
-| **total** | **805** | |
+| Refusal codes a caller can receive | 476 | `backend/app/api/code_catalogue.py` |
+| **total** | **819** | |
 
 ## How a record is named
 
@@ -730,10 +730,11 @@ There is deliberately no definition column: the refusal already sent you a sente
 | --- | --- |
 | `invalid_idempotency_key` | a thing |
 
-### HTTP 403 (9 codes)
+### HTTP 403 (10 codes)
 
 | Code | Names |
 | --- | --- |
+| `account_requests_closed` | a thing |
 | `machine_review_curator_requests_disabled` | a thing |
 | `machine_review_job_not_owned` | a thing |
 | `machine_review_not_allowed_for_user` | a thing |
@@ -744,14 +745,17 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `submission_self_approval` | a relationship — read `context` |
 | `submission_supersede_not_owner` | a thing |
 
-### HTTP 404 (36 codes)
+### HTTP 404 (39 codes)
 
 | Code | Names |
 | --- | --- |
+| `account_request_not_found` | a thing |
 | `curator_task_not_found` | a thing |
 | `group_not_found` | a thing |
 | `handle_not_found` | a thing |
 | `hessian_not_found` | a thing |
+| `invite_invalid` | a thing |
+| `invite_not_found` | a thing |
 | `irc_result_not_found` | a thing |
 | `machine_review_job_not_found` | a thing |
 | `machine_review_lesson_not_found` | a thing |
@@ -785,10 +789,14 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `unknown_transport_ref` | a thing |
 | `user_not_found` | a thing |
 
-### HTTP 409 (52 codes)
+### HTTP 409 (57 codes)
 
 | Code | Names |
 | --- | --- |
+| `account_has_credential` | a thing |
+| `account_inactive` | a thing |
+| `account_request_not_pending` | a thing |
+| `account_role_not_invitable` | a thing |
 | `approved_record_basis_lost` | a relationship — read `context` |
 | `atom_map_element_not_conserved` | a relationship — read `context` |
 | `atom_map_not_a_bijection` | a relationship — read `context` |
@@ -819,6 +827,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `machine_review_remote_runner_unavailable` | a thing |
 | `manifest_already_frozen` | a thing |
 | `network_solve_reported_requires_literature` | a thing |
+| `orcid_taken` | a thing |
 | `record_deletion_cited` | a relationship — read `context` |
 | `record_deletion_in_published_release` | a relationship — read `context` |
 | `record_immutable` | a thing |
@@ -842,10 +851,12 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `unknown_manifest_schema` | a thing |
 | `username_taken` | a thing |
 
-### HTTP 410 (1 code)
+### HTTP 410 (3 codes)
 
 | Code | Names |
 | --- | --- |
+| `invite_already_used` | a thing |
+| `invite_expired` | a thing |
 | `record_deleted` | a thing |
 
 ### HTTP 413 (4 codes)
@@ -857,10 +868,12 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (355 codes)
+### HTTP 422 (358 codes)
 
 | Code | Names |
 | --- | --- |
+| `account_request_group_action_invalid` | a thing |
+| `account_request_group_required` | a thing |
 | `ambiguous_conformer_selection_locator` | a relationship — read `context` |
 | `applied_energy_correction_source_calculation_owner_mismatch` | a relationship — read `context` |
 | `applied_energy_correction_source_key_undeclared` | a thing |
@@ -971,6 +984,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `invalid_range` | a relationship — read `context` |
 | `invalid_structure_query` | a thing |
 | `invalid_temperature_range` | a relationship — read `context` |
+| `kinetics_arrhenius_a_not_positive` | a relationship — read `context` |
 | `kinetics_bath_gas_at_high_pressure_limit` | a relationship — read `context` |
 | `kinetics_bath_gas_duplicate_species` | a relationship — read `context` |
 | `kinetics_bath_gas_mole_fraction_sum` | a relationship — read `context` |

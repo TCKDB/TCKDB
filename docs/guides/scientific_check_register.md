@@ -36,23 +36,23 @@ time, and anchors name the function rather than a line.
 
 | Tier | Entries | Meaning |
 | --- | --- | --- |
-| `block` | 49 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
+| `block` | 50 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
 | `warn` | 32 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 11 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **100** | |
+| **total** | **101** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
-| `error_envelope` | 50 | the `code` field of the 422 error body — a client can branch on it |
+| `error_envelope` | 51 | the `code` field of the 422 error body — a client can branch on it |
 | `upload_warning` | 33 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 14 | *nothing carries a code* |
-| **total** | **100** | |
+| **total** | **101** | |
 
 ## Recorded divergences
 
@@ -1809,6 +1809,23 @@ Checks whose guarantee is narrower than their name suggests.
 **Escape hatch.** None.
 
 *(No machine-readable code reaches a client for this entry.)*
+
+## Sign of an Arrhenius expression
+
+### 101. An Arrhenius or modified-Arrhenius expression that stands alone (a single-fit record, a pressure with one PLOG entry, a falloff limit) has a finite, positive A, since its rate has the sign of A at every temperature; a term of a sum may take either sign but must be finite.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `block` |
+| **Code** | `kinetics_arrhenius_a_not_positive` |
+| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+
+**Enforced at.**
+
+- `arrhenius_a_refusal` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py::arrhenius_a_refusal`
+- `summed_arrhenius_a_refusal` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py::summed_arrhenius_a_refusal`
+
+**Escape hatch.** Correct the fit or its units, or state the expression as one term of a sum (a DUPLICATE set or several PLOG entries at one pressure) when a negative term is intended.
 
 ---
 
