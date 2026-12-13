@@ -308,21 +308,37 @@ def _uses(
     return uses
 
 
-def identity_records_held_by(session: Session, *, record_type: SubmissionRecordType, record_id: int) -> set[_RecordKey]:
-    """The identity records the record references, each as ``(record type, id)``.
+def identity_records_held_by_many(session: Session, keys: Iterable[_RecordKey]) -> dict[_RecordKey, set[_RecordKey]]:
+    """The identity records each of ``keys`` references, each as ``(record type, id)``; a key that holds none is absent.
 
-    The inverse of :data:`IDENTITY_REFERENCES`: every referencing column whose owner is this record, followed to the
-    identity record it names. Only identity records the owner itself references; the lookup does not descend.
+    The inverse of :data:`IDENTITY_REFERENCES`: every referencing column whose owner is the key's record, followed to
+    the identity record it names. Only identity records the owner itself references; the lookup does not descend.
+    One statement per referencing column whose owner type is among ``keys``, whatever their number.
     """
-    held: set[_RecordKey] = set()
+    ids: dict[SubmissionRecordType, set[int]] = {}
+    for record_type, record_id in keys:
+        ids.setdefault(record_type, set()).add(record_id)
+    held: dict[_RecordKey, set[_RecordKey]] = {}
     for identity_type, references in IDENTITY_REFERENCES.items():
         for reference in references:
-            if reference.owner_type is not record_type:
+            owners = ids.get(reference.owner_type)
+            if not owners:
                 continue
             source, owner_id, referencing = _owner(reference)
-            statement = select(referencing).select_from(source).where(owner_id == record_id, referencing.is_not(None))
-            held.update((identity_type, value) for (value,) in session.execute(statement.distinct()))
+            statement = (
+                select(owner_id, referencing)
+                .select_from(source)
+                .where(owner_id.in_(owners), referencing.is_not(None))
+                .distinct()
+            )
+            for owner, value in session.execute(statement):
+                held.setdefault((reference.owner_type, owner), set()).add((identity_type, value))
     return held
+
+
+def identity_records_held_by(session: Session, *, record_type: SubmissionRecordType, record_id: int) -> set[_RecordKey]:
+    """The identity records the record references, each as ``(record type, id)``; see :func:`identity_records_held_by_many`."""
+    return identity_records_held_by_many(session, [(record_type, record_id)]).get((record_type, record_id), set())
 
 
 def identity_records_in_use(
@@ -390,5 +406,6 @@ __all__ = [
     "TYPED_POINTER_USES",
     "IdentityReference",
     "identity_records_held_by",
+    "identity_records_held_by_many",
     "identity_records_in_use",
 ]

@@ -14,7 +14,12 @@ from __future__ import annotations
 
 import pytest
 
-from app.api.errors import DomainError, RecordSelfApprovalForbidden, SubmissionSelfApprovalForbidden
+from app.api.errors import (
+    DomainError,
+    RecordReviewConflict,
+    RecordSelfApprovalForbidden,
+    SubmissionSelfApprovalForbidden,
+)
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
@@ -713,8 +718,12 @@ class TestSelfApprovalRule:
         sub = self._deposit(db_session, other, SubmissionRecordType.thermo, thermo.id)
         self._deposit(db_session, first, SubmissionRecordType.thermo, thermo.id)
         check_required_records(db_session, sub.id, _user(db_session, "p2b_checker", AppUserRole.curator))
-        with pytest.raises(RecordSelfApprovalForbidden):
+        with pytest.raises(RecordReviewConflict, match="submission_approval_blocked") as refused:
             approve_submission(db_session, submission_id=sub.id, actor=first)
+        blocking = refused.value.context["blocking_records"]
+        assert [(item["record_type"], item["refusal_code"]) for item in blocking] == [
+            ("thermo", "record_self_approval")
+        ]
 
     def test_P3_bulk_approval_with_a_null_creator_shared_row_is_allowed(self, db_session):
         uploader = _user(db_session, "p3_uploader", AppUserRole.user)

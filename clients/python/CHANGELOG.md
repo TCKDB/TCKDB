@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.266.0
+
+Types only: no client behaviour changed.
+
+- `BlockingRecord` gains `refusal_code` (`identity_record_rejected` or `record_self_approval`) and `identity_records`; `ApprovalRefusalCode` gains `submission_self_approval`. A record the approval refuses for its identity records or its depositor is listed in `blocking_records` and not in `would_approve`.
+
 ## 0.265.0
 
 Opt-in zstd for attached files. Needs a server that takes `content_encoding` on an artifact: an older server answers 422 `extra_forbidden` to a zstd upload, and an identity upload is unchanged.
