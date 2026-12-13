@@ -15,7 +15,7 @@ remain behind ``GET /scientific/calculations/{ref}``.
 from __future__ import annotations
 
 from sqlalchemy import and_, exists, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.api.errors import not_found
 from app.db.models.calculation import (
@@ -83,6 +83,7 @@ from app.services.calculation_levels import (
 )
 from app.services.composite_verification import verify_composite_calculations
 from app.services.deposit_warnings import deposit_warning_envelope
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.common import (
     attach_rests_on,
     evidence_withheld_predicate,
@@ -109,7 +110,12 @@ from app.services.scientific_read.handles import resolve_statmech_handle
 from app.services.scientific_read.internal_ids import (
     filter_internal_ids_from_resolved,
 )
-from app.services.scientific_read.role_settings import LevelPlan, attach_calculation_settings, make_level_plan
+from app.services.scientific_read.role_settings import (
+    LevelPlan,
+    attach_calculation_settings,
+    level_software,
+    make_level_plan,
+)
 from app.services.scientific_read.species_identity import (
     ENTRY_FACET_COLUMNS,
     STEREO_DISPLAY,
@@ -575,6 +581,9 @@ def _build_levels(
         return (
             ScientificLevelsSummary(
                 declared_energy=declared,
+                geometry_software_release=None,
+                frequency_software_release=None,
+                energy_software_release=None,
                 composite_energy_verification=None,
                 legacy_composite_shape=None,
             ),
@@ -587,7 +596,10 @@ def _build_levels(
         for calc in session.scalars(
             select(Calculation)
             .where(Calculation.id.in_(all_ids))
-            .options(selectinload(Calculation.freq_result))
+            .options(
+                selectinload(Calculation.freq_result),
+                joinedload(Calculation.software_release).joinedload(SoftwareRelease.software),
+            )
         ).all()
     }
 
@@ -652,6 +664,23 @@ def _build_levels(
     geometry = _build_lot_summary(session, derived.geometry_lot_id)
     frequency = _build_lot_summary(session, derived.frequency_lot_id)
     energy = _build_lot_summary(session, derived.energy_lot_id)
+    software = level_software(
+        plan,
+        {
+            cid: (
+                SoftwareReleaseSummary(
+                    software_release_id=calc.software_release.id,
+                    software_release_ref=calc.software_release.public_ref,
+                    software=calc.software_release.software.name,
+                    version=calc.software_release.version,
+                )
+                if calc.software_release is not None
+                else None
+            )
+            for cid, calc in calcs.items()
+        },
+        shown={level for level, summary in (("geometry", geometry), ("frequency", frequency), ("energy", energy)) if summary},
+    )
     levels = ScientificLevelsSummary(
         geometry=geometry,
         frequency=frequency,
@@ -659,6 +688,9 @@ def _build_levels(
         energy_source=derived.energy_source,
         geometry_source=derived.geometry_source,
         frequency_source=derived.frequency_source,
+        geometry_software_release=software["geometry"],
+        frequency_software_release=software["frequency"],
+        energy_software_release=software["energy"],
         declared_energy=declared,
         composite_energy_verification=record_composite_verification(
             energy_source=derived.energy_source,
@@ -834,6 +866,8 @@ def _build_lot_summary(
         level_of_theory_ref=lot.public_ref,
         method=lot.method,
         basis=lot.basis,
+        method_name=catalogue_names(session).method_name(lot.method),
+        basis_name=catalogue_names(session).basis_name(lot.basis),
         dispersion=lot.dispersion,
         solvent=lot.solvent,
         spin_treatment=lot.spin_treatment,
@@ -989,6 +1023,8 @@ def _bulk_lot_summaries(
             level_of_theory_ref=lot.public_ref,
             method=lot.method,
             basis=lot.basis,
+            method_name=catalogue_names(session).method_name(lot.method),
+            basis_name=catalogue_names(session).basis_name(lot.basis),
             dispersion=lot.dispersion,
             solvent=lot.solvent,
             spin_treatment=lot.spin_treatment,

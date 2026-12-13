@@ -590,6 +590,11 @@ class LevelOfTheorySummary(BaseModel):
     level_of_theory_ref: str
     method: str
     basis: str | None = None
+    #: The catalogue's standard name for the stored ``method`` / ``basis``; ``None`` when the catalogue has no entry for
+    #: it. ``method``, ``basis``, ``display`` and ``label`` stay as deposited. Every builder passes both explicitly
+    #: (``tests/invariants/test_level_summary_carries_composite_scheme.py``).
+    method_name: str | None = None
+    basis_name: str | None = None
     dispersion: str | None = None
     solvent: str | None = None
     #: Restricted / unrestricted / restricted-open. ``None`` means
@@ -658,6 +663,15 @@ class LevelOfTheorySummary(BaseModel):
         return level_label(self)
 
 
+class SoftwareReleaseSummary(BaseModel):
+    """Software release pointer used in provenance summaries."""
+
+    software_release_id: int
+    software_release_ref: str
+    software: str
+    version: str | None = None
+
+
 class ScientificLevelsSummary(BaseModel):
     """Geometry / frequency / energy levels of theory, derived at read time.
 
@@ -715,6 +729,11 @@ class ScientificLevelsSummary(BaseModel):
     before the ``composite`` calculation type existed. It is an annotation only:
     the levels above are derived exactly as they always were.
 
+    ``geometry_software_release``, ``frequency_software_release`` and ``energy_software_release`` name the program
+    that ran each role: the one software release shared by the calculations that supplied that level (the same
+    suppliers the settings behind the level come from). Each is ``null`` when its level is, when no supplier records a
+    program, or when the suppliers ran in different releases; never taken from another role or another record.
+
     ``declared_energy`` is the one exception to "derived at read time": see
     its field comment.
     """
@@ -727,6 +746,11 @@ class ScientificLevelsSummary(BaseModel):
     ) = None
     geometry_source: Literal["opt", "composite_recipe"] | None = None
     frequency_source: Literal["freq", "opt", "composite_recipe"] | None = None
+    #: The program of each role, see the class docstring. Every builder passes all three explicitly
+    #: (``tests/invariants/test_levels_summary_notation_and_verification.py``).
+    geometry_software_release: SoftwareReleaseSummary | None = None
+    frequency_software_release: SoftwareReleaseSummary | None = None
+    energy_software_release: SoftwareReleaseSummary | None = None
     #: The level of theory the depositor *declared* for this record's
     #: energy (``energy_level_of_theory`` on the upload). Unlike the four
     #: fields above this one is **stored**, not derived: it is a claim made
@@ -823,15 +847,6 @@ def levels_notation(*, energy: LevelOfTheorySummary | None, geometry: LevelOfThe
             return scheme.name
         return f"{scheme.name}//{level_label(geometry)}"
     return f"{level_label(energy)}//{level_label(geometry)}"
-
-
-class SoftwareReleaseSummary(BaseModel):
-    """Software release pointer used in provenance summaries."""
-
-    software_release_id: int
-    software_release_ref: str
-    software: str
-    version: str | None = None
 
 
 class WorkflowToolReleaseSummary(BaseModel):

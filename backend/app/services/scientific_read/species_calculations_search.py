@@ -117,6 +117,7 @@ from app.schemas.reads.scientific_species_calculations import (
 from app.services.scientific_read.calculations import (
     _count_at_or_above_tau,
 )
+from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.common import (
     build_pagination,
     collect_bounded_pages,
@@ -416,7 +417,7 @@ def search_species_calculations(
                     if modes_by_calc is None
                     else modes_by_calc.get(r.calc_id, [])
                 ),
-                level_of_theory=_lot_summary_from_row(r),
+                level_of_theory=_lot_summary_from_row(session, r),
                 software_release=_software_summary_from_row(r),
                 workflow_tool_release=_workflow_tool_summary_from_row(r),
                 conformer=conformer_by_obs.get(r.conformer_observation_id)
@@ -1277,7 +1278,7 @@ def _build_frequency_block(
     return None
 
 
-def _lot_summary_from_row(row: _CalcRow) -> LevelOfTheorySummary | None:
+def _lot_summary_from_row(session: Session, row: _CalcRow) -> LevelOfTheorySummary | None:
     if row.lot_id is None:
         return None
     return LevelOfTheorySummary(
@@ -1285,6 +1286,8 @@ def _lot_summary_from_row(row: _CalcRow) -> LevelOfTheorySummary | None:
         level_of_theory_ref=row.lot_ref,
         method=row.lot_method or "",
         basis=row.lot_basis,
+        method_name=catalogue_names(session).method_name(row.lot_method),
+        basis_name=catalogue_names(session).basis_name(row.lot_basis),
         dispersion=row.lot_dispersion,
         solvent=row.lot_solvent,
         core_treatment=row.lot_core_treatment,

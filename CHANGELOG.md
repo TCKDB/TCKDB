@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: level fragments carry catalogue names; levels carry the program of each role (Unreleased)
+
+- Every level-of-theory fragment in a scientific read carries `method_name` and `basis_name`: the short name of the method and basis-set catalogue entry that the stored `method` / `basis` spelling names (`wb97xd` reads `ωB97X-D`, `def2tzvp` reads `def2-TZVP`), the same text the catalogue pages serve. Each is `null` when the catalogue has no entry for the spelling, including a method with a dispersion folded into its spelling. `method`, `basis`, `display`, `label` and `notation` are unchanged.
+- The `levels` of a thermo, statmech and kinetics record carry `geometry_software_release`, `frequency_software_release` and `energy_software_release`, each a software release or `null`. The release is the one the calculations that supplied that level ran in (the same calculations the settings behind the level come from). It is `null` when the level is, when a supplier records no release, or when the suppliers ran in different releases, and is never taken from another role or another record.
+- No migration. Read fields only, all optional. OpenAPI snapshot regenerated.
+
 ## Backend: formula search accepts any notation (Unreleased)
 
 - A `formula` filter on `GET /scientific/species/search`, `/species/browse` (species and van der Waals complexes), `/thermo/search` and `/species-calculations/search` finds a molecule however its formula is written. Any element order, repeated elements and condensed groups (`CH3OH` is `CH4O`, `CH3CH2OH` is `C2H6O`), an explicit 1 (`C1H4`), surrounding whitespace and parenthesised groups with a multiplier (`(CH3)2CO` is `C3H6O`) are summed and matched against the stored formula. Before, only the stored spelling (`H4N2`, not `N2H4`) matched.
