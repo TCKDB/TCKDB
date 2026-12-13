@@ -2,40 +2,71 @@ import {
     getCoreRowModel, getFacetedRowModel, getFacetedUniqueValues, getFilteredRowModel, getSortedRowModel, useReactTable,
     type ColumnDef, type ColumnFiltersState, type SortingState,
 } from "@tanstack/react-table"
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { useLocation } from "react-router-dom"
 import { useAnnounce } from "../../hooks/useAnnounce"
 import { useOverflows } from "../../hooks/useOverflows"
+import { alignmentPads } from "../../domain/quantityFormat"
 import "../../record-table.css"
-import { facetColumnId, facetColumns, facetRole, sortColumn, type CellContext, type FacetDef, type RecordColumn } from "./columns"
+import {
+    boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, facetRole, filterOf, rangeColumnId, sortColumn,
+    type CellContext, type FacetDef, type GroupingDef, type RecordColumn,
+} from "./columns"
 import { FilterBar, type FacetView } from "./FilterBar"
 import { FilterSummary, type FilterChip } from "./FilterSummary"
-import { useTableUrlState, type Dropped, type FacetShape } from "./useTableUrlState"
+import { GroupHeader, GroupRange } from "./GroupHeader"
+import { toDisplay } from "./boundFormat"
+import { CoverFilter, RangeFilter } from "./RangeFilter"
+import { columnRange, layoutRows } from "./rowLayout"
+import { useTableDensity } from "./useTableDensity"
+import { useTableUrlState, type Dropped, type FacetShape, type ValidView } from "./useTableUrlState"
+import { ViewControls, type UnitChoice } from "./ViewControls"
 
 /** More rows than this and the box gets a height of its own, so the header can stay in view while the rows scroll. */
 export const TALL_ROWS = 12
 
-export type RecordGroups<R> = { key: (row: R) => string; heading: (rows: R[]) => ReactNode }
+/** What a table's columns may depend on: the unit the reader chose. */
+export type TableView = { unit: string }
+
+const NO_FACETS: readonly FacetDef<never>[] = []
+const NO_GROUPINGS: readonly GroupingDef<never>[] = []
+const NO_UNITS: readonly UnitChoice[] = []
+const NOT_RANKED_NOTE = "Groups follow the order their first record has in the archive's list. The order is not a ranking."
+const BOUND_NOTE = "Records that do not state a value for a filtered column are hidden."
 
 /**
  * The one table of the archive's record lists: a native table in a focusable scroll box, with a sticky header and
- * record column, sort buttons and, when it has an id, filters above it whose state lives in the URL. It is the only
- * file that talks to the table library; pages hand it rows and columns.
+ * record column, sort buttons and, when it has an id, filters above it whose state lives in the URL. With `views` it
+ * also offers grouping, collapse of identical records, columns and density (kept in component state when it has no id).
+ * It is the only file that talks to the table library; pages hand it rows and columns.
  */
-const NO_FACETS: readonly FacetDef<never>[] = []
-
-export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groups = null, detail, complete = false }: {
+export function RecordTable<R>({
+    rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groupings = NO_GROUPINGS as readonly GroupingDef<R>[],
+    identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, complete = false,
+}: {
     /** Every row of the list, in the archive's order. */
     rows: readonly R[]
-    columns: readonly RecordColumn<R>[]
+    /** The columns, or a function of the view (the unit the reader chose) for columns that convert. */
+    columns: readonly RecordColumn<R>[] | ((view: TableView) => readonly RecordColumn<R>[])
     rowId: (row: R) => string
     caption: string
     label: string
     /** Turns on sorting and the toolbar, and keeps their state in the URL under this id. */
     tableId?: string
     facets?: readonly FacetDef<R>[]
-    groups?: RecordGroups<R> | null
-    /** What a row's detail row holds; the row's method cell opens it. */
-    detail?: (row: R) => ReactNode
+    groupings?: readonly GroupingDef<R>[]
+    /** Rows with the same identity are shown as one row of "N identical records" until opened. */
+    identity?: (row: R) => string
+    /** The unit choices of the toolbar; the first is the default. */
+    units?: readonly UnitChoice[]
+    /** A line under the table for a unit that is not the deposited one, by unit id. */
+    unitNotes?: Readonly<Record<string, string>>
+    /** Show the layout controls (group by, collapse, columns, density), even without a table id. */
+    views?: boolean
+    /** What a row's detail row holds; the row's method cell opens it. `members` is every row of a collapsed row, else empty. */
+    detail?: (row: R, members: readonly R[]) => ReactNode
+    /** What a collapsed row's record cell says: its members' names, and what is shared by them (status, version). */
+    collapsedRecord?: (rows: readonly R[]) => { names: ReactNode; shared: ReactNode }
     /** The list is every record there is, so a filter value from a link that matches none may be dropped. */
     complete?: boolean
 }) {
@@ -44,7 +75,11 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
     const toolbarRef = useRef<HTMLDivElement | null>(null)
     const overflows = useOverflows(boxRef)
     const announce = useAnnounce()
+    const location = useLocation()
+    const [density, setDensity] = useTableDensity()
     const [openRow, setOpenRow] = useState<string | null>(null)
+    const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+    const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(new Set())
     const [dropped, setDropped] = useState<Dropped>({ values: 0, sort: false })
     const interactive = Boolean(tableId)
     const activeFacets = useMemo(() => (tableId ? facets : (NO_FACETS as readonly FacetDef<R>[])), [tableId, facets])
@@ -53,12 +88,34 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
     const url = useTableUrlState(tableId ?? null, shapes)
     const { state } = url
 
-    const sortableIds = useMemo(() => new Set(columns.filter((column) => column.value).map((column) => column.id)), [columns])
-    const tableColumns = useMemo<ColumnDef<R>[]>(() => [...columns.filter((column) => column.value).map(sortColumn), ...facetColumns(activeFacets)], [columns, activeFacets])
-    const columnFilters = useMemo<ColumnFiltersState>(() => activeFacets.flatMap((facet) => {
-        const selection = state.filters[facet.id]
-        return selection && selection.values.length > 0 ? [{ id: facetColumnId(facet.id, selection.role), value: selection.values }] : []
-    }), [activeFacets, state.filters])
+    const unitId = units.some((choice) => choice.id === state.unit) ? (state.unit as string) : (units[0]?.id ?? "")
+    const resolved = useMemo(() => (typeof columns === "function" ? columns({ unit: unitId }) : columns), [columns, unitId])
+
+    // A column is shown when it is always shown, or on by default and not hidden, or turned on by the reader.
+    const defaultShown = (column: RecordColumn<R>) => columnPriority(column) < 3
+    const isShown = (column: RecordColumn<R>) => columnPriority(column) === 1
+        || (defaultShown(column) ? !state.cols.hide.includes(column.id) : state.cols.show.includes(column.id))
+    const visible = useMemo(() => resolved.filter(isShown),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [resolved, state.cols])
+    const hideable = useMemo(() => resolved.filter((column) => columnPriority(column) !== 1), [resolved])
+
+    const sortableIds = useMemo(() => new Set(resolved.filter((column) => column.value).map((column) => column.id)), [resolved])
+    const boundIds = useMemo(() => new Set(resolved.filter((column) => filterOf(column) === "range").map((column) => column.id)), [resolved])
+    const grouping = useMemo(() => groupings.find((candidate) => candidate.id === state.group) ?? null, [groupings, state.group])
+    const tableColumns = useMemo<ColumnDef<R>[]>(
+        () => [...resolved.filter((column) => column.value).map(sortColumn), ...facetColumns(activeFacets), ...boundColumns(resolved)],
+        [resolved, activeFacets],
+    )
+    const coverColumn = useMemo(() => resolved.find((column) => filterOf(column) === "covers" && column.range), [resolved])
+    const columnFilters = useMemo<ColumnFiltersState>(() => [
+        ...activeFacets.flatMap((facet) => {
+            const selection = state.filters[facet.id]
+            return selection && selection.values.length > 0 ? [{ id: facetColumnId(facet.id, selection.role), value: selection.values }] : []
+        }),
+        ...Object.entries(state.ranges).flatMap(([id, bounds]) => (boundIds.has(id) ? [{ id: rangeColumnId(id), value: bounds }] : [])),
+        ...(coverColumn && state.covers ? [{ id: coversColumnId(coverColumn.id), value: state.covers }] : []),
+    ], [activeFacets, state.filters, state.ranges, state.covers, boundIds, coverColumn])
     const sorting = useMemo<SortingState>(() => (state.sort && sortableIds.has(state.sort.id) ? [{ id: state.sort.id, desc: state.sort.desc }] : []), [state.sort, sortableIds])
 
     const table = useReactTable<R>({
@@ -86,9 +143,15 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
             const selection = state.filters[facet.id]
             if (selection) present[facet.id] = new Set(rows.flatMap((row) => facet.values(row, selection.role)))
         }
-        const gone = url.dropStale(present, sortableIds)
+        const valid: ValidView = {
+            numeric: boundIds,
+            groups: new Set(groupings.map((candidate) => candidate.id)),
+            columns: new Set(hideable.map((column) => column.id)),
+            units: new Set(units.map((choice) => choice.id)),
+        }
+        const gone = url.dropStale(present, sortableIds, valid)
         if (gone.values > 0 || gone.sort) setDropped(gone)
-    }, [tableId, complete, rows, activeFacets, state, url, sortableIds])
+    }, [tableId, complete, rows, activeFacets, state, url, sortableIds, boundIds, groupings, hideable, units])
 
     const facetViews = useMemo<FacetView[]>(() => activeFacets.map((facet) => {
         const role = state.filters[facet.id]?.role ?? facetRole(facet)
@@ -100,26 +163,49 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
         const options = values
             .map((value) => ({ value, label: labels.get(value) ?? value, count: counts.get(value) ?? 0 }))
             .sort((a, b) => a.label.localeCompare(b.label, "en"))
-        return { id: facet.id, label: facet.label, roles: facet.roles, role, options, selected, emptyNote: facet.emptyNote }
+        return { id: facet.id, label: facet.label, roles: facet.roles, role, options, selected, emptyNote: facet.emptyNote, more: facet.more }
     // `table` is stable; the faceted counts follow the filters, which are in `columnFilters`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }), [activeFacets, rows, state.filters, columnFilters])
 
-    const chips = useMemo<FilterChip[]>(() => activeFacets.flatMap((facet) => {
-        const view = facetViews.find((candidate) => candidate.id === facet.id)
-        if (!view) return []
-        return view.selected.map((value) => {
-            const option = view.options.find((candidate) => candidate.value === value)
-            return {
-                key: `${facet.id}:${value}`,
-                text: `${facet.chipLabel(view.role)}: ${option?.label ?? value}`,
-                onRemove: () => {
-                    url.setValues(facet.id, view.selected.filter((candidate) => candidate !== value))
-                    focusToolbar()
-                },
-            }
+    const boundText = (column: RecordColumn<R>, bounds: { min?: number; max?: number }): string => {
+        const scale = column.scale ?? 1
+        const unit = column.unit ? ` ${column.unit}` : ""
+        if (bounds.min !== undefined && bounds.max !== undefined) return `${toDisplay(bounds.min, scale)} to ${toDisplay(bounds.max, scale)}${unit}`
+        if (bounds.min !== undefined) return `at least ${toDisplay(bounds.min, scale)}${unit}`
+        return `at most ${toDisplay(bounds.max, scale)}${unit}`
+    }
+
+    const chips = useMemo<FilterChip[]>(() => {
+        const facetChips = activeFacets.flatMap((facet) => {
+            const view = facetViews.find((candidate) => candidate.id === facet.id)
+            if (!view) return []
+            return view.selected.map((value) => {
+                const option = view.options.find((candidate) => candidate.value === value)
+                return {
+                    key: `${facet.id}:${value}`,
+                    text: `${facet.chipLabel(view.role)}: ${option?.label ?? value}`,
+                    onRemove: () => {
+                        url.setValues(facet.id, view.selected.filter((candidate) => candidate !== value))
+                        focusToolbar()
+                    },
+                }
+            })
         })
-    }), [activeFacets, facetViews, url])
+        const rangeChips = Object.entries(state.ranges).flatMap(([id, bounds]) => {
+            const column = resolved.find((candidate) => candidate.id === id && boundIds.has(id))
+            return column ? [{ key: `range:${id}`, text: `${column.header}: ${boundText(column, bounds)}`, onRemove: () => { url.setRange(id, null); focusToolbar() } }] : []
+        })
+        const coverChips = coverColumn && state.covers
+            ? [{
+                key: "covers",
+                text: state.covers.to === undefined ? `Covers ${state.covers.from} K` : `Covers ${state.covers.from} to ${state.covers.to} K`,
+                onRemove: () => { url.setCovers(null); focusToolbar() },
+            }]
+            : []
+        return [...facetChips, ...rangeChips, ...coverChips]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeFacets, facetViews, url, state.ranges, state.covers, resolved, boundIds, coverColumn])
 
     function focusToolbar() {
         window.setTimeout(() => toolbarRef.current?.querySelector<HTMLElement>(".record-table-facet-button")?.focus(), 0)
@@ -133,7 +219,7 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
         wasFiltered.current = filtered
     }, [filtered, shownRows.length, rows.length, announce])
 
-    const sortHeader = state.sort ? columns.find((column) => column.id === state.sort?.id) : undefined
+    const sortHeader = state.sort ? resolved.find((column) => column.id === state.sort?.id) : undefined
     const sortActive = sortHeader !== undefined && sortableIds.has(sortHeader.id)
 
     // The note under the toolbar mounts already filled, which a screen reader may not read; a change of sort is spoken here.
@@ -163,7 +249,7 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
         const table = box.querySelector("table")
         if (table) observer.observe(table)
         return () => observer.disconnect()
-    }, [columns, rows.length])
+    }, [visible, rows.length])
 
     const cycleSort = (column: RecordColumn<R>) => {
         if (!sortActive || state.sort?.id !== column.id) url.setSort({ id: column.id, desc: false })
@@ -182,49 +268,223 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
         if (id) document.getElementById(`${domId}-${id}-toggle`)?.focus()
     }
 
-    const renderRow = (row: R) => {
+    const archiveIndex = useMemo(() => new Map(rows.map((row, index) => [row, index])), [rows])
+    const collapse = identity !== undefined && state.identical
+    const layout = useMemo(
+        () => layoutRows(shownRows, (row) => archiveIndex.get(row) ?? 0, grouping ? grouping.key : null, collapse ? identity : null),
+        // `shownRows` is a new array each render; the table's own models change with these.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [table.getRowModel().rows, archiveIndex, grouping, collapse, identity],
+    )
+
+    // A link to a record that sits inside a collapsed row or a closed group opens that row or group, so the row exists to land on.
+    const handled = useRef("")
+    useEffect(() => {
+        const token = `${location.key}:${location.hash}`
+        if (!location.hash || handled.current === token) return
+        const id = decodeURIComponent(location.hash.slice(1))
+        let found = false
+        const nextOpened = new Set(opened)
+        const nextClosed = new Set(closedGroups)
+        for (const group of layout) {
+            if (!group.rows.some((row) => rowId(row) === id)) continue
+            found = true
+            if (group.key !== null && nextClosed.delete(group.key)) setClosedGroups(nextClosed)
+            for (const item of group.items) {
+                if (item.kind === "same" && item.rows.some((row) => rowId(row) === id) && !nextOpened.has(rowId(item.rows[0]))) {
+                    nextOpened.add(rowId(item.rows[0]))
+                    setOpened(nextOpened)
+                }
+            }
+        }
+        if (found) handled.current = token
+    // The state read here is the state being changed; `handled` stops a second pass.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.key, location.hash, layout])
+
+    // Decimal points line up by a pad after the last digit of each cell; no digit is added to the text.
+    const pads = useMemo(() => {
+        const byColumn = new Map<string, Map<R, number>>()
+        for (const column of visible) {
+            if (column.type !== "quantity" || !column.shown || column.unitInCell) continue
+            const cells = shownRows.map((row) => {
+                const shown = column.shown?.(row)
+                return shown ? { value: shown.text, exponent: shown.exponent } : null
+            })
+            const counts = alignmentPads(cells)
+            byColumn.set(column.id, new Map(shownRows.map((row, index) => [row, counts[index]])))
+        }
+        return byColumn
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [visible, table.getRowModel().rows])
+
+    const compact = density === "compact"
+    const contextFor = (key: string): CellContext => ({
+        detailOpen: openRow === key, detailId: `${domId}-${key}`, toggleDetail: () => setOpenRow(openRow === key ? null : key), compact,
+    })
+
+    const dataCell = (column: RecordColumn<R>, row: R, context: CellContext) => {
+        const numeric = column.type === "quantity" || column.type === "range"
+        const pad = pads.get(column.id)?.get(row) ?? 0
+        return (
+            <td key={column.id} className={[column.type === "method" ? "record-table-method" : "", numeric ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}>
+                {column.cell(row, context)}
+                {pad > 0 && <span className="record-table-num-pad" aria-hidden="true" style={{ "--pad": pad } as CSSProperties} />}
+            </td>
+        )
+    }
+
+    const detailRow = (key: string, row: R, members: readonly R[]) => detail && openRow === key && (
+        <tr className="record-table-detail">
+            <td id={`${domId}-${key}`} colSpan={visible.length}><div className="record-table-detail-body">{detail(row, members)}</div></td>
+        </tr>
+    )
+
+    const renderRow = (row: R, member = false) => {
         const id = rowId(row)
-        const detailId = `${domId}-${id}`
-        const context: CellContext = { detailOpen: openRow === id, detailId, toggleDetail: () => setOpenRow(openRow === id ? null : id) }
+        const context = contextFor(id)
         return (
             <Fragment key={id}>
-                <tr id={id}>
-                    {columns.map((column) => (column.rowHeader
+                <tr id={id} className={member ? "record-table-member" : undefined}>
+                    {visible.map((column) => (column.rowHeader
                         ? <th scope="row" key={column.id} className="record-table-sticky">{column.cell(row, context)}</th>
-                        : <td key={column.id} className={column.type === "method" ? "record-table-method" : undefined}>{column.cell(row, context)}</td>))}
+                        : dataCell(column, row, context)))}
                 </tr>
-                {detail && openRow === id && (
-                    <tr className="record-table-detail">
-                        <td id={detailId} colSpan={columns.length}><div className="record-table-detail-body">{detail(row)}</div></td>
-                    </tr>
-                )}
+                {detailRow(id, row, [])}
             </Fragment>
         )
     }
 
-    const grouped = useMemo(() => {
-        if (!groups) return [{ key: null as string | null, rows: shownRows }]
-        const byKey = new Map<string, R[]>()
-        for (const row of shownRows) byKey.set(groups.key(row), [...(byKey.get(groups.key(row)) ?? []), row])
-        return [...byKey].map(([key, members]) => ({ key, rows: members }))
-    }, [groups, shownRows])
+    const renderSame = (members: readonly R[]) => {
+        const first = members[0]
+        const key = rowId(first)
+        const isOpen = opened.has(key)
+        const context = contextFor(`${key}~same`)
+        const text = collapsedRecord?.(members)
+        return (
+            <Fragment key={`${key}~same`}>
+                <tr className="record-table-same">
+                    {visible.map((column) => (column.rowHeader
+                        ? (
+                            <th scope="row" key={column.id} className="record-table-sticky">
+                                <button
+                                    type="button"
+                                    className="record-table-same-toggle"
+                                    aria-expanded={isOpen}
+                                    aria-controls={isOpen ? members.map(rowId).join(" ") : undefined}
+                                    onClick={() => setOpened((current) => {
+                                        const next = new Set(current)
+                                        if (!next.delete(key)) next.add(key)
+                                        return next
+                                    })}
+                                >
+                                    {members.length} identical records
+                                </button>
+                                {text && <span className="record-table-same-names">{text.names}</span>}
+                                {text?.shared}
+                            </th>
+                        )
+                        : dataCell(column, first, context)))}
+                </tr>
+                {detailRow(`${key}~same`, first, members)}
+                {isOpen && members.map((member) => renderRow(member, true))}
+            </Fragment>
+        )
+    }
 
     const hintId = `${domId}-hint`
     const tall = rows.length > TALL_ROWS
+    const groupingChoices = groupings.map((candidate) => ({ id: candidate.id, label: candidate.label }))
+    const columnChoices = hideable.map((column) => ({ id: column.id, label: column.header, visible: isShown(column) }))
+    const columnsChanged = state.cols.show.length > 0 || state.cols.hide.length > 0
+
+    const toggleColumn = (id: string, show: boolean) => {
+        const column = hideable.find((candidate) => candidate.id === id)
+        if (!column) return
+        const base = defaultShown(column)
+        const without = (list: string[]) => list.filter((entry) => entry !== id)
+        const next = { show: without(state.cols.show), hide: without(state.cols.hide) }
+        if (show !== base) (show ? next.show : next.hide).push(id)
+        url.setColumns(next)
+    }
+
+    // The ranges and coverage of the "More filters" panel, with the extent of the data as placeholders.
+    const filterable = resolved.filter((column) => filterOf(column) === "range")
+    const moreContent: ReactNode = (filterable.length > 0 || coverColumn) ? (
+        <>
+            {coverColumn && (
+                <CoverFilter
+                    label={coverColumn.header}
+                    covers={state.covers}
+                    extent={{
+                        min: columnRange(rows.map((row) => coverColumn.range?.(row) ?? null), (span) => (span ? span[0] : null)).min,
+                        max: columnRange(rows.map((row) => coverColumn.range?.(row) ?? null), (span) => (span ? span[1] : null)).max,
+                    }}
+                    onChange={url.setCovers}
+                />
+            )}
+            {filterable.map((column) => {
+                const found = columnRange(rows, (row) => { const value = column.value?.(row); return typeof value === "number" ? value : null })
+                return (
+                    <RangeFilter
+                        key={column.id}
+                        columnId={column.id}
+                        label={column.header}
+                        unit={column.unit ?? null}
+                        bounds={state.ranges[column.id]}
+                        extent={found}
+                        scale={column.scale ?? 1}
+                        onChange={(bounds) => url.setRange(column.id, bounds)}
+                    />
+                )
+            })}
+        </>
+    ) : undefined
+    const moreCount = Object.keys(state.ranges).filter((id) => boundIds.has(id)).length + (coverColumn && state.covers ? 1 : 0)
+        + facetViews.filter((facet) => facet.more).reduce((sum, facet) => sum + facet.selected.length, 0)
+    const hasMore = moreContent !== undefined || facetViews.some((facet) => facet.more)
+    const bounded = chips.some((chip) => chip.key.startsWith("range:") || chip.key === "covers")
+
+    const showToolbar = (interactive && (activeFacets.length > 0 || filtered)) || views
     return (
         <>
-            {interactive && activeFacets.length > 0 && (
+            {showToolbar && (
                 <div className="record-table-toolbar" ref={toolbarRef}>
-                    <FilterBar facets={facetViews} onValues={url.setValues} onRole={url.setRole} />
-                    <FilterSummary
-                        shown={shownRows.length}
-                        total={rows.length}
-                        chips={chips}
-                        dropped={dropped}
-                        onClear={() => { url.clearAll(); focusToolbar() }}
-                    />
+                    {interactive && activeFacets.length > 0 && (
+                        <FilterBar facets={facetViews} onValues={url.setValues} onRole={url.setRole} more={hasMore ? (moreContent ?? null) : undefined} moreCount={moreCount} />
+                    )}
+                    {views && (
+                        <ViewControls
+                            groupings={groupingChoices}
+                            group={grouping ? grouping.id : null}
+                            onGroup={url.setGroup}
+                            collapsible={identity !== undefined}
+                            collapsed={state.identical}
+                            onCollapse={url.setIdentical}
+                            units={units}
+                            unit={unitId}
+                            onUnit={(id) => url.setUnit(id === units[0]?.id ? null : id)}
+                            columns={columnChoices}
+                            columnsChanged={columnsChanged}
+                            onColumn={toggleColumn}
+                            onColumnsReset={() => url.setColumns({ show: [], hide: [] })}
+                            density={density}
+                            onDensity={setDensity}
+                        />
+                    )}
+                    {interactive && (
+                        <FilterSummary
+                            shown={shownRows.length}
+                            total={rows.length}
+                            chips={chips}
+                            dropped={dropped}
+                            note={bounded ? BOUND_NOTE : undefined}
+                            onClear={() => { url.clearAll(); focusToolbar() }}
+                        />
+                    )}
                 </div>
             )}
+            {grouping && <p className="note record-table-group-note">{NOT_RANKED_NOTE}</p>}
             {sortText && (
                 <p className="note record-table-sorted">
                     {sortText}{" "}
@@ -243,11 +503,11 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
                     if (event.key === "Escape" && openRow !== null) { event.stopPropagation(); closeDetail() }
                 }}
             >
-                <table className="data-table entry-numbers-table record-table">
+                <table className="data-table entry-numbers-table record-table" data-density={density}>
                     <caption className="entry-numbers-caption">{caption}</caption>
                     <thead>
                         <tr>
-                            {columns.map((column) => {
+                            {visible.map((column) => {
                                 const sorted = sortActive && state.sort?.id === column.id
                                 const header = (
                                     <>
@@ -259,7 +519,7 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
                                     <th
                                         scope="col"
                                         key={column.id}
-                                        className={column.rowHeader ? "record-table-sticky" : undefined}
+                                        className={[column.rowHeader ? "record-table-sticky" : "", column.align === "end" || column.type === "quantity" || column.type === "range" ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}
                                         aria-sort={interactive && column.value ? (sorted ? (state.sort?.desc ? "descending" : "ascending") : "none") : undefined}
                                     >
                                         {interactive && column.value
@@ -275,18 +535,39 @@ export function RecordTable<R>({ rows, columns, rowId, caption, label, tableId, 
                             })}
                         </tr>
                     </thead>
-                    {grouped.map((group) => (
-                        <tbody key={group.key ?? "all"}>
-                            {group.key !== null && groups && (
-                                <tr className="entry-numbers-group">
-                                    <th scope="rowgroup" colSpan={columns.length}>{groups.heading(group.rows)}</th>
-                                </tr>
-                            )}
-                            {group.rows.map(renderRow)}
-                        </tbody>
-                    ))}
+                    {layout.map((group, index) => {
+                        const bodyId = `${domId}-group-${index}`
+                        const isOpen = group.key === null || !closedGroups.has(group.key)
+                        const items = group.items.map((item) => (item.kind === "same" ? renderSame(item.rows) : renderRow(item.row)))
+                        if (group.key === null || !grouping) return <tbody key="all">{items}</tbody>
+                        const groupKey = group.key
+                        return (
+                            <Fragment key={groupKey}>
+                                <tbody className="record-table-group-head">
+                                    <GroupHeader
+                                        columns={visible.length}
+                                        label={grouping.heading(group.rows)}
+                                        count={group.rows.length}
+                                        open={isOpen}
+                                        bodyId={bodyId}
+                                        onToggle={() => setClosedGroups((current) => {
+                                            const next = new Set(current)
+                                            if (!next.delete(groupKey)) next.add(groupKey)
+                                            return next
+                                        })}
+                                    />
+                                    {group.rows.length >= 2 && <GroupRange columns={visible} rows={group.rows} />}
+                                </tbody>
+                                {isOpen && <tbody id={bodyId}>{items}</tbody>}
+                            </Fragment>
+                        )
+                    })}
                 </table>
             </div>
+            {unitNotes?.[unitId] && <p className="note record-table-unit-note">{unitNotes[unitId]}</p>}
+            {layout.some((group) => group.items.some((item) => item.kind === "same")) && (
+                <p className="note record-table-identical-note">Identical records have the same values, status and method; each is one click away.</p>
+            )}
         </>
     )
 }

@@ -12,10 +12,15 @@ export function valueRecordLinks(row: { kind: string; ref: string; entryRef: str
     return { to: `${entryPath}/${row.kind}${query}#${row.kind}-heading-${row.ref}`, entryPath }
 }
 
+/** A row of one version; records of different versions are never identical, so the version is part of the identity. */
+function inVersion(row: NumberRow, entryRef: string | null): SpeciesValueRow {
+    return { ...row, entryRef, identity: JSON.stringify([row.identity, entryRef]) }
+}
+
 /** Thermo rows, then statmech rows, each list in the order it was served. */
 export function speciesValueRows(values: SpeciesValues): SpeciesValueRow[] {
     return [
-        ...values.thermo.records.map(({ entryRef, record }) => ({ ...thermoRow(record), entryRef })),
-        ...values.statmech.records.map(({ entryRef, record }) => ({ ...statmechRow(record), entryRef })),
+        ...values.thermo.records.map(({ entryRef, record }) => inVersion(thermoRow(record), entryRef)),
+        ...values.statmech.records.map(({ entryRef, record }) => inVersion(statmechRow(record), entryRef)),
     ]
 }

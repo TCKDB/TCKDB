@@ -164,10 +164,6 @@
     background: var(--surface-sunken);
 }
 
-.record-table .entry-numbers-group th {
-    position: static;
-}
-
 /* One run of text: the label and its unit wrap together, with the sort mark after them. */
 .record-table-sort {
     display: inline-block;
@@ -383,4 +379,276 @@
     .method-details-table td:nth-of-type(2)::before { content: "Qualifiers"; }
     .method-details-table td:nth-of-type(3)::before { content: "Program"; }
     .method-details-table td:nth-of-type(4)::before { content: "From"; }
+}
+
+/* ---- Ranges, grouping, identical records, columns and density ---- */
+
+.record-table-views {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--s-2) var(--s-4);
+}
+
+.record-table-view-field,
+.record-table-check,
+.record-table-radio,
+.record-table-bound {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    color: var(--ink);
+}
+
+.record-table-select,
+.record-table-bound-input {
+    padding: .3rem .5rem;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font: var(--type-data-font);
+}
+
+.record-table-bound-input {
+    inline-size: 8rem;
+}
+
+.record-table-radios,
+.record-table-range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1) var(--s-3);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.record-table-radios legend,
+.record-table-range legend {
+    float: left;
+    padding: 0;
+    margin-right: var(--s-2);
+    color: var(--ink-2);
+    font: var(--type-ui-font);
+    letter-spacing: var(--type-ui-tracking);
+}
+
+.record-table-range legend {
+    float: none;
+    flex-basis: 100%;
+}
+
+.record-table-more-panel {
+    gap: var(--s-4);
+}
+
+.record-table-more-panel .facet-panel {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.record-table-panel-wrap {
+    position: relative;
+}
+
+.record-table-view-panel {
+    position: absolute;
+    z-index: 5;
+    min-width: 16rem;
+}
+
+.record-table-columns-button,
+.record-table-more-button {
+    padding: .3rem .65rem;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--accent);
+    font: var(--type-ui-font);
+    letter-spacing: var(--type-ui-tracking);
+    cursor: pointer;
+}
+
+.record-table-columns-button:hover,
+.record-table-columns-button[aria-expanded="true"] {
+    border-color: var(--accent);
+    background: var(--accent-50);
+}
+
+.record-table-columns-button:focus-visible,
+.record-table-group-toggle:focus-visible,
+.record-table-same-toggle:focus-visible,
+.record-table-select:focus-visible,
+.record-table-bound-input:focus-visible,
+.record-table-check input:focus-visible,
+.record-table-radio input:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.record-table-summary-note {
+    color: var(--ink-2);
+}
+
+.record-table-group-note {
+    margin: var(--s-2) 0;
+}
+
+/* Group header and the range under it: a band across the table, not a row of values. */
+.record-table .record-table-group th {
+    padding: var(--s-2);
+    background: var(--surface-sunken);
+    color: var(--ink);
+    text-align: left;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.record-table-group-toggle {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--s-1);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.record-table-group-mark {
+    color: var(--accent);
+}
+
+.record-table-group-label {
+    font-weight: 600;
+}
+
+.record-table-group-count {
+    color: var(--ink-2);
+    font-weight: 400;
+}
+
+.record-table .record-table-group-range > * {
+    color: var(--ink-2);
+    background: var(--surface-sunken);
+    font: var(--type-note-font);
+}
+
+.record-table .record-table-group-range th {
+    background: var(--surface-sunken);
+}
+
+/* One row standing for identical records, and the members shown under it when it is opened. */
+.record-table-same-toggle {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-weight: 600;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: var(--accent-underline);
+    text-underline-offset: .15em;
+    cursor: pointer;
+}
+
+.record-table-same-names {
+    display: block;
+    margin-top: var(--s-1);
+    color: var(--ink-2);
+    font: var(--type-note-font);
+    white-space: nowrap;
+}
+
+.record-table tr.record-table-member > th {
+    padding-left: var(--s-5);
+}
+
+/* Numbers sit on their right edge, digits of one width; the pad keeps decimal points in line without adding a digit. */
+.record-table-num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+
+.record-table-num-pad {
+    display: inline-block;
+    inline-size: calc(var(--pad) * 1ch);
+}
+
+.record-table-absent-dash {
+    color: var(--muted);
+}
+
+.record-table-deposited ul,
+.record-table-members ul {
+    margin: var(--s-1) 0 0;
+    padding-left: var(--s-4);
+}
+
+/* Compact rows: one line each; the method's second line moves into its title. */
+.record-table[data-density="compact"] tbody tr[id] > *,
+.record-table[data-density="compact"] tbody tr.record-table-same > * {
+    padding-block: var(--s-1);
+    block-size: 2rem;
+    white-space: nowrap;
+}
+
+.record-table[data-density="compact"] .entry-numbers-review,
+.record-table[data-density="compact"] .entry-numbers-version {
+    display: inline;
+    margin: 0 0 0 var(--s-2);
+}
+
+.record-table[data-density="compact"] .entry-numbers-record,
+.record-table[data-density="compact"] .record-table-same-toggle,
+.record-table[data-density="compact"] .record-table-same-names {
+    display: inline;
+}
+
+.record-table[data-density="compact"] td.record-table-method {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.record-table[data-density="compact"] .method-cell {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+    .record-table-more-button,
+    .record-table-columns-button,
+    .record-table-select,
+    .record-table-bound-input,
+    .record-table-group-toggle,
+    .record-table-same-toggle {
+        min-height: 44px;
+    }
+
+    .record-table-check,
+    .record-table-radio {
+        min-height: 44px;
+    }
+
+    .record-table-check input,
+    .record-table-radio input {
+        inline-size: 1.5rem;
+        block-size: 1.5rem;
+        flex: none;
+    }
+
+    .record-table-view-panel {
+        position: static;
+    }
 }

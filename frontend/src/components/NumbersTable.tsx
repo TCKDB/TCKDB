@@ -1,20 +1,25 @@
 import { ROUNDED_NOTE } from "./QuantityValue"
-import { LevelLabel } from "./LevelLabel"
 import { conformerGroupWords, RECORD_KIND_NOUN } from "../domain/recordWords"
-import { Fragment, useMemo, useState, type ReactNode } from "react"
+import { useMemo, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import "../entry-numbers.css"
 import type { HiddenByDefault } from "../api/listEnvelope"
 import {
-    distinctLevelCount, levelPartKey, levelParts, NO_LEVEL_KEY, numberAnchor, numberColumns, pointGroupParts, valueId,
-    type Describes, type NumberKind, type NumberRow, type NumberValue,
+    inThermoUnit, numberAnchor, numberColumnPriority, numberColumns, pointGroupParts, valueId,
+    type Describes, type NumberKind, type NumberRow, type NumberValue, type ThermoUnit,
 } from "../domain/entryNumbers"
-import { inlineForSummaries, methodLineParts, programLabeler, shortLine } from "../domain/methodSummary"
+import { inlineQualifiers, levelKey, levelLine } from "../domain/levelLabel"
+import {
+    displayLevel, fullProgram, inlineForSummaries, methodLineParts, NO_LEVEL_TEXT, programLabeler, programLine, shortLine,
+    type MethodSummary,
+} from "../domain/methodSummary"
+import { formatQuantity } from "../domain/quantityFormat"
+import { reviewWord } from "../domain/reviewWords"
 import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
-import { methodColumn, recordColumn, valueColumn, type FacetDef, type RecordColumn } from "./table/columns"
-import { NUMBER_FACETS } from "./table/numberFacets"
-import { RecordTable } from "./table/RecordTable"
+import { methodColumn, recordColumn, valueColumn, type FacetDef, type GroupingDef, type RecordColumn, type Shown } from "./table/columns"
+import { FACETS_BY_KIND } from "./table/numberFacets"
+import { RecordTable, type TableView } from "./table/RecordTable"
 import { hiddenByDefaultNote } from "../domain/paging"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { ReviewChip } from "./ReviewChip"
@@ -31,8 +36,18 @@ export function PointGroup({ value }: { value: string }) {
     return <span className="t-preserve-case">{symbol}{subscript && <sub>{subscript}</sub>}</span>
 }
 
-function ValueCell({ value, to, unit = true }: { value: NumberValue; to: string | null; unit?: boolean }) {
-    if (value.value === null) return <span className="entry-numbers-absent">{value.absent ?? "Not recorded"}</span>
+/** A value the record does not state: a muted dash, and the words for a screen reader. */
+function Dash() {
+    return (
+        <>
+            <span className="record-table-absent-dash" aria-hidden="true">–</span>
+            <span className="record-table-visually-hidden">Not recorded</span>
+        </>
+    )
+}
+
+function ValueCell({ value, to, unit = true }: { value: NumberValue | undefined; to: string | null; unit?: boolean }) {
+    if (!value || value.value === null) return value?.absent ? <span className="entry-numbers-absent">{value.absent}</span> : <Dash />
     if (value.kind === "pointGroup") return <PointGroup value={value.value} />
     if (value.kind === "code") return <code className="t-preserve-case">{value.value}</code>
     if (value.kind === "text") return <>{value.value}</>
@@ -59,14 +74,22 @@ function lowerFirst(label: string): string {
     return /^[A-Z][a-z]/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label
 }
 
-/** Said once under the toggle when a method line uses the `//` or bracket notation. */
+/** Said once above the tables when a method line uses the `//` or bracket notation. */
 const NOTATION_NOTE = "A method line reads energy level // geometry level. Frequencies use the geometry level unless the line says freq:. The second line names the programs that ran the levels, then, after │, the program that fitted the record and the workflow tool."
+
+const CALORIE = 4.184
+
+const THERMO_UNITS = [
+    { id: "kj", label: "kJ/mol, J/mol·K" },
+    { id: "kcal", label: "kcal/mol, cal/mol·K" },
+] as const
 
 /**
  * One table per kind of record, one row per record and one column per field, the unit in the column header. A field no
  * record of the kind carries is named once under the table. `hrefs` says where each row's values and `describes` link
  * go; `version` adds a line naming the version a row belongs to. A kind named in `tableIds` also gets sort buttons and
  * the filter toolbar, whose state is kept in the URL under that id; `listComplete` says that kind's list is whole.
+ * Outside the short form every table also offers grouping, collapse of identical records, columns and density.
  */
 export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupLabels, hrefs, version, compact = false, tableIds, listComplete }: {
     rows: readonly R[]
@@ -75,12 +98,11 @@ export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupL
     groupLabels: Map<string, string>
     hrefs: (row: R) => { to: string | null; entryPath: string | null }
     version?: (row: R) => ReactNode
-    /** The short form: no level count and no grouping control. */
+    /** The short form: no level count, no controls and every record on its own row. */
     compact?: boolean
     tableIds?: Partial<Record<NumberKind, string>>
     listComplete?: Partial<Record<NumberKind, boolean>>
 }) {
-    const [grouped, setGrouped] = useState(false)
     const positions = useMemo(() => recordPositions(rows), [rows])
     const kinds = useMemo(() => [...new Set(rows.map((row) => row.kind))], [rows])
     const levelCount = new Set(rows.flatMap((row) => row.levels.map((level) => level.label))).size
@@ -88,14 +110,6 @@ export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupL
     return (
         <>
             {!compact && levelCount > 0 && <p className="entry-numbers-levels">{levelCount} {levelCount === 1 ? "level" : "levels"} of theory.</p>}
-            {!compact && distinctLevelCount(rows) >= 2 && (
-                <div className="entry-numbers-controls">
-                    <button type="button" className="entry-numbers-toggle" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
-                        Group by level of theory
-                    </button>
-                    {grouped && <span className="note">Rows keep their order inside each group.</span>}
-                </div>
-            )}
             {notation && <p className="note">{NOTATION_NOTE}</p>}
             {kinds.map((kind) => (
                 <KindTable
@@ -105,7 +119,6 @@ export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupL
                     caption={`${caption}: ${KIND_WORDS[kind].toLowerCase()}`}
                     label={`${label}, ${KIND_WORDS[kind].toLowerCase()}`}
                     compact={compact}
-                    grouped={grouped}
                     groupLabels={groupLabels}
                     hrefs={hrefs}
                     version={version}
@@ -119,13 +132,32 @@ export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupL
     )
 }
 
-function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, grouped, groupLabels, hrefs, version, positions, tableId, complete }: {
+/** "Thermo records 1 to 6", "Thermo records 1 to 3 and 5": the records' names, consecutive ones as a run. */
+function memberNames(kind: NumberKind, positions: readonly number[]): string {
+    const sorted = [...positions].sort((a, b) => a - b)
+    const runs: [number, number][] = []
+    for (const position of sorted) {
+        const last = runs.at(-1)
+        if (last && position === last[1] + 1) last[1] = position
+        else runs.push([position, position])
+    }
+    const words = runs.map(([from, to]) => (from === to ? String(from) : to === from + 1 ? `${from} and ${to}` : `${from} to ${to}`))
+    const joined = words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]
+    return `${RECORD_KIND_NOUN[kind]}s ${joined}`
+}
+
+/** The number of a value as the table prints it, for aligning decimals and for a group's range. */
+function shownOf(value: NumberValue | undefined): Shown | null {
+    if (!value || value.value === null || value.kind !== "number") return null
+    return { text: value.value, ...(value.exponent !== undefined && { exponent: value.exponent }) }
+}
+
+function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, groupLabels, hrefs, version, positions, tableId, complete }: {
     kind: NumberKind
     rows: readonly R[]
     caption: string
     label: string
     compact: boolean
-    grouped: boolean
     groupLabels: Map<string, string>
     hrefs: (row: R) => { to: string | null; entryPath: string | null }
     version?: (row: R) => ReactNode
@@ -138,76 +170,164 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
     const withDescribes = rows.some((row) => row.describes !== null)
     const labelOf = useMemo(() => programLabeler(rows.map((row) => row.method)), [rows])
     const inline = useMemo(() => inlineForSummaries(rows.map((row) => row.method)), [rows])
+    const convertible = kind === "thermo" && !compact && rows.some((row) => row.values.some((value) => value.dimension))
     const nameOf = (row: R) => {
         const noun = RECORD_KIND_NOUN[row.kind]
         const position = positions.get(row)
         return position ? `${noun} ${position}` : noun
     }
-    const recordColumns: RecordColumn<R>[] = [
-        recordColumn<R>({
-            header: "Record",
-            cell: (row) => {
-                const { to } = hrefs(row)
-                const named = nameOf(row)
-                const versionLine = version?.(row)
-                return (
-                    <>
-                        <span className="entry-numbers-record">
-                            {to ? <Link to={to} aria-label={`Source: ${named}`}>{named}</Link> : named}
-                        </span>
-                        <span className="entry-numbers-review"><ReviewChip status={row.review} explain={false} /></span>
-                        {versionLine && <span className="entry-numbers-version">{versionLine}</span>}
-                    </>
-                )
-            },
-        }),
-        ...columns.filter((column) => !column.allAbsent).map((column) => valueColumn<R>({
-            id: column.id,
-            header: column.label,
-            unit: column.unit,
-            numeric: rows.every((row) => {
-                const cell = row.values.find((candidate) => valueId(candidate) === column.id)
-                return !cell || cell.value === null || cell.kind === "number"
+    const recordCell = (row: R) => {
+        const { to } = hrefs(row)
+        const named = nameOf(row)
+        const versionLine = version?.(row)
+        return (
+            <>
+                <span className="entry-numbers-record">
+                    {to ? <Link to={to} aria-label={`Source: ${named}`}>{named}</Link> : named}
+                </span>
+                <span className="entry-numbers-review"><ReviewChip status={row.review} explain={false} /></span>
+                {versionLine && <span className="entry-numbers-version">{versionLine}</span>}
+            </>
+        )
+    }
+    const columnsFor = ({ unit }: TableView): RecordColumn<R>[] => {
+        const thermoUnit: ThermoUnit = convertible && unit === "kcal" ? "kcal" : "kj"
+        const cellOf = (row: R, id: string) => {
+            const value = row.values.find((candidate) => valueId(candidate) === id)
+            return value ? inThermoUnit(value, thermoUnit) : undefined
+        }
+        return [
+            recordColumn<R>({ header: "Record", priority: 1, cell: recordCell }),
+            ...columns.filter((column) => !column.allAbsent).map((column) => {
+                const stored = rows.flatMap((row) => row.values.filter((candidate) => valueId(candidate) === column.id))
+                const sample = stored.find((value) => value.dimension && value.value !== null)
+                const shownUnit = sample ? inThermoUnit(sample, thermoUnit).unit : column.unit
+                const numeric = rows.every((row) => {
+                    const cell = row.values.find((candidate) => valueId(candidate) === column.id)
+                    return !cell || cell.value === null || cell.kind === "number"
+                })
+                const isSpan = column.id === "trange"
+                const enumerated = stored.length > 0 && stored.every((value) => value.code !== undefined || value.value === null)
+                return valueColumn<R>({
+                    id: column.id,
+                    header: column.label,
+                    unit: shownUnit,
+                    numeric,
+                    kind: isSpan ? "range" : enumerated ? "enum" : undefined,
+                    priority: numberColumnPriority(column.id),
+                    value: (row) => row.values.find((candidate) => valueId(candidate) === column.id)?.raw ?? null,
+                    shown: (row) => shownOf(cellOf(row, column.id)),
+                    scale: thermoUnit === "kcal" && sample ? CALORIE : 1,
+                    unitInCell: column.unitInCell,
+                    ...(isSpan && {
+                        range: (row: R) => row.coverage,
+                        filter: "covers" as const,
+                        bound: (n: number) => formatQuantity("thermo_temperature_k", n)?.value ?? String(n),
+                    }),
+                    cell: (row) => <ValueCell value={cellOf(row, column.id)} to={hrefs(row).to} unit={column.unitInCell} />,
+                })
             }),
-            value: (row) => row.values.find((candidate) => valueId(candidate) === column.id)?.raw ?? null,
-            cell: (row) => {
-                const value = row.values.find((candidate) => valueId(candidate) === column.id)
-                return value ? <ValueCell value={value} to={hrefs(row).to} unit={column.unitInCell} /> : <span className="entry-numbers-absent">Not recorded</span>
+            ...(withDescribes ? [valueColumn<R>({
+                id: "describes", header: "Describes", numeric: false, priority: 2,
+                cell: (row) => (row.describes
+                    ? <DescribesLine describes={row.describes} entryPath={hrefs(row).entryPath} groupLabels={groupLabels} />
+                    : <Dash />),
+            })] : []),
+            methodColumn<R>({
+                header: "Method",
+                priority: 1,
+                value: (row) => `${shortLine(row.method, inline)}\u0000${row.ref}`,
+                cell: (row, context) => (
+                    <MethodCell summary={row.method} recordName={nameOf(row)} label={labelOf} open={context.detailOpen} detailId={context.detailId} onToggle={context.toggleDetail} compact={context.compact} />
+                ),
+            }),
+        ]
+    }
+
+    const withVersion = version !== undefined && rows.some((row) => (row as { entryRef?: string | null }).entryRef !== undefined)
+    const groupings: GroupingDef<R>[] = useMemo(() => {
+        const energyLevel = (row: R) => row.method.roles.find((item) => item.role === "energy")?.level ?? null
+        const line = (summary: MethodSummary) => shortLine(summary, inline)
+        const list: GroupingDef<R>[] = [
+            {
+                id: "level", label: "Level of theory",
+                key: (row) => methodLineParts(row.method).map((part) => (part.type === "text" ? part.text : levelKey(part.level))).join(""),
+                heading: (members) => line(members[0].method),
             },
-        })),
-        ...(withDescribes ? [valueColumn<R>({
-            id: "describes", header: "Describes", numeric: false,
-            cell: (row) => (row.describes
-                ? <DescribesLine describes={row.describes} entryPath={hrefs(row).entryPath} groupLabels={groupLabels} />
-                : <span className="entry-numbers-absent">Not recorded</span>),
-        })] : []),
-        methodColumn<R>({
-            header: "Method",
-            value: (row) => `${shortLine(row.method, inline)}\u0000${row.ref}`,
-            cell: (row, context) => (
-                <MethodCell summary={row.method} recordName={nameOf(row)} label={labelOf} open={context.detailOpen} detailId={context.detailId} onToggle={context.toggleDetail} />
-            ),
-        }),
-    ]
+            {
+                id: "energy", label: "Energy level",
+                key: (row) => { const level = energyLevel(row); return level ? levelKey(level) : NO_LEVEL_TEXT },
+                heading: (members) => { const level = energyLevel(members[0]); return level ? levelLine(displayLevel(level), inlineQualifiers(rows.flatMap((row) => row.method.roles.map((item) => displayLevel(item.level))))) : NO_LEVEL_TEXT },
+            },
+            {
+                id: "method", label: "Method, any basis",
+                key: (row) => { const level = energyLevel(row); return level ? displayLevel(level).method.trim().toLowerCase() : NO_LEVEL_TEXT },
+                heading: (members) => { const level = energyLevel(members[0]); return level ? displayLevel(level).method : NO_LEVEL_TEXT },
+            },
+            {
+                id: "programs", label: "Programs",
+                key: (row) => programLine(row.method, labelOf),
+                heading: (members) => programLine(members[0].method, labelOf) || "No program recorded",
+            },
+            {
+                id: "tool", label: "Workflow tool",
+                key: (row) => (row.method.tool ? fullProgram(row.method.tool) : ""),
+                heading: (members) => (members[0].method.tool ? labelOf(members[0].method.tool) : "No workflow tool recorded"),
+            },
+            {
+                id: "status", label: "Review status",
+                key: (row) => row.review,
+                heading: (members) => reviewWord(members[0].review),
+            },
+        ]
+        if (withVersion) list.push({ id: "version", label: "Version", key: (row) => (row as { entryRef?: string | null }).entryRef ?? "", heading: (members) => version?.(members[0]) })
+        return list
+    // `labelOf` and `inline` follow `rows`; `version` is the page's own render function.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [rows, labelOf, inline, withVersion])
+
+    const sawDash = rows.some((row) => columns.some((column) => !column.allAbsent && (() => {
+        const value = row.values.find((candidate) => valueId(candidate) === column.id)
+        return !value || (value.value === null && value.absent === undefined)
+    })()))
     const Heading = compact ? "h4" : "h3"
     return (
         <div className="entry-numbers-kind-block">
             <Heading className="t-heading-2 entry-numbers-kind-heading">{KIND_WORDS[kind]} <span className="entry-numbers-count">{rows.length} {rows.length === 1 ? "record" : "records"}</span></Heading>
             <RecordTable<R>
                 rows={rows}
-                columns={recordColumns}
+                columns={columnsFor}
                 rowId={(row) => numberAnchor(row.kind, row.ref)}
                 caption={caption}
                 label={label}
                 tableId={tableId}
-                facets={NUMBER_FACETS as unknown as readonly FacetDef<R>[]}
+                facets={FACETS_BY_KIND[kind] as unknown as readonly FacetDef<R>[]}
                 complete={complete}
-                groups={grouped ? {
-                    key: (row) => row.levelKey,
-                    heading: (members) => <><LevelHeading levels={members[0].levels} /> · {members.length} {members.length === 1 ? "record" : "records"}</>,
-                } : null}
-                detail={(row) => <MethodDetails summary={row.method} recordName={nameOf(row)} />}
+                views={!compact}
+                groupings={compact ? undefined : groupings}
+                identity={compact ? undefined : (row) => row.identity}
+                units={convertible ? THERMO_UNITS : undefined}
+                unitNotes={convertible ? { kcal: "Converted from kJ/mol and J/mol·K for display; each record's details give the deposited values." } : undefined}
+                collapsedRecord={(members) => ({
+                    names: memberNames(kind, members.flatMap((member) => positions.get(member) ?? [])),
+                    shared: (
+                        <>
+                            <span className="entry-numbers-review"><ReviewChip status={members[0].review} explain={false} /></span>
+                            {version?.(members[0]) && <span className="entry-numbers-version">{version(members[0])}</span>}
+                        </>
+                    ),
+                })}
+                detail={(row, members) => (
+                    <DetailBody
+                        row={row}
+                        members={members}
+                        nameOf={nameOf}
+                        hrefs={hrefs}
+                        converted={convertible}
+                    />
+                )}
             />
+            {sawDash && <p className="note record-table-dash-legend">A dash (–) means the record does not state the value.</p>}
             {hidden.length > 0 && <p className="note entry-numbers-absent-note">{rows.length === 1 ? "Not recorded in this record: " : "Not recorded in any of these records: "}{hidden.map((column) => lowerFirst(column.label)).join("; ")}.</p>}
         </div>
     )
@@ -229,11 +349,46 @@ function recordPositions<R extends NumberRow>(rows: readonly R[]): Map<R, number
     return positions
 }
 
-function LevelHeading({ levels }: { levels: NumberRow["levels"] }) {
-    if (levels.length === 0) return <>{NO_LEVEL_KEY}</>
-    return <>{levelParts(levels).map((part, index) => (
-        <Fragment key={levelPartKey(part)}>{index > 0 && " · "}{part.level ? <LevelLabel levelOfTheory={part.level} /> : <span className="t-preserve-case">{part.label}</span>} ({part.roles.join(", ")})</Fragment>
-    ))}</>
+/**
+ * What a row's method button opens: where its levels and programs come from, the values as deposited when the table
+ * shows them in another unit, and, for a row standing for several identical records, each of those records.
+ */
+function DetailBody<R extends NumberRow>({ row, members, nameOf, hrefs, converted }: {
+    row: R
+    members: readonly R[]
+    nameOf: (row: R) => string
+    hrefs: (row: R) => { to: string | null; entryPath: string | null }
+    converted: boolean
+}) {
+    const deposited = converted ? row.values.filter((value) => value.dimension && value.value !== null && typeof value.raw === "number") : []
+    return (
+        <>
+            <MethodDetails summary={row.method} recordName={nameOf(row)} />
+            {deposited.length > 0 && (
+                <div className="record-table-deposited">
+                    <p className="method-details-line">Deposited values</p>
+                    <ul>
+                        {deposited.map((value) => (
+                            <li key={valueId(value)} className="t-preserve-case">
+                                {value.label}: {String(value.raw)}{typeof value.spreadRaw === "number" ? ` ± ${value.spreadRaw}` : ""} {value.unit}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+            {members.length > 0 && (
+                <div className="record-table-members">
+                    <p className="method-details-line">The {members.length} identical records</p>
+                    <ul>
+                        {members.map((member) => {
+                            const { to } = hrefs(member)
+                            return <li key={member.ref}>{to ? <Link to={to}>{nameOf(member)}</Link> : nameOf(member)}</li>
+                        })}
+                    </ul>
+                </div>
+            )}
+        </>
+    )
 }
 
 type CountedList = { capped: boolean; records: readonly unknown[]; total: number; hiddenByDefault: HiddenByDefault | null }
