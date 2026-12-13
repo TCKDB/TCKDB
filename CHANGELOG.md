@@ -31,7 +31,7 @@ dataset must never require a code release.
 - A term of a sum (several PLOG entries at one pressure, or a multi-Arrhenius set) may have either finite sign: the rule judges terms, never the summed rate. A non-finite `a` is refused on every term. A null `a` and a positive `a` are unchanged. On a PLOG or Chebyshev record the scalar `a` is a placeholder and only its finiteness is checked.
 - Covered routes: `POST /uploads/kinetics`, `/uploads/computed-reaction`, `/uploads/networks/pdep`, their `/jobs` counterparts, and `/bundles/dry-run` and `/bundles/submit` for a bundle's kinetics records. A refusal queues no job and stores nothing.
 - `tckdb_schemas.fragments.kinetics_arrhenius.arrhenius_a_refusal` lets a producer check a value before sending. `Kinetics.modified_arrhenius` in the client now also refuses NaN and infinity.
-- No migration and no new environment variable. `tckdb-schemas` 0.209.0, `tckdb-client` 0.267.0. Producer contract, rejection-code client, API vocabulary and scientific check register regenerated.
+- No migration and no new environment variable. `tckdb-schemas` 0.209.0, `tckdb-client` 0.269.0. Producer contract, rejection-code client, API vocabulary and scientific check register regenerated.
 
 - No migration and no new environment variable. `tckdb-schemas` 0.210.0, `tckdb-client` 0.271.0. Producer contract, rejection-code client, API vocabulary and scientific check register regenerated.
 
