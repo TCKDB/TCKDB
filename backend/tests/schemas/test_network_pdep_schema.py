@@ -460,3 +460,39 @@ class TestNetworkKineticsRead:
         assert read.id == 1
         assert read.chebyshev is not None
         assert read.chebyshev.n_temperature == 4
+
+
+# ---------------------------------------------------------------------------
+# Energy-transfer origin on the upload block
+# ---------------------------------------------------------------------------
+
+
+def _network_wide_entry(**extra):
+    from app.schemas.workflows.network_pdep_upload import EnergyTransferIn
+
+    return EnergyTransferIn(
+        scope="network_wide", model="single_exponential_down", alpha0_cm_inv=300, t_ref_k=300, **extra
+    )
+
+
+def test_energy_transfer_accepts_scientific_origin_and_literature() -> None:
+    entry = _network_wide_entry(
+        scientific_origin="estimated",
+        literature={"kind": "article", "title": "Energy transfer of N3H5"},
+    )
+    assert entry.scientific_origin.value == "estimated"
+    assert entry.literature.title == "Energy transfer of N3H5"
+
+
+def test_energy_transfer_origin_is_not_defaulted() -> None:
+    entry = _network_wide_entry()
+    assert entry.scientific_origin is None
+    assert entry.literature is None
+
+
+def test_energy_transfer_refuses_an_unknown_origin() -> None:
+    with pytest.raises(ValidationError) as refused:
+        _network_wide_entry(scientific_origin="guessed")
+    (error,) = refused.value.errors()
+    assert error["loc"] == ("scientific_origin",)
+    assert error["type"] == "enum"

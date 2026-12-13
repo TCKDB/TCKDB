@@ -4086,3 +4086,38 @@ def test_read_schemas_require_origin_kind_rather_than_defaulting_it():
             f"{model.__name__} did not report the origin kind as missing; "
             f"got {sorted(missing)}. A default would make this pass silently."
         )
+
+
+def test_solve_detail_energy_transfer_serves_origin_and_literature(client, db_session):
+    from app.db.models.common import ScientificOriginKind
+    from app.db.models.network_pdep import NetworkSolveEnergyTransfer
+
+    fx = _make_simple_network(db_session, with_channel=True, with_solve=True)
+    collider = make_species_entry(db_session, make_species(db_session, inchi_key=next_inchi_key("COL")))
+    cited = make_literature(db_session, title="Energy transfer by trajectories")
+    db_session.add_all([
+        NetworkSolveEnergyTransfer(
+            solve_id=fx["solve"].id,
+            state_id=fx["state_a"].id,
+            collider_species_entry_id=collider.id,
+            model="declared",
+            alpha0_cm_inv=300.0,
+            scientific_origin=ScientificOriginKind.estimated,
+            literature_id=cited.id,
+        ),
+        NetworkSolveEnergyTransfer(
+            solve_id=fx["solve"].id,
+            state_id=fx["state_b"].id,
+            collider_species_entry_id=collider.id,
+            model="undeclared",
+            alpha0_cm_inv=250.0,
+        ),
+    ])
+    db_session.flush()
+
+    body = client.get(_solve_url(fx["solve"].public_ref, include="energy_transfer")).json()
+    rows = {row["model"]: row for row in body["record"]["energy_transfer"]}
+    assert rows["declared"]["scientific_origin"] == "estimated"
+    assert rows["declared"]["literature"]["title"] == "Energy transfer by trajectories"
+    assert rows["undeclared"]["scientific_origin"] is None
+    assert rows["undeclared"]["literature"] is None

@@ -2077,3 +2077,124 @@ def test_the_hydrazine_deposit_warns_about_each_setting_its_run_does_not_state(t
         "network_solve_resolution_not_stated",
     }
     assert codes - _SOLVE_SETTING_WARNINGS == set(_HYDRAZINE_WARNING_CODES)
+
+
+_ET_NOTE = "by analogy to N3H5, private communication (J. Jasper, Argonne)"
+_ET_FIXED_NOTE = "The run declared a single energyTransferModel for the whole network; no per-well value was determined."
+
+
+def _sources_file(tmp_path: Path, energy_transfer: object | None, *, species: bool = True) -> Path:
+    import json
+
+    sources = json.loads(TRANSPORT_SOURCES.read_text()) if species else {}
+    if energy_transfer is not None:
+        sources["energy_transfer"] = energy_transfer
+    path = tmp_path / "sources.json"
+    path.write_text(json.dumps(sources))
+    return path
+
+
+def _energy_transfer_payload(path: Path):
+    from scripts.pdep_ingestion.builder import load_energy_transfer_declaration, load_transport_declaration
+
+    return build_network_pdep_payload(
+        FIXTURE_DIR,
+        transport_declaration=load_transport_declaration(path),
+        energy_transfer_declaration=load_energy_transfer_declaration(path),
+    )
+
+
+def test_declared_energy_transfer_origin_replaces_the_fixed_note(tmp_path) -> None:
+    path = _sources_file(tmp_path, {"scientific_origin": "estimated", "note": _ET_NOTE})
+    payload, gap = _energy_transfer_payload(path)
+    (entry,) = payload["solve"]["energy_transfer"]
+    assert entry["scientific_origin"] == "estimated"
+    assert entry["note"] == _ET_NOTE
+    assert "literature" not in entry
+    assert gap.energy_transfer_origin_declared is True
+    request = NetworkPDepUploadRequest.model_validate(payload)
+    assert request.solve.energy_transfer[0].scientific_origin.value == "estimated"
+
+
+def test_declared_energy_transfer_literature_is_carried(tmp_path) -> None:
+    fragment = {"kind": "article", "title": "Energy transfer of N3H5", "year": 2020}
+    path = _sources_file(tmp_path, {"scientific_origin": "computed", "literature": fragment})
+    payload, _ = _energy_transfer_payload(path)
+    (entry,) = payload["solve"]["energy_transfer"]
+    assert entry["literature"] == fragment
+    assert "note" not in entry
+
+
+def test_load_transport_declaration_ignores_the_energy_transfer_key(tmp_path) -> None:
+    from scripts.pdep_ingestion.builder import load_transport_declaration
+
+    path = _sources_file(tmp_path, {"scientific_origin": "estimated"})
+    assert set(load_transport_declaration(path)) == {"N2H4", "H2NN", "H2", "nitrogen"}
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"scientific_origin": "estimated", "alpha0": 175},
+        {"scientific_origin": "guessed"},
+        {"scientific_origin": "estimated", "note": "  "},
+        {"note": _ET_NOTE},
+        "estimated",
+    ],
+)
+def test_malformed_energy_transfer_declaration_is_refused(tmp_path, entry) -> None:
+    from scripts.pdep_ingestion.builder import load_energy_transfer_declaration
+
+    with pytest.raises(ValueError, match="energy_transfer"):
+        load_energy_transfer_declaration(_sources_file(tmp_path, entry))
+
+
+def test_energy_transfer_declared_for_a_run_without_a_model_is_refused(tmp_path) -> None:
+    run = _copied_run(tmp_path)
+    text = (run / "input.py").read_text()
+    (run / "input.py").write_text(re.sub(r"\n\s*energyTransferModel = SingleExponentialDown\([^\n]*\n", "\n", text))
+    path = _sources_file(tmp_path, {"scientific_origin": "estimated"})
+    from scripts.pdep_ingestion.builder import load_energy_transfer_declaration
+
+    with pytest.raises(ValueError, match="energy_transfer"):
+        build_network_pdep_payload(run, energy_transfer_declaration=load_energy_transfer_declaration(path))
+
+
+def test_undeclared_energy_transfer_payload_is_unchanged() -> None:
+    """Regression guard, green before the change: with no declaration the entry is the fixed note and states no origin."""
+    payload, _ = build_network_pdep_payload(FIXTURE_DIR)
+    (entry,) = payload["solve"]["energy_transfer"]
+    assert entry == {
+        "scope": "network_wide",
+        "model": "single_exponential_down",
+        "alpha0_cm_inv": 175.0,
+        "t_exponent": 0.52,
+        "t_ref_k": 298.0,
+        "note": _ET_FIXED_NOTE,
+    }
+
+
+def test_an_absent_energy_transfer_key_is_no_declaration_and_the_coverage_says_so(tmp_path) -> None:
+    from scripts.pdep_ingestion.builder import load_energy_transfer_declaration
+
+    assert load_energy_transfer_declaration(_sources_file(tmp_path, None)) is None
+    _, gap = build_network_pdep_payload(FIXTURE_DIR)
+    assert gap.energy_transfer_origin_declared is False
+
+
+def test_declared_energy_transfer_persists_and_still_warns_network_wide(db_engine, tmp_path) -> None:
+    path = _sources_file(tmp_path, {"scientific_origin": "estimated", "note": _ET_NOTE})
+    payload, _ = _energy_transfer_payload(path)
+    request = NetworkPDepUploadRequest.model_validate(payload)
+    warnings: list = []
+    with _rolled_back_session(db_engine) as session:
+        network = persist_network_pdep_upload(session, request, created_by=None, warnings=warnings)
+        session.flush()
+        solve = session.scalars(select(NetworkSolve).where(NetworkSolve.network_id == network.id)).one()
+        row = session.scalars(
+            select(NetworkSolveEnergyTransfer).where(NetworkSolveEnergyTransfer.solve_id == solve.id)
+        ).one()
+        assert row.scientific_origin.value == "estimated"
+        assert row.literature_id is None
+        assert row.note == _ET_NOTE
+    assert "network_wide_energy_transfer_scope" in {w.code for w in warnings}
