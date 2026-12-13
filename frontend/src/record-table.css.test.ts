@@ -38,6 +38,13 @@ describe("record-table.css", () => {
         expect(phone).toMatch(/\.record-table-sort,\s*\.method-cell\s*\{[^}]*min-height:\s*44px/)
     })
 
+    it("stacks the method details by role on a phone, labelling each field, and keeps the header for screen readers", () => {
+        const phone = css.slice(css.indexOf("@media (max-width: 40rem)"))
+        expect(phone).toMatch(/\.method-details-table td\s*\{[^}]*display:\s*block/)
+        expect(phone).toMatch(/\.method-details-table thead\s*\{[^}]*clip-path/)
+        for (const label of ["Level", "Qualifiers", "Program", "From"]) expect(phone).toContain(`content: "${label}"`)
+    })
+
     it("draws no shadow", () => {
         expect(css).not.toMatch(/box-shadow:\s*(?!none)/)
     })

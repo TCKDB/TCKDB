@@ -232,7 +232,7 @@
     background: var(--surface-sunken);
 }
 
-/* The details stay as wide as the box, whatever the table's width, so they never need sideways scrolling. */
+/* The details stay as wide as the box, whatever the table's width. On a phone each role stacks its fields. */
 .record-table-detail-body {
     position: sticky;
     left: 0;
@@ -310,4 +310,42 @@
     .record-table td.record-table-method {
         min-width: 14rem;
     }
+
+    .method-details-table,
+    .method-details-table tbody,
+    .method-details-table tr,
+    .method-details-table th,
+    .method-details-table td {
+        display: block;
+        width: auto;
+    }
+
+    .method-details-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .method-details-table tbody tr {
+        border-bottom: 1px solid var(--line-2);
+    }
+
+    .method-details-table th,
+    .method-details-table td {
+        border-bottom: 0;
+        padding: var(--s-1) var(--s-2);
+    }
+
+    .method-details-table td::before {
+        display: block;
+        color: var(--muted);
+        font: var(--type-note-font);
+    }
+
+    .method-details-table td:nth-of-type(1)::before { content: "Level"; }
+    .method-details-table td:nth-of-type(2)::before { content: "Qualifiers"; }
+    .method-details-table td:nth-of-type(3)::before { content: "Program"; }
+    .method-details-table td:nth-of-type(4)::before { content: "From"; }
 }
