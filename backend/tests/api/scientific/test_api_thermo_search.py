@@ -169,3 +169,24 @@ def test_collapse_is_refused_on_get_and_post_and_names_the_select_endpoint(clien
         body = resp.json()
         assert body["code"] == "browse_parameter_removed"
         assert "thermo/select" in body["context"]["select_endpoint"]
+
+
+def test_get_by_a_reordered_formula_finds_the_thermo_and_states_what_was_searched(client, db_session):
+    species, entry, thermo = _seed(db_session, smiles="C")
+
+    resp = client.get("/api/v1/scientific/thermo/search?formula=H4C")
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert thermo.public_ref in {r["thermo"]["thermo_ref"] for r in body["records"]}
+    assert body["request"]["filter"]["formula"] == "H4C"
+    assert body["request"]["filter"]["formula_searched"] == "CH4"
+
+
+def test_get_by_a_formula_that_does_not_parse_is_a_coded_422(client, db_session):
+    _seed(db_session, smiles="C")
+
+    resp = client.get("/api/v1/scientific/thermo/search?formula=ch4")
+
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["code"] == "invalid_formula"

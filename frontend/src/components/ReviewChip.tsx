@@ -1,20 +1,8 @@
 import "../record-blocks.css"
+import { reviewWord } from "../domain/reviewWords"
 import { Term } from "./Term"
 import { RestsOnLabel } from "./RestsOnLabel"
 import type { RestsOn } from "../types/restsOn"
-
-const KNOWN: Readonly<Record<string, string>> = {
-    not_reviewed: "not reviewed",
-    under_review: "under review",
-    approved: "approved",
-    rejected: "rejected",
-    deprecated: "deprecated",
-}
-
-/** The status as a plain word; a status this build does not know is still shown, spelled out. */
-function reviewWord(status: string): string {
-    return KNOWN[status] ?? status.replaceAll("_", " ")
-}
 
 /**
  * Review status as a word beside a mark: filled for approved, outline for every other status.

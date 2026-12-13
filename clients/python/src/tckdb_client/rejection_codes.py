@@ -209,6 +209,7 @@ class RejectionCode(str, Enum):
     INCLUDE_NOT_IMPLEMENTED_YET = "include_not_implemented_yet"
     INCLUDE_REFERENCE_NEEDS_SCIENTIFIC_ROUTE = "include_reference_needs_scientific_route"
     INVALID_CURSOR = "invalid_cursor"
+    INVALID_FORMULA = "invalid_formula"
     INVALID_HANDLE = "invalid_handle"
     INVALID_IDEMPOTENCY_KEY = "invalid_idempotency_key"
     INVALID_PAGINATION = "invalid_pagination"
@@ -652,6 +653,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.INCLUDE_NOT_IMPLEMENTED_YET,
         RejectionCode.INCLUDE_REFERENCE_NEEDS_SCIENTIFIC_ROUTE,
         RejectionCode.INVALID_CURSOR,
+        RejectionCode.INVALID_FORMULA,
         RejectionCode.INVALID_HANDLE,
         RejectionCode.INVALID_PAGINATION,
         RejectionCode.INVALID_PROPERTY_KIND,
@@ -1108,6 +1110,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.INCLUDE_NOT_IMPLEMENTED_YET: frozenset({422}),
     RejectionCode.INCLUDE_REFERENCE_NEEDS_SCIENTIFIC_ROUTE: frozenset({422}),
     RejectionCode.INVALID_CURSOR: frozenset({422}),
+    RejectionCode.INVALID_FORMULA: frozenset({422}),
     RejectionCode.INVALID_HANDLE: frozenset({422}),
     RejectionCode.INVALID_IDEMPOTENCY_KEY: frozenset({400}),
     RejectionCode.INVALID_PAGINATION: frozenset({422}),

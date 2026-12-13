@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.208.1 - 2026-12-13
+## 0.208.2 - 2026-12-13
 
 No schema changed. The refusal-code list gains `group_has_members`, `group_merge_into_self`, `group_name_taken`, `group_not_active`, `last_group_membership` (409) and `group_not_found`, `user_not_found` (404), from the contributor-group admin routes.
+
+## 0.208.1 - 2026-12-13
+
+No schema changed. The refusal-code list gains `invalid_formula` (422: a `formula` filter on a species, thermo or species-calculations read whose text is not a molecular formula; `context` carries `reason`, `position` and, for an unknown element symbol, `symbol`; the message never repeats the typed text).
 
 ## 0.208.0 - 2026-12-13
 

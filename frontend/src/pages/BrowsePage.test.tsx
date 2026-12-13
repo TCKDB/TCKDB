@@ -770,6 +770,94 @@ describe("browse page: the four empty/failure states are distinguishable", () =>
     })
 })
 
+// A browse handler that echoes the formula it was sent and the Hill form it searched for, as the archive does.
+function formulaHandlers(searchedFor: (typed: string) => string, refuse?: (typed: string) => { code: string; detail: string } | null) {
+    return [
+        ...emptyVocabHandlers(),
+        http.get("/api/v1/scientific/species/browse", ({ request }) => {
+            const typed = new URL(request.url).searchParams.get("formula") ?? ""
+            const refusal = typed ? refuse?.(typed) ?? null : null
+            if (refusal) return HttpResponse.json(refusal, { status: 422 })
+            const envelope = speciesEnvelope(0, 20, twoSpecies)
+            if (typed) envelope.request.filter = { formula: typed, formula_searched: searchedFor(typed) } as typeof envelope.request.filter
+            return HttpResponse.json(envelope)
+        }),
+    ]
+}
+
+describe("browse page: the Formula field says what the archive searched for", () => {
+    it("shows 'Searched for <Hill formula>' under the field when it differs from what was typed", async () => {
+        const user = userEvent.setup()
+        server.use(...formulaHandlers(() => "CH4O"))
+        renderAt("/species")
+        await screen.findByText(/records · showing/)
+
+        await user.type(screen.getByLabelText("Formula"), "CH3OH")
+
+        const note = await screen.findByText(/Searched for/)
+        expect(note).toHaveTextContent("Searched for CH4O")
+        expect(screen.getByLabelText("Formula").getAttribute("aria-describedby")).toContain(note.id)
+    })
+
+    it("shows no note when the typed formula is already the Hill formula", async () => {
+        const user = userEvent.setup()
+        server.use(...formulaHandlers((typed) => typed))
+        renderAt("/species")
+        await screen.findByText(/records · showing/)
+
+        await user.type(screen.getByLabelText("Formula"), "CH4")
+        await screen.findByText(/records · showing/)
+        await waitFor(() => expect(screen.getByLabelText("Formula")).toHaveValue("CH4"))
+        await new Promise((resolve) => setTimeout(resolve, 400))
+
+        expect(screen.queryByText(/Searched for/)).not.toBeInTheDocument()
+    })
+
+    it("shows the same note on the van der Waals listing", async () => {
+        const user = userEvent.setup()
+        server.use(...formulaHandlers(() => "CH6O"))
+        renderAt("/vdw-complexes")
+        await screen.findByLabelText("Formula")
+
+        await user.type(screen.getByLabelText("Formula"), "H6CO")
+
+        expect(await screen.findByText(/Searched for/)).toHaveTextContent("Searched for CH6O")
+    })
+
+    it("puts the archive's reason for a refused formula under the field, once, and marks the field invalid", async () => {
+        const user = userEvent.setup()
+        const detail = "Not a molecular formula: an element symbol starts with a capital letter (character 1); e.g. CH4, Co for cobalt."
+        server.use(...formulaHandlers(() => "", () => ({ code: "invalid_formula", detail })))
+        renderAt("/species")
+        await screen.findByText(/records · showing/)
+
+        await user.type(screen.getByLabelText("Formula"), "ch4")
+
+        const messages = await screen.findAllByText(detail)
+        expect(messages).toHaveLength(1)
+        expect(messages[0]).toHaveAttribute("role", "alert")
+        const input = screen.getByLabelText("Formula")
+        expect(input).toHaveAttribute("aria-invalid", "true")
+        expect(input.getAttribute("aria-describedby")).toContain(messages[0].id)
+        expect(screen.queryByText(/Searched for/)).not.toBeInTheDocument()
+    })
+
+    it("still reports another 422 in the list area and leaves the Formula field unmarked", async () => {
+        const user = userEvent.setup()
+        const detail = "elements= names too many symbols."
+        server.use(...formulaHandlers(() => "", () => ({ code: "too_many_element_symbols", detail })))
+        renderAt("/species")
+        await screen.findByText(/records · showing/)
+
+        await user.type(screen.getByLabelText("Formula"), "CH4")
+
+        const alert = await screen.findByRole("alert")
+        expect(alert).toHaveTextContent(detail)
+        expect(alert).toHaveClass("browse-status")
+        expect(screen.getByLabelText("Formula")).not.toHaveAttribute("aria-invalid")
+    })
+})
+
 describe("browse page: the coded error contract is respected, not collapsed into one outage message", () => {
     it("a 422 surfaces the archive's own validation reason, including the list form of `detail`, instead of the generic outage copy", async () => {
         server.use(...handlers({

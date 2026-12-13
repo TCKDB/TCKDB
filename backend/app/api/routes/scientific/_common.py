@@ -18,6 +18,15 @@ OFFSET_DESCRIPTION = (
     "with cursor."
 )
 
+#: What ``formula=`` accepts, said on every route that takes it.
+FORMULA_DESCRIPTION = (
+    "Molecular formula, written however a chemist writes it: any element order, condensed groups, an explicit 1 and "
+    "parenthesised groups with a multiplier are summed (CH3OH, N2H4, (CH3)2CO). Element symbols are case-sensitive "
+    "(Co is cobalt, CO is carbon and oxygen). An ion carries its charge last (CH3+, SO4-2); no charge means neutral. "
+    "A text that is not a formula is refused (invalid_formula). The formula searched for is echoed as "
+    "request.filter.formula_searched."
+)
+
 
 def parse_include(values: list[str] | None) -> list[str]:
     """Normalize ``include=`` query values into a flat list of tokens.

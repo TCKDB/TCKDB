@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_optional_current_user
-from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._common import FORMULA_DESCRIPTION, OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
 from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
@@ -55,7 +55,7 @@ def species_calculations_search_get(
     smiles: str | None = Query(None),
     inchi: str | None = Query(None),
     inchi_key: str | None = Query(None),
-    formula: str | None = Query(None),
+    formula: str | None = Query(None, description=FORMULA_DESCRIPTION),
     charge: int | None = Query(None),
     multiplicity: int | None = Query(None),
     electronic_state_kind: SpeciesEntryStateKind | None = Query(None),

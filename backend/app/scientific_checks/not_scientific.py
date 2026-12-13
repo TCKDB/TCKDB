@@ -196,6 +196,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'include_not_implemented_yet': _R06,
     'integrity_conflict': 'Generic integrity conflict category (SQLSTATE).',
     'invalid_cursor': _R12,
+    'invalid_formula': 'Input validity: a formula= filter whose text is not a molecular formula.',
     'invalid_handle': _R02,
     'invalid_idempotency_key': _R14,
     'invalid_pagination': _R12,
