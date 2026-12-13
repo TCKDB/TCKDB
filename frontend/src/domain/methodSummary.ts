@@ -75,9 +75,9 @@ function calculationsByRole(record: {
     return out
 }
 
-/** The per-role program the server sends on `levels` (`geometry_software`, ...), read from the raw wire object. */
+/** The per-role program the server sends on `levels` (`geometry_software_release`, ...), read from the raw wire object. */
 function wireProgram(levels: unknown, role: string): Program | null {
-    return isWire(levels) ? programOf(levels[`${role}_software`]) : null
+    return isWire(levels) ? programOf(levels[`${role}_software_release`]) : null
 }
 
 function stageRoles(levels: ProductLevels, rawLevels: unknown, calculations: Map<string, RoleCalculation>, primary: { ref: string | null; program: Program | null } | null): MethodRole[] {

@@ -560,7 +560,7 @@ describe("molecule page: filters, sort and the method cell", () => {
     })
 
     it("takes per-role programs from the record's own levels when the archive sends them, with no code change", async () => {
-        const record = { ...tied("thm_p"), levels: { geometry: lotA, frequency: lotA, energy: lotB, energy_source: "sp", geometry_software: { software_release_ref: "s_g", software: "Gaussian", version: "16" }, frequency_software: { software_release_ref: "s_g", software: "Gaussian", version: "16" } } }
+        const record = { ...tied("thm_p"), levels: { geometry: lotA, frequency: lotA, energy: lotB, energy_source: "sp", geometry_software_release: { software_release_ref: "s_g", software: "Gaussian", version: "16" }, frequency_software_release: { software_release_ref: "s_g", software: "Gaussian", version: "16" } } }
         const region = await open({ thermoRecords: [record], statmechRecords: [] })
         await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_p"]))
         expect(region.querySelector("#thermo-thm_p .method-cell-programs")?.textContent).toBe("ORCA 6 · Gaussian 16 │ Arkane 4 · ARC 1")

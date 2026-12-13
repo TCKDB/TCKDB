@@ -62,7 +62,7 @@ describe("thermo method: a program belongs to the role it ran in", () => {
         const record = thermo({
             levels: {
                 geometry: gauss, frequency: gauss, energy: orcaSp, energy_source: "sp",
-                geometry_software: g16, frequency_software: g16, energy_software: { ...orca, version: "6.1.0" },
+                geometry_software_release: g16, frequency_software_release: g16, energy_software_release: { ...orca, version: "6.1.0" },
             },
         })
         const summary = method(record)
