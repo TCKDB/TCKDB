@@ -776,3 +776,98 @@
 .source-task-outcome .admin-hint {
     grid-column: 2;
 }
+
+/* Warnings, check results and evidence gaps on a record in Record review. */
+.review-signals {
+    flex-basis: 100%;
+    min-width: 0;
+}
+
+.review-signals-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--s-2) var(--s-3);
+    margin: 0;
+}
+
+.review-signals-counts {
+    color: var(--muted);
+    font: var(--type-note-font);
+}
+
+.flag-marker {
+    display: inline-block;
+    padding: 0 .45rem;
+    border: 1px solid var(--warning);
+    border-radius: var(--radius-sm);
+    color: var(--warning);
+    font: 600 .72rem/1.4 var(--sans);
+    white-space: nowrap;
+}
+
+.review-signals-head {
+    margin: var(--s-3) 0 var(--s-2);
+    color: var(--ink-2);
+    font: var(--type-label-strong-font);
+    letter-spacing: var(--type-label-strong-tracking);
+}
+
+.review-signals-head:first-child {
+    margin-top: 0;
+}
+
+.review-signals-list {
+    margin: 0;
+    padding-left: var(--s-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+}
+
+.review-signals-check,
+.review-signals-message {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Whole-submission approval on Record review. */
+.approval-panel {
+    margin-bottom: var(--s-4);
+}
+
+.approval-records {
+    list-style: none;
+    margin: var(--s-3) 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+}
+
+.approval-record {
+    padding-top: var(--s-3);
+    border-top: 1px solid var(--line-2);
+}
+
+.approval-record-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--s-2) var(--s-3);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.approval-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--s-2) var(--s-3);
+    margin-top: var(--s-4);
+}
+
+.approval-result p,
+.approval-result ul {
+    margin: var(--s-2) 0 0;
+}

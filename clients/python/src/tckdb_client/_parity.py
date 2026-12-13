@@ -1032,6 +1032,7 @@ _NOT_APPLICABLE: tuple[tuple[str, str, str], ...] = tuple(
         ("GET", "/api/v1/record-reviews/{record_type}/{record_id}"),
         ("PATCH", "/api/v1/record-reviews/{record_type}/{record_id}"),
         ("POST", "/api/v1/record-reviews/{record_type}/{record_id}/check"),
+        ("GET", "/api/v1/record-reviews/{record_type}/{record_id}/events"),
         ("POST", "/api/v1/admin/observations/{observation_ref}/identity"),
         ("GET", "/api/v1/species-entries/{species_entry_id}/reviews"),
         ("POST", "/api/v1/species-entries/{species_entry_id}/reviews"),

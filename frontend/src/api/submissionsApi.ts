@@ -1,10 +1,14 @@
 import { throwForFailedResponse } from "./authApi"
 import {
+    ApprovalSampleSchema,
+    SubmissionApproveSchema,
     SubmissionAuditEventSchema,
     SubmissionOverviewPageSchema,
     SubmissionRecordLinkSchema,
     SubmissionSchema,
+    type ApprovalSample,
     type Submission,
+    type SubmissionApprove,
     type SubmissionAuditEvent,
     type SubmissionOverviewPage,
     type SubmissionRecordLink,
@@ -88,4 +92,24 @@ export type ApprovalPlanRefusals = z.infer<typeof ApprovalPlanSchema>["would_ref
 /** `GET /submissions/{id}/approval-plan`, reduced to what would be refused. Writes nothing; refused with 400 for a submission that cannot be approved. */
 export async function fetchApprovalRefusals(id: number): Promise<ApprovalPlanRefusals> {
     return ApprovalPlanSchema.parse(await readJson(`${BASE}/${id}/approval-plan`)).would_refuse
+}
+
+/** `GET /submissions/{id}/approval-sample` (curator or admin): the records an approval needs checked, and which are. */
+export async function fetchApprovalSample(id: number): Promise<ApprovalSample> {
+    return ApprovalSampleSchema.parse(await readJson(`${BASE}/${id}/approval-sample`))
+}
+
+/**
+ * `POST /submissions/{id}/approve` (curator or admin). Refused with 409 `submission_review_incomplete` while a
+ * required record is unchecked; the refusal's `context.unchecked_records` names them.
+ */
+export async function approveSubmission(id: number, summary?: string): Promise<SubmissionApprove> {
+    const response = await fetch(`${BASE}/${id}/approve`, {
+        method: "POST",
+        credentials: "include",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify(summary ? { summary } : {}),
+    })
+    if (!response.ok) return throwForFailedResponse(response)
+    return SubmissionApproveSchema.parse(await response.json())
 }
