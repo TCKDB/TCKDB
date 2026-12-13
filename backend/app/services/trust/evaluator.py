@@ -1191,6 +1191,19 @@ def evaluate_computed_thermo(
             selectinload(Thermo.source_calculations)
             .selectinload(ThermoSourceCalculation.calculation)
             .selectinload(Calculation.path_search_result),
+            selectinload(Thermo.source_calculations)
+            .selectinload(ThermoSourceCalculation.calculation)
+            .selectinload(Calculation.child_dependencies)
+            .selectinload(CalculationDependency.parent_calculation)
+            .selectinload(Calculation.geometry_validation),
+            selectinload(Thermo.source_calculations)
+            .selectinload(ThermoSourceCalculation.calculation)
+            .selectinload(Calculation.input_geometries)
+            .selectinload(CalculationInputGeometry.geometry),
+            selectinload(Thermo.source_calculations)
+            .selectinload(ThermoSourceCalculation.calculation)
+            .selectinload(Calculation.output_geometries)
+            .selectinload(CalculationOutputGeometry.geometry),
             selectinload(Thermo.applied_energy_corrections).selectinload(
                 AppliedEnergyCorrection.scheme
             ),
@@ -1248,6 +1261,19 @@ def evaluate_computed_statmech(
             selectinload(Statmech.source_calculations)
             .selectinload(StatmechSourceCalculation.calculation)
             .selectinload(Calculation.path_search_result),
+            selectinload(Statmech.source_calculations)
+            .selectinload(StatmechSourceCalculation.calculation)
+            .selectinload(Calculation.child_dependencies)
+            .selectinload(CalculationDependency.parent_calculation)
+            .selectinload(Calculation.geometry_validation),
+            selectinload(Statmech.source_calculations)
+            .selectinload(StatmechSourceCalculation.calculation)
+            .selectinload(Calculation.input_geometries)
+            .selectinload(CalculationInputGeometry.geometry),
+            selectinload(Statmech.source_calculations)
+            .selectinload(StatmechSourceCalculation.calculation)
+            .selectinload(Calculation.output_geometries)
+            .selectinload(CalculationOutputGeometry.geometry),
         )
     )
     statmech = session.scalars(statement).one_or_none()
@@ -1290,6 +1316,19 @@ def evaluate_computed_transport(
             selectinload(Transport.source_calculations)
             .selectinload(TransportSourceCalculation.calculation)
             .selectinload(Calculation.path_search_result),
+            selectinload(Transport.source_calculations)
+            .selectinload(TransportSourceCalculation.calculation)
+            .selectinload(Calculation.child_dependencies)
+            .selectinload(CalculationDependency.parent_calculation)
+            .selectinload(Calculation.geometry_validation),
+            selectinload(Transport.source_calculations)
+            .selectinload(TransportSourceCalculation.calculation)
+            .selectinload(Calculation.input_geometries)
+            .selectinload(CalculationInputGeometry.geometry),
+            selectinload(Transport.source_calculations)
+            .selectinload(TransportSourceCalculation.calculation)
+            .selectinload(Calculation.output_geometries)
+            .selectinload(CalculationOutputGeometry.geometry),
         )
     )
     transport = session.scalars(statement).one_or_none()

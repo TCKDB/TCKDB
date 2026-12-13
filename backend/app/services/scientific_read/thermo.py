@@ -15,6 +15,7 @@ from tckdb_schemas.thermo_declarations import StoredThermoProtocolDeclaration
 from app.api.errors import not_found
 from app.db.models.calculation import (
     Calculation,
+    CalculationDependency,
     CalculationFreqResult,
     CalculationGeometryValidation,
     CalculationInputGeometry,
@@ -210,7 +211,9 @@ _TRUST_EAGER_LOADS = (
     .selectinload(CalculationOutputGeometry.geometry),
     selectinload(Thermo.source_calculations)
     .selectinload(ThermoSourceCalculation.calculation)
-    .selectinload(Calculation.child_dependencies),
+    .selectinload(Calculation.child_dependencies)
+    .selectinload(CalculationDependency.parent_calculation)
+    .selectinload(Calculation.geometry_validation),
     selectinload(Thermo.applied_energy_corrections).selectinload(
         AppliedEnergyCorrection.scheme
     ),

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.api.errors import not_found
 from app.db.models.calculation import (
     Calculation,
+    CalculationDependency,
     CalculationFreqResult,
     CalculationHessian,
     CalculationInputGeometry,
@@ -217,7 +218,9 @@ _TRUST_EAGER_LOADS = (
     .selectinload(Calculation.path_search_result),
     selectinload(Statmech.source_calculations)
     .selectinload(StatmechSourceCalculation.calculation)
-    .selectinload(Calculation.child_dependencies),
+    .selectinload(Calculation.child_dependencies)
+    .selectinload(CalculationDependency.parent_calculation)
+    .selectinload(Calculation.geometry_validation),
     # The opt-source check asks whether a calculation is a single atom's: its
     # geometries' atom counts, loaded per page, not per record.
     selectinload(Statmech.source_calculations)
