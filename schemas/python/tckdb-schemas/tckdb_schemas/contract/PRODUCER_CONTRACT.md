@@ -2109,7 +2109,7 @@ Nested models (110; fields and rules in the [model reference](#model-reference))
 
 ### Rules the payload model enforces
 
-- **ComputedReactionUploadRequest._check_totals** (model, before; can refuse via `check_declared_artifact_totals`): applies `check_declared_artifact_totals`: Refuse a request whose raw artifacts pass the size caps, before any decode.
+- **ComputedReactionUploadRequest._check_totals** (model, wrap; can refuse via `check_declared_artifact_totals`): applies `check_declared_artifact_totals`: Refuse a request whose raw artifacts pass the size caps, before any decode.
 - **ComputedReactionUploadRequest.validate_atom_map** (model, after; can refuse via `validate_reaction_atom_map`):
 
   Refuse a self-contradictory atom map; accept an incomplete one.
@@ -2381,7 +2381,7 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 
 ### Rules the payload model enforces
 
-- **ComputedSpeciesUploadRequest._check_totals** (model, before; can refuse via `check_declared_artifact_totals`): applies `check_declared_artifact_totals`: Refuse a request whose raw artifacts pass the size caps, before any decode.
+- **ComputedSpeciesUploadRequest._check_totals** (model, wrap; can refuse via `check_declared_artifact_totals`): applies `check_declared_artifact_totals`: Refuse a request whose raw artifacts pass the size caps, before any decode.
 - **ComputedSpeciesUploadRequest.validate_unique_conformer_keys** (model, after; can refuse): conformers must have unique keys.
 - **ComputedSpeciesUploadRequest.validate_unique_calculation_keys_global** (model, after; can refuse):
 
@@ -3159,7 +3159,7 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 
 ### Rules the payload model enforces
 
-- **NetworkPDepUploadRequest._check_totals** (model, before; can refuse via `check_declared_artifact_totals`): applies `check_declared_artifact_totals`: Refuse a request whose raw artifacts pass the size caps, before any decode.
+- **NetworkPDepUploadRequest._check_totals** (model, wrap; can refuse via `check_declared_artifact_totals`): applies `check_declared_artifact_totals`: Refuse a request whose raw artifacts pass the size caps, before any decode.
 - **NetworkPDepUploadRequest.normalize_text** (model, after): applies `normalize_optional_text` to `name`, `description`: Trim optional text inputs and collapse blank strings to None.
 - **NetworkPDepUploadRequest.validate_unique_keys** (model, after; can refuse):
 
@@ -4832,7 +4832,7 @@ Nested models (1; fields and rules in the [model reference](#model-reference)):
 
 ### Rules the payload model enforces
 
-- **ArtifactsUploadRequest._check_totals** (model, before; can refuse via `check_declared_artifact_totals`): applies `check_declared_artifact_totals`: Refuse a request whose raw artifacts pass the size caps, before any decode.
+- **ArtifactsUploadRequest._check_totals** (model, wrap; can refuse via `check_declared_artifact_totals`): applies `check_declared_artifact_totals`: Refuse a request whose raw artifacts pass the size caps, before any decode.
 ### Rules the workflow applies
 
 - [`record_integrity_observation`](#k-record-integrity-observation) (label)

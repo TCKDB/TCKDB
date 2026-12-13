@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextvars
 import hashlib
-import io
 import os
 import unicodedata
 from typing import Any, Literal
@@ -14,9 +14,12 @@ from typing import Any, Literal
 import zstandard
 from pydantic import (
     Field,
+    ModelWrapValidatorHandler,
     PrivateAttr,
     SerializationInfo,
     SerializerFunctionWrapHandler,
+    TypeAdapter,
+    ValidationError,
     model_serializer,
     model_validator,
 )
@@ -37,8 +40,16 @@ MAX_TOTAL_UPLOAD_BYTES = 200 * 1024 * 1024
 #: ``model_dump`` context key that makes a decoded zstd artifact dump as the frame it arrived as.
 WIRE_FORM_CONTEXT_KEY = "artifact_wire_form"
 
+_INT_ADAPTER: TypeAdapter[int] = TypeAdapter(int)
+
+#: Raw bytes decoded so far by the request being validated; None outside an artifact-carrying request.
+_DECODED_BYTES: contextvars.ContextVar[list[int] | None] = contextvars.ContextVar("artifact_decoded_bytes", default=None)
+
 _ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 _ZSTD_SIZE_UNKNOWN = -1
+
+#: Compressed bytes handed to the decompressor at a time; bounds how far one step can overshoot the cap.
+_ZSTD_FEED_BYTES = 256
 
 #: Per-kind filename extension allowlist. Compared case-insensitively
 #: against the single trailing extension — ``foo.log.exe`` is rejected
@@ -150,25 +161,30 @@ def decode_zstd_frame(frame: bytes, declared_bytes: int) -> bytes:
         raise _decompression_failed("unreadable frame header") from exc
     if header_size != _ZSTD_SIZE_UNKNOWN and header_size > declared_bytes:
         raise _decompressed_too_large(declared_bytes)
-    # Bounded first: a frame with no size header, or a false one, cannot expand past the cap.
-    try:
-        with zstandard.ZstdDecompressor().stream_reader(io.BytesIO(frame), read_across_frames=False) as reader:
-            bounded = reader.read(declared_bytes + 1)
-    except zstandard.ZstdError as exc:
-        raise _decompression_failed("corrupt data") from exc
-    if len(bounded) > declared_bytes:
-        raise _decompressed_too_large(declared_bytes)
-    del bounded
+    # Fed in small slices so a frame with no size header, or a false one, cannot expand far past the cap.
     inflater = zstandard.ZstdDecompressor().decompressobj()
+    view = memoryview(frame)
+    parts: list[bytes] = []
+    produced = 0
+    trailing = False
     try:
-        raw = inflater.decompress(frame)
+        for start in range(0, len(view), _ZSTD_FEED_BYTES):
+            piece = view[start : start + _ZSTD_FEED_BYTES]
+            if inflater.eof:
+                trailing = True
+                break
+            out = inflater.decompress(piece)
+            produced += len(out)
+            if produced > declared_bytes:
+                raise _decompressed_too_large(declared_bytes)
+            parts.append(out)
     except zstandard.ZstdError as exc:
         raise _decompression_failed("corrupt data") from exc
     if not inflater.eof:
         raise _decompression_failed("the frame is truncated")
-    if inflater.unused_data:
+    if trailing or inflater.unused_data:
         raise _decompression_failed("data follows the frame")
-    return raw
+    return b"".join(parts)
 
 
 def _artifact_entries(data: Any) -> list[dict[str, Any]]:
@@ -187,12 +203,20 @@ def _artifact_entries(data: Any) -> list[dict[str, Any]]:
     return found
 
 
+def _coerce_declared_bytes(value: Any) -> int | None:
+    """``value`` as the ``bytes`` field will read it (so ``"7"`` and ``7.0`` count), or None if it will be refused."""
+    try:
+        return _INT_ADAPTER.validate_python(value)
+    except ValidationError:
+        return None
+
+
 def check_declared_artifact_totals(data: Any) -> None:
     """Refuse a request whose raw artifacts pass the size caps, before any decode.
 
     Runs only when some artifact is zstd: an identity-only request is judged where it always was. A zstd artifact
-    counts as its declared ``bytes``, an identity one as the size its base64 decodes to. A value that is not
-    well-formed is left to field validation.
+    counts as its declared ``bytes`` (read as the field reads it), an identity one as the size its base64 decodes
+    to. A value that field validation will refuse is not counted, because its artifact is never decoded.
 
     :raises CodedValidationError: ``artifact_too_large`` or ``artifact_total_size_too_large``.
     """
@@ -202,8 +226,8 @@ def check_declared_artifact_totals(data: Any) -> None:
     total = 0
     for entry in entries:
         if entry.get("content_encoding") == "zstd":
-            declared = entry.get("bytes")
-            if isinstance(declared, int) and not isinstance(declared, bool):
+            declared = _coerce_declared_bytes(entry.get("bytes"))
+            if declared is not None:
                 if declared > MAX_ARTIFACT_BYTES:
                     raise _too_large(declared)
                 total += max(declared, 0)
@@ -216,14 +240,21 @@ def check_declared_artifact_totals(data: Any) -> None:
 class ArtifactCarryingRequest(SchemaBase):
     """A request body that holds artifacts, anywhere inside it.
 
-    Its raw artifact total is checked against :data:`MAX_TOTAL_UPLOAD_BYTES` before any zstd artifact is decoded.
+    Its raw artifact total is checked against :data:`MAX_TOTAL_UPLOAD_BYTES` before any zstd artifact is decoded, and
+    the bytes actually decoded while it validates are held to the same cap.
     """
 
-    @model_validator(mode="before")
+    @model_validator(mode="wrap")
     @classmethod
-    def _check_totals(cls, data: Any) -> Any:
+    def _check_totals(cls, data: Any, handler: ModelWrapValidatorHandler[Any]) -> Any:
         check_declared_artifact_totals(data)
-        return data
+        if _DECODED_BYTES.get() is not None:
+            return handler(data)
+        token = _DECODED_BYTES.set([0])
+        try:
+            return handler(data)
+        finally:
+            _DECODED_BYTES.reset(token)
 
 
 class ArtifactIn(SchemaBase):
@@ -302,6 +333,11 @@ class ArtifactIn(SchemaBase):
                 depositor_supplied={"filename": self.filename},
             ) from exc
         raw = decode_zstd_frame(frame, self.bytes)
+        decoded = _DECODED_BYTES.get()
+        if decoded is not None:
+            decoded[0] += len(raw)
+            if decoded[0] > MAX_TOTAL_UPLOAD_BYTES:
+                raise _total_too_large(decoded[0])
         if len(raw) != self.bytes:
             raise _refusal(
                 "artifact_size_mismatch",

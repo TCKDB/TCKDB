@@ -451,6 +451,21 @@ def test_several_zstd_artifacts_over_the_raw_total_are_refused_before_any_is_dec
     assert calls == [] and store.writes == []
 
 
+@pytest.mark.parametrize("spelling", [str, float], ids=["string", "float"])
+def test_a_declared_size_spelled_as_text_or_float_still_counts_toward_the_total(client, store, monkeypatch, spelling):
+    calls = _unzstd_calls(monkeypatch)
+    count = MAX_TOTAL_UPLOAD_BYTES // MAX_ARTIFACT_BYTES + 1
+    artifacts = [
+        zstd_artifact(FREQ_LOG, filename=f"n{i}.log", bytes=spelling(MAX_ARTIFACT_BYTES), sha256=_sha(FREQ_LOG))
+        for i in range(count)
+    ]
+
+    resp = _post(client, artifacts)
+
+    assert (resp.status_code, resp.json()["code"]) == (422, "artifact_total_size_too_large")
+    assert calls == [] and store.writes == []
+
+
 def test_the_total_is_enforced_on_a_bundle_route_too(client, store, monkeypatch):
     calls = _unzstd_calls(monkeypatch)
     count = MAX_TOTAL_UPLOAD_BYTES // MAX_ARTIFACT_BYTES + 1

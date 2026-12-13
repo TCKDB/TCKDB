@@ -194,6 +194,60 @@ def test_the_per_request_raw_total_is_refused_before_any_artifact_is_decoded(mon
     assert _code(caught.value) == "artifact_total_size_too_large"
 
 
+@pytest.mark.parametrize(
+    "declared",
+    [pytest.param(str(MAX_ARTIFACT_BYTES), id="string"), pytest.param(float(MAX_ARTIFACT_BYTES), id="float")],
+)
+def test_a_declared_size_the_field_will_coerce_still_counts_toward_the_total(monkeypatch, declared):
+    def boom(*args, **kwargs):
+        raise AssertionError("decompressor reached")
+
+    monkeypatch.setattr(zstandard, "ZstdDecompressor", boom)
+    count = MAX_TOTAL_UPLOAD_BYTES // MAX_ARTIFACT_BYTES + 1
+
+    with pytest.raises(ValidationError) as caught:
+        _Request.model_validate({"artifacts": _many(count, declared)})
+
+    assert _code(caught.value) == "artifact_total_size_too_large"
+
+
+def test_a_coerced_oversized_declared_size_is_refused_per_file(monkeypatch):
+    def boom(*args, **kwargs):
+        raise AssertionError("decompressor reached")
+
+    monkeypatch.setattr(zstandard, "ZstdDecompressor", boom)
+
+    with pytest.raises(ValidationError) as caught:
+        _Request.model_validate({"artifacts": _many(1, str(MAX_ARTIFACT_BYTES + 1))})
+
+    assert _code(caught.value) == "artifact_too_large"
+
+
+def test_decoded_bytes_are_held_to_the_total_even_when_the_declarations_were_not(monkeypatch):
+    monkeypatch.setattr("tckdb_schemas.fragments.artifact.MAX_TOTAL_UPLOAD_BYTES", 2 * len(RAW) + 1)
+    monkeypatch.setattr("tckdb_schemas.fragments.artifact.check_declared_artifact_totals", lambda data: None)
+
+    with pytest.raises(ValidationError) as caught:
+        _Request.model_validate({"artifacts": _many(3, len(RAW))})
+
+    assert _code(caught.value) == "artifact_total_size_too_large"
+
+
+def test_a_frame_is_decompressed_once(monkeypatch):
+    calls = []
+    real = zstandard.ZstdDecompressor
+
+    def counting(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(zstandard, "ZstdDecompressor", counting)
+
+    ArtifactIn.model_validate(_zstd(_frame()))
+
+    assert len(calls) == 1
+
+
 def test_the_total_counts_identity_artifacts_beside_zstd_ones(monkeypatch):
     def boom(*args, **kwargs):
         raise AssertionError("decompressor reached")
