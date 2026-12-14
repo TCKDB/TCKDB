@@ -10,7 +10,7 @@
       "2": "1bdc013c631304315da3208f2cf0715b90694fd308dc0f2e8ff53a6b3a6ab7da"
     },
     "computed_statmech": {
-      "2": "15165202c041482a63b2afaa11d58905a2f5263eec4d0bd30ab2bae83edb808a"
+      "2": "7fd7629d9b486d236eaee35ea2ed91066bd68f16f43c9e194e39cc17ced960bf"
     },
     "computed_thermo": {
       "2": "23b9a8c72e90879ae584d2da81c5183a341e21b193e666771112b62ae19c6413"
@@ -22,7 +22,7 @@
       "2": "ae34a2110808e00d66dba4455ce5b08303076774291c83b7adec864d0fe12080"
     },
     "computed_ts_statmech": {
-      "2": "70723064d794ee24cc1334a63aa96cc636e9a9c21721e64b0ee068632d6955fd"
+      "2": "5ac5d9ed2433353c8b744064bf13c6f69c0ef6d874cceb698dc6465b61be4eef"
     },
     "tckdb_reproducibility": {
       "1": "f0ea43c041e471f46f4076a64e6f453c9684588d817df9eb0ee9b35fbc542f6a"
@@ -1007,6 +1007,16 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "normalize_software_name folds a program to its one canonical spelling through program_key, and checks key programs by program_key, so no check or grade changes"
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "a torsion the producer rejected (invalidated_reason set) is not a treated rotor: it no longer makes scan, torsion-definition and torsion-symmetry checks applicable or requires a scan source; outcomes move between passed, missing and not_applicable only for records with rejected torsions"
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "a torsion the producer rejected (invalidated_reason set) is not a treated rotor: it no longer makes scan, torsion-definition and torsion-symmetry checks applicable or requires a scan source; outcomes move between passed, missing and not_applicable only for records with rejected torsions"
     }
   ]
 }

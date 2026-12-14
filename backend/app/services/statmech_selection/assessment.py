@@ -712,13 +712,14 @@ def _check_rotors(candidate: CandidateFacts, decl: DeclarationFacts, world: _Wor
     rotors = {int(r["torsion_index"]): r for r in recipe.get("rotors") or []}
     torsions = {t.torsion_index: t for t in candidate.record.torsions}
     treatment = candidate.record.statmech_treatment
-    bearing = bool(torsions) or treatment in _TORSION_TREATMENTS
+    live = {index: t for index, t in torsions.items() if t.invalidated_reason is None}
+    bearing = bool(live) or treatment in _TORSION_TREATMENTS
     projected = set(recipe.get("projected_mode_indices") or [])
     if treatment in _ANHARMONIC_TREATMENTS or recipe.get("vibrational_scheme") == "anharmonic":
         f.add("treatment_not_supported:anharmonic")
     if bearing and not rotors:
         f.add("rotor_replacement_unstated")
-    for index in torsions:
+    for index in live:
         if index not in rotors:
             f.add("rotor_replacement_unstated")
     replaced_by: dict[int, int] = {}

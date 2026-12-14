@@ -73,7 +73,11 @@ from app.services.trust import (
     statmech_rubric_for,
 )
 from tests.services.scientific_read._factories import break_custody
-from tests.services.test_trust_evaluator import _link_statmech_source, _make_frequency_scale_factor
+from tests.services.test_trust_evaluator import (
+    _add_statmech_torsion,
+    _link_statmech_source,
+    _make_frequency_scale_factor,
+)
 from tests.services.test_trust_evaluator_transition_state import (
     _attach_ts_freq_calc,
     _attach_ts_opt_calc,
@@ -187,6 +191,25 @@ def test_a_ts_owned_statmech_is_graded_by_the_ts_rubric_and_is_not_hard_failed(d
     assert evaluation.label is not EvidenceBadge.hard_failed
     assert evaluation.checks["transition_state_entry_present"] is EvidenceOutcome.passed
     assert "species_entry_present" not in evaluation.checks
+
+
+def test_a_ts_statmech_with_only_a_rejected_rotor_has_no_torsion_scan_to_find(db_session):
+    statmech = _make_ts_statmech(db_session)
+    _add_statmech_torsion(
+        db_session, statmech=statmech, symmetry_number=None, invalidated_reason="rejected by the producer"
+    )
+    evaluation = evaluate_computed_statmech(db_session, statmech.id)
+
+    assert evaluation.rubric == "computed_ts_statmech"
+    assert evaluation.checks["scan_source_present_if_torsions_present"] is EvidenceOutcome.not_applicable
+
+
+def test_a_ts_statmech_with_a_valid_rotor_and_no_scan_still_reads_missing(db_session):
+    statmech = _make_ts_statmech(db_session)
+    _add_statmech_torsion(db_session, statmech=statmech)
+    evaluation = evaluate_computed_statmech(db_session, statmech.id)
+
+    assert evaluation.checks["scan_source_present_if_torsions_present"] is EvidenceOutcome.missing
 
 
 def test_a_well_supported_ts_record_is_still_not_certified(db_session):

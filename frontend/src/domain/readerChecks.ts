@@ -60,7 +60,7 @@ const CHECK_ASKS: Record<string, string> = {
     rigid_rotor_kind_present: "The rigid rotor treatment should be recorded.",
     rotational_relaxation_present: "A rotational relaxation value should be given when there is one.",
     scalar_thermo_present: "Scalar thermochemistry should give H298 or S298.",
-    scan_source_present_if_torsions_present: "A record with torsions should link the scan calculations behind them.",
+    scan_source_present_if_torsions_present: "A record that treats internal rotors should link the scan calculations behind them. A rotor the producer rejected does not count.",
     scf_stability_present_if_claimed: "A stability check of the SCF solution should be attached when the calculation claims one.",
     sigma_epsilon_pair_consistent: "Sigma and epsilon over k must either both be given or both be left out.",
     sigma_present: "Lennard-Jones transport should give sigma.",

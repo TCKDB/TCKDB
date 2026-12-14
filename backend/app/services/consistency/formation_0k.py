@@ -177,7 +177,8 @@ def _increment(thermo, statmech, atom_count):
         return None, ANOTHER_SUBJECT, {}
     if statmech.statmech_treatment is not StatmechTreatmentKind.rrho:
         return None, TREATMENT_NOT_RRHO, {}
-    if any(t.treatment_kind is not TorsionTreatmentKind.rigid_top for t in statmech.torsions):
+    treated = [t for t in statmech.torsions if t.invalidated_reason is None]
+    if any(t.treatment_kind is not TorsionTreatmentKind.rigid_top for t in treated):
         return None, TORSION_NOT_RIGID, {}
     if not _plain_rrho(statmech):
         return None, MODEL_NOT_PLAIN_RRHO, {}
