@@ -259,7 +259,7 @@ solve, a calculation with artifacts, and so on. A kind of subject the instance d
 ```bash
 TCKDB_API_KEY=... python backend/scripts/dev/example_gallery.py \
     --base-url https://tckdb.example.org --out gallery/ \
-    [--openapi-file backend/tests/api/golden/openapi.json] [--delay 0.25] [--post-delay 2.1] [--timeout 30] [--max-probe 10]
+    [--openapi-file backend/tests/api/golden/openapi.json] [--delay 0.25] [--post-delay 2.1] [--timeout 30] [--max-probe 10] [--max-calc-pages 20]
 ```
 
 - **HTTP only.** It uses the standard library and httpx, so it can run from outside the instance or inside the API
@@ -274,9 +274,16 @@ TCKDB_API_KEY=... python backend/scripts/dev/example_gallery.py \
 - **Inputs come from the data.** A request is built from what the instance holds: a kinetics selection inside the
   temperature range the record states, a network evaluation inside the fit's temperature and pressure range (the
   midpoint of T and the geometric mean of P), relative energies at a level where the reference conformer has an energy
-  (found by asking the route), and a thermo target taken from the entry it is sent for. A detail route that answers 404
-  for its first id (a calculation sub-result, say) is asked about up to `--max-probe` other candidate ids; a 404 is
-  recorded only when none holds one, and `coverage.md` says so.
+  (found by asking the route), and a thermo target taken from the entry it is sent for. A calculation sub-result route
+  (`hessian`, `wavefunction-diagnostic`, `geometry-validation`, `irc`, `scan`, ...) is asked of a calculation whose
+  `available_sections` says it holds one, newest first, up to `--max-calc-pages` pages of 50 calculations examined per
+  sub-result. A scientific route is searched through `GET /scientific/calculations/search`. A legacy route needs an
+  integer id, which the scientific reads hide, so the legacy list is paged from its end and each calculation is read
+  once by id at `GET /scientific/calculations/{id}`. When none is found the route is not requested and `coverage.md`
+  gives the number of calculations examined; `scf-stability`, which answers 200 for any calculation, keeps its first
+  candidate. Any other detail route that answers 404 for its first id is asked about up to
+  `--max-probe` other candidate ids, and its coverage entry says only that the ids tried had none. Integer ids in the
+  examples are the instance's database ids; refs are its stored public refs.
 - **Subjects beyond the first page.** Thermo and kinetics the first browse page does not show are found through the
   analytics lists, and transport through its search with `include_reference=true`, whose reference-tier records sit
   under their own keys. A route that cannot be filled says why: a network solve that states no determination is
