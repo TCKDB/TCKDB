@@ -20799,6 +20799,112 @@
         "title": "EnergyProfileRequestEcho",
         "type": "object"
       },
+      "EnergyProfileSameEnergies": {
+        "description": "Another profile of the same transition-state entry and program that gives the same energies.",
+        "properties": {
+          "calculations": {
+            "items": {
+              "$ref": "#/components/schemas/EnergyProfileSameEnergiesCalculation"
+            },
+            "title": "Calculations",
+            "type": "array"
+          },
+          "energy_types": {
+            "items": {
+              "enum": [
+                "single_point",
+                "optimization"
+              ],
+              "type": "string"
+            },
+            "title": "Energy Types",
+            "type": "array"
+          },
+          "largest_difference_hartree": {
+            "title": "Largest Difference Hartree",
+            "type": "number"
+          },
+          "level_of_theory": {
+            "$ref": "#/components/schemas/LevelOfTheorySummary"
+          },
+          "versions": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "level_of_theory",
+          "energy_types",
+          "versions",
+          "largest_difference_hartree",
+          "calculations"
+        ],
+        "title": "EnergyProfileSameEnergies",
+        "type": "object"
+      },
+      "EnergyProfileSameEnergiesCalculation": {
+        "description": "One calculation of a profile listed under ``same_energies_from``, with the energy it carries.",
+        "properties": {
+          "calculation_ref": {
+            "title": "Calculation Ref",
+            "type": "string"
+          },
+          "electronic_energy_hartree": {
+            "title": "Electronic Energy Hartree",
+            "type": "number"
+          },
+          "energy_type": {
+            "enum": [
+              "single_point",
+              "optimization"
+            ],
+            "title": "Energy Type",
+            "type": "string"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          },
+          "role": {
+            "enum": [
+              "reactant",
+              "transition_state",
+              "product"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "species_entry_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Entry Ref"
+          }
+        },
+        "required": [
+          "role",
+          "calculation_ref",
+          "energy_type",
+          "electronic_energy_hartree",
+          "review_status"
+        ],
+        "title": "EnergyProfileSameEnergiesCalculation",
+        "type": "object"
+      },
       "EnergyProfileSoftware": {
         "properties": {
           "build": {
@@ -48858,6 +48964,13 @@
           },
           "relative_kj_mol": {
             "$ref": "#/components/schemas/EnergyProfileValues"
+          },
+          "same_energies_from": {
+            "items": {
+              "$ref": "#/components/schemas/EnergyProfileSameEnergies"
+            },
+            "title": "Same Energies From",
+            "type": "array"
           },
           "spin_treatments": {
             "items": {

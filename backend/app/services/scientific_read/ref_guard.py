@@ -161,6 +161,7 @@ from app.schemas.reads.scientific_provenance import (
 )
 from app.schemas.reads.scientific_reaction_energy_profile import (
     CitedCalculation,
+    EnergyProfileSameEnergies,
     EnergyProfileUnavailable,
     KineticsCitedEnergies,
     ReactionEnergyProfile,
@@ -376,8 +377,10 @@ POINTER_MODELS: frozenset[type[BaseModel]] = frozenset(
         ConformerUsageGroup,
         ConformerUsageKinetics,
         ConformerUsageThermo,
-        # Energy profile: a profile, an unavailable entry and a kinetics citation each go whole.
+        # Energy profile: a profile, an unavailable entry and a kinetics citation each go whole; a hidden ref in a
+        # same-energies block takes that block alone, never the profile that carries it.
         ReactionEnergyProfile,
+        EnergyProfileSameEnergies,
         EnergyProfileUnavailable,
         KineticsCitedEnergies,
         CitedCalculation,

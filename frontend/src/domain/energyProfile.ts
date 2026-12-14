@@ -36,6 +36,19 @@ export function energyTypeWord(code: string | null | undefined): string {
     return ENERGY_TYPE_WORDS[code] ?? code.replaceAll("_", " ")
 }
 
+/** The kinds of energy in the plural, joined: "optimisation final energies", "single-point energies and optimisation final energies". */
+export function energyTypesWords(codes: readonly string[]): string {
+    const plural = (word: string) => (word.endsWith("energy") ? `${word.slice(0, -"energy".length)}energies` : `${word}s`)
+    return codes.map((code) => plural(energyTypeWord(code))).join(" and ")
+}
+
+/** How closely two profiles' energies agree, from the largest point difference in hartree. */
+export function sameEnergiesAgreement(largestDifferenceHartree: number): string {
+    if (largestDifferenceHartree === 0) return "to every recorded digit"
+    const text = largestDifferenceHartree.toFixed(12).replace(/0+$/, "")
+    return `with every point within ${text} hartree`
+}
+
 export function roleWord(code: string): string {
     return ROLE_WORDS[code] ?? code.replaceAll("_", " ")
 }

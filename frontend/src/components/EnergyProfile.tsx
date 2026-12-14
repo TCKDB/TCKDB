@@ -8,9 +8,11 @@ import {
     type EnergyProfileMoleculePoint,
     type EnergyProfileRead,
     type EnergyProfileRecord,
+    type EnergyProfileSameEnergies,
 } from "../api/reactionEnergyProfileApi"
 import {
     citedSubjectRef,
+    energyTypesWords,
     energyTypeWord,
     hartreeText,
     hiddenNotes,
@@ -23,6 +25,7 @@ import {
     programText,
     relativeKjText,
     roleWord,
+    sameEnergiesAgreement,
     transitionStateNamer,
     UNAVAILABLE_WORDS,
 } from "../domain/energyProfile"
@@ -226,6 +229,33 @@ function ProfileTable({ profile, labels, single, tsWords }: { profile: EnergyPro
     )
 }
 
+/** What else gives this profile's energies: the sentence, and the calculations it lists, each linked. */
+function SameEnergies({ same, labels, pointOf }: { same: EnergyProfileSameEnergies; labels: ReadonlyMap<string, string>; pointOf: (role: string) => string }) {
+    const kinds = energyTypesWords(same.energy_types)
+    return (
+        <div className="energy-profile-same">
+            <p className="note">
+                {kinds.charAt(0).toUpperCase() + kinds.slice(1)} at <LevelLabel levelOfTheory={same.level_of_theory} plain />, with no spin treatment stated, give the same energies, {sameEnergiesAgreement(same.largest_difference_hartree)}.
+            </p>
+            <Disclosure summary="Calculations that give the same energies" count={same.calculations.length}>
+                <ul className="energy-profile-same-list">
+                    {same.calculations.map((calculation) => (
+                        <li key={calculation.calculation_ref}>
+                            <span className="energy-profile-same-point t-preserve-case">
+                                {calculation.species_entry_ref ? (labels.get(calculation.species_entry_ref) ?? "Species") : pointOf(calculation.role)}
+                            </span>
+                            {": "}
+                            <ValueLink value={hartreeText(calculation.electronic_energy_hartree)} unit="hartree" to={`/calculations/${calculation.calculation_ref}`} />
+                            {" · "}{energyTypeWord(calculation.energy_type)}{" "}
+                            <ReviewChip status={calculation.review_status} explain={false} />
+                        </li>
+                    ))}
+                </ul>
+            </Disclosure>
+        </div>
+    )
+}
+
 function ProfileView({ profile, labels, several, markPeak, tsWords, showLevel }: { profile: EnergyProfileRecord; labels: ReadonlyMap<string, string>; several: boolean; markPeak: boolean; tsWords: (ref: string) => string; showLevel: boolean }) {
     const captionId = useId()
     const boxRef = useRef<HTMLDivElement | null>(null)
@@ -273,6 +303,14 @@ function ProfileView({ profile, labels, several, markPeak, tsWords, showLevel }:
                     ))}.
                 </p>
             )}
+            {profile.same_energies_from.map((same) => (
+                <SameEnergies
+                    key={same.level_of_theory.level_of_theory_ref ?? same.calculations.map((calculation) => calculation.calculation_ref).join()}
+                    same={same}
+                    labels={labels}
+                    pointOf={(role) => (role === "transition_state" ? (markPeak ? "This transition state" : tsWords(profile.transition_state_entry_ref)) : roleWord(role))}
+                />
+            ))}
             <ProfileTable profile={profile} labels={labels} single={markPeak} tsWords={tsWords} />
         </div>
     )
