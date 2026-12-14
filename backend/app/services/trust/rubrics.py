@@ -552,20 +552,32 @@ _GEOMETRY_PARENT_ROLES: frozenset[CalculationDependencyRole] = frozenset(
 )
 
 
-def _geometry_parents(calc: Calculation) -> list[Calculation]:
-    """The parents of ``calc``'s own freq_on / single_point_on edges."""
+# The one edge a scan's geometry is judged through.
+_SCAN_GEOMETRY_PARENT_ROLES: frozenset[CalculationDependencyRole] = frozenset(
+    {CalculationDependencyRole.scan_parent}
+)
+
+
+def _geometry_parents(
+    calc: Calculation,
+    roles: frozenset[CalculationDependencyRole] = _GEOMETRY_PARENT_ROLES,
+) -> list[Calculation]:
+    """The parents of ``calc``'s own edges with a role in ``roles``."""
     return [
         dep.parent_calculation
         for dep in calc.child_dependencies
-        if dep.dependency_role in _GEOMETRY_PARENT_ROLES
+        if dep.dependency_role in roles
     ]
 
 
-def _source_geometry_opts(calcs: Iterable[Calculation]) -> list[Calculation | None]:
+def _source_geometry_opts(
+    calcs: Iterable[Calculation], *, follow_scan_parent: bool = False
+) -> list[Calculation | None]:
     """For each source that can carry geometry validation, the same-species opt it ran on, else None.
 
     A source resolves to itself when it is an opt, else to the parent of its own freq_on or single_point_on
-    edge. Transition-state-owned, single-atom and composite sources, and sources on a composite parent,
+    edge; with ``follow_scan_parent`` a scan resolves to the parent of its own scan_parent edge instead.
+    Transition-state-owned, single-atom and composite sources, and sources on a composite parent,
     cannot be validated by construction and are left out.
     """
     resolved: list[Calculation | None] = []
@@ -576,7 +588,12 @@ def _source_geometry_opts(calcs: Iterable[Calculation]) -> list[Calculation | No
             or _calculation_is_single_atom(calc)
         ):
             continue
-        parents = _geometry_parents(calc)
+        parent_roles = (
+            _SCAN_GEOMETRY_PARENT_ROLES
+            if follow_scan_parent and calc.type is CalculationType.scan
+            else _GEOMETRY_PARENT_ROLES
+        )
+        parents = _geometry_parents(calc, parent_roles)
         if any(parent.type is CalculationType.composite for parent in parents):
             continue
         if calc.type is CalculationType.opt:
@@ -1393,7 +1410,7 @@ def _statmech_geometry_opts(statmech: Statmech) -> list[Calculation | None]:
     # A transition-state-owned record judges each source on itself.
     if _statmech_is_ts_owned(statmech):
         return [*calcs]
-    return _source_geometry_opts(calcs)
+    return _source_geometry_opts(calcs, follow_scan_parent=True)
 
 
 def _check_statmech_geometry_validation_present_for_source_calculations(
@@ -2328,7 +2345,9 @@ COMPUTED_STATMECH: EvidenceRubric = EvidenceRubric(
                 "validation: the source itself when it is an opt, else the opt named by its freq_on or "
                 "single_point_on edge. Sources owned by a transition state, single-atom sources and composite "
                 "geometries are left out; not applicable when none is left. A source that reaches no opt counts "
-                "as missing. A scan source reaches no opt and counts as missing."
+                "as missing. A scan source is judged on the optimization named by its scan_parent edge, using "
+                "that optimization's validation rather than one of the scan's own; a scan with no scan_parent "
+                "edge counts as missing."
             ),
             runner=_check_statmech_geometry_validation_present_for_source_calculations,
         ),
@@ -2336,7 +2355,8 @@ COMPUTED_STATMECH: EvidenceRubric = EvidenceRubric(
             name="geometry_validation_not_failed_for_source_calculations",
             kind=EvidenceCheckKind.warning,
             explain=(
-                "Geometry validation of the optimizations the source calculations ran on is warning (advisory). "
+                "Geometry validation of the optimizations the source calculations ran on, or of a scan's "
+                "scan_parent optimization, is warning (advisory). "
                 "A record owned by a transition state judges each source on itself."
             ),
             runner=_check_statmech_geometry_validation_not_failed_for_source_calculations,
