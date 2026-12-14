@@ -10,19 +10,19 @@
       "2": "4cb747ed528ca677566216e2aaaa7641a4b32a0e611b3bdbc5aabb9770ed02c7"
     },
     "computed_statmech": {
-      "2": "e7e7c63837322dda0332183e700b8ee34f7ee1b1f44d39b2cf24d706e8d48d76"
+      "2": "c34bc555a1384a876fbbcd181d7f2a1981b6b1112b6a742a17bae12fe35e3f4f"
     },
     "computed_thermo": {
-      "2": "8f94202cee53721a41a70582c0d4d4647ad299c9b3673c18858dda25a0b0281d"
+      "2": "58cb9fea3ab2f4d35e2c00a64b3461db1e1e1e2672d7c40a0625803000e82ebf"
     },
     "computed_transition_state": {
       "3": "aee17ae204b2bf69c0cb6e3bc8ef539d4dfcb6b1e207dd1568a8dc0e93a61254"
     },
     "computed_transport": {
-      "2": "af41eaa30ed1ac40fddd6c19df02f02394518a92c39114747cbf23c1abfe6dee"
+      "2": "b1eada314a31b25be571028244ad022171609e387476f676869858756cf12677"
     },
     "computed_ts_statmech": {
-      "2": "068c4cb12463bb9b022aa51a348e21b15e8dc8a1a2207cc917c91fa94fd4c57f"
+      "2": "8b1bbc21ab6e276870ef81f819ad8f4f596f987d466b2f0e157c3cca8fea74af"
     },
     "tckdb_reproducibility": {
       "1": "f0ea43c041e471f46f4076a64e6f453c9684588d817df9eb0ee9b35fbc542f6a"
@@ -1042,6 +1042,26 @@
       "name": "computed_ts_statmech",
       "version": 2,
       "reason": "shares the statmech runners and wording; a transition-state-owned record still judges each source on itself, so no outcome moves"
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "a returned record's trust checklist reads its source calculations, the optimisations they ran on and torsion scans by the evidence rule: rejected and deprecated ones are withheld under curated; stored and exploratory verdicts are unchanged"
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "a returned record's trust checklist reads its source calculations, the optimisations they ran on and torsion scans by the evidence rule: rejected and deprecated ones are withheld under curated; stored and exploratory verdicts are unchanged"
+    },
+    {
+      "name": "computed_thermo",
+      "version": 2,
+      "reason": "a returned record's trust checklist reads its source calculations and the optimisations they ran on by the evidence rule: rejected and deprecated ones are withheld under curated; stored and exploratory verdicts are unchanged"
+    },
+    {
+      "name": "computed_transport",
+      "version": 2,
+      "reason": "a returned record's trust checklist reads its source calculations and the optimisations they ran on by the evidence rule: rejected and deprecated ones are withheld under curated; stored and exploratory verdicts are unchanged"
     }
   ]
 }
