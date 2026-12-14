@@ -254,6 +254,11 @@ RENDERED: dict[str, str] = {
         "A Hessian was found in an uploaded artifact but not stored: its geometry does not match the "
         "calculation's. The artifact itself is stored; only the Hessian is not."
     ),
+    "hessian_frame_aligned_to_input_geometry": (
+        "The Hessian in an uploaded artifact was stored after rotating it into the frame of the calculation's input "
+        "geometry: the frame the artifact records differs from that geometry only by a rigid motion, which leaves "
+        "every frequency unchanged."
+    ),
     "hessian_not_stored_no_unique_input_geometry": (
         "A Hessian was found in an uploaded artifact but not stored: the calculation has no single input "
         "geometry to bind it to. The artifact itself is stored; only the Hessian is not."
@@ -2068,6 +2073,18 @@ def _hessian_not_stored(code: str):
                     f"but the calculation's input geometry has {geometry}.{_HESSIAN_TAIL}"
                 )
             if reason == "frame":
+                residual, tolerance = _num(context.get("aligned_max_deviation_angstrom")), _num(context.get("tolerance_angstrom"))
+                if residual is not None and tolerance is not None:
+                    how = (
+                        "is a mirror image of it"
+                        if context.get("reflection") is True
+                        else f"still differs from it by up to {residual:.2g} Angstrom after the best rotation"
+                    )
+                    return (
+                        "A Hessian was found in an uploaded artifact but not stored: the atomic frame recorded in "
+                        f"the file {how}, and only a rigid motion within {tolerance:g} Angstrom is accepted."
+                        f"{_HESSIAN_TAIL}"
+                    )
                 return (
                     "A Hessian was found in an uploaded artifact but not stored: the atomic frame recorded in the "
                     "file does not match the calculation's input geometry (different atoms, order or "
@@ -2087,6 +2104,19 @@ def _hessian_not_stored(code: str):
         return None if sentence is None else sentence + _HESSIAN_TAIL
 
     return render
+
+
+def _hessian_frame_aligned(context: Mapping[str, Any]) -> str | None:
+    angle, maximum = _num(context.get("rotation_angle_deg")), _num(context.get("max_deviation_angstrom"))
+    rms, tolerance = _num(context.get("rms_deviation_angstrom")), _num(context.get("tolerance_angstrom"))
+    if angle is None or maximum is None or rms is None or tolerance is None:
+        return None
+    return (
+        "The Hessian in an uploaded artifact was stored after rotating it into the frame of the calculation's input "
+        f"geometry: the frame the artifact records differs from that geometry by a rotation of {angle:g} degrees "
+        f"(after it, the atoms agree to {maximum:.2g} Angstrom at most and {rms:.2g} Angstrom RMS, within the "
+        f"{tolerance:g} Angstrom accepted). Every frequency is unchanged."
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2407,6 +2437,7 @@ _WITH_CONTEXT: dict[str, Any] = {
     "network_channel_barrierless_treatment_not_stated": _barrierless_treatment_not_stated,
     "output_log_not_fully_read": _output_log_not_fully_read,
     "output_log_job_not_bound": _job_not_bound,
+    "hessian_frame_aligned_to_input_geometry": _hessian_frame_aligned,
     "hessian_not_stored_unparseable": _hessian_not_stored("hessian_not_stored_unparseable"),
     "hessian_not_stored_failed": _hessian_not_stored("hessian_not_stored_failed"),
     "hessian_not_stored_no_unique_input_geometry": _hessian_not_stored("hessian_not_stored_no_unique_input_geometry"),
