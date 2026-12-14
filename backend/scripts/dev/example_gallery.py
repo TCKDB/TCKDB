@@ -258,6 +258,12 @@ SUBRESULT_FLAGS = {
 }
 #: Sub-routes that answer 200 for a calculation holding nothing, so they keep their first candidate when none holds one.
 SUBRESULT_ALWAYS_ANSWERED = frozenset({"scf-stability"})
+_ACRONYMS = {"scf": "SCF", "irc": "IRC"}
+
+
+def section_words(flag: str) -> str:
+    """A section flag in words, with acronyms in capitals: ``has_scf_stability`` is ``SCF stability``."""
+    return " ".join(_ACRONYMS.get(word, word) for word in flag.removeprefix("has_").split("_"))
 CALCULATION_SEARCH = f"{SCI}/calculations/search"
 CALCULATION_DETAIL = f"{SCI}/calculations/{{calculation_ref_or_id}}"
 CALCULATION_LIST = f"{API}/calculations"
@@ -1308,7 +1314,7 @@ class Context:
     def none_held(self, flag: str, strict: bool, name: str, holders: Holders) -> str:
         """Which calculations a search covered and found none holding ``flag``: the count, its type, and why it stopped."""
         noun = (f"{SUBRESULT_TYPES[name][0]} " if strict else "") + "calculation" + ("" if holders.checked == 1 else "s")
-        label = flag.removeprefix("has_").replace("_", " ")
+        label = section_words(flag)
         reason = f"{holders.checked} {noun} "
         if holders.stop == "exhausted":
             return reason + f"listed has {label} among its available sections"
@@ -1343,7 +1349,7 @@ class Context:
             return None
         name, flag, strict, _, holders = search
         if holders.stop == "exhausted":
-            label = flag.removeprefix("has_").replace("_", " ")
+            label = section_words(flag)
             noun = (f"{SUBRESULT_TYPES[name][0]} " if strict else "") + "calculation" + ("" if holders.checked == 1 else "s")
             text = f"None of the {holders.checked} {noun} on this instance has {label} among its available sections, so this is the answer for a calculation that has none"
         else:

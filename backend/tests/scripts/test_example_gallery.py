@@ -874,7 +874,7 @@ def test_an_always_answered_route_with_no_holder_says_how_many_were_checked(tmp_
     _, _, result = run_stub(calculation_world(rows, [], answers), tmp_path)
     (example,) = recorded(result, SCF_STABILITY)
     assert example["status"] == 200
-    assert example["note"].startswith("None of the 30 calculations on this instance has scf stability among its available sections")
+    assert example["note"].startswith("None of the 30 calculations on this instance has SCF stability among its available sections")
     assert example["note"].endswith("(status not_checked).")
     stored = [e for section in json.loads((tmp_path / "examples.json").read_text())["sections"] for e in section["examples"]]
     assert [e["note"] for e in stored if e["path_template"] == SCF_STABILITY and e["variant"] is None] == [example["note"]]
