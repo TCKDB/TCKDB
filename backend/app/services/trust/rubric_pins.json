@@ -1024,11 +1024,6 @@
       "reason": "a species-owned statmech record judges a scan source on its scan_parent optimization, so the source-geometry present check moves from missing to passed, missing or not_applicable and the not-failed check between not_applicable, passed and warning, only for records that link a scan; a transition-state-owned record still judges each source on itself, and kinetics, thermo and transport call the shared resolver unchanged and decide nothing new"
     },
     {
-      "name": "computed_ts_statmech",
-      "version": 2,
-      "reason": "a species-owned statmech record judges a scan source on its scan_parent optimization, so the source-geometry present check moves from missing to passed, missing or not_applicable and the not-failed check between not_applicable, passed and warning, only for records that link a scan; a transition-state-owned record still judges each source on itself, and kinetics, thermo and transport call the shared resolver unchanged and decide nothing new"
-    },
-    {
       "name": "computed_kinetics",
       "version": 2,
       "reason": "a species-owned statmech record judges a scan source on its scan_parent optimization, so the source-geometry present check moves from missing to passed, missing or not_applicable and the not-failed check between not_applicable, passed and warning, only for records that link a scan; a transition-state-owned record still judges each source on itself, and kinetics, thermo and transport call the shared resolver unchanged and decide nothing new"
@@ -1042,6 +1037,11 @@
       "name": "computed_transport",
       "version": 2,
       "reason": "a species-owned statmech record judges a scan source on its scan_parent optimization, so the source-geometry present check moves from missing to passed, missing or not_applicable and the not-failed check between not_applicable, passed and warning, only for records that link a scan; a transition-state-owned record still judges each source on itself, and kinetics, thermo and transport call the shared resolver unchanged and decide nothing new"
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "shares the statmech runners and wording; a transition-state-owned record still judges each source on itself, so no outcome moves"
     }
   ]
 }
