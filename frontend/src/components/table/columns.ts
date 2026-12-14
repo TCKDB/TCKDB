@@ -84,8 +84,6 @@ export type FacetOptionDef = {
     id: string
     tokens: string[]
     label: string
-    /** The words for one token of a merged option on its own, for a link that ticked only some of them. */
-    tokenLabels?: Readonly<Record<string, string>>
 }
 
 export type FacetDef<R> = {
@@ -99,8 +97,8 @@ export type FacetDef<R> = {
     /** The options present among `rows`, in the order they are listed. */
     options: (rows: readonly R[]) => FacetOptionDef[]
     /**
-     * Tokens for a value from an older link, which named a value (and maybe the role it was read under) instead of a
-     * pair. `role` is null when the link named none. Absent for a facet whose old values were tokens already.
+     * Tokens for a value from an older link: a bare value with the role it was read under, or a value and step joined
+     * by a dot. `role` is null when the link named none. Absent for a facet whose old values were tokens already.
      */
     legacy?: (rows: readonly R[], value: string, role: string | null) => string[]
     /** Words for a facet with nothing to filter on. */

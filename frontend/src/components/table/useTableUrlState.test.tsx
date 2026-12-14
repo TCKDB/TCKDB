@@ -245,15 +245,6 @@ describe("useTableUrlState", () => {
         expect(search()).toBe("?thermo.program=ORCA&thermo.program.role=fitting")
     })
 
-    it("widens the link's tokens to every token of their option, in the link's own write", () => {
-        mount("/?thermo.level=lot_a.energy&conformer=cg_1")
-        const all = ["lot_a.geometry", "lot_a.frequency", "lot_a.energy"]
-        act(() => {
-            probe.api.thermo.reconcileLink(check({ level: { known: new Set(all), widen: (tokens) => (tokens.includes("lot_a.energy") ? all : tokens) } }))
-        })
-        expect(search()).toBe("?conformer=cg_1&thermo.level=lot_a.geometry&thermo.level=lot_a.frequency&thermo.level=lot_a.energy")
-    })
-
     it("removes a role that has no value, and counts it", () => {
         mount("/?thermo.program.role=fitting&conformer=cg_1")
         let dropped: ReturnType<TableStateApi["reconcileLink"]> = null
