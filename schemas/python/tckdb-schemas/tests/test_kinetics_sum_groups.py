@@ -8,6 +8,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+
 from tckdb_schemas.enums import ActivationEnergyUnits, ArrheniusAUnits
 from tckdb_schemas.fragments.kinetics_arrhenius import (
     A_UNIT_FACTORS,

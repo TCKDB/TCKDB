@@ -8,7 +8,11 @@ from __future__ import annotations
 import math
 
 import pytest
-from tckdb_schemas.fragments.kinetics_arrhenius import GAS_CONSTANT_J_MOL_K, W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE
+
+from tckdb_schemas.fragments.kinetics_arrhenius import (
+    GAS_CONSTANT_J_MOL_K,
+    W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE,
+)
 from tckdb_schemas.fragments.kinetics_plog import (
     EvaluatedKPoint,
     KineticsEvaluationError,
