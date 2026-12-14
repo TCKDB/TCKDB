@@ -698,15 +698,135 @@ def test_calculation_sub_results_are_asked_of_a_calculation_that_holds_one(galle
         assert by_route[name]["status"] == 200, (name, by_route[name]["path"])
     assert by_route["sp-result"]["subject"]["calculation_id"] != "1"
     assert len({by_route[name]["subject"]["calculation_id"] for name in holds}) > 1
-    # No calculation holds a wavefunction diagnostic: a 404 is recorded, once, and coverage says all candidates were tried.
+    # No calculation holds a wavefunction diagnostic: nothing is asked, and coverage says how many were checked.
     assert gallery["counts"]["calculation_wavefunction_diagnostic"] == 0
-    assert by_route["wavefunction-diagnostic"]["status"] == 404
-    assert len([e for e in examples if e["path_template"].endswith("/wavefunction-diagnostic")]) == 1
-    entry = next(c for c in gallery["examples"]["coverage"] if c["path"].endswith("/wavefunction-diagnostic"))
-    assert "ids probed: none holds one" in entry["reason"]
-    assert "ids probed: none holds one" in gallery["coverage_md"]
+    assert "wavefunction-diagnostic" not in by_route
+    entry = next(c for c in gallery["examples"]["coverage"] if c["path"].endswith("/wavefunction-diagnostic") and c["path"].startswith("/api/v1/calculations"))
+    assert entry["reason_code"] == "no_holder_found"
+    assert re.search(r"none of the [1-9]\d* calculations", entry["reason"])
+    assert "in this instance" not in entry["reason"]
+    assert entry["reason"] in gallery["coverage_md"]
     for name in holds:
         assert not any(c["path"].endswith("/" + name) and c["path"].startswith("/api/v1/calculations") for c in gallery["examples"]["coverage"])
+
+
+CALC_SEARCH = f"{SCI}/calculations/search"
+SECTION_FLAGS = (
+    "has_results",
+    "has_hessian",
+    "has_wavefunction_diagnostic",
+    "has_spin_diagnostic",
+    "has_geometry_validation",
+    "has_scf_stability",
+    "has_scan",
+    "has_irc",
+    "has_path_search",
+)
+
+
+def calc_ref(calculation_id: int) -> str:
+    return f"calc_{calculation_id:026d}"
+
+
+def search_row(calculation_id: int, kind: str, **flags: bool) -> dict:
+    return {
+        "calculation": {"calculation_id": calculation_id, "calculation_ref": calc_ref(calculation_id), "type": kind},
+        "available_sections": {**dict.fromkeys(SECTION_FLAGS, False), **flags},
+    }
+
+
+def calculation_world(rows: dict[str, list[dict]], pages: list[tuple[str, int]], answers: dict | None = None) -> dict:
+    """A calculation search that pages each type newest first, the legacy list that shows the oldest ten, and ``answers``."""
+
+    def search(params, _body):
+        kind, offset, limit = params["calculation_type"], int(params.get("offset", 0)), int(params.get("limit", 50))
+        pages.append((kind, offset))
+        mine = sorted(rows.get(kind, []), key=lambda row: -row["calculation"]["calculation_id"])
+        page = mine[offset : offset + limit]
+        return {
+            "records": page,
+            "pagination": {"offset": offset, "limit": limit, "returned": len(page), "total": len(mine), "mode": "offset"},
+        }
+
+    def legacy(params, _body):
+        oldest = sorted(row["calculation"]["calculation_id"] for row in rows.get((params or {}).get("type"), []))[:10]
+        return {"items": [{"id": i} for i in oldest], "total": len(oldest), "skip": 0, "limit": 10}
+
+    return {("GET", CALC_SEARCH): search, ("GET", "/api/v1/calculations"): legacy, **(answers or {})}
+
+
+def recorded(result, template: str) -> list[dict]:
+    return [e for e in result.examples if e["path_template"] == template and e["variant"] is None]
+
+
+def test_a_sub_result_is_asked_of_a_calculation_whose_sections_say_it_holds_one(tmp_path):
+    """Kills: sub-result reads asked only of the ten oldest calculations of a type, which hold nothing."""
+    rows = {
+        "freq": [search_row(i, "freq", has_hessian=i == 115, has_results=i == 150) for i in range(101, 171)],
+        "sp": [search_row(i, "sp", has_wavefunction_diagnostic=i == 212) for i in range(201, 271)],
+        "opt": [search_row(301, "opt", has_hessian=True)],
+    }
+    pages: list[tuple[str, int]] = []
+    answers = {("GET", f"/api/v1/calculations/{i}/{name}"): {"id": i} for i, name in ((115, "hessian"), (212, "wavefunction-diagnostic"), (150, "freq-result"), (150, "sp-result"))}
+    stub, _, result = run_stub(calculation_world(rows, pages, answers), tmp_path)
+    for name, expected in (("hessian", "115"), ("wavefunction-diagnostic", "212"), ("freq-result", "150")):
+        (example,) = recorded(result, f"/api/v1/calculations/{{calculation_id}}/{name}")
+        assert (example["status"], example["subject"]["calculation_id"]) == (200, expected), name
+    assert not ({115, 212} & (set(range(101, 111)) | set(range(201, 211)))), "the holders are past the ten oldest of their type"
+    assert {c.path for c in stub.gets("/hessian")} == {"/api/v1/calculations/115/hessian"}, "the opt calculation is searched after freq"
+    assert not stub.gets("/sp-result"), "has_results is read only on a calculation of the route's own type"
+    assert skipped(result, "/sp-result", "GET", "/api/v1/calculations")[0]["reason_code"] == "no_holder_found"
+    assert len(pages) == len(set(pages)), "no search page is requested twice"
+
+
+def test_a_scientific_irc_read_is_asked_of_a_calculation_with_has_irc(tmp_path):
+    """Kills: the scientific irc read made once, on the calculation the artifact search happened to name."""
+    rows = {"irc": [search_row(401, "irc", has_irc=True), search_row(402, "irc", has_irc=True), search_row(403, "irc")]}
+    answers = {
+        ("GET", f"{SCI}/artifacts/search"): {"records": [{"calculation": {"calculation_ref": calc_ref(1)}, "artifact": {"sha256": "a" * 64}}]},
+        ("GET", f"{SCI}/calculations/{calc_ref(401)}/irc"): {"records": []},
+    }
+    stub, _, result = run_stub(calculation_world(rows, [], answers), tmp_path)
+    (example,) = recorded(result, f"{SCI}/calculations/{{calculation_ref_or_id}}/irc")
+    assert (example["status"], example["subject"]["calculation_ref_or_id"]) == (200, calc_ref(401))
+    asked = list(dict.fromkeys(c.path.split("/")[-2] for c in stub.gets("/irc")))
+    assert asked == [calc_ref(402), calc_ref(401)], "the newest holder is tried first and the next one after its 404"
+
+
+@pytest.mark.parametrize(
+    ("count", "pages_allowed", "counted", "stopped", "sp_offsets"),
+    [(120, 2, "100", "its limit of 2 pages", [0, 50]), (30, 20, "30", "the search lists", [0])],
+)
+def test_no_holder_within_the_budget_names_the_count_checked(tmp_path, count, pages_allowed, counted, stopped, sp_offsets):
+    """Kills: a coverage reason that claims the instance holds none when only some calculations were checked."""
+    pages: list[tuple[str, int]] = []
+    rows = {"sp": [search_row(i, "sp") for i in range(1, count + 1)]}
+    stub, _, result = run_stub(calculation_world(rows, pages), tmp_path, max_calc_pages=pages_allowed)
+    (entry,) = skipped(result, "/wavefunction-diagnostic", "GET", "/api/v1/calculations")
+    assert entry["reason_code"] == "no_holder_found"
+    assert f"none of the {counted} calculations" in entry["reason"] and stopped in entry["reason"]
+    assert "in this instance" not in entry["reason"]
+    assert entry["reason"] in (tmp_path / "coverage.md").read_text()
+    assert not stub.gets("/wavefunction-diagnostic")
+    assert [offset for kind, offset in pages if kind == "sp"] == sp_offsets
+
+
+@pytest.mark.parametrize("search", [None, Fail(500, {"code": "internal_error", "detail": "x", "context": {}})])
+def test_without_a_calculation_search_the_old_probe_runs(tmp_path, search):
+    """Kills: a 404 note that says none of the ids holds a result when only the ids tried were asked."""
+    openapi = golden_openapi()
+    if search is None:
+        del openapi["paths"][CALC_SEARCH]["get"]
+    rows = {"freq": [search_row(i, "freq") for i in range(101, 121)]}
+    world = calculation_world(rows, [])
+    if search is not None:
+        world[("GET", CALC_SEARCH)] = search
+    stub, _, result = run_stub(world, tmp_path, openapi=openapi)
+    (entry,) = skipped(result, "/hessian", "GET", "/api/v1/calculations")
+    assert entry["reason_code"] == "non_2xx"
+    assert "for each of the 10 ids tried" in entry["reason"] and "none holds one" not in entry["reason"]
+    assert len(stub.gets("/hessian")) == 10
+    assert (search is None) == (not stub.gets("/calculations/search"))
 
 
 RELATIVE = f"{SCI}/species-entries/{{species_entry_ref}}/conformers/relative-energies"
