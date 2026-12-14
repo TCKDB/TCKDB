@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a Hessian in a rotated frame is stored rotated into the input geometry's frame (Unreleased)
+
+- A Hessian whose recorded frame (ORCA `.hess` `$atoms`, a Gaussian archive block, a Q-Chem log) differs from the bound input geometry only by a rotation and translation was refused as `hessian_not_stored_geometry_mismatch` (`reason` `frame`), although the matrix is exact once rotated. Q-Chem reorients every molecule to its standard orientation by default, so every such log hit it.
+- A frame that matches in the lab frame (within 0.01 Angstrom per component, as before) is stored as it is, with no warning. A frame that fails on coordinates alone, with the same elements in the same order, is centred and fitted by a proper rotation (Kabsch). It is accepted only when every atom lies within 0.001 Angstrom of the bound geometry (`_RIGID_ALIGNMENT_ATOL_ANGSTROM`, the largest per-atom distance), so a real geometry difference is never read as a rotation. A fit that needs a reflection is refused.
+- The stored matrix is `(I_N kron R) H (I_N kron R)^T`, `R` carrying the file's frame onto the bound geometry. On the Q-Chem 6.1 mass-weighted path the matrix is rotated after it is un-weighted. Frequencies, the rigid-body check and the reanalysis run on the rotated matrix unchanged.
+- A stored rotated Hessian carries the warning `hessian_frame_aligned_to_input_geometry` with `rotation_angle_deg`, `max_deviation_angstrom`, `rms_deviation_angstrom` and `tolerance_angstrom`. A translation alone is stored the same way, with an angle of 0.
+- A frame that still differs is refused as before, and the refusal context gains `aligned_max_deviation_angstrom` (the largest atom distance after the best rotation), `tolerance_angstrom` and `reflection` (true when a mirror image would fit). Its sentence states them.
+- No migration and no new environment variable. `tckdb-schemas` 0.210.6 (backend minimum raised). `tckdb-client` is unchanged. Producer contract regenerated.
+
 ## Backend: a sum of Arrhenius terms is judged as a sum (Unreleased)
 
 - A `multi_arrhenius` set (a CHEMKIN `DUPLICATE` group) and the PLOG entries that share one `pressure_bar` are each evaluated as a sum, at both ends of the stated `tmin_k` to `tmax_k` and at about 200 points uniform in 1/T between them, with `A` taken to one unit, `Ea` in kJ/mol and `T0` 1 K. A point passes only if the sum is finite and above zero, with no tolerance. A failing point refuses the record with 422 `kinetics_arrhenius_sum_not_positive` (context `field`, `pressure_bar` for PLOG, `temperature_k`, `k`, `reason` `not_positive` or `not_finite`, `range`, `tmin_k`, `tmax_k`); an all-positive sum that overflows is refused too.

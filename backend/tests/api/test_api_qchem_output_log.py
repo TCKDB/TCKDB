@@ -301,6 +301,41 @@ def test_a_61_hessian_is_reanalysed_against_its_own_print_format(client):
     assert reanalysis.stored_count == 9
 
 
+@pytest.mark.parametrize(("axis", "degrees"), [((1.0, 0.3, 0.2), 0.65), ((0.2, 1.0, 0.5), 90.0)])
+def test_a_61_hessian_in_a_rotated_frame_is_stored_and_reanalysed(client, axis, degrees):
+    from app.db.models.calculation import CalculationFreqMode
+
+    calc_id = _create(
+        client,
+        xyz=_rotated_xyz(_frame_xyz(LOG61), axis, degrees),
+        calc_type="freq",
+        software={"name": "Q-Chem", "version": "6.1"},
+        **CH2OH,
+        **CH2OH_LEVEL,
+    )
+    resp = _attach(client, calc_id, _artifact(LOG61))
+    row = _hessian(client, calc_id)
+    assert row is not None
+    assert row.parser_name == "qchem_mass_weighted_hessian"
+    (warning,) = [w for w in resp.json()["warnings"] if w["code"] == "hessian_frame_aligned_to_input_geometry"]
+    assert warning["context"]["rotation_angle_deg"] == pytest.approx(degrees, abs=0.01)
+    assert warning["context"]["max_deviation_angstrom"] < 1e-6
+
+    session = client._db_session
+    frequencies = [
+        float(v) for line in (FIXTURES / LOG61).read_text().splitlines() if line.startswith(" Frequency:") for v in line.split()[1:]
+    ]
+    for index, value in enumerate(frequencies, start=1):
+        session.add(CalculationFreqMode(
+                calculation_id=calc_id, mode_index=index, frequency_cm1=value, is_imaginary=value < 0.0
+            ))
+    session.flush()
+    session.expire_all()
+
+    reanalysis = reanalyse_calculation(session, session.get(Calculation, calc_id))
+    assert reanalysis.analysed and reanalysis.within_tolerance
+
+
 def test_a_61_log_without_its_blocks_is_stored_and_says_why_no_hessian(client):
     text = (FIXTURES / LOG61).read_text()
     cut = text.replace("Mass-Weighted Hessian Matrix:", "Something Else:")
@@ -332,19 +367,44 @@ def test_a_declared_level_the_log_contradicts_is_warned(client):
     assert warning["context"]["component"] == "method"
 
 
-def test_a_geometry_in_another_frame_than_the_matrix_is_not_bound(client):
-    rotated = "\n".join(
-        f"{e} {-y:.8f} {x:.8f} {z:.8f}"
-        for e, x, y, z in (
-            line.split()[:1] + [float(v) for v in line.split()[1:]]
-            for line in _echoed_xyz("C2H6_freq_QChem.out").splitlines()[2:]
-        )
-    )
-    calc_id = _create(client, xyz=f"8\nrotated\n{rotated}", calc_type="freq", **ETHANE, **C2H6_LEVEL)
+def _rotated_xyz(xyz: str, axis: tuple[float, float, float], degrees: float, *, nudge: tuple[int, float] | None = None) -> str:
+    """``xyz`` turned about ``axis`` (and, optionally, one atom's x moved), so its frame is not the log's."""
+    import math
+
+    import numpy as np
+
+    lines = xyz.splitlines()
+    atoms = [(row.split()[0], [float(v) for v in row.split()[1:4]]) for row in lines[2:]]
+    unit = np.asarray(axis, dtype=float) / np.linalg.norm(axis)
+    skew = np.array([[0, -unit[2], unit[1]], [unit[2], 0, -unit[0]], [-unit[1], unit[0], 0]])
+    theta = math.radians(degrees)
+    rotation = np.eye(3) + math.sin(theta) * skew + (1.0 - math.cos(theta)) * (skew @ skew)
+    coords = np.array([xyz_ for _, xyz_ in atoms]) @ rotation.T
+    if nudge is not None:
+        coords[nudge[0], 0] += nudge[1]
+    rows = [f"{e} {x:.10f} {y:.10f} {z:.10f}" for (e, _), (x, y, z) in zip(atoms, coords, strict=True)]
+    return "\n".join([lines[0], "rotated", *rows])
+
+
+def test_a_geometry_in_another_frame_than_the_matrix_is_stored_rotated(client):
+    rotated = _rotated_xyz(_echoed_xyz("C2H6_freq_QChem.out"), (0.0, 0.0, 1.0), 90.0)
+    calc_id = _create(client, xyz=rotated, calc_type="freq", **ETHANE, **C2H6_LEVEL)
+    resp = _attach(client, calc_id, _artifact("C2H6_freq_QChem.out"))
+    assert _hessian(client, calc_id) is not None
+    (warning,) = [w for w in resp.json()["warnings"] if w["code"] == "hessian_frame_aligned_to_input_geometry"]
+    assert warning["context"]["rotation_angle_deg"] == pytest.approx(90.0, abs=0.01)
+    assert not [w for w in resp.json()["warnings"] if w["code"] == "hessian_not_stored_geometry_mismatch"]
+
+
+def test_a_geometry_that_differs_beyond_a_rotation_is_not_bound(client):
+    moved = _rotated_xyz(_echoed_xyz("C2H6_freq_QChem.out"), (0.0, 0.0, 1.0), 90.0, nudge=(3, 0.02))
+    calc_id = _create(client, xyz=moved, calc_type="freq", **ETHANE, **C2H6_LEVEL)
     resp = _attach(client, calc_id, _artifact("C2H6_freq_QChem.out"))
     assert _hessian(client, calc_id) is None
     (warning,) = [w for w in resp.json()["warnings"] if w["code"] == "hessian_not_stored_geometry_mismatch"]
     assert warning["context"]["reason"] == "frame"
+    assert 0.005 < warning["context"]["aligned_max_deviation_angstrom"] < 0.03
+    assert warning["context"]["reflection"] is False
 
 
 def test_a_log_whose_block_is_cut_off_is_stored_and_says_why_no_hessian(client):

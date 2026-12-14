@@ -108,11 +108,13 @@ class ParsedHessian:
     on-disk shape of :class:`~app.db.models.calculation.CalculationHessian`.
 
     ``reference_coords_angstrom`` carries the matrix's own atomic frame when
-    the artifact records it (ORCA ``.hess`` ``$atoms``), as ``(element, x, y,
-    z)`` in Angstrom. The hook cross-checks it against the bound geometry so
-    a coincidental atom-count match against a different molecule or a
-    different orientation is caught. ``None`` when the artifact carries no
-    coordinates (a Gaussian or Molpro log).
+    the artifact records it (ORCA ``.hess`` ``$atoms``, a Gaussian archive
+    block, a Q-Chem log), as ``(element, x, y, z)`` in Angstrom. The hook
+    cross-checks it against the bound geometry, rotating the matrix into that
+    geometry's frame when the two differ only by a rigid motion, so a
+    coincidental atom-count match against a different molecule is caught.
+    ``None`` when the artifact carries no coordinates (a Gaussian
+    force-constant block or a Molpro log).
     """
 
     natoms: int
