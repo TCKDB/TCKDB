@@ -184,9 +184,7 @@ def _reconcile(
     declared_name = release.software.name
 
     # Banners naming the declared program, in filename order so the recorded
-    # text does not depend on arrival order either. Case-insensitive: parsers
-    # emit lowercase tokens and the alias table does not canonicalise every
-    # program ("molpro").
+    # text does not depend on arrival order either. Compared by program_key: parsers emit lowercase tokens.
     same_program: list[tuple[str, dict]] = []
     for artifact_in in sorted(logs, key=lambda a: a.filename):
         parsed, program = _banner(artifact_in)

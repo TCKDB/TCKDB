@@ -258,7 +258,12 @@ export type ShapeCalculation = {
     levelLabel: string | null
     /** The structured level the label comes from. */
     level: LevelOfTheory | null
+    /** The program with its version, as the row prints it. */
     program: string | null
+    /** The program's name alone, what a Program filter keys on. */
+    programName: string | null
+    /** The release's version alone, what a Version filter keys on. */
+    programVersion: string | null
     workflowTool: string | null
     review: string | null
     /** When the calculation was deposited, as the API sent it. */
@@ -293,6 +298,8 @@ const describeCalculation = (calculation: ObservationCalculation): ShapeCalculat
         levelLabel: level ? lotLabel(level) : null,
         level: level ?? null,
         program: softwareLabel(calculation.software_release),
+        programName: calculation.software_release?.software || null,
+        programVersion: calculation.software_release?.version || null,
         workflowTool: toolReleaseLabel(calculation.workflow_tool_release),
         review: typeof calculation.review?.status === "string" ? calculation.review.status : null,
         createdAt: calculation.created_at ?? null,
@@ -306,6 +313,8 @@ const recordCalculation = (record: SpeciesCalculationEnergyRecord): ShapeCalcula
     levelLabel: record.level_of_theory ? lotLabel(record.level_of_theory) : null,
     level: record.level_of_theory ?? null,
     program: softwareLabel(record.software_release),
+    programName: record.software_release?.software || null,
+    programVersion: record.software_release?.version || null,
     workflowTool: null,
     review: null,
     createdAt: record.calculation.created_at ?? null,

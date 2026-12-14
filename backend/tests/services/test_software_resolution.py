@@ -254,3 +254,22 @@ def test_the_lookup_ref_is_the_ref_an_inserted_row_gets(db_conn, name) -> None:
 
             assert software.public_ref == software_public_ref(name)
             assert tool.public_ref == workflow_tool_public_ref(name)
+
+
+def test_qchem_spellings_and_banner_version_resolve_to_one_release(db_conn) -> None:
+    from app.services.public_refs import software_public_ref
+
+    with Session(db_conn) as session:
+        with session.begin():
+            declared = resolve_software_release_ref(session, SoftwareReleaseRef(name="qchem", version="Q-Chem 6.1"))
+            read = resolve_software_release_ref(session, SoftwareReleaseRef(name="Q-Chem", version="6.1"))
+            folded = resolve_software_release_ref(session, SoftwareReleaseRef(name=" q-chem ", version="6.1"))
+
+            assert declared.id == read.id == folded.id
+            assert declared.software.name == "Q-Chem"
+            assert declared.version == "6.1"
+            assert declared.software.public_ref == software_public_ref("Q-Chem")
+            count = session.scalar(
+                select(func.count()).select_from(Software).where(func.replace(func.lower(Software.name), "-", "") == "qchem")
+            )
+            assert count == 1
