@@ -81,11 +81,13 @@ class RecordingClient:
     def __init__(self, inner):
         self.inner = inner
         self.calls: list[tuple[str, str]] = []
+        self.asked: list[tuple[str, str, dict]] = []
         self.blocked: list[tuple[str, str]] = []
 
     def request(self, method, url, **kwargs):
         path = url.split("?", 1)[0]
         self.calls.append((method, path))
+        self.asked.append((method, path, dict(kwargs.get("params") or {})))
         if not is_read_request(method, path):
             self.blocked.append((method, path))
             return httpx.Response(599, json={"detail": "blocked by the test"}, request=httpx.Request(method, "http://x" + path))
@@ -330,6 +332,7 @@ def populated(client, db_session, login_as, _api_curator_user, tmp_path_factory)
         result=result,
         out=out,
         recorder=recorder,
+        asked=recorder.asked,
         examples=examples_json,
         coverage_md=(out / "coverage.md").read_text(),
         counts=_row_counts(db_session),
@@ -513,7 +516,7 @@ def test_variants_and_refusals_are_recorded(gallery):
     assert {None, "include_reference", "profile_curated"} <= variants, variants
     reference = next(e for e in mine if e["variant"] == "include_reference")
     assert reference["query"]["include_reference"] is True or reference["query"]["include_reference"] == "true"
-    # Every route that declares include_reference has the variant (unless it never answered 200).
+    # Every route that declares include_reference was asked for it; a route without the variant answered as its default.
     by_route: dict[tuple[str, str], set] = {}
     for example in examples:
         by_route.setdefault((example["method"], example["path_template"]), set()).add(example["variant"])
@@ -527,7 +530,14 @@ def test_variants_and_refusals_are_recorded(gallery):
         base_ok = any(e["status"] == 200 for e in examples if (e["method"], e["path_template"], e["variant"]) == (method, template, None))
         if declares and base_ok and "include_reference" not in seen:
             missing.append((method, template))
-    assert not missing, missing
+    asked = {(method, path) for method, path, query in gallery["asked"] if query.get("include_reference") in (True, "true")}
+    unasked = [
+        (method, template)
+        for method, template in missing
+        if not any(m == method and re.fullmatch(re.sub(r"\{[^}]+\}", "[^/]+", template), path) for m, path in asked)
+    ]
+    assert not unasked, unasked
+    assert len(missing) <= gallery["examples"]["meta"]["identical_variants_dropped"], missing
 
     refusals = {e["refusal"]: e for e in sections_of(gallery["examples"])["Refusals"]}
     assert refusals["unknown_ref"]["status"] == 404
@@ -851,6 +861,64 @@ def test_a_route_that_answers_for_a_calculation_with_nothing_keeps_its_first_can
     assert not skipped(result, "/scf-stability", "GET", "/api/v1/calculations")
     (example,) = recorded(result, "/api/v1/calculations/{calculation_id}/scf-stability")
     assert example["status"] == 200
+
+
+SCF_STABILITY = "/api/v1/calculations/{calculation_id}/scf-stability"
+NOT_CHECKED = {"calculation_id": 1, "status": "not_checked", "lowest_eigenvalue": None}
+
+
+def test_an_always_answered_route_with_no_holder_says_how_many_were_checked(tmp_path):
+    """Kills: a not-checked answer shown with nothing to say that no calculation holds a result."""
+    rows = {"sp": [search_row(i, "sp") for i in range(1, 31)]}
+    answers = {("GET", "/api/v1/calculations/*/scf-stability"): NOT_CHECKED}
+    _, _, result = run_stub(calculation_world(rows, [], answers), tmp_path)
+    (example,) = recorded(result, SCF_STABILITY)
+    assert example["status"] == 200
+    assert example["note"].startswith("None of the 30 calculations on this instance has SCF stability among its available sections")
+    assert example["note"].endswith("(status not_checked).")
+    stored = [e for section in json.loads((tmp_path / "examples.json").read_text())["sections"] for e in section["examples"]]
+    assert [e["note"] for e in stored if e["path_template"] == SCF_STABILITY and e["variant"] is None] == [example["note"]]
+
+
+def test_the_note_is_built_from_cached_searches_and_asks_for_nothing_more(tmp_path):
+    """Kills: a note that makes its own requests, so the request count of a run changes."""
+    rows = {"sp": [search_row(i, "sp") for i in range(1, 31)]}
+    answers = {("GET", "/api/v1/calculations/*/scf-stability"): NOT_CHECKED}
+    stub, _, result = run_stub(calculation_world(rows, [], answers), tmp_path)
+    reads = detail_reads(stub)
+    assert len(reads) == len(set(reads)), "no calculation is read twice"
+    assert result.meta["request_count"] == len(stub.calls)
+
+
+def test_a_search_that_stopped_at_its_limit_does_not_say_the_instance_holds_none(tmp_path):
+    """Kills: a note that claims a whole instance after examining only the pages the budget allowed."""
+    rows = {"sp": [search_row(i, "sp") for i in range(1, 121)]}
+    answers = {("GET", "/api/v1/calculations/*/scf-stability"): NOT_CHECKED}
+    _, _, result = run_stub(calculation_world(rows, [], answers), tmp_path, max_calc_pages=2)
+    (example,) = recorded(result, SCF_STABILITY)
+    assert "100 calculations examined" in example["note"]
+    assert "limit of 2 pages of 50" in example["note"]
+    assert "on this instance" not in example["note"]
+    assert example["note"].endswith("(status not_checked).")
+
+
+def test_a_calculation_that_holds_the_result_gets_no_note(tmp_path):
+    """Kills: a note on an example whose calculation does hold the result."""
+    rows = {"sp": [search_row(1, "sp", has_scf_stability=True), search_row(2, "sp")]}
+    answers = {("GET", "/api/v1/calculations/1/scf-stability"): {"calculation_id": 1, "status": "stable"}}
+    _, _, result = run_stub(calculation_world(rows, [], answers), tmp_path)
+    (example,) = recorded(result, SCF_STABILITY)
+    assert example["subject"]["calculation_id"] == "1"
+    assert "note" not in example
+
+
+def test_only_a_sub_result_route_without_a_holder_carries_a_note(tmp_path):
+    """Kills: a note on an ordinary example."""
+    rows = {"sp": [search_row(i, "sp") for i in range(1, 31)]}
+    answers = {("GET", "/api/v1/calculations/*/scf-stability"): NOT_CHECKED}
+    _, _, result = run_stub({**calculation_world(rows, [], answers), **species_page_world()}, tmp_path)
+    assert {e["path_template"] for e in result.examples if "note" in e} == {SCF_STABILITY}
+    assert any(e["status"] == 200 for e in result.examples if e["path_template"] != SCF_STABILITY)
 
 
 @pytest.mark.parametrize("detail", ["missing", "failing"])
@@ -1210,6 +1278,127 @@ def test_variants_not_recorded_are_listed_under_their_own_heading(tmp_path):
     before, _, after = text.partition("## Variants not recorded")
     assert line in after and line not in before
     assert after.index(line) < after.index("## Not called")
+
+
+BROWSE = f"{SCI}/species/browse"
+
+
+def browse_records(count: int) -> list[dict]:
+    return [
+        {
+            "species_ref": mkref("spc", tag),
+            "canonical_smiles": "N=N",
+            "formula": "H2N2",
+            "charge": 0,
+            "multiplicity": 1,
+            "entries": [{"species_entry_ref": mkref("spe", tag), "species_entry_label": "E", "availability": {}}],
+        }
+        for tag in "abcdefgh"[:count]
+    ]
+
+
+def browse_world(plain: dict, with_reference) -> dict:
+    """A species page whose answer to the include_reference variant is ``with_reference(plain)``."""
+
+    def answer(params, _body):
+        params = params or {}
+        if params.get("include_reference") == "true" and "include" not in params and "profile" not in params:
+            return with_reference(plain)
+        return plain
+
+    return {**species_page_world(), ("GET", BROWSE): answer}
+
+
+def reference_variants(result, template: str = BROWSE) -> list[dict]:
+    return [e for e in result.examples if e["path_template"] == template and e["variant"] == "include_reference"]
+
+
+def reference_requests(stub, suffix: str) -> list:
+    return [c for c in stub.gets(suffix) if (c.params or {}).get("include_reference") == "true" and "include" not in (c.params or {})]
+
+
+def test_a_variant_that_answers_as_the_default_is_dropped_and_counted(tmp_path):
+    """Kills: an include_reference example that shows exactly what the default example shows."""
+    plain = {"records": browse_records(2)}
+    stub, _, result = run_stub(browse_world(plain, lambda body: body), tmp_path)
+    assert reference_requests(stub, "/species/browse"), "the variant was still asked"
+    assert not reference_variants(result)
+    dropped = result.meta["identical_variants_dropped"]
+    assert dropped > 1
+    document = json.loads((tmp_path / "examples.json").read_text())
+    assert document["meta"]["identical_variants_dropped"] == dropped
+    text = (tmp_path / "coverage.md").read_text()
+    _, _, after = text.partition("## Variants not recorded")
+    assert f"- {dropped} variants answered as an example already shown and are not recorded." in after.partition("## Not called")[0]
+    assert text.index("## Routes without an example") < text.index("## Variants not recorded") < text.index("## Not called")
+
+
+def test_a_variant_whose_body_differs_is_kept_and_not_counted(tmp_path):
+    """Kills: dropping a variant that shows a key the default does not."""
+    plain = {"records": browse_records(2)}
+    stub, _, result = run_stub(browse_world(plain, lambda body: {**body, "reference_entries": [{"x": 1}]}), tmp_path)
+    (variant,) = reference_variants(result)
+    assert variant["response_body"]["reference_entries"] == [{"x": 1}]
+    baseline_stub, _, baseline = run_stub(browse_world(plain, lambda body: body), tmp_path / "same")
+    assert result.meta["identical_variants_dropped"] < baseline.meta["identical_variants_dropped"]
+
+
+def test_a_variant_that_is_refused_is_kept(tmp_path):
+    """Kills: comparing bodies without comparing statuses."""
+    plain = {"records": browse_records(2)}
+    _, _, result = run_stub(browse_world(plain, lambda body: Fail(422, body)), tmp_path)
+    (variant,) = reference_variants(result)
+    assert variant["status"] == 422
+
+
+def test_a_variant_is_compared_after_the_cut_the_page_shows(tmp_path):
+    """Kills: a comparison on the full body, which keeps a variant that differs only past the third record."""
+    plain = {"records": browse_records(5)}
+
+    def changed_fifth(body):
+        records = list(body["records"])
+        records[4] = {**records[4], "formula": "changed"}
+        return {**body, "records": records}
+
+    _, _, result = run_stub(browse_world(plain, changed_fifth), tmp_path)
+    assert not reference_variants(result)
+
+
+def test_a_variant_with_a_different_number_of_records_is_kept(tmp_path):
+    """Kills: dropping a variant whose cut notes a different length."""
+    plain = {"records": browse_records(5)}
+    _, _, result = run_stub(browse_world(plain, lambda body: {**body, "records": browse_records(6)}), tmp_path)
+    (variant,) = reference_variants(result)
+    assert variant["truncated"]["/records"] == 6
+
+
+NDJSON = f"{SCI}/export/ndjson"
+
+
+def ndjson_world(reference: bytes) -> dict:
+    def answer(params, _body):
+        content = reference if (params or {}).get("include_reference") == "true" else b'{"a": 1}\n{"a": 2}\n'
+        return Raw(content, "application/x-ndjson")
+
+    return {**species_page_world(), ("GET", NDJSON): answer}
+
+
+def test_an_export_file_with_the_default_bytes_is_dropped_and_writes_no_file(tmp_path):
+    """Kills: an include_reference file written for a variant that answers byte for byte as the default."""
+    stub, _, result = run_stub(ndjson_world(b'{"a": 1}\n{"a": 2}\n'), tmp_path)
+    assert reference_requests(stub, "/export/ndjson")
+    assert not reference_variants(result, NDJSON)
+    assert [e for e in result.examples if e["path_template"] == NDJSON and e["variant"] is None]
+    assert not list((tmp_path / "files").glob("*include_reference*"))
+    assert result.meta["identical_variants_dropped"] >= 1
+
+
+def test_an_export_file_with_other_bytes_is_kept_and_written(tmp_path):
+    """Kills: dropping an export whose records differ because its first lines are the same."""
+    _, _, result = run_stub(ndjson_world(b'{"a": 1}\n{"a": 2}\n{"a": 3}\n'), tmp_path)
+    (variant,) = reference_variants(result, NDJSON)
+    assert variant["response_kind"] == "file"
+    assert (tmp_path / "files" / variant["files"][0]).read_bytes().endswith(b'{"a": 3}\n')
 
 
 def test_include_all_asks_for_geometry_on_the_routes_that_know_only_that_token():

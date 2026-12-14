@@ -258,6 +258,12 @@ SUBRESULT_FLAGS = {
 }
 #: Sub-routes that answer 200 for a calculation holding nothing, so they keep their first candidate when none holds one.
 SUBRESULT_ALWAYS_ANSWERED = frozenset({"scf-stability"})
+_ACRONYMS = {"scf": "SCF", "irc": "IRC"}
+
+
+def section_words(flag: str) -> str:
+    """A section flag in words, with acronyms in capitals: ``has_scf_stability`` is ``SCF stability``."""
+    return " ".join(_ACRONYMS.get(word, word) for word in flag.removeprefix("has_").split("_"))
 CALCULATION_SEARCH = f"{SCI}/calculations/search"
 CALCULATION_DETAIL = f"{SCI}/calculations/{{calculation_ref_or_id}}"
 CALCULATION_LIST = f"{API}/calculations"
@@ -561,6 +567,10 @@ class Reply:
             if name in KEPT_HEADERS or name.startswith("x-tckdb-") or "licen" in name:
                 kept[name] = value
         return kept
+
+
+def is_ndjson(content_type: str, path_template: str) -> bool:
+    return "ndjson" in content_type.lower() or path_template.endswith(("/export/ndjson", ".ndjson"))
 
 
 def include_all_tokens(route: Route) -> list[str]:
@@ -1280,11 +1290,10 @@ class Context:
             stop = "failed"
         return Holders([], len(seen), stop)
 
-    def subresult_subjects(self, route: Route) -> list[str] | None:
-        """Values of the calculation parameter of a sub-result route that name calculations holding the result.
-
-        ``None`` when the route is not a sub-result route, the instance has no usable way to list calculations and
-        read their sections, or the route answers 200 for a calculation that holds nothing.
+    def subresult_search(self, route: Route) -> tuple[str, str, bool, bool, Holders] | None:
+        """The sub-result name, its section flag, whether only its own types can hold it, whether the route is
+        scientific, and the cached holder search; ``None`` when the route is not a sub-result route or the instance
+        has no usable way to list calculations and read their sections.
         """
         shape = sub_result_shape(route)
         if shape is None:
@@ -1300,20 +1309,54 @@ class Context:
         holders = self.holders(flag, SUBRESULT_TYPES.get(name, ()), strict, not scientific)
         if holders.stop == "unavailable":
             return None
+        return name, flag, strict, scientific, holders
+
+    def none_held(self, flag: str, strict: bool, name: str, holders: Holders) -> str:
+        """Which calculations a search covered and found none holding ``flag``: the count, its type, and why it stopped."""
+        noun = (f"{SUBRESULT_TYPES[name][0]} " if strict else "") + "calculation" + ("" if holders.checked == 1 else "s")
+        label = section_words(flag)
+        reason = f"{holders.checked} {noun} "
+        if holders.stop == "exhausted":
+            return reason + f"listed has {label} among its available sections"
+        why = f"it stopped at its limit of {self.max_calc_pages} pages of {SEARCH_PAGE}" if holders.stop == "budget" else "a read could not be completed"
+        return reason + f"examined has {label} among its available sections; {why}"
+
+    def subresult_subjects(self, route: Route) -> list[str] | None:
+        """Values of the calculation parameter of a sub-result route that name calculations holding the result.
+
+        ``None`` when the route is not a sub-result route, the instance has no usable way to list calculations and
+        read their sections, or the route answers 200 for a calculation that holds nothing.
+        """
+        search = self.subresult_search(route)
+        if search is None:
+            return None
+        name, flag, strict, scientific, holders = search
         values = [row.ref if scientific else str(row.calculation_id) for row in holders.rows]
         if values:
             return values
         if holders.stop == "found" or name in SUBRESULT_ALWAYS_ANSWERED:
             return None
-        noun = (f"{SUBRESULT_TYPES[name][0]} " if strict else "") + "calculation" + ("" if holders.checked == 1 else "s")
-        label = flag.removeprefix("has_").replace("_", " ")
-        reason = f"none of the {holders.checked} {noun} "
+        raise Skip("no_holder_found", None, "none of the " + self.none_held(flag, strict, name, holders))
+
+    def subresult_note(self, route: Route, reply: Reply) -> str | None:
+        """What to say beside a sub-result answer given for a calculation the holder search found not to hold it.
+
+        Built from the cached search, so it asks for nothing. The whole instance is named only when every calculation
+        of the relevant type was read.
+        """
+        search = self.subresult_search(route) if reply.ok else None
+        if search is None or search[4].rows or search[4].stop == "found":
+            return None
+        name, flag, strict, _, holders = search
         if holders.stop == "exhausted":
-            reason += f"listed has {label} among its available sections"
+            label = section_words(flag)
+            noun = (f"{SUBRESULT_TYPES[name][0]} " if strict else "") + "calculation" + ("" if holders.checked == 1 else "s")
+            text = f"None of the {holders.checked} {noun} on this instance has {label} among its available sections, so this is the answer for a calculation that has none"
         else:
-            why = f"it stopped at its limit of {self.max_calc_pages} pages of {SEARCH_PAGE}" if holders.stop == "budget" else "a read could not be completed"
-            reason += f"examined has {label} among its available sections; {why}"
-        raise Skip("no_holder_found", None, reason)
+            text = f"None of the {self.none_held(flag, strict, name, holders)}, so the calculation shown is not known to hold one"
+        body = reply.json()
+        status = body.get("status") if isinstance(body, dict) else None
+        return text + (f" (status {status})." if isinstance(status, str) else ".")
 
     RELATIVE_ENERGIES = f"{SCI}/species-entries/{{species_entry_ref}}/conformers/relative-energies"
 
@@ -1763,6 +1806,7 @@ class Gallery:
         self.coverage: list[dict] = []
         self.slugs: set[str] = set()
         self.probed: dict[tuple[str, str], int] = {}
+        self.identical: dict[tuple[str, str], int] = {}
         self.ambiguous_recorded = False
 
     # -- building attempts -------------------------------------------------
@@ -1941,6 +1985,9 @@ class Gallery:
         }
         if refusal:
             example["refusal"] = refusal
+        note = self.ctx.subresult_note(route, reply)
+        if note:
+            example["note"] = note
         self.store_body(example, reply)
         self.examples.append(example)
         return example
@@ -1961,14 +2008,14 @@ class Gallery:
             example.update(response_kind="file", files=files)
             return
         parsed = reply.json()
-        is_ndjson = "ndjson" in content_type or example["path_template"].endswith(("/export/ndjson", ".ndjson"))
-        if parsed is not None and not is_ndjson:
+        ndjson = is_ndjson(content_type, example["path_template"])
+        if parsed is not None and not ndjson:
             cut, noted = truncate_json(parsed)
             example.update(response_kind="json", response_body=cut, truncated=noted)
             return
-        text_like = is_ndjson or content_type.startswith("text/") or "yaml" in content_type or "json" in content_type
+        text_like = ndjson or content_type.startswith("text/") or "yaml" in content_type or "json" in content_type
         if text_like:
-            extension = "ndjson" if is_ndjson or "json" in content_type else "yaml" if "yaml" in content_type else "txt"
+            extension = "ndjson" if ndjson or "json" in content_type else "yaml" if "yaml" in content_type else "txt"
             if not reply.ok and len(reply.content) <= 4000:
                 example.update(response_kind="text", response_body=reply.content.decode("utf-8", errors="replace"))
                 return
@@ -2091,6 +2138,7 @@ class Gallery:
             varied = Attempt(query, body)
             reply = self.send(route, values, varied)
             if label == "profile_curated" and reply.ok and base_reply.ok and self.same_answer(base_reply, reply):
+                self.dropped(route)
                 continue
             if label == "include_all":
                 if not reply.ok:
@@ -2106,10 +2154,14 @@ class Gallery:
                     continue
                 compared = reference_reply if reference_reply is not None and reference_reply.ok else base_reply
                 if self.same_answer(compared, reply):
+                    self.dropped(route)
                     continue
             if label == "include_reference":
                 reference_reply = reply
                 self.ctx.note_route_reply(route, reply, variant=True)
+            if label in {"include_reference", "min_review_status"} and self.same_as_recorded(route, base_reply, reply):
+                self.dropped(route)
+                continue
             if label == "include_all":
                 self.record(
                     route,
@@ -2122,6 +2174,21 @@ class Gallery:
                 )
             else:
                 self.record(route, values, varied, reply, variant=label)
+
+    def dropped(self, route: Route) -> None:
+        self.identical[route.key] = self.identical.get(route.key, 0) + 1
+
+    @staticmethod
+    def same_as_recorded(route: Route, shown: Reply, reply: Reply) -> bool:
+        """Whether ``reply`` would be recorded exactly as ``shown`` is: the same status and the same body after the cut."""
+        if shown.status != reply.status:
+            return False
+        if is_ndjson(shown.content_type, route.path) or is_ndjson(reply.content_type, route.path):
+            return shown.content == reply.content and shown.content_type == reply.content_type
+        a, b = shown.json(), reply.json()
+        if a is None or b is None or shown.is_zip() or reply.is_zip():
+            return shown.content == reply.content and shown.content_type == reply.content_type
+        return truncate_json(a) == truncate_json(b)
 
     @staticmethod
     def same_answer(left: Reply, right: Reply) -> bool:
@@ -2138,6 +2205,7 @@ class Gallery:
                 continue
             self.coverage = [e for e in self.coverage if (e["method"], e["path"]) != route.key]
             self.examples = [e for e in self.examples if (e["method"], e["path_template"]) != route.key or e["section"] == "Refusals"]
+            self.identical.pop(route.key, None)
             self.process(route)
 
     # -- mechanism exports -------------------------------------------------
@@ -2178,7 +2246,11 @@ class Gallery:
         ):
             if label == "include_reference" and "include_reference" not in route.query_names:
                 continue
-            self.record(route, values, candidate, self.send(route, values, candidate), variant=label)
+            answer = self.send(route, values, candidate)
+            if self.same_as_recorded(route, reply, answer):
+                self.dropped(route)
+                continue
+            self.record(route, values, candidate, answer, variant=label)
 
     @staticmethod
     def resolve_ambiguity(body: dict, refusal: dict) -> dict:
@@ -2331,7 +2403,9 @@ def coverage_markdown(meta: dict, subjects: dict, coverage: list[dict], write_co
     lines += ["", "## Routes without an example", ""]
     for entry in sorted(without, key=lambda e: (e["path"], e["method"])):
         lines.append(f"- `{entry['method']} {entry['path']}` [{entry['reason_code']}]: {entry['reason']}")
+    dropped = meta["identical_variants_dropped"]
     lines += ["", "## Variants not recorded", ""]
+    lines.append(f"- {dropped} variant{'s' if dropped != 1 else ''} answered as an example already shown and {'are' if dropped != 1 else 'is'} not recorded.")
     for entry in sorted(unrecorded, key=lambda e: (e["path"], e["method"])):
         lines.append(f"- `{entry['method']} {entry['path']}` [{entry['reason_code']}]: {entry['reason']}")
     lines += ["", "## Not called", "", f"- {write_count} write routes are never called.", f"- {excluded_count} account and operator routes are listed above and never called."]
@@ -2411,6 +2485,7 @@ def run_gallery(
         "generated_at": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "openapi_source": openapi_source,
         "request_count": runner.count,
+        "identical_variants_dropped": sum(gallery.identical.values()),
     }
     coverage = sorted(gallery.coverage, key=lambda e: (e["path"], e["method"], e["reason_code"]))
     subjects = {kind: ctx.subjects[kind] for kind in sorted(ctx.subjects)}
