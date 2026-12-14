@@ -21,6 +21,7 @@ const USUAL_ENERGY_KIND = { sp: "electronic_energy", opt: "final_energy" } as co
 const SPREAD_WORDS = { sp: "single-point energies", opt: "final energies of the optimisation" } as const
 const CALCULATIONS = { one: "calculation", many: "calculations" }
 const COLUMNS = 4
+const NO_ROWS: readonly ShapeRow[] = []
 
 /** Level and program as one run of text; a missing part is said, never filled in. A workflow tool is named when there is one. */
 function Where({ calculation }: { calculation: ShapeCalculation }) {
@@ -81,8 +82,10 @@ const countOf = (items: readonly ShapeItem[]): string => `${items.length} ${item
  * number however the table is filtered. Nothing is picked or averaged; a spread is stated only between energies of one
  * kind at one level, program and tool, and only for what the filters leave.
  */
-export function ShapeEnergies({ rows, singlePoints, optimisations }: {
+export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimisations }: {
     rows: readonly ShapeRow[]
+    /** Rows of the other shapes the page holds; they only name a ticked option this shape lacks. */
+    otherRows?: readonly ShapeRow[]
     singlePoints: SinglePointsState
     optimisations: SinglePointsState
 }) {
@@ -100,7 +103,12 @@ export function ShapeEnergies({ rows, singlePoints, optimisations }: {
     const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
     const offered = useMemo(() => offeredNames(shapeFacetViews(items, filters)), [items, filters])
     if (offered.some(([key, label]) => names.get(key) !== label)) setNames(new Map([...names, ...offered]))
-    const views = useMemo(() => shapeFacetViews(items, filters, names), [items, filters, names])
+    const known = useMemo(
+        () => (otherRows.length === 0 ? [] : offeredNames(shapeFacetViews([...items, ...shapeItems(otherRows)], {}))),
+        [items, otherRows],
+    )
+    const allNames = useMemo(() => new Map([...known, ...names]), [known, names])
+    const views = useMemo(() => shapeFacetViews(items, filters, allNames), [items, filters, allNames])
 
     const focusToolbar = () => { window.setTimeout(() => toolbarRef.current?.querySelector<HTMLElement>(".record-table-facet-button")?.focus(), 0) }
     const toggle = (facetId: string, option: FacetOption) => {
@@ -144,7 +152,7 @@ export function ShapeEnergies({ rows, singlePoints, optimisations }: {
             {/* Its own scope, so two levels of this table that read alike print what tells them apart, as the filter does. */}
             <LevelLabelScope>
                 <TableScroll always label="Calculations on this geometry">
-                    <table className="data-table shape-calculations-table" aria-describedby={introId}>
+                    <table className="data-table shape-calculations-table" aria-labelledby={introId}>
                         <thead>
                             <tr>
                                 <th scope="col">Kind</th>
@@ -174,7 +182,7 @@ export function ShapeEnergies({ rows, singlePoints, optimisations }: {
                                         <th scope="rowgroup" colSpan={COLUMNS}>
                                             <div className="shape-group-label">
                                                 <span className="shape-group-where"><Where calculation={group.first} /></span>
-                                                <span className="shape-group-count">({countOf(inGroup)})</span>
+                                                <span className="shape-group-count">· {countOf(inGroup)}</span>
                                                 {groupSpreads(inGroup).map((line) => <Spread key={`${line.kind}-${line.energyKind}`} line={line} />)}
                                             </div>
                                         </th>

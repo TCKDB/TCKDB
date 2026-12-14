@@ -1823,7 +1823,7 @@ describe("species-entry page: calculations of the selected shape", () => {
         await openEntry({}, "?shape.level=lot_b")
         const table = await screen.findByRole("region", { name: "Calculations on this geometry" })
         expect(await within(table).findByText("No calculation matches these filters.")).toBeVisible()
-        expect(within(shapeSection()).getByRole("button", { name: "Remove filter Level of theory: lot_b" })).toBeVisible()
+        expect(within(shapeSection()).getByRole("button", { name: "Remove filter Level of theory: a level not on this shape" })).toBeVisible()
         const second = within(cardFor("Conformer Group 2")).getByRole("button", { name: /Conformer Group 2/ })
         await user.click(second)
         await waitFor(() => expect(second).toHaveAttribute("aria-pressed", "true"))

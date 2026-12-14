@@ -302,6 +302,7 @@
 /* The band spans every column; its words stay in view, and wrap, when the box scrolls sideways. */
 .shape-group-label {
     position: sticky;
+    z-index: 1;
     left: var(--s-3);
     max-inline-size: calc(100vw - 4rem);
     display: flex;
@@ -312,6 +313,15 @@
 }
 
 .shape-group-where { font-weight: 600; }
+
+/* An open details panel hangs over the next band, so its band goes above the later ones. */
+.shape-group-label:has(.level-label-toggle[aria-expanded="true"]) { z-index: 2; }
+
+/* A toggle that wraps onto its own line keeps a 24px target. */
+.shape-group-label .level-label-toggle { min-block-size: 24px; }
+
+/* The sticky Kind column covers the box's start, so a focused link scrolls clear of it. */
+.table-scroll:has(> .shape-calculations-table) { scroll-padding-inline-start: 9rem; }
 
 .shape-group-count { color: var(--ink-2); font-weight: 400; }
 

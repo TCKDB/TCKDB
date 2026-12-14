@@ -123,12 +123,12 @@ describe("ShapeEnergies as one table", () => {
         expect(rowText(dataRows()[0])[0]).toBe("Single-point energy (correction)")
     })
 
-    it("prints more digits only on rows of one kind in one group that would read alike", () => {
+    it("prints one number of decimals for every row of a kind in a group once two of them would read alike", () => {
         show([{ observationRef: "co_1", foundBy: [], energies: [
             energy("c1", -39.858747308), energy("c2", -39.8587473054), energy("c3", -38.5),
         ] }])
         const values = dataRows().map((row) => rowText(row)[1])
-        expect(values).toEqual(["−39.858747308", "−39.858747305", "−38.500000"])
+        expect(values).toEqual(["−39.858747308", "−39.858747305", "−38.500000000"])
     })
 
     it("shows the spread in the header of its group, and none where two programs gave one value each", () => {
@@ -218,6 +218,22 @@ describe("ShapeEnergies filters", () => {
         rerender(view(only))
         expect(screen.getByText("No calculation matches these filters.")).toBeInTheDocument()
         expect(screen.getByRole("button", { name: "Remove filter Level of theory: b3lyp/cc-pvtz" })).toBeInTheDocument()
+    })
+
+    it("names a ticked level from the page's other shapes on a fresh load, and never prints its ref", () => {
+        const only: ShapeRow[] = [{ observationRef: "co_2", foundBy: [], energies: [energy("c_other", -40.1)] }]
+        const render_ = (others: ShapeRow[] | undefined) => render(
+            <MemoryRouter initialEntries={["/?shape.level=lot_b&shape.status=under_review"]}>
+                <ShapeEnergies rows={only} otherRows={others} singlePoints={ready} optimisations={ready} />
+            </MemoryRouter>,
+        )
+        render_(SHAPE)
+        expect(screen.getByRole("button", { name: "Remove filter Level of theory: b3lyp/cc-pvtz" })).toBeInTheDocument()
+        cleanup()
+        render_(undefined)
+        expect(screen.getByRole("button", { name: "Remove filter Level of theory: a level not on this shape" })).toBeInTheDocument()
+        expect(screen.queryByText(/lot_b/)).toBeNull()
+        expect(screen.getByRole("button", { name: /^Remove filter Review status: (?!under_review)/ })).toBeInTheDocument()
     })
 
     it("keeps a panel open on a click elsewhere and closes it on Escape, with focus back on its button", async () => {

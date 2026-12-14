@@ -74,7 +74,7 @@ export type ShapeTableRow = {
     first: ShapeItem
     /** Calculations that say the same thing, in number order; each keeps its own link. */
     members: ShapeItem[]
-    /** Decimals of the energy; more than six only where two values of one kind in the group would read alike. */
+    /** Decimals of the energy; more than six only where two values of one kind in the group would read alike, and then the same for every value of that kind in the group. */
     digits: number
 }
 
@@ -106,8 +106,8 @@ export function shapeRowsOf(items: readonly ShapeItem[], numbers: CalculationNum
         ofKind.set(kind, [...(ofKind.get(kind) ?? []), row])
     }
     for (const same of ofKind.values()) {
-        const digits = distinctDigits(same.map((row) => row.first.energy?.hartree ?? 0))
-        same.forEach((row, index) => { row.digits = digits[index] })
+        const digits = Math.max(...distinctDigits(same.map((row) => row.first.energy?.hartree ?? 0)))
+        for (const row of same) row.digits = digits
     }
     return rows
 }

@@ -79,9 +79,15 @@ export type OptionNames = ReadonlyMap<string, string>
 
 export const optionNameKey = (facetId: string, token: string): string => `${facetId}\n${token}`
 
-/** A ticked value no calculation has is still listed, so it can be unticked; it keeps the words it had when it was last offered. */
-const orphanLabel = (facetId: string, token: string, names: OptionNames): string =>
-    names.get(optionNameKey(facetId, token)) ?? (facetId === "kind" ? kindWords(token) : token === NONE_VALUE ? "none recorded" : token)
+/** A ticked value no calculation has is still listed, so it can be unticked; it keeps the words it was offered with, else says it is not on this shape. */
+const orphanLabel = (facetId: string, token: string, names: OptionNames): string => {
+    const known = names.get(optionNameKey(facetId, token))
+    if (known) return known
+    if (token === NONE_VALUE) return facetId === "status" ? "not recorded" : "none recorded"
+    if (facetId === "kind") return kindWords(token)
+    if (facetId === "status") return reviewWord(token)
+    return facetId === "level" ? "a level not on this shape" : token
+}
 
 /** The words of every option some calculation has, by `optionNameKey`, so a later view can name what it no longer offers. */
 export function offeredNames(views: readonly FacetView[]): [string, string][] {

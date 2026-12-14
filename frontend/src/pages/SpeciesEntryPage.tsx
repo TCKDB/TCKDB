@@ -322,7 +322,7 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
                     optimisations={optEnergies}
                     onSelect={selectConformer}
                 />
-                {selectedConformer && <ShapeCalculations conformer={selectedConformer} singlePoints={spEnergies} optimisations={optEnergies} />}
+                {selectedConformer && <ShapeCalculations conformer={selectedConformer} otherConformers={conformers} singlePoints={spEnergies} optimisations={optEnergies} />}
                 {selectedConformer && <ConformerEvidenceLinkage conformer={selectedConformer} />}
 
                 <EntryTabs
