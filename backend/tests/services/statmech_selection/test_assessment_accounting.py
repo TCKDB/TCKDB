@@ -154,6 +154,28 @@ def test_a_harmonic_mode_removed_twice_is_a_counting_conflict():
     assert "counting_conflict:projection_flag" in codes(assess(flag))
 
 
+def test_a_record_whose_only_torsions_are_rejected_states_no_rotor_replacement():
+    for reason in ("scan failed", "", "   "):
+        rejected = replace(TORSION, invalidated_reason=reason)
+        a = assess(declared(record=record(torsions=(rejected,), statmech_treatment="rrho")))
+        assert "rotor_replacement_unstated" not in codes(a), reason
+
+
+def test_a_valid_unstated_rotor_beside_a_rejected_one_is_still_flagged():
+    rejected = replace(TORSION, invalidated_reason="scan failed")
+    valid = replace(TORSION, torsion_index=2)
+    a = assess(declared(record=record(torsions=(rejected, valid), statmech_treatment="rrho")))
+    assert a.applicability is U and "rotor_replacement_unstated" in codes(a)
+    only_valid = assess(declared(record=record(torsions=(valid,), statmech_treatment="rrho")))
+    assert "rotor_replacement_unstated" in codes(only_valid)
+
+
+def test_a_rotor_aware_treatment_with_only_rejected_torsions_still_states_its_rotors():
+    rejected = replace(TORSION, invalidated_reason="scan failed")
+    a = assess(declared(record=record(torsions=(rejected,), statmech_treatment="rrho_1d")))
+    assert "rotor_replacement_unstated" in codes(a)
+
+
 def test_an_invalidated_required_rotor_blocks_and_never_silently_becomes_rrho():
     bad = replace(TORSION, invalidated_reason="scan failed")
     a = assess(declared(recipe={"rotors": [rotor()]}, record=record(torsions=(bad,), statmech_treatment="rrho_1d")))

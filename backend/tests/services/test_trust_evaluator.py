@@ -2773,6 +2773,48 @@ class TestComputedStatmechEvaluator:
             is EvidenceOutcome.passed
         )
 
+    def test_a_rejected_rotor_linked_to_a_failed_scan_is_not_a_hard_fail(self, db_session):
+        statmech = _make_statmech(db_session, treatment=StatmechTreatmentKind.rrho)
+        scan_calc = _make_minimal_opt_calc(db_session, custody_broken=True)
+        _link_statmech_source(db_session, statmech=statmech, calculation=scan_calc, role=StatmechCalculationRole.scan)
+        _add_statmech_torsion(
+            db_session, statmech=statmech, source_scan=scan_calc, invalidated_reason="scan crashed"
+        )
+
+        result = evaluate_computed_statmech(db_session, statmech.id)
+        assert result.label is not EvidenceBadge.hard_failed
+        assert result.hard_fail_reason is None
+
+    @pytest.mark.parametrize("reason", ["", "   "])
+    def test_a_blank_rejection_reason_still_rejects_the_rotor(self, db_session, reason):
+        statmech = _make_statmech(db_session, treatment=StatmechTreatmentKind.rrho)
+        scan_calc = _make_minimal_opt_calc(db_session, custody_broken=True)
+        _link_statmech_source(db_session, statmech=statmech, calculation=scan_calc, role=StatmechCalculationRole.scan)
+        _add_statmech_torsion(db_session, statmech=statmech, source_scan=scan_calc, invalidated_reason=reason)
+
+        assert evaluate_computed_statmech(db_session, statmech.id).hard_fail_reason is None
+
+    def test_a_valid_rotor_linked_to_a_failed_scan_is_still_a_hard_fail(self, db_session):
+        statmech = _make_statmech(db_session, treatment=StatmechTreatmentKind.rrho)
+        scan_calc = _make_minimal_opt_calc(db_session, custody_broken=True)
+        _link_statmech_source(db_session, statmech=statmech, calculation=scan_calc, role=StatmechCalculationRole.scan)
+        _add_statmech_torsion(db_session, statmech=statmech, source_scan=scan_calc)
+
+        result = evaluate_computed_statmech(db_session, statmech.id)
+        assert result.label is EvidenceBadge.hard_failed
+        assert result.hard_fail_reason is HardFailReason.source_calculation_hard_failed_for_required_role
+
+    def test_a_rotor_aware_treatment_still_hard_fails_on_a_failed_scan_linked_to_a_rejected_rotor(self, db_session):
+        statmech = _make_statmech(db_session, treatment=StatmechTreatmentKind.rrho_1d)
+        scan_calc = _make_minimal_opt_calc(db_session, custody_broken=True)
+        _link_statmech_source(db_session, statmech=statmech, calculation=scan_calc, role=StatmechCalculationRole.scan)
+        _add_statmech_torsion(
+            db_session, statmech=statmech, source_scan=scan_calc, invalidated_reason="scan crashed"
+        )
+
+        result = evaluate_computed_statmech(db_session, statmech.id)
+        assert result.hard_fail_reason is HardFailReason.source_calculation_hard_failed_for_required_role
+
     def test_a_custody_broken_source_still_hard_fails_and_fails_the_evidence_check(self, db_session):
         statmech = _make_statmech(db_session)
         calc = _make_minimal_opt_calc(db_session, custody_broken=True)
