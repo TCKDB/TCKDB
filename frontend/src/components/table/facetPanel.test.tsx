@@ -1,3 +1,4 @@
+import { FacetMenu } from "./FacetMenu"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import axe from "axe-core"
@@ -7,6 +8,7 @@ import type { LevelOfTheory } from "../../api/scientificSchemas"
 import type { StatmechRecord } from "../../api/statmechApi"
 import type { ThermoRecord } from "../../api/thermoApi"
 import { statmechRow, thermoRow } from "../../domain/entryNumbers"
+import { forgetCheckedLinks } from "./useTableUrlState"
 import { LocationProbe } from "../../test/LocationProbe"
 import { Announcer } from "../Announcer"
 import { NumbersTable } from "../NumbersTable"
@@ -24,7 +26,7 @@ const gaussian = { software_release_ref: "s_g16", software: "Gaussian", version:
 const arkane = { software_release_ref: "s_ark", software: "Arkane", version: "4.0.0" }
 const arc = { workflow_tool_release_ref: "w_arc", workflow_tool: "ARC", version: "1.1.0" }
 
-type Spec = { ref: string; h: number; review?: string; energy?: LevelOfTheory; geometry?: LevelOfTheory; frequency?: LevelOfTheory; program?: unknown; tool?: unknown }
+type Spec = { ref: string; h: number; review?: string; energy?: LevelOfTheory; geometry?: LevelOfTheory; frequency?: LevelOfTheory; program?: unknown; tool?: unknown; noFitting?: boolean }
 
 function record(spec: Spec): ThermoRecord {
     const geometry = spec.geometry ?? G1
@@ -35,7 +37,7 @@ function record(spec: Spec): ThermoRecord {
         calculation_settings: [{ role: "energy", calculation_ref: `calc_${spec.ref}`, calculation_type: "sp" }],
         provenance: {
             primary_calculation: { calculation_ref: `calc_${spec.ref}`, calculation_type: "sp", geometry_validation_status: "ok", scf_stability_status: "ok", software: spec.program ?? orca },
-            software_release: arkane,
+            software_release: spec.noFitting ? null : arkane,
             workflow_tool_release: spec.tool === null ? null : (spec.tool ?? arc),
         },
     } as unknown as ThermoRecord
@@ -103,15 +105,15 @@ describe("a facet panel stays open until the reader closes it", () => {
     it("stays open, with its ticks, when the reader clicks elsewhere on the page or scrolls", async () => {
         const user = userEvent.setup()
         show()
-        await user.click(facetButton("thermo", "Program"))
-        await user.click(within(panel("thermo", "Program") as HTMLElement).getByRole("checkbox", { name: /^ORCA 6/ }))
+        await user.click(facetButton("thermo", "Electronic structure program"))
+        await user.click(within(panel("thermo", "Electronic structure program") as HTMLElement).getByRole("checkbox", { name: /^ORCA/ }))
         await user.click(document.body)
         await user.click(block("thermo").querySelector("table") as HTMLElement)
         fireEvent.scroll(window)
         fireEvent.scroll(document.body)
-        expect(panel("thermo", "Program")).not.toBeNull()
-        expect(facetButton("thermo", /^Program/)).toHaveAttribute("aria-expanded", "true")
-        expect(within(panel("thermo", "Program") as HTMLElement).getByRole("checkbox", { name: /^ORCA 6/ })).toBeChecked()
+        expect(panel("thermo", "Electronic structure program")).not.toBeNull()
+        expect(facetButton("thermo", /^Electronic structure program/)).toHaveAttribute("aria-expanded", "true")
+        expect(within(panel("thermo", "Electronic structure program") as HTMLElement).getByRole("checkbox", { name: /^ORCA/ })).toBeChecked()
         expect(ids()).toEqual(["t1", "t3"])
     })
 
@@ -138,12 +140,12 @@ describe("a facet panel stays open until the reader closes it", () => {
         await user.click(facetButton("statmech", /^Level of theory/))
         expect(panel("thermo", "Status")).not.toBeNull()
         expect(panel("statmech", "Level of theory")).not.toBeNull()
-        await user.click(facetButton("thermo", /^Program/))
+        await user.click(facetButton("thermo", /^Electronic structure program/))
         expect(panel("thermo", "Status")).toBeNull()
-        expect(panel("thermo", "Program")).not.toBeNull()
+        expect(panel("thermo", "Electronic structure program")).not.toBeNull()
         expect(panel("statmech", "Level of theory")).not.toBeNull()
         await user.click(facetButton("thermo", "More filters"))
-        expect(panel("thermo", "Program")).toBeNull()
+        expect(panel("thermo", "Electronic structure program")).toBeNull()
         expect(within(block("thermo")).getByRole("group", { name: "More filters" })).toBeVisible()
         expect(panel("statmech", "Level of theory")).not.toBeNull()
     })
@@ -170,7 +172,7 @@ describe("each level and program is one option", () => {
     it("has no role radio and no 'any' choice in any facet", async () => {
         const user = userEvent.setup()
         show()
-        for (const name of ["Level of theory", "Program"]) {
+        for (const name of ["Level of theory", "Electronic structure program", "Statmech program"]) {
             await user.click(facetButton("thermo", new RegExp(`^${name}`)))
             expect(within(panel("thermo", name) as HTMLElement).queryByRole("radio")).toBeNull()
             expect(panel("thermo", name)).not.toHaveTextContent(/\bany\b/i)
@@ -180,9 +182,37 @@ describe("each level and program is one option", () => {
     it("lists each program once, whatever step it ran in", async () => {
         const user = userEvent.setup()
         show()
-        await user.click(facetButton("thermo", /^Program/))
-        const boxes = within(panel("thermo", "Program") as HTMLElement).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)
-        expect(boxes).toEqual(["Arkane 4 (4)", "Gaussian 16 (2)", "ORCA 6 (2)"])
+        await user.click(facetButton("thermo", /^Electronic structure program/))
+        const boxes = within(panel("thermo", "Electronic structure program") as HTMLElement).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)
+        expect(boxes).toEqual(["Gaussian (2)", "ORCA (2)"])
+    })
+
+    it("lists the program that built the records in its own filter, and the versions of both kinds under More filters", async () => {
+        const user = userEvent.setup()
+        show()
+        expect(within(block("thermo")).queryByRole("button", { name: /^Program version/ })).toBeNull()
+        await user.click(facetButton("thermo", /^Statmech program/))
+        const fitted = within(panel("thermo", "Statmech program") as HTMLElement).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)
+        expect(fitted).toEqual(["Arkane (4)"])
+        await user.click(facetButton("thermo", /^More filters/))
+        const versions = within(panel("thermo", "Program version") as HTMLElement).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)
+        expect(versions).toEqual(["Arkane 4 (4)", "Gaussian 16 (2)", "ORCA 6 (2)"])
+    })
+
+    it("ticks a program, then leaves only its versions in Program version, and a ticked version shows in the More filters count", async () => {
+        const user = userEvent.setup()
+        show()
+        await user.click(facetButton("thermo", /^Electronic structure program/))
+        await user.click(screen.getByRole("checkbox", { name: /^Gaussian/ }))
+        await user.click(facetButton("thermo", /^More filters/))
+        const versions = within(panel("thermo", "Program version") as HTMLElement)
+        expect(versions.getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)).toEqual(["Gaussian 16 (2)"])
+        await user.click(versions.getByRole("checkbox", { name: /^Gaussian/ }))
+        expect(search()).toBe("?thermo.program=Gaussian&thermo.version=Gaussian+16")
+        expect(ids()).toEqual(["t2", "t4"])
+        expect(facetButton("thermo", /^More filters/)).toHaveTextContent("More filters (1)")
+        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Electronic structure program: Gaussian")
+        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Program version: Gaussian 16")
     })
 
     it("lists each level once, with no step in its label", async () => {
@@ -232,35 +262,39 @@ describe("each level and program is one option", () => {
     it("keeps records with either of two ticked options, and writes refs, never labels", async () => {
         const user = userEvent.setup()
         show()
-        await user.click(facetButton("thermo", /^Program/))
-        await user.click(screen.getByRole("checkbox", { name: /^Gaussian 16/ }))
+        await user.click(facetButton("thermo", /^Electronic structure program/))
+        await user.click(screen.getByRole("checkbox", { name: /^Gaussian/ }))
         expect(ids()).toEqual(["t2", "t4"])
-        await user.click(screen.getByRole("checkbox", { name: /^Arkane 4/ }))
+        await user.click(screen.getByRole("checkbox", { name: /^ORCA/ }))
         expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
-        expect(search()).toBe("?thermo.program=s_g16&thermo.program=s_ark")
-        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Program: Gaussian 16")
-        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Program: Arkane 4")
-        expect(facetButton("thermo", /^Program/)).toHaveTextContent("Program (2)")
+        expect(search()).toBe("?thermo.program=Gaussian&thermo.program=ORCA")
+        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Electronic structure program: Gaussian")
+        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Electronic structure program: ORCA")
+        expect(facetButton("thermo", /^Electronic structure program/)).toHaveTextContent("Electronic structure program (2)")
+        await user.click(facetButton("thermo", /^Statmech program/))
+        await user.click(screen.getByRole("checkbox", { name: /^Arkane/ }))
+        expect(search()).toBe("?thermo.program=Gaussian&thermo.program=ORCA&thermo.fitting=Arkane")
+        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Statmech program: Arkane")
     })
 
     it("never lists an option with count 0, and keeps a ticked one the other filters now exclude, reading it in words", async () => {
         const user = userEvent.setup()
         show()
-        await user.click(facetButton("thermo", /^Program/))
-        await user.click(screen.getByRole("checkbox", { name: /^Gaussian 16/ }))
+        await user.click(facetButton("thermo", /^Electronic structure program/))
+        await user.click(screen.getByRole("checkbox", { name: /^Gaussian/ }))
         await user.click(facetButton("thermo", /^Level of theory/))
         const levels = within(panel("thermo", "Level of theory") as HTMLElement)
         expect(levels.queryByRole("checkbox", { name: /ccsdt/ })).toBeNull()
         for (const box of levels.getAllByRole("checkbox")) expect(box.closest("label")).not.toHaveTextContent("(0)")
-        await user.click(facetButton("thermo", /^Program/))
-        await user.click(screen.getByRole("checkbox", { name: /^ORCA 6/ }))
+        await user.click(facetButton("thermo", /^Electronic structure program/))
+        await user.click(screen.getByRole("checkbox", { name: /^ORCA/ }))
         await user.click(facetButton("thermo", /^Level of theory/))
         await user.click(screen.getByRole("checkbox", { name: /^mp2\/ccpvdz/ }))
         expect(ids()).toEqual(["t2", "t4"])
-        await user.click(facetButton("thermo", /^Program/))
-        const programs = within(panel("thermo", "Program") as HTMLElement)
-        expect(programs.getByRole("checkbox", { name: /^ORCA 6 \(none with the other filters\)/ })).toBeChecked()
-        expect(programs.getByRole("checkbox", { name: /^Gaussian 16 \(2\)/ })).toBeChecked()
+        await user.click(facetButton("thermo", /^Electronic structure program/))
+        const programs = within(panel("thermo", "Electronic structure program") as HTMLElement)
+        expect(programs.getByRole("checkbox", { name: /^ORCA \(none with the other filters\)/ })).toBeChecked()
+        expect(programs.getByRole("checkbox", { name: /^Gaussian \(2\)/ })).toBeChecked()
         for (const box of programs.getAllByRole("checkbox")) expect(box.closest("label")).not.toHaveTextContent("(0)")
     })
 
@@ -279,8 +313,8 @@ describe("a link and the reader's own filters", () => {
     it("reads an old link with a role: the program becomes a chip and the address is rewritten without the role", () => {
         show("/?thermo.program=ORCA&thermo.program.role=energy&conformer=cg_1")
         expect(ids()).toEqual(["t1", "t3"])
-        expect(screen.getByRole("button", { name: "Remove filter Program: ORCA 6" })).toBeVisible()
-        expect(search()).toBe("?conformer=cg_1&thermo.program=s_orca")
+        expect(screen.getByRole("button", { name: "Remove filter Electronic structure program: ORCA" })).toBeVisible()
+        expect(search()).toBe("?conformer=cg_1&thermo.program=ORCA")
         expect(screen.queryByText(/no longer applies/)).toBeNull()
     })
 
@@ -301,7 +335,35 @@ describe("a link and the reader's own filters", () => {
         show("/?thermo.program=s_orca.energy&thermo.program=s_orca.fitting&thermo.status=gone")
         expect(ids()).toEqual(["t1", "t3"])
         expect(screen.getByText("2 filters from the link no longer apply.")).toBeVisible()
-        expect(search()).toBe("?thermo.program=s_orca")
+        expect(search()).toBe("?thermo.program=ORCA")
+    })
+
+    it("reads an old link to the program that built the records as the Statmech program, whichever way it named it", async () => {
+        const user = userEvent.setup()
+        show("/?thermo.program=s_ark&conformer=cg_1")
+        expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
+        expect(search()).toBe("?conformer=cg_1&thermo.fitting=Arkane")
+        expect(screen.getByRole("button", { name: "Remove filter Statmech program: Arkane" })).toBeVisible()
+        expect(screen.queryByRole("button", { name: /^Remove filter Electronic structure program/ })).toBeNull()
+        await user.click(facetButton("thermo", /^Statmech program/))
+        expect(screen.getByRole("checkbox", { name: /^Arkane/ })).toBeChecked()
+        cleanup()
+        forgetCheckedLinks()
+        show("/?thermo.program=Arkane&thermo.program.role=fitting&thermo.program=s_orca.fitting")
+        expect(search()).toBe("?thermo.fitting=Arkane")
+        expect(screen.getByText("1 filter from the link no longer applies.")).toBeVisible()
+        cleanup()
+        forgetCheckedLinks()
+        show("/?thermo.program=s_ark.fitting&thermo.program=Gaussian")
+        expect(search()).toBe("?thermo.program=Gaussian&thermo.fitting=Arkane")
+        expect(ids()).toEqual(["t2", "t4"])
+    })
+
+    it("hides the Statmech program button on a table whose records name no such program", () => {
+        show("/", SPECS.map((spec) => ({ ...spec, noFitting: true })))
+        expect(within(block("thermo")).queryByRole("button", { name: /^Statmech program/ })).toBeNull()
+        expect(within(block("thermo")).getByRole("button", { name: /^Electronic structure program/ })).toBeVisible()
+        expect(within(block("statmech")).getByRole("button", { name: /^Statmech program/ })).toBeVisible()
     })
 
     it("reads an old level value that carried a step as the level, so the box, the chip and the address agree", async () => {
@@ -335,7 +397,7 @@ describe("a link and the reader's own filters", () => {
 
     it("keeps an option the reader unticked listed, with focus inside the panel, until the panel is opened again", async () => {
         const user = userEvent.setup()
-        show("/?thermo.level=ccsdt%2Fccpvtz&thermo.program=s_g16")
+        show("/?thermo.level=ccsdt%2Fccpvtz&thermo.program=Gaussian")
         expect(ids()).toEqual([])
         await user.click(facetButton("thermo", /^Level of theory/))
         const box = screen.getByRole("checkbox", { name: /^ccsdt\/ccpvtz \(none with the other filters\)/ })
@@ -352,12 +414,12 @@ describe("a link and the reader's own filters", () => {
     it("keeps the filters the reader set when the page is left and come back to", async () => {
         const user = userEvent.setup()
         show()
-        await user.click(facetButton("thermo", /^Program/))
-        await user.click(screen.getByRole("checkbox", { name: /^Gaussian 16/ }))
+        await user.click(facetButton("thermo", /^Electronic structure program/))
+        await user.click(screen.getByRole("checkbox", { name: /^Gaussian/ }))
         await user.click(facetButton("thermo", /^Status/))
         await user.click(screen.getByRole("checkbox", { name: /^approved/ }))
         const before = search()
-        expect(before).toContain("thermo.program=s_g16")
+        expect(before).toContain("thermo.program=Gaussian")
         await user.click(screen.getByRole("button", { name: "Go elsewhere" }))
         await user.click(screen.getByRole("button", { name: "Go back" }))
         expect(search()).toBe(before)
@@ -366,12 +428,12 @@ describe("a link and the reader's own filters", () => {
 
     it("keeps a filter from the link that leaves no record across a return, and does not report it", async () => {
         const user = userEvent.setup()
-        show("/?thermo.level=ccsdt%2Fccpvtz&thermo.program=s_g16")
+        show("/?thermo.level=ccsdt%2Fccpvtz&thermo.program=Gaussian")
         expect(ids()).toEqual([])
         await user.click(screen.getByRole("button", { name: "Go elsewhere" }))
         await user.click(screen.getByRole("button", { name: "Go back" }))
         expect(ids()).toEqual([])
-        expect(search()).toBe("?thermo.level=ccsdt%2Fccpvtz&thermo.program=s_g16")
+        expect(search()).toBe("?thermo.level=ccsdt%2Fccpvtz&thermo.program=Gaussian")
         expect(screen.queryByText(/no longer applies/)).toBeNull()
     })
 })
@@ -379,17 +441,28 @@ describe("a link and the reader's own filters", () => {
 describe("a filter that leaves no record", () => {
     it("says so in the table, with the chips and exactly one Clear all, and Clear all brings the rows back", async () => {
         const user = userEvent.setup()
-        show("/?thermo.level=ccsdt%2Fccpvtz&thermo.program=s_g16")
+        show("/?thermo.level=ccsdt%2Fccpvtz&thermo.program=Gaussian")
         expect(ids()).toEqual([])
         const body = within(block("thermo")).getByText("No record matches these filters.").closest("tbody") as HTMLElement
         expect(within(body).getByRole("button", { name: "Remove filter Level of theory: ccsdt/ccpvtz" })).toBeVisible()
-        expect(within(body).getByRole("button", { name: "Remove filter Program: Gaussian 16" })).toBeVisible()
+        expect(within(body).getByRole("button", { name: "Remove filter Electronic structure program: Gaussian" })).toBeVisible()
         expect(within(block("thermo")).getAllByRole("button", { name: "Clear all" })).toHaveLength(1)
-        expect(within(block("thermo")).getAllByRole("button", { name: /^Remove filter Program/ })).toHaveLength(1)
+        expect(within(block("thermo")).getAllByRole("button", { name: /^Remove filter Electronic structure program/ })).toHaveLength(1)
         expect(document.querySelector(".record-table-summary")).toHaveTextContent("Showing 0 of 4 records")
         await user.click(within(block("thermo")).getByRole("button", { name: "Clear all" }))
         expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
         await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
         expect(facetButton("thermo", "Status")).toHaveFocus()
+    })
+})
+
+describe("an option another facet rules out", () => {
+    it("says it is ruled out, not that it has no records", () => {
+        render(<FacetMenu id="p" label="Program version" options={[
+            { id: "a", tokens: ["a"], label: "ORCA 6", count: 0, ticked: false, ruledOut: true },
+            { id: "b", tokens: ["b"], label: "Gaussian 16", count: 3, ticked: false },
+        ]} onToggle={() => {}} />)
+        expect(screen.getByRole("checkbox", { name: "ORCA 6 (ruled out by the other filters)" })).toBeInTheDocument()
+        expect(screen.getByRole("checkbox", { name: "Gaussian 16 (3)" })).toBeInTheDocument()
     })
 })

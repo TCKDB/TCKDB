@@ -7,6 +7,7 @@ import type { ShapeCalculation, ShapeEnergy, ShapeRow } from "../domain/conforme
 import type { SinglePointsState } from "../hooks/useSpeciesSinglePoints"
 import { LocationProbe } from "../test/LocationProbe"
 import { ShapeEnergies } from "./ShapeEnergies"
+import { forgetCheckedLinks } from "./table/useTableUrlState"
 
 afterEach(cleanup)
 
@@ -162,9 +163,53 @@ describe("ShapeEnergies as one table", () => {
 })
 
 describe("ShapeEnergies filters", () => {
-    it("offers Kind, Level of theory, Program and Review status", () => {
+    it("offers Kind, Level of theory, Electronic structure program and Review status as buttons, and Program version under More filters", async () => {
+        const user = userEvent.setup()
         show(SHAPE)
-        for (const name of ["Kind", "Level of theory", "Program", "Review status"]) expect(screen.getByRole("button", { name })).toBeInTheDocument()
+        for (const name of ["Kind", "Level of theory", "Electronic structure program", "Review status", "More filters"]) expect(screen.getByRole("button", { name })).toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: /Program version/ })).toBeNull()
+        expect(screen.queryByRole("button", { name: "Program" })).toBeNull()
+        await user.click(screen.getByRole("button", { name: "More filters" }))
+        const panel = screen.getByRole("group", { name: "Program version filter" })
+        expect(within(panel).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)).toEqual(["Gaussian 16 (2)", "ORCA 6 (3)"])
+        await user.click(within(screen.getByRole("group", { name: "More filters" })).getByRole("button", { name: "Done with more filters" }))
+        expect(screen.queryByRole("group", { name: "More filters" })).toBeNull()
+    })
+
+    it("ticks a program, then leaves only its versions, and counts a ticked version in More filters", async () => {
+        const user = userEvent.setup()
+        show(SHAPE)
+        await user.click(screen.getByRole("button", { name: "Electronic structure program" }))
+        await user.click(screen.getByRole("checkbox", { name: /^ORCA/ }))
+        await user.click(screen.getByRole("button", { name: "More filters" }))
+        const panel = screen.getByRole("group", { name: "Program version filter" })
+        expect(within(panel).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)).toEqual(["ORCA 6 (3)"])
+        await user.click(within(panel).getByRole("checkbox", { name: /^ORCA 6/ }))
+        expect(search()).toBe("?shape.program=ORCA&shape.version=ORCA+6")
+        expect(screen.getByRole("button", { name: /^More filters/ })).toHaveTextContent("More filters (1)")
+        expect(screen.getByRole("button", { name: "Remove filter Program version: ORCA 6" })).toBeInTheDocument()
+        expect(screen.getByRole("button", { name: "Remove filter Electronic structure program: ORCA" })).toBeInTheDocument()
+        expect(dataRows()).toHaveLength(2)
+    })
+
+    it("rewrites an older link's bare version to the tokens of every program at that version, and keeps the rows", () => {
+        show(SHAPE, { start: "/?conformer=cg_1&shape.version=16" })
+        expect(search()).toBe("?conformer=cg_1&shape.version=Gaussian+16")
+        expect(dataRows()).toHaveLength(2)
+        expect(groupHeaders()).toHaveLength(1)
+        expect(groupHeaders()[0]).toContain("Gaussian 16")
+        expect(screen.getByRole("button", { name: "Remove filter Program version: Gaussian 16" })).toBeInTheDocument()
+        cleanup()
+        forgetCheckedLinks()
+        show(SHAPE, { start: "/?shape.version=6.0.0" })
+        expect(search()).toBe("?shape.version=ORCA+6")
+        expect(dataRows()).toHaveLength(2)
+    })
+
+    it("leaves a version no calculation has as a chip, and drops nothing", () => {
+        show(SHAPE, { start: "/?shape.version=9.9" })
+        expect(search()).toBe("?shape.version=9.9")
+        expect(screen.getByText("No calculation matches these filters.")).toBeInTheDocument()
     })
 
     it("narrows the rows, writes the URL and drops a group with nothing left", async () => {
@@ -199,7 +244,7 @@ describe("ShapeEnergies filters", () => {
         await user.click(screen.getByRole("checkbox", { name: /Optimisation/ }))
         expect(search()).toBe("?shape.kind=sp&shape.kind=opt")
         expect(dataRows()).toHaveLength(3)
-        await user.click(screen.getByRole("button", { name: "Program" }))
+        await user.click(screen.getByRole("button", { name: "Electronic structure program" }))
         await user.click(screen.getByRole("checkbox", { name: /^Gaussian/ }))
         expect(search()).toBe("?shape.kind=sp&shape.kind=opt&shape.program=Gaussian")
         expect(dataRows()).toHaveLength(1)
@@ -363,7 +408,7 @@ describe("ShapeEnergies calculation links", () => {
         const user = userEvent.setup()
         show(SHAPE)
         await user.click(screen.getByRole("button", { name: "2 identical calculations" }))
-        await user.click(screen.getByRole("button", { name: "Program" }))
+        await user.click(screen.getByRole("button", { name: "Electronic structure program" }))
         await user.click(screen.getByRole("checkbox", { name: /^ORCA/ }))
         expect(screen.getByRole("button", { name: "2 identical calculations" })).toHaveAttribute("aria-expanded", "true")
         expect(search()).toBe("?shape.program=ORCA")

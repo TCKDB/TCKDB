@@ -28,8 +28,11 @@ const items = shapeItems(SHAPE)
 const facet = (id: string) => SHAPE_FACETS.find((candidate) => candidate.id === id)!
 
 describe("the shape facets", () => {
-    it("are Kind, Level of theory, Program, Program version and Review status, under ids no table key reserves for itself except as a facet", () => {
-        expect(SHAPE_FACETS.map((entry) => entry.label)).toEqual(["Kind", "Level of theory", "Program", "Program version", "Review status"])
+    it("are Kind, Level of theory, Electronic structure program, Program version and Review status, under ids no table key reserves for itself except as a facet", () => {
+        expect(SHAPE_FACETS.map((entry) => entry.label)).toEqual(["Kind", "Level of theory", "Electronic structure program", "Program version", "Review status"])
+        expect(facet("program").chipLabel).toBe("Electronic structure program")
+        expect(facet("version").more).toBe(true)
+        expect(SHAPE_FACETS.filter((entry) => entry.more).map((entry) => entry.id)).toEqual(["version"])
         expect(SHAPE_FACETS.map((entry) => entry.id)).toEqual(["kind", "level", "program", "version", "status"])
         expect(RESERVED_KEYS).not.toContain("kind")
     })
@@ -61,14 +64,17 @@ describe("the shape facets", () => {
             energy("c3", -1, { program: "Q-Chem", programName: "Q-Chem", programVersion: null }),
         ] }])
         expect(facet("program").options(releases).map((option) => option.label)).toEqual(["Q-Chem"])
-        expect(facet("version").options(releases).map((option) => option.label).sort()).toEqual(["5.4", "6.1", "none recorded"])
-        expect(applyShapeFilters(releases, { version: { values: ["6.1"] } }).map((item) => item.ref)).toEqual(["c2"])
+        expect(facet("version").options(releases).map((option) => option.label).sort()).toEqual(["Q-Chem (version not recorded)", "Q-Chem 5.4", "Q-Chem 6.1"])
+        const [token61] = facet("version").options(releases).find((option) => option.label === "Q-Chem 6.1")!.tokens
+        expect(token61).toBe("Q-Chem 6.1")
+        expect(applyShapeFilters(releases, { version: { values: [token61] } }).map((item) => item.ref)).toEqual(["c2"])
         expect(applyShapeFilters(releases, { program: { values: ["Q-Chem"] } })).toHaveLength(3)
     })
 
     it("says none recorded for a missing program and a missing review", () => {
         const program = facet("program").options(items)
         expect(program.map((option) => option.label).sort()).toEqual(["Gaussian", "ORCA", "none recorded"])
+        expect(facet("version").options(items).map((option) => option.label).sort()).toEqual(["Gaussian 16", "ORCA 6"])
         const status = facet("status").options(shapeItems([{ observationRef: "co_1", foundBy: [], energies: [energy("c1", -1, { review: null })] }]))
         expect(status.map((option) => option.label)).toEqual(["not recorded"])
     })
@@ -88,6 +94,12 @@ describe("applyShapeFilters", () => {
     it("keeps an item that has a value of every facet that has a filter", () => {
         expect(refs({ kind: { values: ["sp"] }, level: { values: ["lot_b"] }, status: { values: ["approved"] } })).toEqual(["c_sp1"])
         expect(refs({ kind: { values: ["opt"] }, level: { values: ["lot_b"] } })).toEqual([])
+    })
+
+    it("gives a calculation with no program no version token, so a version filter never matches it", () => {
+        const noProgram = items.find((item) => item.ref === "c_sp2")!
+        expect(facet("version").values(noProgram)).toEqual([])
+        expect(refs({ version: { values: ["ORCA 6"] } })).toEqual(["c_sp1"])
     })
 
     it("filters on a missing program by the none value", () => {
@@ -121,5 +133,46 @@ describe("shapeFacetViews", () => {
         const kind = shapeFacetViews(items, { kind: { values: ["irc"] } }).find((view) => view.id === "kind")!
         expect(kind.options.find((option) => option.id === "irc")).toEqual(expect.objectContaining({ ticked: true, count: 0 }))
         expect(kind.selected).toBe(1)
+    })
+})
+
+describe("the version facet", () => {
+    const releases = shapeItems([{ observationRef: "co_1", foundBy: [], energies: [
+        energy("c1", -1, { program: "Q-Chem 5.4", programName: "Q-Chem", programVersion: "5.4" }),
+        energy("c2", -1, { program: "Q-Chem 6.1", programName: "Q-Chem", programVersion: "6.1" }),
+        energy("c3", -1, { program: "Q-Chem", programName: "Q-Chem", programVersion: null }),
+        energy("c4", -1, { program: "ORCA 6.1.0", programName: "ORCA", programVersion: "6.1.0" }),
+        energy("c5", -1, { program: "ORCA 6.1", programName: "ORCA", programVersion: "6.1" }),
+        energy("c6", -1, { program: "Gaussian 16", programName: "Gaussian", programVersion: "Gaussian 16" }),
+    ] }])
+    const labels = (views: ReturnType<typeof shapeFacetViews>, id: string, all = false) =>
+        views.find((view) => view.id === id)!.options.filter((option) => all || option.count > 0).map((option) => option.label).sort()
+
+    it("keys by name and version, so ORCA 6.1 and Q-Chem 6.1 never merge and ORCA 6.1.0 is ORCA 6.1", () => {
+        expect(labels(shapeFacetViews(releases, {}), "version")).toEqual(["Gaussian 16", "ORCA 6.1", "Q-Chem (version not recorded)", "Q-Chem 5.4", "Q-Chem 6.1"])
+        const view = shapeFacetViews(releases, {}).find((candidate) => candidate.id === "version")!
+        expect(view.options.find((option) => option.label === "ORCA 6.1")?.count).toBe(2)
+        expect(view.more).toBe(true)
+    })
+
+    it("lists only the versions of a ticked program", () => {
+        const views = shapeFacetViews(releases, { program: { values: ["ORCA"] } })
+        expect(labels(views, "version")).toEqual(["ORCA 6.1"])
+        expect(labels(shapeFacetViews(releases, { program: { values: ["Q-Chem"] } }), "version")).toEqual(["Q-Chem (version not recorded)", "Q-Chem 5.4", "Q-Chem 6.1"])
+    })
+
+    it("reads an old bare version as the tokens of every program at that version", () => {
+        const legacy = facet("version").legacy!
+        expect([...legacy(releases, "6.1", null)].sort()).toEqual(["ORCA 6.1", "Q-Chem 6.1"])
+        expect([...legacy(releases, "6.1.0", null)].sort()).toEqual(["ORCA 6.1", "Q-Chem 6.1"])
+        expect(legacy(releases, "16", null)).toEqual(["Gaussian 16"])
+        expect(legacy(releases, "~none", null)).toEqual(["Q-Chem"])
+        expect(legacy(releases, "9.9", null)).toEqual([])
+    })
+
+    it("rewrites an old version so it filters the same calculations", () => {
+        const legacy = facet("version").legacy!
+        const tokens = legacy(releases, "6.1", null)
+        expect(applyShapeFilters(releases, { version: { values: tokens } }).map((item) => item.ref)).toEqual(["c2", "c4", "c5"])
     })
 })

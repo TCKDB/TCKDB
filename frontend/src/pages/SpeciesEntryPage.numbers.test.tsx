@@ -510,7 +510,7 @@ describe("molecule page: numbers for this entry", () => {
         const first = within(region).getAllByRole("button", { name: "Status" })[0]
         for (let step = 0; step < 120 && document.activeElement !== first; step += 1) await user.tab()
         expect(first).toHaveFocus()
-        for (const name of ["Level of theory", "Program", "Workflow tool", "More filters", "Columns"]) {
+        for (const name of ["Level of theory", "Electronic structure program", "Statmech program", "Workflow tool", "More filters", "Columns"]) {
             await user.tab()
             if (name === "Columns") {
                 // The layout controls follow the filters: group by, collapse, then columns.
@@ -587,7 +587,10 @@ describe("molecule page: filters, sort and the method cell", () => {
         await waitFor(() => expect(rowRefs(region)).toHaveLength(5))
         expect(toolbarCount(region)).toBe(3)
         const transport = region.querySelector("#transport-trn_1")?.closest(".entry-numbers-kind-block") as HTMLElement
-        for (const name of ["Status", "Level of theory", "Program", "Workflow tool", "More filters"]) expect(within(transport).getByRole("button", { name })).toBeVisible()
+        for (const name of ["Status", "Level of theory", "Electronic structure program", "Workflow tool", "More filters"]) expect(within(transport).getByRole("button", { name })).toBeVisible()
+        // No transport record here names a program that built it, so that filter is not offered.
+        expect(within(transport).queryByRole("button", { name: "Statmech program" })).toBeNull()
+        expect(within(transport).queryByRole("button", { name: /^Program version/ })).toBeNull()
         expect(transport.querySelectorAll(".record-table-sort").length).toBeGreaterThan(0)
         // A level is listed once whatever calculation role it served, and the menu offers no role switch.
         await user.click(within(transport).getByRole("button", { name: "Level of theory" }))
@@ -639,8 +642,17 @@ describe("molecule page: filters, sort and the method cell", () => {
         const record = tied("thm_o")
         const region = await open({ thermoRecords: [record, thermo("thm_x", lotA, 1, ensemble)], statmechRecords: [] }, "?thermo.program=ORCA&thermo.program.role=energy&conformer=cg_1")
         await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_o"]))
-        expect(within(region).getByRole("button", { name: "Remove filter Program: ORCA 6" })).toBeVisible()
-        expect(search()).toBe("?conformer=cg_1&thermo.program=s_orca")
+        expect(within(region).getByRole("button", { name: "Remove filter Electronic structure program: ORCA" })).toBeVisible()
+        expect(search()).toBe("?conformer=cg_1&thermo.program=ORCA")
+        expect(within(region).queryByText(/no longer applies/)).toBeNull()
+    })
+
+    it("reads an older link to the program that built the record as the Statmech program, in the address and as a chip", async () => {
+        const record = tied("thm_o")
+        const region = await open({ thermoRecords: [record, thermo("thm_x", lotA, 1, ensemble)], statmechRecords: [] }, "?thermo.program=srel&conformer=cg_1")
+        await waitFor(() => expect(search()).toContain("thermo.fitting=Arkane"))
+        expect(search()).not.toContain("thermo.program=")
+        expect(await within(region).findByRole("button", { name: "Remove filter Statmech program: Arkane" })).toBeVisible()
         expect(within(region).queryByText(/no longer applies/)).toBeNull()
     })
 
@@ -656,7 +668,7 @@ describe("molecule page: filters, sort and the method cell", () => {
         const region = await open({ thermoRecords: [record, thermo("thm_x", lotA, 1, ensemble)], statmechRecords: [] }, "?thermo.program=ORCA&thermo.program.role=energy")
         await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_o"]))
         await waitFor(() => expect(search()).toContain("conformer=cg_1"))
-        expect(search()).toContain("thermo.program=s_orca")
+        expect(search()).toContain("thermo.program=ORCA")
         expect(search()).not.toContain(".role")
     })
 

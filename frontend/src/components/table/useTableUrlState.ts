@@ -35,7 +35,7 @@ export const EMPTY_STATE: TableState = {
 }
 
 /** Names a table's own keys take, so no column or facet may share one. */
-export const RESERVED_KEYS = ["status", "level", "program", "tool", "sort", "group", "identical", "cols", "unit", "t"] as const
+export const RESERVED_KEYS = ["status", "level", "program", "fitting", "version", "tool", "sort", "group", "identical", "cols", "unit", "t"] as const
 
 const key = (tableId: string, ...parts: string[]) => [tableId, ...parts].join(".")
 
@@ -141,6 +141,8 @@ export type FacetCheck = {
     known: ReadonlySet<string>
     /** Tokens for a value an older link named, with the role it was read under (null when it named none); none when it names nothing the table has. */
     legacy?: (value: string, role: string | null) => string[]
+    /** The id of a facet whose older link values this facet may take when that facet's own `legacy` reads none of them. */
+    adopts?: string
 }
 
 export type LinkCheck = {
@@ -236,14 +238,19 @@ export function useTableUrlState(tableId: string | null, facets: readonly FacetS
         let dropped = state.ignored
         let changed = false
         const filters: Record<string, FacetSelection> = {}
+        const moved: Record<string, string[]> = {}
         for (const [facetId, selection] of Object.entries(state.filters)) {
             const facet = check.facets[facetId]
             const kept: string[] = []
             let untranslated = false
             for (const value of selection.values) {
-                if (!facet || facet.known.has(value)) { kept.push(value); continue }
+                // A value that carries the role an older link read it under is read through the facet's legacy first: it may be a name that also is a token.
+                if (!facet || (facet.known.has(value) && !(selection.legacyRole && facet.legacy))) { kept.push(value); continue }
                 const translated = facet.legacy?.(value, selection.legacyRole ?? null) ?? []
-                if (translated.length > 0) { kept.push(...translated); changed = true }
+                if (translated.length > 0) { kept.push(...translated); changed = true; continue }
+                const adopted = Object.entries(check.facets).flatMap(([otherId, other]) => (other.adopts === facetId ? [[otherId, other.legacy?.(value, selection.legacyRole ?? null) ?? []] as const] : []))
+                const taker = adopted.find(([, tokens]) => tokens.length > 0)
+                if (taker) { moved[taker[0]] = [...(moved[taker[0]] ?? []), ...taker[1]]; changed = true }
                 else if (check.complete) { dropped += 1; changed = true }
                 else { kept.push(value); untranslated = true }
             }
@@ -251,6 +258,10 @@ export function useTableUrlState(tableId: string | null, facets: readonly FacetS
             // A value that could not be translated yet keeps the role it was read under, so it means the same on the next pass.
             if (selection.legacyRole && !untranslated) changed = true
             if (values.length > 0) filters[facetId] = { values, ...(untranslated && selection.legacyRole && { legacyRole: selection.legacyRole }) }
+        }
+        for (const [facetId, tokens] of Object.entries(moved)) {
+            const own = filters[facetId]
+            filters[facetId] = { ...own, values: unique([...(own?.values ?? []), ...tokens]) }
         }
         let next: TableState = { ...state, filters, ignored: 0 }
         let sortDropped = false

@@ -281,6 +281,26 @@ export function programLabeler(summaries: readonly MethodSummary[]): (program: P
     }
 }
 
+/**
+ * What a program-version filter keeps in the link and shows: the name and the version without the name in front or
+ * trailing zero parts, so `6.0.0` and `6` are one. A release with no version is the bare name.
+ */
+export function versionToken(program: Program): string {
+    const version = versionOf(program)
+    return version ? `${program.name} ${version}` : program.name
+}
+
+/** A program's version without its name in front or trailing zero parts; null when the release has none. */
+export function versionOf(program: Program): string | null {
+    const version = bareVersion(program)
+    return version ? normalised(version) : null
+}
+
+/** The words of a program-version option: the token, or the words saying the release has no version. */
+export function versionOptionLabel(program: Program): string {
+    return versionOf(program) ? versionToken(program) : `${program.name} (version not recorded)`
+}
+
 function programsOfSummary(summary: MethodSummary): Program[] {
     return [...summary.roles.flatMap((item) => (item.program ? [item.program] : [])), ...(summary.fitting ? [summary.fitting] : []), ...(summary.tool ? [summary.tool] : [])]
 }
