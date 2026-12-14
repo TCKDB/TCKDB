@@ -26,6 +26,15 @@ backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
 ## Web UI: the Level of theory and program filters list each value once (Unreleased)
+## Backend: a kinetics contribution bundle carries the whole rate (Unreleased)
+
+- Exporting a `plog`, `multi_plog`, `chebyshev`, `multi_arrhenius`, `lindemann`, `troe` or `sri` record used to abort
+  with a schema-validation error, and an Arrhenius-family record lost its third-body efficiencies without a message.
+- The bundle now carries the rate's rows in the upload shape: falloff, third-body efficiencies, PLOG entries or
+  `plog_terms`, sum-of-Arrhenius terms and the Chebyshev surface. A term's Ea is written as `reported_ea` in `kj_mol`.
+  Re-importing the bundle gives the same k(T, P).
+
+## Web UI: the Level of theory and Program filters list each value once (Unreleased)
 
 - Level of theory lists one option per method and basis, with no step and no spin treatment: `ωB97X-D/def2-TZVP (5)`. Levels that differ only by spin treatment are one option; a level that differs by another qualifier (dispersion, CABS basis, core treatment, solvent, RI, PNO, relativistic) is its own option and names that qualifier. Ticking an option keeps every record that used the level at any step, and the count is the number of such records.
 - Thermo, statmech and transport tables have two program filters, told apart by the role a program had: Electronic structure program (the programs that ran the geometry, frequency, energy and transport calculations: `Gaussian (3)`, `ORCA (2)`) and Statmech program (the program that built the record from them: `Arkane (6)`). Each lists one option per program name across versions and steps, and a count is the records that used the program in that role. Statmech program is not offered on a table where no record names such a program.

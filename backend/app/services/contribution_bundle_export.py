@@ -37,13 +37,20 @@ from tckdb_schemas.rights import DepositRights
 
 from app.db.models.common import (
     ActivationEnergyUnits,
+    ArrheniusAUnits,
     CompositeSchemeKind,
+    KineticsModelKind,
     ReactionRole,
     SubmissionRecordType,
     ThermoModelKind,
     ThermoTargetKind,
 )
-from app.db.models.kinetics import Kinetics
+from app.db.models.kinetics import (
+    Kinetics,
+    KineticsArrheniusEntry,
+    KineticsFalloff,
+    KineticsPlog,
+)
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.reaction import (
     ReactionEntry,
@@ -73,6 +80,7 @@ from app.schemas.workflows.contribution_bundle import (
     ContributionBundle,
 )
 from app.schemas.workflows.thermo_upload import ThermoUploadRequest
+from app.services.kinetics_plog_terms import plog_terms_of
 from app.services.release.record_rights import linked_rights
 from app.services.scientific_read.composite_binding import composite_scheme_summaries
 from app.services.scientific_read.handles import canonical_level_of_theory_id
@@ -420,6 +428,9 @@ def export_kinetics_bundle(
     omissions: list[BundleExportOmission] | None = None,
 ) -> ContributionBundle:
     """Export selected kinetics rows as a validated kinetics contribution bundle.
+
+    Each record carries its whole rate: falloff, third-body efficiencies, PLOG entries or terms,
+    sum-of-Arrhenius terms and the Chebyshev surface, in the upload shape with values unchanged.
 
     :param omissions: Optional sink. A kinetics record's determination, applicability and
         protocol declarations are carried over when a portable bundle can carry them; what
@@ -846,7 +857,7 @@ def _thermo_wilhoit_payload(w: ThermoWilhoit) -> dict[str, Any]:
 def _kinetics_to_upload(
     kinetics: Kinetics, omissions: list[BundleExportOmission] | None = None
 ) -> dict[str, Any]:
-    """Reconstruct an upload-equivalent kinetics dict from a ``Kinetics`` row."""
+    """Reconstruct an upload-equivalent kinetics dict from a ``Kinetics`` row, rate child rows included."""
     entry = kinetics.reaction_entry
 
     reactants_payload = [
@@ -913,6 +924,8 @@ def _kinetics_to_upload(
         if kinetics.ea_uncertainty_kj_mol is not None:
             payload["d_reported_ea"] = kinetics.ea_uncertainty_kj_mol
 
+    payload.update(_kinetics_rate_rows_payload(kinetics))
+
     # The bath gas the record states, as species content (absent when none was stated).
     if kinetics.bath_gases:
         payload["bath_gas"] = [
@@ -940,6 +953,110 @@ def _kinetics_to_upload(
         )
 
     return payload
+
+
+def _a_units_value(units: ArrheniusAUnits | None) -> str | None:
+    return units.value if units is not None else None
+
+
+def _plog_entry_payload(row: KineticsPlog) -> dict[str, Any]:
+    return {
+        "entry_index": row.entry_index,
+        "pressure_bar": row.pressure_bar,
+        "a": row.a,
+        "a_units": _a_units_value(row.a_units),
+        "n": row.n,
+        "ea_kj_mol": row.ea_kj_mol,
+    }
+
+
+def _arrhenius_term_payload(row: KineticsArrheniusEntry) -> dict[str, Any]:
+    term: dict[str, Any] = {
+        "entry_index": row.entry_index,
+        "a": row.a,
+        "a_units": _a_units_value(row.a_units),
+        "n": row.n,
+    }
+    if row.ea_kj_mol is not None:
+        term["reported_ea"] = row.ea_kj_mol
+        term["reported_ea_units"] = ActivationEnergyUnits.kj_mol.value
+    return term
+
+
+def _falloff_payload(falloff: KineticsFalloff) -> dict[str, Any]:
+    return {
+        "low_a": falloff.low_a,
+        "low_a_units": _a_units_value(falloff.low_a_units),
+        "low_n": falloff.low_n,
+        "low_ea_kj_mol": falloff.low_ea_kj_mol,
+        "troe_alpha": falloff.troe_alpha,
+        "troe_t3": falloff.troe_t3,
+        "troe_t1": falloff.troe_t1,
+        "troe_t2": falloff.troe_t2,
+        "sri_a": falloff.sri_a,
+        "sri_b": falloff.sri_b,
+        "sri_c": falloff.sri_c,
+        "sri_d": falloff.sri_d,
+        "sri_e": falloff.sri_e,
+        "note": falloff.note,
+    }
+
+
+def _chebyshev_payload(kinetics: Kinetics) -> dict[str, Any]:
+    cheb = kinetics.chebyshev
+    assert cheb is not None
+    if None in (cheb.tmin_k, cheb.tmax_k, cheb.pmin_bar, cheb.pmax_bar):
+        raise ContributionBundleExportError(
+            f"Cannot export {kinetics.public_ref}: its Chebyshev surface lacks a temperature or "
+            "pressure bound, which an upload requires."
+        )
+    return {
+        "n_temperature": cheb.n_temperature,
+        "n_pressure": cheb.n_pressure,
+        "tmin_k": cheb.tmin_k,
+        "tmax_k": cheb.tmax_k,
+        "pmin_bar": cheb.pmin_bar,
+        "pmax_bar": cheb.pmax_bar,
+        "coefficients": [list(row) for row in cheb.coefficients],
+    }
+
+
+def _kinetics_rate_rows_payload(kinetics: Kinetics) -> dict[str, Any]:
+    """The rate's child rows in the upload shape; a key is present only when its rows are."""
+    rows: dict[str, Any] = {}
+    if kinetics.falloff is not None:
+        rows["falloff"] = _falloff_payload(kinetics.falloff)
+    if kinetics.third_body_efficiencies:
+        rows["third_body_efficiencies"] = [
+            {
+                "collider": _species_identity_payload(item.collider_species),
+                "efficiency": item.efficiency,
+            }
+            for item in sorted(
+                kinetics.third_body_efficiencies,
+                key=lambda t: (
+                    t.collider_species.smiles,
+                    t.collider_species.charge,
+                    t.collider_species.multiplicity,
+                ),
+            )
+        ]
+    if kinetics.model_kind == KineticsModelKind.multi_plog:
+        rows["plog_terms"] = [
+            [_plog_entry_payload(row) for row in term] for _, term in plog_terms_of(kinetics.plog_entries)
+        ]
+    elif kinetics.plog_entries:
+        rows["plog_entries"] = [
+            _plog_entry_payload(row) for row in sorted(kinetics.plog_entries, key=lambda r: r.entry_index)
+        ]
+    if kinetics.arrhenius_entries:
+        rows["arrhenius_entries"] = [
+            _arrhenius_term_payload(row)
+            for row in sorted(kinetics.arrhenius_entries, key=lambda r: r.entry_index)
+        ]
+    if kinetics.chebyshev is not None:
+        rows["chebyshev"] = _chebyshev_payload(kinetics)
+    return rows
 
 
 def _add_declared_energy_level(payload: dict[str, Any], kinetics: Kinetics) -> list[str]:
@@ -1002,6 +1119,10 @@ def _group_determinations(rows: Sequence[Kinetics], uploads: Sequence[dict[str, 
         declared["group"] = handles.setdefault(row.determination_id, f"d{len(handles) + 1}")
 
 
+def _species_identity_payload(species: Species) -> dict[str, Any]:
+    return {"smiles": species.smiles, "charge": species.charge, "multiplicity": species.multiplicity}
+
+
 def _collider_species_payload(session: Session | None, species_ref: str) -> dict[str, Any] | None:
     """A collider's species content, so a declaration names it without a database reference."""
     if session is None:
@@ -1009,13 +1130,7 @@ def _collider_species_payload(session: Session | None, species_ref: str) -> dict
     species = session.scalar(select(Species).where(Species.public_ref == species_ref))
     if species is None:
         return None
-    return {
-        "species": {
-            "smiles": species.smiles,
-            "charge": species.charge,
-            "multiplicity": species.multiplicity,
-        }
-    }
+    return {"species": _species_identity_payload(species)}
 
 
 def _portable_applicability(
