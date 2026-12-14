@@ -709,9 +709,10 @@ def _open_shell_variant(command: str) -> str | None:
 def _reference_spin_treatments(commands: list[str]) -> tuple[str, ...] | None:
     """The spin treatments of the SCF reference a coupled-cluster deck runs on; ``None`` when the deck states none.
 
-    ``hf``/``rhf`` is Molpro's spin-restricted program for closed and open shells (ROHF), and runs implicitly with no
-    SCF card; ``uccsd`` and ``rccsd`` are the amplitude variants on that reference (Molpro manual, open-shell
-    correlation methods). A deck whose orbitals come from ``casscf`` states no such reference.
+    A coupled-cluster deck whose SCF step is ``hf``/``rhf``, or has no SCF card, runs on a restricted reference:
+    Molpro's ``hf`` is the spin-restricted program for closed and open shells (ROHF), and ``uccsd`` and ``rccsd`` are
+    the amplitude variants on it (Molpro manual, open-shell correlation methods). A deck with a ``uhf`` card is not
+    determinable here, and one whose orbitals come from ``casscf`` states no such reference.
     """
     if "ccsd" not in commands[-1] or "casscf" in commands[:-1]:
         return None

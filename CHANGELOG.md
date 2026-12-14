@@ -29,8 +29,9 @@ dataset must never require a code release.
 
 - `SpinTreatment` is the SCF reference of a level of theory: `restricted` (RHF), `unrestricted` (UHF), `restricted_open` (ROHF).
   The coupled-cluster variant belongs to the method name, so Molpro `UCCSD(T)` and `RCCSD(T)` on an open shell are both `restricted_open`.
-- A Molpro coupled-cluster deck on a restricted reference declared `unrestricted` now stores `level_of_theory_disagrees_with_artifact`
-  with `component` `spin_treatment`; a declared `unrestricted` no longer counts as a `U` method prefix. No refusal, no new code,
+- A Molpro coupled-cluster deck whose SCF step is `hf`/`rhf`, or has no SCF card, runs on a restricted reference. When the declared
+  `spin_treatment` is not that reference (`restricted` for a closed shell, `restricted_open` for an open shell), the upload now stores
+  `level_of_theory_disagrees_with_artifact` with `component` `spin_treatment`; a declared `unrestricted` no longer counts as a `U` method prefix. No refusal, no new code,
   no migration, no new environment variable.
 - `tckdb-schemas` 0.214.1; `tckdb-client` is unchanged (its window `>=0.214,<0.215` covers it).
 

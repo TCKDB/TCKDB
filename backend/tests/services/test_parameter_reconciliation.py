@@ -309,6 +309,14 @@ def test_gaussian_uccsd_t_declared_unrestricted_agrees(db_conn):
         assert "level_of_theory_disagrees_with_artifact" not in _codes(warnings)
 
 
+def test_gaussian_uccsd_t_comparison_is_live_when_the_declared_method_differs(db_conn):
+    with Session(db_conn) as session, session.begin():
+        calc = _calc(session, method="MP2", basis="cc-pVTZ", spin_treatment="unrestricted")
+        _, warnings = _read(session, calc, _gaussian_log("#P uccsd(t)/cc-pvtz sp"))
+        (warning,) = [w for w in warnings if w.code == "level_of_theory_disagrees_with_artifact"]
+        assert warning.context["component"] == "method"
+
+
 def test_orca_method_and_basis_are_compared(db_conn):
     with Session(db_conn) as session, session.begin():
         calc = _calc(session, software="orca", method="B3LYP", basis="def2-TZVP")

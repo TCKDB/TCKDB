@@ -646,8 +646,9 @@ def level_of_theory_warnings(
     A file can hold several jobs (``--Link1--``, ORCA ``$new_job``): the declaration agrees when one job's pair
     matches it. Silent when the artifact states nothing, when the declaration states no basis, when the basis is a
     general-basis marker, and when the calculation's declared program is not the parser's program. When method and
-    basis agree, a declared ``spin_treatment`` outside the SCF references the agreeing jobs allow (Molpro coupled
-    cluster: restricted or restricted-open) is a ``spin_treatment`` disagreement.
+    basis agree, a declared ``spin_treatment`` other than the SCF reference the agreeing jobs ran on (a Molpro coupled
+    cluster deck whose SCF step is hf/rhf, or has none: ``restricted`` for a closed shell, ``restricted_open`` for an
+    open shell) is a ``spin_treatment`` disagreement.
     """
     if not level_of_theory_is_compared(calculation, method_basis, jobs, parsed_software=parsed_software):
         return []
@@ -674,7 +675,7 @@ def level_of_theory_warnings(
 
     agreeing = [job for job in all_jobs if method_ok(job) and basis_ok(job)]
     if agreeing:
-        return _spin_treatment_warnings(lot, agreeing, declared, artifact_kind)
+        return _spin_treatment_warnings(calculation, agreeing, declared, artifact_kind)
     if not any(method_ok(job) for job in all_jobs):
         observed = next((m for job in all_jobs for m in _effective_methods(job.get("methods") or [])), "")
         return [_lot_warning("method", declared, artifact_kind, lot.method, observed)]
@@ -682,12 +683,33 @@ def level_of_theory_warnings(
     return [_lot_warning("basis", declared, artifact_kind, lot.basis, observed)]
 
 
-def _spin_treatment_warnings(lot, jobs: list[dict], software: str, kind: ArtifactKind) -> list[UploadWarning]:
-    """A declared SCF reference that no agreeing job allows; silent when a job states no reference or none is declared."""
+def _expected_spin_treatment(calculation: Calculation) -> str | None:
+    """The restricted reference of the calculation's entry: ``restricted`` for a closed shell, else ``restricted_open``."""
+    entry = calculation.species_entry
+    owner = entry.species if entry is not None else calculation.transition_state_entry
+    multiplicity = getattr(owner, "multiplicity", None)
+    if multiplicity is None:
+        return None
+    return "restricted" if multiplicity == 1 else "restricted_open"
+
+
+def _spin_treatment_warnings(
+    calculation: Calculation, jobs: list[dict], software: str, kind: ArtifactKind
+) -> list[UploadWarning]:
+    """A declared SCF reference that no agreeing job ran on; silent when a job states no reference or none is declared.
+
+    A job's references are narrowed to the one the entry's multiplicity selects (closed shell: ``restricted``; open
+    shell: ``restricted_open``) when the job allows it.
+    """
+    lot = calculation.lot
     declared = getattr(lot.spin_treatment, "value", lot.spin_treatment)
     if declared not in ("restricted", "unrestricted", "restricted_open"):
         return []
-    allowed = [job.get("reference_spin_treatments") for job in jobs]
+    expected = _expected_spin_treatment(calculation)
+    allowed = []
+    for job in jobs:
+        references = job.get("reference_spin_treatments")
+        allowed.append((expected,) if references and expected in references else references)
     if not all(allowed) or any(declared in references for references in allowed):
         return []
     observed = ",".join(sorted({value for references in allowed for value in references}))

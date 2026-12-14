@@ -9,7 +9,7 @@ CONTEXT = {
     "component": "spin_treatment",
     "software": "molpro",
     "observed_in": "output_log",
-    "depositor_supplied": {"declared_value": "unrestricted", "observed_value": "restricted,restricted_open"},
+    "depositor_supplied": {"declared_value": "unrestricted", "observed_value": "restricted_open"},
 }
 
 

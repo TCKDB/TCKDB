@@ -5324,7 +5324,7 @@
       "type": "string"
     },
     "SpinTreatment": {
-      "description": "The SCF reference the method is built on.\n\n``restricted``: RHF/RKS. ``unrestricted``: UHF/UKS. ``restricted_open``: ROHF/ROKS. The correlated method's\nvariant on that reference belongs to the method name: Molpro RHF-UCCSD(T) and RHF-RCCSD(T) on an open shell are\nboth ``restricted_open``. ``unknown``: not stated, or a reference that is none of the three (the CASSCF reference\nof MRCI or CASPT2). Part of the level-of-theory identity.",
+      "description": "The SCF reference the method is built on.\n\n``restricted``: RHF/RKS. ``unrestricted``: UHF/UKS. ``restricted_open``: ROHF/ROKS. The correlated method's\nvariant on that reference belongs to the method name: Molpro RHF-UCCSD(T) and RHF-RCCSD(T) on an open shell are\nboth ``restricted_open``. ``unknown``: stated as unknown, or a reference that is none of the three (the CASSCF\nreference of MRCI or CASPT2); leave the field out when it is not stated. Part of the level-of-theory identity.",
       "enum": [
         "restricted",
         "unrestricted",

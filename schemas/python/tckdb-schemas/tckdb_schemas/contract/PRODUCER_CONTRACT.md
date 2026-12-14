@@ -236,7 +236,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.214.1 - 2026-12-14
 
-No schema shape changed. `SpinTreatment` names the SCF reference of a level of theory: `restricted` (RHF), `unrestricted` (UHF) or `restricted_open` (ROHF); the coupled-cluster variant (Molpro `UCCSD(T)` or `RCCSD(T)`) is part of the method name, so both on an open shell are `restricted_open`. `level_of_theory_disagrees_with_artifact` gains the `component` value `spin_treatment`: a Molpro coupled-cluster deck runs on a restricted reference, so a declared `unrestricted` is reported with `observed_value` `restricted,restricted_open`. A declared `unrestricted` no longer stands for a `U` method prefix; the method name alone is compared with `UCCSD(T)` or `RCCSD(T)`. No migration and no new environment variable.
+No schema shape changed. `SpinTreatment` names the SCF reference of a level of theory: `restricted` (RHF), `unrestricted` (UHF) or `restricted_open` (ROHF); the coupled-cluster variant (Molpro `UCCSD(T)` or `RCCSD(T)`) is part of the method name, so both on an open shell are `restricted_open`. `level_of_theory_disagrees_with_artifact` gains the `component` value `spin_treatment`: a Molpro coupled-cluster deck whose SCF step is `hf`/`rhf`, or has no SCF card, runs on a restricted reference, so a declared `spin_treatment` other than `restricted` for a closed shell or `restricted_open` for an open shell is reported, with that single value as `observed_value`. A declared `unrestricted` no longer stands for a `U` method prefix; the method name alone is compared with `UCCSD(T)` or `RCCSD(T)`. No migration and no new environment variable.
 
 ### 0.214.0 - 2026-12-14
 

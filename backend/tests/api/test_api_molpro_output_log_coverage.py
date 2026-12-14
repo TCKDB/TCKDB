@@ -192,29 +192,29 @@ def test_open_shell_variant_disagrees_only_when_the_declaration_states_the_other
 
 @pytest.mark.usefixtures("stub_store_artifact")
 @pytest.mark.parametrize(
-    ("command", "declared", "spin_treatment", "disagrees"),
+    ("command", "declared", "spin_treatment", "observed"),
     [
-        (b"uccsd(t)", "CCSD(T)", "restricted_open", False),
-        (b"uccsd(t)", "UCCSD(T)", "restricted_open", False),
-        (b"rccsd(t)", "CCSD(T)", "restricted_open", False),
-        (b"rccsd(t)", "RCCSD(T)", "restricted_open", False),
-        (b"uccsd(t)", "CCSD(T)", "restricted", False),
-        (b"uccsd(t)", "CCSD(T)", "unknown", False),
-        (b"uccsd(t)", "CCSD(T)", None, False),
-        (b"uccsd(t)", "CCSD(T)", "unrestricted", True),
-        (b"uccsd(t)", "UCCSD(T)", "unrestricted", True),
-        (b"rccsd(t)", "CCSD(T)", "unrestricted", True),
+        (b"uccsd(t)", "CCSD(T)", "restricted_open", None),
+        (b"uccsd(t)", "UCCSD(T)", "restricted_open", None),
+        (b"rccsd(t)", "CCSD(T)", "restricted_open", None),
+        (b"rccsd(t)", "RCCSD(T)", "restricted_open", None),
+        (b"uccsd(t)", "CCSD(T)", "unknown", None),
+        (b"uccsd(t)", "CCSD(T)", None, None),
+        (b"uccsd(t)", "CCSD(T)", "restricted", "restricted_open"),
+        (b"uccsd(t)", "CCSD(T)", "unrestricted", "restricted_open"),
+        (b"uccsd(t)", "UCCSD(T)", "unrestricted", "restricted_open"),
+        (b"rccsd(t)", "CCSD(T)", "unrestricted", "restricted_open"),
     ],
 )
-def test_spin_treatment_is_compared_with_the_scf_reference_of_the_deck(
-    client, command, declared, spin_treatment, disagrees
+def test_doublet_spin_treatment_is_compared_with_the_scf_reference_of_the_deck(
+    client, command, declared, spin_treatment, observed
 ) -> None:
     calc_id = _create(
         client, "sp", method=declared, basis="aug-cc-pVTZ", smiles="N[NH]", multiplicity=2, xyz=_xyz("NNHHH"),
         spin_treatment=spin_treatment,
     )
     found = _of(_attach(client, calc_id, _n2h3_sp_log(command)), DISAGREES)
-    if not disagrees:
+    if observed is None:
         assert found == []
         return
     (warning,) = found
@@ -222,16 +222,25 @@ def test_spin_treatment_is_compared_with_the_scf_reference_of_the_deck(
         "component": "spin_treatment",
         "software": "molpro",
         "observed_in": "output_log",
-        "depositor_supplied": {"declared_value": spin_treatment, "observed_value": "restricted,restricted_open"},
+        "depositor_supplied": {"declared_value": spin_treatment, "observed_value": observed},
     }
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
-def test_closed_shell_molpro_cc_deck_declared_unrestricted_warns(client) -> None:
-    (warning,) = _of(_ch4(client, "CCSD(T)-F12a", spin_treatment="unrestricted"), DISAGREES)
+@pytest.mark.parametrize(
+    ("spin_treatment", "observed"),
+    [("restricted", None), ("unknown", None), (None, None), ("restricted_open", "restricted"), ("unrestricted", "restricted")],
+)
+def test_singlet_molpro_cc_deck_spin_treatment_is_compared_with_the_restricted_reference(
+    client, spin_treatment, observed
+) -> None:
+    found = _of(_ch4(client, "CCSD(T)-F12a", spin_treatment=spin_treatment), DISAGREES)
+    if observed is None:
+        assert found == []
+        return
+    (warning,) = found
     assert warning["context"]["component"] == "spin_treatment"
-    assert _of(_ch4(client, "CCSD(T)-F12a", spin_treatment="restricted"), DISAGREES) == []
-    assert _of(_ch4(client, "CCSD(T)-F12a"), DISAGREES) == []
+    assert warning["context"]["depositor_supplied"] == {"declared_value": spin_treatment, "observed_value": observed}
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
