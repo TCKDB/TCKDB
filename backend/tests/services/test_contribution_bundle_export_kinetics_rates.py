@@ -340,7 +340,9 @@ def _rate_grid(kinetics: Kinetics) -> list[float]:
     ]
 
 
-def _round_trip(session: Session, request_body: dict[str, Any]) -> tuple[Kinetics, Kinetics, list[BundleExportOmission]]:
+def _round_trip(
+    session: Session, request_body: dict[str, Any]
+) -> tuple[Kinetics, Kinetics, list[BundleExportOmission]]:
     original = persist_kinetics_upload(session, KineticsUploadRequest(**request_body))
     session.flush()
 

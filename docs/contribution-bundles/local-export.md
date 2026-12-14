@@ -149,6 +149,7 @@ exits non-zero) when:
 - a thermo's species entry or species identity is missing
 - a kinetics row's reaction entry, chem reaction, or structured
   participants are missing
+- a kinetics row's Chebyshev surface lacks a temperature or pressure bound
 - the assembled bundle fails `ContributionBundle` validation for any
   reason (including nested upload-schema validation)
 

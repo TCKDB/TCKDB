@@ -37,6 +37,7 @@ from tckdb_schemas.rights import DepositRights
 
 from app.db.models.common import (
     ActivationEnergyUnits,
+    ArrheniusAUnits,
     CompositeSchemeKind,
     KineticsModelKind,
     ReactionRole,
@@ -44,7 +45,12 @@ from app.db.models.common import (
     ThermoModelKind,
     ThermoTargetKind,
 )
-from app.db.models.kinetics import Kinetics
+from app.db.models.kinetics import (
+    Kinetics,
+    KineticsArrheniusEntry,
+    KineticsFalloff,
+    KineticsPlog,
+)
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.reaction import (
     ReactionEntry,
@@ -949,11 +955,11 @@ def _kinetics_to_upload(
     return payload
 
 
-def _a_units_value(units: Any) -> str | None:
+def _a_units_value(units: ArrheniusAUnits | None) -> str | None:
     return units.value if units is not None else None
 
 
-def _plog_entry_payload(row: Any) -> dict[str, Any]:
+def _plog_entry_payload(row: KineticsPlog) -> dict[str, Any]:
     return {
         "entry_index": row.entry_index,
         "pressure_bar": row.pressure_bar,
@@ -964,7 +970,7 @@ def _plog_entry_payload(row: Any) -> dict[str, Any]:
     }
 
 
-def _arrhenius_term_payload(row: Any) -> dict[str, Any]:
+def _arrhenius_term_payload(row: KineticsArrheniusEntry) -> dict[str, Any]:
     term: dict[str, Any] = {
         "entry_index": row.entry_index,
         "a": row.a,
@@ -977,7 +983,7 @@ def _arrhenius_term_payload(row: Any) -> dict[str, Any]:
     return term
 
 
-def _falloff_payload(falloff: Any) -> dict[str, Any]:
+def _falloff_payload(falloff: KineticsFalloff) -> dict[str, Any]:
     return {
         "low_a": falloff.low_a,
         "low_a_units": _a_units_value(falloff.low_a_units),
