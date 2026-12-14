@@ -327,7 +327,7 @@ def test_fsf_search_by_software(client, db_session):
     """The ``software`` filter is backed by ``software_release_id``,
     joined through ``software_release``, mirroring ECS's
     ``test_ecs_search_by_software`` below."""
-    release = make_software_release(db_session, name="qchem", version=None)
+    release = make_software_release(db_session, name="Q-Chem", version=None)
     fsf = make_frequency_scale_factor(db_session, software_release=release)
     body = client.get(_fsf_search_url(software="qchem")).json()
     refs = {
