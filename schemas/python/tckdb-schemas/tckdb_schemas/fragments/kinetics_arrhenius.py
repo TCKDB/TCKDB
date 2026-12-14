@@ -7,15 +7,18 @@ zero or negative at every temperature: a failed fit or a unit or sign slip, neve
 
 :func:`judge_arrhenius_sum` judges the sum: it evaluates it at both ends of the stated range and at about 200 points
 uniform in ``1/T`` between them, and a point passes only if ``k`` is finite and above zero. Producers can import these
-functions to check a value before sending it.
+functions to check a value before sending it: :func:`kinetics_sum_groups` builds the groups of a rate from the
+payload as it will be sent, :func:`judge_arrhenius_sums` judges them, and :func:`ea_to_kj_mol` converts an activation
+energy the way the server does.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Hashable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from dataclasses import field as _dataclass_field
+from typing import Any
 
 from tckdb_schemas.coded_error import CodedValidationError
 
@@ -55,8 +58,21 @@ A_UNIT_FACTORS: dict[str, tuple[int, float]] = {
 
 NOT_STATED = "not_stated"
 
+#: J per cal, the thermochemical calorie.
+CAL_TO_J = 4.184
+
+#: The factor taking an activation energy in each unit to kJ/mol.
+EA_TO_KJ_MOL: dict[str, float] = {
+    "kj_mol": 1.0,
+    "j_mol": 1e-3,
+    "cal_mol": CAL_TO_J * 1e-3,
+    "kcal_mol": CAL_TO_J,
+}
+
 __all__ = [
     "A_UNIT_FACTORS",
+    "CAL_TO_J",
+    "EA_TO_KJ_MOL",
     "GAS_CONSTANT_J_MOL_K",
     "GRID_POINTS",
     "NEAR_CANCELLATION_RATIO",
@@ -71,10 +87,15 @@ __all__ = [
     "ArrheniusSumJudgement",
     "ArrheniusTerm",
     "arrhenius_a_refusal",
+    "arrhenius_entries_sum_group",
     "arrhenius_sum_k",
+    "ea_to_kj_mol",
     "effective_units_refusal",
     "judge_arrhenius_sum",
     "judge_arrhenius_sums",
+    "kinetics_sum_groups",
+    "plog_sum_groups",
+    "plog_terms_sum_groups",
     "summed_arrhenius_a_refusal",
     "temperature_grid",
 ]
@@ -415,3 +436,127 @@ def judge_arrhenius_sums(
             return judged
         warnings.extend(judged.warnings)
     return ArrheniusSumJudgement(warnings=tuple(warnings))
+
+
+# ---------------------------------------------------------------------------
+# Building the groups of a rate
+# ---------------------------------------------------------------------------
+
+
+def ea_to_kj_mol(value: float, units: Any) -> float:
+    """``value`` in kJ/mol, given its unit as a token (``'kcal_mol'``) or an enum member carrying one.
+
+    :raises ValueError: for a unit that is not one of :data:`EA_TO_KJ_MOL`.
+    """
+    token = str(getattr(units, "value", units))
+    try:
+        return value * EA_TO_KJ_MOL[token]
+    except KeyError:
+        raise ValueError(f"Unknown activation energy unit {token!r}; expected one of {sorted(EA_TO_KJ_MOL)}.") from None
+
+
+def _value(entry: Any, name: str) -> Any:
+    """Field ``name`` of a payload mapping or a model; ``None`` when absent."""
+    return entry.get(name) if isinstance(entry, Mapping) else getattr(entry, name, None)
+
+
+def _token(units: Any) -> str | None:
+    return None if units is None else str(getattr(units, "value", units))
+
+
+def _group(
+    field: str,
+    entries: Sequence[Any],
+    ea_of: Callable[[Any], float | None],
+    default_units: Any,
+    pressure_bar: float | None = None,
+) -> ArrheniusSumGroup:
+    tokens = [_token(_value(e, "a_units") or default_units) for e in entries]
+    terms = tuple(
+        ArrheniusTerm(
+            _value(e, "a") * (1.0 if t is None else A_UNIT_FACTORS[t][1]),
+            _value(e, "n") or 0.0,
+            ea_of(e) or 0.0,
+        )
+        for e, t in zip(entries, tokens, strict=True)
+    )
+    return ArrheniusSumGroup(field, terms, tuple(tokens), pressure_bar)
+
+
+def _reported_ea_kj_mol(entry: Any) -> float | None:
+    value, units = _value(entry, "reported_ea"), _value(entry, "reported_ea_units")
+    return None if value is None or units is None else ea_to_kj_mol(value, units)
+
+
+def _ea_kj_mol(entry: Any) -> float | None:
+    return _value(entry, "ea_kj_mol")
+
+
+def arrhenius_entries_sum_group(
+    entries: Sequence[Any], *, default_units: Any = None, field: str = "arrhenius_entries"
+) -> ArrheniusSumGroup | None:
+    """The terms of a ``multi_arrhenius`` record as one sum, or ``None`` when there are none.
+
+    :param entries: Payload mappings or models with ``a``, ``a_units``, ``n``, ``reported_ea`` and
+        ``reported_ea_units``. A term that states no ``reported_ea`` and unit has an activation energy of zero.
+    :param default_units: The record's unit of ``A``, taken by a term that states none (token or enum member).
+    """
+    if not entries:
+        return None
+    return _group(field, entries, _reported_ea_kj_mol, default_units)
+
+
+def _by_pressure(entries: Iterable[Any]) -> dict[float, list[Any]]:
+    grouped: dict[float, list[Any]] = {}
+    for entry in entries:
+        grouped.setdefault(_value(entry, "pressure_bar"), []).append(entry)
+    return grouped
+
+
+def plog_sum_groups(
+    entries: Iterable[Any], *, default_units: Any = None, field: str = "plog_entries"
+) -> list[ArrheniusSumGroup]:
+    """The entries of each PLOG pressure as one sum, in the order the pressures first appear.
+
+    :param entries: Payload mappings or models with ``pressure_bar``, ``a``, ``a_units``, ``n`` and ``ea_kj_mol``.
+    :param default_units: The unit of ``A`` taken by an entry that states none.
+    :param field: Path of the entries in the payload, named in a refusal.
+    """
+    return [
+        _group(field, group, _ea_kj_mol, default_units, pressure)
+        for pressure, group in _by_pressure(entries).items()
+    ]
+
+
+def plog_terms_sum_groups(
+    terms: Iterable[Iterable[Any]], *, default_units: Any = None, field: str = "plog_terms"
+) -> list[ArrheniusSumGroup]:
+    """The PLOG pressure groups of each term of a ``multi_plog`` record, named ``plog_terms[t]``.
+
+    Entries of two terms at one pressure are not a sum: each term is its own table.
+    """
+    groups: list[ArrheniusSumGroup] = []
+    for t, term in enumerate(terms):
+        groups.extend(plog_sum_groups(term, default_units=default_units, field=f"{field}[{t}]"))
+    return groups
+
+
+def kinetics_sum_groups(record: Any) -> list[ArrheniusSumGroup]:
+    """Every sum of a kinetics record, ready for :func:`judge_arrhenius_sums`.
+
+    :param record: The payload (a mapping) or model with ``model_kind``, ``a_units``, ``arrhenius_entries``,
+        ``plog_entries`` and ``plog_terms``. The terms of a ``multi_arrhenius`` record are one sum, each PLOG pressure
+        of ``plog_entries`` is one, and each PLOG pressure of each term of ``plog_terms`` is one.
+
+    A term that states no ``a_units`` takes the record's. ``a`` is taken to one unit, ``n`` and the activation energy
+    default to zero, and ``T0`` is 1 K.
+    """
+    default_units = _value(record, "a_units")
+    groups: list[ArrheniusSumGroup] = []
+    if _token(_value(record, "model_kind")) == "multi_arrhenius":
+        group = arrhenius_entries_sum_group(_value(record, "arrhenius_entries") or (), default_units=default_units)
+        if group is not None:
+            groups.append(group)
+    groups.extend(plog_sum_groups(_value(record, "plog_entries") or (), default_units=default_units))
+    groups.extend(plog_terms_sum_groups(_value(record, "plog_terms") or (), default_units=default_units))
+    return groups

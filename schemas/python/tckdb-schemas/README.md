@@ -97,6 +97,25 @@ payload = ComputedSpeciesUploadRequest.model_validate(data)
 wire = payload.model_dump(mode="json", exclude_none=True)
 ```
 
+## Kinetics checks before sending
+
+The server's checks on a summed rate are importable, so a producer judges a record from the payload it is about to
+POST. They need no RDKit:
+
+```python
+from tckdb_schemas.fragments.kinetics_arrhenius import ea_to_kj_mol, judge_arrhenius_sums, kinetics_sum_groups
+from tckdb_schemas.fragments.kinetics_plog import multi_plog_total_refusal
+
+judged = judge_arrhenius_sums(kinetics_sum_groups(payload), tmin_k=payload.get("tmin_k"), tmax_k=payload.get("tmax_k"))
+refusal = judged.refusal or multi_plog_total_refusal(
+    payload.get("plog_terms", []), default_units=payload.get("a_units"), tmin_k=payload.get("tmin_k"), tmax_k=payload.get("tmax_k")
+)
+ea_kj_mol = ea_to_kj_mol(10.0, "kcal_mol")  # 41.84
+```
+
+`refusal` is `None` when the server would accept the rate's sums, and otherwise carries the code and context it would
+return.
+
 ## Chemistry rules (optional)
 
 The rule that decides a species' thermodynamic target from its structure is
