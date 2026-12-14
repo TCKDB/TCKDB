@@ -12,6 +12,8 @@ const calculationOf = (source: ShapeCalculation): ShapeCalculation => ({
     levelLabel: source.levelLabel,
     level: source.level,
     program: source.program,
+    programName: source.programName,
+    programVersion: source.programVersion,
     workflowTool: source.workflowTool,
     review: source.review,
 })

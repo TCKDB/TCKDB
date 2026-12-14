@@ -34,9 +34,14 @@ dataset must never require a code release.
 - On a phone the table scrolls inside its own box with the Kind column and the group's name kept in view.
 - No backend, schema or contract change.
 
+## Frontend: the shape table filters by program, then by version (Unreleased)
+
+- The Program filter on a shape's calculations lists each program once (`Q-Chem`); a new Program version filter lists the versions (`6.1`). A row still prints the program with its version.
+- No backend, schema or contract change.
+
 ## Backend: a program has one canonical name (Unreleased)
 
-- A program is stored under one name however it was spelled in a deposit: `qchem`, `QChem` and `q-chem` are `Q-Chem`, and the same holds for Gaussian, ORCA, Molpro, Psi4, xtb, Arkane, CFOUR, TeraChem, NWChem and TURBOMOLE. A release's version is only the version (`Q-Chem 6.1` is `6.1`), so one Q-Chem release is one row whichever way it was declared. The software's public ref follows the name, so a row stored under another spelling (`qchem`) needs its name and ref updated together; stored rows are not changed.
+- A program is stored under one name however it was spelled in a deposit: `qchem`, `QChem` and `q-chem` are `Q-Chem`, and the same holds for Gaussian, ORCA, Molpro, Psi4, xtb, Arkane, CFOUR, TeraChem, NWChem and TURBOMOLE. The version split is unchanged. The software's public ref follows the name, so a row stored under another spelling (`qchem`) needs its name and ref updated together; stored rows are not changed.
 - Reads and exports keep their shapes. No migration and no new environment variable. `tckdb-schemas` 0.211.3, `tckdb-client` unchanged. Producer contract regenerated.
 
 ## Backend: an additive kinetics component is never a reaction's whole rate (Unreleased)

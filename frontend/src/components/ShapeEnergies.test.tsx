@@ -15,7 +15,7 @@ const ready = { status: "ready", records: [], capped: false } as unknown as Sing
 const failed = { status: "failed" } as unknown as SinglePointsState
 
 function calculation(ref: string, extra: Partial<ShapeCalculation> = {}): ShapeCalculation {
-    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", workflowTool: null, review: "not_reviewed", ...extra }
+    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", programName: "Gaussian", programVersion: "16", workflowTool: null, review: "not_reviewed", ...extra }
 }
 
 function energy(ref: string, hartree: number | null, extra: Partial<ShapeEnergy> = {}): ShapeEnergy {
@@ -31,9 +31,9 @@ const SHAPE: ShapeRow[] = [{
     foundBy: [calculation("c_opt"), calculation("c_freq", { type: "freq" })],
     energies: [
         optEnergy("c_opt", -40.5),
-        energy("c_sp1", -40.9, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), program: "ORCA 6.0.0" }),
-        energy("c_sp2", -40.9, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), program: "ORCA 6.0.0" }),
-        energy("c_sp3", -40.8, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), program: "ORCA 6.0.0" }),
+        energy("c_sp1", -40.9, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), program: "ORCA 6.0.0", programName: "ORCA", programVersion: "6.0.0" }),
+        energy("c_sp2", -40.9, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), program: "ORCA 6.0.0", programName: "ORCA", programVersion: "6.0.0" }),
+        energy("c_sp3", -40.8, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), program: "ORCA 6.0.0", programName: "ORCA", programVersion: "6.0.0" }),
     ],
 }]
 
@@ -137,7 +137,7 @@ describe("ShapeEnergies as one table", () => {
         expect(first).not.toContain("spread")
         expect(second).toMatch(/spread of single-point energies: 262\.\d\d kJ\/mol across 3/)
         cleanup()
-        show([{ observationRef: "co_1", foundBy: [], energies: [energy("c1", -40.1), energy("c2", -40.9, { program: "ORCA 6.0.0" })] }])
+        show([{ observationRef: "co_1", foundBy: [], energies: [energy("c1", -40.1), energy("c2", -40.9, { program: "ORCA 6.0.0", programName: "ORCA", programVersion: "6.0.0" })] }])
         expect(groupHeaders().join(" ")).not.toContain("spread")
     })
 })
@@ -177,8 +177,8 @@ describe("ShapeEnergies filters", () => {
         expect(search()).toBe("?shape.kind=sp&shape.kind=opt")
         expect(dataRows()).toHaveLength(3)
         await user.click(screen.getByRole("button", { name: "Program" }))
-        await user.click(screen.getByRole("checkbox", { name: /Gaussian 16/ }))
-        expect(search()).toBe("?shape.kind=sp&shape.kind=opt&shape.program=Gaussian+16")
+        await user.click(screen.getByRole("checkbox", { name: /^Gaussian/ }))
+        expect(search()).toBe("?shape.kind=sp&shape.kind=opt&shape.program=Gaussian")
         expect(dataRows()).toHaveLength(1)
         expect(rowText(dataRows()[0])[0]).toBe("Optimisation")
     })

@@ -58,7 +58,7 @@ describe("a level's disclosure beside prose", () => {
     })
 
     it("an observation's evidence keeps the disclosure out of the sentence", () => {
-        const calculation = { ref: "calc_o", type: "opt", levelRef: "lot_q", levelLabel: "ccsd(t)/cc-pvtz", level, program: "Molpro 1", workflowTool: null, review: "approved" }
+        const calculation = { ref: "calc_o", type: "opt", levelRef: "lot_q", levelLabel: "ccsd(t)/cc-pvtz", level, program: "Molpro 1", programName: "Molpro", programVersion: "1", workflowTool: null, review: "approved" }
         const row: ShapeRow = { observationRef: "co_a", foundBy: [calculation], energies: [{ ...calculation, kind: "sp", energyKind: "electronic_energy", hartree: -40.1 }] }
         const { container } = inScope(<ObservationEvidence row={row} singlePoints={ready} optimisations={ready} />)
         expect(container.querySelector("li .level-label details")).toBeNull()

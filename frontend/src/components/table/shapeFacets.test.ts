@@ -8,7 +8,7 @@ import { applyShapeFilters, offeredNames, optionNameKey, SHAPE_FACETS, shapeFace
 const level = (ref: string, basis = "def2tzvp", extra: Record<string, unknown> = {}): LevelOfTheory => ({ method: "b3lyp", basis, level_of_theory_ref: ref, ...extra }) as LevelOfTheory
 
 function calculation(ref: string, extra: Partial<ShapeCalculation> = {}): ShapeCalculation {
-    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", workflowTool: null, review: "not_reviewed", ...extra }
+    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", programName: "Gaussian", programVersion: "16", workflowTool: null, review: "not_reviewed", ...extra }
 }
 
 function energy(ref: string, hartree: number | null, extra: Partial<ShapeEnergy> = {}): ShapeEnergy {
@@ -20,17 +20,17 @@ const SHAPE: ShapeRow[] = [{
     foundBy: [calculation("c_opt"), calculation("c_freq", { type: "freq" })],
     energies: [
         energy("c_opt", -40.5, { type: "opt", kind: "opt", energyKind: "final_energy" }),
-        energy("c_sp1", -40.9, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), levelLabel: "b3lyp/cc-pvtz", program: "ORCA 6.0.0", review: "approved" }),
-        energy("c_sp2", -40.8, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), levelLabel: "b3lyp/cc-pvtz", program: null }),
+        energy("c_sp1", -40.9, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), levelLabel: "b3lyp/cc-pvtz", program: "ORCA 6.0.0", programName: "ORCA", programVersion: "6.0.0", review: "approved" }),
+        energy("c_sp2", -40.8, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), levelLabel: "b3lyp/cc-pvtz", program: null, programName: null, programVersion: null }),
     ],
 }]
 const items = shapeItems(SHAPE)
 const facet = (id: string) => SHAPE_FACETS.find((candidate) => candidate.id === id)!
 
 describe("the shape facets", () => {
-    it("are Kind, Level of theory, Program and Review status, under ids no table key reserves for itself except as a facet", () => {
-        expect(SHAPE_FACETS.map((entry) => entry.label)).toEqual(["Kind", "Level of theory", "Program", "Review status"])
-        expect(SHAPE_FACETS.map((entry) => entry.id)).toEqual(["kind", "level", "program", "status"])
+    it("are Kind, Level of theory, Program, Program version and Review status, under ids no table key reserves for itself except as a facet", () => {
+        expect(SHAPE_FACETS.map((entry) => entry.label)).toEqual(["Kind", "Level of theory", "Program", "Program version", "Review status"])
+        expect(SHAPE_FACETS.map((entry) => entry.id)).toEqual(["kind", "level", "program", "version", "status"])
         expect(RESERVED_KEYS).not.toContain("kind")
     })
 
@@ -54,9 +54,21 @@ describe("the shape facets", () => {
         expect(new Set(labels).size).toBe(2)
     })
 
+    it("lists two releases of one program as one program and tells them apart by version", () => {
+        const releases = shapeItems([{ observationRef: "co_1", foundBy: [], energies: [
+            energy("c1", -1, { program: "Q-Chem 5.4", programName: "Q-Chem", programVersion: "5.4" }),
+            energy("c2", -1, { program: "Q-Chem 6.1", programName: "Q-Chem", programVersion: "6.1" }),
+            energy("c3", -1, { program: "Q-Chem", programName: "Q-Chem", programVersion: null }),
+        ] }])
+        expect(facet("program").options(releases).map((option) => option.label)).toEqual(["Q-Chem"])
+        expect(facet("version").options(releases).map((option) => option.label).sort()).toEqual(["5.4", "6.1", "none recorded"])
+        expect(applyShapeFilters(releases, { version: { values: ["6.1"] } }).map((item) => item.ref)).toEqual(["c2"])
+        expect(applyShapeFilters(releases, { program: { values: ["Q-Chem"] } })).toHaveLength(3)
+    })
+
     it("says none recorded for a missing program and a missing review", () => {
         const program = facet("program").options(items)
-        expect(program.map((option) => option.label).sort()).toEqual(["Gaussian 16", "ORCA 6.0.0", "none recorded"])
+        expect(program.map((option) => option.label).sort()).toEqual(["Gaussian", "ORCA", "none recorded"])
         const status = facet("status").options(shapeItems([{ observationRef: "co_1", foundBy: [], energies: [energy("c1", -1, { review: null })] }]))
         expect(status.map((option) => option.label)).toEqual(["not recorded"])
     })

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import pytest
+
 from tckdb_schemas.deposit_warning_messages import OUTPUT_LOG_PROGRAMS
-from tckdb_schemas.fragments.execution_environment import ScientificSoftwareReleaseIdentity
+from tckdb_schemas.fragments.execution_environment import (
+    ScientificSoftwareReleaseIdentity,
+)
 from tckdb_schemas.software import normalize_software_name, program_key
 
 
