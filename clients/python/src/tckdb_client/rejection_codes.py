@@ -230,6 +230,7 @@ class RejectionCode(str, Enum):
     INVITE_INVALID = "invite_invalid"
     INVITE_NOT_FOUND = "invite_not_found"
     IRC_RESULT_NOT_FOUND = "irc_result_not_found"
+    KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP = "kinetics_additive_component_needs_group"
     KINETICS_ARRHENIUS_A_NOT_POSITIVE = "kinetics_arrhenius_a_not_positive"
     KINETICS_ARRHENIUS_SUM_NOT_POSITIVE = "kinetics_arrhenius_sum_not_positive"
     KINETICS_ARRHENIUS_SUM_UNITS_DIFFER = "kinetics_arrhenius_sum_units_differ"
@@ -678,6 +679,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.INVALID_RANGE,
         RejectionCode.INVALID_STRUCTURE_QUERY,
         RejectionCode.INVALID_TEMPERATURE_RANGE,
+        RejectionCode.KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP,
         RejectionCode.KINETICS_ARRHENIUS_A_NOT_POSITIVE,
         RejectionCode.KINETICS_ARRHENIUS_SUM_NOT_POSITIVE,
         RejectionCode.KINETICS_ARRHENIUS_SUM_UNITS_DIFFER,
@@ -1157,6 +1159,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.INVITE_INVALID: frozenset({404}),
     RejectionCode.INVITE_NOT_FOUND: frozenset({404}),
     RejectionCode.IRC_RESULT_NOT_FOUND: frozenset({404}),
+    RejectionCode.KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP: frozenset({422}),
     RejectionCode.KINETICS_ARRHENIUS_A_NOT_POSITIVE: frozenset({422}),
     RejectionCode.KINETICS_ARRHENIUS_SUM_NOT_POSITIVE: frozenset({422}),
     RejectionCode.KINETICS_ARRHENIUS_SUM_UNITS_DIFFER: frozenset({422}),

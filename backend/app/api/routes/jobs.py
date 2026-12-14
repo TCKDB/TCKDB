@@ -39,6 +39,7 @@ from app.schemas.workflows.transition_state_upload import TransitionStateUploadR
 from app.schemas.workflows.transport_upload import TransportUploadRequest
 from app.services.upload_request_warnings import request_warnings_for_job_kind
 from app.services.upload_submission import open_job_submission
+from app.workflows.kinetics import refuse_lone_additive_component
 
 router = APIRouter(route_class=ServerFaultRoute)
 
@@ -145,6 +146,7 @@ def enqueue_kinetics(
     current_user: AppUser = Depends(get_current_user),
     idem: IdempotencyContext = Depends(idempotency_dependency),
 ):
+    refuse_lone_additive_component(request)
     return _enqueue_idempotent(session, UploadJobKind.kinetics, request, current_user.id, idem)
 
 

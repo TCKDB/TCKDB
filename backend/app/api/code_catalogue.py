@@ -1743,6 +1743,14 @@ CATALOGUE: tuple[ApiCode, ...] = (
             )),
     ApiCode("irc_result_not_found", 404, Surface.coded_exception,
             "backend/app/services/scientific_read/calculation_paths.py"),
+    ApiCode("kinetics_additive_component_needs_group", 422, Surface.coded_exception,
+            "backend/app/workflows/kinetics.py",
+            shape=Shape.relationship,
+            note=(
+                "A standalone kinetics upload (or its job) states a determination by key whose role is "
+                "additive_component, so it would store one term of a sum alone. context carries field and "
+                "representation_role. A contribution bundle states the group of terms and is not refused."
+            )),
     ApiCode("kinetics_arrhenius_a_not_positive", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py",
             shape=Shape.relationship,
