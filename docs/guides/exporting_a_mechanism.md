@@ -56,6 +56,11 @@ reference tier keeps the `only_reference_tier` gap, with the left-out components
 reference-tier component is not counted in `reference_tier` and is not offered to name: a reaction whose reference-tier
 records are all components is the `additive_component_not_total_rate` gap.
 
+The NDJSON export lists every qualifying kinetics record, so a component appears there; each kinetics record states its
+`representation_role` (`additive_component`, `complete`, or `null` when none is declared), and a component is one term of
+a sum, never the reaction's rate. The ML reaction export writes the complete rates only: it leaves components out of
+`kinetics[]` and counts them in `export_summary.counts.kinetics_additive_components_left_out`.
+
 A reaction is written as a rate in one direction. A kinetics record that
 states no direction is written as no reaction and listed as a
 `kinetics_direction` gap. When no record in the export states a direction the

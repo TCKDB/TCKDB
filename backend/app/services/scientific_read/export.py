@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -446,6 +446,7 @@ class SelectedKinetics:
             "license": _license_block(self.license),
             "scientific_origin": k.scientific_origin.value,
             "model_kind": k.model_kind.value,
+            "representation_role": _enum_value(k.representation_role),
             "direction": _enum_value(k.direction),
             "reversible": k.reversible,
             # Scalar modified-Arrhenius params. Null for multi_arrhenius /
@@ -1421,6 +1422,32 @@ def _build_species_record(
     return record, gaps
 
 
+def leave_out_additive_components(
+    session: Session, kin_ids: Sequence[int], left: ReferenceTally
+) -> tuple[list[int], int, int]:
+    """Split additive components from the selected kinetics ids, which are not a rate alone.
+
+    Returns ``(kept ids, components left out among the selected, components among the reference-tier records)``.
+    A component is no rate, so it is dropped from ``left`` and never offered as nameable.
+    """
+    left_ids = {kid for _, kid in left.seen}
+    component_ids = set(
+        session.scalars(
+            select(Kinetics.id).where(
+                Kinetics.id.in_(left_ids.union(kin_ids)),
+                Kinetics.representation_role == KineticsRepresentationRole.additive_component,
+            )
+        )
+    )
+    reference_components = len(left_ids & component_ids)
+    left.discard(SubmissionRecordType.kinetics, component_ids)
+    return (
+        [kid for kid in kin_ids if kid not in component_ids],
+        len(component_ids.intersection(kin_ids)),
+        reference_components,
+    )
+
+
 def _build_reaction_record(
     session: Session,
     reaction_entry_id: int,
@@ -1474,20 +1501,7 @@ def _build_reaction_record(
     components_left_out = 0
     reference_components = 0
     if total_rates_only:
-        left_ids = {kid for _, kid in kin_left.seen}
-        component_ids = set(
-            session.scalars(
-                select(Kinetics.id).where(
-                    Kinetics.id.in_(left_ids.union(kin_ids)),
-                    Kinetics.representation_role == KineticsRepresentationRole.additive_component,
-                )
-            )
-        )
-        # A component is no rate, so it is neither a candidate nor offered as nameable in the tally.
-        reference_components = len(left_ids & component_ids)
-        kin_left.discard(SubmissionRecordType.kinetics, component_ids)
-        components_left_out = len(component_ids.intersection(kin_ids))
-        kin_ids = [kid for kid in kin_ids if kid not in component_ids]
+        kin_ids, components_left_out, reference_components = leave_out_additive_components(session, kin_ids, kin_left)
     tally.update(kin_left)
     # Batch-load the chosen kinetics rows WITH their pressure-dependent /
     # third-body children (and collider species) eager-loaded, so the

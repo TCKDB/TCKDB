@@ -21,7 +21,8 @@ sibling :mod:`app.services.scientific_read.export` module:
 
 * :func:`iter_ml_reactions_ndjson` — a **reaction-centric** export,
   RDB7-compatible in spirit. One record per ``reaction_entry``: reactant /
-  product SMILES, Arrhenius rate parameters with LOT labels, a best-effort
+  product SMILES, Arrhenius rate parameters of the complete rates (each states its ``representation_role``; additive
+  components are left out and counted) with LOT labels, a best-effort
   electronic forward barrier (``E_TS − ΣE_reactants`` at a shared LOT), a
   reaction enthalpy from thermo, and the transition-state geometry +
   energy where available.
@@ -1128,6 +1129,7 @@ class MLReactionRecord:
     product_refs: list[str]
     reactant_smiles: list[str]
     product_smiles: list[str]
+    #: The complete rates only: an additive component is one term of a sum, so it is counted and never listed here.
     kinetics: list[dict]
     #: Every transition-state entry the profile shows, each with its energies and geometry per calculation and level.
     transition_states: list[dict]
@@ -1138,6 +1140,8 @@ class MLReactionRecord:
     delta_h298_kj_mol: float | None
     #: The thermo records ``delta_h298_kj_mol`` was summed from. Not written: it only lets the line's licence include them.
     delta_h298_thermo_refs: list[str] = field(default_factory=list)
+    #: Additive components, terms of a summed rate, left out of ``kinetics``. Not written: it is only counted.
+    additive_components_left_out: int = 0
 
     def to_ndjson(self) -> dict:
         return {
@@ -1185,11 +1189,15 @@ def _kinetics_blocks(
     min_review_status: RecordReviewStatus | None,
     profile: ResolvedReadProfile,
     left_out: export_core.ReferenceTally | None = None,
-) -> list[dict]:
-    """Selected Arrhenius kinetics for a reaction entry (read-time trust policy; reference-tier kinetics is counted in
-    ``left_out`` and never selected)."""
+) -> tuple[list[dict], int]:
+    """Selected complete kinetics for a reaction entry and the number of additive components left out.
+
+    Read-time trust policy; reference-tier kinetics is counted in ``left_out`` and never selected. An additive
+    component is one term of a summed rate, so it is not a rate alone and is only counted.
+    """
     from app.db.models.kinetics import Kinetics
 
+    tally = export_core.ReferenceTally()
     chosen, status_by_id = export_core.select_candidate_ids(
         session,
         model=Kinetics,
@@ -1198,8 +1206,13 @@ def _kinetics_blocks(
         record_type=SubmissionRecordType.kinetics,
         min_review_status=min_review_status,
         profile=profile,
-        left_out=left_out,
+        left_out=tally,
     )
+    chosen, selected_components, reference_components = export_core.leave_out_additive_components(
+        session, chosen, tally
+    )
+    if left_out is not None:
+        left_out.update(tally)
     out: list[dict] = []
     rows = [k for k in (session.get(Kinetics, kid) for kid in chosen) if k is not None]
     orientations = rate_orientations(session, rows)
@@ -1211,6 +1224,7 @@ def _kinetics_blocks(
                 "review_status": status_by_id[kid].value,
                 "scientific_origin": k.scientific_origin.value,
                 "model_kind": k.model_kind.value,
+                "representation_role": k.representation_role.value if k.representation_role is not None else None,
                 "direction": k.direction.value if k.direction is not None else None,
                 "rate_orientation": orientations[kid].model_dump(mode="json"),
                 "reversible": k.reversible,
@@ -1225,7 +1239,7 @@ def _kinetics_blocks(
                 "degeneracy_convention": k.degeneracy_convention.value,
             }
         )
-    return out
+    return out, selected_components + reference_components
 
 
 BARRIER_DEFINITION = (
@@ -1520,7 +1534,7 @@ def _build_reaction_record(
             product_refs.append(se.public_ref)
             product_smiles.append(smiles)
 
-    kinetics = _kinetics_blocks(
+    kinetics, additive_components_left_out = _kinetics_blocks(
         session, reaction_entry_id, min_review_status=filters.min_review_status, profile=profile, left_out=left_out
     )
 
@@ -1557,6 +1571,7 @@ def _build_reaction_record(
         barriers_unavailable=barriers_unavailable,
         delta_h298_kj_mol=delta_h,
         delta_h298_thermo_refs=delta_h_thermo_refs,
+        additive_components_left_out=additive_components_left_out,
     )
     return record, delta_h_decline_reason
 
@@ -1646,6 +1661,7 @@ def _stream_reactions(
     n_delta_h298_ambiguous_thermo = 0
     n_barriers = 0
     n_ts_without_barrier = 0
+    n_additive_components = 0
     left_out = export_core.ReferenceTally()
 
     for re_id in reaction_entry_ids:
@@ -1671,6 +1687,7 @@ def _stream_reactions(
             n_reactions += 1
             n_barriers += len(record.barriers)
             n_ts_without_barrier += len(record.barriers_unavailable)
+            n_additive_components += record.additive_components_left_out
             line = record.to_ndjson()
             pending.append((line, _line_refs(line, thermo_refs=record.delta_h298_thermo_refs)))
             if len(pending) >= _LICENSE_BATCH:
@@ -1694,6 +1711,9 @@ def _stream_reactions(
                 # Transition-state entries with no such level; each is named, with its reason, on its record.
                 "transition_state_entries_without_barrier": n_ts_without_barrier,
                 "skipped_below_min_review_status": n_skipped_untrusted,
+                # Additive kinetics components, terms of a summed rate, are not a rate alone: left out of
+                # ``kinetics`` and counted here.
+                "kinetics_additive_components_left_out": n_additive_components,
                 # Why delta_h298_kj_mol came back null on some record(s)
                 # beyond the pre-existing "no thermo candidate at all" gap
                 # (which this export has never separately counted): at
