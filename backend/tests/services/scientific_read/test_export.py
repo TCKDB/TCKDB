@@ -1293,6 +1293,8 @@ def test_a_complete_record_is_the_only_candidate_beside_an_additive_component(db
     (rr,) = rs.reaction_records
     assert [k.kinetics.id for k in rr.kinetics] == [kin.id]
     assert not [g for g in rs.gaps if g.kind == "kinetics"]
+    (left_out,) = [g for g in rs.gaps if g.kind == "kinetics_additive_left_out"]
+    assert (left_out.ref, left_out.reason_code) == (entry.public_ref, "additive_component_not_total_rate")
     chem = serialize_chemkin(rs, options=ChemkinOptions()).files["chem.inp"]
     assert "7.22656891E+11" in chem and "4.2154" not in chem
 

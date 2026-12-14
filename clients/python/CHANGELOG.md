@@ -2,7 +2,7 @@
 
 ## 0.275.0
 
-`RejectionCode` gains `KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP`. The server now refuses a standalone kinetics upload (and its job) that starts a determination with an additive component; no client behaviour changed. Depends on `tckdb-schemas>=0.211,<0.212`. No migration and no new environment variable.
+`RejectionCode` gains `KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP`. The server now refuses a standalone kinetics upload (and its job) that states an additive component by key; no client behaviour changed. Depends on `tckdb-schemas>=0.211,<0.212`. No migration and no new environment variable.
 
 ## 0.274.0
 

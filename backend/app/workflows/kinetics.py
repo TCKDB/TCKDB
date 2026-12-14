@@ -941,9 +941,10 @@ W_KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP = "kinetics_additive_component_needs_g
 
 
 def refuse_lone_additive_component(request: KineticsUploadRequest) -> None:
-    """Refuse a standalone upload that starts a determination whose only record is an additive component.
+    """Refuse a standalone upload whose determination is an additive component stated by ``key``.
 
-    A record that cites ``determination_ref`` joins a determination that already exists, so it is not alone.
+    One record is one term of a sum, so it is not a reaction's rate alone. A record that cites ``determination_ref``
+    joins an existing determination and is accepted.
 
     :raises CodedValueError: 422 ``kinetics_additive_component_needs_group``.
     """
@@ -956,9 +957,9 @@ def refuse_lone_additive_component(request: KineticsUploadRequest) -> None:
         return
     raise CodedValueError(
         W_KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP,
-        "An additive component is one term of a summed rate, and a single upload would store it alone. Deposit "
-        "the terms together in one contribution bundle (records.kinetics_uploads sharing determination.group), "
-        "or cite determination_ref of a determination that already holds additive components.",
+        "An additive component is one term of a summed rate, and a single upload would store it as a rate on its "
+        "own. Deposit the terms together in one contribution bundle (records.kinetics_uploads sharing "
+        "determination.group), or cite determination_ref of a determination that already holds additive components.",
         context={"field": "determination.representation_role", "representation_role": "additive_component"},
         message_prefix=False,
     )
@@ -1000,8 +1001,6 @@ def persist_kinetics_upload(
             context={"field": "determination.group"},
             message_prefix=False,
         )
-    if determination_anchors is None:
-        refuse_lone_additive_component(request)
 
     # 1. Resolve reaction
     #    Pass the same review_policy so the reaction_entry created en route is

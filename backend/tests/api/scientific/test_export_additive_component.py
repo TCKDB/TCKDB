@@ -12,6 +12,7 @@ import zipfile
 import pytest
 
 from app.db.models.common import KineticsDirection, RecordReviewStatus, SubmissionRecordType
+from tests.api.scientific._export_reference_world import build_world
 from tests.api.scientific.test_export_never_picks import _approved_thermo
 from tests.services.scientific_read._factories import (
     make_additive_component,
@@ -31,6 +32,10 @@ COMPLETE_A, COMPONENT_A = "7.22656891E+11", "4.2154"
 GAP_DETAIL = (
     "every qualifying kinetics record is an additive component, one term of a summed rate, not the reaction's "
     "rate: none is written"
+)
+LEFT_OUT_DETAIL = (
+    "1 additive component, terms of a summed rate, was left out: the written rate is the complete record, and the "
+    "sum is not written"
 )
 
 
@@ -106,6 +111,14 @@ def test_a_complete_record_is_written_beside_its_additive_component(
     assert _writes(fmt, text, complete, COMPLETE_A)
     assert not _writes(fmt, text, component, COMPONENT_A)
     assert not [g for g in manifest["gaps"] if g["kind"] == "kinetics"]
+    assert [g for g in manifest["gaps"] if g["kind"] == "kinetics_additive_left_out"] == [
+        {
+            "kind": "kinetics_additive_left_out",
+            "ref": entry.public_ref,
+            "detail": LEFT_OUT_DETAIL,
+            "reason_code": "additive_component_not_total_rate",
+        }
+    ]
 
 
 @FORMATS
@@ -160,3 +173,25 @@ def test_the_ndjson_export_still_lists_every_record(client, db_session, login_as
     parsed = [json.loads(line) for line in resp.text.splitlines() if line.strip()]
     (reaction,) = [p for p in parsed if p["record_type"] == "reaction"]
     assert sorted(k["kinetics_ref"] for k in reaction["kinetics"]) == sorted([complete.public_ref, component.public_ref])
+
+
+@FORMATS
+def test_a_reference_tier_complete_record_is_still_named_beside_additive_components(
+    client, db_session, login_as, _api_curator_user, fmt, mechanism
+):
+    world = build_world(db_session)
+    make_additive_component(
+        db_session, reaction_entry=world.r2, direction=KineticsDirection.forward, a=7.0e-13
+    )
+    login_as(_api_curator_user)
+
+    resp = client.post(
+        f"{EXPORT}/{fmt}", json={"seed": {"reaction_refs": [world.r1.public_ref, world.r2.public_ref]}, "min_review_status": "not_reviewed"}
+    )
+
+    _, manifest = _package(resp, mechanism)
+    (gap,) = [g for g in manifest["gaps"] if g["kind"] == "kinetics"]
+    assert gap["ref"] == world.r2.public_ref
+    assert gap["reason_code"] == "only_reference_tier"
+    assert "name it in kinetics_refs" in gap["detail"]
+    assert gap["detail"].endswith("1 additive component, one term of a summed rate, was also left out.")

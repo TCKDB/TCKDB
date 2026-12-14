@@ -204,13 +204,14 @@ class ExportGap:
     ``detail`` say which).
     """
 
-    # thermo | transport | kinetics | kinetics_direction | kinetics_reversible | kinetics_units_assumed | thermo_nasa
-    # | composition
+    # thermo | transport | kinetics | kinetics_direction | kinetics_reversible | kinetics_units_assumed
+    # | kinetics_additive_left_out | thermo_nasa | composition
     kind: str
     ref: str  # public ref of the species_entry / reaction_entry
     detail: str
     #: Why a record was left out, as a code: set with ``thermo_ref`` on a thermo record a mechanism file cannot hold,
-    #: and ``only_reference_tier`` on a subject whose every qualifying record is reference tier.
+    #: ``only_reference_tier`` on a subject whose every qualifying record is reference tier, and
+    #: ``additive_component_not_total_rate`` for a term of a summed rate.
     reason_code: str | None = None
     thermo_ref: str | None = None  # public ref of the thermo record left out
 
@@ -1496,24 +1497,36 @@ def _build_reaction_record(
             kinetics.append(
                 SelectedKinetics(kinetics=k, review_status=kin_status[kid])
             )
-    if not kinetics and components_left_out:
-        gaps.append(
-            ExportGap(
+    terms = f"{components_left_out} additive component{'s' if components_left_out != 1 else ''}"
+    verb = "was" if components_left_out == 1 else "were"
+    if not kinetics:
+        if kin_left:
+            gap = _only_reference_gap("kinetics", entry.public_ref, kin_left, can_name=can_name)
+            if components_left_out:
+                gap.detail += f" {terms.capitalize()}, one term of a summed rate, {verb} also left out."
+        elif components_left_out:
+            gap = ExportGap(
                 "kinetics",
                 entry.public_ref,
                 "every qualifying kinetics record is an additive component, one term of a summed rate, not the "
                 "reaction's rate: none is written",
                 REASON_ADDITIVE_COMPONENT,
             )
-        )
-    elif not kinetics:
-        gaps.append(
-            _only_reference_gap("kinetics", entry.public_ref, kin_left, can_name=can_name)
-            if kin_left
-            else ExportGap(
+        else:
+            gap = ExportGap(
                 kind="kinetics",
                 ref=entry.public_ref,
                 detail="no qualifying kinetics record at or above min_review_status",
+            )
+        gaps.append(gap)
+    elif components_left_out:
+        gaps.append(
+            ExportGap(
+                "kinetics_additive_left_out",
+                entry.public_ref,
+                f"{terms}, terms of a summed rate, {verb} left out: the "
+                "written rate is the complete record, and the sum is not written",
+                REASON_ADDITIVE_COMPONENT,
             )
         )
 

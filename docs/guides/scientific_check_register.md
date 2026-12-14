@@ -1858,7 +1858,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 ## A term of a summed rate
 
-### 104. A single kinetics upload does not start a determination whose only record is an additive component, since one term of a sum is not the rate of the reaction.
+### 104. A single kinetics upload does not state its determination by key as an additive component, since one term of a sum is not the rate of the reaction.
 
 | Field | Value |
 | --- | --- |

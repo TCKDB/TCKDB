@@ -1952,7 +1952,7 @@ CHECK_A_TERM_OF_A_SUMMED_RATE_IS_DEPOSITED_WITH_ITS_SUM = ScientificCheck(
     sort_key=1,
     code=(W_KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP,),
     asserts=(
-        "A single kinetics upload does not start a determination whose only record is an additive component, "
+        "A single kinetics upload does not state its determination by key as an additive component, "
         "since one term of a sum is not the rate of the reaction."
     ),
     tier=CheckTier.block,

@@ -50,7 +50,9 @@ lists every candidate; name the one you want in `thermo_refs`,
 An additive kinetics component is one term of a summed rate, not the reaction's rate, so neither format writes
 one and it is not a candidate: a reaction with a complete record and components writes the complete record, a
 reaction with only components is a `kinetics` gap with `reason_code` `additive_component_not_total_rate`, and a
-component named in `kinetics_refs` is refused with 422 `export_ref_unmatched`.
+component named in `kinetics_refs` is refused with 422 `export_ref_unmatched`. Components left out beside a written
+complete record are listed as a `kinetics_additive_left_out` gap, and a reaction whose complete records are all
+reference tier keeps the `only_reference_tier` gap, with the left-out components named in its detail.
 
 A reaction is written as a rate in one direction. A kinetics record that
 states no direction is written as no reaction and listed as a
