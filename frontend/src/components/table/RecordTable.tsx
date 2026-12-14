@@ -49,7 +49,7 @@ const BOUND_NOTE = "Records that do not state a value for a filtered column are 
  */
 export function RecordTable<R>({
     rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groupings = NO_GROUPINGS as readonly GroupingDef<R>[],
-    identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, footnote, complete = false,
+    identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, legend, footnote, complete = false,
 }: {
     /** Every row of the list, in the archive's order. */
     rows: readonly R[]
@@ -71,9 +71,11 @@ export function RecordTable<R>({
     /** Show the layout controls (group by, collapse, columns, density), even without a table id. */
     views?: boolean
     /** What a row's detail row holds; the row's method cell opens it. `members` is every row of a collapsed row, else empty. */
-    detail?: (row: R, members: readonly R[]) => ReactNode
+    detail?: (row: R, members: readonly R[], context: { compact: boolean }) => ReactNode
     /** What a collapsed row's record cell says: its members' names, and what is shared by them (status, version). */
-    collapsedRecord?: (rows: readonly R[]) => { names: ReactNode; shared: ReactNode }
+    collapsedRecord?: (rows: readonly R[], context: { compact: boolean }) => { names: ReactNode; shared: ReactNode }
+    /** A line shown above the table while the rows are compact; `shown` is every row passing the filters. */
+    legend?: (shown: readonly R[]) => ReactNode
     /** A line under the table that depends on what it shows: the rows left after the filters and the ids of the columns shown. */
     footnote?: (shown: readonly R[], columnIds: ReadonlySet<string>) => ReactNode
     /** The list is every record there is, so a filter value from a link that matches none may be dropped. */
@@ -398,7 +400,7 @@ export function RecordTable<R>({
     const detailRow = (key: string, row: R, members: readonly R[]) => detail && openRow === key && (
         <tr className="record-table-detail">
             <td id={`${domId}-${key}`} colSpan={visible.length}>
-                <div className="record-table-detail-body">{wordsList(row, contextFor(key))}{detail(row, members)}</div>
+                <div className="record-table-detail-body">{wordsList(row, contextFor(key))}{detail(row, members, { compact })}</div>
             </td>
         </tr>
     )
@@ -423,7 +425,7 @@ export function RecordTable<R>({
         const key = rowId(first)
         const isOpen = opened.has(key)
         const context = contextFor(`${key}~same`)
-        const text = collapsedRecord?.(members)
+        const text = collapsedRecord?.(members, { compact })
         return (
             <Fragment key={`${key}~same`}>
                 <tr className="record-table-same">
@@ -549,6 +551,7 @@ export function RecordTable<R>({
                     )}
                 </div>
             )}
+            {compact && legend && shownRows.length > 0 && <p className="note record-table-legend">{legend(shownRows)}</p>}
             {grouping && <p className="note record-table-group-note">{NOT_RANKED_NOTE}</p>}
             {sortText && (
                 <p className="note record-table-sorted">

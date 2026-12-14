@@ -119,6 +119,32 @@
     color: var(--status-ok-ink);
 }
 
+/* A status as a mark alone; the shape tells the status as well as the colour. */
+.review-mark {
+    display: inline-block;
+    line-height: 1;
+    vertical-align: middle;
+}
+
+.review-mark-glyph {
+    display: block;
+    flex: none;
+}
+
+.review-mark--approved { color: var(--status-ok-ink); }
+.review-mark--under_review { color: var(--notice-text); }
+.review-mark--rejected { color: var(--warning); }
+.review-mark--not_reviewed,
+.review-mark--deprecated,
+.review-mark--unknown { color: var(--muted); }
+
+@media (forced-colors: active) {
+    .review-mark,
+    .review-mark-glyph { color: CanvasText; }
+
+    .review-mark-cut { stroke: Canvas; }
+}
+
 .review-chip-wrap .term {
     color: var(--ink-2);
     font: var(--type-note-font);
