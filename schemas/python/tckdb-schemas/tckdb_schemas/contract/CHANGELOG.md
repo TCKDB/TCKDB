@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.211.0 - 2026-12-14
+
+New 422 `kinetics_arrhenius_sum_not_positive` (context `field`, `pressure_bar` for PLOG, `temperature_k`, `k`, `reason`, `range`, `tmin_k`, `tmax_k`) and `kinetics_arrhenius_sum_units_differ` (context `field`, `pressure_bar`, `units`). New warnings `kinetics_arrhenius_sum_not_positive_in_window` (context `window_tmin_k`, `window_tmax_k`, `intervals`, `pressure_bar`; each interval runs from the passing grid point before a failing run to the passing one after it, clamped to the window) and `kinetics_arrhenius_sum_near_cancellation` (context `temperature_k`, `ratio`, `threshold`, `tmin_k`, `tmax_k`, `pressure_bar`). A sum of Arrhenius terms (a DUPLICATE set, or the PLOG entries at one pressure) is in one unit and is finite and above zero at both ends of the stated range and at about 200 points uniform in 1/T; with no stated range it is judged on 300 to 3000 K. `tckdb_schemas.fragments.kinetics_arrhenius.judge_arrhenius_sum` checks one sum before sending. No migration and no new environment variable.
+
 ## 0.210.5 - 2026-12-13
 
 No schema changed. A `software_release.version` that is a program banner (`Q-Chem 6.1`) is split into the version when the banner's program matches `software_release.name` once case, whitespace, dots, hyphens and underscores are ignored, so `Q-Chem`, `QChem`, `Q_Chem` and `qchem` are one program and `software_release_name_looks_wrong` is not raised for them. A different program (`gaussian` with `ORCA 6.0.0`, `g16` with `Gaussian 16`, `orca5` with `ORCA 5.0.4`) still raises it. New `tckdb_schemas.software.program_key`.

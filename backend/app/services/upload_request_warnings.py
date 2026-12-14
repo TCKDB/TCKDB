@@ -108,6 +108,10 @@ def kinetics_request_warnings(request: KineticsUploadRequest) -> list[UploadWarn
     warnings.extend(collect_kinetics_provenance_warnings(request))
     warnings.extend(collect_kinetics_content_warnings(request))
     warnings.extend(collect_ref_warnings(request))
+    warnings.extend(
+        UploadWarning.from_code(field=field, code=code, context=context)
+        for field, code, context in request.arrhenius_sum_warnings()
+    )
     return warnings
 
 
@@ -131,6 +135,11 @@ def network_pdep_request_warnings(request: NetworkPDepUploadRequest) -> list[Upl
     warnings.extend(network_pdep_linearity_warnings(request))
     warnings.extend(collect_ref_warnings(request))
     warnings.extend(collect_pdep_atomic_warnings(request))
+    for index, fit in enumerate(request.solve.channel_kinetics if request.solve is not None else []):
+        warnings.extend(
+            UploadWarning.from_code(field=f"solve.channel_kinetics[{index}].plog", code=code, context=context)
+            for code, context in fit.arrhenius_sum_warnings()
+        )
     return warnings
 
 

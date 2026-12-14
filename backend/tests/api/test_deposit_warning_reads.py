@@ -376,10 +376,16 @@ _DYNAMIC = {
     "software_release_version_is_composite",
     "software_release_name_looks_wrong",
     "level_of_theory_method_names_correction_table",
+    # kinetics_arrhenius.judge_arrhenius_sum, whose findings the request-warnings collectors wrap
+    "kinetics_arrhenius_sum_near_cancellation",
+    "kinetics_arrhenius_sum_not_positive_in_window",
 }
 
 #: Block-tier findings share the producer: they refuse the payload and never reach a read.
 _BLOCK_ONLY = {
+    "kinetics_arrhenius_a_not_positive",
+    "kinetics_arrhenius_sum_not_positive",
+    "kinetics_arrhenius_sum_units_differ",
     "freq_list_exceeds_geometry_degrees_of_freedom",
     "transition_state_no_imaginary_mode",
     "transition_state_reaction_coordinate_not_designated",
@@ -430,13 +436,13 @@ def test_the_dynamic_code_list_is_exactly_what_the_code_tables_hold():
     tables, that the literal sweep did not reach must be listed; and nothing may be listed that no module defines.
     """
     from tckdb_schemas import stationary_point
-    from tckdb_schemas.fragments import refs
+    from tckdb_schemas.fragments import kinetics_arrhenius, refs
 
     from app.services import hessian_extraction, upload_reconciliation
     from app.services.composite_result_resolution import _DEPOSITED_AS_WARNING_CODE
 
     defined: set[str] = set()
-    for module in (refs, stationary_point, hessian_extraction, upload_reconciliation):
+    for module in (refs, stationary_point, hessian_extraction, upload_reconciliation, kinetics_arrhenius):
         defined |= {value for name, value in vars(module).items() if name.startswith("W_") and isinstance(value, str)}
     defined |= set(upload_reconciliation._DEDUCTION_WARNING_CODES.values())
     defined |= set(_DEPOSITED_AS_WARNING_CODE.values())

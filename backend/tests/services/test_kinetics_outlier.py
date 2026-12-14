@@ -454,6 +454,55 @@ def test_a_sum_of_arrhenius_terms_is_summed(db_session):
     assert _at(payload, 1000.0)["factor"] == pytest.approx(1.0)
 
 
+def _sum_rate(session, entry, terms, *, tmin=1000.0, tmax=1000.0, units=None) -> Kinetics:
+    total = _rate(session, entry, None, model=KineticsModelKind.multi_arrhenius, tmin=tmin, tmax=tmax, units=units)
+    total.a = None
+    total.n = None
+    total.ea_kj_mol = None
+    for index, (a, n, ea, term_units) in enumerate(terms, start=1):
+        attach_kinetics_arrhenius_entry(
+            session, kinetics=total, entry_index=index, a=a, a_units=term_units, n=n, ea_kj_mol=ea
+        )
+    session.flush()
+    return total
+
+
+def test_a_sum_with_a_negative_term_is_evaluated_as_a_sum(db_session):
+    """Kills: a sum dropped from the comparison because one of its terms is negative."""
+    entry = _reaction_entry(db_session)
+    _rate(db_session, entry, 8e12, tmin=1000.0, tmax=1000.0)
+    total = _sum_rate(db_session, entry, [(1e13, 0.0, 0.0, U.cm3_mol_s), (-2e12, 0.0, 0.0, U.cm3_mol_s)])
+    outcome, payload, _ = _run(db_session, total)
+    assert outcome == (O.passed, "rate_within_factor_of_other_calculations")
+    assert _at(payload, 1000.0)["factor"] == pytest.approx(1.0)
+
+
+def test_a_term_that_states_no_unit_takes_the_records(db_session):
+    """Kills: a sum whose terms omit their unit judged as not evaluable."""
+    entry = _reaction_entry(db_session)
+    _rate(db_session, entry, 8e12, tmin=1000.0, tmax=1000.0)
+    total = _sum_rate(db_session, entry, [(1e13, 0.0, 0.0, None), (-2e12, 0.0, 0.0, None)], units=U.cm3_mol_s)
+    outcome, payload, _ = _run(db_session, total)
+    assert outcome == (O.passed, "rate_within_factor_of_other_calculations")
+    assert _at(payload, 1000.0)["factor"] == pytest.approx(1.0)
+
+
+def test_a_sum_that_is_not_above_zero_at_a_grid_temperature_is_not_evaluable_there(db_session):
+    """Kills: a crash, or a rate of zero compared, where a sum is not a rate."""
+    entry = _reaction_entry(db_session)
+    _rate(db_session, entry, 1e10)
+    _rate(db_session, entry, 1e10)
+    negative = _sum_rate(
+        db_session, entry, [(1e10, 0.0, 0.0, U.cm3_mol_s), (-2e10, 0.0, 0.0, U.cm3_mol_s)], tmin=300.0, tmax=2000.0
+    )
+    new = _rate(db_session, entry, 1e10)
+    outcome, payload, _ = _run(db_session, new)
+    assert outcome == (O.passed, "rate_within_factor_of_other_calculations")
+    assert payload["skipped"] == [{"ref": negative.public_ref, "reason": kinetics_outlier.PEER_NOT_EVALUABLE}]
+    outcome, payload, _ = _run(db_session, negative)
+    assert outcome == (O.not_judged, "rate_not_evaluable_not_judged")
+
+
 # -- what is stored -----------------------------------------------------------------------------------------------
 
 

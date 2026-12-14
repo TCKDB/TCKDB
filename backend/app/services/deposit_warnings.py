@@ -163,6 +163,8 @@ REGISTER_ENTRY: dict[str, int] = {
     "network_channel_barrierless_treatment_not_stated": 89,
     "network_fit_error_not_computed": 99,
     "network_fit_error_disagrees_with_stated": 99,
+    "kinetics_arrhenius_sum_not_positive_in_window": 103,
+    "kinetics_arrhenius_sum_near_cancellation": 103,
     "thermo_target_not_stated": 93,
     "thermo_enthalpy_reference_not_stated": 94,
 }

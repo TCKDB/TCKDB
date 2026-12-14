@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.274.0
+
+`RejectionCode` gains `KINETICS_ARRHENIUS_SUM_NOT_POSITIVE` and `KINETICS_ARRHENIUS_SUM_UNITS_DIFFER`. The server now refuses a sum of Arrhenius terms (a DUPLICATE set, or the PLOG entries at one pressure) that is not finite and above zero over its range, or whose terms are in different units; no client behaviour changed. Depends on `tckdb-schemas>=0.211,<0.212`, which carries `judge_arrhenius_sum` for a producer to check a sum first. No migration and no new environment variable.
+
 ## 0.273.0
 
 No client behaviour changed. The server now hashes an attached file as its raw content, so the same idempotency key sent once identity and once zstd (or at another `zstd_level`) is one request and replays; this corrects the 0.265.0 note below. A changed byte, filename or kind under one key is still 409.

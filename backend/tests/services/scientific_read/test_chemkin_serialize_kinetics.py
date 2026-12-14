@@ -226,8 +226,8 @@ def test_multi_arrhenius_emits_one_duplicate_arrhenius_line_per_term():
     # Exactly the two terms, each its own DUPLICATE-marked line.
     assert len(main_lines) == 2
     assert len(dup_lines) == 2
-    assert any("1.00000000E+12" in ln for ln in main_lines)
-    assert any("5.00000000E+11" in ln for ln in main_lines)
+    assert any("1.0000000000000000E+12" in ln for ln in main_lines)
+    assert any("5.0000000000000000E+11" in ln for ln in main_lines)
     # The old bug wrote a single identically-zero rate; assert it is gone.
     for ln in main_lines:
         a_text, n_text, ea_text = ln.split()[-3:]

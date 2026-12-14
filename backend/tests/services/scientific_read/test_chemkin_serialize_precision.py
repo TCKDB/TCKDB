@@ -1,4 +1,4 @@
-"""The CHEMKIN export writes every rate parameter to nine significant figures.
+"""The CHEMKIN export writes every rate parameter to nine significant figures, and A, n and Ea of each term of a sum in full.
 
 Each block type the exporter writes is serialized from a stand-in record, the
 numbers are parsed back out of the text, and they are compared with the stored
@@ -99,6 +99,48 @@ def test_every_multi_arrhenius_term_reproduces_its_stored_parameters():
         _close(written[0], a)
         _close(written[1], n)
         _close(written[2], ea * _KJ_PER_MOL_TO_CAL_PER_MOL)
+
+
+def _digit_for_digit(written, stored):
+    assert written == pytest.approx(stored, rel=1.0e-15, abs=0.0)
+
+
+def test_each_term_of_a_sum_is_written_digit_for_digit_and_keeps_the_sign_of_a():
+    """Kills: nine figures on A, n or Ea of a term of a sum, which moves the sum where its terms nearly cancel."""
+    terms = [(1.2345678912345e13, 0.512345678912345, 10.123456789123), (-1.2345678912344e13, 0.512345678912344, 10.123456789122)]
+    k = _kinetics(
+        model_kind=KineticsModelKind.multi_arrhenius,
+        a_units=ArrheniusAUnits.cm3_mol_s,
+        arrhenius_entries=[_arr_entry(i + 1, *t) for i, t in enumerate(terms)],
+    )
+    body = _body(_hoh_species(), _reaction(["H-e", "O2-e"], ["HO2-e"], k, ref="R1"))
+    lines = [ln for ln in body if "<=>" in ln]
+    for line, (a, n, ea) in zip(lines, terms, strict=True):
+        written = _numbers(line)
+        assert written[0] == a
+        _digit_for_digit(written[1], n)
+        _digit_for_digit(written[2], ea * _KJ_PER_MOL_TO_CAL_PER_MOL)
+    assert _numbers(lines[1])[0] < 0
+
+
+def test_each_plog_entry_is_written_digit_for_digit():
+    """Kills: nine figures on A, n or Ea of a PLOG entry that shares its pressure with another."""
+    rows = [(1.0, 1.2345678912345e13, 0.612345678912345, 4.123456789123), (1.0, -2.3456789123456e12, -0.712345678912345, 5.123456789123)]
+    k = _kinetics(
+        model_kind=KineticsModelKind.plog, a=1.0e13, a_units=ArrheniusAUnits.cm3_mol_s, n=0.0, ea_kj_mol=0.0,
+        plog_entries=[
+            SimpleNamespace(entry_index=i + 1, pressure_bar=p, a=a, a_units=ArrheniusAUnits.cm3_mol_s, n=n, ea_kj_mol=ea)
+            for i, (p, a, n, ea) in enumerate(rows)
+        ],
+    )
+    body = _body(_hoh_species(), _reaction(["H-e", "O2-e"], ["HO2-e"], k, ref="R1"))
+    lines = [ln for ln in body if ln.startswith("    PLOG /")]
+    assert len(lines) == 2
+    for line, (_, a, n, ea) in zip(lines, rows, strict=True):
+        written = _numbers(line)
+        assert written[1] == a
+        _digit_for_digit(written[2], n)
+        _digit_for_digit(written[3], ea * _KJ_PER_MOL_TO_CAL_PER_MOL)
 
 
 def test_falloff_low_troe_and_efficiencies_reproduce_the_stored_values():

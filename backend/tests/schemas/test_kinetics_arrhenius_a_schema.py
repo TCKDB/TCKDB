@@ -123,9 +123,12 @@ def test_multi_arrhenius_with_one_negative_term_among_positives_is_accepted():
     assert [e.a for e in request.arrhenius_entries] == [1.0e13, -2.0e12]
 
 
-def test_multi_arrhenius_with_every_term_negative_is_accepted():
-    """Kills: the summed rate evaluated (the rule judges terms, never the sum)."""
-    assert KineticsUploadRequest(**_multi_request(-1.0e13, -2.0e12))
+def test_multi_arrhenius_with_every_term_negative_is_refused_as_a_sum():
+    """Kills: a sum of negative terms accepted because the per-term rule lets each term have either sign."""
+    with pytest.raises(ValidationError) as caught:
+        KineticsUploadRequest(**_multi_request(-1.0e13, -2.0e12))
+    error = caught.value.errors()[0]["ctx"]["error"]
+    assert error.code == "kinetics_arrhenius_sum_not_positive"
 
 
 @pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
@@ -144,13 +147,13 @@ def test_a_one_term_multi_arrhenius_is_still_refused_by_the_two_term_rule():
 
 def test_two_entries_at_one_pressure_may_have_either_sign():
     """Kills: a PLOG entry judged alone when it shares its pressure."""
-    body = _plog_request((1.0, 3.8e12), (1.0, -8e21), (10.0, 1e13))
+    body = _plog_request((1.0, 3.8e12), (1.0, -8e11), (10.0, 1e13))
     assert len(KineticsUploadRequest(**body).plog_entries) == 3
 
 
-def test_a_published_mechanisms_two_term_plog_with_a_negative_term_is_accepted():
-    """Kills: a legal CHEMKIN duplicate PLOG pressure (3.8e12 and -8e21 at 0.01 atm) refused."""
-    assert KineticsUploadRequest(**_plog_request((0.01, 3.8e12), (0.01, -8e21), (0.1, 5e12)))
+def test_a_two_term_plog_pressure_with_a_negative_term_and_a_positive_sum_is_accepted():
+    """Kills: a CHEMKIN duplicate PLOG pressure refused for holding a negative term."""
+    assert KineticsUploadRequest(**_plog_request((0.01, 3.8e12), (0.01, -8e11), (0.1, 5e12)))
 
 
 @pytest.mark.parametrize("a", [-1e10, 0.0])

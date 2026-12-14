@@ -231,6 +231,8 @@ class RejectionCode(str, Enum):
     INVITE_NOT_FOUND = "invite_not_found"
     IRC_RESULT_NOT_FOUND = "irc_result_not_found"
     KINETICS_ARRHENIUS_A_NOT_POSITIVE = "kinetics_arrhenius_a_not_positive"
+    KINETICS_ARRHENIUS_SUM_NOT_POSITIVE = "kinetics_arrhenius_sum_not_positive"
+    KINETICS_ARRHENIUS_SUM_UNITS_DIFFER = "kinetics_arrhenius_sum_units_differ"
     KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT = "kinetics_bath_gas_at_high_pressure_limit"
     KINETICS_BATH_GAS_DUPLICATE_SPECIES = "kinetics_bath_gas_duplicate_species"
     KINETICS_BATH_GAS_MOLE_FRACTION_SUM = "kinetics_bath_gas_mole_fraction_sum"
@@ -677,6 +679,8 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.INVALID_STRUCTURE_QUERY,
         RejectionCode.INVALID_TEMPERATURE_RANGE,
         RejectionCode.KINETICS_ARRHENIUS_A_NOT_POSITIVE,
+        RejectionCode.KINETICS_ARRHENIUS_SUM_NOT_POSITIVE,
+        RejectionCode.KINETICS_ARRHENIUS_SUM_UNITS_DIFFER,
         RejectionCode.KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT,
         RejectionCode.KINETICS_BATH_GAS_DUPLICATE_SPECIES,
         RejectionCode.KINETICS_BATH_GAS_MOLE_FRACTION_SUM,
@@ -1154,6 +1158,8 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.INVITE_NOT_FOUND: frozenset({404}),
     RejectionCode.IRC_RESULT_NOT_FOUND: frozenset({404}),
     RejectionCode.KINETICS_ARRHENIUS_A_NOT_POSITIVE: frozenset({422}),
+    RejectionCode.KINETICS_ARRHENIUS_SUM_NOT_POSITIVE: frozenset({422}),
+    RejectionCode.KINETICS_ARRHENIUS_SUM_UNITS_DIFFER: frozenset({422}),
     RejectionCode.KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT: frozenset({422}),
     RejectionCode.KINETICS_BATH_GAS_DUPLICATE_SPECIES: frozenset({422}),
     RejectionCode.KINETICS_BATH_GAS_MOLE_FRACTION_SUM: frozenset({422}),

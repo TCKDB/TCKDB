@@ -79,6 +79,8 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from tckdb_schemas.fragments.kinetics_arrhenius import ArrheniusTerm, arrhenius_sum_k
+
 #: CODATA 2018 molar gas constant, J/(mol*K). Matches the value already
 #: used for Arrhenius Ea/R conversion elsewhere in the backend
 #: (``app/services/scientific_read/chemkin_serialize.py``'s
@@ -341,7 +343,7 @@ def evaluate_plog(
     ``pressure_bar`` are located (entries are grouped by
     ``pressure_bar`` first, summing every entry sharing a pressure —
     the Chemkin ``DUPLICATE`` PLOG convention). ``k(T)`` is evaluated at
-    each bracketing pressure via :func:`modified_arrhenius_k`, and the
+    each bracketing pressure via :func:`~tckdb_schemas.fragments.kinetics_arrhenius.arrhenius_sum_k`, and the
     two results are interpolated **linearly in log10(k) against
     log10(P)**:
 
@@ -436,10 +438,7 @@ def evaluate_plog(
                 f"({sorted(units)!r}); refusing to sum them as if they "
                 "shared one unit."
             )
-        return sum(
-            modified_arrhenius_k(temperature_k, a=e.a, n=e.n, ea_kj_mol=e.ea_kj_mol)
-            for e in group
-        )
+        return arrhenius_sum_k(temperature_k, [ArrheniusTerm(e.a, e.n, e.ea_kj_mol) for e in group])
 
     def positive_finite_k(k: float, *, where: str) -> float:
         if not math.isfinite(k) or not (k > 0):

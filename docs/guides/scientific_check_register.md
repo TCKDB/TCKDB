@@ -36,23 +36,23 @@ time, and anchors name the function rather than a line.
 
 | Tier | Entries | Meaning |
 | --- | --- | --- |
-| `block` | 50 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
-| `warn` | 32 | Accepts the payload and records a machine-readable warning. |
+| `block` | 51 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
+| `warn` | 33 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 11 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **101** | |
+| **total** | **103** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
-| `error_envelope` | 51 | the `code` field of the 422 error body — a client can branch on it |
-| `upload_warning` | 33 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+| `error_envelope` | 52 | the `code` field of the 422 error body — a client can branch on it |
+| `upload_warning` | 34 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 14 | *nothing carries a code* |
-| **total** | **101** | |
+| **total** | **103** | |
 
 ## Recorded divergences
 
@@ -1826,6 +1826,35 @@ Checks whose guarantee is narrower than their name suggests.
 - `summed_arrhenius_a_refusal` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py::summed_arrhenius_a_refusal`
 
 **Escape hatch.** Correct the fit or its units, or state the expression as one term of a sum (a DUPLICATE set or several PLOG entries at one pressure) when a negative term is intended.
+
+### 102. A sum of Arrhenius terms (a DUPLICATE set, or the entries of one PLOG pressure) is in one unit of A and is finite and above zero at both ends of the stated temperature range and at about 200 points uniform in 1/T between them, with no tolerance, or, with no stated range, is above zero somewhere on 300 to 3000 K and finite everywhere on it.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `block` |
+| **Code** | `kinetics_arrhenius_sum_not_positive`, `kinetics_arrhenius_sum_units_differ` |
+| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+
+**Enforced at.**
+
+- `judge_arrhenius_sum` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py::judge_arrhenius_sum`
+- `effective_units_refusal` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py::effective_units_refusal`
+
+**Escape hatch.** Correct the terms or their units, or state a narrower tmin_k and tmax_k over which the sum is a rate.
+
+### 103. A sum of Arrhenius terms with no stated range that is not above zero over only part of 300 to 3000 K is stored without a range and warned about, naming the window and the intervals; a sum that falls below a thousandth of its positive terms at an evaluated point is warned about and never refused.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `warn` |
+| **Code** | `kinetics_arrhenius_sum_not_positive_in_window`, `kinetics_arrhenius_sum_near_cancellation` |
+| **Code reaches a client via** | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+
+**Enforced at.**
+
+- `judge_arrhenius_sum` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py::judge_arrhenius_sum`
+
+**Escape hatch.** The deposit is accepted as sent; no temperature range is stored that the depositor did not state.
 
 ---
 

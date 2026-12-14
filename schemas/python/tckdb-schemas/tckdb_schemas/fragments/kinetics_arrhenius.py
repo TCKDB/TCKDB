@@ -1,27 +1,82 @@
-"""The sign rule on an Arrhenius pre-exponential factor, shared by every model that carries one.
+"""The sign rules on an Arrhenius pre-exponential factor and on a sum of expressions, shared by every model.
 
-For one expression ``k(T) = A T^n exp(-Ea/RT)`` has the sign of ``A``, so a lone expression with
-``A <= 0`` is zero or negative at every temperature: a failed fit or a unit or sign slip, never a
-rate constant. A term of a sum (two or more terms at one evaluation point) may have either finite
-sign, because only the sum is a rate. The rule judges single expressions and never evaluates a sum;
-a non-finite ``A`` is refused on every term. Producers can import these functions to check a value
-before sending it.
+For one expression ``k(T) = A (T/T0)^n exp(-Ea/RT)`` has the sign of ``A``, so a lone expression with ``A <= 0`` is
+zero or negative at every temperature: a failed fit or a unit or sign slip, never a rate constant. A term of a sum
+(two or more terms at one evaluation point) may have either finite sign, because only the sum is a rate;
+:func:`arrhenius_a_refusal` judges the lone expression and a non-finite ``A`` on every term.
+
+:func:`judge_arrhenius_sum` judges the sum: it evaluates it at both ends of the stated range and at about 200 points
+uniform in ``1/T`` between them, and a point passes only if ``k`` is finite and above zero. Producers can import these
+functions to check a value before sending it.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Hashable, Iterable
+from collections.abc import Hashable, Iterable, Sequence
+from dataclasses import dataclass
+from dataclasses import field as _dataclass_field
 
 from tckdb_schemas.coded_error import CodedValidationError
 
 #: A lone expression has ``a <= 0``, or any term has a non-finite ``a``.
 W_KINETICS_ARRHENIUS_A_NOT_POSITIVE = "kinetics_arrhenius_a_not_positive"
+#: A sum of expressions is not finite and above zero at a temperature it is judged at.
+W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE = "kinetics_arrhenius_sum_not_positive"
+#: The terms of one sum do not share one unit of ``A``.
+W_KINETICS_ARRHENIUS_SUM_UNITS_DIFFER = "kinetics_arrhenius_sum_units_differ"
+#: A sum with no stated range is not above zero over part of the fixed window.
+W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE_IN_WINDOW = "kinetics_arrhenius_sum_not_positive_in_window"
+#: A sum falls below a thousandth of its positive terms at an evaluated point.
+W_KINETICS_ARRHENIUS_SUM_NEAR_CANCELLATION = "kinetics_arrhenius_sum_near_cancellation"
+
+#: K. Where a sum with no stated range is judged.
+UNSTATED_RANGE_WINDOW_K: tuple[float, float] = (300.0, 3000.0)
+#: Both endpoints and the points between them, uniform in ``1/T``.
+GRID_POINTS = 201
+#: A sum below this fraction of its positive terms is near cancellation.
+NEAR_CANCELLATION_RATIO = 1e-3
+#: J mol-1 K-1.
+GAS_CONSTANT_J_MOL_K = 8.314462618
+
+_LN_MAX_FLOAT = math.log(1.7976931348623157e308)
+_AVOGADRO = 6.02214076e23
+
+#: Reaction order and the factor taking an ``A`` in each unit to cm3, mol, s.
+A_UNIT_FACTORS: dict[str, tuple[int, float]] = {
+    "per_s": (1, 1.0),
+    "cm3_mol_s": (2, 1.0),
+    "cm3_molecule_s": (2, _AVOGADRO),
+    "m3_mol_s": (2, 1e6),
+    "cm6_mol2_s": (3, 1.0),
+    "cm6_molecule2_s": (3, _AVOGADRO**2),
+    "m6_mol2_s": (3, 1e12),
+}
+
+NOT_STATED = "not_stated"
 
 __all__ = [
+    "A_UNIT_FACTORS",
+    "GAS_CONSTANT_J_MOL_K",
+    "GRID_POINTS",
+    "NEAR_CANCELLATION_RATIO",
+    "NOT_STATED",
+    "UNSTATED_RANGE_WINDOW_K",
     "W_KINETICS_ARRHENIUS_A_NOT_POSITIVE",
+    "W_KINETICS_ARRHENIUS_SUM_NEAR_CANCELLATION",
+    "W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE",
+    "W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE_IN_WINDOW",
+    "W_KINETICS_ARRHENIUS_SUM_UNITS_DIFFER",
+    "ArrheniusSumGroup",
+    "ArrheniusSumJudgement",
+    "ArrheniusTerm",
     "arrhenius_a_refusal",
+    "arrhenius_sum_k",
+    "effective_units_refusal",
+    "judge_arrhenius_sum",
+    "judge_arrhenius_sums",
     "summed_arrhenius_a_refusal",
+    "temperature_grid",
 ]
 
 
@@ -68,3 +123,295 @@ def summed_arrhenius_a_refusal(terms: Iterable[tuple[Hashable, str, float | None
         if refusal is not None:
             return refusal
     return None
+
+
+# ---------------------------------------------------------------------------
+# The sum
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ArrheniusTerm:
+    """One term ``a (T/t0_k)^n exp(-ea_kj_mol / RT)``, with ``a`` already in one unit shared by the whole sum."""
+
+    a: float
+    n: float = 0.0
+    ea_kj_mol: float = 0.0
+    t0_k: float = 1.0
+
+
+@dataclass(frozen=True)
+class ArrheniusSumGroup:
+    """The terms of one sum, with the unit each states (``None`` for a term that states none).
+
+    :param field: Path of the terms in the payload, named in a refusal.
+    :param pressure_bar: The PLOG pressure the terms share, or ``None`` for a sum of Arrhenius terms.
+    """
+
+    field: str
+    terms: tuple[ArrheniusTerm, ...]
+    units: tuple[str | None, ...] = ()
+    pressure_bar: float | None = None
+
+
+@dataclass(frozen=True)
+class ArrheniusSumJudgement:
+    """The refusal (or ``None``) and the warnings, each a ``(code, context)`` pair, for one or more sums."""
+
+    refusal: CodedValidationError | None = None
+    warnings: tuple[tuple[str, dict], ...] = _dataclass_field(default_factory=tuple)
+
+
+def temperature_grid(tmin_k: float, tmax_k: float, points: int = GRID_POINTS) -> tuple[float, ...]:
+    """``points`` temperatures from ``tmin_k`` to ``tmax_k`` inclusive, equally spaced in ``1/T``.
+
+    A range of one temperature returns that temperature once.
+    """
+    low, high = sorted((tmin_k, tmax_k))
+    if low == high or points < 2:
+        return (low,)
+    inv_low, inv_high = 1.0 / high, 1.0 / low
+    step = (inv_high - inv_low) / (points - 1)
+    grid = [1.0 / (inv_high - i * step) for i in range(points)]
+    grid[0], grid[-1] = low, high
+    return tuple(grid)
+
+
+def _ln_magnitude(term: ArrheniusTerm, temperature_k: float) -> float:
+    return (
+        math.log(abs(term.a))
+        + term.n * math.log(temperature_k / term.t0_k)
+        - term.ea_kj_mol * 1000.0 / (GAS_CONSTANT_J_MOL_K * temperature_k)
+    )
+
+
+def arrhenius_sum_k(temperature_k: float, terms: Sequence[ArrheniusTerm]) -> float:
+    """The sum of the terms at ``temperature_k``. Never raises: the result can be zero, negative, ``inf`` or ``nan``."""
+    total = 0.0
+    for term in terms:
+        if term.a == 0:
+            continue
+        if not math.isfinite(term.a):
+            total += term.a
+            continue
+        ln_k = _ln_magnitude(term, temperature_k)
+        magnitude = math.inf if ln_k >= _LN_MAX_FLOAT else math.exp(ln_k)
+        total += math.copysign(magnitude, term.a)
+    return total
+
+
+def _log_sum_exp(values: list[float]) -> float:
+    if not values:
+        return -math.inf
+    top = max(values)
+    return top + math.log(sum(math.exp(v - top) for v in values))
+
+
+def _point(temperature_k: float, terms: Sequence[ArrheniusTerm]) -> tuple[str, float]:
+    """``(state, ratio)`` at one temperature: ``ok``, ``not_positive`` or ``not_finite``, and k over its positive terms.
+
+    Judged on the logarithms of the terms, so a sum is neither refused because a positive term underflows nor
+    crashes because one overflows.
+    """
+    positive: list[float] = []
+    negative: list[float] = []
+    for term in terms:
+        if term.a == 0:
+            continue
+        if not math.isfinite(term.a):
+            return "not_finite", math.nan
+        ln_k = _ln_magnitude(term, temperature_k)
+        (positive if term.a > 0 else negative).append(ln_k)
+    if any(math.isnan(v) or v == math.inf for v in positive + negative):
+        return "not_finite", math.nan
+    ln_positive, ln_negative = _log_sum_exp(positive), _log_sum_exp(negative)
+    if max(ln_positive, ln_negative) >= _LN_MAX_FLOAT:
+        return "not_finite", math.nan
+    if not ln_positive > ln_negative:
+        return "not_positive", 0.0
+    return "ok", -math.expm1(ln_negative - ln_positive)
+
+
+def _json_number(value: float) -> float | str:
+    return value if math.isfinite(value) else str(value)
+
+
+def _refusal(
+    state: str,
+    temperature_k: float,
+    terms: Sequence[ArrheniusTerm],
+    *,
+    field: str,
+    pressure_bar: float | None,
+    stated: bool,
+    tmin_k: float,
+    tmax_k: float,
+) -> CodedValidationError:
+    k = arrhenius_sum_k(temperature_k, terms)
+    context: dict = {"field": field}
+    if pressure_bar is not None:
+        context["pressure_bar"] = pressure_bar
+    context.update(
+        {
+            "temperature_k": temperature_k,
+            "k": _json_number(k),
+            "reason": state,
+            "range": "stated" if stated else "window",
+            "tmin_k": tmin_k,
+            "tmax_k": tmax_k,
+        }
+    )
+    where = f"{field} at {pressure_bar} bar" if pressure_bar is not None else field
+    span = f"its stated range {tmin_k:g} to {tmax_k:g} K" if stated else f"{tmin_k:g} to {tmax_k:g} K"
+    what = "is not finite" if state == "not_finite" else "is not above zero"
+    return CodedValidationError(
+        W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE,
+        f"The sum of the terms of {where} {what} at {temperature_k:.6g} K (k = {k!r}); a summed rate must be "
+        f"finite and above zero at every temperature of {span}.",
+        context=context,
+    )
+
+
+def _intervals(temperatures: Sequence[float], failing: Sequence[bool]) -> list[list[float]]:
+    """Each run of failing points widened to its passing neighbours, so it brackets the crossing; clamped at the ends.
+
+    Bounds are rounded outward to 0.1 K, so a rounded bound never falls inside the run.
+    """
+    runs: list[list[float]] = []
+    last_index = len(temperatures) - 1
+    index = 0
+    while index <= last_index:
+        if not failing[index]:
+            index += 1
+            continue
+        end = index
+        while end < last_index and failing[end + 1]:
+            end += 1
+        low, high = temperatures[max(index - 1, 0)], temperatures[min(end + 1, last_index)]
+        runs.append([math.floor(low * 10) / 10, math.ceil(high * 10) / 10])
+        index = end + 1
+    return runs
+
+
+def judge_arrhenius_sum(
+    terms: Sequence[ArrheniusTerm],
+    *,
+    tmin_k: float | None,
+    tmax_k: float | None,
+    field: str,
+    pressure_bar: float | None = None,
+) -> ArrheniusSumJudgement:
+    """Judge one sum of terms, all in one unit, over the stated range or the fixed window.
+
+    With both bounds stated, the sum is evaluated at both ends and at :data:`GRID_POINTS` points uniform in ``1/T``;
+    the first point where it is not finite and above zero refuses the sum, with no tolerance. With either bound
+    missing, the sum is evaluated on :data:`UNSTATED_RANGE_WINDOW_K`: it is refused when it is not finite anywhere in
+    the window or not above zero at every point of it, and stored with a warning naming the window and the
+    temperature intervals where it is not above zero when that holds at only some points. A sum that is above zero
+    at every point but falls below :data:`NEAR_CANCELLATION_RATIO` of its positive terms at one earns a warning, never
+    a refusal. A range is never invented.
+
+    :param field: Path of the terms in the payload, named in a refusal.
+    :param pressure_bar: The PLOG pressure of the terms, named in a refusal; ``None`` for a sum of Arrhenius terms.
+    """
+    stated = tmin_k is not None and tmax_k is not None
+    if tmin_k is not None and tmax_k is not None:
+        low, high = min(tmin_k, tmax_k), max(tmin_k, tmax_k)
+    else:
+        low, high = UNSTATED_RANGE_WINDOW_K
+    grid = temperature_grid(low, high)
+    states = [_point(t, terms) for t in grid]
+
+    def refuse(index: int, state: str) -> ArrheniusSumJudgement:
+        return ArrheniusSumJudgement(
+            refusal=_refusal(
+                state,
+                grid[index],
+                terms,
+                field=field,
+                pressure_bar=pressure_bar,
+                stated=stated,
+                tmin_k=low,
+                tmax_k=high,
+            )
+        )
+
+    if stated:
+        for index, (state, _) in enumerate(states):
+            if state != "ok":
+                return refuse(index, state)
+    else:
+        for index, (state, _) in enumerate(states):
+            if state == "not_finite":
+                return refuse(index, state)
+        if all(state == "not_positive" for state, _ in states):
+            return refuse(0, "not_positive")
+    warnings: list[tuple[str, dict]] = []
+    failing = [state != "ok" for state, _ in states]
+    if any(failing):
+        context = {"window_tmin_k": low, "window_tmax_k": high, "intervals": _intervals(grid, failing)}
+        if pressure_bar is not None:
+            context["pressure_bar"] = pressure_bar
+        warnings.append((W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE_IN_WINDOW, context))
+    else:
+        index = min(range(len(grid)), key=lambda i: states[i][1])
+        ratio = states[index][1]
+        if ratio < NEAR_CANCELLATION_RATIO:
+            context = {
+                "temperature_k": grid[index],
+                "ratio": ratio,
+                "threshold": NEAR_CANCELLATION_RATIO,
+                "tmin_k": low,
+                "tmax_k": high,
+            }
+            if pressure_bar is not None:
+                context["pressure_bar"] = pressure_bar
+            warnings.append((W_KINETICS_ARRHENIUS_SUM_NEAR_CANCELLATION, context))
+    return ArrheniusSumJudgement(warnings=tuple(warnings))
+
+
+def effective_units_refusal(
+    units: Iterable[object | None], *, field: str, pressure_bar: float | None = None
+) -> CodedValidationError | None:
+    """Return the refusal if the terms of one sum do not share one unit of ``A``.
+
+    :param units: The unit each term states, enum members or their string values; ``None`` is a term that states none
+        and counts as a value of its own, since a number of a known unit cannot be summed with one of an unknown unit.
+    """
+    tokens = [NOT_STATED if u is None else str(getattr(u, "value", u)) for u in units]
+    distinct = sorted(set(tokens))
+    if len(distinct) < 2:
+        return None
+    context: dict = {"field": field}
+    if pressure_bar is not None:
+        context["pressure_bar"] = pressure_bar
+    context["units"] = distinct
+    where = f"{field} at {pressure_bar} bar" if pressure_bar is not None else field
+    return CodedValidationError(
+        W_KINETICS_ARRHENIUS_SUM_UNITS_DIFFER,
+        f"The terms of {where} state different units of A ({', '.join(distinct)}); the terms of one sum are in "
+        "one unit.",
+        context=context,
+    )
+
+
+def judge_arrhenius_sums(
+    groups: Sequence[ArrheniusSumGroup], *, tmin_k: float | None, tmax_k: float | None
+) -> ArrheniusSumJudgement:
+    """Judge every group: the units of every group first, then each sum, in input order.
+
+    The first refusal is returned; otherwise the warnings of every group, in input order.
+    """
+    for group in groups:
+        refusal = effective_units_refusal(group.units, field=group.field, pressure_bar=group.pressure_bar)
+        if refusal is not None:
+            return ArrheniusSumJudgement(refusal=refusal)
+    warnings: list[tuple[str, dict]] = []
+    for group in groups:
+        judged = judge_arrhenius_sum(
+            group.terms, tmin_k=tmin_k, tmax_k=tmax_k, field=group.field, pressure_bar=group.pressure_bar
+        )
+        if judged.refusal is not None:
+            return judged
+        warnings.extend(judged.warnings)
+    return ArrheniusSumJudgement(warnings=tuple(warnings))
