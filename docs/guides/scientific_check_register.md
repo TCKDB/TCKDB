@@ -1839,6 +1839,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 - `judge_arrhenius_sum` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py::judge_arrhenius_sum`
 - `effective_units_refusal` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py::effective_units_refusal`
+- `multi_plog_total_refusal` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_plog.py::multi_plog_total_refusal`
 
 **Escape hatch.** Correct the terms or their units, or state a narrower tmin_k and tmax_k over which the sum is a rate.
 

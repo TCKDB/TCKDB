@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.213.0 - 2026-12-14
+
+No schema changed. New in `tckdb_schemas.fragments.kinetics_arrhenius`: `kinetics_sum_groups` (every sum of a kinetics record, from the payload mapping or the model), `arrhenius_entries_sum_group`, `plog_sum_groups`, `plog_terms_sum_groups`, `ea_to_kj_mol` and the tables `EA_TO_KJ_MOL` and `CAL_TO_J`. New module `tckdb_schemas.fragments.kinetics_plog`: `evaluate_plog`, `evaluate_multi_plog`, `PlogEntry`, `EvaluatedKPoint`, `KineticsEvaluationError`, `multi_plog_total_refusal` and `kinetics_sum_refusal`. They give the groups, field paths and refusals the server builds, so a producer judges the sums of a rate the way the server will, with `kinetics_sum_refusal`, before sending. An empty term gives `multi_plog_total_refusal` nothing to judge and it returns `None`. The server calls the same functions; no code, message or outcome changed. No migration and no new environment variable.
+
 ## 0.212.1 - 2026-12-14
 
 No schema changed. A program's stored name is its one canonical spelling: `qchem`, `QChem`, `q-chem` and `Q_Chem` are stored as `Q-Chem`, and Gaussian, ORCA, Molpro, Psi4, xtb, Arkane, CFOUR, TeraChem, NWChem, TURBOMOLE, ARC and RMG are stored the same way whatever case, spacing or separator a depositor or parser wrote. A name not in that table, or with a version after it (`Gaussian 16`), is stored as given. The software ref of a program whose canonical name differs from the spelling it was deposited under changes with the name (`Q-Chem`). New `tckdb_schemas.software.CANONICAL_PROGRAM_NAMES`. No migration and no new environment variable.

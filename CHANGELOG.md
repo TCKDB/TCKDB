@@ -25,6 +25,17 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Schemas: producers build the sum groups and check a `multi_plog` total (Unreleased)
+
+- `tckdb-schemas` 0.213.0 adds `kinetics_sum_groups`, `arrhenius_entries_sum_group`, `plog_sum_groups`,
+  `plog_terms_sum_groups`, `ea_to_kj_mol` (in `tckdb_schemas.fragments.kinetics_arrhenius`) and the PLOG and
+  `multi_plog` evaluator with `multi_plog_total_refusal` and `kinetics_sum_refusal` (new `tckdb_schemas.fragments.kinetics_plog`). A producer
+  builds the same groups, field paths and refusals the server does, from the payload it is about to send.
+- The backend calls them in place of its own copies. No schema, code, message, field path or outcome changed, and
+  `app.chemistry.network_kinetics_eval` and `app.chemistry.units` keep their import paths. No migration and no new
+  environment variable.
+- `tckdb-client` 0.277.0 widens its `tckdb-schemas` window to `>=0.213,<0.214`; no client behaviour changed.
+
 ## Backend: a kinetics contribution bundle carries the whole rate (Unreleased)
 
 - Exporting a `plog`, `multi_plog`, `chebyshev`, `multi_arrhenius`, `lindemann`, `troe` or `sri` record used to abort
