@@ -1827,7 +1827,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Escape hatch.** Correct the fit or its units, or state the expression as one term of a sum (a DUPLICATE set or several PLOG entries at one pressure) when a negative term is intended.
 
-### 102. A sum of Arrhenius terms (a DUPLICATE set, or the entries of one PLOG pressure) is in one unit of A and is finite and above zero at both ends of the stated temperature range and at about 200 points uniform in 1/T between them, with no tolerance, or, with no stated range, is above zero somewhere on 300 to 3000 K and finite everywhere on it.
+### 102. A sum of Arrhenius terms (a DUPLICATE set, the entries of one PLOG pressure, or the PLOG terms of a multi_plog record) is in one unit of A and is finite and above zero at both ends of the stated temperature range and at about 200 points uniform in 1/T between them, with no tolerance, or, with no stated range, is above zero somewhere on 300 to 3000 K and finite everywhere on it.
 
 | Field | Value |
 | --- | --- |

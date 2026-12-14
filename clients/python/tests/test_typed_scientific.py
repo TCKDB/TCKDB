@@ -99,7 +99,7 @@ def test_detail_and_composed_record_types_are_distinct_and_exported() -> None:
     # about what the caller asked for, so it keeps its null.
     for key in ("nasa", "nasa9", "wilhoit", "points", "group_additivity"):
         assert key in ThermoDetailRecord.__annotations__
-    for key in ("plog_entries", "chebyshev", "falloff", "multi_arrhenius"):
+    for key in ("plog_entries", "plog_terms", "chebyshev", "falloff", "multi_arrhenius"):
         assert key in KineticsDetailRecord.__annotations__
     # A correction notice is part of the default detail shape on both product
     # reads, not an opt-in block, so it must be typed as always-present and

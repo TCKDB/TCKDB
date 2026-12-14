@@ -73,6 +73,9 @@ UNCHANGED_DEFAULTS: dict[tuple[str, str], Any] = {
     # kinetics.reversible: NULL is "not stated". A record that states it includes the column in
     # the reproducibility snapshot; the consistency hash leaves it out (``KINETICS_HASH_EXCLUDED_COLUMNS``).
     ("kinetics", "reversible"): None,
+    # kinetics_plog.term_index: an entry stored before the column existed belongs to the one table of a plain PLOG
+    # record, which is term 0. An entry of a multi_plog term (1 or more) includes the column.
+    ("kinetics_plog", "term_index"): 0,
     # network_solve_energy_transfer.scientific_origin / literature_id: a row stored before the columns existed
     # stated no origin, which is NULL. A row that states one includes the column, so its digest differs.
     ("network_solve_energy_transfer", "scientific_origin"): None,

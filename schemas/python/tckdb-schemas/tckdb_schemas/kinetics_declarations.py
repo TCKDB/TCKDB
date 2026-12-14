@@ -136,6 +136,7 @@ _PRESSURE_DEPENDENT_MODELS = frozenset(
         KineticsModelKind.troe.value,
         KineticsModelKind.sri.value,
         KineticsModelKind.plog.value,
+        KineticsModelKind.multi_plog.value,
         KineticsModelKind.chebyshev.value,
     }
 )

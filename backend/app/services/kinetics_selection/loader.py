@@ -42,6 +42,7 @@ from app.db.models.network_pdep import NetworkChannel, NetworkKinetics
 from app.db.models.reaction import ReactionEntry, ReactionEntryStructureParticipant
 from app.db.models.species import Species, SpeciesEntry
 from app.db.models.transition_state import TransitionStateEntry
+from app.services.kinetics_plog_terms import plog_term_spans
 from app.services.kinetics_selection.models import (
     DeterminationFacts,
     KineticsFilters,
@@ -534,6 +535,7 @@ def normalize_rows(
             protocol=protocol,
             arrhenius_terms=len(k.arrhenius_entries),
             plog_pressures_bar=tuple(sorted(p.pressure_bar for p in k.plog_entries)),
+            plog_term_spans_bar=tuple(plog_term_spans(k.plog_entries)) if k.model_kind.value == "multi_plog" else (),
             chebyshev=chebyshev,
             has_falloff=k.falloff is not None,
             efficiencies={collider_refs[e.collider_species_id]: e.efficiency for e in k.third_body_efficiencies},
@@ -548,7 +550,7 @@ def normalize_rows(
             ),
             plog_units=tuple(
                 (e.a_units.value if e.a_units is not None else None)
-                for e in sorted(k.plog_entries, key=lambda e: (e.pressure_bar, e.entry_index))
+                for e in sorted(k.plog_entries, key=lambda e: (e.term_index, e.pressure_bar, e.entry_index))
             ),
             falloff=(
                 {
