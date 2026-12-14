@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest"
 import type { LevelOfTheory } from "../api/scientificSchemas"
 import type { ShapeCalculation, ShapeEnergy, ShapeRow } from "./conformerGallery"
-import { numberCalculations } from "./shapeGrouping"
-import { distinctDigits, groupShape, groupSpreads, shapeItems, shapeRowsOf } from "./shapeTable"
+import { calculationOrder } from "./shapeGrouping"
+import { calculationLinkNames, distinctDigits, groupShape, groupSpreads, memberDates, shapeItems, shapeRowsOf } from "./shapeTable"
 
 const level = (ref: string): LevelOfTheory => ({ method: "b3lyp", basis: "def2tzvp", level_of_theory_ref: ref }) as LevelOfTheory
 
 function calculation(ref: string, extra: Partial<ShapeCalculation> = {}): ShapeCalculation {
-    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", workflowTool: null, review: "not_reviewed", ...extra }
+    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", workflowTool: null, review: "not_reviewed", createdAt: null, ...extra }
 }
 
 function energy(ref: string, hartree: number | null, extra: Partial<ShapeEnergy> = {}): ShapeEnergy {
@@ -21,7 +21,7 @@ const row = (foundBy: ShapeCalculation[], energies: ShapeEnergy[], observationRe
 
 const table = (rows: ShapeRow[]) => {
     const items = shapeItems(rows)
-    return { items, numbers: numberCalculations(rows), groups: groupShape(items, numberCalculations(rows)) }
+    return { items, order: calculationOrder(rows), groups: groupShape(items, calculationOrder(rows)) }
 }
 
 describe("shapeItems", () => {
@@ -53,13 +53,74 @@ describe("shapeItems", () => {
     })
 })
 
+describe("shapeItems keeps the deposit time", () => {
+    it("copies createdAt from listed calculations and from energies", () => {
+        const items = shapeItems([row([calculation("c_f", { type: "freq", createdAt: "2026-11-09T18:33:55" })], [energy("c_sp", -1, { createdAt: "2026-11-10T08:10:12" })])])
+        expect(items.map((item) => item.createdAt)).toEqual(["2026-11-09T18:33:55", "2026-11-10T08:10:12"])
+    })
+})
+
+describe("memberDates", () => {
+    const at = (createdAt: string | null) => calculation("c", { createdAt })
+
+    it("is null for one member and for members deposited on the same day", () => {
+        expect(memberDates([at("2026-11-09T01:00:00")])).toBeNull()
+        expect(memberDates([at("2026-11-09T01:00:00"), at("2026-11-09T23:59:59.5")])).toBeNull()
+        expect(memberDates([at(null), at(null)])).toBeNull()
+    })
+
+    it("gives each member's day when they differ, and says when one is missing", () => {
+        expect(memberDates([at("2026-11-09T18:33:55.037105"), at("2026-11-10T08:10:12")])).toEqual(["2026-11-09", "2026-11-10"])
+        expect(memberDates([at("2026-11-09T18:33:55"), at(null)])).toEqual(["2026-11-09", "date not recorded"])
+    })
+})
+
+describe("calculationLinkNames", () => {
+    const namesOf = (rows: ShapeRow[]) => {
+        const items = shapeItems(rows)
+        const order = calculationOrder(rows)
+        const tableRows = groupShape(items, order).flatMap((group) => shapeRowsOf(group.items, order))
+        return calculationLinkNames(tableRows, tableRows.flatMap((entry) => (entry.first.level ? [entry.first.level] : [])))
+    }
+
+    it("says kind, level, program and energy, and the place of a member in its row", () => {
+        const names = namesOf([row([], [energy("c1", -40.1), energy("c2", -40.1), optEnergy("c3", -40.5)])])
+        expect(names.get("c1")).toBe("View calculation: single-point energy, b3lyp/def2tzvp, Gaussian 16, −40.100000 hartree, 1 of 2")
+        expect(names.get("c2")).toBe("View calculation: single-point energy, b3lyp/def2tzvp, Gaussian 16, −40.100000 hartree, 2 of 2")
+        expect(names.get("c3")).toBe("View calculation: optimisation, b3lyp/def2tzvp, Gaussian 16, −40.500000 hartree")
+    })
+
+    it("says what is missing and names the tool and an unusual kind of energy", () => {
+        const names = namesOf([row([calculation("c_f", { type: "freq", level: null, levelRef: null, levelLabel: null, program: null, workflowTool: "ARC 1.0" })], [energy("c_sp", null, { energyKind: "correction" })])])
+        expect(names.get("c_f")).toBe("View calculation: frequency, level not recorded, program not recorded, run by ARC 1.0, no energy")
+        expect(names.get("c_sp")).toBe("View calculation: single-point energy (correction), b3lyp/def2tzvp, Gaussian 16, energy not recorded")
+    })
+
+    it("tells apart calculations that read alike, by review, then deposit day, then place", () => {
+        const names = namesOf([row([], [
+            energy("a1", -40.1), energy("a2", -40.1, { review: "approved" }),
+            energy("b1", -40.2, { review: "approved", levelRef: "lot_x", createdAt: "2026-11-09T01:00:00" }),
+            energy("b2", -40.2, { review: "approved", levelRef: "lot_y", createdAt: "2026-11-10T01:00:00" }),
+            energy("d1", -40.3, { review: "approved", levelRef: "lot_p" }),
+            energy("d2", -40.3, { review: "approved", levelRef: "lot_q" }),
+        ])])
+        const all = [...names.values()]
+        expect(new Set(all).size).toBe(all.length)
+        expect(names.get("a2")).toContain("approved")
+        expect(names.get("b1")).toContain("2026-11-09")
+        expect(names.get("d1")).toContain("1 of 2 alike")
+        expect(names.get("d2")).toContain("2 of 2 alike")
+        expect(all.join(" ")).not.toMatch(/\b(a1|b2|lot_x)\b/)
+    })
+})
+
 describe("groupShape", () => {
     it("groups by level ref, program and workflow tool, in the order of each group's first calculation", () => {
-        const { groups, numbers } = table([row(
+        const { groups, order } = table([row(
             [calculation("c_opt"), calculation("c_freq", { type: "freq" })],
             [optEnergy("c_opt", -40.5), energy("c_sp", -40.9, { levelRef: "lot_b" }), energy("c_sp2", -40.9, { program: "ORCA 6.0.0" }), energy("c_sp3", -40.9, { workflowTool: "ARC 1.0" })],
         )])
-        expect(groups.map((group) => group.items.map((item) => numbers.get(item.ref)))).toEqual([[1, 2], [3], [4], [5]])
+        expect(groups.map((group) => group.items.map((item) => order.get(item.ref)))).toEqual([[1, 2], [3], [4], [5]])
     })
 
     it("collapses identical kind, energy kind, value and review into one row that keeps every member", () => {
@@ -69,11 +130,11 @@ describe("groupShape", () => {
     })
 
     it("orders rows by kind, then by the first calculation of the row", () => {
-        const { groups, numbers } = table([row(
+        const { groups, order } = table([row(
             [calculation("c_freq", { type: "freq" })],
             [energy("c_sp", -40.1), optEnergy("c_opt", -40.5)],
         )])
-        const rows = shapeRowsOf(groups[0].items, numbers)
+        const rows = shapeRowsOf(groups[0].items, order)
         expect(rows.map((entry) => entry.type)).toEqual(["opt", "freq", "sp"])
     })
 

@@ -1,12 +1,12 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { Link } from "react-router-dom"
 import { spreadText, type ShapeCalculation, type ShapeRow, type SpreadLine } from "../domain/conformerGallery"
-import { numberCalculations, type CalculationNumbers } from "../domain/shapeGrouping"
-import { energyText, groupShape, groupSpreads, kindWords, shapeItems, shapeRowsOf, type ShapeItem } from "../domain/shapeTable"
+import { calculationOrder } from "../domain/shapeGrouping"
+import { calculationLinkNames, energyText, groupShape, groupSpreads, kindWords, memberDates, shapeItems, shapeRowsOf, USUAL_ENERGY_KIND, type ShapeItem, type ShapeTableRow } from "../domain/shapeTable"
 import { words } from "../domain/provenanceFormat"
 import { useAnnounce } from "../hooks/useAnnounce"
 import type { SinglePointsState } from "../hooks/useSpeciesSinglePoints"
 import { LevelLabel, LevelLabelScope } from "./LevelLabel"
-import { RecordLink } from "./RecordLink"
 import { ReviewChip } from "./ReviewChip"
 import { TableScroll } from "./TableScroll"
 import { ValueLink } from "./ValueLink"
@@ -15,9 +15,9 @@ import { FilterChips, FilterSummary, type FilterChip } from "./table/FilterSumma
 import type { FacetOption } from "./table/FacetMenu"
 import { applyShapeFilters, offeredNames, SHAPE_FACETS, shapeFacetViews } from "./table/shapeFacets"
 import { useTableUrlState } from "./table/useTableUrlState"
+import "../record-link.css"
 import "../record-table.css"
 
-const USUAL_ENERGY_KIND = { sp: "electronic_energy", opt: "final_energy" } as const
 const SPREAD_WORDS = { sp: "single-point energies", opt: "final energies of the optimisation" } as const
 const CALCULATIONS = { one: "calculation", many: "calculations" }
 const COLUMNS = 4
@@ -42,18 +42,31 @@ function KindWords({ item }: { item: ShapeItem }) {
     return <>{kindWords(item.type)}{unusual && <> ({unusual})</>}</>
 }
 
-/** "Calculation 1, 2, 3": each number links to its own calculation. */
-function CalculationLinks({ members, numbers }: { members: readonly ShapeCalculation[]; numbers: CalculationNumbers }) {
-    const ordered = [...members].sort((a, b) => (numbers.get(a.ref) ?? 0) - (numbers.get(b.ref) ?? 0))
+/**
+ * A row's calculations: one link for a single calculation; for identical calculations a toggle that lists one link each.
+ * A deposit date follows each link only where the members were deposited on different days.
+ */
+function CalculationLinks({ row, names, open, onToggle }: { row: ShapeTableRow; names: ReadonlyMap<string, string>; open: boolean; onToggle: () => void }) {
+    const listId = useId()
+    const link = (ref: string) => <Link className="record-link" to={`/calculations/${ref}`} aria-label={names.get(ref)}>View calculation</Link>
+    if (row.members.length === 1) return link(row.first.ref)
+    const dates = memberDates(row.members)
     return (
         <>
-            {ordered.length === 1 ? "Calculation " : "Calculations "}
-            {ordered.map((member, index) => (
-                <Fragment key={member.ref}>
-                    {index > 0 && ", "}
-                    <RecordLink kind="calculation" to={`/calculations/${member.ref}`} label={`Calculation ${numbers.get(member.ref)}`}>{numbers.get(member.ref)}</RecordLink>
-                </Fragment>
-            ))}
+            <button type="button" className="record-table-same-toggle" aria-expanded={open} aria-controls={open ? listId : undefined} onClick={onToggle}>
+                <span className="record-table-group-mark" aria-hidden="true">{open ? "▾" : "▸"}</span>{" "}
+                {row.members.length} identical calculations
+            </button>
+            {open && (
+                <ul className="shape-calc-members" id={listId}>
+                    {row.members.map((member, index) => (
+                        <li key={member.ref}>
+                            {link(member.ref)}
+                            {dates && <span className="shape-calc-date">{dates[index]}</span>}
+                        </li>
+                    ))}
+                </ul>
+            )}
         </>
     )
 }
@@ -78,8 +91,7 @@ const countOf = (items: readonly ShapeItem[]): string => `${items.length} ${item
 
 /**
  * Every calculation run on one shape and the energy each gave, in one table grouped by level of theory, program and
- * workflow tool. Identical calculations share one row and each keeps its own numbered link; a calculation has one
- * number however the table is filtered. Nothing is picked or averaged; a spread is stated only between energies of one
+ * workflow tool. Identical calculations share one row and each keeps its own link. Nothing is picked or averaged; a spread is stated only between energies of one
  * kind at one level, program and tool, and only for what the filters leave.
  */
 export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimisations }: {
@@ -94,11 +106,28 @@ export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimis
     const announce = useAnnounce()
     const url = useTableUrlState("shape", SHAPE_FACETS)
     const { filters } = url.state
-    const numbers = useMemo(() => numberCalculations(rows), [rows])
+    const order = useMemo(() => calculationOrder(rows), [rows])
     const items = useMemo(() => shapeItems(rows), [rows])
     const shown = useMemo(() => applyShapeFilters(items, filters), [items, filters])
-    const groups = useMemo(() => groupShape(items, numbers), [items, numbers])
+    const groups = useMemo(() => groupShape(items, order), [items, order])
     const shownRefs = useMemo(() => new Set(shown.map((item) => item.ref)), [shown])
+    const shownGroups = useMemo(() => groups.flatMap((group) => {
+        const inGroup = group.items.filter((item) => shownRefs.has(item.ref))
+        return inGroup.length === 0 ? [] : [{ group, inGroup, tableRows: shapeRowsOf(inGroup, order) }]
+    }), [groups, shownRefs, order])
+    const linkNames = useMemo(() => {
+        const tableRows = shownGroups.flatMap((entry) => entry.tableRows)
+        return calculationLinkNames(tableRows, tableRows.flatMap((row) => (row.first.level ? [row.first.level] : [])))
+    }, [shownGroups])
+    // Which rows are open is page state, not part of the URL; a row that is no longer shown comes back closed.
+    const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+    const shownKeys = useMemo(() => new Set(shownGroups.flatMap((entry) => entry.tableRows.map((row) => row.first.ref))), [shownGroups])
+    if ([...opened].some((key) => !shownKeys.has(key))) setOpened(new Set([...opened].filter((key) => shownKeys.has(key))))
+    const flip = (key: string) => setOpened((current) => {
+        const next = new Set(current)
+        if (!next.delete(key)) next.add(key)
+        return next
+    })
     // An option the reader ticked keeps its words when another shape does not have it.
     const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
     const offered = useMemo(() => offeredNames(shapeFacetViews(items, filters)), [items, filters])
@@ -173,31 +202,27 @@ export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimis
                                 </tr>
                             </tbody>
                         )}
-                        {groups.map((group) => {
-                            const inGroup = group.items.filter((item) => shownRefs.has(item.ref))
-                            if (inGroup.length === 0) return null
-                            return (
-                                <tbody key={group.key}>
-                                    <tr className="shape-group-header">
-                                        <th scope="rowgroup" colSpan={COLUMNS}>
-                                            <div className="shape-group-label">
-                                                <span className="shape-group-where"><Where calculation={group.first} /></span>
-                                                <span className="shape-group-count">· {countOf(inGroup)}</span>
-                                                {groupSpreads(inGroup).map((line) => <Spread key={`${line.kind}-${line.energyKind}`} line={line} />)}
-                                            </div>
-                                        </th>
+                        {shownGroups.map(({ group, inGroup, tableRows }) => (
+                            <tbody key={group.key}>
+                                <tr className="shape-group-header">
+                                    <th scope="rowgroup" colSpan={COLUMNS}>
+                                        <div className="shape-group-label">
+                                            <span className="shape-group-where"><Where calculation={group.first} /></span>
+                                            <span className="shape-group-count">· {countOf(inGroup)}</span>
+                                            {groupSpreads(inGroup).map((line) => <Spread key={`${line.kind}-${line.energyKind}`} line={line} />)}
+                                        </div>
+                                    </th>
+                                </tr>
+                                {tableRows.map((row) => (
+                                    <tr key={row.first.ref}>
+                                        <th scope="row"><KindWords item={row.first} /></th>
+                                        <td><EnergyCell item={row.first} digits={row.digits} singlePoints={singlePoints} optimisations={optimisations} /></td>
+                                        <td><CalculationLinks row={row} names={linkNames} open={opened.has(row.first.ref)} onToggle={() => flip(row.first.ref)} /></td>
+                                        <td>{row.first.review ? <ReviewChip status={row.first.review} explain={false} /> : <span className="shape-energy-absent">Not recorded</span>}</td>
                                     </tr>
-                                    {shapeRowsOf(inGroup, numbers).map((row) => (
-                                        <tr key={row.first.ref}>
-                                            <th scope="row"><KindWords item={row.first} /></th>
-                                            <td><EnergyCell item={row.first} digits={row.digits} singlePoints={singlePoints} optimisations={optimisations} /></td>
-                                            <td><CalculationLinks members={row.members} numbers={numbers} /></td>
-                                            <td>{row.first.review ? <ReviewChip status={row.first.review} explain={false} /> : <span className="shape-energy-absent">Not recorded</span>}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            )
-                        })}
+                                ))}
+                            </tbody>
+                        ))}
                     </table>
                 </TableScroll>
             </LevelLabelScope>

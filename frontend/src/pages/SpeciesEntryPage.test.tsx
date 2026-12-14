@@ -1791,6 +1791,11 @@ describe("species-entry page: calculations of the selected shape", () => {
         expect(headers.some((text) => /run by ARC 1\.1\.0/.test(text))).toBe(true)
         expect(headers.join(" ")).not.toMatch(/spread of single-point/)
         expect(within(shapeSection()).getAllByText(/This order is not a recommendation/).length).toBeGreaterThan(0)
+        expect(table.textContent ?? "").not.toMatch(/Calculations? \d/)
+        const open = within(table).getAllByRole("link", { name: /^View calculation/ })
+        expect(open.length).toBeGreaterThan(0)
+        expect(new Set(open.map((link) => link.getAttribute("aria-label"))).size).toBe(open.length)
+        expect(table.querySelector('a[href="/calculations/calc_opt_1a"]:not(.value-link)')).toHaveTextContent("View calculation")
     })
 
     it("states no spread between energies at different levels", async () => {
