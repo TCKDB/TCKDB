@@ -195,3 +195,87 @@ def test_a_reference_tier_complete_record_is_still_named_beside_additive_compone
     assert gap["reason_code"] == "only_reference_tier"
     assert "name it in kinetics_refs" in gap["detail"]
     assert gap["detail"].endswith("1 additive component, one term of a summed rate, was also left out.")
+
+
+LOW = {"min_review_status": "not_reviewed"}
+NAME_IT = "name it in kinetics_refs"
+
+
+def _reference_complete(session, entry):
+    return make_kinetics(session, reaction_entry=entry, direction=KineticsDirection.forward, backed=False)
+
+
+def _reference_component(session, entry, determination=None):
+    return make_additive_component(
+        session,
+        reaction_entry=entry,
+        determination=determination,
+        direction=KineticsDirection.forward,
+        a=7.0e-13,
+        backed=False,
+    )
+
+
+def _kinetics_gaps(manifest):
+    return [g for g in manifest["gaps"] if g["kind"] == "kinetics"]
+
+
+@FORMATS
+def test_reference_tier_components_alone_are_an_additive_gap_not_a_nameable_record(
+    client, db_session, login_as, _api_curator_user, fmt, mechanism
+):
+    entry = _reaction_entry(db_session, "N", "NO")
+    first = _reference_component(db_session, entry)
+    _reference_component(db_session, entry, determination=first.determination)
+    login_as(_api_curator_user)
+
+    resp = client.post(f"{EXPORT}/{fmt}", json={"seed": {"reaction_refs": [entry.public_ref]}, **LOW})
+
+    _, manifest = _package(resp, mechanism)
+    assert _kinetics_gaps(manifest) == [
+        {"kind": "kinetics", "ref": entry.public_ref, "detail": GAP_DETAIL, "reason_code": "additive_component_not_total_rate"}
+    ]
+    assert manifest["reference_tier"]["not_shown"] == 0
+
+
+@FORMATS
+def test_reference_tier_components_beside_an_approved_complete_record_are_not_offered(
+    client, db_session, login_as, _api_curator_user, fmt, mechanism
+):
+    entry, complete, _ = _complete_and_component(db_session)
+    _reference_component(db_session, entry)
+    login_as(_api_curator_user)
+
+    resp = client.post(f"{EXPORT}/{fmt}", json={"seed": {"reaction_refs": [entry.public_ref]}, **LOW})
+
+    text, manifest = _package(resp, mechanism)
+    assert resp.headers["X-TCKDB-Reaction-Lines"] == "1"
+    assert _writes(fmt, text, complete, COMPLETE_A)
+    assert not _kinetics_gaps(manifest)
+    assert manifest["reference_tier"]["not_shown"] == 0
+
+
+@FORMATS
+def test_a_reference_tier_complete_record_is_still_named_beside_a_reference_tier_component(
+    client, db_session, login_as, _api_curator_user, fmt, mechanism
+):
+    entry = _reaction_entry(db_session, "N", "NO")
+    complete = _reference_complete(db_session, entry)
+    _reference_component(db_session, entry)
+    login_as(_api_curator_user)
+    body = {"seed": {"reaction_refs": [entry.public_ref]}, **LOW}
+
+    _, manifest = _package(client.post(f"{EXPORT}/{fmt}", json=body), mechanism)
+
+    (gap,) = _kinetics_gaps(manifest)
+    assert gap["reason_code"] == "only_reference_tier" and NAME_IT in gap["detail"]
+    assert manifest["reference_tier"]["not_shown"] == 1
+
+    named = client.post(
+        f"{EXPORT}/{fmt}", json={**body, "kinetics_refs": [complete.public_ref]}, params={"include_reference": "true"}
+    )
+
+    _, manifest = _package(named, mechanism)
+    assert not _kinetics_gaps(manifest)
+    assert [r["ref"] for r in manifest["reference_records"]] == [complete.public_ref]
+    assert manifest["reference_tier"]["not_shown"] == 0

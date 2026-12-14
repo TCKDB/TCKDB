@@ -240,6 +240,9 @@ class ReferenceTally:
     def update(self, other: ReferenceTally) -> None:
         self.seen |= other.seen
 
+    def discard(self, record_type: SubmissionRecordType, record_ids: Collection[int]) -> None:
+        self.seen = {item for item in self.seen if item[0] is not record_type or item[1] not in record_ids}
+
     def discard_type(self, record_type: SubmissionRecordType) -> None:
         self.seen = {item for item in self.seen if item[0] is not record_type}
 
@@ -1455,19 +1458,24 @@ def _build_reaction_record(
         left_out=kin_left,
         admit=(admit or {}).get(SubmissionRecordType.kinetics, ()),
     )
-    tally.update(kin_left)
     components_left_out = 0
-    if total_rates_only and kin_ids:
+    reference_components = 0
+    if total_rates_only:
+        left_ids = {kid for _, kid in kin_left.seen}
         component_ids = set(
             session.scalars(
                 select(Kinetics.id).where(
-                    Kinetics.id.in_(kin_ids),
+                    Kinetics.id.in_(left_ids.union(kin_ids)),
                     Kinetics.representation_role == KineticsRepresentationRole.additive_component,
                 )
             )
         )
-        components_left_out = len(component_ids)
+        # A component is no rate, so it is neither a candidate nor offered as nameable in the tally.
+        reference_components = len(left_ids & component_ids)
+        kin_left.discard(SubmissionRecordType.kinetics, component_ids)
+        components_left_out = len(component_ids.intersection(kin_ids))
         kin_ids = [kid for kid in kin_ids if kid not in component_ids]
+    tally.update(kin_left)
     # Batch-load the chosen kinetics rows WITH their pressure-dependent /
     # third-body children (and collider species) eager-loaded, so the
     # session-less ``SelectedKinetics.to_dict`` never triggers a lazy load
@@ -1504,7 +1512,7 @@ def _build_reaction_record(
             gap = _only_reference_gap("kinetics", entry.public_ref, kin_left, can_name=can_name)
             if components_left_out:
                 gap.detail += f" {terms.capitalize()}, one term of a summed rate, {verb} also left out."
-        elif components_left_out:
+        elif components_left_out or reference_components:
             gap = ExportGap(
                 "kinetics",
                 entry.public_ref,
