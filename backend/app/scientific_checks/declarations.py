@@ -1914,10 +1914,10 @@ CHECK_A_SUMMED_ARRHENIUS_RATE_IS_POSITIVE_AND_FINITE_OVER_ITS_RANGE = Scientific
     sort_key=2,
     code=(W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE, W_KINETICS_ARRHENIUS_SUM_UNITS_DIFFER),
     asserts=(
-        "A sum of Arrhenius terms (a DUPLICATE set, or the entries of one PLOG pressure) is in one unit of A and is "
-        "finite and above zero at both ends of the stated temperature range and at about 200 points uniform in 1/T "
-        "between them, with no tolerance, or, with no stated range, is above zero somewhere on 300 to 3000 K and "
-        "finite everywhere on it."
+        "A sum of Arrhenius terms (a DUPLICATE set, the entries of one PLOG pressure, or the PLOG terms of a "
+        "multi_plog record) is in one unit of A and is finite and above zero at both ends of the stated temperature "
+        "range and at about 200 points uniform in 1/T between them, with no tolerance, or, with no stated range, is "
+        "above zero somewhere on 300 to 3000 K and finite everywhere on it."
     ),
     tier=CheckTier.block,
     channel=CodeChannel.error_envelope,

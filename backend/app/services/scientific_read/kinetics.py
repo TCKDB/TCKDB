@@ -101,6 +101,7 @@ from app.schemas.reads.scientific_kinetics import (
     KineticsUncertainty,
     MultiArrheniusTerm,
     PlogEntryBlock,
+    PlogTermBlock,
     PressureCoverage,
     ReactionPathDegeneracy,
     RequestEcho,
@@ -110,6 +111,7 @@ from app.schemas.reads.scientific_kinetics import (
 from app.services.calculation_levels import RoleCalcInfo, derive_levels
 from app.services.composite_verification import verify_composite_calculations
 from app.services.deposit_warnings import deposit_warning_envelope
+from app.services.kinetics_plog_terms import plog_pressure_window, plog_terms_of
 from app.services.reaction_orientation import rate_orientations
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.catalogue_names import catalogue_names
@@ -305,11 +307,11 @@ def _pressure_coverage(
             record_pressure_bar=kinetics.pressure_bar,
         )
 
-    if kinetics.model_kind == KineticsModelKind.plog:
-        pressures = [entry.pressure_bar for entry in kinetics.plog_entries]
-        if not pressures:
+    if kinetics.model_kind in (KineticsModelKind.plog, KineticsModelKind.multi_plog):
+        window = plog_pressure_window(kinetics.plog_entries)
+        if window is None:
             return None
-        pmin, pmax = min(pressures), max(pressures)
+        pmin, pmax = window
         if not pmin <= requested_pressure_bar <= pmax:
             return None
         return PressureCoverage(
@@ -764,6 +766,7 @@ def get_reaction_kinetics(
                     if "interpretations" in includes else None
                 ),
                 plog_entries=_plog_blocks(k),
+                plog_terms=_plog_term_blocks(k),
                 chebyshev=_chebyshev_block(k),
                 falloff=_falloff_block(k),
                 third_body_efficiencies=_third_body_blocks(k, collider_refs),
@@ -1635,20 +1638,34 @@ def _species_refs(session: Session, species_ids: set[int]) -> dict[int, str]:
 # ---------------------------------------------------------------------------
 
 
+def _plog_entry_block(pe) -> PlogEntryBlock:
+    return PlogEntryBlock(
+        entry_index=pe.entry_index,
+        pressure_bar=pe.pressure_bar,
+        A=pe.a,
+        A_units=pe.a_units,
+        n=pe.n,
+        Ea_kj_mol=pe.ea_kj_mol,
+    )
+
+
 def _plog_blocks(kinetics: Kinetics) -> list[PlogEntryBlock] | None:
-    """PLOG pressure entries, ordered by ``entry_index`` (ORM order_by)."""
-    if not kinetics.plog_entries:
+    """The one PLOG table of a plain ``plog`` record, ordered by ``entry_index`` (ORM order_by).
+
+    ``None`` for a ``multi_plog`` record: its entries belong to terms and are read by :func:`_plog_term_blocks`.
+    """
+    if kinetics.model_kind == KineticsModelKind.multi_plog or not kinetics.plog_entries:
+        return None
+    return [_plog_entry_block(pe) for pe in kinetics.plog_entries]
+
+
+def _plog_term_blocks(kinetics: Kinetics) -> list[PlogTermBlock] | None:
+    """The terms of a ``multi_plog`` record by ``term_index``, each with its entries by ``entry_index``."""
+    if kinetics.model_kind != KineticsModelKind.multi_plog or not kinetics.plog_entries:
         return None
     return [
-        PlogEntryBlock(
-            entry_index=pe.entry_index,
-            pressure_bar=pe.pressure_bar,
-            A=pe.a,
-            A_units=pe.a_units,
-            n=pe.n,
-            Ea_kj_mol=pe.ea_kj_mol,
-        )
-        for pe in kinetics.plog_entries
+        PlogTermBlock(term_index=term_index, entries=[_plog_entry_block(pe) for pe in entries])
+        for term_index, entries in plog_terms_of(kinetics.plog_entries)
     ]
 
 

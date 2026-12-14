@@ -440,6 +440,7 @@ _STANDALONE_ONLY_BY_DESIGN = frozenset(
         "chebyshev",
         "falloff",
         "plog_entries",
+        "plog_terms",
         "third_body_efficiencies",
     }
 )

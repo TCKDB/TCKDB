@@ -1765,7 +1765,8 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py",
             shape=Shape.relationship,
             note=(
-                "A sum of Arrhenius terms (a DUPLICATE set, or the PLOG entries sharing one pressure) is not finite "
+                "A sum of Arrhenius terms (a DUPLICATE set, the PLOG entries sharing one pressure, or the total of the "
+                "PLOG terms of a multi_plog record) is not finite "
                 "and above zero at a temperature it is judged at: both ends of the stated range and points uniform "
                 "in 1/T between them, or the 300 to 3000 K window when a bound is missing and the sum is not above "
                 "zero there at any point, or not finite at one. context carries field, pressure_bar (PLOG only), "
@@ -1775,7 +1776,8 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py",
             shape=Shape.relationship,
             note=(
-                "The terms of one sum of Arrhenius terms (a DUPLICATE set, or the PLOG entries sharing one pressure) "
+                "The terms of one sum of Arrhenius terms (a DUPLICATE set, the PLOG entries sharing one pressure, or "
+                "the entries of all the terms of a multi_plog record) "
                 "state different units of A once an omitted unit takes the record's, or the fit's rate_units. "
                 "context carries field, pressure_bar (PLOG only) and units (the distinct values, not_stated for "
                 "an omitted one)."

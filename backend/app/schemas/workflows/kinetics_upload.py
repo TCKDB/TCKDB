@@ -1,15 +1,19 @@
 import math
-from typing import Self
+from typing import Annotated, Self
 
 from pydantic import ConfigDict, Field, StrictBool, field_validator, model_validator
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.fragments.kinetics_arrhenius import (
     A_UNIT_FACTORS,
+    UNSTATED_RANGE_WINDOW_K,
+    W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE,
     ArrheniusSumGroup,
     ArrheniusTerm,
     arrhenius_a_refusal,
+    effective_units_refusal,
     judge_arrhenius_sums,
     summed_arrhenius_a_refusal,
+    temperature_grid,
 )
 from tckdb_schemas.fragments.kinetics_bath_gas import (
     KineticsBathGasUpload,
@@ -36,6 +40,7 @@ from tckdb_schemas.kinetics_declarations import (
 )
 from tckdb_schemas.rights import DepositRights
 
+from app.chemistry.network_kinetics_eval import KineticsEvaluationError, PlogEntry, evaluate_multi_plog
 from app.chemistry.units import (
     convert_ea_to_kj_mol,
     validate_a_units_for_molecularity,
@@ -443,6 +448,14 @@ class KineticsUploadRequest(SchemaBase):
         default_factory=list
     )
     plog_entries: list[PlogEntryUpload] = Field(default_factory=list)
+    plog_terms: list[Annotated[list[PlogEntryUpload], Field(min_length=1)]] = Field(
+        default_factory=list,
+        description=(
+            "The terms of a multi_plog record, at least two: each is a complete PLOG table (its own pressure grid, "
+            "entries at one pressure summed) and the rate is the sum of the terms' PLOG values. Required for "
+            "multi_plog and refused for every other model_kind."
+        ),
+    )
     arrhenius_entries: list[MultiArrheniusEntryUpload] = Field(default_factory=list)
     chebyshev: ChebyshevUpload | None = None
     note: str | None = None
@@ -534,6 +547,25 @@ class KineticsUploadRequest(SchemaBase):
         return self
 
     @model_validator(mode="after")
+    def validate_multi_plog(self) -> Self:
+        """Bind ``multi_plog`` to its terms: at least two, no scalar ``a``, unique ``entry_index`` inside a term."""
+        if self.model_kind != KineticsModelKind.multi_plog:
+            return self
+        if len(self.plog_terms) < 2:
+            raise ValueError(
+                "model_kind='multi_plog' requires at least two plog_terms (a sum of complete PLOG tables)."
+            )
+        if self.a is not None:
+            raise ValueError(
+                "model_kind='multi_plog' must not set the scalar 'a'; the terms live in plog_terms."
+            )
+        for term in self.plog_terms:
+            indices = [e.entry_index for e in term]
+            if len(set(indices)) != len(indices):
+                raise ValueError("entry_index values must be unique within each of plog_terms.")
+        return self
+
+    @model_validator(mode="after")
     def validate_a_uncertainty_kind(self) -> Self:
         has_value = self.a_uncertainty is not None
         has_kind = self.a_uncertainty_kind is not None
@@ -586,7 +618,7 @@ class KineticsUploadRequest(SchemaBase):
 
     @model_validator(mode="after")
     def validate_third_body_is_meaningful(self) -> Self:
-        """PLOG and Chebyshev are never third-body reactions.
+        """PLOG (plain or multi_plog) and Chebyshev are never third-body reactions.
 
         Both parameterizations already carry the full pressure dependence, so
         CHEMKIN does not admit a ``+M`` third-body designation on them.
@@ -602,6 +634,7 @@ class KineticsUploadRequest(SchemaBase):
         """
         if self.is_third_body and self.model_kind in {
             KineticsModelKind.plog,
+            KineticsModelKind.multi_plog,
             KineticsModelKind.chebyshev,
         }:
             raise ValueError(
@@ -650,6 +683,17 @@ class KineticsUploadRequest(SchemaBase):
                 entry.a_units,
                 orders,
             )
+        return self
+
+    @model_validator(mode="after")
+    def validate_plog_terms_a_units(self) -> Self:
+        """Each entry of each term is the rate at its pressure, so its ``a_units`` shares the main-line molecularity."""
+        orders = self._main_line_molecularities()
+        for t, term in enumerate(self.plog_terms):
+            for i, entry in enumerate(term):
+                if entry.a_units is None:
+                    continue
+                _validate_a_units_named(f"plog_terms[{t}][{i}].a_units", entry.a_units, orders)
         return self
 
     @model_validator(mode="after")
@@ -705,11 +749,13 @@ class KineticsUploadRequest(SchemaBase):
             KineticsModelKind.troe: ("falloff", "third_body_efficiencies"),
             KineticsModelKind.sri: ("falloff", "third_body_efficiencies"),
             KineticsModelKind.plog: ("plog_entries",), KineticsModelKind.chebyshev: ("chebyshev",),
+            KineticsModelKind.multi_plog: ("plog_terms",),
         }[self.model_kind]
         present = {
             "falloff": self.falloff is not None,
             "third_body_efficiencies": bool(self.third_body_efficiencies),
             "plog_entries": bool(self.plog_entries),
+            "plog_terms": bool(self.plog_terms),
             "arrhenius_entries": bool(self.arrhenius_entries),
             "chebyshev": self.chebyshev is not None,
         }
@@ -721,7 +767,11 @@ class KineticsUploadRequest(SchemaBase):
     @model_validator(mode="after")
     def validate_arrhenius_a(self) -> Self:
         """Each single expression has a finite ``a`` above zero; terms of a sum any finite sign."""
-        rate_is_scalar_expression = self.model_kind not in {KineticsModelKind.plog, KineticsModelKind.chebyshev}
+        rate_is_scalar_expression = self.model_kind not in {
+            KineticsModelKind.plog,
+            KineticsModelKind.multi_plog,
+            KineticsModelKind.chebyshev,
+        }
         refusal = arrhenius_a_refusal(self.a, field="a", alone=rate_is_scalar_expression)
         if refusal is None and self.falloff is not None:
             refusal = arrhenius_a_refusal(self.falloff.low_a, field="falloff.low_a", alone=True)
@@ -733,12 +783,21 @@ class KineticsUploadRequest(SchemaBase):
             refusal = summed_arrhenius_a_refusal(
                 (e.pressure_bar, f"plog_entries[{i}].a", e.a) for i, e in enumerate(self.plog_entries)
             )
+        if refusal is None:
+            # Entries of two terms at one pressure are not a sum: each term is its own table.
+            refusal = summed_arrhenius_a_refusal(
+                ((t, e.pressure_bar), f"plog_terms[{t}][{i}].a", e.a)
+                for t, term in enumerate(self.plog_terms)
+                for i, e in enumerate(term)
+            )
         if refusal is not None:
             raise refusal
         return self
 
     def _arrhenius_sum_groups(self) -> list[ArrheniusSumGroup]:
-        """The sums of the rate: the terms of a ``multi_arrhenius`` set, and each PLOG pressure's entries.
+        """The sums of the rate: a ``multi_arrhenius`` set's terms, and each PLOG pressure's entries.
+
+        For ``multi_plog`` the pressure groups are per term.
 
         A term that states no ``a_units`` takes the record's, as an export does. ``a`` is taken to one unit, ``n`` and
         the activation energy default to zero, and ``T0`` is 1 K for a term of a sum.
@@ -781,6 +840,20 @@ class KineticsUploadRequest(SchemaBase):
                     pressure,
                 )
             )
+        for t, table in enumerate(self.plog_terms):
+            by_term_pressure: dict[float, list[PlogEntryUpload]] = {}
+            for entry in table:
+                by_term_pressure.setdefault(entry.pressure_bar, []).append(entry)
+            for pressure, entries in by_term_pressure.items():
+                units = [e.a_units or self.a_units for e in entries]
+                groups.append(
+                    ArrheniusSumGroup(
+                        f"plog_terms[{t}]",
+                        tuple(term(e.a, u, e.n, e.ea_kj_mol) for e, u in zip(entries, units, strict=True)),
+                        tuple(u.value if u is not None else None for u in units),
+                        pressure,
+                    )
+                )
         return groups
 
     @model_validator(mode="after")
@@ -791,6 +864,65 @@ class KineticsUploadRequest(SchemaBase):
         ).refusal
         if refusal is not None:
             raise refusal
+        return self
+
+    @model_validator(mode="after")
+    def validate_multi_plog_units(self) -> Self:
+        """The terms of a ``multi_plog`` record are summed, so every entry of every term is in one unit of ``A``."""
+        if not self.plog_terms:
+            return self
+        refusal = effective_units_refusal(
+            [e.a_units or self.a_units for table in self.plog_terms for e in table], field="plog_terms"
+        )
+        if refusal is not None:
+            raise refusal
+        return self
+
+    @model_validator(mode="after")
+    def validate_multi_plog_total(self) -> Self:
+        """The total of a ``multi_plog`` record is finite at every fitted pressure over the judged range.
+
+        Each pressure group is positive and finite, so the total is positive; it can still overflow. The total is
+        read with :func:`evaluate_multi_plog`; a point where one term has no rate (a range-less sum below zero in the
+        window) is left to that sum's own warning.
+        """
+        if not self.plog_terms:
+            return self
+        units = self.plog_terms[0][0].a_units or self.a_units
+        factor = 1.0 if units is None else A_UNIT_FACTORS[units.value][1]
+        tables = [
+            [PlogEntry(e.pressure_bar, e.a * factor, e.n or 0.0, e.ea_kj_mol or 0.0) for e in table]
+            for table in self.plog_terms
+        ]
+        tmin, tmax = self.tmin_k, self.tmax_k
+        stated = tmin is not None and tmax is not None
+        if tmin is not None and tmax is not None:
+            low, high = min(tmin, tmax), max(tmin, tmax)
+        else:
+            low, high = UNSTATED_RANGE_WINDOW_K
+        for pressure in sorted({e.pressure_bar for table in self.plog_terms for e in table}):
+            for temperature in temperature_grid(low, high):
+                try:
+                    k = evaluate_multi_plog(temperature, pressure, terms=tables).k
+                except KineticsEvaluationError:
+                    continue
+                if not math.isfinite(k):
+                    raise CodedValidationError(
+                        W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE,
+                        f"The total of plog_terms at {pressure} bar is not finite at {temperature:.6g} K "
+                        f"(k = {k!r}); a summed rate must be finite and above zero at every temperature of "
+                        f"{'its stated range ' if stated else ''}{low:g} to {high:g} K.",
+                        context={
+                            "field": "plog_terms",
+                            "pressure_bar": pressure,
+                            "temperature_k": temperature,
+                            "k": str(k),
+                            "reason": "not_finite",
+                            "range": "stated" if stated else "window",
+                            "tmin_k": low,
+                            "tmax_k": high,
+                        },
+                    )
         return self
 
     def arrhenius_sum_warnings(self) -> list[tuple[str, str, dict]]:
@@ -852,6 +984,7 @@ class KineticsUploadRequest(SchemaBase):
         """
         if self.t0_k != 1.0 and self.model_kind in {
             KineticsModelKind.plog,
+            KineticsModelKind.multi_plog,
             KineticsModelKind.chebyshev,
             KineticsModelKind.multi_arrhenius,
             KineticsModelKind.lindemann,

@@ -31,6 +31,7 @@ from app.db.models.common import (
     MoleculeKind,
     ThermoTargetKind,
 )
+from app.services.kinetics_plog_terms import plog_terms_of
 from app.services.reaction_orientation import Sides, effective_sides
 from app.services.scientific_read.export import (
     ExportGap,
@@ -781,7 +782,7 @@ class RatePlan:
     selected: SelectedKinetics
     #: The sides the rate runs between, as species-entry refs.
     sides: Sides
-    #: Reactions this record writes: one, or one per term of a ``multi_arrhenius`` sum.
+    #: Reactions this record writes: one, or one per term of a ``multi_arrhenius`` or ``multi_plog`` sum.
     terms: int
     #: Every reaction this record writes carries the duplicate mark.
     duplicate: bool = False
@@ -817,16 +818,17 @@ _PLOG_CHECK_TEMPERATURES = (200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0)
 
 def is_simple_third_body(k) -> bool:
     """A generic ``+ M`` collider on a rate that is not falloff, PLOG or Chebyshev."""
-    return bool(k.is_third_body) and k.model_kind not in _FALLOFF_KINDS and k.model_kind not in (
-        KineticsModelKind.plog,
-        KineticsModelKind.chebyshev,
-    )
+    return bool(k.is_third_body) and k.model_kind not in _FALLOFF_KINDS and k.model_kind not in _PLOG_CHEBYSHEV_KINDS
 
 
-def _plog_not_positive(k) -> tuple[float, float] | None:
-    """The first stated pressure and checked temperature at which the summed PLOG rate is not positive."""
+_PLOG_KINDS = (KineticsModelKind.plog, KineticsModelKind.multi_plog)
+_PLOG_CHEBYSHEV_KINDS = (*_PLOG_KINDS, KineticsModelKind.chebyshev)
+
+
+def _plog_not_positive(k, entries) -> tuple[float, float] | None:
+    """The first stated pressure and checked temperature at which the summed PLOG rate of one table is not positive."""
     by_pressure: dict[float, list] = {}
-    for entry in k.plog_entries:
+    for entry in entries:
         by_pressure.setdefault(entry.pressure_bar, []).append(entry)
     for pressure, entries in sorted(by_pressure.items()):
         for temperature in _PLOG_CHECK_TEMPERATURES:
@@ -873,7 +875,7 @@ def review_rate(rate: RatePlan, species: SpeciesPlan) -> RateReview:
     takes_efficiencies = kind in _FALLOFF_KINDS or is_simple_third_body(k)
     if efficiencies and not takes_efficiencies:
         reasons.append("collider efficiencies on a rate with no third body cannot be written to a mechanism file")
-    if k.is_third_body and kind in (KineticsModelKind.plog, KineticsModelKind.chebyshev):
+    if k.is_third_body and kind in _PLOG_CHEBYSHEV_KINDS:
         reasons.append("a third-body PLOG or Chebyshev rate cannot be written to a mechanism file")
     if any(not species.colliders.get(tb.collider_species_id) for tb in efficiencies):
         reasons.append("a third-body collider has no species entry in the file")
@@ -898,7 +900,7 @@ def review_rate(rate: RatePlan, species: SpeciesPlan) -> RateReview:
             numbers.extend(v for v in (cb.tmin_k, cb.tmax_k, cb.pmin_bar, cb.pmax_bar) if v is not None)
         if k.a_units is None:
             assumed.append(CHEBYSHEV_UNITS_ASSUMED)
-    elif kind is KineticsModelKind.plog:
+    elif kind in _PLOG_KINDS:
         if not k.plog_entries:
             reasons.append("PLOG record has no pressure entries")
         for entry in k.plog_entries or []:
@@ -940,12 +942,20 @@ def review_rate(rate: RatePlan, species: SpeciesPlan) -> RateReview:
     if any(v is None or not math.isfinite(v) for v in numbers):
         reasons.append("a rate parameter is missing or not finite")
     elif kind is KineticsModelKind.plog and k.plog_entries:
-        failed = _plog_not_positive(k)
+        failed = _plog_not_positive(k, k.plog_entries)
         if failed is not None:
             reasons.append(
                 f"the PLOG rate at {failed[0]!r} bar is not positive at {failed[1]!r} K: a mechanism reader "
                 "refuses the reaction"
             )
+    elif kind is KineticsModelKind.multi_plog:
+        for term_index, entries in plog_terms_of(k.plog_entries or []):
+            failed = _plog_not_positive(k, entries)
+            if failed is not None:
+                reasons.append(
+                    f"the PLOG rate of term {term_index} at {failed[0]!r} bar is not positive at {failed[1]!r} K: "
+                    "a mechanism reader refuses the reaction"
+                )
     if unit_less:
         assumed.insert(0, UNITS_ASSUMED)
     if not reasons:
@@ -969,7 +979,9 @@ def _duplicate_key(rr: ReactionExportRecord) -> tuple:
     # the ground-truth backstop.
     k = rr.kinetics[0].kinetics
     kind = getattr(k.model_kind, "value", k.model_kind)
-    if kind in ("chebyshev", "plog", "lindemann", "troe", "sri"):
+    if kind == "multi_plog":
+        rate_type = "plog"  # each term is a PLOG reaction, so it repeats a plain PLOG record of the same sides
+    elif kind in ("chebyshev", "plog", "lindemann", "troe", "sri"):
         rate_type = kind
     elif k.is_third_body:
         rate_type = "three_body"
@@ -1010,7 +1022,8 @@ def plan_rates(
             gaps.append(ExportGap(kind="kinetics_direction", ref=ref, detail="direction not recorded: no line written"))
             continue
         is_multi = k.model_kind is KineticsModelKind.multi_arrhenius
-        if not is_multi and k.model_kind is not KineticsModelKind.chebyshev:
+        is_multi_plog = k.model_kind is KineticsModelKind.multi_plog
+        if not is_multi and not is_multi_plog and k.model_kind is not KineticsModelKind.chebyshev:
             try:
                 scalar_a_mol_cm_s(k)
             except ArrheniusRangeError as exc:
@@ -1023,7 +1036,16 @@ def plan_rates(
                 ExportGap(kind="kinetics", ref=ref, detail="multi_arrhenius kinetics has no Arrhenius terms")
             )
             continue
-        rate = RatePlan(record=rr, selected=sk, sides=sides, terms=len(k.arrhenius_entries) if is_multi else 1)
+        if is_multi_plog and not k.plog_entries:
+            gaps.append(ExportGap(kind="kinetics", ref=ref, detail="multi_plog kinetics has no PLOG terms"))
+            continue
+        if is_multi:
+            terms = len(k.arrhenius_entries)
+        elif is_multi_plog:
+            terms = len(plog_terms_of(k.plog_entries))
+        else:
+            terms = 1
+        rate = RatePlan(record=rr, selected=sk, sides=sides, terms=terms)
         planned_lines += rate.terms
         verdict = review_rate(rate, species)
         if verdict.reasons:

@@ -264,9 +264,18 @@ def falloff(**kw) -> SimpleNamespace:
     return SimpleNamespace(**base)
 
 
-def plog_entry(index: int, pressure_bar: float, a: float, n: float, ea_kj_mol: float) -> SimpleNamespace:
+def plog_entry(
+    index: int, pressure_bar: float, a: float, n: float, ea_kj_mol: float, *, term_index: int = 0
+) -> SimpleNamespace:
+    """One PLOG entry; a ``multi_plog`` term is numbered from 1, a plain table is term 0."""
     return SimpleNamespace(
-        entry_index=index, pressure_bar=pressure_bar, a=a, a_units=ArrheniusAUnits.cm3_mol_s, n=n, ea_kj_mol=ea_kj_mol
+        term_index=term_index,
+        entry_index=index,
+        pressure_bar=pressure_bar,
+        a=a,
+        a_units=ArrheniusAUnits.cm3_mol_s,
+        n=n,
+        ea_kj_mol=ea_kj_mol,
     )
 
 

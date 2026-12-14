@@ -214,6 +214,17 @@ class PlogEntryBlock(BaseModel):
     Ea_kj_mol: float | None = None
 
 
+class PlogTermBlock(BaseModel):
+    """One term of a ``multi_plog`` rate: a complete PLOG table on its own pressure grid.
+
+    The record's rate is the sum of its terms' PLOG values. ``term_index`` counts from 1; entries are ordered by
+    ``entry_index``.
+    """
+
+    term_index: int
+    entries: list[PlogEntryBlock]
+
+
 class ChebyshevBlock(BaseModel):
     """Chebyshev-polynomial k(T,P) surface.
 
@@ -515,6 +526,8 @@ class KineticsRecord(BaseModel):
     interpretation_assignments: list[KineticsInterpretationAssignmentBlock] | None = None
     tunneling_application: KineticsTunnelingApplicationBlock | None = None
     plog_entries: list[PlogEntryBlock] | None = None
+    #: The terms of a ``multi_plog`` record; ``null`` for every other model kind.
+    plog_terms: list[PlogTermBlock] | None = None
     chebyshev: ChebyshevBlock | None = None
     falloff: FalloffBlock | None = None
     third_body_efficiencies: list[ThirdBodyEfficiencyBlock] | None = None

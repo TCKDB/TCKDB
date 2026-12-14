@@ -304,6 +304,8 @@ class NormalizedKinetics:
     :param applicability_state: ``absent`` (no declaration), ``valid`` or ``unreadable`` (stored but
         not a version-1 declaration this server can read). Same for ``protocol_state``.
     :param plog_pressures_bar: Every stored PLOG anchor pressure (repeats kept: same-pressure terms sum).
+    :param plog_term_spans_bar: For a ``multi_plog`` record, each term's lowest and highest fitted pressure in
+        term order; empty for every other record.
     :param efficiencies: Third-body efficiencies by collider species public ref.
     :param network_channel_ref: ``network_ref/channel_key`` of the network channel a network-linked fit
         belongs to, and ``network_solve_ref`` its solve (generating context, disclosed).
@@ -333,6 +335,7 @@ class NormalizedKinetics:
     protocol: dict[str, Any] | None
     arrhenius_terms: int = 0
     plog_pressures_bar: tuple[float, ...] = ()
+    plog_term_spans_bar: tuple[tuple[float, float], ...] = ()
     chebyshev: dict[str, Any] | None = None
     has_falloff: bool = False
     efficiencies: dict[str, float] = field(default_factory=dict)
@@ -382,6 +385,7 @@ class NormalizedKinetics:
             "protocol": self.protocol,
             "arrhenius_terms": self.arrhenius_terms,
             "plog_pressures_bar": list(self.plog_pressures_bar),
+            "plog_term_spans_bar": [list(span) for span in self.plog_term_spans_bar],
             "chebyshev": self.chebyshev,
             "has_falloff": self.has_falloff,
             "efficiencies": dict(sorted(self.efficiencies.items())),
@@ -406,6 +410,7 @@ class NormalizedKinetics:
                 "created_at": datetime.fromisoformat(raw["created_at"]),
                 "determination": DeterminationFacts.from_dict(det) if det is not None else None,
                 "plog_pressures_bar": tuple(raw["plog_pressures_bar"]),
+                "plog_term_spans_bar": tuple((low, high) for low, high in raw["plog_term_spans_bar"]),
                 "efficiencies": dict(raw["efficiencies"]),
                 "reactant_stoichiometries": tuple(raw["reactant_stoichiometries"]),
                 "arrhenius_units": tuple(raw["arrhenius_units"]),

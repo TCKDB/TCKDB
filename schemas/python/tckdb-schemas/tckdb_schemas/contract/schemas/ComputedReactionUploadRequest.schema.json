@@ -4925,6 +4925,7 @@
         "arrhenius",
         "modified_arrhenius",
         "multi_arrhenius",
+        "multi_plog",
         "lindemann",
         "troe",
         "sri",
