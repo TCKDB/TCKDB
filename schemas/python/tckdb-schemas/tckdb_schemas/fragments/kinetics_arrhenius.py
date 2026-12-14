@@ -221,9 +221,9 @@ def _point(temperature_k: float, terms: Sequence[ArrheniusTerm]) -> tuple[str, f
         if not math.isfinite(term.a):
             return "not_finite", math.nan
         ln_k = _ln_magnitude(term, temperature_k)
-        if math.isnan(ln_k):
-            return "not_finite", math.nan
         (positive if term.a > 0 else negative).append(ln_k)
+    if any(math.isnan(v) or v == math.inf for v in positive + negative):
+        return "not_finite", math.nan
     ln_positive, ln_negative = _log_sum_exp(positive), _log_sum_exp(negative)
     if max(ln_positive, ln_negative) >= _LN_MAX_FLOAT:
         return "not_finite", math.nan
@@ -273,19 +273,23 @@ def _refusal(
 
 
 def _intervals(temperatures: Sequence[float], failing: Sequence[bool]) -> list[list[float]]:
+    """Each run of failing points widened to its passing neighbours, so it brackets the crossing; clamped at the ends.
+
+    Bounds are rounded outward to 0.1 K, so a rounded bound never falls inside the run.
+    """
     runs: list[list[float]] = []
-    start: float | None = None
-    last = 0.0
-    for temperature, bad in zip(temperatures, failing, strict=True):
-        if bad:
-            if start is None:
-                start = temperature
-            last = temperature
-        elif start is not None:
-            runs.append([round(start, 1), round(last, 1)])
-            start = None
-    if start is not None:
-        runs.append([round(start, 1), round(last, 1)])
+    last_index = len(temperatures) - 1
+    index = 0
+    while index <= last_index:
+        if not failing[index]:
+            index += 1
+            continue
+        end = index
+        while end < last_index and failing[end + 1]:
+            end += 1
+        low, high = temperatures[max(index - 1, 0)], temperatures[min(end + 1, last_index)]
+        runs.append([math.floor(low * 10) / 10, math.ceil(high * 10) / 10])
+        index = end + 1
     return runs
 
 

@@ -19,6 +19,7 @@ from tckdb_schemas.fragments.kinetics_arrhenius import (
     ArrheniusSumGroup,
     ArrheniusTerm,
     arrhenius_sum_k,
+    _intervals,
     effective_units_refusal,
     judge_arrhenius_sum,
     judge_arrhenius_sums,
@@ -104,6 +105,57 @@ def test_a_sum_negative_over_part_of_the_window_is_kept_with_a_warning() -> None
     assert arrhenius_sum_k(300.0, terms) <= 0 < arrhenius_sum_k(3000.0, terms)
     assert context_problems(code, context) == []
     assert "300" in render_message(code, context) and "3000" in render_message(code, context)
+
+
+def test_the_window_interval_brackets_the_true_crossing() -> None:
+    """Kills an interval of the failing grid points only, which stops short of the crossing."""
+    crossing = 10.0 * 1000.0 / (R * math.log(10.0))
+    terms = (ArrheniusTerm(1e13, 0.0, 10.0), ArrheniusTerm(-1e12))
+    ((low, high),) = judge_arrhenius_sum(terms, tmin_k=None, tmax_k=None, field="f").warnings[0][1]["intervals"]
+    assert low == 300.0
+    assert crossing <= high < crossing + 5.0
+    assert arrhenius_sum_k(high, terms) > 0
+
+
+def test_an_interval_in_the_middle_of_the_grid_is_widened_to_the_passing_points_beside_it() -> None:
+    """Kills a run reported by its failing points, and a run at either end that reaches past the window."""
+    grid = [100.0, 200.0, 300.0, 400.0, 500.0, 600.0]
+    assert _intervals(grid, [False, False, True, True, False, False]) == [[200.0, 500.0]]
+    assert _intervals(grid, [True, False, False, False, False, False]) == [[100.0, 200.0]]
+    assert _intervals(grid, [False, False, False, False, True, True]) == [[400.0, 600.0]]
+    assert _intervals(grid, [False, True, False, True, False, False]) == [[100.0, 300.0], [300.0, 500.0]]
+    assert _intervals([300.0], [True]) == [[300.0, 300.0]]
+    assert _intervals(grid, [False] * 6) == []
+
+
+def test_an_interval_is_rounded_outward() -> None:
+    """Kills a rounding to the nearest 0.1 K, which can move a bound into the run."""
+    assert _intervals([100.04, 200.06, 300.06, 400.04], [False, True, True, False]) == [[100.0, 400.1]]
+
+
+def test_a_single_point_interval_is_not_rendered_as_a_range() -> None:
+    """Kills a sentence that reads 'at 300 to 300 K'."""
+    context = {"window_tmin_k": 300.0, "window_tmax_k": 3000.0, "intervals": [[300.0, 300.0], [500.0, 600.0]]}
+    message = render_message(W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE_IN_WINDOW, context)
+    assert "at 300 K" in message and "300 to 300 K" not in message
+    assert "within 500 to 600 K" in message
+
+
+@pytest.mark.parametrize(
+    "terms",
+    [
+        (ArrheniusTerm(1e13, math.inf), ArrheniusTerm(1.0)),
+        (ArrheniusTerm(1e13, 0.0, -math.inf), ArrheniusTerm(1.0)),
+        (ArrheniusTerm(1e13, math.nan), ArrheniusTerm(-1.0)),
+        (ArrheniusTerm(-1e13, math.inf), ArrheniusTerm(1.0)),
+    ],
+)
+def test_a_term_with_a_non_finite_exponent_or_energy_is_not_finite_not_non_positive(terms) -> None:
+    """Kills the label 'not_positive' on a sum whose k is inf or nan."""
+    judged = judge_arrhenius_sum(terms, tmin_k=500.0, tmax_k=2000.0, field="f")
+    assert judged.refusal is not None
+    assert judged.refusal.context["reason"] == "not_finite"
+    assert judged.refusal.context["k"] in ("inf", "nan", "-inf")
 
 
 @pytest.mark.parametrize("terms", [(ArrheniusTerm(-1e13), ArrheniusTerm(-2e12)), (ArrheniusTerm(1e12), ArrheniusTerm(-1e13))])

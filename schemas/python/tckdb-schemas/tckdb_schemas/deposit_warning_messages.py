@@ -1785,9 +1785,9 @@ def _sum_not_positive_in_window(context: Mapping[str, Any]) -> str | None:
         start, stop = _num(item[0]), _num(item[1])
         if start is None or stop is None:
             return None
-        spans.append(f"{start:g} to {stop:g} K")
+        spans.append(f"at {start:g} K" if start == stop else f"within {start:g} to {stop:g} K")
     return (
-        f"A summed Arrhenius rate{_at_pressure(context)} with no stated temperature range is not above zero at "
+        f"A summed Arrhenius rate{_at_pressure(context)} with no stated temperature range is not above zero "
         f"{', '.join(spans)} of the {low:g} to {high:g} K window it is judged on. The record was accepted as "
         "deposited and no temperature range was stored for it. State tmin_k and tmax_k so that the sum is judged "
         "on the range it is meant for."

@@ -758,6 +758,21 @@ def test_a_sum_term_is_written_with_every_digit_and_a_negative_term_carries_the_
     load_yaml(export)
 
 
+def test_a_plog_pressure_with_a_negative_entry_and_a_positive_sum_loads_from_both_exports():
+    """Kills: a PLOG pressure withheld or unloadable for holding a negative entry whose sum stays positive."""
+    k = _plog()
+    k.plog_entries = [
+        plog_entry(1, 0.1, 1.0e10, 0.0, 5.0),
+        plog_entry(2, 10.0, 1.0e13, 0.0, 6.0),
+        plog_entry(3, 10.0, -1.0e12, 0.0, 6.0),
+    ]
+    export, chemkin = export_both(world(), [_reaction(["H-e", "N2-e"], ["N2-e", "H-e"], k, ref="R1")])
+    assert export.gaps == chemkin.gaps == []
+    assert export.reaction_lines == chemkin.reaction_lines == 1
+    assert "A: -1000000000000.0" in "\n".join(reaction_block(export))
+    assert load_yaml(export).n_reactions == load_chemkin(chemkin).n_reactions == 1
+
+
 def test_a_negative_falloff_pair_is_written_with_the_negative_a_flag_and_loads():
     k = rate(
         model_kind=KineticsModelKind.lindemann,

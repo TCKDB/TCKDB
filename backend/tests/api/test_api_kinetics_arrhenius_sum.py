@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from app.api.deps import get_write_db
 from app.db.models.deposit_warning import DepositWarning
 from app.db.models.kinetics import Kinetics
-from app.db.models.network_pdep import NetworkKinetics
+from app.db.models.network_pdep import NetworkKinetics, NetworkSolve
 from app.db.models.upload_job import UploadJob
 from tests.api.test_api_bundle_upload_warnings import (
     DRY_RUN,
@@ -363,7 +363,8 @@ def test_a_network_plog_with_no_range_that_is_partly_negative_is_stored_with_a_w
     assert warning["field"] == "solve.channel_kinetics[0].plog"
     assert warning["context"]["pressure_bar"] == 10.0
     (stored,) = _warning_rows(db_session, IN_WINDOW)
-    assert stored.record_type.value in {"network", "network_solve"} and stored.record_id is not None
+    solve = db_session.scalar(select(NetworkSolve).order_by(NetworkSolve.id.desc()).limit(1))
+    assert (stored.record_type.value, stored.record_id) == ("network_solve", solve.id)
 
 
 # ---------------------------------------------------------------------------
@@ -393,7 +394,9 @@ def test_the_computed_reaction_route_still_refuses_a_sum_form_before_the_rule(cl
     body = _bundle(model_kind="multi_arrhenius", arrhenius_entries=_negative_inside())
     response = _post(client, BUNDLE, body)
     assert response.status_code == 422
-    assert response.json().get("code") not in (NOT_POSITIVE, UNITS_DIFFER, IN_WINDOW, NEAR_CANCELLATION)
+    payload = response.json()
+    assert payload["code"] == "request_validation_error"
+    assert [(e["type"], e["loc"][-1]) for e in payload["detail"]] == [("extra_forbidden", "arrhenius_entries")]
 
 
 def test_a_refusal_leaves_a_copy_of_the_payload_untouched(client):
