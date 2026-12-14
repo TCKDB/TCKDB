@@ -2,7 +2,7 @@
 
 ## 0.213.0 - 2026-12-14
 
-No schema changed. New in `tckdb_schemas.fragments.kinetics_arrhenius`: `kinetics_sum_groups` (every sum of a kinetics record, from the payload mapping or the model), `arrhenius_entries_sum_group`, `plog_sum_groups`, `plog_terms_sum_groups`, `ea_to_kj_mol` and the tables `EA_TO_KJ_MOL` and `CAL_TO_J`. New module `tckdb_schemas.fragments.kinetics_plog`: `evaluate_plog`, `evaluate_multi_plog`, `PlogEntry`, `EvaluatedKPoint`, `KineticsEvaluationError` and `multi_plog_total_refusal`. They give the groups, field paths and refusal the server builds, so a producer judges a rate the way the server will with `judge_arrhenius_sums` and `multi_plog_total_refusal` before sending. The server calls the same functions; no code, message or outcome changed. No migration and no new environment variable.
+No schema changed. New in `tckdb_schemas.fragments.kinetics_arrhenius`: `kinetics_sum_groups` (every sum of a kinetics record, from the payload mapping or the model), `arrhenius_entries_sum_group`, `plog_sum_groups`, `plog_terms_sum_groups`, `ea_to_kj_mol` and the tables `EA_TO_KJ_MOL` and `CAL_TO_J`. New module `tckdb_schemas.fragments.kinetics_plog`: `evaluate_plog`, `evaluate_multi_plog`, `PlogEntry`, `EvaluatedKPoint`, `KineticsEvaluationError`, `multi_plog_total_refusal` and `kinetics_sum_refusal`. They give the groups, field paths and refusals the server builds, so a producer judges the sums of a rate the way the server will, with `kinetics_sum_refusal`, before sending. An empty term gives `multi_plog_total_refusal` nothing to judge and it returns `None`. The server calls the same functions; no code, message or outcome changed. No migration and no new environment variable.
 
 ## 0.212.1 - 2026-12-14
 

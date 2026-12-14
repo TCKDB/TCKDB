@@ -455,12 +455,13 @@ def ea_to_kj_mol(value: float, units: Any) -> float:
         raise ValueError(f"Unknown activation energy unit {token!r}; expected one of {sorted(EA_TO_KJ_MOL)}.") from None
 
 
-def _value(entry: Any, name: str) -> Any:
+def entry_value(entry: Any, name: str) -> Any:
     """Field ``name`` of a payload mapping or a model; ``None`` when absent."""
     return entry.get(name) if isinstance(entry, Mapping) else getattr(entry, name, None)
 
 
-def _token(units: Any) -> str | None:
+def unit_token(units: Any) -> str | None:
+    """A unit as its string token: an enum member's value, a string as is, ``None`` for no unit."""
     return None if units is None else str(getattr(units, "value", units))
 
 
@@ -471,11 +472,11 @@ def _group(
     default_units: Any,
     pressure_bar: float | None = None,
 ) -> ArrheniusSumGroup:
-    tokens = [_token(_value(e, "a_units") or default_units) for e in entries]
+    tokens = [unit_token(entry_value(e, "a_units") or default_units) for e in entries]
     terms = tuple(
         ArrheniusTerm(
-            _value(e, "a") * (1.0 if t is None else A_UNIT_FACTORS[t][1]),
-            _value(e, "n") or 0.0,
+            entry_value(e, "a") * (1.0 if t is None else A_UNIT_FACTORS[t][1]),
+            entry_value(e, "n") or 0.0,
             ea_of(e) or 0.0,
         )
         for e, t in zip(entries, tokens, strict=True)
@@ -484,12 +485,12 @@ def _group(
 
 
 def _reported_ea_kj_mol(entry: Any) -> float | None:
-    value, units = _value(entry, "reported_ea"), _value(entry, "reported_ea_units")
+    value, units = entry_value(entry, "reported_ea"), entry_value(entry, "reported_ea_units")
     return None if value is None or units is None else ea_to_kj_mol(value, units)
 
 
 def _ea_kj_mol(entry: Any) -> float | None:
-    return _value(entry, "ea_kj_mol")
+    return entry_value(entry, "ea_kj_mol")
 
 
 def arrhenius_entries_sum_group(
@@ -509,7 +510,7 @@ def arrhenius_entries_sum_group(
 def _by_pressure(entries: Iterable[Any]) -> dict[float, list[Any]]:
     grouped: dict[float, list[Any]] = {}
     for entry in entries:
-        grouped.setdefault(_value(entry, "pressure_bar"), []).append(entry)
+        grouped.setdefault(entry_value(entry, "pressure_bar"), []).append(entry)
     return grouped
 
 
@@ -551,12 +552,12 @@ def kinetics_sum_groups(record: Any) -> list[ArrheniusSumGroup]:
     A term that states no ``a_units`` takes the record's. ``a`` is taken to one unit, ``n`` and the activation energy
     default to zero, and ``T0`` is 1 K.
     """
-    default_units = _value(record, "a_units")
+    default_units = entry_value(record, "a_units")
     groups: list[ArrheniusSumGroup] = []
-    if _token(_value(record, "model_kind")) == "multi_arrhenius":
-        group = arrhenius_entries_sum_group(_value(record, "arrhenius_entries") or (), default_units=default_units)
+    if unit_token(entry_value(record, "model_kind")) == "multi_arrhenius":
+        group = arrhenius_entries_sum_group(entry_value(record, "arrhenius_entries") or (), default_units=default_units)
         if group is not None:
             groups.append(group)
-    groups.extend(plog_sum_groups(_value(record, "plog_entries") or (), default_units=default_units))
-    groups.extend(plog_terms_sum_groups(_value(record, "plog_terms") or (), default_units=default_units))
+    groups.extend(plog_sum_groups(entry_value(record, "plog_entries") or (), default_units=default_units))
+    groups.extend(plog_terms_sum_groups(entry_value(record, "plog_terms") or (), default_units=default_units))
     return groups

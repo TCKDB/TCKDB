@@ -17,11 +17,13 @@ from tckdb_schemas.fragments.kinetics_arrhenius import (
     kinetics_sum_groups,
     plog_sum_groups,
 )
-from tckdb_schemas.fragments.kinetics_plog import multi_plog_total_refusal
+from tckdb_schemas.fragments.kinetics_plog import kinetics_sum_refusal, multi_plog_total_refusal
 
 from app.schemas.workflows.kinetics_upload import KineticsUploadRequest, MultiArrheniusEntryUpload
 from app.schemas.workflows.network_pdep_upload import NetworkKineticsIn
 from tests.api.test_api_kinetics_declarations import _standalone
+from tests.schemas import test_kinetics_arrhenius_sum_schema as _arrhenius_cases
+from tests.schemas import test_kinetics_upload_multi_plog as _plog_cases
 
 AVOGADRO = 6.02214076e23
 
@@ -203,4 +205,52 @@ def test_the_multi_plog_total_refusal_is_the_one_the_server_raises(tmin_tmax) ->
     assert isinstance(served, CodedValidationError)
     shared = multi_plog_total_refusal(body["plog_terms"], default_units=body.get("a_units"), tmin_k=tmin, tmax_k=tmax)
     assert shared is not None
+    assert (shared.code, shared.detail, shared.context) == (served.code, served.detail, served.context)
+
+
+def _served(payload: dict) -> CodedValidationError | None:
+    """The refusal the request model raises for a payload, or ``None`` when it accepts it."""
+    try:
+        KineticsUploadRequest(**copy.deepcopy(payload))
+    except ValidationError as error:
+        served = error.errors()[0]["ctx"]["error"]
+        assert isinstance(served, CodedValidationError), error
+        return served
+    return None
+
+
+_mixed_units = _plog_cases._terms()
+_mixed_units[1] = [
+    _plog_cases._entry(1, 0.1, 3.0e6, units="m3_mol_s"),
+    _plog_cases._entry(2, 100.0, 1.0e6, units="m3_mol_s"),
+]
+_overflow = [[_plog_cases._entry(1, 1.0, 1e308)], [_plog_cases._entry(1, 1.0, 1e308)]]
+
+REFUSAL_CASES = [
+    pytest.param(
+        _plog_cases._multi(_mixed_units), "kinetics_arrhenius_sum_units_differ", "plog_terms", id="mixed_units"
+    ),
+    pytest.param(
+        _plog_cases._multi(_overflow), "kinetics_arrhenius_sum_not_positive", "plog_terms", id="overflowing_total"
+    ),
+    pytest.param(
+        _arrhenius_cases._multi(_arrhenius_cases._terms(-1.0e13, -2.0e12)),
+        "kinetics_arrhenius_sum_not_positive",
+        "arrhenius_entries",
+        id="negative_sum",
+    ),
+    pytest.param(_plog_cases._multi(), None, None, id="valid_record"),
+]
+
+
+@pytest.mark.parametrize(("payload", "code", "field"), REFUSAL_CASES)
+def test_the_package_gives_the_first_refusal_the_server_gives(payload, code, field) -> None:
+    """Kills a package flow that skips a check the server runs, or runs the checks in another order."""
+    served = _served(payload)
+    shared = kinetics_sum_refusal(payload)
+    if code is None:
+        assert served is None and shared is None
+        return
+    assert served is not None and shared is not None
+    assert (served.code, served.context["field"]) == (code, field)
     assert (shared.code, shared.detail, shared.context) == (served.code, served.detail, served.context)

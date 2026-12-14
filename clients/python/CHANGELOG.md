@@ -2,7 +2,7 @@
 
 ## 0.277.0
 
-No client behaviour changed. Depends on `tckdb-schemas>=0.213,<0.214`, which carries `kinetics_sum_groups`, `ea_to_kj_mol` and `multi_plog_total_refusal` for a producer to check a rate first. No migration and no new environment variable.
+No client behaviour changed. Depends on `tckdb-schemas>=0.213,<0.214`, which carries `kinetics_sum_groups`, `ea_to_kj_mol`, `multi_plog_total_refusal` and `kinetics_sum_refusal` for a producer to check a rate first. No migration and no new environment variable.
 
 ## 0.276.0
 

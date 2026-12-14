@@ -1,12 +1,13 @@
-"""The PLOG and ``multi_plog`` evaluator, and the check that a ``multi_plog`` total is finite.
+"""The PLOG and ``multi_plog`` evaluator, and the checks the server applies to the sums of a rate.
 
 PLOG: a table of modified-Arrhenius expressions, each at one fitted pressure. ``k(T)`` at another pressure is read
 from the two bracketing pressures, linearly in ``log10 k`` against ``log10 P``; entries sharing a pressure are summed
 first (the CHEMKIN ``DUPLICATE`` convention). Outside the table's pressures the nearest expression is used unchanged
 and the point is flagged ``in_range=False``. ``multi_plog`` is the sum of complete PLOG tables, one per term.
 
-:func:`multi_plog_total_refusal` is the check the server applies to a ``multi_plog`` record before storing it.
-Producers can import it to check a record before sending it.
+:func:`multi_plog_total_refusal` is the check the server applies to a ``multi_plog`` record before storing it, and
+:func:`kinetics_sum_refusal` runs every check on the sums of a record in the order the server does. Producers can
+import them to check a record before sending it.
 """
 
 from __future__ import annotations
@@ -23,10 +24,15 @@ from tckdb_schemas.fragments.kinetics_arrhenius import (
     UNSTATED_RANGE_WINDOW_K,
     W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE,
     ArrheniusTerm,
-    _token,
-    _value,
+    arrhenius_a_refusal,
     arrhenius_sum_k,
+    effective_units_refusal,
+    entry_value,
+    judge_arrhenius_sums,
+    kinetics_sum_groups,
+    summed_arrhenius_a_refusal,
     temperature_grid,
+    unit_token,
 )
 
 __all__ = [
@@ -35,6 +41,7 @@ __all__ = [
     "PlogEntry",
     "evaluate_multi_plog",
     "evaluate_plog",
+    "kinetics_sum_refusal",
     "multi_plog_total_refusal",
 ]
 
@@ -199,18 +206,20 @@ def multi_plog_total_refusal(
     :param plog_terms: The terms, each a list of payload mappings or models with ``pressure_bar``, ``a``,
         ``a_units``, ``n`` and ``ea_kj_mol``.
     :param default_units: The record's unit of ``A``; the unit of the first entry of the first term scales every term.
+
+    A record with no terms, or with an empty term, has no total to judge and returns ``None``; the schema refuses it.
     """
-    if not plog_terms:
+    if not plog_terms or any(not table for table in plog_terms):
         return None
-    units = _token(_value(plog_terms[0][0], "a_units") or default_units)
+    units = unit_token(entry_value(plog_terms[0][0], "a_units") or default_units)
     factor = 1.0 if units is None else A_UNIT_FACTORS[units][1]
     tables = [
         [
             PlogEntry(
-                _value(e, "pressure_bar"),
-                _value(e, "a") * factor,
-                _value(e, "n") or 0.0,
-                _value(e, "ea_kj_mol") or 0.0,
+                entry_value(e, "pressure_bar"),
+                entry_value(e, "a") * factor,
+                entry_value(e, "n") or 0.0,
+                entry_value(e, "ea_kj_mol") or 0.0,
             )
             for e in table
         ]
@@ -245,3 +254,53 @@ def multi_plog_total_refusal(
                     },
                 )
     return None
+
+
+def kinetics_sum_refusal(record: Any) -> CodedValidationError | None:
+    """The first refusal the server gives the sums of a kinetics record, or ``None`` when it would accept them.
+
+    The checks run in the server's order: ``A`` of a lone expression and of each term of a sum, the units of each sum
+    and each sum over its range, the units shared by the terms of a ``multi_plog``, then its total. Structural rules
+    (which fields a ``model_kind`` takes) and the unit of ``A`` against the reaction's molecularity are the schema's
+    and are not checked here.
+
+    :param record: The payload (a mapping) or model with ``model_kind``, ``a``, ``a_units``, ``tmin_k``, ``tmax_k``,
+        ``falloff``, ``arrhenius_entries``, ``plog_entries`` and ``plog_terms``.
+    """
+    model_kind = unit_token(entry_value(record, "model_kind"))
+    arrhenius_entries = entry_value(record, "arrhenius_entries") or ()
+    plog_entries = entry_value(record, "plog_entries") or ()
+    plog_terms = entry_value(record, "plog_terms") or ()
+    default_units = entry_value(record, "a_units")
+    tmin_k, tmax_k = entry_value(record, "tmin_k"), entry_value(record, "tmax_k")
+
+    refusal = arrhenius_a_refusal(
+        entry_value(record, "a"), field="a", alone=model_kind not in {"plog", "multi_plog", "chebyshev"}
+    )
+    falloff = entry_value(record, "falloff")
+    if refusal is None and falloff is not None:
+        refusal = arrhenius_a_refusal(entry_value(falloff, "low_a"), field="falloff.low_a", alone=True)
+    if refusal is None:
+        refusal = summed_arrhenius_a_refusal(
+            ("sum", f"arrhenius_entries[{i}].a", entry_value(e, "a")) for i, e in enumerate(arrhenius_entries)
+        )
+    if refusal is None:
+        refusal = summed_arrhenius_a_refusal(
+            (entry_value(e, "pressure_bar"), f"plog_entries[{i}].a", entry_value(e, "a"))
+            for i, e in enumerate(plog_entries)
+        )
+    if refusal is None:
+        refusal = summed_arrhenius_a_refusal(
+            ((t, entry_value(e, "pressure_bar")), f"plog_terms[{t}][{i}].a", entry_value(e, "a"))
+            for t, term in enumerate(plog_terms)
+            for i, e in enumerate(term)
+        )
+    if refusal is None:
+        refusal = judge_arrhenius_sums(kinetics_sum_groups(record), tmin_k=tmin_k, tmax_k=tmax_k).refusal
+    if refusal is None and plog_terms:
+        refusal = effective_units_refusal(
+            [entry_value(e, "a_units") or default_units for term in plog_terms for e in term], field="plog_terms"
+        )
+    if refusal is None:
+        refusal = multi_plog_total_refusal(plog_terms, default_units=default_units, tmin_k=tmin_k, tmax_k=tmax_k)
+    return refusal

@@ -15,6 +15,7 @@ from tckdb_schemas.fragments.kinetics_plog import (
     PlogEntry,
     evaluate_multi_plog,
     evaluate_plog,
+    kinetics_sum_refusal,
     multi_plog_total_refusal,
 )
 
@@ -111,3 +112,29 @@ def test_the_unit_of_the_record_scales_every_term_before_the_total() -> None:
     assert refusal is not None and refusal.context["k"] == "inf"
     stated = [[{**_entry(1.0, 2e284), "a_units": "cm3_molecule_s"}], [_entry(1.0, 2e284)]]
     assert multi_plog_total_refusal(stated, default_units="per_s", tmin_k=300.0, tmax_k=3000.0) is not None
+
+
+@pytest.mark.parametrize("terms", [[[], [_entry(1.0, 1e10)]], [[_entry(1.0, 1e10)], []], [[], []]])
+def test_an_empty_term_is_left_to_the_schema(terms) -> None:
+    """Kills a check that indexes the first entry of the first term, or reads a term with no entries."""
+    assert multi_plog_total_refusal(terms, default_units="per_s", tmin_k=300.0, tmax_k=3000.0) is None
+    assert kinetics_sum_refusal({"model_kind": "multi_plog", "plog_terms": terms, "a_units": "per_s"}) is None
+
+
+def test_the_sum_refusal_checks_the_lone_a_before_the_sums_the_units_before_the_total() -> None:
+    """Kills a flow that runs the sum checks in another order than the server's."""
+    mixed = [[{**_entry(1.0, 1e308), "a_units": "per_s"}], [{**_entry(1.0, 1e308), "a_units": "cm3_mol_s"}]]
+    record = {"model_kind": "multi_plog", "plog_terms": mixed, "tmin_k": 300.0, "tmax_k": 3000.0}
+    assert kinetics_sum_refusal(record).code == "kinetics_arrhenius_sum_units_differ"
+    record["plog_terms"] = [[{**_entry(1.0, float("nan")), "a_units": "per_s"}], mixed[1]]
+    assert kinetics_sum_refusal(record).code == "kinetics_arrhenius_a_not_positive"
+    record["plog_terms"] = [[{**_entry(1.0, 1e308), "a_units": "per_s"}], [{**_entry(1.0, 1e308), "a_units": "per_s"}]]
+    assert kinetics_sum_refusal(record).context["reason"] == "not_finite"
+
+
+def test_a_lone_a_that_is_not_above_zero_is_refused_and_a_record_without_sums_is_accepted() -> None:
+    """Kills a flow that skips the scalar and falloff A, or refuses a record with nothing to sum."""
+    assert kinetics_sum_refusal({"model_kind": "modified_arrhenius", "a": -1.0}).context["field"] == "a"
+    falloff = {"model_kind": "modified_arrhenius", "a": 1.0, "falloff": {"low_a": 0.0}}
+    assert kinetics_sum_refusal(falloff).context["field"] == "falloff.low_a"
+    assert kinetics_sum_refusal({"model_kind": "modified_arrhenius", "a": 1.0}) is None
