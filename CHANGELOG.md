@@ -52,6 +52,12 @@ dataset must never require a code release.
   environment variable.
 - `tckdb-client` 0.278.0 widens its `tckdb-schemas` window to `>=0.214,<0.215`; no client behaviour changed.
 
+## Backend: curated trust reads leave out withheld calculations for thermo, statmech and transport (Unreleased)
+
+- Under `profile=curated`, the `trust` fragment and `assessments.deterministic_trust` of a thermo, statmech or transport record no longer read a rejected or deprecated calculation: not as a source link, not as the optimisation a source ran on, and for statmech not as a torsion's scan calculation. An unreviewed or under-review calculation is still read. This is the rule kinetics and transition-state entries already follow.
+- Reads under any other profile, and the verdicts stored with a record, are unchanged. The response shape is unchanged.
+- `computed_thermo`, `computed_statmech`, `computed_ts_statmech` and `computed_transport` are re-pinned without a version bump and recorded in `unbumped_overrides`: curated read-time verdicts can change, stored and exploratory ones do not. No migration and no new environment variable.
+
 ## Backend: an energy profile that states no spin treatment is listed under the one that does (Unreleased)
 
 - `GET /scientific/reaction-entries/{ref}/energy-profile` no longer returns two profiles of one transition-state entry and program when one states a spin treatment, the other states none, and every point agrees to within 1e-6 hartree. The profile that states spin is kept unchanged; the other is listed under its new `same_energies_from` field, which holds that profile's level, kinds of energy, program versions and each of its calculations with its energy and review status. `same_energies_from` is `[]` when nothing was listed.
