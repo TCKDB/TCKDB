@@ -50,6 +50,7 @@ from app.db.models.calculation import (
 from app.db.models.common import (
     CalculationGeometryRole,
     CalculationType,
+    KineticsRepresentationRole,
     ReactionRole,
     RecordReviewStatus,
     StatmechCalculationRole,
@@ -115,6 +116,9 @@ EXPORT_FORMAT = current_header(EXPORT)
 
 #: The ``reason_code`` of a gap whose every qualifying record is reference tier.
 REASON_ONLY_REFERENCE_TIER = "only_reference_tier"
+
+#: The ``reason_code`` of a gap whose every qualifying kinetics record is an additive component, one term of a sum.
+REASON_ADDITIVE_COMPONENT = "additive_component_not_total_rate"
 
 #: Hard cap on ``all`` exports (guards the "no silent bulk scan" posture).
 DEFAULT_ALL_CAP = 50_000
@@ -1411,7 +1415,9 @@ def _build_reaction_record(
     tally: ReferenceTally,
     admit: Mapping[SubmissionRecordType, Collection[int]] | None = None,
     can_name: bool = False,
+    total_rates_only: bool = False,
 ) -> tuple[ReactionExportRecord | None, list[ExportGap]]:
+    """One reaction's export record. ``total_rates_only`` leaves out additive components, which are not a rate alone."""
     entry = session.get(ReactionEntry, reaction_entry_id)
     if entry is None:  # pragma: no cover - race with delete
         return None, []
@@ -1449,6 +1455,18 @@ def _build_reaction_record(
         admit=(admit or {}).get(SubmissionRecordType.kinetics, ()),
     )
     tally.update(kin_left)
+    components_left_out = 0
+    if total_rates_only and kin_ids:
+        component_ids = set(
+            session.scalars(
+                select(Kinetics.id).where(
+                    Kinetics.id.in_(kin_ids),
+                    Kinetics.representation_role == KineticsRepresentationRole.additive_component,
+                )
+            )
+        )
+        components_left_out = len(component_ids)
+        kin_ids = [kid for kid in kin_ids if kid not in component_ids]
     # Batch-load the chosen kinetics rows WITH their pressure-dependent /
     # third-body children (and collider species) eager-loaded, so the
     # session-less ``SelectedKinetics.to_dict`` never triggers a lazy load
@@ -1478,7 +1496,19 @@ def _build_reaction_record(
             kinetics.append(
                 SelectedKinetics(kinetics=k, review_status=kin_status[kid])
             )
-    if not kinetics:
+    if not kinetics and components_left_out:
+        gaps.append(
+            ExportGap(
+                kind="kinetics",
+                ref=entry.public_ref,
+                detail=(
+                    "every qualifying kinetics record is an additive component, one term of a summed rate, not the "
+                    "reaction's rate: none is written"
+                ),
+                reason_code=REASON_ADDITIVE_COMPONENT,
+            )
+        )
+    elif not kinetics:
         gaps.append(
             _only_reference_gap("kinetics", entry.public_ref, kin_left, can_name=can_name)
             if kin_left
@@ -1521,6 +1551,9 @@ def build_export_record_set(
 
     A reference-tier record is left out and counted (``record_set.reference_tally``), except the ones ``admit_reference``
     lists by id per record type: records the caller named, for a format that can be told which to hold.
+
+    An additive kinetics component is one term of a summed rate, so it is not a candidate for a reaction's rate: it is
+    left out, and a reaction with only components is an ``additive_component_not_total_rate`` gap.
 
     :raises ValueError: 422 for an empty/unresolvable seed or an ``all``
         request over the cap.
@@ -1583,6 +1616,7 @@ def build_export_record_set(
             tally=record_set.reference_tally,
             admit=admit_reference,
             can_name=True,
+            total_rates_only=True,
         )
         if record is not None:
             record_set.reaction_records.append(record)
@@ -1616,6 +1650,9 @@ def resolve_single_records(
     candidates is named, the subject is ambiguous. Every ambiguous subject, and every named ref that is a candidate of
     nothing in the set, is collected and refused together in ONE structured 422, so the caller can resolve all of it in
     one round trip. A named ref that matches nothing is refused because a typo must not look like a successful pick.
+
+    An additive kinetics component is never in the set (see :func:`build_export_record_set`), so naming one is an
+    unmatched ref.
 
     ``left_out_thermo_refs`` are thermo records already removed from the set. They are not candidates, and naming one
     is not an unmatched ref.
@@ -2052,6 +2089,7 @@ __all__ = [
     "EXPORT_FORMAT",
     "NAMED_RECORDS",
     "NOT_APPLICABLE",
+    "REASON_ADDITIVE_COMPONENT",
     "REASON_ONLY_REFERENCE_TIER",
     "ExportGap",
     "ExportRecordSet",
