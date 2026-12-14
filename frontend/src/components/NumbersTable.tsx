@@ -15,15 +15,16 @@ import {
 } from "../domain/methodSummary"
 import { formatQuantity } from "../domain/quantityFormat"
 import { JOULES_PER_CALORIE } from "../domain/thermoNasa"
-import { reviewWord } from "../domain/reviewWords"
+import { legendStatuses, reviewWord } from "../domain/reviewWords"
 import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
-import { methodColumn, recordColumn, valueColumn, type FacetDef, type GroupingDef, type RecordColumn, type Shown } from "./table/columns"
+import { methodColumn, recordColumn, valueColumn, type CellContext, type FacetDef, type GroupingDef, type RecordColumn, type Shown } from "./table/columns"
 import { FACETS_BY_KIND } from "./table/numberFacets"
 import { RecordTable, type TableView } from "./table/RecordTable"
 import { hiddenByDefaultNote } from "../domain/paging"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { ReviewChip } from "./ReviewChip"
+import { ReviewMark, ReviewMarkGlyph } from "./ReviewMark"
 import { ValueLink } from "./ValueLink"
 
 const KIND_WORDS: Record<NumberKind, string> = {
@@ -180,7 +181,11 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
         const position = positions.get(row)
         return position ? `${noun} ${position}` : noun
     }
-    const recordCell = (row: R) => {
+    /** The status as a word in a chip, or as a mark alone when the rows are compact. */
+    const reviewOf = (status: string, compact: boolean) => (
+        <span className="entry-numbers-review">{compact ? <ReviewMark status={status} /> : <ReviewChip status={status} explain={false} />}</span>
+    )
+    const recordCell = (row: R, context: CellContext) => {
         const { to } = hrefs(row)
         const named = nameOf(row)
         const versionLine = version?.(row)
@@ -189,7 +194,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                 <span className="entry-numbers-record">
                     {to ? <Link to={to} aria-label={`Source: ${named}`}>{named}</Link> : named}
                 </span>
-                <span className="entry-numbers-review"><ReviewChip status={row.review} explain={false} /></span>
+                {reviewOf(row.review, context.compact)}
                 {versionLine && <span className="entry-numbers-version">{versionLine}</span>}
             </>
         )
@@ -318,22 +323,31 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                 units={convertible ? THERMO_UNITS : undefined}
                 footnote={dashLegend}
                 unitNotes={convertible ? { kcal: "Converted from kJ/mol and J/mol·K for display; each record's details give the deposited values." } : undefined}
-                collapsedRecord={(members) => ({
+                legend={(shown) => (
+                    <>
+                        Review status:
+                        {legendStatuses(shown.map((row) => row.review)).map((status) => (
+                            <span key={status} className="review-legend-item"><ReviewMarkGlyph status={status} />{reviewWord(status)}</span>
+                        ))}
+                    </>
+                )}
+                collapsedRecord={(members, { compact: tight }) => ({
                     names: memberNames(kind, members.flatMap((member) => positions.get(member) ?? [])),
                     shared: (
                         <>
-                            <span className="entry-numbers-review"><ReviewChip status={members[0].review} explain={false} /></span>
+                            {reviewOf(members[0].review, tight)}
                             {version?.(members[0]) && <span className="entry-numbers-version">{version(members[0])}</span>}
                         </>
                     ),
                 })}
-                detail={(row, members) => (
+                detail={(row, members, { compact: tight }) => (
                     <DetailBody
                         row={row}
                         members={members}
                         nameOf={nameOf}
                         hrefs={hrefs}
                         converted={convertible}
+                        compact={tight}
                     />
                 )}
             />
@@ -362,16 +376,19 @@ function recordPositions<R extends NumberRow>(rows: readonly R[]): Map<R, number
  * What a row's method button opens: where its levels and programs come from, the values as deposited when the table
  * shows them in another unit, and, for a row standing for several identical records, each of those records.
  */
-function DetailBody<R extends NumberRow>({ row, members, nameOf, hrefs, converted }: {
+function DetailBody<R extends NumberRow>({ row, members, nameOf, hrefs, converted, compact }: {
     row: R
     members: readonly R[]
     nameOf: (row: R) => string
     hrefs: (row: R) => { to: string | null; entryPath: string | null }
     converted: boolean
+    /** A compact row shows its status as a mark alone, so its details say the word. */
+    compact: boolean
 }) {
     const deposited = converted ? row.values.filter((value) => value.dimension && value.value !== null && typeof value.raw === "number") : []
     return (
         <>
+            {compact && <p className="method-details-line">Review status: {reviewWord(row.review)}</p>}
             <MethodDetails summary={row.method} recordName={nameOf(row)} />
             {deposited.length > 0 && (
                 <div className="record-table-deposited">
