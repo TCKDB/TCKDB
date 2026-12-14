@@ -76,9 +76,10 @@ dataset must never require a code release.
   `plog_terms_sum_groups`, `ea_to_kj_mol` (in `tckdb_schemas.fragments.kinetics_arrhenius`) and the PLOG and
   `multi_plog` evaluator with `multi_plog_total_refusal` and `kinetics_sum_refusal` (new `tckdb_schemas.fragments.kinetics_plog`). A producer
   builds the same groups, field paths and refusals the server does, from the payload it is about to send.
-- The backend calls `kinetics_sum_groups`, `judge_arrhenius_sums` and `multi_plog_total_refusal` in place of its own copies, and repeats the other checks of `kinetics_sum_refusal` in its validators in the same order. No schema, code, message, field path or outcome changed, and
-  `app.chemistry.network_kinetics_eval` and `app.chemistry.units` keep their import paths. No migration and no new
-  environment variable.
+- The backend calls `kinetics_sum_groups`, `judge_arrhenius_sums` and `multi_plog_total_refusal` in place of its own
+  copies, and repeats the other checks of `kinetics_sum_refusal` in its validators in the same order. No schema, code,
+  message, field path or outcome changed, and `app.chemistry.network_kinetics_eval` and `app.chemistry.units` keep their
+  import paths. No migration and no new environment variable.
 - `tckdb-client` 0.277.0 widens its `tckdb-schemas` window to `>=0.213,<0.214`; no client behaviour changed.
 
 ## Backend: a kinetics contribution bundle carries the whole rate (Unreleased)

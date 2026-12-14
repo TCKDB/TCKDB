@@ -5,6 +5,8 @@ Each test names the mutation it kills.
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from tckdb_schemas.fragments.kinetics_arrhenius import (
@@ -16,6 +18,8 @@ from tckdb_schemas.fragments.kinetics_plog import (
 )
 
 IN_WINDOW = W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE_IN_WINDOW
+#: 1e13 exp(-10 kJ/mol / RT) - 1e12 is zero at T = 10000 / (R ln 10).
+CROSSOVER_K = 10000.0 / (8.314462618 * math.log(10.0))
 
 
 def _term(a: float, ea: float = 0.0, n: float = 0.0) -> dict:
@@ -27,7 +31,7 @@ def _entry(pressure: float, a: float, ea: float = 0.0) -> dict:
 
 
 def _partly_negative() -> list[dict]:
-    """Below zero from 300 K to about 1200 K, above it after."""
+    """Below zero from 300 K to about 522 K, above it after."""
     return [_term(1.0e13, ea=10.0), _term(-1.0e12)]
 
 
@@ -56,7 +60,7 @@ def test_a_range_less_partly_negative_sum_warns_under_the_field_of_its_terms() -
     assert (field, code) == ("arrhenius_entries", IN_WINDOW)
     assert context["window_tmin_k"] == 300.0 and context["window_tmax_k"] == 3000.0
     ((low, high),) = context["intervals"]
-    assert low == 300.0 and 300.0 < high < 3000.0
+    assert low == 300.0 and high == pytest.approx(CROSSOVER_K, abs=5.0)
 
 
 def test_each_item_has_attributes_and_unpacks_as_three() -> None:

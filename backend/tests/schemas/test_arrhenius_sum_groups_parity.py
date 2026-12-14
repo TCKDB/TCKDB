@@ -301,9 +301,7 @@ REFUSAL_CASES = [
     # Two checks would fire: the earlier one is the one served.
     pytest.param(_troe(a=-1.0, falloff={"low_a": -1.0e16}), A_NOT_POSITIVE, "a", id="a_before_low_a"),
     pytest.param(
-        _plog_record(
-            [_e(1, 1.0, 1.0e13), _e(2, 10.0, -2.0e12)], a=math.nan
-        ),
+        _plog_record([_e(1, 1.0, 1.0e13), _e(2, 10.0, -2.0e12)], a=math.nan),
         A_NOT_POSITIVE,
         "a",
         id="scalar_a_before_entries",
@@ -345,9 +343,7 @@ REFUSAL_CASES = [
         id="multi_plog_units_before_total",
     ),
     pytest.param(
-        _plog_cases._multi(
-            [[_e(1, 1.0, 1.0e308)], [_e(1, 1.0, 1.0e308), _e(2, 10.0, -1.0)]]
-        ),
+        _plog_cases._multi([[_e(1, 1.0, 1.0e308)], [_e(1, 1.0, 1.0e308), _e(2, 10.0, -1.0)]]),
         A_NOT_POSITIVE,
         "plog_terms[1][1].a",
         id="a_rule_before_total",
@@ -369,11 +365,14 @@ def test_the_package_gives_the_first_refusal_the_server_gives(payload, code, fie
 
 
 def _sum_term(index: int, a: float, *, n: float = 0.0, ea: float = 0.0) -> dict:
-    return {"entry_index": index, "a": a, "n": n, "reported_ea": ea, "reported_ea_units": "kj_mol", "a_units": "cm3_mol_s"}
-
-
-def _multi_arrhenius_record(terms: list[dict], **extra) -> dict:
-    return _arrhenius_cases._multi(terms, **extra)
+    return {
+        "entry_index": index,
+        "a": a,
+        "n": n,
+        "reported_ea": ea,
+        "reported_ea_units": "kj_mol",
+        "a_units": "cm3_mol_s",
+    }
 
 
 def _unstated_range(body: dict) -> dict:
@@ -385,20 +384,54 @@ _NEAR_CANCELLATION = [_sum_term(1, 1.0e13, n=1.0, ea=5.0), _sum_term(2, -0.9995e
 _PARTLY_NEGATIVE_PRESSURE = [_e(1, 1.0, 1.0e13, ea=10.0), _e(2, 1.0, -1.0e12), _e(3, 10.0, 5.0e13)]
 _PARTLY_NEGATIVE_TERM = [_e(1, 0.1, 1.0e13, ea=10.0), _e(2, 0.1, -1.0e12), _e(3, 100.0, 1.0e12)]
 
+#: k = 1e13 exp(-10 kJ/mol / RT) - 1e12 is zero at T = 10000 / (R ln 10), the same for every partly negative sum here.
+GAS_CONSTANT_J_MOL_K = 8.314462618
+CROSSOVER_K = 10000.0 / (GAS_CONSTANT_J_MOL_K * math.log(10.0))
+#: The reported interval is bracketed by grid points, so its end is the first grid point past the crossover.
+GRID_TOLERANCE_K = 5.0
+
+
+def _in_window(*, pressure_bar: float | None = None) -> dict:
+    """The context of a range-less sum that is below zero from 300 K up to the crossover, then above it."""
+    context = {
+        "window_tmin_k": 300.0,
+        "window_tmax_k": 3000.0,
+        "intervals": [[300.0, CROSSOVER_K]],
+    }
+    if pressure_bar is not None:
+        context["pressure_bar"] = pressure_bar
+    return context
+
+
+#: (1e13 - 0.9995e13) / 1e13 at every temperature, so the flat ratio's lowest point can be any grid point.
+_NEAR_CANCELLATION_CONTEXT = {
+    "temperature_k": pytest.approx(1150.0, abs=850.0),
+    "ratio": pytest.approx(5.0e-4, rel=1e-6),
+    "threshold": 1.0e-3,
+    "tmin_k": 300.0,
+    "tmax_k": 2000.0,
+}
+
 WARNING_CASES = [
     pytest.param(
-        _multi_arrhenius_record([_sum_term(1, 1.0e13), _sum_term(2, -2.0e12)]), [], id="negative_term_positive_sum"
+        _arrhenius_cases._multi([_sum_term(1, 1.0e13), _sum_term(2, -2.0e12)]),
+        [],
+        id="negative_term_positive_sum",
     ),
     pytest.param(
-        _unstated_range(_multi_arrhenius_record(_PARTLY_NEGATIVE)),
-        [("arrhenius_entries", IN_WINDOW, None)],
-        id="range_less_sum_partly_negative"
+        _unstated_range(_arrhenius_cases._multi(_PARTLY_NEGATIVE)),
+        [("arrhenius_entries", IN_WINDOW, _in_window())],
+        id="range_less_sum_partly_negative",
     ),
-    pytest.param(_multi_arrhenius_record(_NEAR_CANCELLATION), [("arrhenius_entries", NEAR_CANCELLATION, None)], id="near_cancellation"),
+    pytest.param(
+        _arrhenius_cases._multi(_NEAR_CANCELLATION),
+        [("arrhenius_entries", NEAR_CANCELLATION, _NEAR_CANCELLATION_CONTEXT)],
+        id="near_cancellation",
+    ),
     pytest.param(
         _unstated_range(_plog_record(_PARTLY_NEGATIVE_PRESSURE)),
-        [("plog_entries", IN_WINDOW, 1.0)],
-        id="range_less_plog_pressure_partly_negative"
+        [("plog_entries", IN_WINDOW, _in_window(pressure_bar=1.0))],
+        id="range_less_plog_pressure_partly_negative",
     ),
     pytest.param(
         _unstated_range(
@@ -406,46 +439,62 @@ WARNING_CASES = [
                 [_e(1, 10.0, 1.0e13, ea=10.0), _e(2, 10.0, -1.0e12), _e(3, 1.0, 1.0e13, ea=10.0), _e(4, 1.0, -1.0e12)]
             )
         ),
-        [("plog_entries", IN_WINDOW, 10.0), ("plog_entries", IN_WINDOW, 1.0)],
+        [
+            ("plog_entries", IN_WINDOW, _in_window(pressure_bar=10.0)),
+            ("plog_entries", IN_WINDOW, _in_window(pressure_bar=1.0)),
+        ],
         id="plog_two_pressures_in_first_seen_order",
     ),
     pytest.param(
         _unstated_range(_plog_cases._multi([_PARTLY_NEGATIVE_PRESSURE, _PARTLY_NEGATIVE_TERM])),
-        [("plog_terms[0]", IN_WINDOW, 1.0), ("plog_terms[1]", IN_WINDOW, 0.1)],
+        [
+            ("plog_terms[0]", IN_WINDOW, _in_window(pressure_bar=1.0)),
+            ("plog_terms[1]", IN_WINDOW, _in_window(pressure_bar=0.1)),
+        ],
         id="multi_plog_range_less_terms",
     ),
     pytest.param(_plog_cases._multi(), [], id="multi_plog_clean"),
 ]
 
 
+def _assert_warnings(actual, expected) -> None:
+    """Each warning has the expected field, code and whole context: the same keys and values, intervals on the grid."""
+    assert [(w[0], w[1]) for w in actual] == [(field, code) for field, code, _ in expected]
+    for (_, _, context), (_, _, golden) in zip(actual, expected, strict=True):
+        assert context.keys() == golden.keys()
+        for key, value in golden.items():
+            if key == "intervals":
+                assert context[key] == [[pytest.approx(end, abs=GRID_TOLERANCE_K) for end in run] for run in value]
+            else:
+                assert context[key] == value, key
+
+
 def _stored_sum_warnings(request: KineticsUploadRequest) -> list[tuple[str, str, dict]]:
-    return [
-        (w.field, w.code, w.context)
-        for w in kinetics_request_warnings(request)
-        if w.code in SUM_CODES
-    ]
+    return [(w.field, w.code, w.context) for w in kinetics_request_warnings(request) if w.code in SUM_CODES]
 
 
 @pytest.mark.parametrize(("payload", "expected"), WARNING_CASES)
 def test_the_package_lists_the_sum_warnings_the_server_stores(payload, expected) -> None:
-    """Kills a package list that differs from the server's in code, field, context or order, for a dict or a model."""
+    """Kills a package list that differs from the literal warnings in code, field, context or order, or the server."""
     request = KineticsUploadRequest(**copy.deepcopy(payload))
     shared = kinetics_sum_warnings(payload)
-    assert [(w.field, w.code, w.context.get("pressure_bar")) for w in shared] == expected
+    _assert_warnings(shared, expected)
     assert shared == kinetics_sum_warnings(request)
     assert shared == _stored_sum_warnings(request)
 
 
 @pytest.mark.parametrize(("payload", "expected"), WARNING_CASES)
-def test_the_package_lists_the_warnings_a_stored_upload_carries(client, db_session, stamped_scientific, payload, expected):
-    """Kills a package list that differs from the response of a real upload or from the stored rows."""
+def test_the_package_lists_the_warnings_a_stored_upload_carries(
+    client, db_session, stamped_scientific, payload, expected
+):
+    """Kills a stored, returned or listed warning whose field, code or context differs from the literal one."""
     response = client.post(KINETICS, content=json.dumps(payload), headers={"content-type": "application/json"})
     assert response.status_code == 201, response.text[:600]
-    shared = [(w.field, w.code, w.context) for w in kinetics_sum_warnings(payload)]
-    assert [(field, code, context.get("pressure_bar")) for field, code, context in shared] == expected
+    shared = kinetics_sum_warnings(payload)
+    _assert_warnings(shared, expected)
     returned = [(w["field"], w["code"], w["context"]) for w in response.json()["warnings"] if w["code"] in SUM_CODES]
-    assert returned == shared
+    _assert_warnings(returned, expected)
     rows = db_session.scalars(
         select(DepositWarning).where(DepositWarning.code.in_(SUM_CODES)).order_by(DepositWarning.id)
     )
-    assert [(row.field, row.code) for row in rows] == [(field, code) for field, code, _ in shared]
+    _assert_warnings([(row.field, row.code, row.context) for row in rows], expected)

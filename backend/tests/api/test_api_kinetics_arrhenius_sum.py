@@ -37,6 +37,8 @@ JOBS = {KINETICS: "/api/v1/jobs/kinetics", NETWORK: "/api/v1/jobs/network/pdep"}
 JSON = {"content-type": "application/json"}
 #: kJ/mol: T^2 against exp(-Ea/RT) is at its closest at 1000 K.
 EA_1000_K = 2 * 8.314462618 * 1000.0 / 1000.0
+#: 1e13 exp(-10 kJ/mol / RT) - 1e12 is zero at T = 10000 / (R ln 10).
+CROSSOVER_K = 10000.0 / (8.314462618 * math.log(10.0))
 
 pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
@@ -112,7 +114,7 @@ def _positive_with_a_negative_term() -> list[dict]:
 
 
 def _partly_negative() -> list[dict]:
-    """Below zero from 300 K up to about 1200 K and above it after."""
+    """Below zero from 300 K up to about 522 K and above it after."""
     return [_term(1, 1.0e13, ea=10.0), _term(2, -1.0e12)]
 
 
@@ -223,7 +225,7 @@ def test_a_sum_partly_negative_over_the_window_is_stored_with_a_warning_and_no_r
     context = warning["context"]
     assert (context["window_tmin_k"], context["window_tmax_k"]) == (300.0, 3000.0)
     ((low, high),) = context["intervals"]
-    assert low == 300.0 and 300.0 < high < 3000.0
+    assert low == 300.0 and high == pytest.approx(CROSSOVER_K, abs=5.0)
     assert warning["field"] == "arrhenius_entries"
     row = db_session.scalar(select(Kinetics).order_by(Kinetics.id.desc()).limit(1))
     assert row.tmin_k is None and row.tmax_k is None
