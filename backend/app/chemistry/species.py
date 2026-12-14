@@ -6,16 +6,19 @@ from collections.abc import Mapping, Sequence
 
 from rdkit import Chem
 from rdkit.Chem import inchi
+from tckdb_schemas.chemistry.species_identity import (
+    drawn_identity_mol_from_smiles,
+    identity_constitution,
+    strip_isotopes,
+)
 from tckdb_schemas.fragments.identity import ELECTRON_SMILES
-from tckdb_schemas.species_smiles import check_no_wildcard_atom, check_species_smiles
 
 from app.api.error_contract import CodedValueError
 from app.chemistry import stereo
 from app.chemistry.geometry import resolve_element_symbol
 from app.chemistry.identity_key import ELECTRON_IDENTITY_KEY, species_identity_key
-from app.chemistry.isotopes import normalize_isotope, validate_isotope
 from app.chemistry.resonance import resonance_representative
-from app.chemistry.smiles_reading import is_n_oxide_dative, mol_from_smiles, refuse_dative_acceptor_hydrogen_change
+from app.chemistry.smiles_reading import mol_from_smiles, refuse_dative_acceptor_hydrogen_change
 from app.db.models.common import MoleculeKind, StereoKind
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.scientific_checks import (
@@ -133,56 +136,6 @@ def spin_multiplicity(mol: Chem.Mol) -> int:
     return total_radicals + 1
 
 
-def _dative_n_oxides_as_charges(mol: Chem.Mol) -> Chem.Mol:
-    """Rewrite each dative N->O bond as a single bond with N+ and O-, the charge-separated N-oxide."""
-    dative = [
-        b.GetIdx()
-        for b in mol.GetBonds()
-        if is_n_oxide_dative(b)
-    ]
-    if not dative:
-        return mol
-    rw = Chem.RWMol(mol)
-    for idx in dative:
-        bond = rw.GetBondWithIdx(idx)
-        bond.SetBondType(Chem.BondType.SINGLE)
-        donor, acceptor = bond.GetBeginAtom(), bond.GetEndAtom()
-        donor.SetFormalCharge(donor.GetFormalCharge() + 1)
-        acceptor.SetFormalCharge(acceptor.GetFormalCharge() - 1)
-        acceptor.SetNumRadicalElectrons(0)
-        acceptor.SetNoImplicit(True)
-    out = rw.GetMol()
-    Chem.SanitizeMol(out)
-    return out
-
-
-def drawn_identity_mol_from_smiles(smiles: str) -> Chem.Mol:
-    """The identity molecule exactly as drawn: :func:`identity_mol_from_smiles` before the display step."""
-
-    check_species_smiles(smiles)
-    mol = mol_from_smiles(smiles)
-    if mol is None:
-        raise ValueError("RDKit failed to parse species_entry.smiles")
-    check_no_wildcard_atom(mol)
-
-    ident = _dative_n_oxides_as_charges(Chem.Mol(mol))
-    for atom in ident.GetAtoms():
-        atom.SetAtomMapNum(0)
-        mass_number = atom.GetIsotope()
-        if not mass_number:
-            continue
-        symbol = atom.GetSymbol()
-        validate_isotope(symbol, mass_number, context="species_entry.smiles")
-        if normalize_isotope(symbol, mass_number) is None:
-            atom.SetIsotope(0)
-    ident = Chem.RemoveHs(ident)
-    Chem.SanitizeMol(ident)
-    # Sanitisation drops the marks of a cumulene (and an allene's chirality mark); keep the text so the stereo
-    # layer can read them again (app.chemistry.stereo).
-    ident.SetProp(stereo.SMILES_PROP, smiles)
-    return ident
-
-
 def identity_mol_from_smiles(smiles: str) -> Chem.Mol:
     """Build a canonicalized identity molecule from SMILES.
 
@@ -203,28 +156,6 @@ def identity_mol_from_smiles(smiles: str) -> Chem.Mol:
     """
 
     return resonance_representative(drawn_identity_mol_from_smiles(smiles))
-
-
-def strip_isotopes(mol: Chem.Mol) -> Chem.Mol:
-    """Return a copy of ``mol`` with every isotope label cleared.
-
-    Isotopologues are the *same* chemical species — one molecular graph, one
-    potential energy surface — differing only in nuclear masses. Species-level
-    identity is therefore isotope-blind, and isotopic resolution lives one
-    level down on ``species_entry``. This helper produces the isotope-blind
-    graph used for ``species.smiles`` and ``species.inchi_key``.
-
-    :param mol: Identity molecule, possibly carrying isotope labels.
-    :returns: A sanitized copy with no isotope labels and no leftover explicit
-        hydrogens (a deuterium becomes an ordinary implicit H).
-    """
-
-    bare = Chem.Mol(mol)
-    for atom in bare.GetAtoms():
-        atom.SetIsotope(0)
-    bare = Chem.RemoveHs(bare)
-    Chem.SanitizeMol(bare)
-    return bare
 
 
 def canonical_isotope_key(smiles: str) -> str | None:
@@ -560,7 +491,7 @@ def species_identity_key_of(payload: SpeciesEntryIdentityPayload) -> str:
         return ELECTRON_IDENTITY_KEY
     if payload.molecule_kind == MoleculeKind.pseudo:
         return payload.smiles
-    return species_identity_key(stereo.constitution_mol(strip_isotopes(drawn_identity_mol_from_smiles(payload.smiles))))
+    return species_identity_key(identity_constitution(payload.smiles))
 
 
 def display_identity(smiles: str) -> tuple[str, str]:

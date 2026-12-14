@@ -125,6 +125,7 @@ from rdkit.Chem.EnumerateStereoisomers import (
     StereoEnumerationOptions,
 )
 from tckdb_schemas.chemistry.constitution import constitution_mol
+from tckdb_schemas.chemistry.species_identity import SMILES_PROP
 
 from app.api.error_contract import CodedValueError
 from app.db.models.common import StereoResolution
@@ -1260,11 +1261,6 @@ def _ring_axis_token(element: StereoElement, mol: Chem.Mol, mapping) -> str:
     if torsion is None or not _ALLENE_TORSION_WINDOW[0] <= abs(torsion) <= _ALLENE_TORSION_WINDOW[1]:
         return UNKNOWN
     return "Ra" if torsion < 0 else "Sa"
-
-
-#: Mol-level property carrying the SMILES text an identity molecule was parsed from: sanitisation drops the
-#: ``/`` ``\\`` marks of a cumulene and the chirality mark of an allene, so they are re-read from the text.
-SMILES_PROP = "_tckdb_smiles"
 
 
 def _raw_marks_mol(frame: StereoFrame) -> Chem.Mol | None:
