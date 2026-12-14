@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest"
+import type { LevelOfTheory } from "../../api/scientificSchemas"
+import type { ShapeCalculation, ShapeEnergy, ShapeRow } from "../../domain/conformerGallery"
+import { shapeItems } from "../../domain/shapeTable"
+import { RESERVED_KEYS } from "./useTableUrlState"
+import { applyShapeFilters, offeredNames, optionNameKey, SHAPE_FACETS, shapeFacetViews } from "./shapeFacets"
+
+const level = (ref: string, basis = "def2tzvp", extra: Record<string, unknown> = {}): LevelOfTheory => ({ method: "b3lyp", basis, level_of_theory_ref: ref, ...extra }) as LevelOfTheory
+
+function calculation(ref: string, extra: Partial<ShapeCalculation> = {}): ShapeCalculation {
+    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", workflowTool: null, review: "not_reviewed", ...extra }
+}
+
+function energy(ref: string, hartree: number | null, extra: Partial<ShapeEnergy> = {}): ShapeEnergy {
+    return { ...calculation(ref, { type: "sp" }), kind: "sp", energyKind: "electronic_energy", hartree, ...extra }
+}
+
+const SHAPE: ShapeRow[] = [{
+    observationRef: "co_1",
+    foundBy: [calculation("c_opt"), calculation("c_freq", { type: "freq" })],
+    energies: [
+        energy("c_opt", -40.5, { type: "opt", kind: "opt", energyKind: "final_energy" }),
+        energy("c_sp1", -40.9, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), levelLabel: "b3lyp/cc-pvtz", program: "ORCA 6.0.0", review: "approved" }),
+        energy("c_sp2", -40.8, { levelRef: "lot_b", level: level("lot_b", "cc-pvtz"), levelLabel: "b3lyp/cc-pvtz", program: null }),
+    ],
+}]
+const items = shapeItems(SHAPE)
+const facet = (id: string) => SHAPE_FACETS.find((candidate) => candidate.id === id)!
+
+describe("the shape facets", () => {
+    it("are Kind, Level of theory, Program and Review status, under ids no table key reserves for itself except as a facet", () => {
+        expect(SHAPE_FACETS.map((entry) => entry.label)).toEqual(["Kind", "Level of theory", "Program", "Review status"])
+        expect(SHAPE_FACETS.map((entry) => entry.id)).toEqual(["kind", "level", "program", "status"])
+        expect(RESERVED_KEYS).not.toContain("kind")
+    })
+
+    it("offers the kinds in the order optimisation, frequency, single point, with words", () => {
+        const options = facet("kind").options(items)
+        expect(options.map((option) => [option.id, option.label])).toEqual([["opt", "Optimisation"], ["freq", "Frequency"], ["sp", "Single-point energy"]])
+    })
+
+    it("offers a level by its ref and names it by method and basis", () => {
+        const options = facet("level").options(items)
+        expect(options.map((option) => option.id).sort()).toEqual(["lot_a", "lot_b"])
+        expect(options.map((option) => option.label).sort()).toEqual(["b3lyp/cc-pvtz", "b3lyp/def2tzvp"])
+    })
+
+    it("adds the qualifier that tells two levels apart when they would read alike", () => {
+        const alike = shapeItems([{ observationRef: "co_1", foundBy: [], energies: [
+            energy("c1", -1, { levelRef: "lot_x", level: level("lot_x", "def2tzvp", { spin_treatment: "restricted" }) }),
+            energy("c2", -1, { levelRef: "lot_y", level: level("lot_y", "def2tzvp", { spin_treatment: "unrestricted" }) }),
+        ] }])
+        const labels = facet("level").options(alike).map((option) => option.label)
+        expect(new Set(labels).size).toBe(2)
+    })
+
+    it("says none recorded for a missing program and a missing review", () => {
+        const program = facet("program").options(items)
+        expect(program.map((option) => option.label).sort()).toEqual(["Gaussian 16", "ORCA 6.0.0", "none recorded"])
+        const status = facet("status").options(shapeItems([{ observationRef: "co_1", foundBy: [], energies: [energy("c1", -1, { review: null })] }]))
+        expect(status.map((option) => option.label)).toEqual(["not recorded"])
+    })
+})
+
+describe("applyShapeFilters", () => {
+    const refs = (filters: Record<string, { values: string[] }>) => applyShapeFilters(items, filters).map((item) => item.ref)
+
+    it("keeps everything with no filter", () => {
+        expect(refs({})).toEqual(["c_opt", "c_freq", "c_sp1", "c_sp2"])
+    })
+
+    it("keeps an item with any ticked value of one facet", () => {
+        expect(refs({ kind: { values: ["opt", "freq"] } })).toEqual(["c_opt", "c_freq"])
+    })
+
+    it("keeps an item that has a value of every facet that has a filter", () => {
+        expect(refs({ kind: { values: ["sp"] }, level: { values: ["lot_b"] }, status: { values: ["approved"] } })).toEqual(["c_sp1"])
+        expect(refs({ kind: { values: ["opt"] }, level: { values: ["lot_b"] } })).toEqual([])
+    })
+
+    it("filters on a missing program by the none value", () => {
+        expect(refs({ program: { values: ["~none"] } })).toEqual(["c_sp2"])
+    })
+
+    it("leaves one facet out when asked, so its counts follow the other filters only", () => {
+        expect(applyShapeFilters(items, { kind: { values: ["opt"] }, level: { values: ["lot_a"] } }, "kind").map((item) => item.ref)).toEqual(["c_opt", "c_freq"])
+    })
+})
+
+describe("shapeFacetViews", () => {
+    it("counts calculations under the other filters and marks what is ticked", () => {
+        const views = shapeFacetViews(items, { kind: { values: ["sp"] } })
+        const kind = views.find((view) => view.id === "kind")!
+        expect(kind.options.map((option) => [option.id, option.count, option.ticked])).toEqual([["opt", 1, false], ["freq", 1, false], ["sp", 2, true]])
+        expect(kind.selected).toBe(1)
+        const levels = views.find((view) => view.id === "level")!
+        expect(levels.options.map((option) => [option.id, option.count]).sort()).toEqual([["lot_a", 0], ["lot_b", 2]])
+    })
+
+    it("names a ticked value no calculation has by the words it was last offered with", () => {
+        const names = new Map([[optionNameKey("level", "lot_gone"), "ccsd(t)/cc-pvtz"]])
+        const level = shapeFacetViews(items, { level: { values: ["lot_gone"] } }, names).find((view) => view.id === "level")!
+        expect(level.options.find((option) => option.id === "lot_gone")?.label).toBe("ccsd(t)/cc-pvtz")
+        const offered = Object.fromEntries(offeredNames(shapeFacetViews(items, {})))
+        expect(offered[optionNameKey("kind", "sp")]).toBe("Single-point energy")
+    })
+
+    it("keeps a ticked value no calculation has, ticked and with no count", () => {
+        const kind = shapeFacetViews(items, { kind: { values: ["irc"] } }).find((view) => view.id === "kind")!
+        expect(kind.options.find((option) => option.id === "irc")).toEqual(expect.objectContaining({ ticked: true, count: 0 }))
+        expect(kind.selected).toBe(1)
+    })
+})

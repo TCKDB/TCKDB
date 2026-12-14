@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Web UI: one table of the calculations of a shape, grouped by level of theory (Unreleased)
+
+- "Calculations of this shape", on the species-entry page and on a conformer group's page, is one table in place of three. It is grouped by level of theory, program and workflow tool, in the order of each group's first calculation, and says what it lists above it. A group header names the level, the program, `run by <tool>` and how many calculations the group holds.
+- Under a header there is one row per kind, kind of energy, value and review: Kind, Energy (hartree), Calculations, Review. Identical calculations share a row and each keeps its own numbered link; every calculation is listed once, with the number it had before. A frequency says `No energy`; a missing value says `Energy not recorded` or `Could not be read`. Two values of one kind in a group that would print alike at six decimals print the fewest more that tell them apart.
+- The spread of energies is stated in the header of its group, between energies of one kind at one level, program and workflow tool, over the calculations shown. It is never averaged or picked.
+- Filters: Kind, Level of theory, Program and Review status, with the same panels, counts, chips and Clear all as the entry tables. They are kept in the address as `shape.kind`, `shape.level`, `shape.program` and `shape.status`. A filter that no calculation of the selected shape matches says "No calculation matches these filters." and stays when another shape is chosen.
+- On a phone the table scrolls inside its own box with the Kind column and the group's name kept in view.
+- No backend, schema or contract change.
+
 ## Backend: an additive kinetics component is never a reaction's whole rate (Unreleased)
 
 - A CHEMKIN or Cantera export no longer writes an additive component as a reaction's rate. A reaction with one complete record and components exports the complete record (it was refused as ambiguous); a reaction with only components is a `kinetics` gap with reason `additive_component_not_total_rate` and writes no line; components left out beside a written complete record are a `kinetics_additive_left_out` gap, and a reaction whose complete records are all reference tier keeps its `only_reference_tier` gap (a reference-tier component is neither counted in `reference_tier` nor offered to name); naming a component in `kinetics_refs` is 422 `export_ref_unmatched`. The rate plan also withholds any component that reaches it. The NDJSON export and the ML dataset still list every record. Ordering among complete records is unchanged.

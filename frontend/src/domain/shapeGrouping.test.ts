@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { LevelOfTheory } from "../api/scientificSchemas"
-import { spreadLines, spreadText, type ShapeCalculation, type ShapeEnergy, type ShapeRow } from "./conformerGallery"
-import { energyKey, foundByKey, groupBy, numberCalculations } from "./shapeGrouping"
+import { spreadLines, spreadOf, spreadText, type ShapeCalculation, type ShapeEnergy, type ShapeRow } from "./conformerGallery"
+import { numberCalculations } from "./shapeGrouping"
 
 const level = (ref: string): LevelOfTheory => ({ method: "b3lyp", basis: "def2tzvp", level_of_theory_ref: ref }) as LevelOfTheory
 
@@ -53,6 +53,20 @@ describe("spreadLines", () => {
     })
 })
 
+describe("spreadOf", () => {
+    it("gives the same lines as spreadLines on the energies of the same rows", () => {
+        const rows = [row([], [energy("c1", -40.1), energy("c2", -40.0)]), row([], [energy("c3", -40.3)], "co_2")]
+        expect(spreadOf(rows.flatMap((r) => r.energies))).toEqual(spreadLines(rows))
+        expect(spreadOf(rows.flatMap((r) => r.energies))[0].count).toBe(3)
+    })
+
+    it("compares nothing when given one energy, or only energies without a value, level or program", () => {
+        expect(spreadOf([energy("c1", -40.1)])).toEqual([])
+        expect(spreadOf([energy("c1", null), energy("c2", null)])).toEqual([])
+        expect(spreadOf([energy("c1", -1, { program: null }), energy("c2", -2, { program: null })])).toEqual([])
+    })
+})
+
 describe("numberCalculations", () => {
     it("gives each distinct calculation one number, in the order first met, found-by before energies", () => {
         const opt = calculation("c_opt")
@@ -71,42 +85,5 @@ describe("numberCalculations", () => {
         ])
         for (const [ref, number] of before) expect(after.get(ref)).toBe(number)
         expect(after.get("c_late")).toBe(before.size + 1)
-    })
-
-    it("numbers two calculations of one observation that share a group separately", () => {
-        const rows = [row([calculation("c_a"), calculation("c_b")], [])]
-        const groups = groupBy(rows.flatMap((r) => r.foundBy), foundByKey)
-        expect(groups).toHaveLength(1)
-        const numbers = numberCalculations(rows)
-        expect(groups[0].members.map((member) => numbers.get(member.ref))).toEqual([1, 2])
-    })
-})
-
-describe("grouping keys", () => {
-    const same = (a: ShapeCalculation, b: ShapeCalculation) => foundByKey(a) === foundByKey(b)
-
-    it("groups calculations that agree on type, level ref, program, tool and review", () => {
-        expect(same(calculation("a"), calculation("b"))).toBe(true)
-    })
-
-    it("keeps apart calculations that differ only by level ref, program, workflow tool or review", () => {
-        expect(same(calculation("a"), calculation("b", { levelRef: "lot_b", level: level("lot_b") }))).toBe(false)
-        expect(same(calculation("a"), calculation("b", { program: "ORCA 5.0" }))).toBe(false)
-        expect(same(calculation("a"), calculation("b", { workflowTool: "ARC 1.0" }))).toBe(false)
-        expect(same(calculation("a"), calculation("b", { review: "approved" }))).toBe(false)
-    })
-
-    it("keeps apart energies that differ by value, kind of energy, level ref, program, tool or review", () => {
-        const base = energy("a", -1)
-        expect(energyKey(base)).toBe(energyKey(energy("b", -1)))
-        for (const other of [
-            energy("b", -1.5),
-            energy("b", -1, { energyKind: "correction" }),
-            energy("b", -1, { levelRef: "lot_b" }),
-            energy("b", -1, { program: "ORCA 5.0" }),
-            energy("b", -1, { workflowTool: "ARC 1.0" }),
-            energy("b", -1, { review: "approved" }),
-            energy("b", null),
-        ]) expect(energyKey(other)).not.toBe(energyKey(base))
     })
 })

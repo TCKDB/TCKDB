@@ -253,7 +253,9 @@ describe("ConformerGroupPage", () => {
         expect(energy.closest("a")).toHaveAttribute("href", "/calculations/calc_sp")
         expect(energy).toHaveAttribute("title", "-40.123456789")
         const row = energy.closest("tr") as HTMLElement
-        expect(row).toHaveTextContent(/Single-point energy.*ccsd\(t\)\/cc-pvtz · Molpro 2024.*Calculation 3.*approved/)
+        expect(row).toHaveTextContent(/Single-point energy.*−40\.123457.*Calculation 3.*approved/)
+        const header = (row.closest("tbody") as HTMLElement).querySelector("th[scope='rowgroup']")
+        expect(header).toHaveTextContent(/ccsd\(t\)\/cc-pvtz · Molpro 2024/)
         expect(within(row).getByRole("link", { name: "Calculation 3" })).toHaveAttribute("href", "/calculations/calc_sp")
         // The calculations that found the geometry keep their own levels.
         expect(within(section).getAllByText(/^b3lyp\/def2tzvp/).length).toBeGreaterThan(0)
@@ -311,10 +313,10 @@ describe("ConformerGroupPage", () => {
         serve(withSps("Molpro", "Molpro"), { sp: [sp("calc_sp_0", -40.123, "Molpro"), sp("calc_sp_1", -40.1, "Molpro")] })
         page()
         await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1/ })
-        const table = await screen.findByRole("region", { name: "Spread of energies at one level and program" })
-        const row = within(table).getAllByRole("row")[1]
-        expect(row).toHaveTextContent(/ccsd\(t\)\/cc-pvtz · Molpro 1.*Single-point energy.*2.*60\.39/)
-        expect(within(table).getByRole("columnheader", { name: /Spread \(kJ\/mol\)/ })).toBeVisible()
+        const table = await screen.findByRole("region", { name: "Calculations on this geometry" })
+        const header = (await within(table).findByText(/spread of single-point energies/)).closest("th") as HTMLElement
+        expect(header).toHaveTextContent(/ccsd\(t\)\/cc-pvtz · Molpro 1/)
+        expect(header).toHaveTextContent(/spread of single-point energies \(electronic\): 60\.39 kJ\/mol across 2/)
     })
 
     it("keeps the level's disclosure out of the spread sentence and raises no DOM nesting warning", async () => {
@@ -327,7 +329,8 @@ describe("ConformerGroupPage", () => {
             serve(record, { sp: [sp("calc_sp_0", -40.123, "Molpro"), sp("calc_sp_1", -40.1, "Molpro")] })
             page()
             await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1/ })
-            const table = await screen.findByRole("region", { name: "Spread of energies at one level and program" })
+            const table = await screen.findByRole("region", { name: "Calculations on this geometry" })
+            await within(table).findByText(/spread of single-point energies/)
             expect(table.querySelector("details")).toBeNull()
             expect(table.querySelector(".level-label-toggle")).not.toBeNull()
             const warnings = errors.mock.calls.map((call) => call.map(String).join(" ")).filter((message) => /validateDOMNesting|cannot be a descendant|cannot contain/.test(message))
