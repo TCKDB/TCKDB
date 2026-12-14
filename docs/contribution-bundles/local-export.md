@@ -130,6 +130,10 @@ reconstruct an upload-equivalent payload:
 - canonical `ea_kj_mol` is round-tripped back to the upload schema's
   `(reported_ea, reported_ea_units)` pair using `kj_mol` (the canonical
   storage unit), which is lossless
+- the rate's child rows, in the upload shape with values unchanged: falloff
+  parameters, third-body efficiencies (colliders as species content), PLOG
+  entries or, for `multi_plog`, `plog_terms`, sum-of-Arrhenius terms (each
+  term's Ea as `reported_ea` in `kj_mol`) and the Chebyshev surface
 - `ChemReaction` reversibility and reaction-family metadata
 - ordered structured participants from `ReactionEntryStructureParticipant`,
   rebuilt as `species_entry` identity payloads
