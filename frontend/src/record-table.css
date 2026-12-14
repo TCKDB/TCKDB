@@ -689,14 +689,18 @@
     min-width: 13rem;
 }
 
-/* Words columns stay narrow and wrap, so they cannot push the method column off the box and a link in them stays whole. */
-.record-table[data-density="compact"] tbody tr[id] > td.record-table-text,
-.record-table[data-density="compact"] tbody tr.record-table-same > td.record-table-text {
-    min-inline-size: 5rem;
-    max-inline-size: 6.5rem;
-    overflow-wrap: anywhere;
+/* A table cell ignores its own max-width and `nowrap` defeats wrapping, so the cap and the ellipsis sit on the clip inside the cell. */
+.record-table[data-density="compact"] .record-table-text-clip {
+    display: block;
+    max-inline-size: 7rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
+.record-table[data-density="compact"] .record-table-text-clip a:focus-visible {
+    outline-offset: -2px;
+}
 
 /* A value's header gets a width of its own, so its label and unit do not stack into a tall column. */
 .record-table[data-density="compact"] thead th.record-table-num {

@@ -373,7 +373,7 @@ export function RecordTable<R>({
                     return () => cell.removeAttribute("title")
                 } : undefined}
                 className={[column.type === "method" ? "record-table-method" : "", words ? "record-table-text" : "", numeric ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}>
-                {column.cell(row, context)}
+                {compact && words ? <span className="record-table-text-clip">{column.cell(row, context)}</span> : column.cell(row, context)}
                 {pad > 0 && <span className="record-table-num-pad" aria-hidden="true" data-point={point ? "" : undefined} style={{ "--pad": pad } as CSSProperties} />}
             </td>
         )

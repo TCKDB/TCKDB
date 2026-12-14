@@ -814,6 +814,39 @@ describe("density", () => {
         expect(words().every((cell) => !cell.hasAttribute("title"))).toBe(true)
     })
 
+    it("holds a compact words cell's text in one clip element with the whole text, and has no such element when comfortable", async () => {
+        const user = userEvent.setup()
+        show()
+        const words = () => Array.from(document.querySelectorAll("tbody td.record-table-text"))
+        expect(words().length).toBeGreaterThan(0)
+        expect(document.querySelector(".record-table-text-clip")).toBeNull()
+        await user.click(screen.getByRole("radio", { name: "Compact" }))
+        for (const cell of words()) {
+            expect(cell.children).toHaveLength(1)
+            const clip = cell.querySelector(":scope > .record-table-text-clip") as HTMLElement
+            expect(clip).not.toBeNull()
+            expect(clip.textContent).toBe(cell.textContent)
+            expect(clip.textContent).not.toBe("")
+        }
+        await user.click(screen.getByRole("radio", { name: "Comfortable" }))
+        expect(document.querySelector(".record-table-text-clip")).toBeNull()
+    })
+
+    it("clips the words cells of a collapsed identical-records row and of its member rows the same way", async () => {
+        const user = userEvent.setup()
+        show(SAME)
+        await user.click(screen.getByRole("radio", { name: "Compact" }))
+        await user.click(screen.getByRole("button", { name: "3 identical records" }))
+        const rows = Array.from(document.querySelectorAll("tbody tr.record-table-same, tbody tr.record-table-member"))
+        expect(rows).toHaveLength(4)
+        for (const row of rows) {
+            const cells = Array.from(row.querySelectorAll("td.record-table-text"))
+            expect(cells.length).toBeGreaterThan(0)
+            for (const cell of cells) expect(cell.querySelector(":scope > .record-table-text-clip")?.textContent).toBe(cell.textContent)
+        }
+        await user.click(screen.getByRole("radio", { name: "Comfortable" }))
+    })
+
     it("renders comfortable, without failing, when the browser's storage throws", () => {
         const blocked = () => { throw new Error("blocked") }
         Object.defineProperty(window, "localStorage", { value: { getItem: blocked, setItem: blocked }, configurable: true })
