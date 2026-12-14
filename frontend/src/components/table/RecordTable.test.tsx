@@ -847,6 +847,31 @@ describe("density", () => {
         await user.click(screen.getByRole("radio", { name: "Comfortable" }))
     })
 
+    it("lists the full words values in a compact row's details, with their headers, and not when comfortable", async () => {
+        const user = userEvent.setup()
+        show()
+        const method = () => screen.getAllByRole("button", { name: /^Method of Thermo record 1/ })[0]
+        await user.click(method())
+        expect(document.querySelector(".record-table-detail-words")).toBeNull()
+        await user.click(method())
+        await user.click(screen.getByRole("radio", { name: "Compact" }))
+        await user.click(method())
+        const list = document.querySelector(".record-table-detail-words") as HTMLElement
+        expect(list).not.toBeNull()
+        const first = document.querySelector("tbody tr[id]") as HTMLElement
+        const words = Array.from(first.querySelectorAll("td.record-table-text"))
+        expect(words.length).toBeGreaterThan(0)
+        const heading = (cell: Element) => heads()[Array.from(first.children).indexOf(cell)]
+        for (const cell of words) {
+            const header = heading(cell).replace(/\s+/g, " ").trim()
+            const term = within(list).getAllByRole("term").find((node) => header.startsWith(node.textContent ?? "\u0000"))
+            expect(term).toBeDefined()
+            expect(term?.nextElementSibling?.textContent).toBe(cell.textContent)
+        }
+        await user.click(screen.getByRole("radio", { name: "Comfortable" }))
+        expect(document.querySelector(".record-table-detail-words")).toBeNull()
+    })
+
     it("renders comfortable, without failing, when the browser's storage throws", () => {
         const blocked = () => { throw new Error("blocked") }
         Object.defineProperty(window, "localStorage", { value: { getItem: blocked, setItem: blocked }, configurable: true })

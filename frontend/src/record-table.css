@@ -702,6 +702,27 @@
     outline-offset: -2px;
 }
 
+/* The whole text of a compact row's words cells. */
+.record-table-detail-words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-4);
+    margin: 0 0 var(--s-2);
+}
+
+.record-table-detail-words > div {
+    display: flex;
+    gap: var(--s-2);
+}
+
+.record-table-detail-words dt {
+    color: var(--muted);
+}
+
+.record-table-detail-words dd {
+    margin: 0;
+}
+
 /* A value's header gets a width of its own, so its label and unit do not stack into a tall column. */
 .record-table[data-density="compact"] thead th.record-table-num {
     min-inline-size: 6rem;

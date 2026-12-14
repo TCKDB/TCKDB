@@ -379,9 +379,27 @@ export function RecordTable<R>({
         )
     }
 
+    // A compact row cuts its words cells short, so its details list their whole text.
+    const wordsList = (row: R, context: CellContext) => {
+        const wordsColumns = visible.filter((column) => column.type === "text" || column.type === "enum")
+        if (!compact || wordsColumns.length === 0) return null
+        return (
+            <dl className="record-table-detail-words">
+                {wordsColumns.map((column) => (
+                    <div key={column.id}>
+                        <dt>{column.header}</dt>
+                        <dd>{column.cell(row, context)}</dd>
+                    </div>
+                ))}
+            </dl>
+        )
+    }
+
     const detailRow = (key: string, row: R, members: readonly R[]) => detail && openRow === key && (
         <tr className="record-table-detail">
-            <td id={`${domId}-${key}`} colSpan={visible.length}><div className="record-table-detail-body">{detail(row, members)}</div></td>
+            <td id={`${domId}-${key}`} colSpan={visible.length}>
+                <div className="record-table-detail-body">{wordsList(row, contextFor(key))}{detail(row, members)}</div>
+            </td>
         </tr>
     )
 
