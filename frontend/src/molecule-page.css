@@ -758,11 +758,23 @@
 }
 
 .shape-calculations-table .shape-calc-members li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--s-2);
     min-height: 24px;
 }
 
+.shape-calculations-table .shape-calc-members li + li {
+    margin-top: var(--s-2);
+}
+
+.shape-calculations-table .shape-calc-members a,
 .shape-calculations-table .shape-calc-date {
-    margin-inline-start: var(--s-2);
+    white-space: nowrap;
+}
+
+.shape-calculations-table .shape-calc-date {
     color: var(--ink-2);
     font: var(--type-note-font);
 }
