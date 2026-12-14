@@ -25,6 +25,17 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Schemas: producers compute the species identity key (Unreleased)
+
+- `tckdb-schemas` 0.215.0 adds `identity_key_of_smiles`, `skeleton_identity_key`, `drawn_identity_mol_from_smiles`,
+  `strip_isotopes`, `mol_from_smiles`, `refuse_dative_acceptor_hydrogen_change` and the isotope rules (in
+  `tckdb_schemas.chemistry`, behind the `[chem]` extra): the species key and the SMILES reading the server applies
+  before it. A producer imports them instead of copying them.
+- The backend calls the same code, and `app.chemistry.identity_key`, `app.chemistry.smiles_reading`,
+  `app.chemistry.isotopes` and `app.chemistry.species` keep their import paths. A golden file of 2194 SMILES pins the
+  keys. No schema, code, message, key or outcome changed. No migration and no new environment variable.
+- `tckdb-client` 0.279.0 widens its `tckdb-schemas` window to `>=0.215,<0.216`; no client behaviour changed.
+
 ## Backend: a statmech scan source is judged on the optimization it started from (Unreleased)
 
 - For a species-owned statmech record, a `scan` source is judged on the optimization named by its own `scan_parent` edge, one hop, never a sibling the record does not link. `geometry_validation_present_for_source_calculations` reads that optimization's validation instead of `missing`, and `geometry_validation_not_failed_for_source_calculations` follows the same optimization.

@@ -2858,7 +2858,7 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/chemistry/species.py",
             shape=Shape.relationship),
     ApiCode("species_smiles_dative_acceptor_hydrogens", 422, Surface.coded_exception,
-            "backend/app/chemistry/smiles_reading.py",
+            "schemas/python/tckdb-schemas/tckdb_schemas/chemistry/smiles_reading.py",
             shape=Shape.relationship,
             note=(
                 "Raised where a depositor's SMILES text becomes a molecule when the acceptor of a dative bond is "
@@ -2870,7 +2870,7 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "echoed."
             )),
     ApiCode("species_smiles_hydrogen_dative_donor", 422, Surface.coded_exception,
-            "backend/app/chemistry/smiles_reading.py",
+            "schemas/python/tckdb-schemas/tckdb_schemas/chemistry/smiles_reading.py",
             shape=Shape.relationship,
             note=(
                 "Raised where a depositor's SMILES text becomes a molecule when a dative bond is donated by a "
@@ -2879,7 +2879,7 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "context.hydrogen_donor_charges lists the donors' charges; the SMILES is never echoed."
             )),
     ApiCode("species_smiles_hydrogen_folded", 422, Surface.coded_exception,
-            "backend/app/chemistry/smiles_reading.py",
+            "schemas/python/tckdb-schemas/tckdb_schemas/chemistry/smiles_reading.py",
             shape=Shape.relationship,
             note=(
                 "Raised where a depositor's SMILES text becomes a molecule (the identity chokepoint) and on a "

@@ -138,6 +138,19 @@ target = thermo_target_from_structure("CCCC", rotor_facts=RotorFacts(rotors_used
 target.kind, target.source  # ("equilibrium_ensemble", "producer_facts")
 ```
 
+The species key the server resolves a structure to, and the SMILES reading before it, are shared the same way:
+
+```python
+from tckdb_schemas.chemistry import identity_key_of_smiles
+
+identity_key_of_smiles("C=C[CH]C") == identity_key_of_smiles("[CH2]C=CC")  # True: resonance drawings share a key
+identity_key_of_smiles("C[H+]")  # None: the text is refused
+```
+
+`identity_key_of_smiles` returns `None` where the server refuses the text, and where InChI cannot encode the structure (the
+server then keys it on its display form). Importing `tckdb_schemas.chemistry` without RDKit raises an `ImportError` that names
+the `chem` extra.
+
 ## Boundary
 
 `tckdb_schemas` must not import FastAPI, SQLAlchemy, Alembic, RDKit, or
