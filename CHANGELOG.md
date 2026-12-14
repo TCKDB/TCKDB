@@ -55,6 +55,7 @@ dataset must never require a code release.
 ## Backend: curated trust reads leave out withheld calculations for thermo, statmech and transport (Unreleased)
 
 - Under `profile=curated`, the `trust` fragment and `assessments.deterministic_trust` of a thermo, statmech or transport record no longer read a rejected or deprecated calculation: not as a source link, not as the optimisation a source ran on, and for statmech not as a torsion's scan calculation. An unreviewed or under-review calculation is still read. This is the rule kinetics and transition-state entries already follow.
+- A curated trust label can be less severe than the exploratory one when the calculation behind a hard failure is withheld; the role's source-present check then shows missing instead.
 - Reads under any other profile, and the verdicts stored with a record, are unchanged. The response shape is unchanged.
 - `computed_thermo`, `computed_statmech`, `computed_ts_statmech` and `computed_transport` are re-pinned without a version bump and recorded in `unbumped_overrides`: curated read-time verdicts can change, stored and exploratory ones do not. No migration and no new environment variable.
 

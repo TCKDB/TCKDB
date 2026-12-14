@@ -324,12 +324,34 @@ def test_an_uncurated_read_still_counts_the_withheld_calculation(client, db_sess
 def _search_record(client, path, wrapper, entry_ref, profile):
     r = client.post(
         f"{BASE}/{path}/search",
-        params={"profile": profile},
+        params={"profile": profile} if profile else {},
         json={"species_entry_ref": entry_ref, "include": ["trust", "assessments"]},
     )
     assert r.status_code == 200, r.text
     [record] = r.json()["records"]
     return record if wrapper is None else record[wrapper]
+
+
+@pytest.mark.parametrize(
+    ("world", "path", "wrapper"),
+    [
+        pytest.param(thermo_with_source, "thermo", "thermo", id="thermo"),
+        pytest.param(statmech_with_source, "statmech", None, id="statmech"),
+        pytest.param(transport_with_source, "transport", None, id="transport"),
+    ],
+)
+def test_an_uncurated_search_page_grades_the_withheld_calculation_like_the_exploratory_one(
+    client, db_session, world, path, wrapper
+):
+    """Kills: the page attacher withholding regardless of profile in ``assessments.deterministic_trust``."""
+    read = world(db_session, status=RecordReviewStatus.rejected)
+    default = _search_record(client, path, wrapper, read.entry_ref, None)
+    exploratory = _search_record(client, path, wrapper, read.entry_ref, "exploratory")
+    assert _checks(exploratory["trust"])[SOURCES] == "passed"  # non-vacuous: nothing is withheld here
+    assert (
+        default["assessments"]["deterministic_trust"]["grade"]
+        == exploratory["assessments"]["deterministic_trust"]["grade"]
+    )
 
 
 @pytest.mark.parametrize(
