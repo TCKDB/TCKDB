@@ -35,6 +35,8 @@ __all__ = [
 #: mass number they stand for. Only hydrogen has them, and only these two:
 #: ``D`` is deuterium (mass number 2) and ``T`` is tritium (mass number 3).
 #:
+#: IUPAC Red Book IR-3.3.2 permits ``D`` and ``T`` as symbols for 2H and 3H.
+#:
 #: A ``D``/``T`` element token is an isotope declaration: a geometry reader
 #: turns it into ``H`` plus the mass number below. :func:`validate_isotope`
 #: resolves the symbol to ``H`` before it asks RDKit, whose periodic table has no

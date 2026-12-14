@@ -143,7 +143,7 @@ The species key the server resolves a structure to, and the SMILES reading befor
 ```python
 from tckdb_schemas.chemistry import identity_key_of_smiles
 
-identity_key_of_smiles("[CH2]C=C") == identity_key_of_smiles("C=C[CH2]")  # True: resonance drawings share a key
+identity_key_of_smiles("C=C[CH]C") == identity_key_of_smiles("[CH2]C=CC")  # True: resonance drawings share a key
 identity_key_of_smiles("C[H+]")  # None: the text is refused
 ```
 

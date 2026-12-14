@@ -167,10 +167,28 @@
   "key": "InChI=1/BH3/h1H3",
   "refusal": null
  },
+ "B->N": {
+  "acceptor": "species_smiles_dative_acceptor_hydrogens",
+  "drawn": "B->N",
+  "key": "InChI=1/BH5N/c1-2/h2H2,1H3",
+  "refusal": null
+ },
  "B<-N": {
   "acceptor": "species_smiles_dative_acceptor_hydrogens",
   "drawn": "B<-N",
   "key": "InChI=1/BH4N/c1-2/h1-2H2",
+  "refusal": null
+ },
+ "B<-NC": {
+  "acceptor": "species_smiles_dative_acceptor_hydrogens",
+  "drawn": "B<-NC",
+  "key": "InChI=1/CH6BN/c1-3-2/h3H,2H2,1H3",
+  "refusal": null
+ },
+ "B<-n1ccccc1": {
+  "acceptor": "species_smiles_dative_acceptor_hydrogens",
+  "drawn": "B<-n1ccccc1",
+  "key": "InChI=1/C5H7BN/c6-7-4-2-1-3-5-7/h1-5H,6H2",
   "refusal": null
  },
  "BC": {
@@ -699,6 +717,12 @@
   "acceptor": null,
   "drawn": "C#C[CH2]",
   "key": "InChI=1/C3H3/c1-3-2/h1H,2H2",
+  "refusal": null
+ },
+ "C#C[O]": {
+  "acceptor": null,
+  "drawn": "C#C[O]",
+  "key": "InChI=1/C2HO/c1-2-3/h1H",
   "refusal": null
  },
  "C#N": {
@@ -1521,6 +1545,12 @@
   "acceptor": null,
   "drawn": "CS",
   "key": "InChI=1/CH4S/c1-2/h2H,1H3",
+  "refusal": null
+ },
+ "C.C": {
+  "acceptor": null,
+  "drawn": "C.C",
+  "key": "InChI=1/2CH4/h2*1H4",
   "refusal": null
  },
  "C.[Fe]": {
@@ -2369,6 +2399,12 @@
   "key": "",
   "refusal": "species_smiles_hydrogen_folded"
  },
+ "C<-N": {
+  "acceptor": "species_smiles_dative_acceptor_hydrogens",
+  "drawn": "C<-N",
+  "key": "InChI=1/CH5N/c1-2/h2H2,1H3",
+  "refusal": null
+ },
  "C=1(CCCCCCCCC=[C@@]1)F": {
   "acceptor": null,
   "drawn": "FC1=C=CCCCCCCCC1",
@@ -2457,6 +2493,12 @@
   "acceptor": null,
   "drawn": "C=C/C=C\\C",
   "key": "InChI=1/C5H8/c1-3-5-4-2/h3-5H,1H2,2H3",
+  "refusal": null
+ },
+ "C=C1C=CC=C[CH]1": {
+  "acceptor": null,
+  "drawn": "C=C1[CH]C=CC=C1",
+  "key": "InChI=1/C7H7/c1-7-5-3-2-4-6-7/h2-6H,1H2",
   "refusal": null
  },
  "C=C1C=CC=[NH+]1": {
@@ -2561,6 +2603,12 @@
   "key": "InChI=1/C8H10/c1-3-5-7-8-6-4-2/h3-8H,1-2H2",
   "refusal": null
  },
+ "C=C[CH2+]": {
+  "acceptor": null,
+  "drawn": "C=C[CH2+]",
+  "key": "InChI=1/C3H5/c1-3-2/h3H,1-2H2",
+  "refusal": null
+ },
  "C=C[CH2]": {
   "acceptor": null,
   "drawn": "[CH2]C=C",
@@ -2591,6 +2639,12 @@
   "key": "InChI=1/C5H9/c1-4-5(2)3/h4H,1H2,2-3H3",
   "refusal": null
  },
+ "C=C[C]=C": {
+  "acceptor": null,
+  "drawn": "C=[C]C=C",
+  "key": "InChI=1/C4H5/c1-3-4-2/h3H,1-2H2",
+  "refusal": null
+ },
  "C=C[C]=CC": {
   "acceptor": null,
   "drawn": "C=C[C]=CC",
@@ -2600,6 +2654,12 @@
  "C=C[O-]": {
   "acceptor": null,
   "drawn": "C=C[O-]",
+  "key": "InChI=1/C2H3O/c1-2-3/h2H,1H2",
+  "refusal": null
+ },
+ "C=C[O]": {
+  "acceptor": null,
+  "drawn": "C=C[O]",
   "key": "InChI=1/C2H3O/c1-2-3/h2H,1H2",
   "refusal": null
  },
@@ -2645,6 +2705,12 @@
   "key": "InChI=1/CH2N2/c1-3-2/h1H2",
   "refusal": null
  },
+ "C=[OH+]": {
+  "acceptor": null,
+  "drawn": "C=[OH+]",
+  "key": "InChI=1/CH3O/c1-2/h2H,1H2",
+  "refusal": null
+ },
  "C=c1ccc2c(c1)[O+]=CN=2": {
   "acceptor": null,
   "drawn": "C=c1ccc2c(c1)[O+]=CN=2",
@@ -2668,6 +2734,18 @@
   "drawn": "CC",
   "key": "InChI=1/C2H6/c1-2/h1-2H3",
   "refusal": null
+ },
+ "CC\tO": {
+  "acceptor": null,
+  "drawn": null,
+  "key": "",
+  "refusal": "species_smiles_invalid"
+ },
+ "CC O": {
+  "acceptor": null,
+  "drawn": null,
+  "key": "",
+  "refusal": "species_smiles_invalid"
  },
  "CC#C": {
   "acceptor": null,
@@ -5501,6 +5579,12 @@
   "key": "InChI=1/CH3Cl/c1-2/h1H3",
   "refusal": null
  },
+ "CC\u00e9": {
+  "acceptor": null,
+  "drawn": null,
+  "key": "",
+  "refusal": "species_smiles_invalid"
+ },
  "CF": {
   "acceptor": null,
   "drawn": "CF",
@@ -5532,6 +5616,12 @@
   "refusal": null
  },
  "CN(->O)=O": {
+  "acceptor": null,
+  "drawn": "C[N+](=O)[O-]",
+  "key": "InChI=1/CH3NO2/c1-2(3)4/h1H3",
+  "refusal": null
+ },
+ "CN(=O)->O": {
   "acceptor": null,
   "drawn": "C[N+](=O)[O-]",
   "key": "InChI=1/CH3NO2/c1-2(3)4/h1H3",
@@ -5663,6 +5753,12 @@
   "key": "InChI=1/CH5NO/c1-3-2/h2H2,1H3",
   "refusal": null
  },
+ "CON=O": {
+  "acceptor": null,
+  "drawn": "CON=O",
+  "key": "InChI=1/CH3NO2/c1-4-2-3/h1H3",
+  "refusal": null
+ },
  "CONF": {
   "acceptor": null,
   "drawn": "CONF",
@@ -5769,6 +5865,12 @@
   "acceptor": null,
   "drawn": "CSSS",
   "key": "InChI=1/CH4S3/c1-3-4-2/h2H,1H3",
+  "refusal": null
+ },
+ "C[18OH]": {
+  "acceptor": null,
+  "drawn": "C[18OH]",
+  "key": "InChI=1/CH4O/c1-2/h2H,1H3",
   "refusal": null
  },
  "C[C+](C)O": {
@@ -8429,6 +8531,12 @@
   "key": "InChI=1/C4H2NOS/c6-1-4-2-7-3-5-4/h2-3H",
   "refusal": null
  },
+ "O=[N+][O-]": {
+  "acceptor": null,
+  "drawn": "O=[N+][O-]",
+  "key": "InChI=1/NO2/c2-1-3",
+  "refusal": null
+ },
  "O=[O+][O-]": {
   "acceptor": null,
   "drawn": "O=[O+][O-]",
@@ -8939,11 +9047,29 @@
   "key": "InChI=1/C3H8/c1-3-2/h3H2,1-2H3",
   "refusal": null
  },
+ "[#6]": {
+  "acceptor": null,
+  "drawn": "[C]",
+  "key": "InChI=1/C",
+  "refusal": null
+ },
  "[#6]O": {
   "acceptor": null,
   "drawn": "[C]O",
   "key": "InChI=1/CHO/c1-2/h2H",
   "refusal": null
+ },
+ "[1000C]": {
+  "acceptor": null,
+  "drawn": null,
+  "key": "",
+  "refusal": "species_smiles_invalid"
+ },
+ "[100C]": {
+  "acceptor": null,
+  "drawn": null,
+  "key": "",
+  "refusal": "ValueError: species_entry.smiles: 100 is not a known isotope of 'C'"
  },
  "[12CH3]O": {
   "acceptor": null,
@@ -9005,6 +9131,30 @@
   "key": "InChI=1/CH4/h1H4",
   "refusal": null
  },
+ "[13C]": {
+  "acceptor": null,
+  "drawn": "[13C]",
+  "key": "InChI=1/C",
+  "refusal": null
+ },
+ "[13C]C": {
+  "acceptor": null,
+  "drawn": "C[13C]",
+  "key": "InChI=1/C2H3/c1-2/h1H3",
+  "refusal": null
+ },
+ "[1C]": {
+  "acceptor": null,
+  "drawn": null,
+  "key": "",
+  "refusal": "ValueError: species_entry.smiles: 1 is not a known isotope of 'C'"
+ },
+ "[1H]C": {
+  "acceptor": null,
+  "drawn": "C",
+  "key": "InChI=1/CH4/h1H4",
+  "refusal": null
+ },
  "[1H]C(F)=C=C=CC": {
   "acceptor": null,
   "drawn": "CC=C=C=CF",
@@ -9051,6 +9201,12 @@
   "acceptor": null,
   "drawn": "CO",
   "key": "InChI=1/CH4O/c1-2/h2H,1H3",
+  "refusal": null
+ },
+ "[200Hg]": {
+  "acceptor": null,
+  "drawn": "[200Hg]",
+  "key": "InChI=1/Hg",
   "refusal": null
  },
  "[2H+]->O": {
@@ -9461,6 +9617,18 @@
   "key": "InChI=1/H2/h1H",
   "refusal": null
  },
+ "[35Cl]": {
+  "acceptor": null,
+  "drawn": "[Cl]",
+  "key": "InChI=1/Cl",
+  "refusal": null
+ },
+ "[37ClH]": {
+  "acceptor": null,
+  "drawn": "[37ClH]",
+  "key": "InChI=1/ClH/h1H",
+  "refusal": null
+ },
  "[3H+]C": {
   "acceptor": null,
   "drawn": null,
@@ -9479,11 +9647,59 @@
   "key": "InChI=1/CH4/h1H4",
   "refusal": null
  },
+ "[5C]": {
+  "acceptor": null,
+  "drawn": null,
+  "key": "",
+  "refusal": "ValueError: species_entry.smiles: 5 is not a known isotope of 'C'"
+ },
+ "[5C]C": {
+  "acceptor": null,
+  "drawn": null,
+  "key": "",
+  "refusal": "ValueError: species_entry.smiles: 5 is not a known isotope of 'C'"
+ },
  "[999C]": {
   "acceptor": null,
   "drawn": null,
   "key": "",
   "refusal": "ValueError: species_entry.smiles: 999 is not a known isotope of 'C'"
+ },
+ "[Ar]": {
+  "acceptor": null,
+  "drawn": "[Ar]",
+  "key": "InChI=1/Ar",
+  "refusal": null
+ },
+ "[BH2]<-[NH2][CH3]": {
+  "acceptor": null,
+  "drawn": "B<-NC",
+  "key": "InChI=1/CH6BN/c1-3-2/h3H,2H2,1H3",
+  "refusal": null
+ },
+ "[BH2]<-[NH3]": {
+  "acceptor": null,
+  "drawn": "B<-N",
+  "key": "InChI=1/BH4N/c1-2/h1-2H2",
+  "refusal": null
+ },
+ "[BH2]<-[n]1[cH][cH][cH][cH][cH]1": {
+  "acceptor": null,
+  "drawn": "B<-n1ccccc1",
+  "key": "InChI=1/C5H7BN/c6-7-4-2-1-3-5-7/h1-5H,6H2",
+  "refusal": null
+ },
+ "[BH3-][NH3+]": {
+  "acceptor": null,
+  "drawn": "[BH3-][NH3+]",
+  "key": "InChI=1/BH6N/c1-2/h1-2H3",
+  "refusal": null
+ },
+ "[C+200]": {
+  "acceptor": null,
+  "drawn": null,
+  "key": "",
+  "refusal": "species_smiles_invalid"
  },
  "[C-]#[O+]": {
   "acceptor": null,
@@ -10295,10 +10511,22 @@
   "key": "InChI=1/C5H5/c1-2-4-5-3-1/h1-5H",
   "refusal": null
  },
+ "[CH100]": {
+  "acceptor": null,
+  "drawn": null,
+  "key": "",
+  "refusal": "species_smiles_invalid"
+ },
  "[CH2+]": {
   "acceptor": null,
   "drawn": "[CH2+]",
   "key": "InChI=1/CH2/h1H2",
+  "refusal": null
+ },
+ "[CH2+]C=C": {
+  "acceptor": null,
+  "drawn": "C=C[CH2+]",
+  "key": "InChI=1/C3H5/c1-3-2/h3H,1-2H2",
   "refusal": null
  },
  "[CH2+]C=C=CC(C=C=C[CH2-])C=C=C[CH2-]": {
@@ -10317,6 +10545,12 @@
   "acceptor": null,
   "drawn": "[CH2+]N=[N-]",
   "key": "InChI=1/CH2N2/c1-3-2/h1H2",
+  "refusal": null
+ },
+ "[CH2+]O": {
+  "acceptor": null,
+  "drawn": "[CH2+]O",
+  "key": "InChI=1/CH3O/c1-2/h2H,1H2",
   "refusal": null
  },
  "[CH2+]c1cc(O)cc(O)c1": {
@@ -10497,6 +10731,12 @@
   "acceptor": null,
   "drawn": "[CH2+]c1nccs1",
   "key": "InChI=1/C4H4NS/c1-4-5-2-3-6-4/h2-3H,1H2",
+  "refusal": null
+ },
+ "[CH2-]C=C": {
+  "acceptor": null,
+  "drawn": "C=C[CH2-]",
+  "key": "InChI=1/C3H5/c1-3-2/h3H,1-2H2",
   "refusal": null
  },
  "[CH2-]C=C[CH2-]": {
@@ -10943,6 +11183,12 @@
   "key": "InChI=1/C6H6NS/c1-2-3-6-4-8-5-7-6/h2-5H,1H2",
   "refusal": null
  },
+ "[CH2]C=O": {
+  "acceptor": null,
+  "drawn": "[CH2]C=O",
+  "key": "InChI=1/C2H3O/c1-2-3/h2H,1H2",
+  "refusal": null
+ },
  "[CH2]CC": {
   "acceptor": null,
   "drawn": "[CH2]CC",
@@ -11183,6 +11429,12 @@
   "key": "InChI=1/CH3.H2O/h1H3;1H2",
   "refusal": null
  },
+ "[CH3]<-[NH3]": {
+  "acceptor": null,
+  "drawn": "C<-N",
+  "key": "InChI=1/CH5N/c1-2/h2H2,1H3",
+  "refusal": null
+ },
  "[CH3][CH2][CH2][CH3]": {
   "acceptor": null,
   "drawn": "CCCC",
@@ -11247,6 +11499,12 @@
   "acceptor": null,
   "drawn": "[CH]=C=C",
   "key": "InChI=1/C3H3/c1-3-2/h1H,2H2",
+  "refusal": null
+ },
+ "[CH]=C=O": {
+  "acceptor": null,
+  "drawn": "[CH]=C=O",
+  "key": "InChI=1/C2HO/c1-2-3/h1H",
   "refusal": null
  },
  "[CH]=CC": {
@@ -12077,6 +12335,12 @@
   "key": "InChI=1/CHN.Li/c1-2;/h1H;/rCHLiN/c1-3-2/h1H",
   "refusal": null
  },
+ "[Li][N+]#[C-]": {
+  "acceptor": null,
+  "drawn": "[Li][N+]#[C-]",
+  "key": "InChI=1/CN.Li/c1-2;/rCLiN/c1-3-2",
+  "refusal": null
+ },
  "[N-]=[N+]=O": {
   "acceptor": null,
   "drawn": "[N-]=[N+]=O",
@@ -12665,6 +12929,12 @@
   "key": "InChI=1/Cu.H2O/h;1H2/q+1;/p-1/fCu.HO/h;1h/qm;-1/rCuHO/c1-2/h2H",
   "refusal": null
  },
+ "[OH2]->[Fe]": {
+  "acceptor": null,
+  "drawn": "[OH2]->[Fe]",
+  "key": "InChI=1/Fe.H2O/h;1H2/q+1;/p-1/fFe.HO/h;1h/qm;-1/rFeHO/c1-2/h2H",
+  "refusal": null
+ },
  "[OH2]->[H+]": {
   "acceptor": null,
   "drawn": null,
@@ -12687,6 +12957,12 @@
   "acceptor": null,
   "drawn": "[O]",
   "key": "InChI=1/O",
+  "refusal": null
+ },
+ "[O]N=O": {
+  "acceptor": null,
+  "drawn": "[O]N=O",
+  "key": "InChI=1/NO2/c2-1-3",
   "refusal": null
  },
  "[O]O": {

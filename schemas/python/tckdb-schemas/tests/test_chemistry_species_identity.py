@@ -10,9 +10,9 @@ import pytest
 
 pytest.importorskip("rdkit")
 
-from rdkit import Chem  # noqa: E402
+from rdkit import Chem
 
-from tckdb_schemas.chemistry import (  # noqa: E402
+from tckdb_schemas.chemistry import (
     acceptor_hydrogen_loss,
     drawn_identity_mol_from_smiles,
     hydrogen_donor_charges,
@@ -24,8 +24,8 @@ from tckdb_schemas.chemistry import (  # noqa: E402
     strip_isotopes,
     validate_isotope,
 )
-from tckdb_schemas.chemistry.species_identity import SMILES_PROP, identity_constitution  # noqa: E402
-from tckdb_schemas.coded_error import CodedValidationError  # noqa: E402
+from tckdb_schemas.chemistry.species_identity import SMILES_PROP, identity_constitution
+from tckdb_schemas.coded_error import CodedValidationError
 
 GOLDEN = json.loads((pathlib.Path(__file__).parent / "data" / "species_identity_golden.json").read_text())
 
@@ -120,7 +120,7 @@ def test_a_dative_acceptor_loses_hydrogens_with_its_counts() -> None:
 
 
 def test_resonance_drawings_share_a_key_and_tautomers_do_not() -> None:
-    assert identity_key_of_smiles("[CH2]C=C") == identity_key_of_smiles("C=C[CH2]")
+    assert identity_key_of_smiles("C=C[CH]C") == identity_key_of_smiles("[CH2]C=CC")
     assert identity_key_of_smiles("O=[N+][O-]") == identity_key_of_smiles("[O]N=O")
     assert identity_key_of_smiles("CC=O") != identity_key_of_smiles("C=CO")
     assert identity_key_of_smiles("[Li]C#N") != identity_key_of_smiles("[Li]N#C")

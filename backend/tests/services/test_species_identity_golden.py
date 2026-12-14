@@ -19,6 +19,7 @@ GOLDEN: dict[str, dict[str, Any]] = json.loads(corpus.GOLDEN_PATH.read_text())
 def test_every_fixture_smiles_has_a_golden_row() -> None:
     assert sorted(corpus.fixture_smiles() - set(GOLDEN)) == []
     assert sorted(set(corpus.EDGE_SMILES) - set(GOLDEN)) == []
+    assert sorted(corpus.test_module_smiles() - set(GOLDEN)) == []
 
 
 def test_the_corpus_is_large_and_holds_every_class() -> None:
