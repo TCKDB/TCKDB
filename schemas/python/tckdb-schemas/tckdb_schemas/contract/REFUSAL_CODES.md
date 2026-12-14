@@ -839,6 +839,16 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Any request can receive it.
 - Message: not found by the static search.
 
+<a id="c-kinetics-additive-component-needs-group"></a>
+
+#### `kinetics_additive_component_needs_group`
+
+- Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/workflows/kinetics.py`.
+- The body's `context` names the things involved.
+- Message: 'An additive component is one term of a summed rate, and a single upload would store it alone. Deposit the terms together in one contribution bundle (records.kinetics_uploads sharing determination.group), or cite determination_ref of a determination that already holds additive components.'
+- Note: A standalone kinetics upload (or its job) states a determination by key whose role is additive_component, so it would store one term of a sum alone. context carries field and representation_role.
+- Scientific check: [`refuse_lone_additive_component`](PRODUCER_CONTRACT.md#k-refuse-lone-additive-component).
+
 <a id="c-kinetics-arrhenius-a-not-positive"></a>
 
 #### `kinetics_arrhenius_a_not_positive`

@@ -47,6 +47,11 @@ lists every candidate; name the one you want in `thermo_refs`,
 `transport_refs` or `kinetics_refs` and send the request again. The
 `select_*` methods of the client show the evidence behind each candidate.
 
+An additive kinetics component is one term of a summed rate, not the reaction's rate, so neither format writes
+one and it is not a candidate: a reaction with a complete record and components writes the complete record, a
+reaction with only components is a `kinetics` gap with `reason_code` `additive_component_not_total_rate`, and a
+component named in `kinetics_refs` is refused with 422 `export_ref_unmatched`.
+
 A reaction is written as a rate in one direction. A kinetics record that
 states no direction is written as no reaction and listed as a
 `kinetics_direction` gap. When no record in the export states a direction the

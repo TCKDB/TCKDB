@@ -36,23 +36,23 @@ time, and anchors name the function rather than a line.
 
 | Tier | Entries | Meaning |
 | --- | --- | --- |
-| `block` | 51 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
+| `block` | 52 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
 | `warn` | 33 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 11 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **103** | |
+| **total** | **104** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
-| `error_envelope` | 52 | the `code` field of the 422 error body — a client can branch on it |
+| `error_envelope` | 53 | the `code` field of the 422 error body — a client can branch on it |
 | `upload_warning` | 34 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 14 | *nothing carries a code* |
-| **total** | **103** | |
+| **total** | **104** | |
 
 ## Recorded divergences
 
@@ -1855,6 +1855,22 @@ Checks whose guarantee is narrower than their name suggests.
 - `judge_arrhenius_sum` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py::judge_arrhenius_sum`
 
 **Escape hatch.** The deposit is accepted as sent; no temperature range is stored that the depositor did not state.
+
+## A term of a summed rate
+
+### 104. A single kinetics upload does not start a determination whose only record is an additive component, since one term of a sum is not the rate of the reaction.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `block` |
+| **Code** | `kinetics_additive_component_needs_group` |
+| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+
+**Enforced at.**
+
+- `refuse_lone_additive_component` — `backend/app/workflows/kinetics.py::refuse_lone_additive_component`
+
+**Escape hatch.** Deposit the terms together in one contribution bundle (kinetics_uploads sharing a determination.group), or cite the determination_ref of a determination that already holds additive components.
 
 ---
 
