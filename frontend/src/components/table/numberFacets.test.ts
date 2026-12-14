@@ -10,6 +10,8 @@ import { FACETS_BY_KIND, STATMECH_FACETS, THERMO_FACETS, TRANSPORT_FACETS } from
 
 const level = THERMO_FACETS.find((facet) => facet.id === "level")!
 const program = THERMO_FACETS.find((facet) => facet.id === "program")!
+const fitting = THERMO_FACETS.find((facet) => facet.id === "fitting")!
+const version = THERMO_FACETS.find((facet) => facet.id === "version")!
 
 // A level with no catalogue ref, named by the catalogue's own spelling.
 const unreferenced = { method: "dlpno-ccsd(t)-f12", basis: "cc-pvtz-f12", display: "dlpno-ccsd(t)-f12/cc-pvtz-f12", method_name: "DLPNO-CCSD(T)-F12", basis_name: "cc-pVTZ-F12" } as unknown as LevelOfTheory
@@ -94,25 +96,141 @@ describe("the level facet", () => {
     })
 })
 
-describe("the program facet", () => {
-    it("lists a program once whatever step it ran in, takes the fitting program from the fitting record, and invents none for a step with no program", () => {
+const molpro = { software_release_ref: "s_mp", software: "Molpro", version: "2022.3" }
+const qchem = { software_release_ref: "s_qc", software: "Q-Chem", version: "6.1" }
+const gaussian09 = { software_release_ref: "s_g09", software: "Gaussian", version: "09" }
+const unversioned = { software_release_ref: "s_gnone", software: "Gaussian", version: null }
+const countOf = (facet: typeof program, rows: ReturnType<typeof withPrograms>[], label: string) => {
+    const option = facet.options(rows).find((candidate) => candidate.label === label)
+    return rows.filter((item) => facet.values(item).some((token) => option?.tokens.includes(token))).length
+}
+
+describe("the electronic structure program facet", () => {
+    it("is named for the role and lists electronic-structure programs by name, never the program that fitted the record", () => {
+        expect(program.label).toBe("Electronic structure program")
+        expect(program.chipLabel).toBe("Electronic structure program")
         const rows = [withPrograms("a", null, orca)]
-        expect(program.values(rows[0])).toEqual(["s_orca", "s_ark"])
-        expect(program.options(rows).map((option) => option.label)).toEqual(["Arkane 4", "ORCA 6"])
-        expect(program.values(withPrograms("b", null, orca, null))).toEqual(["s_orca"])
+        expect(program.values(rows[0])).toEqual(["ORCA"])
+        expect(program.options(rows).map((option) => option.label)).toEqual(["ORCA"])
+        expect(program.options(rows).flatMap((option) => option.tokens)).not.toContain("Arkane")
     })
 
-    it("offers one option for a program that ran several steps, with no step word", () => {
-        const rows = [withPrograms("a", gaussian, gaussian)]
-        expect(program.options(rows).map((option) => option.label)).toEqual(["Arkane 4", "Gaussian 16"])
-        expect(program.values(rows[0])).toEqual(["s_g16", "s_ark"])
+    it("offers one option per name across versions and steps", () => {
+        const rows = [withPrograms("a", gaussian, orca), withPrograms("b", gaussian09, gaussian), withPrograms("c", molpro, qchem)]
+        expect(program.options(rows).map((option) => [option.label, option.tokens])).toEqual([
+            ["Gaussian", ["Gaussian"]], ["Molpro", ["Molpro"]], ["ORCA", ["ORCA"]], ["Q-Chem", ["Q-Chem"]],
+        ])
+        expect(program.values(rows[1])).toEqual(["Gaussian"])
     })
 
-    it("falls back to the name and version when a release has no ref, and splits two versions of one program", () => {
+    it("counts the records that used a program in any step, once each", () => {
+        const rows = [withPrograms("a", gaussian, orca), withPrograms("b", gaussian09, gaussian), withPrograms("c", null, orca)]
+        expect(countOf(program, rows, "Gaussian")).toBe(2)
+        expect(countOf(program, rows, "ORCA")).toBe(2)
+    })
+
+    it("invents no program for a step with none", () => {
+        expect(program.values(withPrograms("b", null, null))).toEqual([])
+    })
+
+    it("names a release that has no ref by its program name", () => {
         const bare = { software: "ORCA", version: "6.1.0" }
-        const rows = [withPrograms("a", null, orca), withPrograms("b", null, bare)]
-        expect(program.values(rows[1])[0]).toBe("ORCA:6.1.0")
-        expect(program.options(rows).map((option) => option.label)).toEqual(["Arkane 4", "ORCA 6.0", "ORCA 6.1"])
+        expect(program.values(withPrograms("b", null, bare))).toEqual(["ORCA"])
+    })
+})
+
+describe("the statmech program facet", () => {
+    it("is named for the role, lists the fitting program by name and has no electronic-structure program in it", () => {
+        expect(fitting.label).toBe("Statmech program")
+        expect(fitting.chipLabel).toBe("Statmech program")
+        const rows = [withPrograms("a", gaussian, orca), withPrograms("b", null, orca, { ...arkane, version: "4.0.2" })]
+        expect(fitting.values(rows[0])).toEqual(["Arkane"])
+        expect(fitting.options(rows).map((option) => [option.label, option.tokens])).toEqual([["Arkane", ["Arkane"]]])
+        expect(countOf(fitting, rows, "Arkane")).toBe(2)
+    })
+
+    it("has no value for a record with no fitting program, and hides itself on a table where none has one", () => {
+        expect(fitting.values(withPrograms("a", null, orca, null))).toEqual([])
+        expect(fitting.options([withPrograms("a", null, orca, null)])).toEqual([])
+        expect(fitting.hideEmpty).toBe(true)
+    })
+
+    it("lists an electronic-structure program only when some record was fitted with it", () => {
+        const rows = [withPrograms("a", gaussian, orca, { software_release_ref: "s_mess", software: "MESS", version: "1.0" }), withPrograms("b", null, orca, gaussian)]
+        expect(fitting.options(rows).map((option) => option.label)).toEqual(["Gaussian", "MESS"])
+        expect(program.options(rows).map((option) => option.label)).toEqual(["Gaussian", "ORCA"])
+    })
+
+    it("adopts what an older link's program filter could not read", () => {
+        expect(fitting.adopts).toBe("program")
+    })
+})
+
+describe("the program version facet", () => {
+    it("sits under More filters and is named Program version", () => {
+        expect(version.label).toBe("Program version")
+        expect(version.chipLabel).toBe("Program version")
+        expect(version.more).toBe(true)
+    })
+
+    it("lists both kinds of program, one option per name and version, worded as the program and its version", () => {
+        const rows = [withPrograms("a", gaussian09, gaussian), withPrograms("b", molpro, qchem)]
+        expect(version.options(rows).map((option) => option.label)).toEqual(["Arkane 4", "Gaussian 09", "Gaussian 16", "Molpro 2022.3", "Q-Chem 6.1"])
+    })
+
+    it("keeps ORCA 6.1 and Q-Chem 6.1 apart and merges ORCA 6.0.0 with ORCA 6", () => {
+        const rows = [
+            withPrograms("a", null, { ...orca, version: "6.1" }, null),
+            withPrograms("b", null, { ...qchem, version: "6.1" }, null),
+            withPrograms("c", null, { ...orca, software_release_ref: "s_o2", version: "6.0.0" }, null),
+            withPrograms("d", null, { ...orca, software_release_ref: "s_o3", version: "6" }, null),
+        ]
+        const options = version.options(rows)
+        expect(options.map((option) => option.label)).toEqual(["ORCA 6", "ORCA 6.1", "Q-Chem 6.1"])
+        expect(new Set(options.flatMap((option) => option.tokens)).size).toBe(3)
+        expect(version.values(rows[2])).toEqual(version.values(rows[3]))
+        expect(version.values(rows[0])).not.toEqual(version.values(rows[1]))
+        expect(countOf(version, rows, "ORCA 6")).toBe(2)
+    })
+
+    it("says so for a release with no version, and keeps it apart from the versioned ones", () => {
+        const rows = [withPrograms("a", null, unversioned, null), withPrograms("b", null, gaussian, null)]
+        expect(version.options(rows).map((option) => option.label)).toEqual(["Gaussian (version not recorded)", "Gaussian 16"])
+        expect(version.values(rows[0])).not.toEqual(version.values(rows[1]))
+    })
+
+    it("does not list the workflow tool", () => {
+        const row = thermoRow({
+            thermo_ref: "t", scientific_origin: "computed", model_kind: "nasa", review: { status: "not_reviewed" }, h298_kj_mol: 1,
+            levels: { geometry: B3, frequency: B3, energy: CC, energy_source: "sp" },
+            provenance: { software_release: arkane, workflow_tool_release: { workflow_tool: "ARC", version: "1.1.0", workflow_tool_release_ref: "w_arc" } },
+        } as unknown as ThermoRecord)
+        expect(row.method.tool?.name).toBe("ARC")
+        expect(version.options([row]).map((option) => option.label)).toEqual(["Arkane 4"])
+    })
+
+    it("counts the records that have a version, once each", () => {
+        const rows = [withPrograms("a", gaussian, orca), withPrograms("b", gaussian, gaussian), withPrograms("c", null, orca)]
+        expect(countOf(version, rows, "Gaussian 16")).toBe(2)
+        expect(countOf(version, rows, "Arkane 4")).toBe(3)
+        expect(countOf(version, rows, "ORCA 6")).toBe(2)
+    })
+
+    it("lists only the versions of a ticked program, whichever program filter ticked it, and everything when none is", () => {
+        const rows = [withPrograms("a", gaussian, orca), withPrograms("b", gaussian09, gaussian)]
+        const g16 = version.options(rows).find((option) => option.label === "Gaussian 16")!.tokens
+        const g09 = version.options(rows).find((option) => option.label === "Gaussian 09")!.tokens
+        const o6 = version.options(rows).find((option) => option.label === "ORCA 6")!.tokens
+        const ark = version.options(rows).find((option) => option.label === "Arkane 4")!.tokens
+        expect(version.within?.(rows, {})).toBeNull()
+        expect(version.within?.(rows, { program: [], fitting: [] })).toBeNull()
+        const gaussianOnly = version.within?.(rows, { program: ["Gaussian"] })
+        expect([...gaussianOnly!].sort()).toEqual([...g16, ...g09].sort())
+        expect(gaussianOnly!.has(o6[0])).toBe(false)
+        expect(gaussianOnly!.has(ark[0])).toBe(false)
+        const both = version.within?.(rows, { program: ["Gaussian"], fitting: ["Arkane"] })
+        expect([...both!].sort()).toEqual([...g16, ...g09, ...ark].sort())
+        expect([...version.within!(rows, { fitting: ["Arkane"] })!]).toEqual(ark)
     })
 })
 
@@ -121,29 +239,48 @@ describe("older links", () => {
     const levelRows = [withPrograms("a", gaussian, orca)]
     const tokensOf = (label: string) => level.options(levelRows).find((option) => option.label === label)?.tokens
 
-    it("reads an old program value by its name across every release and by the role it was read under", () => {
-        expect(program.legacy?.(rows, "ORCA", "energy")).toEqual(["s_orca"])
-        expect(program.legacy?.(rows, "Gaussian", "energy")).toEqual(["s_g16"])
-        expect(program.legacy?.(rows, "Gaussian", "geometry")).toEqual(["s_g16"])
-        expect(program.legacy?.(rows, "Gaussian", "any")).toEqual(["s_g16"])
-        expect(program.legacy?.(rows, "Gaussian", null)).toEqual(["s_g16"])
-        expect(program.legacy?.(rows, "Arkane", "fitting")).toEqual(["s_ark"])
+    it("reads an old program value by its name, in the filter for the role it was read under", () => {
+        expect(program.legacy?.(rows, "ORCA", "energy")).toEqual(["ORCA"])
+        expect(program.legacy?.(rows, "Gaussian", "energy")).toEqual(["Gaussian"])
+        expect(program.legacy?.(rows, "Gaussian", "geometry")).toEqual(["Gaussian"])
+        expect(program.legacy?.(rows, "Gaussian", "any")).toEqual(["Gaussian"])
+        expect(program.legacy?.(rows, "Gaussian", null)).toEqual(["Gaussian"])
+        expect(program.legacy?.(rows, "Arkane", "fitting")).toEqual([])
+        expect(program.legacy?.(rows, "Arkane", null)).toEqual([])
+        expect(fitting.legacy?.(rows, "Arkane", "fitting")).toEqual(["Arkane"])
+        expect(fitting.legacy?.(rows, "Arkane", "any")).toEqual(["Arkane"])
+        expect(fitting.legacy?.(rows, "Arkane", null)).toEqual(["Arkane"])
+        expect(fitting.legacy?.(rows, "Gaussian", "energy")).toEqual([])
     })
 
-    it("reads an old program value that carried a step as its program, whatever the step", () => {
-        expect(program.legacy?.(rows, "s_g16.energy", null)).toEqual(["s_g16"])
-        expect(program.legacy?.(rows, "s_g16.geometry", null)).toEqual(["s_g16"])
-        expect(program.legacy?.(rows, "s_ark.fitting", null)).toEqual(["s_ark"])
+    it("reads an old release key as the program's name, in the filter for the role it ran in", () => {
+        expect(program.legacy?.(rows, "s_g16", null)).toEqual(["Gaussian"])
+        expect(program.legacy?.(rows, "s_orca", null)).toEqual(["ORCA"])
+        expect(program.legacy?.(rows, "s_ark", null)).toEqual([])
+        expect(fitting.legacy?.(rows, "s_ark", null)).toEqual(["Arkane"])
+        expect(fitting.legacy?.(rows, "s_g16", null)).toEqual([])
         const bare = [withPrograms("a", null, { software: "ORCA", version: "6.1.0" })]
-        expect(program.legacy?.(bare, "ORCA:6.1.0.energy", null)).toEqual(["ORCA:6.1.0"])
+        expect(program.legacy?.(bare, "ORCA:6.1.0", null)).toEqual(["ORCA"])
+    })
+
+    it("reads an old program value that carried a step as its program's name, in the filter that step belongs to", () => {
+        expect(program.legacy?.(rows, "s_g16.energy", null)).toEqual(["Gaussian"])
+        expect(program.legacy?.(rows, "s_g16.geometry", null)).toEqual(["Gaussian"])
+        expect(program.legacy?.(rows, "s_ark.fitting", null)).toEqual([])
+        expect(fitting.legacy?.(rows, "s_ark.fitting", null)).toEqual(["Arkane"])
+        expect(fitting.legacy?.(rows, "s_g16.energy", null)).toEqual([])
+        const bare = [withPrograms("a", null, { software: "ORCA", version: "6.1.0" })]
+        expect(program.legacy?.(bare, "ORCA:6.1.0.energy", null)).toEqual(["ORCA"])
     })
 
     it("reads a pair that does not exist as nothing", () => {
         expect(program.legacy?.(rows, "ORCA", "fitting")).toEqual([])
+        expect(fitting.legacy?.(rows, "ORCA", "fitting")).toEqual([])
         expect(program.legacy?.(rows, "ORCA", "geometry")).toEqual([])
         expect(program.legacy?.(rows, "Molpro", null)).toEqual([])
         expect(program.legacy?.(rows, "ORCA", "nonsense")).toEqual([])
         expect(program.legacy?.(rows, "s_gone.energy", null)).toEqual([])
+        expect(fitting.legacy?.(rows, "s_gone.fitting", null)).toEqual([])
     })
 
     it("reads an old level value that carried a step as its level, whatever the step", () => {
@@ -207,8 +344,9 @@ describe("the enum facets", () => {
     })
 
     it("puts the enum filters under More filters and the others on buttons", () => {
-        expect(THERMO_FACETS.filter((candidate) => candidate.more).map((candidate) => candidate.id)).toEqual(["phase", "model"])
-        expect(STATMECH_FACETS.filter((candidate) => candidate.more).map((candidate) => candidate.id)).toEqual(["treatment", "rotor"])
+        expect(THERMO_FACETS.filter((candidate) => candidate.more).map((candidate) => candidate.id)).toEqual(["version", "phase", "model"])
+        expect(STATMECH_FACETS.filter((candidate) => candidate.more).map((candidate) => candidate.id)).toEqual(["version", "treatment", "rotor"])
+        expect(TRANSPORT_FACETS.filter((candidate) => candidate.more).map((candidate) => candidate.id)).toEqual(["version"])
     })
 
     it("reads statmech treatment and rigid-rotor kind from their codes", () => {
@@ -228,12 +366,16 @@ describe("the transport facets", () => {
         ],
     } as unknown as TransportRecord)
 
-    it("offers the same four filters, and lists a level and a program once whatever calculation they served", () => {
+    it("offers the same filters, and lists a level and a program once whatever calculation they served", () => {
         const facets = Object.fromEntries(TRANSPORT_FACETS.map((candidate) => [candidate.id, candidate]))
-        expect(Object.keys(facets)).toEqual(["status", "level", "program", "tool"])
+        expect(Object.keys(facets)).toEqual(["status", "level", "program", "fitting", "tool", "version"])
         expect(FACETS_BY_KIND.transport).toBe(TRANSPORT_FACETS)
         expect(facets.level.options([transport]).map((option) => option.label)).toEqual(["ccsdt/ccpvtz"])
-        expect(facets.program.options([transport]).map((option) => option.label)).toEqual(["Arkane 4", "ORCA 6"])
+        expect(facets.program.options([transport]).map((option) => option.label)).toEqual(["ORCA"])
+        expect(facets.program.values(transport)).toEqual(["ORCA"])
+        expect(facets.fitting.options([transport]).map((option) => option.label)).toEqual(["Arkane"])
+        expect(facets.fitting.label).toBe("Statmech program")
+        expect(facets.version.options([transport]).map((option) => option.label)).toEqual(["Arkane 4", "ORCA 6"])
     })
 })
 
@@ -249,5 +391,17 @@ describe("table keys", () => {
         for (const id of numeric) expect(facetIds.has(id)).toBe(false)
         const all = [thermo, statmech, transport].flatMap((row) => row.values.map(valueId))
         for (const id of all) expect(RESERVED_KEYS as readonly string[]).not.toContain(id)
+    })
+})
+
+describe("the lists of facets", () => {
+    it("put the two program filters after the level, then the tool, then the version, which sits under More filters", () => {
+        expect(THERMO_FACETS.map((facet) => facet.id)).toEqual(["status", "level", "program", "fitting", "tool", "version", "phase", "model"])
+        expect(STATMECH_FACETS.map((facet) => facet.id)).toEqual(["status", "level", "program", "fitting", "tool", "version", "treatment", "rotor"])
+        expect(TRANSPORT_FACETS.map((facet) => facet.id)).toEqual(["status", "level", "program", "fitting", "tool", "version"])
+    })
+
+    it("reserve the keys they use", () => {
+        for (const id of ["fitting", "version"]) expect(RESERVED_KEYS as readonly string[]).toContain(id)
     })
 })

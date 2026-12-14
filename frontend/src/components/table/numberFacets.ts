@@ -1,6 +1,6 @@
 import type { LevelOfTheory } from "../../api/scientificSchemas"
 import type { NumberRow } from "../../domain/entryNumbers"
-import { displayLevel, programLabeler, type Program } from "../../domain/methodSummary"
+import { displayLevel, versionOptionLabel, versionToken, type Program } from "../../domain/methodSummary"
 import { baseLabel, inlineQualifiers, levelKey, levelLine, qualifierSignature, type LevelFields } from "../../domain/levelLabel"
 import { reviewWord } from "../../domain/reviewWords"
 import { NONE_VALUE, type FacetDef } from "./columns"
@@ -11,7 +11,7 @@ const stepOf = (role: string): string => role.trim().toLowerCase().replaceAll(/\
 
 /** What a link written when options named a step meant by each program role. */
 const LEGACY_PROGRAM_STEPS: Readonly<Record<string, readonly string[]>> = {
-    energy: ["energy"], geometry: ["geometry", "frequency"], fitting: ["fitting"],
+    energy: ["energy"], geometry: ["geometry", "frequency"],
 }
 
 const programKey = (program: Program): string => program.ref ?? (program.version ? `${program.name}:${program.version}` : program.name)
@@ -28,11 +28,14 @@ export const familyToken = (level: LevelOfTheory): string => {
 /** A link written when options named a step carried the value and the step joined by a dot. */
 const oldPairToken = (value: string, step: string): string => `${value}.${step}`
 
-/** A program with the step it ran in: each role's program, then the program that fitted the record. */
-const programEntries = (row: NumberRow): { program: Program; step: string }[] => [
-    ...row.method.roles.flatMap((item) => (item.program ? [{ program: item.program, step: stepOf(item.role) }] : [])),
-    ...(row.method.fitting ? [{ program: row.method.fitting, step: "fitting" }] : []),
-]
+type ProgramEntry = { program: Program; step: string }
+
+/** The programs that ran a record's calculations, with the step each ran in. */
+const essEntries = (row: NumberRow): ProgramEntry[] =>
+    row.method.roles.flatMap((item) => (item.program ? [{ program: item.program, step: stepOf(item.role) }] : []))
+
+/** The program that built the record from those calculations. */
+const fittingEntries = (row: NumberRow): ProgramEntry[] => (row.method.fitting ? [{ program: row.method.fitting, step: "fitting" }] : [])
 
 const unique = (tokens: readonly string[]): string[] => [...new Set(tokens)]
 
@@ -66,21 +69,57 @@ function levelFacet(legacyRole: string): FacetDef<NumberRow> {
     }
 }
 
+const nameOptions = (entries: readonly ProgramEntry[]) => listOptions(entries.map((entry) => [entry.program.name, entry.program.name] as const))
+
+/**
+ * Names for a value from an older link, among `entries`: the value and step joined by a dot, a release key, or a bare
+ * name; `steps` are the steps a bare name was read under, null for any.
+ */
+function legacyNames(entries: readonly ProgramEntry[], value: string, steps: readonly string[] | null): string[] {
+    const stepped = entries.filter((entry) => oldPairToken(programKey(entry.program), entry.step) === value)
+    const keyed = entries.filter((entry) => programKey(entry.program) === value)
+    const named = entries.filter((entry) => entry.program.name === value && (steps === null || steps.includes(entry.step)))
+    const matched = stepped.length > 0 ? stepped : keyed.length > 0 ? keyed : named
+    return unique(matched.map((entry) => entry.program.name))
+}
+
+/** The steps an older link's program role meant; null for any. */
+const stepsOfRole = (role: string | null): readonly string[] | null => (role === null || role === "any" ? null : (LEGACY_PROGRAM_STEPS[role] ?? []))
+
 const program: FacetDef<NumberRow> = {
     id: "program",
-    label: "Program",
-    chipLabel: "Program",
-    values: (row) => unique(programEntries(row).map((entry) => programKey(entry.program))),
-    options: (rows) => {
-        const label = programLabeler(rows.map((row) => row.method))
-        return listOptions(rows.flatMap(programEntries).map((entry) => [programKey(entry.program), label(entry.program)] as const))
-    },
-    legacy: (rows, value, role) => {
-        const entries = rows.flatMap(programEntries)
-        const stepped = entries.filter((entry) => oldPairToken(programKey(entry.program), entry.step) === value)
-        const steps = role === null || role === "any" ? null : (LEGACY_PROGRAM_STEPS[role] ?? [])
-        const matched = stepped.length > 0 ? stepped : entries.filter((entry) => entry.program.name === value && (steps === null || steps.includes(entry.step)))
-        return unique(matched.map((entry) => programKey(entry.program)))
+    label: "Electronic structure program",
+    chipLabel: "Electronic structure program",
+    values: (row) => unique(essEntries(row).map((entry) => entry.program.name)),
+    options: (rows) => nameOptions(rows.flatMap(essEntries)),
+    legacy: (rows, value, role) => legacyNames(rows.flatMap(essEntries), value, stepsOfRole(role)),
+}
+
+const fitting: FacetDef<NumberRow> = {
+    id: "fitting",
+    label: "Statmech program",
+    chipLabel: "Statmech program",
+    values: (row) => fittingEntries(row).map((entry) => entry.program.name),
+    options: (rows) => nameOptions(rows.flatMap(fittingEntries)),
+    legacy: (rows, value, role) => legacyNames(rows.flatMap(fittingEntries), value, role === null || role === "any" || role === "fitting" ? null : []),
+    adopts: "program",
+    hideEmpty: true,
+}
+
+const programsOf = (row: NumberRow): Program[] => [...essEntries(row), ...fittingEntries(row)].map((entry) => entry.program)
+
+/** One option per program name and version, over every program a record names, whichever role it had. */
+const version: FacetDef<NumberRow> = {
+    id: "version",
+    label: "Program version",
+    chipLabel: "Program version",
+    more: true,
+    values: (row) => unique(programsOf(row).map(versionToken)),
+    options: (rows) => listOptions(rows.flatMap(programsOf).map((entry) => [versionToken(entry), versionOptionLabel(entry)] as const)),
+    within: (rows, filters) => {
+        const names = new Set([...(filters.program ?? []), ...(filters.fitting ?? [])])
+        if (names.size === 0) return null
+        return new Set(rows.flatMap(programsOf).filter((entry) => names.has(entry.name)).map(versionToken))
     },
 }
 
@@ -124,8 +163,8 @@ const levelAll = levelFacet("energy")
 const levelTransport = levelFacet("any")
 
 /** The filters above each kind's table, in the order the toolbar lists them; the enum filters sit under "More filters". */
-export const THERMO_FACETS: readonly FacetDef<NumberRow>[] = [status, levelAll, program, tool, phase, model]
-export const STATMECH_FACETS: readonly FacetDef<NumberRow>[] = [status, levelAll, program, tool, treatment, rotor]
-export const TRANSPORT_FACETS: readonly FacetDef<NumberRow>[] = [status, levelTransport, program, tool]
+export const THERMO_FACETS: readonly FacetDef<NumberRow>[] = [status, levelAll, program, fitting, tool, version, phase, model]
+export const STATMECH_FACETS: readonly FacetDef<NumberRow>[] = [status, levelAll, program, fitting, tool, version, treatment, rotor]
+export const TRANSPORT_FACETS: readonly FacetDef<NumberRow>[] = [status, levelTransport, program, fitting, tool, version]
 
 export const FACETS_BY_KIND = { thermo: THERMO_FACETS, statmech: STATMECH_FACETS, transport: TRANSPORT_FACETS } as const

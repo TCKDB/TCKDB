@@ -134,9 +134,12 @@ describe("sorting", () => {
 })
 
 describe("filters", () => {
-    it("offers the four facets above the table and none without a table id", () => {
+    it("offers the facets above the table, Program version under More filters only, and none without a table id", () => {
         show()
-        for (const name of ["Status", "Level of theory", "Program", "Workflow tool"]) expect(button(name)).toBeVisible()
+        for (const name of ["Status", "Level of theory", "Electronic structure program", "Statmech program", "Workflow tool"]) expect(button(name)).toBeVisible()
+        expect(screen.queryByRole("button", { name: /^Program version/ })).toBeNull()
+        expect(screen.queryByRole("button", { name: /^Program$/ })).toBeNull()
+        expect(button(/^More filters/)).toBeVisible()
         cleanup()
         render(
             <MemoryRouter>
@@ -189,12 +192,12 @@ describe("filters", () => {
     it("filters by the program that ran any step, by the fitting program and by workflow tool, including none", async () => {
         const user = userEvent.setup()
         show()
-        await tick(user, "Program", "Gaussian 16")
+        await tick(user, "Electronic structure program", "Gaussian")
         expect(ids()).toEqual(["t2", "t4"])
-        await user.click(screen.getByRole("checkbox", { name: /^Gaussian 16/ }))
-        await user.click(screen.getByRole("checkbox", { name: /^Arkane 4/ }))
+        await user.click(screen.getByRole("checkbox", { name: /^Gaussian/ }))
+        await tick(user, "Statmech program", "Arkane")
         expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
-        await user.click(screen.getByRole("checkbox", { name: /^Arkane 4/ }))
+        await user.click(screen.getByRole("checkbox", { name: /^Arkane/ }))
         await user.click(button("Workflow tool"))
         await user.click(screen.getByRole("checkbox", { name: /^none recorded/ }))
         expect(ids()).toEqual(["t3"])
