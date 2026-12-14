@@ -175,6 +175,27 @@ def test_the_ndjson_export_still_lists_every_record(client, db_session, login_as
     assert sorted(k["kinetics_ref"] for k in reaction["kinetics"]) == sorted([complete.public_ref, component.public_ref])
 
 
+def test_the_ndjson_export_states_each_kinetics_role(client, db_session, login_as, _api_curator_user):
+    from app.db.models.common import KineticsRepresentationRole
+
+    entry, complete, component = _complete_and_component(db_session)
+    declared = make_additive_component(
+        db_session, reaction_entry=entry, direction=KineticsDirection.forward, a=9.0e-13
+    )
+    declared.representation_role = KineticsRepresentationRole.complete
+    db_session.flush()
+    _approve(db_session, declared)
+    login_as(_api_curator_user)
+
+    resp = client.get(f"{EXPORT}/ndjson", params={"reaction_ref": entry.public_ref})
+
+    assert resp.status_code == 200, resp.text
+    parsed = [json.loads(line) for line in resp.text.splitlines() if line.strip()]
+    (reaction,) = [p for p in parsed if p["record_type"] == "reaction"]
+    roles = {k["kinetics_ref"]: k["representation_role"] for k in reaction["kinetics"]}
+    assert roles == {complete.public_ref: None, component.public_ref: "additive_component", declared.public_ref: "complete"}
+
+
 @FORMATS
 def test_a_reference_tier_complete_record_is_still_named_beside_additive_components(
     client, db_session, login_as, _api_curator_user, fmt, mechanism
