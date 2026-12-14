@@ -294,3 +294,32 @@ describe("NumbersTable unit switch", () => {
 })
 
 const search = () => screen.getByTestId("location-search").textContent
+
+describe("NumbersTable review mark in the short form", () => {
+    afterEach(() => { Reflect.deleteProperty(window, "localStorage") })
+
+    function shortForm() {
+        render(
+            <MemoryRouter>
+                <NumbersTable compact rows={[row(1)]} caption="Values" label="Values table" groupLabels={new Map()} hrefs={() => ({ to: null, entryPath: null })} />
+            </MemoryRouter>,
+        )
+    }
+
+    it("shows the status as a mark with a legend when the reader's density is compact, and as a chip otherwise", () => {
+        const store = new Map<string, string>([["tckdb.table-density", "compact"]])
+        Object.defineProperty(window, "localStorage", {
+            value: { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value) } },
+            configurable: true,
+        })
+        shortForm()
+        expect(document.querySelector("tbody th .review-mark")).toHaveAttribute("data-status", "not_reviewed")
+        expect(document.querySelector("tbody th .review-chip")).toBeNull()
+        expect(document.querySelector(".record-table-legend")).toHaveTextContent("Review status:not reviewed")
+        cleanup()
+        store.set("tckdb.table-density", "comfortable")
+        shortForm()
+        expect(document.querySelector("tbody th .review-chip")).not.toBeNull()
+        expect(document.querySelector(".record-table-legend")).toBeNull()
+    })
+})

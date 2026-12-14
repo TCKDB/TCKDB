@@ -658,6 +658,21 @@
     padding-left: var(--s-4);
 }
 
+.record-table-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1) var(--s-3);
+    margin: var(--s-2) 0;
+}
+
+.review-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
+    color: var(--ink-2);
+}
+
 /* Compact rows: one line each; the method's second line moves into its title. */
 .record-table[data-density="compact"] tbody tr[id] > *,
 .record-table[data-density="compact"] tbody tr.record-table-same > * {
