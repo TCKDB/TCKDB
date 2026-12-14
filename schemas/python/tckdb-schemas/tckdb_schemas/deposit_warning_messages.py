@@ -534,6 +534,17 @@ RENDERED: dict[str, str] = {
         "of that channel against the deposited table. Both are kept: the stated value as stated, and the computed "
         "one marked as computed by TCKDB."
     ),
+    # -- sums of Arrhenius terms ---------------------------------------------------------------------------------
+    "kinetics_arrhenius_sum_not_positive_in_window": (
+        "A summed Arrhenius rate with no stated temperature range is not above zero over part of the fixed "
+        "window it is judged on. The record was accepted as deposited and no temperature range was stored for "
+        "it. State tmin_k and tmax_k so that the sum is judged on the range it is meant for."
+    ),
+    "kinetics_arrhenius_sum_near_cancellation": (
+        "A summed Arrhenius rate falls below a thousandth of the sum of its positive terms at a temperature it "
+        "was judged at, so it is the small difference of large terms and sensitive to their last digits. The "
+        "record was accepted as deposited."
+    ),
     # -- scans ---------------------------------------------------------------------------------------------------
     "scan_point_coordinate_disagrees_with_geometry": (
         "The coordinate values stored for a scan point do not match the coordinate measured on that point's own "
@@ -1757,6 +1768,43 @@ def _fit_error_not_computed(context: Mapping[str, Any]) -> str | None:
     return sentence + "The fit and the table are stored as deposited and no fit error is stored for it."
 
 
+def _at_pressure(context: Mapping[str, Any]) -> str:
+    bar = _num(context.get("pressure_bar"))
+    return "" if bar is None else f" at {bar:g} bar"
+
+
+def _sum_not_positive_in_window(context: Mapping[str, Any]) -> str | None:
+    low, high = _num(context.get("window_tmin_k")), _num(context.get("window_tmax_k"))
+    raw = context.get("intervals")
+    if low is None or high is None or not isinstance(raw, list) or not raw:
+        return None
+    spans = []
+    for item in raw:
+        if not (isinstance(item, (list, tuple)) and len(item) == 2):
+            return None
+        start, stop = _num(item[0]), _num(item[1])
+        if start is None or stop is None:
+            return None
+        spans.append(f"{start:g} to {stop:g} K")
+    return (
+        f"A summed Arrhenius rate{_at_pressure(context)} with no stated temperature range is not above zero at "
+        f"{', '.join(spans)} of the {low:g} to {high:g} K window it is judged on. The record was accepted as "
+        "deposited and no temperature range was stored for it. State tmin_k and tmax_k so that the sum is judged "
+        "on the range it is meant for."
+    )
+
+
+def _sum_near_cancellation(context: Mapping[str, Any]) -> str | None:
+    temperature, ratio, threshold = (_num(context.get(k)) for k in ("temperature_k", "ratio", "threshold"))
+    if temperature is None or ratio is None or threshold is None:
+        return None
+    return (
+        f"A summed Arrhenius rate{_at_pressure(context)} is {ratio:.3g} of the sum of its positive terms at "
+        f"{temperature:.6g} K, below {threshold:g}, so it is the small difference of large terms and sensitive to "
+        "their last digits. The record was accepted as deposited."
+    )
+
+
 def _fit_error_disagrees(context: Mapping[str, Any]) -> str | None:
     metric = _token(context.get("metric"), frozenset(_FIT_ERROR_METRICS))
     stated, computed = _num(context.get("stated")), _num(context.get("computed"))
@@ -2353,6 +2401,8 @@ _WITH_CONTEXT: dict[str, Any] = {
     "conformer_basin_wide": _basin_wide,
     "network_fit_error_not_computed": _fit_error_not_computed,
     "network_fit_error_disagrees_with_stated": _fit_error_disagrees,
+    "kinetics_arrhenius_sum_not_positive_in_window": _sum_not_positive_in_window,
+    "kinetics_arrhenius_sum_near_cancellation": _sum_near_cancellation,
     "network_solve_lennard_jones_not_linked": _lennard_jones_not_linked,
     "network_channel_barrierless_treatment_not_stated": _barrierless_treatment_not_stated,
     "output_log_not_fully_read": _output_log_not_fully_read,
