@@ -122,6 +122,7 @@ _SKIP_RULES: tuple[tuple[str, str, str], ...] = (
         "backend/tests/integration/fixtures/rmg_formic_acid_wu2026/", "chem_annotated.*",
         "recorded RMG model data, ids such as \"#123\" are data, not prose",
     ),
+    ("schemas/python/tckdb-schemas/tests/data/", "species_identity_golden.json", "recorded identity keys, data not prose"),
     ("backend/tests/fixtures/sdf/", "*.csv", "recorded kinetics table, data not prose"),
     ("backend/tests/fixtures/sdf/", "*.sdf", "molecule files whose header lines hold depositor data, not prose"),
     ("backend/tests/fixtures/", "*.out", "captured ESS program output, data not prose"),
