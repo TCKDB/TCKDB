@@ -102,7 +102,7 @@ from app.workflows.computed_reaction import persist_computed_reaction_upload
 # -- Workflow imports --------------------------------------------------------
 from app.workflows.computed_species import persist_computed_species_upload
 from app.workflows.conformer import persist_conformer_upload
-from app.workflows.kinetics import persist_kinetics_upload
+from app.workflows.kinetics import persist_kinetics_upload, refuse_lone_additive_component
 from app.workflows.network import persist_network_upload
 from app.workflows.network_pdep import persist_network_pdep_upload
 from app.workflows.reaction import persist_reaction_upload
@@ -403,6 +403,7 @@ def upload_kinetics(
 ):
     if (replay := idem.maybe_replay()) is not None:
         return replay
+    refuse_lone_additive_component(request)
     warnings = kinetics_request_warnings(request)
     sub = open_upload_submission(
         session,

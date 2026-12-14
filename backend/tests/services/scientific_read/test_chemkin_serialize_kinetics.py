@@ -112,6 +112,7 @@ def _kinetics(**kw) -> SimpleNamespace:
         "tmin_k": None,
         "tmax_k": None,
         "degeneracy": None,
+        "representation_role": None,
     }
     base.update(kw)
     return SimpleNamespace(**base)

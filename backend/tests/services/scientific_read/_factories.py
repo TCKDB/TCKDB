@@ -842,6 +842,38 @@ def make_kinetics(
     return k
 
 
+def make_additive_component(
+    session: Session,
+    *,
+    reaction_entry: ReactionEntry,
+    determination=None,
+    determination_key: str = "parts",
+    **kinetics_kwargs,
+) -> Kinetics:
+    """A kinetics row that is one additive component of a determination; the second term joins ``determination``."""
+    from uuid import uuid4
+
+    from app.db.models.common import KineticsDeterminationTargetKind, KineticsDirection, KineticsRepresentationRole
+    from app.db.models.kinetics import KineticsDetermination
+
+    k = make_kinetics(session, reaction_entry=reaction_entry, **kinetics_kwargs)
+    if determination is None:
+        determination = KineticsDetermination(
+            reaction_entry_id=reaction_entry.id,
+            direction=KineticsDirection.forward,
+            target_kind=KineticsDeterminationTargetKind.whole_reaction,
+            literature_id=make_literature(session).id,
+            determination_key=determination_key,
+            identity_hash=uuid4().hex * 2,
+        )
+        session.add(determination)
+        session.flush()
+    k.determination_id = determination.id
+    k.representation_role = KineticsRepresentationRole.additive_component
+    session.flush()
+    return k
+
+
 def attach_kinetics_arrhenius_entry(
     session: Session,
     *,

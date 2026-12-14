@@ -27,6 +27,7 @@ from app.db.models.common import (
     ArrheniusAUnits,
     EnthalpyReferenceKind,
     KineticsModelKind,
+    KineticsRepresentationRole,
     MoleculeKind,
     ThermoTargetKind,
 )
@@ -849,8 +850,9 @@ def review_rate(rate: RatePlan, species: SpeciesPlan) -> RateReview:
     One rule for every format: a rate is left out when a participant or collider has no species entry, when its
     form has no reaction type (efficiencies with no third body, a third-body PLOG or Chebyshev rate), when a
     block it needs is incomplete, when a parameter is missing or not finite, when its low-pressure A has no
-    unit of its own, and when a mechanism reader refuses it (a falloff rate of two signs, a PLOG rate that is
-    not positive at a stated pressure).
+    unit of its own, when it is an additive component (one term of a summed rate, not the reaction's rate), and
+    when a mechanism reader refuses it (a falloff rate of two signs, a PLOG rate that is not positive at a stated
+    pressure).
     """
     k = rate.kinetics
     kind = k.model_kind
@@ -860,6 +862,8 @@ def review_rate(rate: RatePlan, species: SpeciesPlan) -> RateReview:
     unit_less = False
     assumed: list[str] = []
 
+    if k.representation_role is KineticsRepresentationRole.additive_component:
+        reasons.append("an additive component is one term of a summed rate, not the reaction's rate")
     if not rate.sides.consumes or not rate.sides.produces:
         reasons.append("a side of the reaction has no participant")
     if any(ref not in species.names_by_ref for ref in (*rate.sides.consumes, *rate.sides.produces)):
