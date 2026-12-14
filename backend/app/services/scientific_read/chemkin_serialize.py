@@ -33,6 +33,7 @@ from collections import Counter
 from app.api.error_contract import CodedValueError
 from app.db.models.common import KineticsModelKind
 from app.services.export_license import LicenseTally, comment_lines, marker, reference_header, reference_marker
+from app.services.kinetics_plog_terms import plog_terms_of
 from app.services.scientific_read.export import ExportGap, ExportRecordSet
 
 # The names marked unused are shared helpers other modules and tests import from here.
@@ -320,6 +321,28 @@ def _kinetics_lines(rate: RatePlan, species: SpeciesPlan, options: ChemkinOption
                 f"    PCHEB / {_full(cb.pmin_bar / 1.01325)} {_full(cb.pmax_bar / 1.01325)} /",
                 f"    CHEB / {cb.n_temperature} {cb.n_pressure} " + " ".join(_full(v) for v in flat) + " /",
             ]
+        ]
+
+    if kind is KineticsModelKind.multi_plog:
+        # One reaction per term, each a complete PLOG table; the caller marks every one DUPLICATE, as CHEMKIN reads the
+        # sum. A term is written digit for digit: a rounded entry shifts the sum.
+        return [
+            [
+                _main_line(eq, None, None, None, options),
+                *(
+                    f"    PLOG / {_num(entry.pressure_bar / 1.01325)} "
+                    + _arrhenius(
+                        _a_to_mol_cm_s(entry.a, entry.a_units or k.a_units),
+                        entry.n,
+                        entry.ea_kj_mol,
+                        options,
+                        full=True,
+                    )
+                    + " /"
+                    for entry in entries
+                ),
+            ]
+            for _, entries in plog_terms_of(k.plog_entries)
         ]
 
     if kind is KineticsModelKind.plog:

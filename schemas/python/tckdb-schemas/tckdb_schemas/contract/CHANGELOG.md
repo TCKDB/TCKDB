@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.211.3 - 2026-12-14
+## 0.212.1 - 2026-12-14
 
 No schema changed. A program's stored name is its one canonical spelling: `qchem`, `QChem`, `q-chem` and `Q_Chem` are stored as `Q-Chem`, and Gaussian, ORCA, Molpro, Psi4, xtb, Arkane, CFOUR, TeraChem, NWChem, TURBOMOLE, ARC and RMG are stored the same way whatever case, spacing or separator a depositor or parser wrote. A name not in that table, or with a version after it (`Gaussian 16`), is stored as given. The software ref of a program whose canonical name differs from the spelling it was deposited under changes with the name (`Q-Chem`). New `tckdb_schemas.software.CANONICAL_PROGRAM_NAMES`. No migration and no new environment variable.
+
+## 0.212.0 - 2026-12-14
+
+`KineticsModelKind` gains `multi_plog`: a record whose rate is the sum of two or more PLOG tables, each on its own pressure grid. `KineticsUploadRequest` takes its tables as `plog_terms` (a list of at least two lists of PLOG entries), required for `multi_plog` and refused for any other kind; `plog_entries` and a scalar `a` are refused on it. Every entry rule applies inside a term, with the sum rule's `field` naming the term (`plog_terms[t]`); the terms share one unit of `A`, and a total that is not finite is refused with `kinetics_arrhenius_sum_not_positive` (reason `not_finite`, field `plog_terms`). `/uploads/networks/pdep` and `/uploads/computed-reaction` do not take it. Migration `b9e2c5a7d314`; no new environment variable.
 
 ## 0.211.2 - 2026-12-14
 

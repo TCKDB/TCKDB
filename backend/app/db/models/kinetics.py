@@ -364,7 +364,7 @@ class Kinetics(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     )
     plog_entries: Mapped[list["KineticsPlog"]] = relationship(
         back_populates="kinetics",
-        order_by="KineticsPlog.entry_index",
+        order_by="KineticsPlog.term_index, KineticsPlog.entry_index",
         cascade="all, delete-orphan",
     )
     bath_gases: Mapped[list["KineticsBathGas"]] = relationship(
@@ -717,7 +717,8 @@ class KineticsPlog(Base):
     set of pressures; k(T,P) is interpolated in log P between the bracketing
     entries. Stored reaction-level so a literature PLOG fit
     can be deposited without a master-equation network/solve. The parent
-    ``kinetics.model_kind`` must be ``plog``.
+    ``kinetics.model_kind`` is ``plog`` (every entry in term 0) or ``multi_plog``
+    (terms numbered from 1, each a complete PLOG table; the rate is the sum of the terms).
     """
 
     __tablename__ = "kinetics_plog"
@@ -728,6 +729,7 @@ class KineticsPlog(Base):
         ForeignKey("kinetics.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
     )
+    term_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     entry_index: Mapped[int] = mapped_column(Integer, nullable=False)
     pressure_bar: Mapped[float] = mapped_column(Double, nullable=False)
     a: Mapped[float] = mapped_column(Double, nullable=False)
@@ -742,8 +744,9 @@ class KineticsPlog(Base):
 
     __table_args__ = (
         UniqueConstraint(
-            "kinetics_id", "entry_index", name="uq_kinetics_plog_entry"
+            "kinetics_id", "term_index", "entry_index", name="uq_kinetics_plog_entry"
         ),
+        CheckConstraint("term_index >= 0", name="plog_term_index_ge_0"),
         CheckConstraint("entry_index >= 1", name="plog_entry_index_ge_1"),
         CheckConstraint("pressure_bar > 0", name="plog_pressure_bar_gt_0"),
     )

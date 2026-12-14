@@ -25,6 +25,39 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: `multi_plog` stores a sum of PLOG tables as one record (Unreleased)
+
+- New `model_kind` `multi_plog`: the rate is the sum of its terms, each a complete PLOG table on its own pressure
+  grid, evaluated by the CHEMKIN and Cantera rule for a `DUPLICATE` PLOG group (log-pressure interpolation inside a
+  term, then the sum).
+- Upload: `plog_terms`, a list of at least two terms, each a list of the `plog_entries` entry shape. Required for
+  `multi_plog` and refused for any other kind; `plog_entries`, a scalar `a`, `is_third_body` and a `t0_k` other than 1
+  are refused on it. Every per-entry rule applies inside a term: unit against the reaction order, the lone-entry sign
+  rule, and the sum rule per pressure with the field `plog_terms[t]`. One unit of `A` is required across all terms
+  (422 `kinetics_arrhenius_sum_units_differ`, field `plog_terms`), and a total that is not finite is refused with
+  `kinetics_arrhenius_sum_not_positive` (reason `not_finite`, field `plog_terms`). Covered routes:
+  `POST /uploads/kinetics`, its `/jobs` route, `/bundles/dry-run` and `/bundles/submit`. `/uploads/networks/pdep` and
+  `/uploads/computed-reaction` do not take it.
+- Reads: the kinetics record carries `plog_terms` (`term_index` from 1, each with `entries`) and a null
+  `plog_entries`; the export JSON carries the same. `pressure_coverage` is the overlap of the terms' fitted pressures.
+  The CHEMKIN export writes one `DUPLICATE` PLOG reaction per term and the Cantera export one
+  `pressure-dependent-Arrhenius` entry per term with `duplicate: true`; both load in Cantera. A term whose PLOG rate
+  is not positive at a checked temperature withholds the record, naming the term.
+- `evaluate_multi_plog` in `app/chemistry/network_kinetics_eval.py` is the one evaluator. The kinetics outlier
+  comparison reads a `multi_plog` record only at pressures every term was fitted at and reports
+  `terms_share_no_pressure` when there is none. Kinetics selection treats it as pressure dependent over the overlap of
+  its terms, with a manifest format of 8 (each candidate records `plog_term_spans_bar`).
+- Migration `b9e2c5a7d314` on `e7a3c9b1d548`: adds the `multi_plog` value to `kinetics_model_kind`,
+  `kinetics_plog.term_index` (`INTEGER NOT NULL DEFAULT 0`, checked `>= 0`; stored entries become term 0) and widens
+  `uq_kinetics_plog_entry` to `(kinetics_id, term_index, entry_index)`. `downgrade` refuses while a `multi_plog`
+  record or a `term_index` other than 0 exists. `term_index` 0 is left out of the stored review and assessment
+  digests, so no stored review goes stale; all nine rubric pins are re-pinned (`computed_calculation`,
+  `computed_kinetics`, `computed_statmech`, `computed_thermo`, `computed_transition_state`, `computed_transport`,
+  `computed_ts_statmech`, `tckdb_reproducibility`, `tckdb_reproducibility_ts_statmech`) because the kinetics enum and
+  the snapshot-default registry are in every rubric's fingerprint; no check or grade changed.
+- No new environment variable. `tckdb-schemas` 0.212.0, `tckdb-client` 0.276.0. Producer contract, rejection-code
+  client, API vocabulary, scientific check register and schema reference regenerated.
+
 ## Web UI: one table of the calculations of a shape, grouped by level of theory (Unreleased)
 
 - "Calculations of this shape", on the species-entry page and on a conformer group's page, is one table in place of three. It is grouped by level of theory, program and workflow tool, in the order of each group's first calculation, and says what it lists above it. A group header names the level, the program, `run by <tool>` and how many calculations the group holds.

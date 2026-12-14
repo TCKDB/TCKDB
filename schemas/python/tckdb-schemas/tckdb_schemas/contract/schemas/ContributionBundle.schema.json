@@ -4357,6 +4357,7 @@
         "arrhenius",
         "modified_arrhenius",
         "multi_arrhenius",
+        "multi_plog",
         "lindemann",
         "troe",
         "sri",
@@ -5182,6 +5183,18 @@
             "$ref": "#/$defs/PlogEntryUpload"
           },
           "title": "Plog Entries",
+          "type": "array"
+        },
+        "plog_terms": {
+          "description": "The terms of a multi_plog record, at least two: each is a complete PLOG table (its own pressure grid, entries at one pressure summed) and the rate is the sum of the terms' PLOG values. Required for multi_plog and refused for every other model_kind.",
+          "items": {
+            "items": {
+              "$ref": "#/$defs/PlogEntryUpload"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "title": "Plog Terms",
           "type": "array"
         },
         "pressure_bar": {

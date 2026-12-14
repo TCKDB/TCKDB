@@ -500,6 +500,7 @@ class KineticsDetailRecord(TypedDict, total=False):
     # fit, not about the request.
     multi_arrhenius: list[JSONDict] | None
     plog_entries: list[JSONDict] | None
+    plog_terms: list[JSONDict] | None
     chebyshev: JSONDict | None
     falloff: JSONDict | None
     third_body_efficiencies: list[JSONDict] | None
