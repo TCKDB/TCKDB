@@ -150,6 +150,7 @@ export function RecordTable<R>({
     const facetChecks = useMemo(() => Object.fromEntries(activeFacets.map((facet): [string, FacetCheck] => [facet.id, {
         known: new Set(rows.flatMap((row) => facet.values(row))),
         legacy: facet.legacy ? (value, role) => facet.legacy?.(rows, value, role) ?? [] : undefined,
+        adopts: facet.adopts,
     }])), [activeFacets, rows])
     useEffect(() => {
         if (!tableId || rows.length === 0) return
@@ -165,15 +166,23 @@ export function RecordTable<R>({
 
     // Each facet's options are those of every record; a count follows the other filters. The bar lists the options
     // that have a record under them, and keeps one the reader unticked in an open panel until the panel is reopened.
+    const tickedByFacet = useMemo(() => Object.fromEntries(Object.entries(state.filters).map(([id, selection]) => [id, selection.values])), [state.filters])
     const facetStates = useMemo(() => activeFacets.map((facet, index) => {
         const selected = state.filters[facet.id]?.values ?? []
         const chosen = new Set(selected)
         const present = (table.getColumn(facetColumnId(facet.id))?.getFacetedRowModel().rows ?? []).map((row) => new Set(facet.values(row.original)))
-        const all = facetOptions[index].map((option): FacetOption => ({
-            id: option.id, tokens: option.tokens, label: option.label,
-            count: present.filter((tokens) => option.tokens.some((token) => tokens.has(token))).length,
-            ticked: option.tokens.some((token) => chosen.has(token)),
-        }))
+        const allowed = facet.within?.(rows, tickedByFacet) ?? null
+        const all = facetOptions[index].map((option): FacetOption => {
+            const ticked = option.tokens.some((token) => chosen.has(token))
+            // An option the other filters rule out is counted as none, unless it is ticked, which keeps its true count.
+            const ruledOut = allowed !== null && !ticked && !option.tokens.some((token) => allowed.has(token))
+            return {
+                id: option.id, tokens: option.tokens, label: option.label,
+                count: ruledOut ? 0 : present.filter((tokens) => option.tokens.some((token) => tokens.has(token))).length,
+                ticked,
+                ...(ruledOut ? { ruledOut } : {}),
+            }
+        })
         const covered = new Set(all.filter((option) => option.ticked).flatMap((option) => option.tokens))
         const entries = [
             ...all.filter((option) => option.ticked).map((option) => ({ key: option.id, text: option.label, tokens: [...option.tokens] })),
@@ -188,8 +197,9 @@ export function RecordTable<R>({
         return { facet, view, entries }
     // `table` is stable; the faceted counts follow the filters, which are in `columnFilters`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }), [activeFacets, facetOptions, state.filters, columnFilters, rows])
-    const facetViews = useMemo(() => facetStates.map((entry) => entry.view), [facetStates])
+    }), [activeFacets, facetOptions, state.filters, tickedByFacet, columnFilters, rows])
+    // A facet that asks to hide when empty has no button while no record gives it an option and nothing is ticked; its chips stay in `facetStates`.
+    const facetViews = useMemo(() => facetStates.filter(({ facet, view }) => !(facet.hideEmpty && view.options.length === 0 && view.selected === 0)).map((entry) => entry.view), [facetStates])
 
     const toggleOption = (facetId: string, option: FacetOption) => {
         url.setValues(facetId, (selected) => (option.tokens.some((token) => selected.includes(token))

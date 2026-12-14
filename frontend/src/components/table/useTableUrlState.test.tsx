@@ -8,7 +8,7 @@ import { EMPTY_STATE, forgetCheckedLinks, readTableState, RESERVED_KEYS, useTabl
 
 afterEach(cleanup)
 
-const FACETS: FacetShape[] = [{ id: "status" }, { id: "level" }, { id: "program" }, { id: "tool" }]
+const FACETS: FacetShape[] = [{ id: "status" }, { id: "level" }, { id: "program" }, { id: "fitting" }, { id: "tool" }, { id: "version" }]
 
 const known = (...tokens: string[]): FacetCheck => ({ known: new Set(tokens) })
 /** A link check over a whole list: `facets` names what each facet's records have. */
@@ -243,6 +243,66 @@ describe("useTableUrlState", () => {
         mount("/?thermo.program=ORCA&thermo.program.role=fitting")
         act(() => { probe.api.thermo.reconcileLink(check({ program: { known: new Set(), legacy: () => [] } }, { complete: false })) })
         expect(search()).toBe("?thermo.program=ORCA&thermo.program.role=fitting")
+    })
+
+    it("moves a value its own facet cannot read to a facet that adopts it, and merges it with that facet's own values", () => {
+        mount("/?thermo.program=s_ark&thermo.program=ORCA&thermo.fitting=MESS&conformer=cg_1")
+        let dropped: ReturnType<TableStateApi["reconcileLink"]> = null
+        act(() => {
+            dropped = probe.api.thermo.reconcileLink(check({
+                program: { known: new Set(["ORCA"]), legacy: () => [] },
+                fitting: { known: new Set(["Arkane", "MESS"]), adopts: "program", legacy: (value) => (value === "s_ark" ? ["Arkane"] : []) },
+            }))
+        })
+        expect(dropped).toEqual({ values: 0, sort: false })
+        expect(search()).toBe("?conformer=cg_1&thermo.program=ORCA&thermo.fitting=MESS&thermo.fitting=Arkane")
+    })
+
+    it("moves a value to the adopting facet when its own facet has no link at all, and drops it when nobody reads it", () => {
+        mount("/?thermo.program=s_ark&thermo.program=s_gone&thermo.program.role=fitting")
+        let dropped: ReturnType<TableStateApi["reconcileLink"]> = null
+        act(() => {
+            dropped = probe.api.thermo.reconcileLink(check({
+                program: { known: new Set(["ORCA"]), legacy: () => [] },
+                fitting: { known: new Set(["Arkane"]), adopts: "program", legacy: (value, role) => (value === "s_ark" && role === "fitting" ? ["Arkane"] : []) },
+            }))
+        })
+        expect(dropped).toEqual({ values: 1, sort: false })
+        expect(search()).toBe("?thermo.fitting=Arkane")
+    })
+
+    it("keeps an untranslated value in place on a list that is not whole, and moves nothing then", () => {
+        mount("/?thermo.program=s_gone")
+        act(() => {
+            probe.api.thermo.reconcileLink(check({
+                program: { known: new Set(["ORCA"]), legacy: () => [] },
+                fitting: { known: new Set(["Arkane"]), adopts: "program", legacy: () => [] },
+            }, { complete: false }))
+        })
+        expect(search()).toBe("?thermo.program=s_gone")
+    })
+
+    it("sends a known value that carries an older role through the facet's legacy first, and leaves a known value with no role alone", () => {
+        const program: FacetCheck = { known: new Set(["ORCA"]), legacy: (value, role) => (role === "energy" && value === "ORCA" ? ["ORCA"] : []) }
+        mount("/?thermo.program=ORCA&thermo.program.role=fitting")
+        let dropped: ReturnType<TableStateApi["reconcileLink"]> = null
+        act(() => { dropped = probe.api.thermo.reconcileLink(check({ program })) })
+        expect(dropped).toEqual({ values: 1, sort: false })
+        expect(search()).toBe("")
+        forgetCheckedLinks()
+        cleanup()
+        mount("/?thermo.program=ORCA&thermo.program.role=energy")
+        act(() => { dropped = probe.api.thermo.reconcileLink(check({ program })) })
+        expect(dropped).toEqual({ values: 0, sort: false })
+        expect(search()).toBe("?thermo.program=ORCA")
+        forgetCheckedLinks()
+        cleanup()
+        mount("/?thermo.program=ORCA")
+        const calls: string[] = []
+        act(() => { dropped = probe.api.thermo.reconcileLink(check({ program: { known: new Set(["ORCA"]), legacy: (value) => { calls.push(value); return [] } } })) })
+        expect(calls).toEqual([])
+        expect(dropped).toEqual({ values: 0, sort: false })
+        expect(search()).toBe("?thermo.program=ORCA")
     })
 
     it("removes a role that has no value, and counts it", () => {

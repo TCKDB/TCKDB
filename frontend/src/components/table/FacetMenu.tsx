@@ -1,5 +1,9 @@
 /** One choice of a facet's panel: how many records have it under the other filters, and whether it is ticked. */
-export type FacetOption = { id: string; tokens: readonly string[]; label: string; count: number; ticked: boolean }
+export type FacetOption = {
+    id: string; tokens: readonly string[]; label: string; count: number; ticked: boolean
+    /** Records have it, but a filter of another facet excludes it (a version of a program that is not ticked). */
+    ruledOut?: boolean
+}
 
 /**
  * The panel of one facet: a checkbox per option present in the table, each with how many records have it under the
@@ -25,7 +29,7 @@ export function FacetMenu({ id, label, options, emptyNote, onToggle, onDone }: {
                     : options.map((option) => (
                         <label key={option.id} className="facet-choice">
                             <input type="checkbox" checked={option.ticked} onChange={() => onToggle(option)} />
-                            <span className="facet-choice-label t-preserve-case">{option.label} ({option.count > 0 ? option.count : "none with the other filters"})</span>
+                            <span className="facet-choice-label t-preserve-case">{option.label} ({option.ruledOut ? "ruled out by the other filters" : option.count > 0 ? option.count : "none with the other filters"})</span>
                         </label>
                     ))}
             </fieldset>

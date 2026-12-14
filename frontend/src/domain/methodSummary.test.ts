@@ -4,7 +4,7 @@ import type { StatmechRecord } from "../api/statmechApi"
 import type { ThermoRecord } from "../api/thermoApi"
 import type { TransportRecord } from "../api/transportApi"
 import { statmechRow, thermoRow, transportRow } from "./entryNumbers"
-import { methodFingerprint, programLabeler, programLine, shortLine, type MethodSummary } from "./methodSummary"
+import { methodFingerprint, programLabeler, programLine, shortLine, versionOptionLabel, versionToken, type MethodSummary } from "./methodSummary"
 
 const lot = (ref: string, method: string, basis: string, extra: Record<string, unknown> = {}): LevelOfTheory => ({
     method, basis, display: `${method}/${basis}`, level_of_theory_ref: ref, ...extra,
@@ -275,5 +275,27 @@ describe("methodFingerprint", () => {
     it("says a program that is not on the record differently from one that is", () => {
         const none = thermo({ provenance: { primary_calculation: null, software_release: arkane, workflow_tool_release: arc } })
         expect(methodFingerprint(method(none))).not.toBe(base())
+    })
+})
+
+describe("the version helpers", () => {
+    const program = (name: string, version: string | null) => ({ name, version, ref: null })
+
+    it("keys a program by name and bare version, so one version spelled two ways is one token and two programs never merge", () => {
+        expect(versionToken(program("ORCA", "6.0.0"))).toBe("ORCA 6")
+        expect(versionToken(program("ORCA", "6.0.0"))).toBe(versionToken(program("ORCA", "6")))
+        expect(versionToken(program("ORCA", "ORCA 6.0.0"))).toBe(versionToken(program("ORCA", "6")))
+        expect(versionToken(program("ORCA", "6.1"))).not.toBe(versionToken(program("Q-Chem", "6.1")))
+        expect(versionToken(program("ORCA", "6.1"))).not.toBe(versionToken(program("ORCA", "6.0.1")))
+        expect(versionToken(program("ORCA", null))).not.toBe(versionToken(program("ORCA", "6")))
+        expect(versionToken(program("ORCA", ""))).toBe(versionToken(program("ORCA", null)))
+    })
+
+    it("words a release with a version as the program and its version, and one without by saying so", () => {
+        expect(versionOptionLabel(program("Q-Chem", "6.1"))).toBe("Q-Chem 6.1")
+        expect(versionOptionLabel(program("Arkane", "4.0.0"))).toBe("Arkane 4")
+        expect(versionOptionLabel(program("Gaussian", "Gaussian 16"))).toBe("Gaussian 16")
+        expect(versionOptionLabel(program("Gaussian", null))).toBe("Gaussian (version not recorded)")
+        expect(versionOptionLabel(program("Gaussian", "Gaussian"))).toBe("Gaussian (version not recorded)")
     })
 })
