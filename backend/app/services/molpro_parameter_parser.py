@@ -706,8 +706,23 @@ def _open_shell_variant(command: str) -> str | None:
     return command[0] if command[0] in "ur" and command[1:].startswith("ccsd") else None
 
 
+def _reference_spin_treatments(commands: list[str]) -> tuple[str, ...] | None:
+    """The spin treatments of the SCF reference a coupled-cluster deck runs on; ``None`` when the deck states none.
+
+    ``hf``/``rhf`` is Molpro's spin-restricted program for closed and open shells (ROHF), and runs implicitly with no
+    SCF card; ``uccsd`` and ``rccsd`` are the amplitude variants on that reference (Molpro manual, open-shell
+    correlation methods). A deck whose orbitals come from ``casscf`` states no such reference.
+    """
+    if "ccsd" not in commands[-1] or "casscf" in commands[:-1]:
+        return None
+    return ("restricted", "restricted_open")
+
+
 def parse_level_of_theory(text: str) -> dict | None:
-    """The level the deck ran, as ``{"methods", "basis", "open_shell_variant"}``; ``None`` when not determinable.
+    """The level the deck ran, as ``{"methods", "basis", "open_shell_variant", "reference_spin_treatments"}``.
+
+    ``None`` when not determinable. ``reference_spin_treatments`` is the SCF reference the deck allows
+    (:func:`_reference_spin_treatments`).
 
     The level is the last method command of the deck; the commands before it may only be ``hf``, ``rhf``,
     ``casscf``, ``mp2`` or the same command again. Not determinable when a statement is in neither table above, a
@@ -736,7 +751,12 @@ def parse_level_of_theory(text: str) -> dict | None:
     basis = BASIS_ALIASES.get(written) or (written if _FULL_BASIS_NAME.match(written) else None)
     if basis is None or "," in basis or "=" in basis:
         return None
-    return {"methods": list(COMMAND_LEVELS[level]), "basis": basis, "open_shell_variant": _open_shell_variant(level)}
+    return {
+        "methods": list(COMMAND_LEVELS[level]),
+        "basis": basis,
+        "open_shell_variant": _open_shell_variant(level),
+        "reference_spin_treatments": _reference_spin_treatments(commands),
+    }
 
 
 # ---------------------------------------------------------------------------

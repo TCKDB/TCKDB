@@ -404,20 +404,21 @@ def _jobs(method_basis: dict | None, jobs: list[dict] | None) -> list[dict]:
             "methods": methods,
             "basis": method_basis.get("basis"),
             "open_shell_variant": method_basis.get("open_shell_variant"),
+            "reference_spin_treatments": method_basis.get("reference_spin_treatments"),
         }]
     return []
 
 
 def _declared_open_shell_variant(lot) -> str | None:
-    """``u`` or ``r`` when the level states which open-shell coupled cluster it is; ``None`` when it does not.
+    """``u`` or ``r`` when the method name states which open-shell coupled cluster it is; ``None`` when it does not.
 
-    Stated by the method name (``UCCSD(T)``, ``RCCSD(T)``) or by an ``unrestricted`` spin treatment. A restricted
-    or restricted-open treatment states neither: both variants start from a restricted open-shell reference.
+    The amplitude variant (``UCCSD(T)``, ``RCCSD(T)``) is part of the method name. ``spin_treatment`` names the SCF
+    reference instead, so it states no variant.
     """
     key = method_identity_key(_strip_options(lot.method or ""))
     if key[:1] in ("u", "r") and key[1:].startswith("ccsd"):
         return key[0]
-    return "u" if getattr(lot.spin_treatment, "value", lot.spin_treatment) == "unrestricted" else None
+    return None
 
 
 def _effective_methods(methods: list[str]) -> list[str]:
@@ -644,7 +645,9 @@ def level_of_theory_warnings(
 
     A file can hold several jobs (``--Link1--``, ORCA ``$new_job``): the declaration agrees when one job's pair
     matches it. Silent when the artifact states nothing, when the declaration states no basis, when the basis is a
-    general-basis marker, and when the calculation's declared program is not the parser's program.
+    general-basis marker, and when the calculation's declared program is not the parser's program. When method and
+    basis agree, a declared ``spin_treatment`` outside the SCF references the agreeing jobs allow (Molpro coupled
+    cluster: restricted or restricted-open) is a ``spin_treatment`` disagreement.
     """
     if not level_of_theory_is_compared(calculation, method_basis, jobs, parsed_software=parsed_software):
         return []
@@ -669,13 +672,26 @@ def level_of_theory_warnings(
             return True
         return _basis_key(_program_basis(lot.basis, declared)) == _basis_key(basis)
 
-    if any(method_ok(job) and basis_ok(job) for job in all_jobs):
-        return []
+    agreeing = [job for job in all_jobs if method_ok(job) and basis_ok(job)]
+    if agreeing:
+        return _spin_treatment_warnings(lot, agreeing, declared, artifact_kind)
     if not any(method_ok(job) for job in all_jobs):
         observed = next((m for job in all_jobs for m in _effective_methods(job.get("methods") or [])), "")
         return [_lot_warning("method", declared, artifact_kind, lot.method, observed)]
     observed = next((job["basis"] for job in all_jobs if job.get("basis")), "")
     return [_lot_warning("basis", declared, artifact_kind, lot.basis, observed)]
+
+
+def _spin_treatment_warnings(lot, jobs: list[dict], software: str, kind: ArtifactKind) -> list[UploadWarning]:
+    """A declared SCF reference that no agreeing job allows; silent when a job states no reference or none is declared."""
+    declared = getattr(lot.spin_treatment, "value", lot.spin_treatment)
+    if declared not in ("restricted", "unrestricted", "restricted_open"):
+        return []
+    allowed = [job.get("reference_spin_treatments") for job in jobs]
+    if not all(allowed) or any(declared in references for references in allowed):
+        return []
+    observed = ",".join(sorted({value for references in allowed for value in references}))
+    return [_lot_warning("spin_treatment", software, kind, declared, observed)]
 
 
 #: The typed method qualifiers of a level of theory and the canonical parameter key whose value means the same thing.

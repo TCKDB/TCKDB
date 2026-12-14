@@ -164,22 +164,49 @@ def _n2h3_sp_log(command: bytes) -> bytes:
 
 @pytest.mark.usefixtures("stub_store_artifact")
 @pytest.mark.parametrize(
-    ("command", "declared", "spin_treatment", "disagrees"),
+    ("command", "declared", "disagrees"),
     [
-        (b"uccsd(t)", "UCCSD(T)", None, False),
-        (b"uccsd(t)", "RCCSD(T)", None, True),
-        (b"rccsd(t)", "RCCSD(T)", None, False),
-        (b"rccsd(t)", "UCCSD(T)", None, True),
-        (b"uccsd(t)", "CCSD(T)", None, False),
-        (b"rccsd(t)", "CCSD(T)", None, False),
-        (b"rccsd(t)", "CCSD(T)", "unrestricted", True),
-        (b"uccsd(t)", "CCSD(T)", "unrestricted", False),
-        (b"rccsd(t)", "CCSD(T)", "restricted_open", False),
-        (b"uccsd(t)", "CCSD(T)", "restricted_open", False),
-        (b"uccsd(t)", "ROCCSD(T)", None, False),
+        (b"uccsd(t)", "UCCSD(T)", False),
+        (b"uccsd(t)", "RCCSD(T)", True),
+        (b"rccsd(t)", "RCCSD(T)", False),
+        (b"rccsd(t)", "UCCSD(T)", True),
+        (b"uccsd(t)", "CCSD(T)", False),
+        (b"rccsd(t)", "CCSD(T)", False),
+        (b"uccsd(t)", "ROCCSD(T)", False),
     ],
 )
 def test_open_shell_variant_disagrees_only_when_the_declaration_states_the_other_one(
+    client, command, declared, disagrees
+) -> None:
+    calc_id = _create(
+        client, "sp", method=declared, basis="aug-cc-pVTZ", smiles="N[NH]", multiplicity=2, xyz=_xyz("NNHHH")
+    )
+    found = _of(_attach(client, calc_id, _n2h3_sp_log(command)), DISAGREES)
+    if not disagrees:
+        assert found == []
+        return
+    (warning,) = found
+    assert warning["context"]["component"] == "method"
+    assert warning["context"]["depositor_supplied"] == {"declared_value": declared, "observed_value": command.decode()}
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+@pytest.mark.parametrize(
+    ("command", "declared", "spin_treatment", "disagrees"),
+    [
+        (b"uccsd(t)", "CCSD(T)", "restricted_open", False),
+        (b"uccsd(t)", "UCCSD(T)", "restricted_open", False),
+        (b"rccsd(t)", "CCSD(T)", "restricted_open", False),
+        (b"rccsd(t)", "RCCSD(T)", "restricted_open", False),
+        (b"uccsd(t)", "CCSD(T)", "restricted", False),
+        (b"uccsd(t)", "CCSD(T)", "unknown", False),
+        (b"uccsd(t)", "CCSD(T)", None, False),
+        (b"uccsd(t)", "CCSD(T)", "unrestricted", True),
+        (b"uccsd(t)", "UCCSD(T)", "unrestricted", True),
+        (b"rccsd(t)", "CCSD(T)", "unrestricted", True),
+    ],
+)
+def test_spin_treatment_is_compared_with_the_scf_reference_of_the_deck(
     client, command, declared, spin_treatment, disagrees
 ) -> None:
     calc_id = _create(
@@ -191,8 +218,29 @@ def test_open_shell_variant_disagrees_only_when_the_declaration_states_the_other
         assert found == []
         return
     (warning,) = found
-    assert warning["context"]["component"] == "method"
-    assert warning["context"]["depositor_supplied"] == {"declared_value": declared, "observed_value": command.decode()}
+    assert warning["context"] == {
+        "component": "spin_treatment",
+        "software": "molpro",
+        "observed_in": "output_log",
+        "depositor_supplied": {"declared_value": spin_treatment, "observed_value": "restricted,restricted_open"},
+    }
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+def test_closed_shell_molpro_cc_deck_declared_unrestricted_warns(client) -> None:
+    (warning,) = _of(_ch4(client, "CCSD(T)-F12a", spin_treatment="unrestricted"), DISAGREES)
+    assert warning["context"]["component"] == "spin_treatment"
+    assert _of(_ch4(client, "CCSD(T)-F12a", spin_treatment="restricted"), DISAGREES) == []
+    assert _of(_ch4(client, "CCSD(T)-F12a"), DISAGREES) == []
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+def test_multireference_deck_states_no_reference(client) -> None:
+    calc_id = _create(
+        client, "sp", method="MRCI", basis="cc-pVTZ", smiles="[NH2]", multiplicity=2, xyz=_xyz("NHH"),
+        spin_treatment="unrestricted",
+    )
+    assert _of(_attach(client, calc_id, MRCI_LOG), DISAGREES) == []
 
 
 @pytest.mark.usefixtures("stub_store_artifact")

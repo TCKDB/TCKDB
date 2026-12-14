@@ -240,9 +240,10 @@ RENDERED: dict[str, str] = {
         "before it); otherwise deposit a log that holds only this job."
     ),
     "level_of_theory_disagrees_with_artifact": (
-        "The method, the basis set, or a method qualifier (relativistic Hamiltonian, PNO truncation, RI "
-        "approximation, core treatment) of the declared level of theory differs from the one an uploaded input "
-        "deck or output log states. The declared level of theory was kept; correct whichever of the two is wrong."
+        "The method, the basis set, or a method qualifier (spin treatment, relativistic Hamiltonian, PNO "
+        "truncation, RI approximation, core treatment) of the declared level of theory differs from the one an "
+        "uploaded input deck or output log states. The declared level of theory was kept; correct whichever of the "
+        "two is wrong."
     ),
     "software_release_identity_corrected_from_artifact": (
         "The declared software name disagreed with the program identified in the uploaded artifact, so the "
@@ -2313,7 +2314,15 @@ def _log_disagrees_with_log(context: Mapping[str, Any]) -> str | None:
 
 #: The parts of a declared level of theory an uploaded deck or log is compared against.
 _LOT_COMPONENTS = frozenset(
-    {"method", "basis", "relativistic_hamiltonian", "pno_truncation", "ri_approximation", "core_treatment"}
+    {
+        "method",
+        "basis",
+        "spin_treatment",
+        "relativistic_hamiltonian",
+        "pno_truncation",
+        "ri_approximation",
+        "core_treatment",
+    }
 )
 
 
@@ -2321,6 +2330,7 @@ _LOT_COMPONENTS = frozenset(
 _LOT_COMPONENT_NAMES = {
     "method": "method",
     "basis": "basis",
+    "spin_treatment": "spin treatment",
     "relativistic_hamiltonian": "relativistic Hamiltonian",
     "pno_truncation": "PNO truncation",
     "ri_approximation": "RI approximation",
