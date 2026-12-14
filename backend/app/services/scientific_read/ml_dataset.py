@@ -1190,7 +1190,7 @@ def _kinetics_blocks(
     profile: ResolvedReadProfile,
     left_out: export_core.ReferenceTally | None = None,
 ) -> tuple[list[dict], int]:
-    """Selected complete kinetics for a reaction entry and the number of additive components left out.
+    """Kinetics for a reaction entry other than additive components, and how many components were left out.
 
     Read-time trust policy; reference-tier kinetics is counted in ``left_out`` and never selected. An additive
     component is one term of a summed rate, so it is not a rate alone and is only counted.
