@@ -979,3 +979,114 @@ describe("the new controls", () => {
         expect(document.querySelectorAll("tbody tr[id]")).toHaveLength(4)
     })
 })
+
+// ---------------------------------------------------------------------------
+// Review status mark
+// ---------------------------------------------------------------------------
+
+describe("review status mark", () => {
+    beforeEach(() => { Object.defineProperty(window, "localStorage", { value: new MemoryStorage(), configurable: true }) })
+    afterEach(() => { Reflect.deleteProperty(window, "localStorage") })
+
+    const STATUSES: Spec[] = [
+        { ref: "r1", h: 1, review: "approved" },
+        { ref: "r2", h: 2, review: "not_reviewed" },
+        { ref: "r3", h: 3, review: "under_review" },
+        { ref: "r4", h: 4, review: "rejected" },
+        { ref: "r5", h: 5, review: "deprecated" },
+        { ref: "r6", h: 6, review: "needs_second_look" },
+    ]
+    const heads = () => Array.from(document.querySelectorAll("tbody th[scope=row]"))
+    const legendItems = () => Array.from(document.querySelectorAll(".record-table-legend .review-legend-item")).map((item) => item.textContent)
+
+    it("keeps the record header exactly as it was when comfortable", () => {
+        show([{ ref: "d1", h: 10, review: "approved" }, { ref: "d2", h: 10, review: "approved" }, { ref: "d3", h: 20 }])
+        const [collapsed, single] = heads().map((th) => th.innerHTML)
+        expect(collapsed).toBe(
+            '<button type="button" class="record-table-same-toggle" aria-expanded="false"><span class="record-table-group-mark" aria-hidden="true">▸</span> 2 identical records</button>'
+            + '<span class="entry-numbers-review"><span class="review-chip-wrap"><span class="review-chip review-chip--approved" data-status="approved"><svg class="review-chip-mark" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="3.6" fill="currentColor" stroke="currentColor" stroke-width="1.5"></circle></svg>approved</span></span></span>'
+            + '<span class="record-table-same-names">Thermo records 1 and 2</span>',
+        )
+        expect(single).toBe(
+            '<span class="entry-numbers-record">Thermo record 3</span>'
+            + '<span class="entry-numbers-review"><span class="review-chip-wrap"><span class="review-chip review-chip--plain" data-status="not_reviewed"><svg class="review-chip-mark" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.5"></circle></svg>not reviewed</span></span></span>',
+        )
+        expect(document.querySelector(".review-mark")).toBeNull()
+        expect(document.querySelector(".record-table-legend")).toBeNull()
+    })
+
+    it("shows only the mark when compact, with the status word as hidden text and a title, and the chip again when comfortable", async () => {
+        const user = userEvent.setup()
+        show(STATUSES)
+        expect(document.querySelectorAll(".review-chip")).toHaveLength(6)
+        await user.click(screen.getByRole("radio", { name: "Compact" }))
+        expect(document.querySelector(".review-chip")).toBeNull()
+        const marks = Array.from(document.querySelectorAll("tbody th[scope=row] .review-mark"))
+        expect(marks).toHaveLength(6)
+        const words = ["approved", "not reviewed", "under review", "rejected", "deprecated", "needs second look"]
+        marks.forEach((mark, index) => {
+            expect(mark).toHaveAttribute("title", words[index])
+            expect(mark.textContent).toBe(`Review status: ${words[index]}`)
+            expect(mark.querySelector("svg")).toHaveAttribute("aria-hidden", "true")
+        })
+        expect(new Set(marks.map((mark) => mark.getAttribute("data-shape"))).size).toBe(6)
+        await user.click(screen.getByRole("radio", { name: "Comfortable" }))
+        expect(document.querySelector(".review-mark")).toBeNull()
+        expect(document.querySelectorAll(".review-chip")).toHaveLength(6)
+        expect(heads()[0]).toHaveTextContent("approved")
+    })
+
+    it("puts a mark beside the toggle of a collapsed identical-records row and on each member row when compact", async () => {
+        const user = userEvent.setup()
+        show([{ ref: "d1", h: 10, review: "approved" }, { ref: "d2", h: 10, review: "approved" }, { ref: "d3", h: 20 }])
+        await user.click(screen.getByRole("radio", { name: "Compact" }))
+        const collapsed = heads()[0]
+        expect(collapsed.querySelector("button.record-table-same-toggle")).not.toBeNull()
+        expect(collapsed.querySelector(".review-mark")).toHaveAttribute("data-status", "approved")
+        expect(collapsed.querySelector(".review-chip")).toBeNull()
+        await user.click(screen.getByRole("button", { name: "2 identical records" }))
+        const members = Array.from(document.querySelectorAll("tr.record-table-member th"))
+        expect(members).toHaveLength(2)
+        for (const member of members) expect(member.querySelector(".review-mark")).toHaveAttribute("data-status", "approved")
+        await user.click(screen.getByRole("radio", { name: "Comfortable" }))
+    })
+
+    it("names only the statuses present in a legend while compact, in a fixed order, and has none when comfortable", async () => {
+        const user = userEvent.setup()
+        show([{ ref: "l1", h: 1 }, { ref: "l2", h: 2, review: "approved" }, { ref: "l3", h: 3 }])
+        expect(document.querySelector(".record-table-legend")).toBeNull()
+        await user.click(screen.getByRole("radio", { name: "Compact" }))
+        expect(document.querySelector(".record-table-legend")).toHaveTextContent(/^Review status:/)
+        expect(legendItems()).toEqual(["approved", "not reviewed"])
+        expect(document.querySelectorAll(".record-table-legend svg")).toHaveLength(2)
+        expect(document.querySelector(".record-table-legend svg")).toHaveClass("review-mark--approved")
+        await user.click(screen.getByRole("radio", { name: "Comfortable" }))
+        expect(document.querySelector(".record-table-legend")).toBeNull()
+    })
+
+    it("lists an unknown status after the known ones and follows a status filter", async () => {
+        const user = userEvent.setup()
+        show(STATUSES)
+        await user.click(screen.getByRole("radio", { name: "Compact" }))
+        expect(legendItems()).toEqual(["approved", "under review", "not reviewed", "rejected", "deprecated", "needs second look"])
+        await user.click(button(/^Status/))
+        await user.click(screen.getByRole("checkbox", { name: /^approved/ }))
+        expect(legendItems()).toEqual(["approved"])
+        await user.click(screen.getByRole("radio", { name: "Comfortable" }))
+    })
+
+    it("lets a keyboard reader reach the status word through the method details when compact only", async () => {
+        const user = userEvent.setup()
+        show([{ ref: "k1", h: 1 }])
+        await user.click(screen.getByRole("radio", { name: "Compact" }))
+        const method = screen.getByRole("button", { name: /^Method of Thermo record/ })
+        method.focus()
+        await user.keyboard("{Enter}")
+        const detail = document.querySelector(".record-table-detail-body") as HTMLElement
+        expect(within(detail).getByText("Review status: not reviewed")).toBeVisible()
+        await user.keyboard("{Enter}")
+        await user.click(screen.getByRole("radio", { name: "Comfortable" }))
+        await user.click(screen.getByRole("button", { name: /^Method of Thermo record/ }))
+        expect(document.querySelector(".record-table-detail-body")).not.toHaveTextContent("Review status:")
+    })
+})

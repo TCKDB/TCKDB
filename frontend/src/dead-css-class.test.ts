@@ -100,6 +100,7 @@ const BUILT_CLASS_STEMS = new Map<string, string>([
     ["severity-", "curator task severity is appended to the stem when the class is chosen"],
     ["review-status-", "the review status is appended to the stem, with underscores turned into hyphens"],
     ["review-chip--", "the chip tone is appended to the stem"],
+    ["review-mark--", "the review mark shape is appended to the stem"],
     ["mol-poster-atom--", "the element class is appended to the stem"],
     ["ktp-heat-", "the heat step is appended to the stem"],
     ["record-glyph--", "the record kind is appended to the stem"],
