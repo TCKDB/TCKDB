@@ -71,6 +71,7 @@ from tckdb_schemas.fragments.kinetics_bath_gas import (
     check_bath_gas_mole_fraction_sum,
     check_kinetics_bath_gas,
 )
+from tckdb_schemas.fragments.kinetics_plog import multi_plog_total_refusal
 from tckdb_schemas.frequency_completeness import (
     W_FREQ_LIST_EXCEEDS_GEOMETRY,
     evaluate_frequency_list_completeness,
@@ -1921,7 +1922,11 @@ CHECK_A_SUMMED_ARRHENIUS_RATE_IS_POSITIVE_AND_FINITE_OVER_ITS_RANGE = Scientific
     ),
     tier=CheckTier.block,
     channel=CodeChannel.error_envelope,
-    enforced_by=(PythonCheck(judge_arrhenius_sum), PythonCheck(effective_units_refusal)),
+    enforced_by=(
+        PythonCheck(judge_arrhenius_sum),
+        PythonCheck(effective_units_refusal),
+        PythonCheck(multi_plog_total_refusal),
+    ),
     escape_hatch=(
         "Correct the terms or their units, or state a narrower tmin_k and tmax_k over which the sum is a rate."
     ),

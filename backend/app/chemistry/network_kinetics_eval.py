@@ -66,6 +66,8 @@ Two parameterizations are supported, matching what
   is treated as unbounded (never the reason a point is flagged
   out-of-range) rather than refusing evaluation outright.
 
+The PLOG and ``multi_plog`` evaluator lives in ``tckdb_schemas.fragments.kinetics_plog`` and is re-exported here.
+
 No database or HTTP dependency: every function here takes plain floats /
 sequences and returns a plain result. The caller (a service module) owns
 resolving a ``NetworkKinetics`` row, reading its JSONB/child-table shape,
@@ -75,81 +77,16 @@ and deciding what "no data" means for that row.
 from __future__ import annotations
 
 import math
-from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
 
-from tckdb_schemas.fragments.kinetics_arrhenius import ArrheniusTerm, arrhenius_sum_k
-
-#: CODATA 2018 molar gas constant, J/(mol*K). Matches the value already
-#: used for Arrhenius Ea/R conversion elsewhere in the backend
-#: (``app/services/scientific_read/chemkin_serialize.py``'s
-#: ``_KJ_PER_MOL_TO_KELVIN``) so the two Arrhenius evaluators in this
-#: codebase cannot silently disagree on R.
-GAS_CONSTANT_J_MOL_K = 8.314462618
-
-
-class KineticsEvaluationError(ValueError):
-    """A fit cannot be evaluated as stored (no coefficients/entries, a
-    non-finite bound, etc).
-
-    Distinguished from a generic ``ValueError`` so a service layer can
-    catch precisely this and translate it into a coded 4xx/5xx without
-    also swallowing a genuine programming mistake (e.g. a bad call
-    signature) under the same except clause.
-    """
-
-
-@dataclass(frozen=True)
-class PlogEntry:
-    """One ``network_kinetics_plog`` row, as plain floats.
-
-    :param pressure_bar: Fitted pressure, bar.
-    :param a: Arrhenius pre-exponential factor, in whatever units the
-        parent ``NetworkKinetics.rate_units`` names.
-    :param n: Temperature exponent.
-    :param ea_kj_mol: Activation energy, kJ/mol.
-    :param a_units: This entry's own recorded units, if the ingester
-        populated the per-row ``a_units`` rather than leaving it to the
-        parent ``NetworkKinetics.rate_units``. Optional and otherwise
-        unused by evaluation — its only job here is letting
-        :func:`evaluate_plog` refuse to silently sum two Chemkin
-        ``DUPLICATE`` entries that disagree about what unit their sum
-        would even be in.
-    """
-
-    pressure_bar: float
-    a: float
-    n: float
-    ea_kj_mol: float
-    a_units: str | None = None
-
-
-@dataclass(frozen=True)
-class EvaluatedKPoint:
-    """One evaluated (T, P) -> k point.
-
-    :param k: Rate coefficient in the units the caller supplied the fit
-        under (Chebyshev's ``rate_units`` / PLOG's ``a_units``) — this
-        module never converts units, only evaluates the stored numbers.
-    :param in_range: ``True`` iff both T and P fall within the fit's own
-        validity bounds (inclusive). ``False`` marks the point as an
-        extrapolation: still computed, never silently presented as
-        interpolated. What counts as "the fit's own bounds" differs by
-        model kind — for Chebyshev it is ``[tmin_k, tmax_k]`` x
-        ``[pmin_bar, pmax_bar]`` exactly; for PLOG the pressure axis
-        uses the table's own fitted pressures rather than any bound
-        passed in separately, while the temperature axis uses
-        ``tmin_k``/``tmax_k`` the same way Chebyshev does. See
-        :func:`evaluate_plog` for why. Either way, both axes are always
-        judged — a point cannot be "in range" merely because one axis
-        happens to be.
-    """
-
-    temperature_k: float
-    pressure_bar: float
-    k: float
-    in_range: bool
+from tckdb_schemas.fragments.kinetics_arrhenius import GAS_CONSTANT_J_MOL_K
+from tckdb_schemas.fragments.kinetics_plog import (
+    EvaluatedKPoint,
+    KineticsEvaluationError,
+    PlogEntry,
+    evaluate_multi_plog,
+    evaluate_plog,
+)
 
 
 def modified_arrhenius_k(
@@ -321,207 +258,6 @@ def evaluate_chebyshev(
     )
     return EvaluatedKPoint(
         temperature_k=temperature_k, pressure_bar=pressure_bar, k=k, in_range=in_range
-    )
-
-
-# ---------------------------------------------------------------------------
-# PLOG
-# ---------------------------------------------------------------------------
-
-
-def evaluate_plog(
-    temperature_k: float,
-    pressure_bar: float,
-    *,
-    entries: Sequence[PlogEntry],
-    tmin_k: float | None = None,
-    tmax_k: float | None = None,
-) -> EvaluatedKPoint:
-    """Evaluate a PLOG fit at one (T, P) point.
-
-    Bracketing: the two nearest fitted pressures straddling
-    ``pressure_bar`` are located (entries are grouped by
-    ``pressure_bar`` first, summing every entry sharing a pressure —
-    the Chemkin ``DUPLICATE`` PLOG convention). ``k(T)`` is evaluated at
-    each bracketing pressure via :func:`~tckdb_schemas.fragments.kinetics_arrhenius.arrhenius_sum_k`, and the
-    two results are interpolated **linearly in log10(k) against
-    log10(P)**:
-
-        log10 k(T, P) = log10 k(T, Plo)
-            + (log10 P - log10 Plo) / (log10 Phi - log10 Plo)
-              * (log10 k(T, Phi) - log10 k(T, Plo))
-
-    Using ``log10`` (not natural log) in both numerator and denominator
-    is what keeps the interpolation *fraction* correct — the fraction is
-    a ratio of two logs in the same base, so the base itself cancels and
-    either base gives the identical fraction. What must not happen is
-    mixing bases *within* one call (e.g. natural-log spacing against a
-    log10 P-axis, or vice versa) or, worse, interpolating ``k`` linearly
-    instead of ``log10 k`` — PLOG tables are fit assuming log-linear
-    pressure falloff, so a linear-in-k interpolation is a different,
-    wrong curve between the fitted points even though it agrees with the
-    fit exactly *at* them.
-
-    ``in_range`` is the AND of two independently-judged axes:
-
-    * **Pressure** — against ``[min(entries.pressure_bar),
-      max(entries.pressure_bar)]``, i.e. the table's own fitted
-      pressures, not any bound passed in separately. Outside that
-      range: flat extrapolation — the nearest single bracketing
-      Arrhenius expression is evaluated as-is (never log-log
-      extrapolated past it).
-    * **Temperature** — against ``[tmin_k, tmax_k]`` when both are
-      supplied (typically the parent ``NetworkKinetics`` row's own
-      declared bounds — the same ones Chebyshev uses). A PLOG entry is
-      a modified-Arrhenius expression with no per-row temperature bound
-      of its own, unlike pressure, so there is nothing else to judge it
-      against; when one or both bounds are unavailable the temperature
-      axis is treated as unbounded (never the reason a point is flagged
-      out of range) rather than refusing evaluation. Getting this axis
-      wrong is a real, live-reachable defect this signature closes: a
-      pressure-only ``in_range`` would call a PLOG evaluation at 5000 K
-      against a table only ever fit to 2000 K "in range" merely because
-      the pressure happened to fall inside the table, understating how
-      far outside the fit's actual validity the point sits — while the
-      Chebyshev fit of the very same physical channel correctly flags
-      the same point as extrapolated.
-
-    :raises KineticsEvaluationError: no entries (a channel/fit with no
-        kinetics must not be evaluated as if it had a k of 0); two
-        entries sharing one fitted pressure disagree about their
-        recorded ``a_units`` (summing them would not even be summing
-        the same unit); or a bracket's summed rate coefficient is
-        non-positive or non-finite (a Chemkin ``DUPLICATE`` pair with a
-        negative pre-exponential factor, used to fit curvature, can
-        legitimately drive the sum to <= 0 in some region of T — that
-        region cannot be log-interpolated or served as a rate
-        coefficient, so it is refused with a coded error rather than
-        crashing on an unguarded ``math.log10``).
-    """
-    if not entries:
-        raise KineticsEvaluationError(
-            "PLOG entry list is empty; this channel's fit carries no "
-            "pressure-keyed Arrhenius entries to evaluate."
-        )
-    if not math.isfinite(temperature_k) or not (temperature_k > 0):
-        raise KineticsEvaluationError(
-            f"temperature_k must be a finite positive number, got "
-            f"{temperature_k!r}"
-        )
-    if not math.isfinite(pressure_bar) or not (pressure_bar > 0):
-        raise KineticsEvaluationError(
-            f"pressure_bar must be a finite positive number, got "
-            f"{pressure_bar!r}"
-        )
-
-    by_pressure: dict[float, list[PlogEntry]] = defaultdict(list)
-    for entry in entries:
-        if not (entry.pressure_bar > 0):
-            raise KineticsEvaluationError(
-                f"PLOG entry pressure_bar must be > 0, got {entry.pressure_bar!r}"
-            )
-        by_pressure[entry.pressure_bar].append(entry)
-    fitted_pressures = sorted(by_pressure)
-
-    def k_at_fitted_pressure(p: float) -> float:
-        # Chemkin DUPLICATE convention: entries sharing one fitted
-        # pressure contribute additively, not by overwrite/average --
-        # but only once they are confirmed to be additions of the same
-        # unit. A per-entry a_units that disagrees with its siblings at
-        # the same pressure means "sum" is not even a well-defined
-        # operation on these numbers.
-        group = by_pressure[p]
-        units = {e.a_units for e in group if e.a_units is not None}
-        if len(units) > 1:
-            raise KineticsEvaluationError(
-                f"PLOG entries at pressure_bar={p!r} disagree on a_units "
-                f"({sorted(units)!r}); refusing to sum them as if they "
-                "shared one unit."
-            )
-        return arrhenius_sum_k(temperature_k, [ArrheniusTerm(e.a, e.n, e.ea_kj_mol) for e in group])
-
-    def positive_finite_k(k: float, *, where: str) -> float:
-        if not math.isfinite(k) or not (k > 0):
-            raise KineticsEvaluationError(
-                f"PLOG evaluation produced a non-positive or non-finite "
-                f"rate coefficient ({k!r}) {where}; a summed Chemkin "
-                "DUPLICATE pair with a negative pre-exponential factor "
-                "can legitimately drive the sum negative in some region "
-                "of T -- refusing rather than serving a value that "
-                "cannot be log-interpolated or interpreted as a rate "
-                "coefficient."
-            )
-        return k
-
-    p_min, p_max = fitted_pressures[0], fitted_pressures[-1]
-    in_range_pressure = p_min <= pressure_bar <= p_max
-    in_range_temperature = True
-    if tmin_k is not None and tmax_k is not None:
-        in_range_temperature = tmin_k <= temperature_k <= tmax_k
-    in_range = in_range_pressure and in_range_temperature
-
-    if pressure_bar <= p_min:
-        k = positive_finite_k(
-            k_at_fitted_pressure(p_min), where=f"at pressure_bar={p_min!r}"
-        )
-    elif pressure_bar >= p_max:
-        k = positive_finite_k(
-            k_at_fitted_pressure(p_max), where=f"at pressure_bar={p_max!r}"
-        )
-    else:
-        lower = max(p for p in fitted_pressures if p <= pressure_bar)
-        upper = min(p for p in fitted_pressures if p >= pressure_bar)
-        if lower == upper:
-            k = positive_finite_k(
-                k_at_fitted_pressure(lower), where=f"at pressure_bar={lower!r}"
-            )
-        else:
-            k_lower = positive_finite_k(
-                k_at_fitted_pressure(lower), where=f"at the lower bracket ({lower!r} bar)"
-            )
-            k_upper = positive_finite_k(
-                k_at_fitted_pressure(upper), where=f"at the upper bracket ({upper!r} bar)"
-            )
-            log_p = math.log10(pressure_bar)
-            log_lower, log_upper = math.log10(lower), math.log10(upper)
-            fraction = (log_p - log_lower) / (log_upper - log_lower)
-            log_k = math.log10(k_lower) + fraction * (
-                math.log10(k_upper) - math.log10(k_lower)
-            )
-            k = 10.0**log_k
-
-    return EvaluatedKPoint(
-        temperature_k=temperature_k, pressure_bar=pressure_bar, k=k, in_range=in_range
-    )
-
-
-def evaluate_multi_plog(
-    temperature_k: float,
-    pressure_bar: float,
-    *,
-    terms: Sequence[Sequence[PlogEntry]],
-    tmin_k: float | None = None,
-    tmax_k: float | None = None,
-) -> EvaluatedKPoint:
-    """Evaluate a ``multi_plog`` record at one (T, P) point: the sum of each term's own PLOG value.
-
-    Every term is a complete PLOG table on its own pressure grid and is evaluated by :func:`evaluate_plog`, so
-    interpolation happens inside a term and the results are added. This is the CHEMKIN and Cantera reading of a
-    PLOG reaction written once per term and marked ``DUPLICATE``; it is not the interpolation of the terms' entries
-    taken together. ``in_range`` is ``True`` only when the point is in range of every term.
-
-    :raises KineticsEvaluationError: no terms, an empty term, or any error of a term's own evaluation.
-    """
-    if not terms:
-        raise KineticsEvaluationError("multi_plog has no terms to evaluate.")
-    points = [
-        evaluate_plog(temperature_k, pressure_bar, entries=term, tmin_k=tmin_k, tmax_k=tmax_k) for term in terms
-    ]
-    return EvaluatedKPoint(
-        temperature_k=temperature_k,
-        pressure_bar=pressure_bar,
-        k=sum(point.k for point in points),
-        in_range=all(point.in_range for point in points),
     )
 
 

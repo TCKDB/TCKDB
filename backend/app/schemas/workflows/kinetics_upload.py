@@ -4,16 +4,12 @@ from typing import Annotated, Self
 from pydantic import ConfigDict, Field, StrictBool, field_validator, model_validator
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.fragments.kinetics_arrhenius import (
-    A_UNIT_FACTORS,
-    UNSTATED_RANGE_WINDOW_K,
-    W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE,
     ArrheniusSumGroup,
-    ArrheniusTerm,
     arrhenius_a_refusal,
     effective_units_refusal,
     judge_arrhenius_sums,
+    kinetics_sum_groups,
     summed_arrhenius_a_refusal,
-    temperature_grid,
 )
 from tckdb_schemas.fragments.kinetics_bath_gas import (
     KineticsBathGasUpload,
@@ -31,6 +27,7 @@ from tckdb_schemas.fragments.kinetics_evidence import (
     check_tunneling_declaration_agrees,
     default_tunneling_model_from_application,
 )
+from tckdb_schemas.fragments.kinetics_plog import multi_plog_total_refusal
 from tckdb_schemas.kinetics_declarations import (
     KineticsApplicabilityDeclaration,
     KineticsDeterminationDeclaration,
@@ -40,9 +37,7 @@ from tckdb_schemas.kinetics_declarations import (
 )
 from tckdb_schemas.rights import DepositRights
 
-from app.chemistry.network_kinetics_eval import KineticsEvaluationError, PlogEntry, evaluate_multi_plog
 from app.chemistry.units import (
-    convert_ea_to_kj_mol,
     validate_a_units_for_molecularity,
     validate_a_units_for_unstated_direction,
 )
@@ -795,66 +790,8 @@ class KineticsUploadRequest(SchemaBase):
         return self
 
     def _arrhenius_sum_groups(self) -> list[ArrheniusSumGroup]:
-        """The sums of the rate: a ``multi_arrhenius`` set's terms, and each PLOG pressure's entries.
-
-        For ``multi_plog`` the pressure groups are per term.
-
-        A term that states no ``a_units`` takes the record's, as an export does. ``a`` is taken to one unit, ``n`` and
-        the activation energy default to zero, and ``T0`` is 1 K for a term of a sum.
-        """
-
-        def term(a: float, units: ArrheniusAUnits | None, n: float | None, ea_kj_mol: float | None) -> ArrheniusTerm:
-            factor = 1.0 if units is None else A_UNIT_FACTORS[units.value][1]
-            return ArrheniusTerm(a * factor, n or 0.0, ea_kj_mol or 0.0)
-
-        groups: list[ArrheniusSumGroup] = []
-        if self.model_kind == KineticsModelKind.multi_arrhenius and self.arrhenius_entries:
-            units = [e.a_units or self.a_units for e in self.arrhenius_entries]
-            groups.append(
-                ArrheniusSumGroup(
-                    "arrhenius_entries",
-                    tuple(
-                        term(
-                            e.a,
-                            u,
-                            e.n,
-                            None
-                            if e.reported_ea is None or e.reported_ea_units is None
-                            else convert_ea_to_kj_mol(e.reported_ea, e.reported_ea_units),
-                        )
-                        for e, u in zip(self.arrhenius_entries, units, strict=True)
-                    ),
-                    tuple(u.value if u is not None else None for u in units),
-                )
-            )
-        by_pressure: dict[float, list[PlogEntryUpload]] = {}
-        for entry in self.plog_entries:
-            by_pressure.setdefault(entry.pressure_bar, []).append(entry)
-        for pressure, entries in by_pressure.items():
-            units = [e.a_units or self.a_units for e in entries]
-            groups.append(
-                ArrheniusSumGroup(
-                    "plog_entries",
-                    tuple(term(e.a, u, e.n, e.ea_kj_mol) for e, u in zip(entries, units, strict=True)),
-                    tuple(u.value if u is not None else None for u in units),
-                    pressure,
-                )
-            )
-        for t, table in enumerate(self.plog_terms):
-            by_term_pressure: dict[float, list[PlogEntryUpload]] = {}
-            for entry in table:
-                by_term_pressure.setdefault(entry.pressure_bar, []).append(entry)
-            for pressure, entries in by_term_pressure.items():
-                units = [e.a_units or self.a_units for e in entries]
-                groups.append(
-                    ArrheniusSumGroup(
-                        f"plog_terms[{t}]",
-                        tuple(term(e.a, u, e.n, e.ea_kj_mol) for e, u in zip(entries, units, strict=True)),
-                        tuple(u.value if u is not None else None for u in units),
-                        pressure,
-                    )
-                )
-        return groups
+        """The sums of the rate: a ``multi_arrhenius`` set's terms, and each PLOG pressure's entries (per term)."""
+        return kinetics_sum_groups(self)
 
     @model_validator(mode="after")
     def validate_arrhenius_sums(self) -> Self:
@@ -886,43 +823,12 @@ class KineticsUploadRequest(SchemaBase):
         read with :func:`evaluate_multi_plog`; a point where one term has no rate (a range-less sum below zero in the
         window) is left to that sum's own warning.
         """
-        if not self.plog_terms:
-            return self
-        units = self.plog_terms[0][0].a_units or self.a_units
-        factor = 1.0 if units is None else A_UNIT_FACTORS[units.value][1]
-        tables = [
-            [PlogEntry(e.pressure_bar, e.a * factor, e.n or 0.0, e.ea_kj_mol or 0.0) for e in table]
-            for table in self.plog_terms
-        ]
-        tmin, tmax = self.tmin_k, self.tmax_k
-        stated = tmin is not None and tmax is not None
-        if tmin is not None and tmax is not None:
-            low, high = min(tmin, tmax), max(tmin, tmax)
-        else:
-            low, high = UNSTATED_RANGE_WINDOW_K
-        for pressure in sorted({e.pressure_bar for table in self.plog_terms for e in table}):
-            for temperature in temperature_grid(low, high):
-                try:
-                    k = evaluate_multi_plog(temperature, pressure, terms=tables).k
-                except KineticsEvaluationError:
-                    continue
-                if not math.isfinite(k):
-                    raise CodedValidationError(
-                        W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE,
-                        f"The total of plog_terms at {pressure} bar is not finite at {temperature:.6g} K "
-                        f"(k = {k!r}); a summed rate must be finite and above zero at every temperature of "
-                        f"{'its stated range ' if stated else ''}{low:g} to {high:g} K.",
-                        context={
-                            "field": "plog_terms",
-                            "pressure_bar": pressure,
-                            "temperature_k": temperature,
-                            "k": str(k),
-                            "reason": "not_finite",
-                            "range": "stated" if stated else "window",
-                            "tmin_k": low,
-                            "tmax_k": high,
-                        },
-                    )
+        refusal = multi_plog_total_refusal(
+            self.plog_terms, default_units=self.a_units, tmin_k=self.tmin_k, tmax_k=self.tmax_k
+        )
+        if refusal is not None:
+            # Rebuilt so the producer contract lists the refusal, which it reads only from a raised call.
+            raise CodedValidationError(refusal.code, refusal.detail, context=refusal.context)
         return self
 
     def arrhenius_sum_warnings(self) -> list[tuple[str, str, dict]]:

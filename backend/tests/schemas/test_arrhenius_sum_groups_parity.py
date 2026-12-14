@@ -1,0 +1,206 @@
+"""The server and the shared package build the same sum groups and the same multi_plog refusal.
+
+The groups are literals written out here, so a change to either side that moves them fails. Each test names the
+mutation it kills.
+"""
+
+from __future__ import annotations
+
+import copy
+
+import pytest
+from pydantic import ValidationError
+from tckdb_schemas.coded_error import CodedValidationError
+from tckdb_schemas.fragments.kinetics_arrhenius import (
+    ArrheniusSumGroup,
+    ArrheniusTerm,
+    kinetics_sum_groups,
+    plog_sum_groups,
+)
+from tckdb_schemas.fragments.kinetics_plog import multi_plog_total_refusal
+
+from app.schemas.workflows.kinetics_upload import KineticsUploadRequest, MultiArrheniusEntryUpload
+from app.schemas.workflows.network_pdep_upload import NetworkKineticsIn
+from tests.api.test_api_kinetics_declarations import _standalone
+
+AVOGADRO = 6.02214076e23
+
+
+def _plog(index: int, pressure: float, a: float, *, units: str | None = None, n=0.0, ea=0.0) -> dict:
+    entry = {"entry_index": index, "pressure_bar": pressure, "a": a, "n": n, "ea_kj_mol": ea}
+    if units is not None:
+        entry["a_units"] = units
+    return entry
+
+
+def _record(model_kind: str, **fields) -> dict:
+    body = _standalone(model_kind=model_kind, **fields)
+    for name in ("a", "a_units", "n", "reported_ea", "reported_ea_units"):
+        body.pop(name, None)
+    body.update({k: v for k, v in fields.items() if k == "a_units"})
+    return {k: v for k, v in body.items() if v is not None}
+
+
+_MULTI_ARRHENIUS = _record(
+    "multi_arrhenius",
+    a_units="cm3_mol_s",
+    arrhenius_entries=[
+        {"entry_index": 1, "a": 1e13, "n": 0.5, "reported_ea": 10.0, "reported_ea_units": "kcal_mol"},
+        {
+            "entry_index": 2,
+            "a": -2e5,
+            "a_units": "cm3_mol_s",
+            "reported_ea": 500.0,
+            "reported_ea_units": "cal_mol",
+        },
+        {"entry_index": 3, "a": 3e12, "n": 0.0, "reported_ea": 20000.0, "reported_ea_units": "j_mol"},
+        {"entry_index": 4, "a": 4e11, "n": 1.5},
+    ],
+)
+_MULTI_ARRHENIUS_GROUPS = [
+    ArrheniusSumGroup(
+        "arrhenius_entries",
+        (
+            ArrheniusTerm(1e13, 0.5, 10.0 * 4.184),
+            ArrheniusTerm(-2e5, 0.0, 500.0 * (4.184 * 1e-3)),
+            ArrheniusTerm(3e12, 0.0, 20000.0 * 1e-3),
+            ArrheniusTerm(4e11, 1.5, 0.0),
+        ),
+        ("cm3_mol_s",) * 4,
+    )
+]
+
+_PLOG = _record(
+    "plog",
+    a_units="per_s",
+    plog_entries=[
+        _plog(1, 1.0, 1e10, n=1.0, ea=5.0),
+        _plog(2, 10.0, 2e10),
+        _plog(3, 1.0, -3e9, units="per_s", n=0.5, ea=2.0),
+    ],
+)
+_PLOG_GROUPS = [
+    ArrheniusSumGroup(
+        "plog_entries", (ArrheniusTerm(1e10, 1.0, 5.0), ArrheniusTerm(-3e9, 0.5, 2.0)), ("per_s", "per_s"), 1.0
+    ),
+    ArrheniusSumGroup("plog_entries", (ArrheniusTerm(2e10, 0.0, 0.0),), ("per_s",), 10.0),
+]
+
+_MULTI_PLOG = _record(
+    "multi_plog",
+    a_units="per_s",
+    plog_terms=[
+        [_plog(1, 1.0, 1e10, ea=1.0), _plog(2, 1.0, 5e9, ea=30.0), _plog(3, 10.0, 2e10, ea=1.0)],
+        [_plog(1, 0.1, 1e9, n=1.0), _plog(2, 100.0, 3e9, n=1.0)],
+    ],
+)
+_MULTI_PLOG_GROUPS = [
+    ArrheniusSumGroup(
+        "plog_terms[0]", (ArrheniusTerm(1e10, 0.0, 1.0), ArrheniusTerm(5e9, 0.0, 30.0)), ("per_s", "per_s"), 1.0
+    ),
+    ArrheniusSumGroup("plog_terms[0]", (ArrheniusTerm(2e10, 0.0, 1.0),), ("per_s",), 10.0),
+    ArrheniusSumGroup("plog_terms[1]", (ArrheniusTerm(1e9, 1.0, 0.0),), ("per_s",), 0.1),
+    ArrheniusSumGroup("plog_terms[1]", (ArrheniusTerm(3e9, 1.0, 0.0),), ("per_s",), 100.0),
+]
+
+CASES = [
+    pytest.param(_MULTI_ARRHENIUS, _MULTI_ARRHENIUS_GROUPS, id="multi_arrhenius"),
+    pytest.param(_PLOG, _PLOG_GROUPS, id="plog_repeated_pressures"),
+    pytest.param(_MULTI_PLOG, _MULTI_PLOG_GROUPS, id="multi_plog_two_grids"),
+]
+
+
+def _request(payload: dict) -> KineticsUploadRequest:
+    body = copy.deepcopy(payload)
+    if body["model_kind"] in ("plog", "multi_plog"):
+        reaction = body["reaction"]
+        body["reaction"] = {**reaction, "reactants": reaction["reactants"][:1]}
+    return KineticsUploadRequest(**body)
+
+
+@pytest.mark.parametrize(("payload", "expected"), CASES)
+def test_the_server_builds_the_literal_groups(payload, expected) -> None:
+    """Kills a change to the grouping, the unit factor, the Ea conversion or the field labels."""
+    assert _request(payload)._arrhenius_sum_groups() == expected
+
+
+@pytest.mark.parametrize(("payload", "expected"), CASES)
+def test_the_package_builds_the_same_groups_from_the_model_and_from_its_json(payload, expected) -> None:
+    """Kills a package builder that drifts from the server's, for a model or for the dict a producer sends."""
+    request = _request(payload)
+    assert kinetics_sum_groups(request) == expected
+    assert kinetics_sum_groups(request.model_dump(mode="json")) == expected
+    assert kinetics_sum_groups(request.model_dump(mode="json")) == request._arrhenius_sum_groups()
+
+
+def test_mixed_units_keep_their_own_tokens_and_the_avogadro_factor() -> None:
+    """Kills a builder that converts every term by the first unit, or drops the token of one that states none."""
+    entries = [
+        MultiArrheniusEntryUpload(entry_index=1, a=1e-10, a_units="cm3_molecule_s", n=0.0),
+        MultiArrheniusEntryUpload(entry_index=2, a=1e13, a_units="cm3_mol_s", n=0.0),
+        MultiArrheniusEntryUpload(entry_index=3, a=5e12, n=0.0),
+    ]
+    request = KineticsUploadRequest.model_construct(
+        model_kind="multi_arrhenius", a_units=None, arrhenius_entries=entries, plog_entries=[], plog_terms=[]
+    )
+    expected = [
+        ArrheniusSumGroup(
+            "arrhenius_entries",
+            (ArrheniusTerm(1e-10 * AVOGADRO), ArrheniusTerm(1e13), ArrheniusTerm(5e12)),
+            ("cm3_molecule_s", "cm3_mol_s", None),
+        )
+    ]
+    assert request._arrhenius_sum_groups() == expected
+    assert kinetics_sum_groups(request) == expected
+
+
+def _fit(entries: list[dict]) -> NetworkKineticsIn:
+    return NetworkKineticsIn(
+        channel_key="c",
+        model_kind="plog",
+        plog={"entries": entries},
+        tmin_k=300.0,
+        tmax_k=2000.0,
+        rate_units="cm3_mol_s",
+    )
+
+
+def test_a_network_plog_fit_builds_the_literal_groups_under_its_own_field() -> None:
+    """Kills a network fit that loses its field label, or a package builder that ignores the fit's rate units."""
+    fit = _fit(
+        [
+            _plog(1, 10.0, 1e13, n=1.0, ea=10.0),
+            _plog(2, 10.0, 1e12, units="cm3_mol_s", n=0.5, ea=2.0),
+            _plog(1, 1.0, 5e12),
+        ]
+    )
+    expected = [
+        ArrheniusSumGroup(
+            "plog.entries",
+            (ArrheniusTerm(1e13, 1.0, 10.0), ArrheniusTerm(1e12, 0.5, 2.0)),
+            ("cm3_mol_s", "cm3_mol_s"),
+            10.0,
+        ),
+        ArrheniusSumGroup("plog.entries", (ArrheniusTerm(5e12),), ("cm3_mol_s",), 1.0),
+    ]
+    assert fit._arrhenius_sum_groups() == expected
+    assert plog_sum_groups(fit.plog.entries, default_units=fit.rate_units, field="plog.entries") == expected
+    assert plog_sum_groups(
+        fit.model_dump(mode="json")["plog"]["entries"], default_units="cm3_mol_s", field="plog.entries"
+    ) == expected
+
+
+@pytest.mark.parametrize("tmin_tmax", [(300.0, 2000.0), (None, None)], ids=["stated", "window"])
+def test_the_multi_plog_total_refusal_is_the_one_the_server_raises(tmin_tmax) -> None:
+    """Kills a package check whose message, context or range differs from the server's."""
+    tmin, tmax = tmin_tmax
+    terms = [[_plog(1, 1.0, 1e308, units="per_s")], [_plog(1, 1.0, 1e308, units="per_s")]]
+    body = _record("multi_plog", plog_terms=terms, tmin_k=tmin, tmax_k=tmax)
+    body["reaction"] = {**body["reaction"], "reactants": body["reaction"]["reactants"][:1]}
+    with pytest.raises(ValidationError) as caught:
+        KineticsUploadRequest(**copy.deepcopy(body))
+    served = caught.value.errors()[0]["ctx"]["error"]
+    assert isinstance(served, CodedValidationError)
+    shared = multi_plog_total_refusal(body["plog_terms"], default_units=body.get("a_units"), tmin_k=tmin, tmax_k=tmax)
+    assert shared is not None
+    assert (shared.code, shared.detail, shared.context) == (served.code, served.detail, served.context)

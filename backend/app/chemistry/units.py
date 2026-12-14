@@ -1,5 +1,7 @@
 """Unit conversion utilities for scientific quantities."""
 
+from tckdb_schemas.fragments.kinetics_arrhenius import CAL_TO_J, ea_to_kj_mol
+
 from app.api.error_contract import CodedValueError
 from app.db.models.common import ActivationEnergyUnits, ArrheniusAUnits, EnergyUnit
 from app.scientific_checks import (
@@ -16,16 +18,6 @@ W_ARRHENIUS_A_UNITS_MISMATCH = "arrhenius_a_units_molecularity_mismatch"
 #: Raised when a molecularity outside 1..3 is asked for.
 W_UNSUPPORTED_MOLECULARITY = "unsupported_reaction_molecularity"
 
-# 1 cal = 4.184 J (thermochemical calorie)
-_CAL_TO_J = 4.184
-
-_EA_TO_KJ_MOL: dict[ActivationEnergyUnits, float] = {
-    ActivationEnergyUnits.kj_mol: 1.0,
-    ActivationEnergyUnits.j_mol: 1e-3,
-    ActivationEnergyUnits.cal_mol: _CAL_TO_J * 1e-3,
-    ActivationEnergyUnits.kcal_mol: _CAL_TO_J,
-}
-
 
 def convert_ea_to_kj_mol(
     value: float,
@@ -37,7 +29,7 @@ def convert_ea_to_kj_mol(
     :param units: The reported units.
     :returns: Activation energy in kJ/mol.
     """
-    return value * _EA_TO_KJ_MOL[units]
+    return ea_to_kj_mol(value, units)
 
 
 # ---------------------------------------------------------------------------
@@ -58,7 +50,7 @@ HARTREE_TO_KJ_MOL = 2625.4996394798254
 _ENERGY_TO_KJ_MOL: dict[EnergyUnit, float] = {
     EnergyUnit.hartree: HARTREE_TO_KJ_MOL,
     EnergyUnit.kj_mol: 1.0,
-    EnergyUnit.kcal_mol: _CAL_TO_J,
+    EnergyUnit.kcal_mol: CAL_TO_J,
 }
 
 
