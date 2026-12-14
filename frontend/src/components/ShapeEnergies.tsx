@@ -48,7 +48,7 @@ function KindWords({ item }: { item: ShapeItem }) {
  */
 function CalculationLinks({ row, names, open, onToggle }: { row: ShapeTableRow; names: ReadonlyMap<string, string>; open: boolean; onToggle: () => void }) {
     const listId = useId()
-    const link = (ref: string) => <Link className="record-link" to={`/calculations/${ref}`} aria-label={names.get(ref)}>View calculation</Link>
+    const link = (ref: string) => <Link className="record-link" to={`/calculations/${ref}`} aria-label={names.get(ref)}>View</Link>
     if (row.members.length === 1) return link(row.first.ref)
     const dates = memberDates(row.members)
     return (

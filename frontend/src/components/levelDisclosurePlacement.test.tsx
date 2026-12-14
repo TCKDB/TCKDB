@@ -88,6 +88,6 @@ describe("a level's disclosure beside prose", () => {
         expect(getComputedStyle(header.querySelector(".level-label") as Element).display).toBe("inline")
         // The two optimisations share a row behind a toggle; each single point has its own link.
         const rows = container.querySelectorAll("tbody tr:not(.shape-group-header)")
-        expect([...rows].map((row) => row.querySelector("td:nth-of-type(2)")?.textContent)).toEqual(["▸ 2 identical calculations", "View calculation", "View calculation"])
+        expect([...rows].map((row) => row.querySelector("td:nth-of-type(2)")?.textContent)).toEqual(["▸ 2 identical calculations", "View", "View"])
     })
 })

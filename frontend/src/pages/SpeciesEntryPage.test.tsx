@@ -1795,7 +1795,7 @@ describe("species-entry page: calculations of the selected shape", () => {
         const open = within(table).getAllByRole("link", { name: /^View calculation/ })
         expect(open.length).toBeGreaterThan(0)
         expect(new Set(open.map((link) => link.getAttribute("aria-label"))).size).toBe(open.length)
-        expect(table.querySelector('a[href="/calculations/calc_opt_1a"]:not(.value-link)')).toHaveTextContent("View calculation")
+        expect(table.querySelector('a[href="/calculations/calc_opt_1a"]:not(.value-link)')).toHaveTextContent(/^View$/)
     })
 
     it("states no spread between energies at different levels", async () => {

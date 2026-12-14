@@ -253,11 +253,11 @@ describe("ConformerGroupPage", () => {
         expect(energy.closest("a")).toHaveAttribute("href", "/calculations/calc_sp")
         expect(energy).toHaveAttribute("title", "-40.123456789")
         const row = energy.closest("tr") as HTMLElement
-        expect(row).toHaveTextContent(/Single-point energy.*−40\.123457.*View calculation.*approved/)
+        expect(row).toHaveTextContent(/Single-point energy.*−40\.123457.*View.*approved/)
         const header = (row.closest("tbody") as HTMLElement).querySelector("th[scope='rowgroup']")
         expect(header).toHaveTextContent(/ccsd\(t\)\/cc-pvtz · Molpro 2024/)
         const open = within(row).getByRole("link", { name: /^View calculation: single-point energy \(electronic\), ccsd\(t\)\/cc-pvtz, Molpro 2024/ })
-        expect(open).toHaveTextContent("View calculation")
+        expect(open).toHaveTextContent(/^View$/)
         expect(open).toHaveAttribute("href", "/calculations/calc_sp")
         expect(row).not.toHaveTextContent(/Calculations? \d/)
         // The calculations that found the geometry keep their own levels.

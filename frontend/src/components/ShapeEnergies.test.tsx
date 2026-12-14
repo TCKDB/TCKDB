@@ -87,7 +87,7 @@ describe("ShapeEnergies as one table", () => {
         const links = screen.getAllByRole("link", { name: /^View calculation: optimisation/ })
         expect(links).toHaveLength(1)
         expect(links[0]).toHaveAttribute("href", "/calculations/c_opt")
-        expect(links[0]).toHaveTextContent(/^View calculation$/)
+        expect(links[0]).toHaveTextContent(/^View$/)
         expect(links[0]).toHaveAccessibleName("View calculation: optimisation, b3lyp/def2tzvp, Gaussian 16, −40.500000 hartree")
     })
 
@@ -108,7 +108,7 @@ describe("ShapeEnergies as one table", () => {
         const list = document.getElementById(toggle.getAttribute("aria-controls") as string) as HTMLElement
         const links = within(list).getAllByRole("link")
         expect(links.map((link) => link.getAttribute("href"))).toEqual(["/calculations/c_sp1", "/calculations/c_sp2"])
-        expect(links.map((link) => link.textContent)).toEqual(["View calculation", "View calculation"])
+        expect(links.map((link) => link.textContent)).toEqual(["View", "View"])
         expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
             "View calculation: single-point energy, b3lyp/cc-pvtz, ORCA 6.0.0, −40.900000 hartree, 1 of 2",
             "View calculation: single-point energy, b3lyp/cc-pvtz, ORCA 6.0.0, −40.900000 hartree, 2 of 2",
@@ -310,16 +310,16 @@ describe("ShapeEnergies calculation links", () => {
         show(rows("2026-11-09T18:33:55.037105", "2026-11-10T08:10:12.307425"))
         await user.click(screen.getByRole("button", { name: "2 identical calculations" }))
         const items = [...document.querySelectorAll(".shape-calc-members li")].map((item) => item.textContent)
-        expect(items).toEqual(["View calculation2026-11-09", "View calculation2026-11-10"])
+        expect(items).toEqual(["View2026-11-09", "View2026-11-10"])
         expect(document.body.textContent).not.toMatch(/T18|037105/)
         cleanup()
         show(rows("2026-11-09T18:33:55.037105", "2026-11-09T23:10:12.307425"))
         await user.click(screen.getByRole("button", { name: "2 identical calculations" }))
-        expect([...document.querySelectorAll(".shape-calc-members li")].map((item) => item.textContent)).toEqual(["View calculation", "View calculation"])
+        expect([...document.querySelectorAll(".shape-calc-members li")].map((item) => item.textContent)).toEqual(["View", "View"])
         cleanup()
         show(rows("2026-11-09T18:33:55", null))
         await user.click(screen.getByRole("button", { name: "2 identical calculations" }))
-        expect([...document.querySelectorAll(".shape-calc-members li")].map((item) => item.textContent)).toEqual(["View calculation2026-11-09", "View calculationdate not recorded"])
+        expect([...document.querySelectorAll(".shape-calc-members li")].map((item) => item.textContent)).toEqual(["View2026-11-09", "Viewdate not recorded"])
     })
 
     it("gives every link its own accessible name, adding the tool, review or place only where nothing else tells two apart", async () => {
