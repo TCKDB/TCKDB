@@ -58,7 +58,7 @@ describe("a level's disclosure beside prose", () => {
     })
 
     it("an observation's evidence keeps the disclosure out of the sentence", () => {
-        const calculation = { ref: "calc_o", type: "opt", levelRef: "lot_q", levelLabel: "ccsd(t)/cc-pvtz", level, program: "Molpro 1", programName: "Molpro", programVersion: "1", workflowTool: null, review: "approved" }
+        const calculation = { ref: "calc_o", type: "opt", levelRef: "lot_q", levelLabel: "ccsd(t)/cc-pvtz", level, program: "Molpro 1", programName: "Molpro", programVersion: "1", workflowTool: null, review: "approved", createdAt: null }
         const row: ShapeRow = { observationRef: "co_a", foundBy: [calculation], energies: [{ ...calculation, kind: "sp", energyKind: "electronic_energy", hartree: -40.1 }] }
         const { container } = inScope(<ObservationEvidence row={row} singlePoints={ready} optimisations={ready} />)
         expect(container.querySelector("li .level-label details")).toBeNull()
@@ -86,8 +86,8 @@ describe("a level's disclosure beside prose", () => {
         expect(nestingWarnings()).toEqual([])
         // The label flows inline inside its cell.
         expect(getComputedStyle(header.querySelector(".level-label") as Element).display).toBe("inline")
-        // Each calculation has one number: optimisation 1 and single point 2, then optimisation 3 and single point 4.
+        // The two optimisations share a row behind a toggle; each single point has its own link.
         const rows = container.querySelectorAll("tbody tr:not(.shape-group-header)")
-        expect([...rows].map((row) => row.querySelector("td:nth-of-type(2)")?.textContent)).toEqual(["Calculations 1, 3", "Calculation 2", "Calculation 4"])
+        expect([...rows].map((row) => row.querySelector("td:nth-of-type(2)")?.textContent)).toEqual(["▸ 2 identical calculations", "View", "View"])
     })
 })

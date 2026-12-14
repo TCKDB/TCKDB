@@ -31,6 +31,7 @@ const calculationSchema = z.object({
     level_of_theory: levelOfTheorySchema.nullable().optional(),
     software_release: softwareReleaseSchema.nullable().optional(),
     workflow_tool_release: workflowToolReleaseSchema.nullable().optional(),
+    created_at: z.string().nullish(),
 }).passthrough()
 const observationCalculationsSchema = z.array(calculationSchema).nullable().optional()
 const observationSchema = z.object({

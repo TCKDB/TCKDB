@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { LevelOfTheory } from "../api/scientificSchemas"
 import { spreadLines, spreadOf, spreadText, type ShapeCalculation, type ShapeEnergy, type ShapeRow } from "./conformerGallery"
-import { numberCalculations } from "./shapeGrouping"
+import { calculationOrder } from "./shapeGrouping"
 
 const level = (ref: string): LevelOfTheory => ({ method: "b3lyp", basis: "def2tzvp", level_of_theory_ref: ref }) as LevelOfTheory
 
 function calculation(ref: string, extra: Partial<ShapeCalculation> = {}): ShapeCalculation {
-    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", programName: "Gaussian", programVersion: "16", workflowTool: null, review: "not_reviewed", ...extra }
+    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", programName: "Gaussian", programVersion: "16", workflowTool: null, review: "not_reviewed", createdAt: null, ...extra }
 }
 
 function energy(ref: string, hartree: number | null, extra: Partial<ShapeEnergy> = {}): ShapeEnergy {
@@ -67,19 +67,19 @@ describe("spreadOf", () => {
     })
 })
 
-describe("numberCalculations", () => {
+describe("calculationOrder", () => {
     it("gives each distinct calculation one number, in the order first met, found-by before energies", () => {
         const opt = calculation("c_opt")
         const freq = calculation("c_freq", { type: "freq" })
         const rows = [row([opt, freq], [energy("c_sp", -1), energy("c_opt", -2, { kind: "opt", energyKind: "final_energy", type: "opt" })])]
-        const numbers = numberCalculations(rows)
-        expect([...numbers]).toEqual([["c_opt", 1], ["c_freq", 2], ["c_sp", 3]])
+        const order = calculationOrder(rows)
+        expect([...order]).toEqual([["c_opt", 1], ["c_freq", 2], ["c_sp", 3]])
     })
 
-    it("keeps every number where it is when an extra energy arrives later", () => {
+    it("keeps every calculation where it is when an extra energy arrives later", () => {
         const listed = [row([calculation("c_opt")], [energy("c_sp", -1)], "co_1"), row([calculation("c_opt2")], [energy("c_sp2", -2)], "co_2")]
-        const before = numberCalculations(listed)
-        const after = numberCalculations([
+        const before = calculationOrder(listed)
+        const after = calculationOrder([
             { ...listed[0], energies: [...listed[0].energies, energy("c_late", -3, { extra: true })] },
             listed[1],
         ])

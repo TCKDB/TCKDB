@@ -253,10 +253,13 @@ describe("ConformerGroupPage", () => {
         expect(energy.closest("a")).toHaveAttribute("href", "/calculations/calc_sp")
         expect(energy).toHaveAttribute("title", "-40.123456789")
         const row = energy.closest("tr") as HTMLElement
-        expect(row).toHaveTextContent(/Single-point energy.*−40\.123457.*Calculation 3.*approved/)
+        expect(row).toHaveTextContent(/Single-point energy.*−40\.123457.*View.*approved/)
         const header = (row.closest("tbody") as HTMLElement).querySelector("th[scope='rowgroup']")
         expect(header).toHaveTextContent(/ccsd\(t\)\/cc-pvtz · Molpro 2024/)
-        expect(within(row).getByRole("link", { name: "Calculation 3" })).toHaveAttribute("href", "/calculations/calc_sp")
+        const open = within(row).getByRole("link", { name: /^View calculation: single-point energy \(electronic\), ccsd\(t\)\/cc-pvtz, Molpro 2024/ })
+        expect(open).toHaveTextContent(/^View$/)
+        expect(open).toHaveAttribute("href", "/calculations/calc_sp")
+        expect(row).not.toHaveTextContent(/Calculations? \d/)
         // The calculations that found the geometry keep their own levels.
         expect(within(section).getAllByText(/^b3lyp\/def2tzvp/).length).toBeGreaterThan(0)
         expect(within(section).getAllByText(/^wb97xd\/def2tzvp/).length).toBeGreaterThan(0)
@@ -350,7 +353,7 @@ describe("ConformerGroupPage", () => {
         const levelLink = within(section).getAllByRole("link", { name: /^b3lyp\/def2tzvp/ })[0]
         expect(levelLink.getAttribute("href")).toContain("lot_b3")
         expect(within(section).getAllByText(/run by/)[0]).toHaveTextContent("run by ARC")
-        const found = within(section).getAllByRole("link", { name: "Calculation 1" })[0].closest("tr") as HTMLElement
+        const found = within(section).getAllByRole("link", { name: /^View calculation: optimisation/ })[0].closest("tr") as HTMLElement
         expect(within(found).getByText("reviewed")).toBeVisible()
         const head = within(section).getByRole("link", { name: "Observation 1" }).closest("p") as HTMLElement
         expect(head.textContent).not.toContain("co_one")
