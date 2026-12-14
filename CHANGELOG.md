@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Web UI: calculation links in a shape's table read "View calculation" (Unreleased)
+
+- In "Calculations of this shape" a row of one calculation has one `View calculation` link; the numbered links are gone. Identical calculations share a row that opens with an `N identical calculations` toggle, as in the entry tables, and lists one `View calculation` link per calculation in deposit order. A deposit date follows each link only where the calculations were deposited on different days.
+- Each link's accessible name says what it opens (kind, level, program, tool, energy and place in the row), and no two links share a name. Which rows are open is not kept in the address; a filter keeps the open state of the rows it still shows.
+- No backend, schema or contract change.
+
 ## Web UI: one table of the calculations of a shape, grouped by level of theory (Unreleased)
 
 - "Calculations of this shape", on the species-entry page and on a conformer group's page, is one table in place of three. It is grouped by level of theory, program and workflow tool, in the order of each group's first calculation, and says what it lists above it. A group header names the level, the program, `run by <tool>` and how many calculations the group holds.
