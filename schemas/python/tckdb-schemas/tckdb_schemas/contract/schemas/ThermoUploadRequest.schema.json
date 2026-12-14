@@ -1480,7 +1480,8 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "The SCF reference: restricted (RHF), unrestricted (UHF), restricted_open (ROHF). A coupled-cluster variant such as Molpro UCCSD(T) or RCCSD(T) is part of the method, so on an ROHF reference it is restricted_open."
         }
       },
       "required": [
@@ -3243,7 +3244,8 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "The SCF reference: restricted (RHF), unrestricted (UHF), restricted_open (ROHF). A coupled-cluster variant such as Molpro UCCSD(T) or RCCSD(T) is part of the method, so on an ROHF reference it is restricted_open."
         }
       },
       "title": "LevelOfTheoryRef",
@@ -4578,7 +4580,7 @@
       "type": "string"
     },
     "SpinTreatment": {
-      "description": "Spin treatment of the electronic-structure method.",
+      "description": "The SCF reference the method is built on.\n\n``restricted``: RHF/RKS. ``unrestricted``: UHF/UKS. ``restricted_open``: ROHF/ROKS. The correlated method's\nvariant on that reference belongs to the method name: Molpro RHF-UCCSD(T) and RHF-RCCSD(T) on an open shell are\nboth ``restricted_open``. ``unknown``: not stated, or a reference that is none of the three (the CASSCF reference\nof MRCI or CASPT2). Part of the level-of-theory identity.",
       "enum": [
         "restricted",
         "unrestricted",

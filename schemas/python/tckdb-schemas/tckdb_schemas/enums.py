@@ -466,7 +466,13 @@ class TunnelingModel(str, Enum):
 
 
 class SpinTreatment(str, Enum):
-    """Spin treatment of the electronic-structure method."""
+    """The SCF reference the method is built on.
+
+    ``restricted``: RHF/RKS. ``unrestricted``: UHF/UKS. ``restricted_open``: ROHF/ROKS. The correlated method's
+    variant on that reference belongs to the method name: Molpro RHF-UCCSD(T) and RHF-RCCSD(T) on an open shell are
+    both ``restricted_open``. ``unknown``: not stated, or a reference that is none of the three (the CASSCF reference
+    of MRCI or CASPT2). Part of the level-of-theory identity.
+    """
 
     restricted = "restricted"
     unrestricted = "unrestricted"

@@ -515,7 +515,14 @@ class OrdinaryLevelOfTheoryRef(SchemaBase):
     dispersion: str | None = None
     solvent: str | None = None
     solvent_model: str | None = None
-    spin_treatment: SpinTreatment | None = None
+    spin_treatment: SpinTreatment | None = Field(
+        default=None,
+        description=(
+            "The SCF reference: restricted (RHF), unrestricted (UHF), restricted_open (ROHF). A coupled-cluster "
+            "variant such as Molpro UCCSD(T) or RCCSD(T) is part of the method, so on an ROHF reference it is "
+            "restricted_open."
+        ),
+    )
     #: Frozen-core or all-electron. State it only when the run
     #: says so; leave it out otherwise. It joins the level's identity only
     #: when given, so a payload that omits it is the level it always was.

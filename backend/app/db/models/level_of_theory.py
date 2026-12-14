@@ -33,7 +33,7 @@ class LevelOfTheory(Base, TimestampMixin, PublicRefMixin):
     dispersion: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     solvent: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     solvent_model: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    # Restricted / unrestricted / restricted-open — part of LOT identity
+    # SCF reference (restricted / unrestricted / restricted-open), see SpinTreatment — part of LOT identity
     # NULL = unspecified (distinct from an explicit 'unknown').
     spin_treatment: Mapped[Optional[SpinTreatment]] = mapped_column(
         SAEnum(SpinTreatment, name="spin_treatment"),

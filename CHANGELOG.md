@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Schemas and backend: spin treatment names the SCF reference (Unreleased)
+
+- `SpinTreatment` is the SCF reference of a level of theory: `restricted` (RHF), `unrestricted` (UHF), `restricted_open` (ROHF).
+  The coupled-cluster variant belongs to the method name, so Molpro `UCCSD(T)` and `RCCSD(T)` on an open shell are both `restricted_open`.
+- A Molpro coupled-cluster deck on a restricted reference declared `unrestricted` now stores `level_of_theory_disagrees_with_artifact`
+  with `component` `spin_treatment`; a declared `unrestricted` no longer counts as a `U` method prefix. No refusal, no new code,
+  no migration, no new environment variable.
+- `tckdb-schemas` 0.214.1; `tckdb-client` is unchanged (its window `>=0.214,<0.215` covers it).
+
 ## Schemas: producers list the sum warnings the server stores (Unreleased)
 
 - `tckdb-schemas` 0.214.0 adds `kinetics_sum_warnings` and `KineticsSumWarning` (in `tckdb_schemas.fragments.kinetics_plog`):
