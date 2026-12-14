@@ -256,7 +256,11 @@ SUBRESULT_FLAGS = {
     "scan": ("has_scan", False),
     "path-search": ("has_path_search", False),
 }
+#: Sub-routes that answer 200 for a calculation holding nothing, so they keep their first candidate when none holds one.
+SUBRESULT_ALWAYS_ANSWERED = frozenset({"scf-stability"})
 CALCULATION_SEARCH = f"{SCI}/calculations/search"
+CALCULATION_DETAIL = f"{SCI}/calculations/{{calculation_ref_or_id}}"
+CALCULATION_LIST = f"{API}/calculations"
 SEARCH_PAGE = 50
 
 #: Every subject kind the run reports, and the sentence coverage.md uses when the instance holds none.
@@ -658,7 +662,7 @@ class Skip(Exception):
 
 @dataclass(frozen=True)
 class CalcRow:
-    """One calculation as the scientific search lists it: its ids and which result sections it holds."""
+    """One calculation: its ref, which result sections it holds, and its integer id when the legacy list gave it."""
 
     calculation_id: int | None
     ref: str
@@ -674,13 +678,13 @@ class Holders:
     stop: str  # found | budget | exhausted | failed | unavailable
 
 
-def calc_row(record: Any) -> CalcRow | None:
+def calc_row(record: Any, ident: int | None = None) -> CalcRow | None:
+    """A calculation record's ref and sections; its integer id is never read from the record, which hides it."""
     core = record.get("calculation") if isinstance(record, dict) else None
     sections = record.get("available_sections") if isinstance(record, dict) else None
     if not isinstance(core, dict) or not isinstance(sections, dict) or not isinstance(core.get("calculation_ref"), str):
         return None
-    ident = core.get("calculation_id")
-    return CalcRow(ident if isinstance(ident, int) and not isinstance(ident, bool) else None, core["calculation_ref"], sections)
+    return CalcRow(ident, core["calculation_ref"], sections)
 
 
 def sub_result_shape(route: Route) -> tuple[str, bool] | None:
@@ -705,9 +709,12 @@ class Context:
         self.max_probe = max_probe
         self.max_calc_pages = max_calc_pages
         self.calc_pages: dict[str, list[list[CalcRow]]] = {}
-        self.calc_listed: set[str] = set()
-        self.calc_failed: set[str] = set()
-        self.calc_search: bool | None = None
+        self.calc_id_pages: dict[str, list[list[int]]] = {}
+        self.calc_totals: dict[str, int] = {}
+        self.calc_detail: dict[int, CalcRow | None] = {}
+        self.calc_listed: set[tuple[str, bool]] = set()
+        self.calc_failed: set[tuple[str, bool]] = set()
+        self.calc_working: dict[bool, bool | None] = {False: None, True: None}
         self.holders_cache: dict[tuple, Holders] = {}
         self.subjects: dict[str, dict | None] = dict.fromkeys(SUBJECT_ABSENT)
         self.pick: dict[str, str] = {}
@@ -1142,101 +1149,170 @@ class Context:
             if ids:
                 self.calc_by_type[kind] = ids
 
-    def calc_search_types(self) -> list[str]:
-        route = self.routes.get(("GET", CALCULATION_SEARCH))
-        param = next((p for p in route.query_params if p["name"] == "calculation_type"), None) if route else None
+    def calc_search_types(self, legacy: bool = False) -> list[str]:
+        route = self.routes.get(("GET", CALCULATION_LIST if legacy else CALCULATION_SEARCH))
+        name = "type" if legacy else "calculation_type"
+        param = next((p for p in route.query_params if p["name"] == name), None) if route else None
         return (self.enum_values(param.get("schema", {})) if param else []) or list(CALCULATION_TYPES)
 
-    def read_calc_page(self, kind: str) -> None:
-        """Read the next search page of one calculation type; the pages are kept, so a page is asked for once."""
+    def calc_unreadable(self, kind: str, legacy: bool) -> None:
+        """A read that failed: the first one of its source means the source is unusable, a later one skips the rest of the type."""
+        self.calc_listed.add((kind, legacy))
+        if self.calc_working[legacy] is None:
+            self.calc_working[legacy] = False
+        else:
+            self.calc_failed.add((kind, legacy))
+
+    def read_calc_page(self, kind: str, legacy: bool = False) -> None:
+        """Read the next page of one calculation type, newest first; the pages are kept, so a page is asked for once.
+
+        The scientific search shows the sections of 50 calculations per page. The legacy list shows ids only,
+        oldest first, so its pages are taken from the end.
+        """
+        if legacy:
+            self.read_id_page(kind)
+            return
         pages = self.calc_pages.setdefault(kind, [])
         params = {"calculation_type": kind, "limit": SEARCH_PAGE, "offset": len(pages) * SEARCH_PAGE}
         reply = self.runner.call("GET", CALCULATION_SEARCH, params=params)
         body = reply.json() if reply.ok else None
         records = body.get("records") if isinstance(body, dict) else None
         if not isinstance(records, list):
-            self.calc_listed.add(kind)
-            if self.calc_search is None:
-                self.calc_search = False
-            else:
-                self.calc_failed.add(kind)
+            self.calc_unreadable(kind, False)
             return
-        self.calc_search = True
+        self.calc_working[False] = True
         pages.append([row for row in map(calc_row, records) if row])
         if len(records) < SEARCH_PAGE:
-            self.calc_listed.add(kind)
+            self.calc_listed.add((kind, False))
 
-    def holders(self, flag: str, types: tuple[str, ...], strict: bool) -> Holders:
+    def read_id_page(self, kind: str) -> None:
+        pages = self.calc_id_pages.setdefault(kind, [])
+        if kind not in self.calc_totals:
+            reply = self.runner.call("GET", CALCULATION_LIST, params={"type": kind, "limit": 1})
+            body = reply.json() if reply.ok else None
+            total = body.get("total") if isinstance(body, dict) else None
+            if not isinstance(total, int) or isinstance(total, bool):
+                self.calc_unreadable(kind, True)
+                return
+            self.calc_totals[kind] = total
+        remaining = self.calc_totals[kind] - len(pages) * SEARCH_PAGE
+        if remaining <= 0:
+            self.calc_listed.add((kind, True))
+            return
+        size = min(SEARCH_PAGE, remaining)
+        reply = self.runner.call("GET", CALCULATION_LIST, params={"type": kind, "skip": remaining - size, "limit": size})
+        body = reply.json() if reply.ok else None
+        items = body.get("items") if isinstance(body, dict) else None
+        if not isinstance(items, list):
+            self.calc_unreadable(kind, True)
+            return
+        self.calc_working[True] = True
+        pages.append(sorted((i["id"] for i in items if isinstance(i, dict) and isinstance(i.get("id"), int)), reverse=True))
+        if size == remaining:
+            self.calc_listed.add((kind, True))
+
+    def read_calc_detail(self, ident: int) -> CalcRow | None:
+        """A calculation's ref and sections by integer id; read once. ``None`` when the read failed."""
+        if ident not in self.calc_detail:
+            reply = self.runner.call("GET", f"{SCI}/calculations/{ident}")
+            body = reply.json() if reply.ok else None
+            row = calc_row(body.get("record") if isinstance(body, dict) else None, ident)
+            self.calc_detail[ident] = row
+            if row is None and not any(self.calc_detail.values()):
+                self.calc_working[True] = False
+        return self.calc_detail[ident]
+
+    def holders(self, flag: str, types: tuple[str, ...], strict: bool, legacy: bool = False) -> Holders:
         """Calculations whose ``available_sections`` has ``flag`` set: ``types`` are searched first, newest first.
 
-        At most ``max_calc_pages`` pages are examined; a page read for one flag is reused, not read again, by the next.
+        At most ``max_calc_pages`` pages of 50 calculations are examined, cached pages included; a page or a
+        calculation read for one flag is reused, not read again, by the next. ``legacy`` asks for integer ids, which
+        the scientific reads hide, from the legacy list and reads each calculation's sections by that id.
         """
-        key = (flag, types, strict)
+        key = (flag, types, strict, legacy)
         if key not in self.holders_cache:
-            self.holders_cache[key] = self.find_holders(flag, types, strict)
+            self.holders_cache[key] = self.find_holders(flag, types, strict, legacy)
         return self.holders_cache[key]
 
-    def find_holders(self, flag: str, types: tuple[str, ...], strict: bool) -> Holders:
-        listed = self.calc_search_types()
+    def find_holders(self, flag: str, types: tuple[str, ...], strict: bool, legacy: bool = False) -> Holders:
+        listed = self.calc_search_types(legacy)
         order = [kind for kind in [*types, *([] if strict else listed)] if kind in listed]
         order = list(dict.fromkeys(order))
-        seen: set[str] = set()
+        seen: set[Any] = set()
         found: list[CalcRow] = []
         budget = self.max_calc_pages
         stop = "exhausted"
+        limit = max(self.max_probe, 1)
         for kind in order:
             index = 0
-            while self.calc_search is not False:
-                pages = self.calc_pages.setdefault(kind, [])
-                if index >= len(pages) and kind in self.calc_listed:
+            while self.calc_working[legacy] is not False:
+                pages = (self.calc_id_pages if legacy else self.calc_pages).setdefault(kind, [])
+                if index >= len(pages) and (kind, legacy) in self.calc_listed:
                     break
                 if budget <= 0:
                     stop = "budget"
                     break
                 if index >= len(pages):
-                    self.read_calc_page(kind)
+                    self.read_calc_page(kind, legacy)
                     continue
                 budget -= 1
-                for row in pages[index]:
+                for item in pages[index]:
+                    row = self.read_calc_detail(item) if legacy else item
+                    if row is None:
+                        self.calc_failed.add((kind, legacy))
+                        if self.calc_working[legacy] is False:
+                            break
+                        continue
                     if row.ref not in seen:
                         seen.add(row.ref)
                         if row.sections.get(flag) is True:
                             found.append(row)
+                            if len(found) >= limit:
+                                break
                 index += 1
                 if found:
-                    return Holders(found[: max(self.max_probe, 1)], len(seen), "found")
-            if self.calc_search is False:
+                    return Holders(found[:limit], len(seen), "found")
+            if self.calc_working[legacy] is False:
                 return Holders([], 0, "unavailable")
             if stop == "budget":
                 break
-        if stop == "exhausted" and self.calc_failed & set(order):
+        if stop == "exhausted" and any((kind, legacy) in self.calc_failed for kind in order):
             stop = "failed"
         return Holders([], len(seen), stop)
 
     def subresult_subjects(self, route: Route) -> list[str] | None:
         """Values of the calculation parameter of a sub-result route that name calculations holding the result.
 
-        ``None`` when the route is not a sub-result route or the instance has no usable calculation search.
+        ``None`` when the route is not a sub-result route, the instance has no usable way to list calculations and
+        read their sections, or the route answers 200 for a calculation that holds nothing.
         """
         shape = sub_result_shape(route)
-        if shape is None or not self.sendable("GET", CALCULATION_SEARCH):
+        if shape is None:
             return None
         name, scientific = shape
+        if scientific:
+            usable = self.sendable("GET", CALCULATION_SEARCH)
+        else:
+            usable = self.sendable("GET", CALCULATION_LIST) and self.sendable("GET", CALCULATION_DETAIL)
+        if not usable:
+            return None
         flag, strict = SUBRESULT_FLAGS[name]
-        holders = self.holders(flag, SUBRESULT_TYPES.get(name, ()), strict)
+        holders = self.holders(flag, SUBRESULT_TYPES.get(name, ()), strict, not scientific)
         if holders.stop == "unavailable":
             return None
-        values = [row.ref if scientific else str(row.calculation_id) for row in holders.rows if scientific or row.calculation_id is not None]
+        values = [row.ref if scientific else str(row.calculation_id) for row in holders.rows]
         if values:
             return values
-        if holders.stop == "found":
+        if holders.stop == "found" or name in SUBRESULT_ALWAYS_ANSWERED:
             return None
-        count = f"{holders.checked} calculation" + ("" if holders.checked == 1 else "s")
+        noun = (f"{SUBRESULT_TYPES[name][0]} " if strict else "") + "calculation" + ("" if holders.checked == 1 else "s")
+        label = flag.removeprefix("has_").replace("_", " ")
+        reason = f"none of the {holders.checked} {noun} "
         if holders.stop == "exhausted":
-            reason = f"none of the {count} the search lists has {flag} true in its available sections"
+            reason += f"listed has {label} among its available sections"
         else:
-            why = f"the search stopped at its limit of {self.max_calc_pages} pages" if holders.stop == "budget" else "a search page could not be read"
-            reason = f"none of the {count} checked has {flag} true in its available sections; {why}"
+            why = f"it stopped at its limit of {self.max_calc_pages} pages of {SEARCH_PAGE}" if holders.stop == "budget" else "a read could not be completed"
+            reason += f"examined has {label} among its available sections; {why}"
         raise Skip("no_holder_found", None, reason)
 
     RELATIVE_ENERGIES = f"{SCI}/species-entries/{{species_entry_ref}}/conformers/relative-energies"
@@ -2398,7 +2474,7 @@ def main(argv: list[str] | None = None, *, client: Any = None) -> int:
         "--max-calc-pages",
         type=int,
         default=20,
-        help="search pages read per sub-result when looking for a calculation that holds it",
+        help="pages of 50 calculations examined per sub-result when looking for a calculation that holds it",
     )
     args = parser.parse_args(argv)
 

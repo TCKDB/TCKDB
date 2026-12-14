@@ -276,9 +276,12 @@ TCKDB_API_KEY=... python backend/scripts/dev/example_gallery.py \
   midpoint of T and the geometric mean of P), relative energies at a level where the reference conformer has an energy
   (found by asking the route), and a thermo target taken from the entry it is sent for. A calculation sub-result route
   (`hessian`, `wavefunction-diagnostic`, `geometry-validation`, `irc`, `scan`, ...) is asked of a calculation whose
-  `available_sections` says it holds one, found through `GET /scientific/calculations/search` newest first, up to
-  `--max-calc-pages` pages of 50 per sub-result; when none is found the route is not requested and `coverage.md` gives
-  the number of calculations checked. Any other detail route that answers 404 for its first id is asked about up to
+  `available_sections` says it holds one, newest first, up to `--max-calc-pages` pages of 50 calculations examined per
+  sub-result. A scientific route is searched through `GET /scientific/calculations/search`. A legacy route needs an
+  integer id, which the scientific reads hide, so the legacy list is paged from its end and each calculation is read
+  once by id at `GET /scientific/calculations/{id}`. When none is found the route is not requested and `coverage.md`
+  gives the number of calculations examined; `scf-stability`, which answers 200 for any calculation, keeps its first
+  candidate. Any other detail route that answers 404 for its first id is asked about up to
   `--max-probe` other candidate ids, and its coverage entry says only that the ids tried had none. Integer ids in the
   examples are the instance's database ids; refs are its stored public refs.
 - **Subjects beyond the first page.** Thermo and kinetics the first browse page does not show are found through the
