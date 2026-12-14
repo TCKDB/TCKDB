@@ -25,6 +25,16 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a sum of Arrhenius terms is judged as a sum (Unreleased)
+
+- A `multi_arrhenius` set (a CHEMKIN `DUPLICATE` group) and the PLOG entries that share one `pressure_bar` are each evaluated as a sum, at both ends of the stated `tmin_k` to `tmax_k` and at about 200 points uniform in 1/T between them, with `A` taken to one unit, `Ea` in kJ/mol and `T0` 1 K. A point passes only if the sum is finite and above zero, with no tolerance. A failing point refuses the record with 422 `kinetics_arrhenius_sum_not_positive` (context `field`, `pressure_bar` for PLOG, `temperature_k`, `k`, `reason` `not_positive` or `not_finite`, `range`, `tmin_k`, `tmax_k`); an all-positive sum that overflows is refused too.
+- A sum with no stated range (either bound missing) is judged on 300 to 3000 K and refused when it is not above zero at every point or not finite at any. When it is not above zero over only part of the window it is stored with the warning `kinetics_arrhenius_sum_not_positive_in_window` (the window and the intervals); no `tmin_k` or `tmax_k` is stored. A sum that falls below a thousandth of the sum of its positive terms at an evaluated point is stored with `kinetics_arrhenius_sum_near_cancellation`.
+- Terms of one sum must share one unit of `A`; an omitted per-term `a_units` takes the record's (the fit's `rate_units` for a network PLOG fit). Differing units are refused with 422 `kinetics_arrhenius_sum_units_differ` (context `field`, `pressure_bar` for PLOG, `units`).
+- Covered routes: `POST /uploads/kinetics`, `/uploads/networks/pdep`, their `/jobs` counterparts, and `/bundles/dry-run` and `/bundles/submit` for a bundle's kinetics records. `/uploads/computed-reaction` carries no sum form and is unchanged. A refusal queues no job and stores nothing. Chebyshev and falloff records are not judged.
+- The kinetics outlier comparison and the PLOG evaluation read a sum with a negative term as a sum instead of dropping it. The CHEMKIN export writes the `A` of each `DUPLICATE` term and each PLOG entry digit for digit.
+- `tckdb_schemas.fragments.kinetics_arrhenius.judge_arrhenius_sum` lets a producer check a sum before sending.
+- No migration and no new environment variable. `tckdb-schemas` 0.211.0, `tckdb-client` 0.274.0. Producer contract, rejection-code client, API vocabulary and scientific check register regenerated.
+
 ## Backend: thermo, statmech and transport source geometry is judged on the optimization it ran on (Unreleased)
 
 - The thermo, statmech and transport checks `geometry_validation_present_for_source_calculations` could not pass for a record whose strong sources are frequency or single-point calculations, because only an optimization carries a geometry validation. They now follow the kinetics rule: each strong source owned by a species rests on the optimization it names, the source itself when it is an opt, else the parent of its own `freq_on` or `single_point_on` edge, owned by the same species entry.
