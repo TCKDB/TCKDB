@@ -19,8 +19,8 @@ const programKey = (program: Program): string => program.ref ?? (program.version
 /** A level as every step and spin treatment shares it: the catalogue spelling and its qualifiers, with no spin and no ref. */
 const levelFamily = (level: LevelOfTheory): LevelFields => ({ ...displayLevel(level), spin_treatment: null, level_of_theory_ref: undefined })
 
-/** The URL token of a level's family. */
-const familyToken = (level: LevelOfTheory): string => {
+/** The URL token of a level's family; the level filter lists one option per token. */
+export const familyToken = (level: LevelOfTheory): string => {
     const family = levelFamily(level)
     return [baseLabel(family), qualifierSignature(family)].filter(Boolean).join("|")
 }

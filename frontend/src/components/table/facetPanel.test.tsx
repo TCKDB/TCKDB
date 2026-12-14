@@ -166,7 +166,7 @@ describe("a facet panel stays open until the reader closes it", () => {
     })
 })
 
-describe("options pair a value with the step it ran in", () => {
+describe("each level and program is one option", () => {
     it("has no role radio and no 'any' choice in any facet", async () => {
         const user = userEvent.setup()
         show()

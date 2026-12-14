@@ -19,7 +19,7 @@ import { legendStatuses, reviewWord } from "../domain/reviewWords"
 import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
 import { methodColumn, recordColumn, valueColumn, type CellContext, type FacetDef, type GroupingDef, type RecordColumn, type Shown } from "./table/columns"
-import { FACETS_BY_KIND } from "./table/numberFacets"
+import { FACETS_BY_KIND, familyToken } from "./table/numberFacets"
 import { RecordTable, type TableView } from "./table/RecordTable"
 import { hiddenByDefaultNote } from "../domain/paging"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
@@ -108,7 +108,7 @@ export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupL
 }) {
     const positions = useMemo(() => recordPositions(rows), [rows])
     const kinds = useMemo(() => [...new Set(rows.map((row) => row.kind))], [rows])
-    const levelCount = new Set(rows.flatMap((row) => row.levels.map((level) => level.label))).size
+    const levelCount = new Set(rows.flatMap((row) => row.method.roles.map((item) => familyToken(item.level)))).size
     const notation = rows.some((row) => methodLineParts(row.method).some((part) => part.type === "text" && /\/\/|\(/.test(part.text)))
     return (
         <>
