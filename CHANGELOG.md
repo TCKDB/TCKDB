@@ -25,6 +25,21 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a rejected rotor does not make the statmech torsion checks apply (Unreleased)
+
+- A torsion the producer rejected (`invalidated_reason` set) no longer makes
+  `scan_source_present_if_torsions_present`, `torsion_definitions_present` and
+  `torsion_symmetry_recorded` apply in `computed_statmech` and
+  `computed_ts_statmech`. A rotor-aware `statmech_treatment` still does.
+- `formation_0k_298k_consistency` ignores a rejected rotor when it decides
+  whether a record is plain RRHO.
+- `computed_statmech` and `computed_ts_statmech` stay at version 2 and are
+  re-pinned without a bump, recorded in `unbumped_overrides`. The only outcome
+  moves are from `missing` or `passed` to `not_applicable` on optional checks,
+  for records with no rotor-aware treatment whose torsions are all rejected.
+- No migration, no wire change, no new environment variable. `api_vocabulary`
+  is regenerated.
+
 ## Schemas: producers build the sum groups and check a `multi_plog` total (Unreleased)
 
 - `tckdb-schemas` 0.213.0 adds `kinetics_sum_groups`, `arrhenius_entries_sum_group`, `plog_sum_groups`,

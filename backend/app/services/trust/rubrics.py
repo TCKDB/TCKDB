@@ -1185,10 +1185,9 @@ def _statmech_source_calculations_for_roles(
 
 
 def _statmech_has_torsion_treatment(statmech: Statmech) -> bool:
-    """Return True when statmech treatment or rows imply internal rotors."""
-    return (
-        statmech.statmech_treatment in _TORSION_BEARING_STATMECH_TREATMENTS
-        or len(statmech.torsions) >= 1
+    """Return True when a rotor-aware treatment or a torsion the producer did not reject implies internal rotors."""
+    return statmech.statmech_treatment in _TORSION_BEARING_STATMECH_TREATMENTS or any(
+        torsion.invalidated_reason is None for torsion in statmech.torsions
     )
 
 
@@ -1297,7 +1296,7 @@ def _check_statmech_sp_or_composite_source_present(
 def _check_scan_source_present_if_torsions_present(
     statmech: Statmech,
 ) -> EvidenceOutcome:
-    """Return passed when torsion-bearing statmech has scan source evidence."""
+    """Return passed when statmech that treats internal rotors has scan source evidence."""
     if not _statmech_has_torsion_treatment(statmech):
         return EvidenceOutcome.not_applicable
     has_scan_link = (
@@ -2278,7 +2277,10 @@ COMPUTED_STATMECH: EvidenceRubric = EvidenceRubric(
         EvidenceCheckSpec(
             name="scan_source_present_if_torsions_present",
             kind=EvidenceCheckKind.optional,
-            explain="Torsion-bearing statmech should link scan source evidence.",
+            explain=(
+                "Statmech that treats internal rotors (a rotor-aware treatment, or a torsion the producer did not "
+                "reject) should link scan source evidence."
+            ),
             runner=_check_scan_source_present_if_torsions_present,
         ),
         EvidenceCheckSpec(
