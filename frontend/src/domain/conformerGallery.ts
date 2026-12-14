@@ -362,10 +362,10 @@ export function shapeRows(
 
 export type SpreadLine = { kind: EnergyKind; energyKind: string | null; levelLabel: string; level: LevelOfTheory | null; program: string; count: number; kjMol: number }
 
-/** For each kind of energy (the calculation's and the archive's own), level and program with two or more values in the rows: the largest difference. Other pairs are never compared. */
-export function spreadLines(rows: readonly ShapeRow[]): SpreadLine[] {
+/** For each kind of energy (the calculation's and the archive's own), level and program with two or more values among `energies`: the largest difference. Other pairs are never compared. */
+export function spreadOf(energies: readonly ShapeEnergy[]): SpreadLine[] {
     const groups = new Map<string, { kind: EnergyKind; energyKind: string | null; levelLabel: string; level: LevelOfTheory | null; program: string; values: number[] }>()
-    for (const energy of rows.flatMap((row) => row.energies)) {
+    for (const energy of energies) {
         if (energy.hartree === null || !energy.levelRef || !energy.program) continue
         const key = `${energy.kind}\n${energy.energyKind ?? "-"}\n${energy.levelRef}\n${energy.program}`
         const group = groups.get(key) ?? { kind: energy.kind, energyKind: energy.energyKind, levelLabel: energy.levelLabel ?? "level of theory", level: energy.level, program: energy.program, values: [] }
@@ -384,6 +384,9 @@ export function spreadLines(rows: readonly ShapeRow[]): SpreadLine[] {
             kjMol: (Math.max(...group.values) - Math.min(...group.values)) * KJ_MOL_PER_HARTREE,
         }))
 }
+
+/** The spreads among every energy of the rows. */
+export const spreadLines = (rows: readonly ShapeRow[]): SpreadLine[] => spreadOf(rows.flatMap((row) => row.energies))
 
 /** The spread is stated to two decimals; below that it reads as less than 0.01. */
 export function spreadText(kjMol: number): string {

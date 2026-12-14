@@ -80,14 +80,14 @@ describe("a level's disclosure beside prose", () => {
         const record = (ref: string, hartree: number) => ({ calculation: { calculation_ref: ref, calculation_type: "sp" }, energy: { energy_hartree: hartree, energy_kind: "electronic" }, level_of_theory: level, software_release: { software: "Molpro", version: "1" } })
         const sp = { status: "ready", records: [record("calc_s1", -40.1), record("calc_s2", -40.2)], capped: false } as unknown as SinglePointsState
         const { container } = inScope(<ShapeCalculations conformer={conformer} singlePoints={sp} optimisations={ready} />)
-        const spread = container.querySelector('[aria-label="Spread of energies at one level and program"] tbody tr') as HTMLElement
-        expect(spread.textContent).toMatch(/Single-point energy.*2.*\d/)
+        const header = container.querySelector("th[scope='rowgroup']") as HTMLElement
+        expect(header.textContent).toMatch(/spread of single-point energies \(electronic\): .* kJ\/mol across 2/)
         expect(container.querySelectorAll("p details")).toHaveLength(0)
         expect(nestingWarnings()).toEqual([])
         // The label flows inline inside its cell.
-        expect(getComputedStyle(spread.querySelector(".level-label") as Element).display).toBe("inline")
-        // Each calculation has one number, shared by both tables: numbered by deposit: optimisation 1 and single point 2, then optimisation 3 and single point 4.
-        const energies = container.querySelectorAll('[aria-label="Energies on this geometry"] tbody tr')
-        expect([...energies].map((row) => row.querySelector("td:nth-of-type(3)")?.textContent)).toEqual(["Calculations 1, 3", "Calculation 2", "Calculation 4"])
+        expect(getComputedStyle(header.querySelector(".level-label") as Element).display).toBe("inline")
+        // Each calculation has one number: optimisation 1 and single point 2, then optimisation 3 and single point 4.
+        const rows = container.querySelectorAll("tbody tr:not(.shape-group-header)")
+        expect([...rows].map((row) => row.querySelector("td:nth-of-type(2)")?.textContent)).toEqual(["Calculations 1, 3", "Calculation 2", "Calculation 4"])
     })
 })

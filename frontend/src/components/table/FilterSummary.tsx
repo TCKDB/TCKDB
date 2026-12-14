@@ -1,5 +1,9 @@
 import type { Dropped } from "./useTableUrlState"
 
+/** What a count names, singular and plural. */
+export type Noun = { one: string; many: string }
+const RECORDS: Noun = { one: "record", many: "records" }
+
 export type FilterChip = { key: string; text: string; onRemove: () => void }
 
 /** One removable chip per ticked option, and Clear all. */
@@ -22,7 +26,7 @@ export function FilterChips({ chips, onClear }: { chips: readonly FilterChip[]; 
  * Clear all move into the table (`empty`), so there is one of each. The change is spoken once, by the page's
  * announcer, so this block is not a live region of its own.
  */
-export function FilterSummary({ shown, total, chips, dropped, note, empty = false, onClear }: {
+export function FilterSummary({ shown, total, chips, dropped, note, empty = false, noun = RECORDS, onClear }: {
     shown: number
     total: number
     chips: readonly FilterChip[]
@@ -32,6 +36,8 @@ export function FilterSummary({ shown, total, chips, dropped, note, empty = fals
     note?: string
     /** No record is shown, so the table holds the chips and Clear all. */
     empty?: boolean
+    /** What is counted, when it is not records. */
+    noun?: Noun
     onClear: () => void
 }) {
     const notes = [
@@ -43,7 +49,7 @@ export function FilterSummary({ shown, total, chips, dropped, note, empty = fals
         <div className="record-table-summary">
             {chips.length > 0 && (
                 <>
-                    <span className="record-table-summary-count">Showing {shown} of {total} {total === 1 ? "record" : "records"}</span>
+                    <span className="record-table-summary-count">Showing {shown} of {total} {total === 1 ? noun.one : noun.many}</span>
                     {!empty && <FilterChips chips={chips} onClear={onClear} />}
                 </>
             )}

@@ -252,32 +252,83 @@
     border-top: 1px solid var(--line);
 }
 
-.shape-energies-table {
+/* One table, grouped by level of theory: a band per group, the rows under it. */
+.shape-calculations-table {
     width: 100%;
-    min-width: 40rem;
+    min-width: 34rem;
     border-collapse: collapse;
 }
 
-.shape-energies-table th,
-.shape-energies-table td {
+.shape-calculations-table th,
+.shape-calculations-table td {
     padding: var(--s-3);
     border-bottom: 1px solid var(--line-2);
     text-align: left;
     vertical-align: top;
 }
 
-.shape-energies-table td { overflow-wrap: break-word; }
+.shape-calculations-table td { overflow-wrap: break-word; }
 
-.shape-energies-table thead th {
+.shape-calculations-table thead th {
     overflow-wrap: normal;
     white-space: nowrap;
 }
 
-.shape-energies-table tbody th {
+.shape-calculations-table tbody th[scope="row"] {
     font-weight: 400;
     text-transform: none;
     letter-spacing: 0;
     color: var(--ink);
+    white-space: nowrap;
+}
+
+/* The kind stays in view, over the cells that slide under it, when the box scrolls sideways. */
+.shape-calculations-table thead th:first-child,
+.shape-calculations-table tbody th[scope="row"] {
+    position: sticky;
+    left: 0;
+    background: var(--surface);
+}
+
+.shape-calculations-table .shape-group-header th {
+    padding: var(--s-2) var(--s-3);
+    background: var(--surface-sunken);
+    color: var(--ink);
+    font: inherit;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+/* The band spans every column; its words stay in view, and wrap, when the box scrolls sideways. */
+.shape-group-label {
+    position: sticky;
+    left: var(--s-3);
+    max-inline-size: calc(100vw - 4rem);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--s-1);
+    row-gap: var(--s-1);
+}
+
+.shape-group-where { font-weight: 600; }
+
+.shape-group-count { color: var(--ink-2); font-weight: 400; }
+
+.shape-group-spread {
+    flex-basis: 100%;
+    color: var(--ink-2);
+    font: var(--type-note-font);
+}
+
+.shape-empty { padding: 0; }
+
+.shape-empty-body {
+    position: sticky;
+    left: 0;
+    box-sizing: border-box;
+    max-inline-size: calc(100vw - 4rem);
+    padding: var(--s-4);
 }
 
 .shape-picture-ask {

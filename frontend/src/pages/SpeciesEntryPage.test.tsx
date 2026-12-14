@@ -1771,31 +1771,64 @@ describe("species-entry page: which records use each shape", () => {
 describe("species-entry page: calculations of the selected shape", () => {
     const shapeSection = () => screen.getByRole("heading", { name: "Calculations of this shape" }).closest("section") as HTMLElement
 
-    it("groups the calculations of the shape and every energy on it, and states a spread only within one level and program", async () => {
+    it("lists the calculations of the shape and every energy on it in one table, and states a spread only within one level and program", async () => {
         await openEntry()
-        const found = await screen.findByRole("region", { name: "Calculations that found this geometry" })
-        expect(found.querySelectorAll('a[href="/calculations/calc_opt_1a"]').length).toBeGreaterThan(0)
-        expect(found.querySelectorAll('a[href="/calculations/calc_opt_2"]').length).toBeGreaterThan(0)
-        const energies = await screen.findByRole("region", { name: "Energies on this geometry" })
+        const table = await screen.findByRole("region", { name: "Calculations on this geometry" })
+        expect(screen.getAllByRole("region", { name: /Calculations on this geometry|Calculations that found|Energies on this|Spread of energies/ })).toHaveLength(1)
+        expect(table.querySelectorAll('a[href="/calculations/calc_opt_1a"]:not(.value-link)')).toHaveLength(1)
+        expect(table.querySelectorAll('a[href="/calculations/calc_opt_2"]').length).toBeGreaterThan(0)
         // Five distinct values on this shape: the first deposit's two single points and two optimisations, and the second deposit's optimisation.
-        await waitFor(() => expect(within(energies).getAllByRole("link", { name: /^[\u2212-]7\d\.\d+$/ })).toHaveLength(5))
-        const valueOf = (ref: string) => energies.querySelector(`a.value-link[href="/calculations/${ref}"]`)
+        await waitFor(() => expect(within(table).getAllByRole("link", { name: /^[\u2212-]7\d\.\d+$/ })).toHaveLength(5))
+        const valueOf = (ref: string) => table.querySelector(`a.value-link[href="/calculations/${ref}"]`)
         expect(["calc_opt_1a", "calc_opt_1b", "calc_sp_1", "calc_sp_1b"].map(valueOf).filter(Boolean)).toHaveLength(4)
-        const finalRows = within(energies).getAllByText("Final energy of the optimisation").map((cell) => cell.closest("tr") as HTMLElement)
-        expect(finalRows.filter((row) => row.querySelector('a.value-link[href="/calculations/calc_opt_1a"], a.value-link[href="/calculations/calc_opt_1b"]'))).toHaveLength(2)
-        expect(finalRows).toHaveLength(3)
-        const spread = await screen.findByRole("region", { name: "Spread of energies at one level and program" })
-        await waitFor(() => expect(spread.textContent).toMatch(/b3lyp\/def2tzvp · Gaussian 16Single-point energy2291\.\d{2}/))
-        expect(spread.textContent).toMatch(/b3lyp\/def2tzvp · Gaussian 16Final energy of the optimisation3393\.\d{2}/)
+        const optimisationRows = [...table.querySelectorAll("tbody tr")].filter((row) => row.querySelector("th[scope='row']")?.textContent?.startsWith("Optimisation") && row.querySelector("a.value-link"))
+        expect(optimisationRows).toHaveLength(3)
+        const headers = [...table.querySelectorAll("th[scope='rowgroup']")].map((cell) => cell.textContent ?? "")
+        // The optimisations share a level, program and tool, so their spread is stated in that group's header.
+        expect(headers.filter((text) => /spread of final energies of the optimisation.*: 393\.\d{2} kJ\/mol across 3/.test(text))).toHaveLength(1)
+        expect(headers[0]).toMatch(/b3lyp\/def2tzvp · Gaussian 16/)
+        // The two single points ran under different workflow tools, so they sit in different groups and are not compared.
+        expect(headers.some((text) => /run by ARC 1\.1\.0/.test(text))).toBe(true)
+        expect(headers.join(" ")).not.toMatch(/spread of single-point/)
         expect(within(shapeSection()).getAllByText(/This order is not a recommendation/).length).toBeGreaterThan(0)
     })
 
     it("states no spread between energies at different levels", async () => {
         await openEntry({ twoLevels: true })
-        const energies = await screen.findByRole("region", { name: "Energies on this geometry" })
-        await waitFor(() => expect(within(energies).getAllByRole("link", { name: /^[\u2212-]76\.\d+$/ })).toHaveLength(2))
-        const spread = screen.queryByRole("region", { name: "Spread of energies at one level and program" })
-        expect(spread?.textContent ?? "").not.toMatch(/Single-point/)
+        const table = await screen.findByRole("region", { name: "Calculations on this geometry" })
+        await waitFor(() => expect(within(table).getAllByRole("link", { name: /^[\u2212-]76\.\d+$/ })).toHaveLength(2))
+        expect(table.textContent ?? "").not.toMatch(/spread of single-point/)
+    })
+
+    it("narrows the table to a kind from the filter bar and writes it to the address, keeping the other parameters", async () => {
+        const user = userEvent.setup()
+        await openEntry()
+        const table = await screen.findByRole("region", { name: "Calculations on this geometry" })
+        await waitFor(() => expect(within(table).getAllByRole("link", { name: /^[\u2212-]7\d\.\d+$/ })).toHaveLength(5))
+        const before = new URLSearchParams(window.location.search)
+        await user.click(within(shapeSection()).getByRole("button", { name: "Kind" }))
+        await user.click(within(shapeSection()).getByRole("checkbox", { name: /Single-point energy/ }))
+        const after = new URLSearchParams(window.location.search)
+        expect(after.getAll("shape.kind")).toEqual(["sp"])
+        for (const [name, value] of before) expect(after.get(name)).toBe(value)
+        await waitFor(() => expect([...table.querySelectorAll("th[scope='row']")].every((cell) => /^Single-point/.test(cell.textContent ?? ""))).toBe(true))
+        expect(within(table).getAllByRole("link", { name: /^[\u2212-]7\d\.\d+$/ })).toHaveLength(2)
+        await user.click(within(shapeSection()).getByRole("button", { name: "Clear all" }))
+        expect(window.location.search).not.toContain("shape.")
+        await waitFor(() => expect(within(table).getAllByRole("link", { name: /^[\u2212-]7\d\.\d+$/ })).toHaveLength(5))
+    })
+
+    it("keeps a filter the selected shape has no value for when another shape is chosen, and says no calculation matches", async () => {
+        const user = userEvent.setup()
+        await openEntry({}, "?shape.level=lot_b")
+        const table = await screen.findByRole("region", { name: "Calculations on this geometry" })
+        expect(await within(table).findByText("No calculation matches these filters.")).toBeVisible()
+        expect(within(shapeSection()).getByRole("button", { name: "Remove filter Level of theory: lot_b" })).toBeVisible()
+        const second = within(cardFor("Conformer Group 2")).getByRole("button", { name: /Conformer Group 2/ })
+        await user.click(second)
+        await waitFor(() => expect(second).toHaveAttribute("aria-pressed", "true"))
+        expect(within(table).getByText("No calculation matches these filters.")).toBeVisible()
+        expect(new URLSearchParams(window.location.search).getAll("shape.level")).toEqual(["lot_b"])
     })
 })
 
@@ -1818,7 +1851,7 @@ describe("species-entry page: the stage and the keyboard", () => {
         await user.keyboard("{Enter}")
         await waitFor(() => expect(second).toHaveAttribute("aria-pressed", "true"))
         expect(await screen.findByRole("heading", { name: "Evidence for Conformer Group 2" })).toBeVisible()
-        const region = await screen.findByRole("region", { name: "Calculations that found this geometry" })
+        const region = await screen.findByRole("region", { name: "Calculations on this geometry" })
         expect(region.querySelector('a[href="/calculations/calc_opt_3"]')).toBeVisible()
     })
 
@@ -1878,7 +1911,7 @@ describe("species-entry page: depositor text and request counts", () => {
 describe("species-entry page: failed energy reads, pictures and announcements", () => {
     it("says the single-point energies could not be read, instead of showing them as not recorded", async () => {
         await openEntry({ spEnergiesFail: true })
-        const region = await screen.findByRole("region", { name: "Energies on this geometry" })
+        const region = await screen.findByRole("region", { name: "Calculations on this geometry" })
         await waitFor(() => expect(screen.getAllByText("The single-point energies could not be read.").length).toBeGreaterThan(0))
         await waitFor(() => {
             expect(within(region).queryAllByText("Energy not recorded")).toHaveLength(0)
