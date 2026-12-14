@@ -163,6 +163,20 @@
     margin-bottom: var(--s-2);
 }
 
+.energy-profile-same {
+    margin-top: var(--s-3);
+}
+
+.energy-profile-same-list {
+    margin: var(--s-2) 0 0;
+    padding-left: 1.25rem;
+}
+
+.energy-profile-same-list li {
+    margin-bottom: var(--s-2);
+    overflow-wrap: anywhere;
+}
+
 /* Long refs wrap so the cited-energies table fits the page at desktop width; the scroll box stays as the phone fallback. */
 .energy-profile-cited .data-table th,
 .energy-profile-cited .data-table td {

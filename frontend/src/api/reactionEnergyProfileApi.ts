@@ -47,6 +47,22 @@ const valuesSchema = z.object({
     products: z.number(),
 }).passthrough()
 
+const sameEnergiesCalculationSchema = z.object({
+    role: z.string(),
+    species_entry_ref: z.string().nullish(),
+    calculation_ref: z.string(),
+    energy_type: energyType,
+    electronic_energy_hartree: z.number(),
+    review_status: z.string(),
+}).passthrough()
+
+const sameEnergiesSchema = z.object({
+    level_of_theory: levelOfTheorySchema,
+    energy_types: z.array(energyType),
+    versions: z.array(z.string().nullable()),
+    calculations: z.array(sameEnergiesCalculationSchema),
+}).passthrough()
+
 const profileSchema = z.object({
     transition_state_entry_ref: z.string(),
     transition_state_entry_review_status: z.string(),
@@ -62,6 +78,7 @@ const profileSchema = z.object({
     products: z.array(moleculePointSchema),
     energy_hartree: valuesSchema,
     relative_kj_mol: valuesSchema,
+    same_energies_from: z.array(sameEnergiesSchema).default([]),
 }).passthrough()
 
 const unavailableSchema = z.object({
@@ -103,6 +120,7 @@ const responseSchema = z.object({
 
 export type EnergyProfileRead = z.infer<typeof responseSchema>
 export type EnergyProfileRecord = z.infer<typeof profileSchema>
+export type EnergyProfileSameEnergies = z.infer<typeof sameEnergiesSchema>
 export type EnergyProfileMoleculePoint = z.infer<typeof moleculePointSchema>
 export type EnergyProfileUnavailableRecord = z.infer<typeof unavailableSchema>
 export type EnergyProfileCitedCalculation = z.infer<typeof citedCalculationSchema>

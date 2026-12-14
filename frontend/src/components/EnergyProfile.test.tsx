@@ -379,4 +379,54 @@ describe("EnergyProfile", () => {
         }
         expect(reached).toBe(true)
     })
+
+    describe("same energies from another profile", () => {
+        const sameCalc = (role: string, calc: string, hartree: number, species?: string) => ({
+            role,
+            species_entry_ref: species ?? null,
+            calculation_ref: calc,
+            energy_type: "optimization",
+            electronic_energy_hartree: hartree,
+            review_status: "not_reviewed",
+        })
+        const SAME = {
+            level_of_theory: { level_of_theory_ref: "lot_none", method: "wb97xd", basis: "def2tzvp" },
+            energy_types: ["optimization"],
+            versions: ["16"],
+            calculations: [
+                sameCalc("reactant", "calc_opt_ra", -40.1, "spe_a"),
+                sameCalc("reactant", "calc_opt_rb", -75.2, "spe_b"),
+                sameCalc("transition_state", "calc_opt_ts", -115.2),
+                sameCalc("product", "calc_opt_pc", -57.6, "spe_c"),
+            ],
+        }
+
+        it("names the calculations that give the same energies, each linked, and offers one profile", async () => {
+            mount(read({ profiles: [{ ...FIRST, same_energies_from: [SAME] }] }))
+            await loaded()
+            expect(screen.queryByLabelText("Profile")).toBeNull()
+            expect(screen.getByText(/Optimisation final energies at/)).toHaveTextContent(
+                "Optimisation final energies at wb97xd/def2tzvp, with no spin treatment stated, give the same energies (each within 0.000001 hartree).",
+            )
+            const disclosure = screen.getByText("Calculations that give the same energies").closest("details") as HTMLElement
+            const hrefs = within(disclosure).getAllByRole("link").map((link) => link.getAttribute("href"))
+            expect(hrefs).toEqual(["/calculations/calc_opt_ra", "/calculations/calc_opt_rb", "/calculations/calc_opt_ts", "/calculations/calc_opt_pc"])
+            expect(disclosure).toHaveTextContent("CH4")
+            expect(disclosure).toHaveTextContent("Transition state: −115.200000 hartree")
+        })
+
+        it("says nothing about other calculations when none agree", async () => {
+            mount(read())
+            await loaded()
+            expect(screen.queryByText(/give the same energies/)).toBeNull()
+            expect(screen.queryByText("Calculations that give the same energies")).toBeNull()
+        })
+
+        it("uses no ranking word of its own, and no literal double hyphen", async () => {
+            mount(read({ profiles: [{ ...FIRST, same_energies_from: [SAME] }] }))
+            await loaded()
+            expect(rankingWords(textOf(document.body))).toEqual([])
+            expect(textOf(document.body)).not.toContain("--")
+        })
+    })
 })

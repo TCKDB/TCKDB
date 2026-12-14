@@ -36,6 +36,15 @@ export function energyTypeWord(code: string | null | undefined): string {
     return ENERGY_TYPE_WORDS[code] ?? code.replaceAll("_", " ")
 }
 
+/** The kinds of energy in the plural, joined: "optimisation final energies", "single-point energies and optimisation final energies". */
+export function energyTypesWords(codes: readonly string[]): string {
+    const plural = (word: string) => (word.endsWith("energy") ? `${word.slice(0, -"energy".length)}energies` : `${word}s`)
+    return codes.map((code) => plural(energyTypeWord(code))).join(" and ")
+}
+
+/** The tolerance the served same-energies lists are held to, in hartree. */
+export const SAME_ENERGY_TOLERANCE_TEXT = "0.000001"
+
 export function roleWord(code: string): string {
     return ROLE_WORDS[code] ?? code.replaceAll("_", " ")
 }

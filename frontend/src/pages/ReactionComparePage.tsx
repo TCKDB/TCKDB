@@ -30,7 +30,7 @@ import { originWord } from "../domain/kineticsWords"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { equationText } from "../domain/reactionEquation"
 import {
-    DELTA_FORMULA, deltaNames, groupDifference, groupKinetics, kineticsColumns, levelGroups, MAX_COLUMNS_PER_GROUP, MAX_PROFILE_ENTRIES, profilesOfGroup, programFromSource, reactionRows,
+    DELTA_FORMULA, deltaNames, groupDifference, groupKinetics, kineticsColumns, levelGroups, MAX_COLUMNS_PER_GROUP, MAX_PROFILE_ENTRIES, profileAtGroupLevel, profilesOfGroup, programFromSource, reactionRows,
     type KineticsColumn, type KineticsGroup,
 } from "../domain/reactionCompare"
 import { displayLabel, sortNumber, type CompareRow } from "../domain/speciesCompare"
@@ -204,7 +204,8 @@ function GroupProfiles({ group, position, reads, readRefs, labels, versions, inl
     if (!group.level || !group.program) {
         body = <p className="empty-projection">These records do not state both an energy level of theory and a program; no profile can be matched.</p>
     } else if (matching.length > 0) {
-        body = <Profiles read={{ profiles: matching }} labels={labels} showLevel={false} />
+        // A profile that only lists the group's level states its own level, since the heading names another.
+        body = <Profiles read={{ profiles: matching }} labels={labels} showLevel={matching.some((profile) => !profileAtGroupLevel(group, profile))} />
     } else {
         body = <p className="empty-projection">No complete energy profile is available at this level of theory from this program for the reaction entries of these records.</p>
     }

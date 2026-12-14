@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { EnergyProfileRecord } from "../api/reactionEnergyProfileApi"
-import { MIN_SPAN_KJ_MOL, mixesSpin, profileLabels, profileScale, spinGroups } from "./energyProfile"
+import { energyTypesWords, MIN_SPAN_KJ_MOL, mixesSpin, profileLabels, profileScale, spinGroups } from "./energyProfile"
 
 describe("profileScale", () => {
     it("is at least the minimum span tall however small the spread, and keeps zero on the axis", () => {
@@ -76,5 +76,13 @@ describe("profileLabels", () => {
     it("leaves a profile that is the only one at its level and program as it was", () => {
         const labels = profileLabels([profile("unrestricted"), profile("restricted_open", { program: "gaussian" })])
         expect(labels).toEqual(["wb97xd/def2tzvp, orca", "wb97xd/def2tzvp, gaussian"])
+    })
+})
+
+describe("energyTypesWords", () => {
+    it("puts each kind of energy in the plural", () => {
+        expect(energyTypesWords(["optimization"])).toBe("optimisation final energies")
+        expect(energyTypesWords(["single_point", "optimization"])).toBe("single-point energies and optimisation final energies")
+        expect(energyTypesWords(["new_kind"])).toBe("new kinds")
     })
 })

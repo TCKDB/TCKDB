@@ -117,11 +117,22 @@ export const programFromSource = (group: KineticsGroup): boolean => !group.colum
 
 const sameLevel = (a: LevelOfTheory, b: LevelOfTheory) => (a.level_of_theory_ref && b.level_of_theory_ref ? a.level_of_theory_ref === b.level_of_theory_ref : lotLabel(a) === lotLabel(b))
 
-/** The profiles of a group: same level (by ref when both have one), same program and a version the group's own program states; never another's. */
+const atGroupLevel = ({ level, program }: KineticsGroup, at: LevelOfTheory, versions: readonly (string | null)[], programName: string): boolean =>
+    Boolean(level && program) && sameLevel(at, level as LevelOfTheory) && programName === program?.name && versions.includes(program?.version as string | null)
+
+/** True when a profile is at the group's level itself, not only listed there as giving the same energies as the profile it carries. */
+export const profileAtGroupLevel = (group: KineticsGroup, profile: EnergyProfileRecord): boolean =>
+    atGroupLevel(group, profile.level_of_theory, profile.versions, profile.program)
+
+/**
+ * The profiles of a group: same level (by ref when both have one), same program and a version the group's own program states; never another's.
+ * A profile that lists the group's level under `same_energies_from` also matches: it gives the same energies as the profile at that level.
+ */
 export function profilesOfGroup(group: KineticsGroup, profiles: readonly EnergyProfileRecord[]): EnergyProfileRecord[] {
-    const { level, program } = group
-    if (!level || !program) return []
-    return profiles.filter((profile) => sameLevel(profile.level_of_theory, level) && profile.program === program.name && profile.versions.includes(program.version))
+    if (!group.level || !group.program) return []
+    return profiles.filter((profile) =>
+        profileAtGroupLevel(group, profile) || profile.same_energies_from.some((same) => atGroupLevel(group, same.level_of_theory, same.versions, profile.program)),
+    )
 }
 
 const absent = (words: string = NOT_RECORDED): CompareCell => ({ kind: "absent", words })

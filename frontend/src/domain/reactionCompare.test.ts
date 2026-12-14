@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { EnergyProfileRecord } from "../api/reactionEnergyProfileApi"
 import type { ReactionKineticsEntry } from "../api/reactionKineticsApi"
-import { programLabel, deltaNames, deltaReason, groupDifference, groupKinetics, kineticsColumns, profilesOfGroup, reactionRows, PER_PRESSURE, PER_TERM, NEEDS_PRESSURE } from "./reactionCompare"
+import { programLabel, deltaNames, deltaReason, groupDifference, groupKinetics, kineticsColumns, profileAtGroupLevel, profilesOfGroup, reactionRows, PER_PRESSURE, PER_TERM, NEEDS_PRESSURE } from "./reactionCompare"
 
 const lotA = { method: "wb97xd", basis: "def2tzvp", level_of_theory_ref: "lot_a" }
 const lotB = { method: "ccsdt", basis: "ccpvtz", level_of_theory_ref: "lot_b" }
@@ -38,8 +38,8 @@ const groupsOf = (...entries: ReactionKineticsEntry[]) => groupKinetics(kinetics
 const paired = (a: ReactionKineticsEntry, b: ReactionKineticsEntry) => ({ ...groupsOf(a)[0], columns: kineticsColumns([a, b], speciesOf) })
 const row = (groups: ReturnType<typeof groupsOf>, key: string) => reactionRows(groups, labels).find((candidate) => candidate.key === key)
 
-function profile(level: object, program: string, versions: (string | null)[]): EnergyProfileRecord {
-    return { transition_state_entry_ref: "tse_one", level_of_theory: level, program, versions } as unknown as EnergyProfileRecord
+function profile(level: object, program: string, versions: (string | null)[], sameEnergiesFrom: object[] = []): EnergyProfileRecord {
+    return { transition_state_entry_ref: "tse_one", level_of_theory: level, program, versions, same_energies_from: sameEnergiesFrom } as unknown as EnergyProfileRecord
 }
 
 describe("groups", () => {
@@ -100,6 +100,20 @@ describe("profile matching", () => {
     it("matches by level ref when both have one, not by label", () => {
         const sameLabelOtherRef = profile({ ...lotA, level_of_theory_ref: "lot_other" }, "Gaussian", ["16"])
         expect(profilesOfGroup(group, [sameLabelOtherRef])).toHaveLength(0)
+    })
+
+    it("also returns the profile that lists the group's level as giving the same energies", () => {
+        const absorbing = profile(lotB, "Gaussian", ["16"], [{ level_of_theory: lotA, versions: ["16"], energy_types: ["optimization"], calculations: [] }])
+        expect(profilesOfGroup(group, [absorbing])).toEqual([absorbing])
+        expect(profileAtGroupLevel(group, absorbing)).toBe(false)
+        expect(profileAtGroupLevel(group, right)).toBe(true)
+    })
+
+    it("does not return a profile for a listed level of another version, program or level", () => {
+        const listed = (level: object, versions: (string | null)[]) => [{ level_of_theory: level, versions, energy_types: ["optimization"], calculations: [] }]
+        expect(profilesOfGroup(group, [profile(lotB, "Gaussian", ["16"], listed(lotA, ["09"]))])).toHaveLength(0)
+        expect(profilesOfGroup(group, [profile(lotB, "Orca", ["16"], listed(lotA, ["16"]))])).toHaveLength(0)
+        expect(profilesOfGroup(group, [profile(lotB, "Gaussian", ["16"], listed({ ...lotA, level_of_theory_ref: "lot_other" }, ["16"]))])).toHaveLength(0)
     })
 
     it("matches nothing for a group without a level or program", () => {
