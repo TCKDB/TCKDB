@@ -32,7 +32,7 @@ dataset must never require a code release.
 - The stored matrix is `(I_N kron R) H (I_N kron R)^T`, `R` carrying the file's frame onto the bound geometry. On the Q-Chem 6.1 mass-weighted path the matrix is rotated after it is un-weighted. Frequencies, the rigid-body check and the reanalysis run on the rotated matrix unchanged.
 - A stored rotated Hessian carries the warning `hessian_frame_aligned_to_input_geometry` with `rotation_angle_deg`, `max_deviation_angstrom`, `rms_deviation_angstrom` and `tolerance_angstrom`. A translation alone is stored the same way, with an angle of 0, and its sentence says the frame differs only by a translation.
 - A frame that still differs is refused as before, and the refusal context gains `aligned_max_deviation_angstrom` (the largest atom distance after the best rotation), `tolerance_angstrom` and `reflection` (true when a mirror image would fit). Its sentence states them; when the elements or atom order differ, the context holds only `tolerance_angstrom` and the sentence says "different atoms or atom order".
-- No migration and no new environment variable. `tckdb-schemas` 0.210.6 (backend minimum raised). `tckdb-client` is unchanged. Producer contract regenerated.
+- No migration and no new environment variable. `tckdb-schemas` 0.211.1 (backend minimum raised). `tckdb-client` is unchanged. Producer contract regenerated.
 
 ## Backend: a sum of Arrhenius terms is judged as a sum (Unreleased)
 
