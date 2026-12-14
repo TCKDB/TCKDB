@@ -7,9 +7,12 @@ mutation it kills.
 from __future__ import annotations
 
 import copy
+import json
+import math
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import select
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.fragments.kinetics_arrhenius import (
     ArrheniusSumGroup,
@@ -17,11 +20,17 @@ from tckdb_schemas.fragments.kinetics_arrhenius import (
     kinetics_sum_groups,
     plog_sum_groups,
 )
-from tckdb_schemas.fragments.kinetics_plog import kinetics_sum_refusal, multi_plog_total_refusal
+from tckdb_schemas.fragments.kinetics_plog import (
+    kinetics_sum_refusal,
+    kinetics_sum_warnings,
+    multi_plog_total_refusal,
+)
 
+from app.db.models.deposit_warning import DepositWarning
 from app.schemas.workflows.kinetics_upload import KineticsUploadRequest, MultiArrheniusEntryUpload
 from app.schemas.workflows.network_pdep_upload import NetworkKineticsIn
-from tests.api.test_api_kinetics_declarations import _standalone
+from app.services.upload_request_warnings import kinetics_request_warnings
+from tests.api.test_api_kinetics_declarations import KINETICS, _standalone
 from tests.schemas import test_kinetics_arrhenius_sum_schema as _arrhenius_cases
 from tests.schemas import test_kinetics_upload_multi_plog as _plog_cases
 
@@ -226,6 +235,28 @@ _mixed_units[1] = [
 ]
 _overflow = [[_plog_cases._entry(1, 1.0, 1e308)], [_plog_cases._entry(1, 1.0, 1e308)]]
 
+A_NOT_POSITIVE = "kinetics_arrhenius_a_not_positive"
+NOT_POSITIVE = "kinetics_arrhenius_sum_not_positive"
+UNITS_DIFFER = "kinetics_arrhenius_sum_units_differ"
+IN_WINDOW = "kinetics_arrhenius_sum_not_positive_in_window"
+NEAR_CANCELLATION = "kinetics_arrhenius_sum_near_cancellation"
+SUM_CODES = {IN_WINDOW, NEAR_CANCELLATION}
+_e = _plog_cases._entry
+
+
+def _troe(**extra) -> dict:
+    return _standalone(model_kind="troe", falloff={**_arrhenius_cases._TROE, **extra.pop("falloff", {})}, **extra)
+
+
+def _plog_record(entries: list[dict], **extra) -> dict:
+    body = _standalone(model_kind="plog", plog_entries=entries, **extra)
+    for name in ("n", "reported_ea", "reported_ea_units", "a_units"):
+        body.pop(name, None)
+    if "a" not in extra:
+        body.pop("a")
+    return {k: v for k, v in body.items() if v is not None}
+
+
 REFUSAL_CASES = [
     pytest.param(
         _plog_cases._multi(_mixed_units), "kinetics_arrhenius_sum_units_differ", "plog_terms", id="mixed_units"
@@ -240,6 +271,87 @@ REFUSAL_CASES = [
         id="negative_sum",
     ),
     pytest.param(_plog_cases._multi(), None, None, id="valid_record"),
+    # One check at a time, in the server's order.
+    pytest.param(_troe(a=-1.0), A_NOT_POSITIVE, "a", id="lone_a"),
+    pytest.param(_troe(falloff={"low_a": -1.0e16}), A_NOT_POSITIVE, "falloff.low_a", id="falloff_low_a"),
+    pytest.param(
+        _plog_record([_e(1, 1.0, 1.0e13), _e(2, 10.0, -2.0e12)]),
+        A_NOT_POSITIVE,
+        "plog_entries[1].a",
+        id="plog_entries_lone_negative",
+    ),
+    pytest.param(
+        _plog_record([_e(1, 1.0, 1.0e13), _e(2, 1.0, math.nan)]),
+        A_NOT_POSITIVE,
+        "plog_entries[1].a",
+        id="plog_entries_non_finite_term",
+    ),
+    pytest.param(
+        _plog_cases._multi([[_e(1, 1.0, 1.0e13)], [_e(1, 0.1, 1.0e12), _e(2, 10.0, 2.0e12)]]),
+        None,
+        None,
+        id="plog_terms_one_per_pressure_is_accepted",
+    ),
+    pytest.param(
+        _plog_cases._multi([[_e(1, 1.0, 1.0e13)], [_e(1, 0.1, -1.0e12), _e(2, 10.0, 2.0e12)]]),
+        A_NOT_POSITIVE,
+        "plog_terms[1][0].a",
+        id="plog_terms_lone_negative",
+    ),
+    # Two checks would fire: the earlier one is the one served.
+    pytest.param(_troe(a=-1.0, falloff={"low_a": -1.0e16}), A_NOT_POSITIVE, "a", id="a_before_low_a"),
+    pytest.param(
+        _plog_record(
+            [_e(1, 1.0, 1.0e13), _e(2, 10.0, -2.0e12)], a=math.nan
+        ),
+        A_NOT_POSITIVE,
+        "a",
+        id="scalar_a_before_entries",
+    ),
+    pytest.param(
+        _plog_record([_e(1, 1.0, 1.0e12, ea=10.0), _e(2, 1.0, -3.0e12), _e(3, 10.0, -2.0e12)]),
+        A_NOT_POSITIVE,
+        "plog_entries[2].a",
+        id="a_rule_before_sum_sign",
+    ),
+    pytest.param(
+        _plog_record(
+            [_e(1, 1.0, 1.0e12), _e(2, 1.0, -3.0e12), _e(3, 10.0, 1.0e12), _e(4, 10.0, 1.0e12, units="cm3_molecule_s")]
+        ),
+        UNITS_DIFFER,
+        "plog_entries",
+        id="units_of_every_group_before_any_sign",
+    ),
+    pytest.param(
+        _plog_cases._multi(
+            [
+                [_e(1, 1.0, 1.0e12), _e(2, 1.0, -3.0e12)],
+                [_e(1, 1.0, 1.0e6, units="m3_mol_s")],
+            ]
+        ),
+        NOT_POSITIVE,
+        "plog_terms[0]",
+        id="group_sum_before_multi_plog_units",
+    ),
+    pytest.param(
+        _plog_cases._multi(
+            [
+                [_e(1, 1.0, 2.0e284, units="cm3_molecule_s")],
+                [_e(1, 1.0, 1.5e284, units="cm3_mol_s")],
+            ]
+        ),
+        UNITS_DIFFER,
+        "plog_terms",
+        id="multi_plog_units_before_total",
+    ),
+    pytest.param(
+        _plog_cases._multi(
+            [[_e(1, 1.0, 1.0e308)], [_e(1, 1.0, 1.0e308), _e(2, 10.0, -1.0)]]
+        ),
+        A_NOT_POSITIVE,
+        "plog_terms[1][1].a",
+        id="a_rule_before_total",
+    ),
 ]
 
 
@@ -254,3 +366,86 @@ def test_the_package_gives_the_first_refusal_the_server_gives(payload, code, fie
     assert served is not None and shared is not None
     assert (served.code, served.context["field"]) == (code, field)
     assert (shared.code, shared.detail, shared.context) == (served.code, served.detail, served.context)
+
+
+def _sum_term(index: int, a: float, *, n: float = 0.0, ea: float = 0.0) -> dict:
+    return {"entry_index": index, "a": a, "n": n, "reported_ea": ea, "reported_ea_units": "kj_mol", "a_units": "cm3_mol_s"}
+
+
+def _multi_arrhenius_record(terms: list[dict], **extra) -> dict:
+    return _arrhenius_cases._multi(terms, **extra)
+
+
+def _unstated_range(body: dict) -> dict:
+    return {k: v for k, v in body.items() if k not in ("tmin_k", "tmax_k")}
+
+
+_PARTLY_NEGATIVE = [_sum_term(1, 1.0e13, ea=10.0), _sum_term(2, -1.0e12)]
+_NEAR_CANCELLATION = [_sum_term(1, 1.0e13, n=1.0, ea=5.0), _sum_term(2, -0.9995e13, n=1.0, ea=5.0)]
+_PARTLY_NEGATIVE_PRESSURE = [_e(1, 1.0, 1.0e13, ea=10.0), _e(2, 1.0, -1.0e12), _e(3, 10.0, 5.0e13)]
+_PARTLY_NEGATIVE_TERM = [_e(1, 0.1, 1.0e13, ea=10.0), _e(2, 0.1, -1.0e12), _e(3, 100.0, 1.0e12)]
+
+WARNING_CASES = [
+    pytest.param(
+        _multi_arrhenius_record([_sum_term(1, 1.0e13), _sum_term(2, -2.0e12)]), [], id="negative_term_positive_sum"
+    ),
+    pytest.param(
+        _unstated_range(_multi_arrhenius_record(_PARTLY_NEGATIVE)),
+        [("arrhenius_entries", IN_WINDOW, None)],
+        id="range_less_sum_partly_negative"
+    ),
+    pytest.param(_multi_arrhenius_record(_NEAR_CANCELLATION), [("arrhenius_entries", NEAR_CANCELLATION, None)], id="near_cancellation"),
+    pytest.param(
+        _unstated_range(_plog_record(_PARTLY_NEGATIVE_PRESSURE)),
+        [("plog_entries", IN_WINDOW, 1.0)],
+        id="range_less_plog_pressure_partly_negative"
+    ),
+    pytest.param(
+        _unstated_range(
+            _plog_record(
+                [_e(1, 10.0, 1.0e13, ea=10.0), _e(2, 10.0, -1.0e12), _e(3, 1.0, 1.0e13, ea=10.0), _e(4, 1.0, -1.0e12)]
+            )
+        ),
+        [("plog_entries", IN_WINDOW, 10.0), ("plog_entries", IN_WINDOW, 1.0)],
+        id="plog_two_pressures_in_first_seen_order",
+    ),
+    pytest.param(
+        _unstated_range(_plog_cases._multi([_PARTLY_NEGATIVE_PRESSURE, _PARTLY_NEGATIVE_TERM])),
+        [("plog_terms[0]", IN_WINDOW, 1.0), ("plog_terms[1]", IN_WINDOW, 0.1)],
+        id="multi_plog_range_less_terms",
+    ),
+    pytest.param(_plog_cases._multi(), [], id="multi_plog_clean"),
+]
+
+
+def _stored_sum_warnings(request: KineticsUploadRequest) -> list[tuple[str, str, dict]]:
+    return [
+        (w.field, w.code, w.context)
+        for w in kinetics_request_warnings(request)
+        if w.code in SUM_CODES
+    ]
+
+
+@pytest.mark.parametrize(("payload", "expected"), WARNING_CASES)
+def test_the_package_lists_the_sum_warnings_the_server_stores(payload, expected) -> None:
+    """Kills a package list that differs from the server's in code, field, context or order, for a dict or a model."""
+    request = KineticsUploadRequest(**copy.deepcopy(payload))
+    shared = kinetics_sum_warnings(payload)
+    assert [(w.field, w.code, w.context.get("pressure_bar")) for w in shared] == expected
+    assert shared == kinetics_sum_warnings(request)
+    assert shared == _stored_sum_warnings(request)
+
+
+@pytest.mark.parametrize(("payload", "expected"), WARNING_CASES)
+def test_the_package_lists_the_warnings_a_stored_upload_carries(client, db_session, stamped_scientific, payload, expected):
+    """Kills a package list that differs from the response of a real upload or from the stored rows."""
+    response = client.post(KINETICS, content=json.dumps(payload), headers={"content-type": "application/json"})
+    assert response.status_code == 201, response.text[:600]
+    shared = [(w.field, w.code, w.context) for w in kinetics_sum_warnings(payload)]
+    assert [(field, code, context.get("pressure_bar")) for field, code, context in shared] == expected
+    returned = [(w["field"], w["code"], w["context"]) for w in response.json()["warnings"] if w["code"] in SUM_CODES]
+    assert returned == shared
+    rows = db_session.scalars(
+        select(DepositWarning).where(DepositWarning.code.in_(SUM_CODES)).order_by(DepositWarning.id)
+    )
+    assert [(row.field, row.code) for row in rows] == [(field, code) for field, code, _ in shared]

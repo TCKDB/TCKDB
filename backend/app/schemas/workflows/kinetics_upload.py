@@ -27,7 +27,11 @@ from tckdb_schemas.fragments.kinetics_evidence import (
     check_tunneling_declaration_agrees,
     default_tunneling_model_from_application,
 )
-from tckdb_schemas.fragments.kinetics_plog import multi_plog_total_refusal
+from tckdb_schemas.fragments.kinetics_plog import (
+    KineticsSumWarning,
+    kinetics_sum_warnings,
+    multi_plog_total_refusal,
+)
 from tckdb_schemas.kinetics_declarations import (
     KineticsApplicabilityDeclaration,
     KineticsDeterminationDeclaration,
@@ -831,13 +835,9 @@ class KineticsUploadRequest(SchemaBase):
             raise CodedValidationError(refusal.code, refusal.detail, context=refusal.context)
         return self
 
-    def arrhenius_sum_warnings(self) -> list[tuple[str, str, dict]]:
+    def arrhenius_sum_warnings(self) -> list[KineticsSumWarning]:
         """``(field, code, context)`` for each warning the rate's sums earn; empty when none."""
-        return [
-            (group.field, code, context)
-            for group in self._arrhenius_sum_groups()
-            for code, context in judge_arrhenius_sums([group], tmin_k=self.tmin_k, tmax_k=self.tmax_k).warnings
-        ]
+        return kinetics_sum_warnings(self)
 
     @model_validator(mode="before")
     @classmethod

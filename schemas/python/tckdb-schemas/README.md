@@ -104,9 +104,11 @@ POST. They need no RDKit:
 
 ```python
 from tckdb_schemas.fragments.kinetics_arrhenius import ea_to_kj_mol
-from tckdb_schemas.fragments.kinetics_plog import kinetics_sum_refusal
+from tckdb_schemas.fragments.kinetics_plog import kinetics_sum_refusal, kinetics_sum_warnings
 
 refusal = kinetics_sum_refusal(payload)  # payload: the dict about to be sent, or a KineticsUploadRequest
+if refusal is None:
+    warnings = kinetics_sum_warnings(payload)  # what the server will store with the record
 ea_kj_mol = ea_to_kj_mol(10.0, "kcal_mol")  # 41.84
 ```
 
@@ -116,6 +118,9 @@ the first refusal, with the code and context the server would return, or `None` 
 Which fields a `model_kind` takes and the unit of `A` against the reaction's molecularity are the schema's checks and
 are not part of it. The pieces are importable on their own: `kinetics_sum_groups`, `judge_arrhenius_sums`,
 `multi_plog_total_refusal`.
+
+`kinetics_sum_warnings` lists the sum warnings the server stores with a record that `kinetics_sum_refusal` accepts, each
+as `field`, `code` and `context`, in the server's order. It does not check for refusals itself.
 
 ## Chemistry rules (optional)
 

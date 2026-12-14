@@ -7,7 +7,8 @@ and the point is flagged ``in_range=False``. ``multi_plog`` is the sum of comple
 
 :func:`multi_plog_total_refusal` is the check the server applies to a ``multi_plog`` record before storing it, and
 :func:`kinetics_sum_refusal` runs every check on the sums of a record in the order the server does. Producers can
-import them to check a record before sending it.
+import them to check a record before sending it. :func:`kinetics_sum_warnings` lists the warnings the server stores
+with a record those checks accept.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import math
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.fragments.kinetics_arrhenius import (
@@ -38,10 +39,12 @@ from tckdb_schemas.fragments.kinetics_arrhenius import (
 __all__ = [
     "EvaluatedKPoint",
     "KineticsEvaluationError",
+    "KineticsSumWarning",
     "PlogEntry",
     "evaluate_multi_plog",
     "evaluate_plog",
     "kinetics_sum_refusal",
+    "kinetics_sum_warnings",
     "multi_plog_total_refusal",
 ]
 
@@ -304,3 +307,28 @@ def kinetics_sum_refusal(record: Any) -> CodedValidationError | None:
     if refusal is None:
         refusal = multi_plog_total_refusal(plog_terms, default_units=default_units, tmin_k=tmin_k, tmax_k=tmax_k)
     return refusal
+
+
+class KineticsSumWarning(NamedTuple):
+    """One sum warning of a kinetics record: the field of the sum, the warning code and its context."""
+
+    field: str
+    code: str
+    context: dict[str, Any]
+
+
+def kinetics_sum_warnings(record: Any) -> list[KineticsSumWarning]:
+    """The sum warnings the server stores with a kinetics record, in the order it stores them.
+
+    Each sum (the terms of a ``multi_arrhenius`` set, each PLOG pressure of each term) is judged on its own. The
+    refusals are not checked here: call :func:`kinetics_sum_refusal` first, since the server stores nothing for a
+    refused record.
+
+    :param record: The payload (a mapping) or model, as for :func:`kinetics_sum_refusal`.
+    """
+    tmin_k, tmax_k = entry_value(record, "tmin_k"), entry_value(record, "tmax_k")
+    return [
+        KineticsSumWarning(group.field, code, dict(context))
+        for group in kinetics_sum_groups(record)
+        for code, context in judge_arrhenius_sums([group], tmin_k=tmin_k, tmax_k=tmax_k).warnings
+    ]
