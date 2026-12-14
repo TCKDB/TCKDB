@@ -251,18 +251,22 @@ def _efficiency_line(k, colliders: dict[int, list[str]]) -> str | None:
     return f"    {effs}" if effs else None
 
 
-def _main_line(eq: str, a: float | None, n: float | None, ea_kj_mol: float | None, options: ChemkinOptions) -> str:
-    """The reaction line. A value the record does not state is the bare ``0.0``."""
+def _main_line(
+    eq: str, a: float | None, n: float | None, ea_kj_mol: float | None, options: ChemkinOptions, *, full_a: bool = False
+) -> str:
+    """The reaction line. A value the record does not state is the bare ``0.0``; ``full_a`` writes A digit for digit."""
     ea = _convert_ea(ea_kj_mol, options.energy_units)
-    a_str = _num(a) if a is not None else "0.0"
+    a_str = (_full(a) if full_a else _num(a)) if a is not None else "0.0"
     ea_str = _num(ea) if ea is not None else "0.0"
     return f"{eq}   {a_str} {_num(n if n is not None else 0.0)} {ea_str}"
 
 
-def _arrhenius(a: float, n: float | None, ea_kj_mol: float | None, options: ChemkinOptions) -> str:
-    """The three Arrhenius numbers of an auxiliary line (``LOW``, ``PLOG``)."""
+def _arrhenius(
+    a: float, n: float | None, ea_kj_mol: float | None, options: ChemkinOptions, *, full_a: bool = False
+) -> str:
+    """The three Arrhenius numbers of an auxiliary line (``LOW``, ``PLOG``); ``full_a`` writes A digit for digit."""
     ea = _convert_ea(ea_kj_mol, options.energy_units) or 0.0
-    return f"{_num(a)} {_num(n if n is not None else 0.0)} {_num(ea)}"
+    return f"{_full(a) if full_a else _num(a)} {_num(n if n is not None else 0.0)} {_num(ea)}"
 
 
 def _kinetics_lines(rate: RatePlan, species: SpeciesPlan, options: ChemkinOptions) -> list[list[str]]:
@@ -286,8 +290,14 @@ def _kinetics_lines(rate: RatePlan, species: SpeciesPlan, options: ChemkinOption
     if kind is KineticsModelKind.multi_arrhenius:
         return [
             [
+                # A is written digit for digit: a term of a sum is not meaningful alone, and a rounded one shifts the sum.
                 _main_line(
-                    eq, _a_to_mol_cm_s(entry.a, entry.a_units or k.a_units), entry.n, entry.ea_kj_mol, options
+                    eq,
+                    _a_to_mol_cm_s(entry.a, entry.a_units or k.a_units),
+                    entry.n,
+                    entry.ea_kj_mol,
+                    options,
+                    full_a=True,
                 ),
                 *tail,
             ]
@@ -319,7 +329,11 @@ def _kinetics_lines(rate: RatePlan, species: SpeciesPlan, options: ChemkinOption
                 *(
                     f"    PLOG / {_num(entry.pressure_bar / 1.01325)} "
                     + _arrhenius(
-                        _a_to_mol_cm_s(entry.a, entry.a_units or k.a_units), entry.n, entry.ea_kj_mol, options
+                        _a_to_mol_cm_s(entry.a, entry.a_units or k.a_units),
+                        entry.n,
+                        entry.ea_kj_mol,
+                        options,
+                        full_a=True,
                     )
                     + " /"
                     for entry in k.plog_entries

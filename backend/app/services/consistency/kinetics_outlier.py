@@ -20,16 +20,17 @@ from __future__ import annotations
 import json
 import math
 import statistics
+import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import object_session, selectinload
+from tckdb_schemas.fragments.kinetics_arrhenius import A_UNIT_FACTORS, ArrheniusTerm, arrhenius_sum_k
 
 from app.chemistry.arrhenius import GAS_CONSTANT_J_MOL_K
 from app.db.models.common import (
-    ArrheniusAUnits,
     KineticsDegeneracyConvention,
     KineticsModelKind,
     KineticsRepresentationRole,
@@ -66,19 +67,6 @@ MAX_LISTED_POINTS = 30
 MAX_LISTED_SKIPPED = 10
 _MAX_LISTED_PEERS = 10
 
-_AVOGADRO = 6.02214076e23
-
-#: Reaction order and the factor taking an A in these units to cm3, mol, s.
-_UNITS: dict[ArrheniusAUnits, tuple[int, float]] = {
-    ArrheniusAUnits.per_s: (1, 1.0),
-    ArrheniusAUnits.cm3_mol_s: (2, 1.0),
-    ArrheniusAUnits.cm3_molecule_s: (2, _AVOGADRO),
-    ArrheniusAUnits.m3_mol_s: (2, 1e6),
-    ArrheniusAUnits.cm6_mol2_s: (3, 1.0),
-    ArrheniusAUnits.cm6_molecule2_s: (3, _AVOGADRO**2),
-    ArrheniusAUnits.m6_mol2_s: (3, 1e12),
-}
-
 _COMPARED_MODELS = frozenset(
     {
         KineticsModelKind.arrhenius,
@@ -102,35 +90,20 @@ class _NotEvaluable(Exception):
 
 
 @dataclass(frozen=True)
-class _Term:
-    a: float  # cm3, mol, s, degeneracy applied
-    n: float
-    ea_kj_mol: float
-    t0_k: float
-
-    def k(self, temperature_k: float) -> float:
-        return (
-            self.a
-            * (temperature_k / self.t0_k) ** self.n
-            * math.exp(-self.ea_kj_mol * 1000.0 / (GAS_CONSTANT_J_MOL_K * temperature_k))
-        )
-
-
-@dataclass(frozen=True)
 class _Fit:
     rate: Kinetics
     ref: str
     order: int
     tmin_k: float
     tmax_k: float
-    curves: dict[_PressureKey, tuple[_Term, ...]] = field(default_factory=dict)
+    curves: dict[_PressureKey, tuple[ArrheniusTerm, ...]] = field(default_factory=dict)
 
     def ln_k(self, key: _PressureKey, temperature_k: float) -> float:
-        try:
-            value = sum(term.k(temperature_k) for term in self.curves[key])
-            return math.log(value)
-        except (OverflowError, ValueError):
-            raise _NotEvaluable("rate_not_positive_or_out_of_range") from None
+        value = arrhenius_sum_k(temperature_k, self.curves[key])
+        # A rate below the smallest normal float underflows in any other consumer, so it is not compared.
+        if not math.isfinite(value) or value < sys.float_info.min:
+            raise _NotEvaluable("rate_not_positive_or_out_of_range")
+        return math.log(value)
 
 
 def _convention_factor(rate: Kinetics) -> float:
@@ -144,13 +117,14 @@ def _convention_factor(rate: Kinetics) -> float:
     raise _NotEvaluable("degeneracy_convention_unknown")
 
 
-def _term(a, units, n, ea, t0, degeneracy) -> tuple[int, _Term]:
+def _term(a, units, n, ea, t0, degeneracy, *, summed: bool) -> tuple[int, ArrheniusTerm]:
+    """The term in cm3, mol, s. A lone expression needs a finite A above zero; a term of a sum may have either sign."""
     if units is None:
         raise _NotEvaluable("units_not_stated")
-    if a is None or not math.isfinite(a) or a <= 0:
+    if a is None or not math.isfinite(a) or (a <= 0 and not summed):
         raise _NotEvaluable("rate_not_stated")
-    order, to_cm3_mol_s = _UNITS[units]
-    return order, _Term(a * to_cm3_mol_s * degeneracy, n or 0.0, ea or 0.0, t0)
+    order, to_cm3_mol_s = A_UNIT_FACTORS[getattr(units, "value", units)]
+    return order, ArrheniusTerm(a * to_cm3_mol_s * degeneracy, n or 0.0, ea or 0.0, t0)
 
 
 def _pressure_key(rate: Kinetics) -> _PressureKey:
@@ -174,23 +148,27 @@ def _fit(rate: Kinetics) -> _Fit:
     if rate.tmin_k is None or rate.tmax_k is None:
         raise _NotEvaluable("temperature_range_not_stated")
     orders: set[int] = set()
-    curves: dict[_PressureKey, tuple[_Term, ...]] = {}
+    curves: dict[_PressureKey, tuple[ArrheniusTerm, ...]] = {}
     if rate.model_kind is KineticsModelKind.plog:
-        by_pressure: dict[float, list[_Term]] = {}
+        by_pressure: dict[float, list[ArrheniusTerm]] = {}
         for entry in rate.plog_entries:
-            order, term = _term(entry.a, entry.a_units, entry.n, entry.ea_kj_mol, 1.0, degeneracy)
+            order, term = _term(
+                entry.a, entry.a_units or rate.a_units, entry.n, entry.ea_kj_mol, 1.0, degeneracy, summed=True
+            )
             orders.add(order)
             by_pressure.setdefault(float(entry.pressure_bar), []).append(term)
         curves = {(_PRESSURE, bar): tuple(terms) for bar, terms in by_pressure.items()}
     elif rate.model_kind is KineticsModelKind.multi_arrhenius:
         terms = []
         for entry in sorted(rate.arrhenius_entries, key=lambda e: e.entry_index):
-            order, term = _term(entry.a, entry.a_units, entry.n, entry.ea_kj_mol, 1.0, degeneracy)
+            order, term = _term(
+                entry.a, entry.a_units or rate.a_units, entry.n, entry.ea_kj_mol, 1.0, degeneracy, summed=True
+            )
             orders.add(order)
             terms.append(term)
         curves = {_pressure_key(rate): tuple(terms)} if terms else {}
     else:
-        order, term = _term(rate.a, rate.a_units, rate.n, rate.ea_kj_mol, rate.t0_k, degeneracy)
+        order, term = _term(rate.a, rate.a_units, rate.n, rate.ea_kj_mol, rate.t0_k, degeneracy, summed=False)
         orders.add(order)
         curves = {_pressure_key(rate): (term,)}
     if not curves:

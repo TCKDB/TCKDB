@@ -742,6 +742,22 @@ def test_cantera_refuses_the_rates_the_writer_withholds(monkeypatch, build, side
         load_chemkin(chemkin)
 
 
+def test_a_sum_term_is_written_with_every_digit_and_a_negative_term_carries_the_flag():
+    """Kills: a term of a sum rounded, or a negative term written without ``negative-A: true``."""
+    k = rate(
+        model_kind=KineticsModelKind.multi_arrhenius,
+        a=None,
+        n=None,
+        ea_kj_mol=None,
+        arrhenius_entries=[_arr_entry(1, 1.2345678912345e13, 0.0, 0.0), _arr_entry(2, -2.3456789123456e12, 0.0, 5.0)],
+    )
+    export = export_yaml(world(), [_reaction(["O2-e", "N2-e"], ["N2-e", "O2-e"], k, ref="R1")])
+    text = "\n".join(reaction_block(export))
+    assert "A: 12345678912345.0" in text and "A: -2345678912345.6" in text
+    assert text.count("negative-A: true") == 1
+    load_yaml(export)
+
+
 def test_a_negative_falloff_pair_is_written_with_the_negative_a_flag_and_loads():
     k = rate(
         model_kind=KineticsModelKind.lindemann,

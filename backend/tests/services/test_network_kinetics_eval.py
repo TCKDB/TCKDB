@@ -481,6 +481,28 @@ def test_plog_negative_duplicate_a_refuses_with_coded_error_not_a_crash() -> Non
         evaluate_plog(1000.0, 5.0, entries=entries)
 
 
+def test_a_plog_pressure_with_a_negative_term_and_a_positive_sum_is_evaluated_as_the_sum() -> None:
+    """Kills: a sum evaluated by a function other than the shared one, so the read and the upload disagree."""
+    from tckdb_schemas.fragments.kinetics_arrhenius import ArrheniusTerm, arrhenius_sum_k
+
+    entries = [
+        PlogEntry(pressure_bar=1.0, a=1.0e13, n=1.0, ea_kj_mol=20.0),
+        PlogEntry(pressure_bar=1.0, a=-2.0e12, n=0.0, ea_kj_mol=5.0),
+    ]
+    expected = arrhenius_sum_k(
+        900.0, [ArrheniusTerm(1.0e13, 1.0, 20.0), ArrheniusTerm(-2.0e12, 0.0, 5.0)]
+    )
+    assert expected > 0
+    assert evaluate_plog(900.0, 1.0, entries=entries).k == expected
+
+
+def test_a_plog_pressure_whose_sum_overflows_is_refused_not_a_crash() -> None:
+    """Kills: an OverflowError escaping the evaluation as an uncoded failure."""
+    entries = [PlogEntry(pressure_bar=1.0, a=1.0e300, n=10.0, ea_kj_mol=0.0)]
+    with pytest.raises(KineticsEvaluationError):
+        evaluate_plog(3000.0, 1.0, entries=entries)
+
+
 def test_chebyshev_and_plog_reject_infinite_temperature_identically() -> None:
     """Chebyshev and PLOG must behave the same way when asked to
     evaluate at a non-finite temperature: both refuse. A bare ``not (t > 0)``

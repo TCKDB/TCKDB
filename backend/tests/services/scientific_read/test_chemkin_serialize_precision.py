@@ -1,4 +1,4 @@
-"""The CHEMKIN export writes every rate parameter to nine significant figures.
+"""The CHEMKIN export writes every rate parameter to nine significant figures, and the A of each term of a sum in full.
 
 Each block type the exporter writes is serialized from a stand-in record, the
 numbers are parsed back out of the text, and they are compared with the stored
@@ -99,6 +99,35 @@ def test_every_multi_arrhenius_term_reproduces_its_stored_parameters():
         _close(written[0], a)
         _close(written[1], n)
         _close(written[2], ea * _KJ_PER_MOL_TO_CAL_PER_MOL)
+
+
+def test_the_a_of_each_term_of_a_sum_is_written_digit_for_digit_and_keeps_its_sign():
+    """Kills: nine figures on the A of a term of a sum, which moves the sum where its terms nearly cancel."""
+    terms = [(1.2345678912345e13, 0.5, 10.0), (-1.2345678912344e13, 0.5, 10.0)]
+    k = _kinetics(
+        model_kind=KineticsModelKind.multi_arrhenius,
+        a_units=ArrheniusAUnits.cm3_mol_s,
+        arrhenius_entries=[_arr_entry(i + 1, *t) for i, t in enumerate(terms)],
+    )
+    body = _body(_hoh_species(), _reaction(["H-e", "O2-e"], ["HO2-e"], k, ref="R1"))
+    lines = [ln for ln in body if "<=>" in ln]
+    assert [_numbers(line)[0] for line in lines] == [t[0] for t in terms]
+    assert _numbers(lines[1])[0] < 0
+
+
+def test_the_a_of_each_plog_entry_is_written_digit_for_digit():
+    """Kills: nine figures on the A of a PLOG entry that shares its pressure with another."""
+    rows = [(1.0, 1.2345678912345e13, 0.0, 0.0), (1.0, -2.3456789123456e12, 0.0, 0.0)]
+    k = _kinetics(
+        model_kind=KineticsModelKind.plog, a=1.0e13, a_units=ArrheniusAUnits.cm3_mol_s, n=0.0, ea_kj_mol=0.0,
+        plog_entries=[
+            SimpleNamespace(entry_index=i + 1, pressure_bar=p, a=a, a_units=ArrheniusAUnits.cm3_mol_s, n=n, ea_kj_mol=ea)
+            for i, (p, a, n, ea) in enumerate(rows)
+        ],
+    )
+    body = _body(_hoh_species(), _reaction(["H-e", "O2-e"], ["HO2-e"], k, ref="R1"))
+    lines = [ln for ln in body if ln.startswith("    PLOG /")]
+    assert [_numbers(line)[1] for line in lines] == [r[1] for r in rows]
 
 
 def test_falloff_low_troe_and_efficiencies_reproduce_the_stored_values():
