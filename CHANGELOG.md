@@ -75,7 +75,7 @@ dataset must never require a code release.
 ## Backend: a program has one canonical name (Unreleased)
 
 - A program is stored under one name however it was spelled in a deposit: `qchem`, `QChem` and `q-chem` are `Q-Chem`, and the same holds for Gaussian, ORCA, Molpro, Psi4, xtb, Arkane, CFOUR, TeraChem, NWChem and TURBOMOLE. The version split is unchanged. The software's public ref follows the name, so a row stored under another spelling (`qchem`) needs its name and ref updated together; stored rows are not changed.
-- Reads and exports keep their shapes. No migration and no new environment variable. `tckdb-schemas` 0.211.3, `tckdb-client` unchanged. Producer contract regenerated.
+- Reads and exports keep their shapes. No migration and no new environment variable. `tckdb-schemas` 0.212.1, `tckdb-client` unchanged. Producer contract regenerated.
 
 ## Backend: an additive kinetics component is never a reaction's whole rate (Unreleased)
 
