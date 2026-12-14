@@ -202,6 +202,10 @@ from app.services.relative_conformer_energy import compare as relative_conformer
 from app.services.scientific_read import species_calculations_search
 from app.services.trust.rubrics import calculation_hard_fail_reason
 from app.workflows import network_pdep
+from app.workflows.kinetics import (
+    W_KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP,
+    refuse_lone_additive_component,
+)
 from app.workflows.thermo import (
     W_THERMO_SOURCE_ROLE_TYPE_MISMATCH,
     assert_enthalpy_reference,
@@ -1936,6 +1940,28 @@ CHECK_A_SUMMED_ARRHENIUS_RATE_IS_WATCHED_WITHOUT_A_RANGE_OR_NEAR_CANCELLATION = 
     channel=CodeChannel.upload_warning,
     enforced_by=(PythonCheck(judge_arrhenius_sum),),
     escape_hatch="The deposit is accepted as sent; no temperature range is stored that the depositor did not state.",
+)
+
+
+# ---------------------------------------------------------------------------
+# A term of a summed rate
+# ---------------------------------------------------------------------------
+
+CHECK_A_TERM_OF_A_SUMMED_RATE_IS_DEPOSITED_WITH_ITS_SUM = ScientificCheck(
+    group="A term of a summed rate",
+    sort_key=1,
+    code=(W_KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP,),
+    asserts=(
+        "A single kinetics upload does not start a determination whose only record is an additive component, "
+        "since one term of a sum is not the rate of the reaction."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(PythonCheck(refuse_lone_additive_component),),
+    escape_hatch=(
+        "Deposit the terms together in one contribution bundle (kinetics_uploads sharing a determination.group), "
+        "or cite the determination_ref of a determination that already holds additive components."
+    ),
 )
 
 

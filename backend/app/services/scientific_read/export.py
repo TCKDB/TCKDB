@@ -1499,13 +1499,11 @@ def _build_reaction_record(
     if not kinetics and components_left_out:
         gaps.append(
             ExportGap(
-                kind="kinetics",
-                ref=entry.public_ref,
-                detail=(
-                    "every qualifying kinetics record is an additive component, one term of a summed rate, not the "
-                    "reaction's rate: none is written"
-                ),
-                reason_code=REASON_ADDITIVE_COMPONENT,
+                "kinetics",
+                entry.public_ref,
+                "every qualifying kinetics record is an additive component, one term of a summed rate, not the "
+                "reaction's rate: none is written",
+                REASON_ADDITIVE_COMPONENT,
             )
         )
     elif not kinetics:
