@@ -7,7 +7,7 @@ import { calculationLinkNames, distinctDigits, groupShape, groupSpreads, memberD
 const level = (ref: string): LevelOfTheory => ({ method: "b3lyp", basis: "def2tzvp", level_of_theory_ref: ref }) as LevelOfTheory
 
 function calculation(ref: string, extra: Partial<ShapeCalculation> = {}): ShapeCalculation {
-    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", workflowTool: null, review: "not_reviewed", createdAt: null, ...extra }
+    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", programName: "Gaussian", programVersion: "16", workflowTool: null, review: "not_reviewed", createdAt: null, ...extra }
 }
 
 function energy(ref: string, hartree: number | null, extra: Partial<ShapeEnergy> = {}): ShapeEnergy {
@@ -118,7 +118,7 @@ describe("groupShape", () => {
     it("groups by level ref, program and workflow tool, in the order of each group's first calculation", () => {
         const { groups, order } = table([row(
             [calculation("c_opt"), calculation("c_freq", { type: "freq" })],
-            [optEnergy("c_opt", -40.5), energy("c_sp", -40.9, { levelRef: "lot_b" }), energy("c_sp2", -40.9, { program: "ORCA 6.0.0" }), energy("c_sp3", -40.9, { workflowTool: "ARC 1.0" })],
+            [optEnergy("c_opt", -40.5), energy("c_sp", -40.9, { levelRef: "lot_b" }), energy("c_sp2", -40.9, { program: "ORCA 6.0.0", programName: "ORCA", programVersion: "6.0.0" }), energy("c_sp3", -40.9, { workflowTool: "ARC 1.0" })],
         )])
         expect(groups.map((group) => group.items.map((item) => order.get(item.ref)))).toEqual([[1, 2], [3], [4], [5]])
     })
@@ -148,7 +148,7 @@ describe("spreads of a group", () => {
     it("states one spread per kind with two or more energies, and none across programs", () => {
         const { groups } = table([row([], [
             energy("c1", -40.1), energy("c2", -40.0), optEnergy("c3", -40.5),
-            energy("c4", -40.0, { program: "ORCA 6.0.0" }),
+            energy("c4", -40.0, { program: "ORCA 6.0.0", programName: "ORCA", programVersion: "6.0.0" }),
         ])])
         expect(groups).toHaveLength(2)
         const [first, second] = groups

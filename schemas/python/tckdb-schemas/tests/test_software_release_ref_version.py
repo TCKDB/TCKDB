@@ -324,3 +324,27 @@ def test_collector_is_silent_over_a_tree_with_no_composite_versions() -> None:
 
 def test_collector_handles_none_root() -> None:
     assert collect_software_release_version_warnings(None) == []
+
+
+# ---------------------------------------------------------------------------
+# The program's own name in front of a version is dropped, whatever its spelling
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "version", "expected"),
+    [
+        ("qchem", "Q-Chem 6.1", "6.1"),
+        ("Q-Chem", "QChem 6.1", "6.1"),
+        ("Q-Chem", "6.1", "6.1"),
+        ("Gaussian", "Gaussian 16", "16"),
+        ("ORCA", "ORCA 6.0.0", "6.0.0"),
+    ],
+)
+def test_a_version_led_by_the_programs_own_name_is_stored_bare(name, version, expected):
+    assert SoftwareReleaseRef(name=name, version=version).version == expected
+
+
+@pytest.mark.parametrize("version", ["Q-Chem6.1", "release-6"])
+def test_a_version_not_led_by_the_programs_name_and_a_space_is_kept(version):
+    assert SoftwareReleaseRef(name="Q-Chem", version=version).version == version

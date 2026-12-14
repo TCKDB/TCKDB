@@ -33,6 +33,8 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from tckdb_schemas.software import CANONICAL_PROGRAM_NAMES
+
 #: One fixed sentence per code. A code that needs the producer's numbers is in :data:`_WITH_CONTEXT` as well, and
 #: this sentence is what it falls back to when the row predates its context.
 RENDERED: dict[str, str] = {
@@ -1846,17 +1848,10 @@ def _basin_wide(context: Mapping[str, Any]) -> str | None:
     )
 
 
-#: Display names of the programs whose output logs are accepted.
+#: Display names of the programs whose output logs are accepted, keyed by the detector's code.
 OUTPUT_LOG_PROGRAMS: dict[str, str] = {
-    "gaussian": "Gaussian",
-    "orca": "ORCA",
-    "molpro": "Molpro",
-    "psi4": "Psi4",
-    "xtb": "xtb",
-    "qchem": "Q-Chem",
-    "nwchem": "NWChem",
-    "turbomole": "TURBOMOLE",
-    "cfour": "CFOUR",
+    code: CANONICAL_PROGRAM_NAMES[code]
+    for code in ("gaussian", "orca", "molpro", "psi4", "xtb", "qchem", "nwchem", "turbomole", "cfour")
 }
 
 #: What an output log can leave unread, in the order a sentence lists it.

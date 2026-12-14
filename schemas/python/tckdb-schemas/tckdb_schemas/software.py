@@ -4,13 +4,28 @@ import re
 
 from tckdb_schemas.utils import normalize_required_text
 
-_SOFTWARE_NAME_ALIASES = {"arc": "ARC", "gaussian": "Gaussian", "orca": "ORCA", "rmg": "RMG"}
+#: Each program's one stored name, keyed by :func:`program_key` of any spelling.
+CANONICAL_PROGRAM_NAMES: dict[str, str] = {
+    "arc": "ARC",
+    "rmg": "RMG",
+    "arkane": "Arkane",
+    "gaussian": "Gaussian",
+    "orca": "ORCA",
+    "molpro": "Molpro",
+    "qchem": "Q-Chem",
+    "psi4": "Psi4",
+    "xtb": "xtb",
+    "nwchem": "NWChem",
+    "turbomole": "TURBOMOLE",
+    "cfour": "CFOUR",
+    "terachem": "TeraChem",
+}
 
 
 def normalize_software_name(name: str) -> str:
-    """Return the canonical software name used by registry identity/dedupe."""
+    """Return a program's canonical name for any case, spacing or separator spelling; other names are unchanged."""
     normalized = normalize_required_text(name)
-    return _SOFTWARE_NAME_ALIASES.get(" ".join(normalized.split()).lower(), normalized)
+    return CANONICAL_PROGRAM_NAMES.get(program_key(normalized), normalized)
 
 
 def program_key(name: str | None) -> str:
