@@ -54,7 +54,13 @@ from tckdb_schemas.fragments.calculation import (
 )
 from tckdb_schemas.fragments.kinetics_arrhenius import (
     W_KINETICS_ARRHENIUS_A_NOT_POSITIVE,
+    W_KINETICS_ARRHENIUS_SUM_NEAR_CANCELLATION,
+    W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE,
+    W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE_IN_WINDOW,
+    W_KINETICS_ARRHENIUS_SUM_UNITS_DIFFER,
     arrhenius_a_refusal,
+    effective_units_refusal,
+    judge_arrhenius_sum,
     summed_arrhenius_a_refusal,
 )
 from tckdb_schemas.fragments.kinetics_bath_gas import (
@@ -1896,6 +1902,40 @@ CHECK_A_LONE_ARRHENIUS_EXPRESSION_HAS_A_POSITIVE_FINITE_A = ScientificCheck(
         "Correct the fit or its units, or state the expression as one term of a sum (a DUPLICATE set or several "
         "PLOG entries at one pressure) when a negative term is intended."
     ),
+)
+
+
+CHECK_A_SUMMED_ARRHENIUS_RATE_IS_POSITIVE_AND_FINITE_OVER_ITS_RANGE = ScientificCheck(
+    group="Sign of an Arrhenius expression",
+    sort_key=2,
+    code=(W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE, W_KINETICS_ARRHENIUS_SUM_UNITS_DIFFER),
+    asserts=(
+        "A sum of Arrhenius terms (a DUPLICATE set, or the entries of one PLOG pressure) is in one unit of A and is "
+        "finite and above zero at both ends of the stated temperature range and at about 200 points uniform in 1/T "
+        "between them, with no tolerance, or, with no stated range, is above zero somewhere on 300 to 3000 K and "
+        "finite everywhere on it."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(PythonCheck(judge_arrhenius_sum), PythonCheck(effective_units_refusal)),
+    escape_hatch=(
+        "Correct the terms or their units, or state a narrower tmin_k and tmax_k over which the sum is a rate."
+    ),
+)
+
+CHECK_A_SUMMED_ARRHENIUS_RATE_IS_WATCHED_WITHOUT_A_RANGE_OR_NEAR_CANCELLATION = ScientificCheck(
+    group="Sign of an Arrhenius expression",
+    sort_key=3,
+    code=(W_KINETICS_ARRHENIUS_SUM_NOT_POSITIVE_IN_WINDOW, W_KINETICS_ARRHENIUS_SUM_NEAR_CANCELLATION),
+    asserts=(
+        "A sum of Arrhenius terms with no stated range that is not above zero over only part of 300 to 3000 K is "
+        "stored without a range and warned about, naming the window and the intervals; a sum that falls below a "
+        "thousandth of its positive terms at an evaluated point is warned about and never refused."
+    ),
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
+    enforced_by=(PythonCheck(judge_arrhenius_sum),),
+    escape_hatch="The deposit is accepted as sent; no temperature range is stored that the depositor did not state.",
 )
 
 

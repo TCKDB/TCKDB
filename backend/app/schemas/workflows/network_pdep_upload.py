@@ -62,7 +62,13 @@ from tckdb_schemas.bundle_source_rules import (
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.enums import CalculationType as PayloadCalculationType
 from tckdb_schemas.fragments.calculation import SCFStabilityBase
-from tckdb_schemas.fragments.kinetics_arrhenius import summed_arrhenius_a_refusal
+from tckdb_schemas.fragments.kinetics_arrhenius import (
+    A_UNIT_FACTORS,
+    ArrheniusSumGroup,
+    ArrheniusTerm,
+    judge_arrhenius_sums,
+    summed_arrhenius_a_refusal,
+)
 from tckdb_schemas.fragments.kinetics_bath_gas import check_bath_gas_mole_fraction_sum
 from tckdb_schemas.fragments.kinetics_evidence import (
     ENERGY_CORRECTION_CONVENTION_DESCRIPTION,
@@ -1228,6 +1234,28 @@ class TabulatedKineticsIn(SchemaBase):
     points: list[TabulatedPointIn] = Field(min_length=1)
 
 
+def _plog_sum_groups(plog: PlogKineticsIn, rate_units: ArrheniusAUnits | None) -> list[ArrheniusSumGroup]:
+    """The entries of each PLOG pressure as one sum; an entry that states no ``a_units`` takes the fit's ``rate_units``."""
+    by_pressure: dict[float, list[PlogEntryIn]] = {}
+    for entry in plog.entries:
+        by_pressure.setdefault(entry.pressure_bar, []).append(entry)
+    groups = []
+    for pressure, entries in by_pressure.items():
+        units = [e.a_units or rate_units for e in entries]
+        groups.append(
+            ArrheniusSumGroup(
+                "plog.entries",
+                tuple(
+                    ArrheniusTerm(e.a * (1.0 if u is None else A_UNIT_FACTORS[u.value][1]), e.n, e.ea_kj_mol)
+                    for e, u in zip(entries, units, strict=True)
+                ),
+                tuple(u.value if u is not None else None for u in units),
+                pressure,
+            )
+        )
+    return groups
+
+
 class NetworkKineticsIn(SchemaBase):
     """Fitted or tabulated phenomenological k(T,P) for one channel under this solve.
 
@@ -1387,6 +1415,21 @@ class NetworkKineticsIn(SchemaBase):
         ):
             raise ValueError("pmin_bar must be less than or equal to pmax_bar.")
         return self
+
+    def _arrhenius_sum_groups(self) -> list[ArrheniusSumGroup]:
+        return _plog_sum_groups(self.plog, self.rate_units) if self.plog is not None else []
+
+    @model_validator(mode="after")
+    def validate_arrhenius_sums(self) -> Self:
+        """Every PLOG pressure's entries are in one unit and sum to a finite rate above zero over the fit's range."""
+        refusal = judge_arrhenius_sums(self._arrhenius_sum_groups(), tmin_k=self.tmin_k, tmax_k=self.tmax_k).refusal
+        if refusal is not None:
+            raise refusal
+        return self
+
+    def arrhenius_sum_warnings(self) -> list[tuple[str, dict]]:
+        """``(code, context)`` for each warning the fit's PLOG sums earn; empty when none."""
+        return list(judge_arrhenius_sums(self._arrhenius_sum_groups(), tmin_k=self.tmin_k, tmax_k=self.tmax_k).warnings)
 
 
 class NetworkSolveIn(SchemaBase):

@@ -1753,6 +1753,25 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "context carries field, a, expression (single or term_of_sum) and reason (not_positive or "
                 "not_finite)."
             )),
+    ApiCode("kinetics_arrhenius_sum_not_positive", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py",
+            shape=Shape.relationship,
+            note=(
+                "A sum of Arrhenius terms (a DUPLICATE set, or the PLOG entries sharing one pressure) is not finite "
+                "and above zero at a temperature it is judged at: both ends of the stated range and points uniform "
+                "in 1/T between them, or the 300 to 3000 K window when a bound is missing and the sum is not above "
+                "zero there at any point, or not finite at one. context carries field, pressure_bar (PLOG only), "
+                "temperature_k, k, reason (not_positive or not_finite), range (stated or window), tmin_k and tmax_k."
+            )),
+    ApiCode("kinetics_arrhenius_sum_units_differ", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py",
+            shape=Shape.relationship,
+            note=(
+                "The terms of one sum of Arrhenius terms (a DUPLICATE set, or the PLOG entries sharing one pressure) "
+                "state different units of A once an omitted unit takes the record's, or the fit's rate_units. "
+                "context carries field, pressure_bar (PLOG only) and units (the distinct values, not_stated for "
+                "an omitted one)."
+            )),
     ApiCode("kinetics_bath_gas_at_high_pressure_limit", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_bath_gas.py",
             shape=Shape.relationship,

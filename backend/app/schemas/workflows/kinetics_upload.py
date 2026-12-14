@@ -3,7 +3,14 @@ from typing import Self
 
 from pydantic import ConfigDict, Field, StrictBool, field_validator, model_validator
 from tckdb_schemas.coded_error import CodedValidationError
-from tckdb_schemas.fragments.kinetics_arrhenius import arrhenius_a_refusal, summed_arrhenius_a_refusal
+from tckdb_schemas.fragments.kinetics_arrhenius import (
+    A_UNIT_FACTORS,
+    ArrheniusSumGroup,
+    ArrheniusTerm,
+    arrhenius_a_refusal,
+    judge_arrhenius_sums,
+    summed_arrhenius_a_refusal,
+)
 from tckdb_schemas.fragments.kinetics_bath_gas import (
     KineticsBathGasUpload,
     check_kinetics_bath_gas,
@@ -30,6 +37,7 @@ from tckdb_schemas.kinetics_declarations import (
 from tckdb_schemas.rights import DepositRights
 
 from app.chemistry.units import (
+    convert_ea_to_kj_mol,
     validate_a_units_for_molecularity,
     validate_a_units_for_unstated_direction,
 )
@@ -728,6 +736,70 @@ class KineticsUploadRequest(SchemaBase):
         if refusal is not None:
             raise refusal
         return self
+
+    def _arrhenius_sum_groups(self) -> list[ArrheniusSumGroup]:
+        """The sums of the rate: the terms of a ``multi_arrhenius`` set, and each PLOG pressure's entries.
+
+        A term that states no ``a_units`` takes the record's, as an export does. ``a`` is taken to one unit, ``n`` and
+        the activation energy default to zero, and ``T0`` is 1 K for a term of a sum.
+        """
+
+        def term(a: float, units: ArrheniusAUnits | None, n: float | None, ea_kj_mol: float | None) -> ArrheniusTerm:
+            factor = 1.0 if units is None else A_UNIT_FACTORS[units.value][1]
+            return ArrheniusTerm(a * factor, n or 0.0, ea_kj_mol or 0.0)
+
+        groups: list[ArrheniusSumGroup] = []
+        if self.model_kind == KineticsModelKind.multi_arrhenius and self.arrhenius_entries:
+            units = [e.a_units or self.a_units for e in self.arrhenius_entries]
+            groups.append(
+                ArrheniusSumGroup(
+                    "arrhenius_entries",
+                    tuple(
+                        term(
+                            e.a,
+                            u,
+                            e.n,
+                            None
+                            if e.reported_ea is None or e.reported_ea_units is None
+                            else convert_ea_to_kj_mol(e.reported_ea, e.reported_ea_units),
+                        )
+                        for e, u in zip(self.arrhenius_entries, units, strict=True)
+                    ),
+                    tuple(u.value if u is not None else None for u in units),
+                )
+            )
+        by_pressure: dict[float, list[PlogEntryUpload]] = {}
+        for entry in self.plog_entries:
+            by_pressure.setdefault(entry.pressure_bar, []).append(entry)
+        for pressure, entries in by_pressure.items():
+            units = [e.a_units or self.a_units for e in entries]
+            groups.append(
+                ArrheniusSumGroup(
+                    "plog_entries",
+                    tuple(term(e.a, u, e.n, e.ea_kj_mol) for e, u in zip(entries, units, strict=True)),
+                    tuple(u.value if u is not None else None for u in units),
+                    pressure,
+                )
+            )
+        return groups
+
+    @model_validator(mode="after")
+    def validate_arrhenius_sums(self) -> Self:
+        """Every sum of terms (a DUPLICATE set, a PLOG pressure) is in one unit and is finite and above zero over its range."""
+        refusal = judge_arrhenius_sums(
+            self._arrhenius_sum_groups(), tmin_k=self.tmin_k, tmax_k=self.tmax_k
+        ).refusal
+        if refusal is not None:
+            raise refusal
+        return self
+
+    def arrhenius_sum_warnings(self) -> list[tuple[str, str, dict]]:
+        """``(field, code, context)`` for each warning the rate's sums earn; empty when none."""
+        return [
+            (group.field, code, context)
+            for group in self._arrhenius_sum_groups()
+            for code, context in judge_arrhenius_sums([group], tmin_k=self.tmin_k, tmax_k=self.tmax_k).warnings
+        ]
 
     @model_validator(mode="before")
     @classmethod

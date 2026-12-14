@@ -164,7 +164,7 @@ def test_a_plog_pressure_with_one_negative_entry_is_refused_and_two_entries_are_
     """Kills: PLOG entries judged alone when several share a pressure."""
     entries = [
         {"entry_index": 1, "pressure_bar": 1.0, "a": 3.8e12, "a_units": "cm3_mol_s", "n": 0.0, "ea_kj_mol": 10.0},
-        {"entry_index": 2, "pressure_bar": 1.0, "a": -8e21, "a_units": "cm3_mol_s", "n": 0.0, "ea_kj_mol": 10.0},
+        {"entry_index": 2, "pressure_bar": 1.0, "a": -8e11, "a_units": "cm3_mol_s", "n": 0.0, "ea_kj_mol": 10.0},
         {"entry_index": 3, "pressure_bar": 10.0, "a": 1e13, "a_units": "cm3_mol_s", "n": 0.0, "ea_kj_mol": 10.0},
     ]
     base = {k: v for k, v in _standalone(model_kind="plog", plog_entries=entries).items()
