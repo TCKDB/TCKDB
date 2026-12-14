@@ -47,8 +47,17 @@ const program: FacetDef<ShapeItem> = {
     id: "program",
     label: "Program",
     chipLabel: "Program",
-    values: (item) => [item.program ?? NONE_VALUE],
-    options: (items) => listOptions(items.map((item) => (item.program ? [item.program, item.program] as const : [NONE_VALUE, "none recorded"] as const))),
+    values: (item) => [item.programName ?? NONE_VALUE],
+    options: (items) => listOptions(items.map((item) => (item.programName ? [item.programName, item.programName] as const : [NONE_VALUE, "none recorded"] as const))),
+}
+
+/** The release's version on its own, so one program's releases are told apart here and not in the Program filter. */
+const version: FacetDef<ShapeItem> = {
+    id: "version",
+    label: "Program version",
+    chipLabel: "Program version",
+    values: (item) => [item.programVersion ?? NONE_VALUE],
+    options: (items) => listOptions(items.map((item) => (item.programVersion ? [item.programVersion, item.programVersion] as const : [NONE_VALUE, "none recorded"] as const))),
 }
 
 const status: FacetDef<ShapeItem> = {
@@ -60,7 +69,7 @@ const status: FacetDef<ShapeItem> = {
 }
 
 /** The filters above the table of a shape's calculations, in the order the toolbar lists them. */
-export const SHAPE_FACETS: readonly FacetDef<ShapeItem>[] = [kind, level, program, status]
+export const SHAPE_FACETS: readonly FacetDef<ShapeItem>[] = [kind, level, program, version, status]
 
 type Filters = Readonly<Record<string, Pick<FacetSelection, "values">>>
 

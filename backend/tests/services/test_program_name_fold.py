@@ -33,3 +33,10 @@ def test_a_different_program_is_still_a_name_mismatch():
     parsed = {"name": "qchem", "version": "4.4.0", "build": None, "release_date_raw": None}
     result = reconcile_software_provenance(declared=SoftwareReleaseRef(name="ORCA", version="4.4"), parsed=parsed)
     assert "name" in result.mismatches
+
+
+def test_a_declared_prefixed_version_and_a_parsed_bare_version_agree():
+    parsed = {"name": "qchem", "version": "6.1", "build": None, "release_date_raw": None}
+    declared = SoftwareReleaseRef(name="qchem", version="Q-Chem 6.1")
+    result = reconcile_software_provenance(declared=declared, parsed=parsed)
+    assert result.match_status == "matched"

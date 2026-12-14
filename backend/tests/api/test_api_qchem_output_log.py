@@ -272,6 +272,21 @@ def test_a_61_log_stores_the_hessian_rebuilt_from_its_mass_weighted_block(client
             assert "hessian" not in warning["context"]["not_read"]
 
 
+def test_qchem_spellings_and_prefixed_versions_land_on_one_software_release(client):
+    refs = []
+    for software in ({"name": "qchem", "version": "Q-Chem 6.1"}, {"name": "Q-Chem", "version": "6.1"}):
+        calc_id = _create(client, xyz=_frame_xyz(LOG61), calc_type="freq", software=software, **CH2OH, **CH2OH_LEVEL)
+        resp = _attach(client, calc_id, _artifact(LOG61))
+        client._db_session.expire_all()
+        calc = client._db_session.get(Calculation, calc_id)
+        release = calc.software_release
+        assert (release.software.name, release.version) == ("Q-Chem", "6.1")
+        assert calc.software_reconciliation_status.value == "matched"
+        assert "software_release_name_looks_wrong" not in _codes(resp)
+        refs.append(release.public_ref)
+    assert refs[0] == refs[1]
+
+
 def test_a_61_hessian_is_reanalysed_against_its_own_print_format(client):
     from app.db.models.calculation import CalculationFreqMode
 

@@ -319,8 +319,7 @@ def plan_release_fill(
             for k in ("name", "version", "build", "release_date_raw")
             if parsed.get(k)
         )
-        # Case-insensitive: the parsers emit lowercase tokens and the
-        # alias table does not canonicalise every program ("molpro").
+        # Compared by program_key: the parsers emit lowercase tokens.
         if program_key(program) != program_key(release.software.name):
             plan.outcomes.append(
                 CalculationOutcome(
