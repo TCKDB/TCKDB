@@ -725,11 +725,11 @@ def test_detail_include_trust_does_not_mutate_statmech(client, db_session):
 def test_detail_include_trust_uses_loaded_evaluator(
     client, db_session, monkeypatch
 ):
-    from app.services.scientific_read import statmech as statmech_service
+    from app.services.scientific_read import trust_floor
 
     _, _, sm = _make_statmech(db_session)
     called = {"loaded": False}
-    original = statmech_service.evaluate_loaded_statmech
+    original = trust_floor.evaluate_loaded_statmech
 
     def wrapped(loaded_sm):
         called["loaded"] = True
@@ -737,7 +737,7 @@ def test_detail_include_trust_uses_loaded_evaluator(
         assert loaded_sm.id == sm.id
         return original(loaded_sm)
 
-    monkeypatch.setattr(statmech_service, "evaluate_loaded_statmech", wrapped)
+    monkeypatch.setattr(trust_floor, "evaluate_loaded_statmech", wrapped)
 
     resp = client.get(_detail_url(sm.public_ref, include="trust"))
 

@@ -50,13 +50,13 @@ from app.services.scientific_read.kinetics import KINETICS_TRUST_EAGER_LOADS
 from app.services.scientific_read.statmech import STATMECH_TRUST_EAGER_LOADS
 from app.services.scientific_read.thermo import THERMO_TRUST_EAGER_LOADS
 from app.services.scientific_read.transport import TRANSPORT_TRUST_EAGER_LOADS
-from app.services.scientific_read.trust_floor import evaluate_shown_kinetics
-from app.services.trust import (
-    build_trust_fragment,
-    evaluate_loaded_statmech,
-    evaluate_loaded_thermo,
-    evaluate_loaded_transport,
+from app.services.scientific_read.trust_floor import (
+    evaluate_shown_kinetics,
+    evaluate_shown_statmech,
+    evaluate_shown_thermo,
+    evaluate_shown_transport,
 )
+from app.services.trust import build_trust_fragment
 from app.services.trust.models import EvidenceEvaluation
 
 
@@ -85,7 +85,7 @@ def attach_thermo_assessments(session: Session, payload: Any, *, check_inputs: b
         record_type=SubmissionRecordType.thermo,
         model=Thermo,
         eager_loads=THERMO_TRUST_EAGER_LOADS,
-        evaluator=evaluate_loaded_thermo,
+        evaluator=evaluate_shown_thermo,
     )
     return payload
 
@@ -99,7 +99,7 @@ def attach_statmech_assessments(session: Session, payload: Any, *, check_inputs:
         record_type=SubmissionRecordType.statmech,
         model=Statmech,
         eager_loads=STATMECH_TRUST_EAGER_LOADS,
-        evaluator=evaluate_loaded_statmech,
+        evaluator=evaluate_shown_statmech,
     )
     return payload
 
@@ -113,7 +113,7 @@ def attach_transport_assessments(session: Session, payload: Any, *, check_inputs
         record_type=SubmissionRecordType.transport,
         model=Transport,
         eager_loads=TRANSPORT_TRUST_EAGER_LOADS,
-        evaluator=evaluate_loaded_transport,
+        evaluator=evaluate_shown_transport,
     )
     return payload
 
@@ -133,7 +133,7 @@ def attach_thermo_trust(
         records=records,
         model=Thermo,
         eager_loads=THERMO_TRUST_EAGER_LOADS,
-        evaluator=evaluate_loaded_thermo,
+        evaluator=evaluate_shown_thermo,
     )
 
 

@@ -9,8 +9,9 @@ merely below the floor (not reviewed, under review) is linked evidence of the ap
 review badge; each hiding test below runs over a rejected calculation and has an unreviewed twin.
 
 Deliberate scope: only those two blocks are filtered. Record-level facts (``levels``, ``evidence_summary``
-counts, ``available_sections`` flags, trust) describe the approved statmech's own provenance and do not vary by
-profile. Release, archive and export copy raw provenance tables and are untouched.
+counts, ``available_sections`` flags) describe the approved statmech's own provenance and do not vary by profile.
+The trust checklist is the exception: it reads the calculations the profile shows
+(``test_curated_trust_evidence_rule_products.py``). Release, archive and export copy raw provenance tables and are untouched.
 
 Each test names the mutation it kills.
 """

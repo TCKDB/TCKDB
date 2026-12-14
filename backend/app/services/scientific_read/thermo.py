@@ -139,11 +139,11 @@ from app.services.scientific_read.role_settings import (
     make_level_plan,
 )
 from app.services.scientific_read.supersession import fetch_supersession_notices
+from app.services.scientific_read.trust_floor import evaluate_shown_thermo
 from app.services.selection_filters import filter_by_provenance, source_provenance_kwargs
 from app.services.trust import (
     TrustFragment,
     build_trust_fragment,
-    evaluate_loaded_thermo,
 )
 
 _LEGAL_INCLUDE_TOKENS: set[str] = {
@@ -804,7 +804,7 @@ def build_thermo_trust_fragment(
     review_status: RecordReviewStatus | None = None,
 ) -> TrustFragment:
     """Build the read-layer trust fragment for a thermo record."""
-    evaluation = evaluate_loaded_thermo(thermo)
+    evaluation = evaluate_shown_thermo(thermo)
     return build_trust_fragment(evaluation, review_status=review_status)
 
 

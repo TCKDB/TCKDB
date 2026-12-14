@@ -92,20 +92,28 @@ GRADING_ENTRYPOINTS: dict[str, tuple[str, ...]] = {
         "app.services.trust.evaluator:evaluate_loaded_kinetics",
         "app.services.scientific_read.trust_floor:evaluate_shown_kinetics",
     ),
-    "computed_thermo": ("app.services.trust.evaluator:evaluate_loaded_thermo",),
+    "computed_thermo": (
+        "app.services.trust.evaluator:evaluate_loaded_thermo",
+        "app.services.scientific_read.trust_floor:evaluate_shown_thermo",
+    ),
     # The read paths call ``evaluate_loaded_statmech``, which picks the rubric by owner (``statmech_rubric_for``) and then
     # grades under it: the chooser is part of what decides which rubric judged a record.
     "computed_statmech": (
         "app.services.trust.evaluator:evaluate_loaded_statmech",
         "app.services.trust.evaluator:evaluate_loaded_statmech_under",
         "app.services.trust.rubrics:statmech_rubric_for",
+        "app.services.scientific_read.trust_floor:evaluate_shown_statmech",
     ),
     "computed_ts_statmech": (
         "app.services.trust.evaluator:evaluate_loaded_statmech",
         "app.services.trust.evaluator:evaluate_loaded_statmech_under",
         "app.services.trust.rubrics:statmech_rubric_for",
+        "app.services.scientific_read.trust_floor:evaluate_shown_statmech",
     ),
-    "computed_transport": ("app.services.trust.evaluator:evaluate_loaded_transport",),
+    "computed_transport": (
+        "app.services.trust.evaluator:evaluate_loaded_transport",
+        "app.services.scientific_read.trust_floor:evaluate_shown_transport",
+    ),
     "computed_transition_state": (
         "app.services.trust.evaluator:evaluate_loaded_transition_state_entry",
         "app.services.scientific_read.trust_floor:evaluate_shown_transition_state_entry",
