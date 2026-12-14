@@ -50,7 +50,8 @@ from app.services.statmech_selection.vocabulary import (
 #: Version 2: a candidate's own rejected or deprecated review status, and a confirmed finding about a source, are named
 #: eligibility defaults the request may lift (``selection_kernel.requested``); an entry's own review status is no longer
 #: an exclusion (an entry is a scoping parent). Version 3: a source calculation is usable by its review status alone.
-ASSESSMENT_VERSION = 3
+#: Version 4: a torsion the producer rejected does not make a record rotor-bearing.
+ASSESSMENT_VERSION = 4
 NORMALIZER_VERSION = 1
 DECISION_VERSION = 1
 #: Version 2: ``under_review`` and ``not_reviewed`` rank equally in the review key.

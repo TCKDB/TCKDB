@@ -25,7 +25,7 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
-## Backend: a rejected rotor does not make the statmech torsion checks apply (Unreleased)
+## Backend: a rejected rotor is not a treated rotor (Unreleased)
 
 - A torsion the producer rejected (`invalidated_reason` set) no longer makes
   `scan_source_present_if_torsions_present`, `torsion_definitions_present` and
@@ -33,10 +33,21 @@ dataset must never require a code release.
   `computed_ts_statmech`. A rotor-aware `statmech_treatment` still does.
 - `formation_0k_298k_consistency` ignores a rejected rotor when it decides
   whether a record is plain RRHO.
+- A rejected rotor no longer hard-fails a statmech record because the scan it
+  links failed: its `source_scan_calculation` is not checked, and it does not make
+  scan calculations a required source role. A valid torsion, or a rotor-aware
+  `statmech_treatment`, still does.
+- Statmech selection ignores a rejected torsion when it decides whether a record
+  bears rotors, so an RRHO record whose only torsions are rejected is no longer
+  `rotor_replacement_unstated`. A rejected rotor that the recipe names is still
+  `required_rotor_invalidated`. The statmech selection assessment semantics move
+  from version 3 to 4, so a manifest recorded under version 3 is refused.
 - `computed_statmech` and `computed_ts_statmech` stay at version 2 and are
   re-pinned without a bump, recorded in `unbumped_overrides`. The only outcome
   moves are from `missing` or `passed` to `not_applicable` on optional checks,
-  for records with no rotor-aware treatment whose torsions are all rejected.
+  and from `hard_failed` to graded for a record with a failed scan linked only by
+  rejected torsions, for records with no rotor-aware treatment whose torsions are
+  all rejected.
 - No migration, no wire change, no new environment variable. `api_vocabulary`
   is regenerated.
 
