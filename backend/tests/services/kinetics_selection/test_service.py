@@ -224,6 +224,30 @@ def test_loader_reads_plog_anchors_with_repeats_and_third_body_efficiencies(db_s
     assert candidate.determination.determination_ref == det.public_ref and candidate.reactant_stoichiometries == (1, 1)
 
 
+def test_loader_reads_each_multi_plog_term_as_a_span_and_every_entry_as_an_anchor(db_session, world):
+    """Kills: terms pooled into one table, so the loader reports one span or the pooled range."""
+    from app.services.kinetics_selection.loader import load_population, scan_population
+
+    det = determination(db_session, world, "d")
+
+    def children(k):
+        for term, entry, pressure in ((1, 1, 1.0), (1, 2, 10.0), (2, 1, 0.1), (2, 2, 100.0)):
+            attach_kinetics_plog_entry(
+                db_session, kinetics=k, term_index=term, entry_index=entry, pressure_bar=pressure, a=1.0e-12
+            )
+
+    declared(
+        db_session, world, det, model_kind=_model("multi_plog"), a=None, a_units=None, n=None, ea_kj_mol=None,
+        block=applicability(pressure_dependence="pressure_dependent", collider_kind="composition_dependent"),
+        children=children,
+    )
+    scan = scan_population(db_session, reaction_entry_id=world.entry.id, request=REQUEST)
+    (candidate,) = load_population(db_session, scan).candidates.values()
+    assert candidate.plog_term_spans_bar == ((1.0, 10.0), (0.1, 100.0))
+    assert candidate.plog_pressures_bar == (0.1, 1.0, 10.0, 100.0)
+    assert len(candidate.plog_units) == 4
+
+
 # -- the cap -------------------------------------------------------------------------------------
 
 

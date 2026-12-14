@@ -526,3 +526,59 @@ def test_the_stored_payload_holds_no_depositor_text(db_session):
     findings = _run(db_session, new)[2].findings
     assert findings
     assert all("DEPOSITOR_SECRET_TEXT" not in f.message for f in findings)
+
+
+# -- multi_plog ---------------------------------------------------------------------------------------------------
+
+
+def _multi_plog(session, entry, terms, **kwargs) -> Kinetics:
+    """A ``multi_plog`` rate from ``terms``, each a list of ``(pressure_bar, a)`` at n = 0 and Ea = 0."""
+    k = _rate(
+        session, entry, None, model=KineticsModelKind.multi_plog, context=PressureContext.pressure_dependent, units=None,
+        **kwargs,
+    )
+    k.a = None
+    k.n = None
+    k.ea_kj_mol = None
+    for term_index, entries in enumerate(terms, start=1):
+        for entry_index, (pressure, a) in enumerate(entries, start=1):
+            attach_kinetics_plog_entry(
+                session, kinetics=k, term_index=term_index, entry_index=entry_index, pressure_bar=pressure, a=a,
+                a_units=U.cm3_mol_s,
+            )
+    session.flush()
+    return k
+
+
+def test_a_multi_plog_rate_is_compared_where_every_term_was_fitted_as_the_sum_of_the_terms(db_session):
+    """Kills: a multi_plog rate left out of the comparison; terms not summed; a pressure only one term was fitted at used."""
+    entry = _reaction_entry(db_session)
+    peer = _rate(db_session, entry, 3e10, context=PressureContext.apparent_at_pressure, bar=1.0)
+    other = _rate(db_session, entry, 1e5, context=PressureContext.apparent_at_pressure, bar=100.0)
+    # Fitted at 1 bar by both terms (1e10 + 2e10 = 3e10); 100 bar by the first only, 10 bar by the second only.
+    new = _multi_plog(db_session, entry, [[(1.0, 1e10), (100.0, 5e12)], [(1.0, 2e10), (10.0, 7e11)]])
+    outcome, payload, _ = _run(db_session, new)
+    assert {p["pressure_bar"] for p in payload["points"]} == {1.0}
+    assert _at(payload, 300.0, 1.0)["factor"] == pytest.approx(1.0)
+    assert outcome == (O.passed, "rate_within_factor_of_other_calculations")
+    assert payload["peers"] == [peer.public_ref]
+    assert {s["ref"]: s["reason"] for s in payload["skipped"]} == {other.public_ref: "pressure_differs"}
+
+
+def test_a_multi_plog_rate_whose_terms_share_no_pressure_is_not_compared_and_says_why(db_session):
+    """Kills: a sum taken over pressures one term does not state; a silent skip with no named reason."""
+    entry = _reaction_entry(db_session)
+    _rate(db_session, entry, 3e10, context=PressureContext.apparent_at_pressure, bar=1.0)
+    new = _multi_plog(db_session, entry, [[(1.0, 1e10), (10.0, 5e12)], [(0.1, 2e10), (100.0, 7e11)]])
+    outcome, payload, _ = _run(db_session, new)
+    assert outcome == (O.not_judged, "rate_not_evaluable_not_judged")
+    assert payload["detail"] == "terms_share_no_pressure"
+
+
+def test_a_peer_multi_plog_rate_with_no_shared_pressure_is_listed_as_skipped_with_its_reason(db_session):
+    """Kills: a multi_plog peer that makes the comparison crash, or that is dropped without a reason."""
+    entry = _reaction_entry(db_session)
+    peer = _multi_plog(db_session, entry, [[(1.0, 1e10)], [(10.0, 2e10)]])
+    new = _rate(db_session, entry, 3e10, context=PressureContext.apparent_at_pressure, bar=1.0)
+    _, payload, _ = _run(db_session, new)
+    assert payload["skipped"] == [{"ref": peer.public_ref, "reason": "terms_share_no_pressure"}]

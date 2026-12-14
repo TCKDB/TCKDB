@@ -6,7 +6,8 @@ the tolerance only decides whether it is reported as a finding. The check never 
 
 Temperatures are the fixed grid below, inside the fit range of the record and of the rate it is compared with. Two rates
 are compared only at the same pressure: a high-pressure limit with a high-pressure limit, a rate with no stated pressure
-with another, and a pressure-dependent fit with another at an equal pressure. A falloff or Chebyshev fit, a rate that
+with another, and a pressure-dependent fit with another at an equal pressure; a ``multi_plog`` fit only at the
+pressures every one of its terms was fitted at, where its rate is an exact sum. A falloff or Chebyshev fit, a rate that
 is a component of a larger one, a rate whose direction or reaction order differs, or a degeneracy convention that is not
 stated is not compared. A peer whose rate cannot be evaluated at a grid temperature is left out there and listed as skipped;
 only the record's own rate that cannot be evaluated leaves it not judged.
@@ -42,6 +43,7 @@ from app.db.models.common import (
 from app.db.models.kinetics import Kinetics
 from app.db.models.record_review import RecordReview
 from app.services.consistency.core import KINETICS_HASH_EXCLUDED_COLUMNS, AdvisoryResult, encoded, finding, snapshot
+from app.services.kinetics_plog_terms import plog_terms_of
 from app.services.trust.rubrics import KINETICS_OUTLIER_COMPARISON
 
 RUNNER = "kinetics_outlier_comparison"
@@ -73,6 +75,7 @@ _COMPARED_MODELS = frozenset(
         KineticsModelKind.modified_arrhenius,
         KineticsModelKind.multi_arrhenius,
         KineticsModelKind.plog,
+        KineticsModelKind.multi_plog,
     }
 )
 
@@ -158,6 +161,22 @@ def _fit(rate: Kinetics) -> _Fit:
             orders.add(order)
             by_pressure.setdefault(float(entry.pressure_bar), []).append(term)
         curves = {(_PRESSURE, bar): tuple(terms) for bar, terms in by_pressure.items()}
+    elif rate.model_kind is KineticsModelKind.multi_plog:
+        # Only a pressure every term was fitted at has an exact rate: there it is the sum of each term's Arrhenius entries.
+        tables: list[dict[float, list[ArrheniusTerm]]] = []
+        for _, entries in plog_terms_of(rate.plog_entries):
+            table: dict[float, list[ArrheniusTerm]] = {}
+            for entry in entries:
+                order, term = _term(
+                    entry.a, entry.a_units or rate.a_units, entry.n, entry.ea_kj_mol, 1.0, degeneracy, summed=True
+                )
+                orders.add(order)
+                table.setdefault(float(entry.pressure_bar), []).append(term)
+            tables.append(table)
+        shared = set.intersection(*(set(table) for table in tables)) if tables else set()
+        curves = {(_PRESSURE, bar): tuple(t for table in tables for t in table[bar]) for bar in sorted(shared)}
+        if not curves and len(orders) == 1:
+            raise _NotEvaluable("terms_share_no_pressure")
     elif rate.model_kind is KineticsModelKind.multi_arrhenius:
         terms = []
         for entry in sorted(rate.arrhenius_entries, key=lambda e: e.entry_index):
@@ -171,10 +190,10 @@ def _fit(rate: Kinetics) -> _Fit:
         order, term = _term(rate.a, rate.a_units, rate.n, rate.ea_kj_mol, rate.t0_k, degeneracy, summed=False)
         orders.add(order)
         curves = {_pressure_key(rate): (term,)}
+    if len(orders) > 1:
+        raise _NotEvaluable("units_differ_within_rate")
     if not curves:
         raise _NotEvaluable("rate_not_stated")
-    if len(orders) != 1:
-        raise _NotEvaluable("units_differ_within_rate")
     return _Fit(rate, rate.public_ref, orders.pop(), float(rate.tmin_k), float(rate.tmax_k), curves)
 
 

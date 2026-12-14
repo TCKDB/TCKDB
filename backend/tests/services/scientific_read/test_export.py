@@ -1323,3 +1323,31 @@ def test_the_ndjson_export_lists_a_component_with_the_complete_record(db_session
     assert [k.kinetics.id for k in rs.reaction_records[0].kinetics] == [kin.id]
     (reaction,) = [r for r in streamed if r["record_type"] == "reaction"]
     assert {k["kinetics_ref"] for k in reaction["kinetics"]} == {kin.public_ref, component.public_ref}
+
+
+def test_multi_plog_export_emits_ordered_terms_and_no_flat_plog_table(db_session):
+    """Kills: terms flattened into plog_entries, or listed out of term and entry order."""
+    entry, kin = _reaction_with_kinetics(
+        db_session,
+        approve=False,
+        model_kind=KineticsModelKind.multi_plog,
+        a=None,
+        a_units=None,
+        n=None,
+        ea_kj_mol=None,
+    )
+    for term, index, pressure, a in ((2, 1, 0.1, 3.0e12), (1, 2, 10.0, 2.0e13), (1, 1, 1.0, 1.0e13)):
+        attach_kinetics_plog_entry(
+            db_session, kinetics=kin, term_index=term, entry_index=index, pressure_bar=pressure, a=a, n=0.0, ea_kj_mol=5.0
+        )
+    _approve(db_session, SubmissionRecordType.kinetics, kin.id)
+
+    d = _export_kinetics_dict(db_session, entry)
+    assert d["model_kind"] == "multi_plog"
+    assert d["plog_entries"] is None
+    assert [t["term_index"] for t in d["plog_terms"]] == [1, 2]
+    assert [[e["pressure_bar"] for e in t["entries"]] for t in d["plog_terms"]] == [[1.0, 10.0], [0.1]]
+    assert d["plog_terms"][0]["entries"][0] == {
+        "entry_index": 1, "pressure_bar": 1.0, "A": 1.0e13, "A_units": "cm3_mol_s", "n": 0.0, "Ea_kj_mol": 5.0,
+    }
+    assert d["multi_arrhenius"] is None and d["chebyshev"] is None

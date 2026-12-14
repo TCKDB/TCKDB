@@ -56,7 +56,8 @@ from app.versioning import same_value
 #: Version 6: the request records ``reactant_side`` (species-entry refs) and the ``resolved_direction`` it gave against
 #: the entry as written, in place of a ``direction`` the caller stated.
 #: Version 7: the population records ``reference_tier`` (the reference-tier records left out) and its counts exclude them.
-MANIFEST_FORMAT_VERSION = 7
+#: Version 8: each candidate records ``plog_term_spans_bar``, the fitted pressure span of each term of a ``multi_plog`` record.
+MANIFEST_FORMAT_VERSION = 8
 MANIFEST_FORMAT_NAME = "kinetics_selection_manifest"
 MANIFEST_FORMATS = new_format_registry(
     "kinetics_selection_manifest_formats", MANIFEST_FORMAT_NAME, MANIFEST_FORMAT_VERSION
