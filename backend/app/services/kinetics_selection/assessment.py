@@ -104,7 +104,7 @@ def _claimed_pressure_dependence(c: NormalizedKinetics, declared: str | None) ->
     }
     if c.pressure_context in by_context:
         return by_context[c.pressure_context]
-    if c.model_kind in _FALLOFF_MODELS or c.model_kind in {"plog", "chebyshev"}:
+    if c.model_kind in _FALLOFF_MODELS or c.model_kind in {"plog", "multi_plog", "chebyshev"}:
         return KineticsPressureDependence.pressure_dependent.value
     return None
 
@@ -116,6 +116,8 @@ def _check_representation(c: NormalizedKinetics, f: _Findings) -> None:
     elif kind == "multi_arrhenius" and c.arrhenius_terms < 1:
         f.incompatible("representation_content_missing")
     elif kind == "plog" and not c.plog_pressures_bar:
+        f.incompatible("representation_content_missing")
+    elif kind == "multi_plog" and len(c.plog_term_spans_bar) < 2:
         f.incompatible("representation_content_missing")
     elif kind == "chebyshev" and not (c.chebyshev and c.chebyshev["has_coefficients"]):
         f.incompatible("representation_content_missing")
@@ -148,7 +150,7 @@ def _check_units(c: NormalizedKinetics, declared_order: int | None, f: _Findings
     kind = c.model_kind
     if kind == "multi_arrhenius":
         units = list(c.arrhenius_units)
-    elif kind == "plog":
+    elif kind in ("plog", "multi_plog"):
         units = list(c.plog_units)
     else:
         units = [c.a_units]
@@ -280,6 +282,16 @@ def _pressure_support(c: NormalizedKinetics, block: dict[str, Any] | None, f: _F
         declared = (block["pressure_domain_min_bar"], block["pressure_domain_max_bar"])
     if c.model_kind == "plog":
         support = (min(c.plog_pressures_bar), max(c.plog_pressures_bar)) if c.plog_pressures_bar else None
+    elif c.model_kind == "multi_plog":
+        # The rate is a sum of tables, so it is only supported where every table is: the overlap of their spans.
+        low = max((span[0] for span in c.plog_term_spans_bar), default=None)
+        high = min((span[1] for span in c.plog_term_spans_bar), default=None)
+        if low is None or high is None:
+            return None
+        if low > high:
+            f.unresolved("pressure_domain_terms_disjoint")
+            return None
+        support = (low, high)
     elif c.model_kind == "chebyshev":
         ch = c.chebyshev or {}
         support = (ch["pmin_bar"], ch["pmax_bar"]) if ch.get("pmin_bar") is not None and ch.get("pmax_bar") is not None else None

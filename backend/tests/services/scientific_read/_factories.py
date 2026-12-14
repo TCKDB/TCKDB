@@ -910,12 +910,14 @@ def attach_kinetics_plog_entry(
     a_units: ArrheniusAUnits = ArrheniusAUnits.cm3_mol_s,
     n: float | None = None,
     ea_kj_mol: float | None = None,
+    term_index: int = 0,
 ):
-    """Attach one PLOG pressure entry to a kinetics row."""
+    """Attach one PLOG pressure entry to a kinetics row; a ``multi_plog`` term is 1 or more, a plain table is 0."""
     from app.db.models.kinetics import KineticsPlog
 
     row = KineticsPlog(
         kinetics_id=kinetics.id,
+        **({"term_index": term_index} if term_index else {}),
         entry_index=entry_index,
         pressure_bar=pressure_bar,
         a=a,

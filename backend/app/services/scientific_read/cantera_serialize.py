@@ -22,6 +22,7 @@ from itertools import pairwise
 from app.db.models.common import KineticsModelKind
 from app.services.data_license import merge_licenses
 from app.services.export_license import LicenseTally, license_text, marker, reference_marker, reference_text
+from app.services.kinetics_plog_terms import plog_terms_of
 from app.services.scientific_read.export import ExportGap, ExportRecordSet
 from app.services.scientific_read.mechanism_plan import (
     _FALLOFF_KINDS,
@@ -295,7 +296,14 @@ def _reaction_entries(
             ]
         ]
 
-    if kind is KineticsModelKind.plog:
+    if kind in (KineticsModelKind.plog, KineticsModelKind.multi_plog):
+        # A multi_plog record is one entry per term; each term is its own table and the entries are summed by the
+        # ``duplicate`` mark the caller puts on every one.
+        tables = (
+            [entries for _, entries in plog_terms_of(k.plog_entries)]
+            if kind is KineticsModelKind.multi_plog
+            else [k.plog_entries]
+        )
         return [
             [
                 *head,
@@ -304,10 +312,11 @@ def _reaction_entries(
                 *(
                     f"  - {{P: {_num(entry.pressure_bar)} bar, "
                     f"{_arrhenius(_a_to_mol_cm_s(entry.a, entry.a_units or k.a_units), entry.n, entry.ea_kj_mol, options)}}}"
-                    for entry in k.plog_entries
+                    for entry in table
                 ),
                 *tail,
             ]
+            for table in tables
         ]
 
     high_a = scalar_a_mol_cm_s(k)

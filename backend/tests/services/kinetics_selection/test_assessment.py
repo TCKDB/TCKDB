@@ -611,3 +611,53 @@ def test_only_an_unknown_pressure_dependence_stays_unresolved_for_a_finite_reque
                         collider=collider("sp_n2", "sp_o2", fractions=(0.79, 0.21)))
     plain = norm(applicability=applicability(pressure_dependence="independent", coefficient_basis="composition_effective_coefficient"))
     assert verdict(plain, effective).applicability is A.unresolved
+
+
+def multi_plog_record(spans=((0.1, 10.0), (1.0, 100.0)), units="cm3_molecule_s", **block):
+    pressures = tuple(p for span in spans for p in span)
+    return norm(
+        model_kind="multi_plog", a=None, a_units=None, plog_pressures_bar=pressures, plog_term_spans_bar=tuple(spans),
+        plog_units=tuple(units for _ in pressures),
+        applicability=applicability(pressure_dependence="pressure_dependent", collider_kind="not_dependent", **block),
+    )
+
+
+def test_a_multi_plog_fit_is_pressure_dependent_and_covers_the_overlap_of_its_terms():
+    """Kills: coverage taken from every anchor pooled, so a pressure one term cannot answer reads as covered."""
+    n2 = collider("sp_n2")
+    assert verdict(multi_plog_record(), request(pressure=finite(1.0, 10.0), collider=n2)).applicability is A.applicable
+    for low, high in ((0.1, 5.0), (2.0, 50.0), (50.0, 80.0)):
+        a = verdict(multi_plog_record(), request(pressure=finite(low, high), collider=n2))
+        assert a.applicability is A.incompatible and "pressure_range_not_covered" in codes(a)
+
+
+def test_a_multi_plog_fit_whose_terms_share_no_pressure_range_is_unresolved_and_says_so():
+    """Kills: an empty overlap read as no window at all, or as the union of the terms."""
+    record = multi_plog_record(spans=((0.1, 1.0), (10.0, 100.0)))
+    a = verdict(record, request(pressure=finite(0.5), collider=collider("sp_n2")))
+    assert a.applicability is A.unresolved and "pressure_domain_terms_disjoint" in codes(a)
+
+
+def test_a_multi_plog_fit_with_fewer_than_two_terms_is_incompatible_for_missing_content():
+    """Kills: a sum of one term, or of none, accepted as a complete representation."""
+    for spans in ((), ((0.1, 10.0),)):
+        a = verdict(multi_plog_record(spans=spans))
+        assert a.applicability is A.incompatible and "representation_content_missing" in codes(a)
+
+
+def test_a_multi_plog_fit_carries_the_units_of_every_term_entry():
+    """Kills: units judged on the parent row, which a multi_plog record leaves empty."""
+    record = multi_plog_record()
+    ask = request(pressure=finite(1.0, 5.0), collider=collider("sp_n2"))
+    mixed = norm(**{**record.__dict__, "plog_units": ("cm3_molecule_s", None, "cm3_molecule_s", "cm3_molecule_s")})
+    assert "a_units_not_recorded" in codes(verdict(mixed, ask))
+    assert verdict(record, ask).applicability is A.applicable
+
+
+def test_the_term_spans_survive_the_manifest_round_trip():
+    """Kills: a manifest that drops the spans, so a replay judges the record on what it no longer knows."""
+    from app.services.kinetics_selection.models import NormalizedKinetics
+
+    record = multi_plog_record()
+    assert NormalizedKinetics.from_dict(record.to_dict()) == record
+    assert record.to_dict()["plog_term_spans_bar"] == [[0.1, 10.0], [1.0, 100.0]]

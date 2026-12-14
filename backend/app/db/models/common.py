@@ -872,6 +872,9 @@ class KineticsModelKind(str, Enum):
     # ``kinetics_arrhenius_entry``; the parent ``a``/``n``/``ea_kj_mol``
     # columns stay null.
     multi_arrhenius = "multi_arrhenius"
+    # A sum of complete PLOG tables: each term has its own pressure grid and the rate is the sum of the terms' PLOG
+    # values. The terms are ``kinetics_plog`` rows numbered by ``term_index``, from 1.
+    multi_plog = "multi_plog"
     # Pressure-dependent falloff forms. The k∞ Arrhenius
     # lives on the kinetics row; k0 and broadening params live in
     # ``kinetics_falloff``.

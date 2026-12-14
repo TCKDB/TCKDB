@@ -4,31 +4,31 @@
   "algorithm": 6,
   "pins": {
     "computed_calculation": {
-      "2": "5323b004a5edd5a2b2283c13bd1325a9e282c1b6528a6ee16c0ad03a7b6086e1"
+      "2": "d3f3819316df277ebf13a4e2696d6919374d3abb13f8606fa53d89b93e1256f2"
     },
     "computed_kinetics": {
-      "2": "34a0b08847ecb60fc6c717586a2f2d352e5a15f9a71d3d62ff6f7c268ec32410"
+      "2": "1bdc013c631304315da3208f2cf0715b90694fd308dc0f2e8ff53a6b3a6ab7da"
     },
     "computed_statmech": {
-      "2": "a2b872c38986e5fc49b2cbc56f349ee8a3dbf54acf5e2fc7efe847f04a6b51ce"
+      "2": "15165202c041482a63b2afaa11d58905a2f5263eec4d0bd30ab2bae83edb808a"
     },
     "computed_thermo": {
-      "2": "ae7f84cab153c28ba7276936c53ce5e5f42eee00db7c3325578016de0478be06"
+      "2": "23b9a8c72e90879ae584d2da81c5183a341e21b193e666771112b62ae19c6413"
     },
     "computed_transition_state": {
-      "3": "38193611e6639aa3ef254998bbf6a5c23fa200692e98e7de4d60fa9c6504604c"
+      "3": "8aa3e75ea5f562e3c2b8eecd7f2952d3510c7b4b75d7dc185037e60ff0ec5edd"
     },
     "computed_transport": {
-      "2": "724a1a2d49b65d8cceb9a1f871cefb4c4b59f2ddf3325c44b3a5db65f08f9dd8"
+      "2": "ae34a2110808e00d66dba4455ce5b08303076774291c83b7adec864d0fe12080"
     },
     "computed_ts_statmech": {
-      "2": "aa82897f457bbc3e5b949496abef21336b09ee9d012b3648033adc7b9c9c2be1"
+      "2": "70723064d794ee24cc1334a63aa96cc636e9a9c21721e64b0ee068632d6955fd"
     },
     "tckdb_reproducibility": {
-      "1": "73554c4af1aad835713df5af6c3ce91fb65680b5c1368bb0c3048a9d365407c6"
+      "1": "7d9025bb804b8a8e35cf5e5602340b1e32eabce62517537703cbfa9b0f71d523"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "bc6cc21698a924e8fb841bfaad7d9e260e41a552b36273cf031165ed81a5d7f0"
+      "1": "417db0be29ca037e7a1ec8b6ca6a6fbbcf8e4830f803e2923e072213e38d4cea"
     }
   },
   "unbumped_overrides": [
@@ -947,6 +947,51 @@
       "name": "computed_ts_statmech",
       "version": 2,
       "reason": "shares the statmech check runners; a transition-state-owned record still judges each source on itself, so no outcome changes."
+    },
+    {
+      "name": "computed_calculation",
+      "version": 2,
+      "reason": "multi_plog enum value and kinetics_plog.term_index snapshot default; no check or grade changes"
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "multi_plog enum value and kinetics_plog.term_index snapshot default; no check or grade changes"
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "multi_plog enum value and kinetics_plog.term_index snapshot default; no check or grade changes"
+    },
+    {
+      "name": "computed_thermo",
+      "version": 2,
+      "reason": "multi_plog enum value and kinetics_plog.term_index snapshot default; no check or grade changes"
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "multi_plog enum value and kinetics_plog.term_index snapshot default; no check or grade changes"
+    },
+    {
+      "name": "computed_transport",
+      "version": 2,
+      "reason": "multi_plog enum value and kinetics_plog.term_index snapshot default; no check or grade changes"
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "multi_plog enum value and kinetics_plog.term_index snapshot default; no check or grade changes"
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "multi_plog enum value and kinetics_plog.term_index snapshot default; no check or grade changes"
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "multi_plog enum value and kinetics_plog.term_index snapshot default; no check or grade changes"
     }
   ]
 }

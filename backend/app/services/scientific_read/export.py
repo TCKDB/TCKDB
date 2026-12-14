@@ -50,6 +50,7 @@ from app.db.models.calculation import (
 from app.db.models.common import (
     CalculationGeometryRole,
     CalculationType,
+    KineticsModelKind,
     KineticsRepresentationRole,
     ReactionRole,
     RecordReviewStatus,
@@ -85,6 +86,7 @@ from app.services.frequency_geometry_linearity import (
     GeometryLinearity,
     classify_xyz_linearity,
 )
+from app.services.kinetics_plog_terms import plog_terms_of
 from app.services.reaction_orientation import Sides, rate_orientation
 from app.services.scientific_read.common import (
     fetch_review_badges,
@@ -469,6 +471,7 @@ class SelectedKinetics:
             "pressure_bar": k.pressure_bar,
             "multi_arrhenius": self._multi_arrhenius(),
             "plog_entries": self._plog_entries(),
+            "plog_terms": self._plog_terms(),
             "chebyshev": self._chebyshev(),
             "falloff": self._falloff(),
             "third_body_efficiencies": self._third_body_efficiencies(),
@@ -493,19 +496,29 @@ class SelectedKinetics:
 
     def _plog_entries(self) -> list[dict] | None:
         """PLOG pressure entries (mirrors read ``PlogEntryBlock``)."""
-        entries = self.kinetics.plog_entries  # ORM order_by entry_index
-        if not entries:
+        entries = self.kinetics.plog_entries  # ORM order_by term_index, entry_index
+        if not entries or self.kinetics.model_kind == KineticsModelKind.multi_plog:
+            return None
+        return [self._plog_entry(pe) for pe in entries]
+
+    @staticmethod
+    def _plog_entry(pe) -> dict:
+        return {
+            "entry_index": pe.entry_index,
+            "pressure_bar": pe.pressure_bar,
+            "A": pe.a,
+            "A_units": _enum_value(pe.a_units),
+            "n": pe.n,
+            "Ea_kj_mol": pe.ea_kj_mol,
+        }
+
+    def _plog_terms(self) -> list[dict] | None:
+        """The terms of a ``multi_plog`` record (mirrors read ``PlogTermBlock``)."""
+        if self.kinetics.model_kind != KineticsModelKind.multi_plog or not self.kinetics.plog_entries:
             return None
         return [
-            {
-                "entry_index": pe.entry_index,
-                "pressure_bar": pe.pressure_bar,
-                "A": pe.a,
-                "A_units": _enum_value(pe.a_units),
-                "n": pe.n,
-                "Ea_kj_mol": pe.ea_kj_mol,
-            }
-            for pe in entries
+            {"term_index": term_index, "entries": [self._plog_entry(pe) for pe in entries]}
+            for term_index, entries in plog_terms_of(self.kinetics.plog_entries)
         ]
 
     def _chebyshev(self) -> dict | None:

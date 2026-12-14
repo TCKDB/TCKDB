@@ -415,6 +415,7 @@ enum KineticsModelKind {
   arrhenius
   modified_arrhenius
   multi_arrhenius
+  multi_plog
   lindemann
   troe
   sri
@@ -3008,6 +3009,7 @@ Table kinetics_interpretation_assignment {
 Table kinetics_plog {
   id bigint [pk, not null]
   kinetics_id bigint [not null, ref: > kinetics.id]
+  term_index int [not null, default: '0']
   entry_index int [not null]
   pressure_bar double [not null]
   a double [not null]
@@ -3016,12 +3018,13 @@ Table kinetics_plog {
   ea_kj_mol double
 
   indexes {
-    (kinetics_id, entry_index) [unique, name: 'uq_kinetics_plog_entry']
+    (kinetics_id, term_index, entry_index) [unique, name: 'uq_kinetics_plog_entry']
   }
 
   checks {
     `entry_index >= 1` [name: 'ck_kinetics_plog_plog_entry_index_ge_1']
     `pressure_bar > 0` [name: 'ck_kinetics_plog_plog_pressure_bar_gt_0']
+    `term_index >= 0` [name: 'ck_kinetics_plog_plog_term_index_ge_0']
   }
 
   Note: 'A single pressure entry of a PLOG (logarithmic-interpolation) rate.'

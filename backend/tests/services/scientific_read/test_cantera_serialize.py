@@ -14,7 +14,7 @@ import yaml
 
 from app.api.error_contract import CodedValueError
 from app.chemistry.arrhenius import arrhenius_k
-from app.chemistry.network_kinetics_eval import PlogEntry, evaluate_chebyshev, evaluate_plog
+from app.chemistry.network_kinetics_eval import PlogEntry, evaluate_chebyshev, evaluate_multi_plog, evaluate_plog
 from app.db.models.common import (
     ArrheniusAUnits,
     KineticsDirection,
@@ -1237,3 +1237,103 @@ def test_validate_refuses_a_file_cantera_cannot_load():
     broken = {CANTERA_FILE: mechanism(export).replace("type: elementary", "type: no-such-rate")}
     with pytest.raises(ValueError, match="failed Cantera validation"):
         validate_cantera_mechanism(broken)
+
+
+# ---------------------------------------------------------------------------
+# multi_plog: one reaction per term, each a DUPLICATE
+# ---------------------------------------------------------------------------
+
+#: Two terms on different pressure grids: 1 to 10 bar, and 0.1 to 100 bar.
+_MULTI_PLOG_TERMS = (
+    ((1.0, 1.2345678912345e10, 0.5, 5.0), (10.0, 1.0e12, 0.0, 6.0)),
+    ((0.1, 3.0e11, 0.0, 2.0), (100.0, 1.0e10, 0.3, 4.0)),
+)
+#: Pa: below both grids, inside one, inside both (off every fitted pressure), and above both.
+_MULTI_PLOG_PRESSURES = (5.0e3, 3.0e4, 3.0e5, 2.5e6, 5.0e7)
+
+
+def _multi_plog(terms=_MULTI_PLOG_TERMS):
+    return rate(
+        model_kind=KineticsModelKind.multi_plog,
+        a=None,
+        n=None,
+        ea_kj_mol=None,
+        plog_entries=[
+            plog_entry(i, *entry, term_index=t)
+            for t, term in enumerate(terms, start=1)
+            for i, entry in enumerate(term, start=1)
+        ],
+    )
+
+
+def _multi_plog_expected(temperature, pressure_pa, terms=_MULTI_PLOG_TERMS):
+    return evaluate_multi_plog(
+        temperature, pressure_pa / 1.0e5, terms=[[PlogEntry(*entry) for entry in term] for term in terms]
+    ).k * TO_KMOL_M_S[ArrheniusAUnits.cm3_mol_s]
+
+
+def _plog_sides():
+    return ["H-e", "N2-e"], ["N2-e", "H-e"]
+
+
+def test_a_multi_plog_record_is_written_as_one_duplicate_plog_reaction_per_term_in_both_formats():
+    """Kills: terms merged into one PLOG table, a term left out, or a term written without the DUPLICATE mark."""
+    export, chemkin = export_both(world(), [_reaction(*_plog_sides(), _multi_plog(), ref="R1")])
+    assert export.gaps == chemkin.gaps == []
+    assert export.reaction_lines == chemkin.reaction_lines == export.planned_reaction_lines == 2
+    text = "\n".join(reaction_block(export))
+    assert text.count("type: pressure-dependent-Arrhenius") == text.count("duplicate: true") == 2
+    assert "A: 12345678912.345" in text
+    inp = chemkin.files["chem.inp"].splitlines()
+    assert sum(ln.startswith("    PLOG /") for ln in inp) == 4
+    assert sum(ln.strip() == "DUPLICATE" for ln in inp) == 2
+    first = next(ln for ln in inp if ln.startswith("    PLOG /"))
+    assert float(first.split()[3]) == 1.2345678912345e10
+    assert load_yaml(export).n_reactions == load_chemkin(chemkin).n_reactions == 2
+
+
+def test_cantera_evaluates_a_multi_plog_record_as_tckdb_s_sum_of_per_term_interpolations():
+    """Kills: terms interpolated together; a pressure outside one term's grid not held at that term's own end."""
+    export, chemkin = export_both(world(), [_reaction(*_plog_sides(), _multi_plog(), ref="R1")])
+    for gas, tolerance in ((load_yaml(export), 1e-9), (load_chemkin(chemkin), ROUTE_RTOL)):
+        for temperature in GRID_T:
+            for pressure in _MULTI_PLOG_PRESSURES:
+                gas.TPX = temperature, pressure, dict.fromkeys(gas.species_names, 1.0)
+                measured = float(sum(gas.forward_rate_constants))
+                assert relative(measured, _multi_plog_expected(temperature, pressure)) < tolerance
+    # The sum of the interpolations is not the interpolation of the summed entries, so a flattened export differs here.
+    flat = [PlogEntry(*entry) for term in _MULTI_PLOG_TERMS for entry in term]
+    merged = evaluate_plog(1000.0, 3.0, entries=flat).k * 1.0e-3
+    assert relative(merged, _multi_plog_expected(1000.0, 3.0e5)) > 1e-3
+
+
+def test_a_multi_plog_record_beside_a_plain_plog_record_of_one_reaction_marks_all_three_reactions():
+    """Kills: the duplicate partner of a multi_plog record unmarked, which Cantera refuses to load."""
+    plain = _plog()
+    records = [
+        _reaction(*_plog_sides(), _multi_plog(), ref="R1"),
+        _reaction(*_plog_sides(), plain, ref="R2"),
+    ]
+    export, chemkin = export_both(world(), records)
+    assert export.reaction_lines == chemkin.reaction_lines == 3
+    assert "\n".join(reaction_block(export)).count("duplicate: true") == 3
+    assert load_yaml(export).n_reactions == load_chemkin(chemkin).n_reactions == 3
+
+
+def test_a_multi_plog_term_that_is_not_positive_is_a_named_gap_naming_the_term_and_nothing_is_written():
+    """Kills: a term Cantera refuses written, which makes the whole file unloadable."""
+    terms = (_MULTI_PLOG_TERMS[0], ((0.1, 3.0e11, 0.0, 2.0), (100.0, -1.0e10, 0.3, 4.0)))
+    good = _reaction(["H-e", "O2-e"], ["HO2-e"], rate(), ref="R1")
+    export, chemkin = export_both(world(), [good, _reaction(*_plog_sides(), _multi_plog(terms), ref="R2")])
+    (gap,) = _gap_details(export)
+    assert gap == _gap_details(chemkin)[0] and gap[:2] == ("kinetics", "R2-e")
+    assert "term 2" in gap[2] and "100.0 bar" in gap[2] and "not positive" in gap[2]
+    assert export.reaction_lines == chemkin.reaction_lines == 1
+    assert load_yaml(export).n_reactions == load_chemkin(chemkin).n_reactions == 1
+
+
+def test_a_multi_plog_record_with_no_entries_is_a_named_gap():
+    """Kills: a record with nothing to write counted as a written reaction."""
+    export, chemkin = export_both(world(), [_reaction(*_plog_sides(), _multi_plog(()), ref="R1")])
+    assert export.reaction_lines == chemkin.reaction_lines == 0
+    assert [g[:2] for g in _gap_details(export)] == [g[:2] for g in _gap_details(chemkin)] == [("kinetics", "R1-e")]

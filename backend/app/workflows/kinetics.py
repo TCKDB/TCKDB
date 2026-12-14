@@ -1144,6 +1144,21 @@ def persist_kinetics_upload(
                 ea_kj_mol=entry.ea_kj_mol,
             )
         )
+    # A multi_plog term is a PLOG table of its own, numbered from 1; a plain PLOG record is term 0.
+    for term_index, table in enumerate(request.plog_terms, start=1):
+        for entry in table:
+            session.add(
+                KineticsPlog(
+                    kinetics_id=kinetics.id,
+                    term_index=term_index,
+                    entry_index=entry.entry_index,
+                    pressure_bar=entry.pressure_bar,
+                    a=entry.a,
+                    a_units=entry.a_units,
+                    n=entry.n,
+                    ea_kj_mol=entry.ea_kj_mol,
+                )
+            )
     # 2d. Sum-of-Arrhenius (Chemkin DUPLICATE) terms.
     for term in request.arrhenius_entries:
         session.add(
@@ -1179,6 +1194,7 @@ def persist_kinetics_upload(
         or request.third_body_efficiencies
         or request.bath_gas
         or request.plog_entries
+        or request.plog_terms
         or request.arrhenius_entries
         or request.chebyshev is not None
     ):
