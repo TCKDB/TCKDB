@@ -20,7 +20,9 @@ UNITS_DIFFER = "kinetics_arrhenius_sum_units_differ"
 IN_WINDOW = "kinetics_arrhenius_sum_not_positive_in_window"
 
 
-def _entry(index: int, pressure: float, a: float, *, units: str | None = "cm3_mol_s", n: float = 0.0, ea: float = 0.0) -> dict:
+def _entry(
+    index: int, pressure: float, a: float, *, units: str | None = "cm3_mol_s", n: float = 0.0, ea: float = 0.0
+) -> dict:
     entry = {"entry_index": index, "pressure_bar": pressure, "a": a, "n": n, "ea_kj_mol": ea}
     if units is not None:
         entry["a_units"] = units
@@ -35,8 +37,11 @@ def _terms() -> list[list[dict]]:
     ]
 
 
-def _multi(terms: list[list[dict]] | None = None, *, tmin: float | None = 300.0, tmax: float | None = 2000.0, **extra) -> dict:
-    body = _standalone(model_kind="multi_plog", plog_terms=_terms() if terms is None else terms, tmin_k=tmin, tmax_k=tmax)
+def _multi(
+    terms: list[list[dict]] | None = None, *, tmin: float | None = 300.0, tmax: float | None = 2000.0, **extra
+) -> dict:
+    plog_terms = _terms() if terms is None else terms
+    body = _standalone(model_kind="multi_plog", plog_terms=plog_terms, tmin_k=tmin, tmax_k=tmax)
     for name in ("a", "a_units", "n", "reported_ea", "reported_ea_units"):
         body.pop(name, None)
     body.update(extra)
@@ -123,8 +128,19 @@ def test_a_term_unit_that_does_not_fit_the_reactions_molecularity_is_refused_nam
     """Kills: terms not checked against the reaction's order."""
     terms = _terms()
     terms[1][0]["a_units"] = "per_s"
-    with pytest.raises(ValidationError, match=r"plog_terms\[1\]\[1\]\.a_units"):
+    with pytest.raises(ValidationError, match=r"plog_terms\[1\]\[0\]\.a_units"):
         KineticsUploadRequest(**_multi(terms))
+
+
+def test_the_unit_and_the_lone_a_refusals_name_the_same_entry_by_list_position():
+    """Kills: one refusal indexing an entry by its entry_index and the other by its list position."""
+    unit = _terms()
+    unit[1] = [_entry(5, 0.1, 3.0e12, units="per_s"), _entry(7, 100.0, 1.0e12)]
+    with pytest.raises(ValidationError, match=r"plog_terms\[1\]\[0\]\.a_units"):
+        KineticsUploadRequest(**_multi(unit))
+    lone = _terms()
+    lone[1] = [_entry(5, 0.1, -3.0e12), _entry(7, 100.0, 1.0e12)]
+    assert _refusal(_multi(lone)).context["field"] == "plog_terms[1][0].a"
 
 
 def test_terms_in_different_units_are_refused():
@@ -178,7 +194,8 @@ def test_entries_of_two_terms_at_one_pressure_are_not_a_sum_for_the_lone_rule():
 def test_a_total_that_is_not_finite_is_refused_although_each_term_is_finite():
     """Kills: no judgement of the record's total."""
     terms = [[_entry(1, 1.0, 1.0e308, units="per_s")], [_entry(1, 1.0, 1.0e308, units="per_s")]]
-    body = _multi(terms, reaction={**_standalone()["reaction"], "reactants": _standalone()["reaction"]["reactants"][:1]})
+    reaction = _standalone()["reaction"]
+    body = _multi(terms, reaction={**reaction, "reactants": reaction["reactants"][:1]})
     error = _refusal(body)
     assert error.code == NOT_POSITIVE
     assert error.context["field"] == "plog_terms" and error.context["reason"] == "not_finite"

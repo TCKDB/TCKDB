@@ -687,13 +687,13 @@ class KineticsUploadRequest(SchemaBase):
 
     @model_validator(mode="after")
     def validate_plog_terms_a_units(self) -> Self:
-        """Each entry of each term is the reaction's rate at its pressure, so its ``a_units`` shares the main-line molecularity."""
+        """Each entry of each term is the rate at its pressure, so its ``a_units`` shares the main-line molecularity."""
         orders = self._main_line_molecularities()
         for t, term in enumerate(self.plog_terms):
-            for entry in term:
+            for i, entry in enumerate(term):
                 if entry.a_units is None:
                     continue
-                _validate_a_units_named(f"plog_terms[{t}][{entry.entry_index}].a_units", entry.a_units, orders)
+                _validate_a_units_named(f"plog_terms[{t}][{i}].a_units", entry.a_units, orders)
         return self
 
     @model_validator(mode="after")
@@ -795,7 +795,9 @@ class KineticsUploadRequest(SchemaBase):
         return self
 
     def _arrhenius_sum_groups(self) -> list[ArrheniusSumGroup]:
-        """The sums of the rate: the terms of a ``multi_arrhenius`` set, and each PLOG pressure's entries, per term for ``multi_plog``.
+        """The sums of the rate: a ``multi_arrhenius`` set's terms, and each PLOG pressure's entries.
+
+        For ``multi_plog`` the pressure groups are per term.
 
         A term that states no ``a_units`` takes the record's, as an export does. ``a`` is taken to one unit, ``n`` and
         the activation energy default to zero, and ``T0`` is 1 K for a term of a sum.
@@ -878,7 +880,7 @@ class KineticsUploadRequest(SchemaBase):
 
     @model_validator(mode="after")
     def validate_multi_plog_total(self) -> Self:
-        """The total of a ``multi_plog`` record is finite at every fitted pressure over the range the sums are judged on.
+        """The total of a ``multi_plog`` record is finite at every fitted pressure over the judged range.
 
         Each pressure group is positive and finite, so the total is positive; it can still overflow. The total is
         read with :func:`evaluate_multi_plog`; a point where one term has no rate (a range-less sum below zero in the
@@ -894,7 +896,10 @@ class KineticsUploadRequest(SchemaBase):
         ]
         tmin, tmax = self.tmin_k, self.tmax_k
         stated = tmin is not None and tmax is not None
-        low, high = (min(tmin, tmax), max(tmin, tmax)) if tmin is not None and tmax is not None else UNSTATED_RANGE_WINDOW_K
+        if tmin is not None and tmax is not None:
+            low, high = min(tmin, tmax), max(tmin, tmax)
+        else:
+            low, high = UNSTATED_RANGE_WINDOW_K
         for pressure in sorted({e.pressure_bar for table in self.plog_terms for e in table}):
             for temperature in temperature_grid(low, high):
                 try:

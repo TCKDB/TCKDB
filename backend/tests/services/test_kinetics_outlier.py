@@ -534,7 +534,12 @@ def test_the_stored_payload_holds_no_depositor_text(db_session):
 def _multi_plog(session, entry, terms, **kwargs) -> Kinetics:
     """A ``multi_plog`` rate from ``terms``, each a list of ``(pressure_bar, a)`` at n = 0 and Ea = 0."""
     k = _rate(
-        session, entry, None, model=KineticsModelKind.multi_plog, context=PressureContext.pressure_dependent, units=None,
+        session,
+        entry,
+        None,
+        model=KineticsModelKind.multi_plog,
+        context=PressureContext.pressure_dependent,
+        units=None,
         **kwargs,
     )
     k.a = None
@@ -551,7 +556,7 @@ def _multi_plog(session, entry, terms, **kwargs) -> Kinetics:
 
 
 def test_a_multi_plog_rate_is_compared_where_every_term_was_fitted_as_the_sum_of_the_terms(db_session):
-    """Kills: a multi_plog rate left out of the comparison; terms not summed; a pressure only one term was fitted at used."""
+    """Kills: a multi_plog rate left out of the comparison; terms not summed; a pressure one term lacks used."""
     entry = _reaction_entry(db_session)
     peer = _rate(db_session, entry, 3e10, context=PressureContext.apparent_at_pressure, bar=1.0)
     other = _rate(db_session, entry, 1e5, context=PressureContext.apparent_at_pressure, bar=100.0)

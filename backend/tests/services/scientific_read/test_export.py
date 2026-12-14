@@ -1338,7 +1338,14 @@ def test_multi_plog_export_emits_ordered_terms_and_no_flat_plog_table(db_session
     )
     for term, index, pressure, a in ((2, 1, 0.1, 3.0e12), (1, 2, 10.0, 2.0e13), (1, 1, 1.0, 1.0e13)):
         attach_kinetics_plog_entry(
-            db_session, kinetics=kin, term_index=term, entry_index=index, pressure_bar=pressure, a=a, n=0.0, ea_kj_mol=5.0
+            db_session,
+            kinetics=kin,
+            term_index=term,
+            entry_index=index,
+            pressure_bar=pressure,
+            a=a,
+            n=0.0,
+            ea_kj_mol=5.0,
         )
     _approve(db_session, SubmissionRecordType.kinetics, kin.id)
 

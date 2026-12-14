@@ -162,7 +162,7 @@ def _fit(rate: Kinetics) -> _Fit:
             by_pressure.setdefault(float(entry.pressure_bar), []).append(term)
         curves = {(_PRESSURE, bar): tuple(terms) for bar, terms in by_pressure.items()}
     elif rate.model_kind is KineticsModelKind.multi_plog:
-        # Only a pressure every term was fitted at has an exact rate: there it is the sum of each term's Arrhenius entries.
+        # Only a pressure every term was fitted at has an exact rate: the sum of each term's Arrhenius entries.
         tables: list[dict[float, list[ArrheniusTerm]]] = []
         for _, entries in plog_terms_of(rate.plog_entries):
             table: dict[float, list[ArrheniusTerm]] = {}

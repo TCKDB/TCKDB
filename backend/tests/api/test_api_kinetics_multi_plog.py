@@ -88,7 +88,8 @@ def test_an_upload_stores_each_term_under_its_own_term_index_and_reads_back_as_t
     assert record["model_kind"] == "multi_plog"
     assert record["plog_entries"] is None
     assert [term["term_index"] for term in record["plog_terms"]] == [1, 2]
-    assert [[e["pressure_bar"] for e in term["entries"]] for term in record["plog_terms"]] == [[1.0, 10.0], [100.0, 0.1]]
+    pressures = [[e["pressure_bar"] for e in term["entries"]] for term in record["plog_terms"]]
+    assert pressures == [[1.0, 10.0], [100.0, 0.1]]
     first = record["plog_terms"][0]["entries"][0]
     assert (first["A"], first["A_units"], first["n"], first["Ea_kj_mol"]) == (1.0e13, "cm3_mol_s", 0.5, 10.0)
 

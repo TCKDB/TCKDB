@@ -1,4 +1,4 @@
-"""``kinetics_plog.term_index`` stays out of a stored digest while it holds 0, so no stored review of a PLOG record goes stale."""
+"""``kinetics_plog.term_index`` stays out of a stored digest while it holds 0, so no stored PLOG review goes stale."""
 
 from __future__ import annotations
 

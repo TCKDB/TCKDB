@@ -633,7 +633,8 @@ def test_a_multi_plog_fit_is_pressure_dependent_and_covers_the_overlap_of_its_te
 
 def test_a_multi_plog_fit_whose_terms_share_no_pressure_range_is_unresolved_and_says_so():
     """Kills: an empty overlap read as no window at all, or as the union of the terms."""
-    a = verdict(multi_plog_record(spans=((0.1, 1.0), (10.0, 100.0))), request(pressure=finite(0.5), collider=collider("sp_n2")))
+    record = multi_plog_record(spans=((0.1, 1.0), (10.0, 100.0)))
+    a = verdict(record, request(pressure=finite(0.5), collider=collider("sp_n2")))
     assert a.applicability is A.unresolved and "pressure_domain_terms_disjoint" in codes(a)
 
 

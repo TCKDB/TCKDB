@@ -1,4 +1,4 @@
-"""The revision adds ``multi_plog``, ``kinetics_plog.term_index`` and the wider entry key; stored PLOG rows stay term 0."""
+"""The revision adds ``multi_plog``, ``kinetics_plog.term_index`` and the wider entry key; stored rows stay term 0."""
 
 from __future__ import annotations
 
@@ -47,7 +47,8 @@ def _accept(conn, kinetics_id: int) -> None:
     """Mark the record as once approved, so the accepted-science guard freezes it and its entries."""
     conn.execute(
         text(
-            "INSERT INTO record_review (record_type, record_id, status, evidence_basis, evidence_gaps, first_approved_at) "
+            "INSERT INTO record_review "
+            "(record_type, record_id, status, evidence_basis, evidence_gaps, first_approved_at) "
             "VALUES (CAST('kinetics' AS submission_record_type), :i, 'not_reviewed', 'calculations_with_outputs', "
             "'{}'::text[], now())"
         ),

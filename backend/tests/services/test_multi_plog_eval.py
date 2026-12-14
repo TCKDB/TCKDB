@@ -83,7 +83,10 @@ def test_a_term_is_a_complete_plog_table_so_its_entries_at_one_pressure_still_su
 
 def test_an_arrhenius_term_is_evaluated_at_the_temperature():
     """Kills: temperature dependence dropped from a term."""
-    hot = [PlogEntry(pressure_bar=1.0, a=1e10, n=1.0, ea_kj_mol=0.0), PlogEntry(pressure_bar=10.0, a=1e10, n=1.0, ea_kj_mol=0.0)]
+    hot = [
+        PlogEntry(pressure_bar=1.0, a=1e10, n=1.0, ea_kj_mol=0.0),
+        PlogEntry(pressure_bar=10.0, a=1e10, n=1.0, ea_kj_mol=0.0),
+    ]
     point = evaluate_multi_plog(500.0, 3.0, terms=[hot, hot])
     assert point.k == pytest.approx(2 * 1e10 * 500.0, rel=1e-12)
 

@@ -2,7 +2,10 @@
 
 ## 0.276.0
 
-`KineticsDetailRecord` gains `plog_terms`: the terms of a `multi_plog` record (a sum of PLOG tables, each with its own pressure grid), `term_index` from 1 with `entries`; `plog_entries` is null for it. The client has no PLOG builder, so a `multi_plog` payload is sent as a plain dict. Depends on `tckdb-schemas>=0.212,<0.213`. No migration and no new environment variable.
+`KineticsDetailRecord` gains `plog_terms`: the terms of a `multi_plog` record (a sum of PLOG tables, each with its own
+pressure grid), `term_index` from 1 with `entries`; `plog_entries` is null for it. The client has no PLOG builder, so
+a `multi_plog` payload is sent as a plain dict. Depends on `tckdb-schemas>=0.212,<0.213`. No migration and no new
+environment variable.
 
 ## 0.275.0
 

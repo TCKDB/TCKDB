@@ -304,8 +304,8 @@ class NormalizedKinetics:
     :param applicability_state: ``absent`` (no declaration), ``valid`` or ``unreadable`` (stored but
         not a version-1 declaration this server can read). Same for ``protocol_state``.
     :param plog_pressures_bar: Every stored PLOG anchor pressure (repeats kept: same-pressure terms sum).
-    :param plog_term_spans_bar: For a ``multi_plog`` record, each term's lowest and highest fitted pressure in term order;
-        empty for every other record.
+    :param plog_term_spans_bar: For a ``multi_plog`` record, each term's lowest and highest fitted pressure in
+        term order; empty for every other record.
     :param efficiencies: Third-body efficiencies by collider species public ref.
     :param network_channel_ref: ``network_ref/channel_key`` of the network channel a network-linked fit
         belongs to, and ``network_solve_ref`` its solve (generating context, disclosed).
