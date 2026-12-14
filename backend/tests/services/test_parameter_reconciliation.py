@@ -36,12 +36,19 @@ def _orca_deck(keywords: str) -> str:
     return f"! {keywords}\n* xyz 0 1\nH 0 0 0\n*\n"
 
 
-def _calc(session: Session, *, software: str = "gaussian", method: str = "B3LYP", basis: str = "6-31G(d)"):
+def _calc(
+    session: Session,
+    *,
+    software: str = "gaussian",
+    method: str = "B3LYP",
+    basis: str = "6-31G(d)",
+    spin_treatment: str | None = None,
+):
     entry_id = _create_species_entry(session, inchi_key=_next_inchi_key("RECN"))
     upload = CalculationWithResultsPayload(
         type=CalculationType.opt,
         software_release={"name": software, "version": "16", "revision": "C.02"},
-        level_of_theory={"method": method, "basis": basis},
+        level_of_theory={"method": method, "basis": basis, "spin_treatment": spin_treatment},
         opt_result=OptResultPayload(converged=True),
     )
     return resolve_and_persist_calculation_with_results(session, upload, species_entry_id=entry_id)
@@ -293,6 +300,21 @@ def test_frozen_core_option_and_polarisation_spelling_do_not_make_a_method_or_ba
         # The comparison happens: a method that differs warns, so the pass above is not vacuous.
         _, twin = _read(session, calc, "#P mp2(full)/6-31g(d) sp\n")
         assert "level_of_theory_disagrees_with_artifact" in _codes(twin)
+
+
+def test_gaussian_uccsd_t_declared_unrestricted_agrees(db_conn):
+    with Session(db_conn) as session, session.begin():
+        calc = _calc(session, method="UCCSD(T)", basis="cc-pVTZ", spin_treatment="unrestricted")
+        _, warnings = _read(session, calc, _gaussian_log("#P uccsd(t)/cc-pvtz sp"))
+        assert "level_of_theory_disagrees_with_artifact" not in _codes(warnings)
+
+
+def test_gaussian_uccsd_t_comparison_is_live_when_the_declared_method_differs(db_conn):
+    with Session(db_conn) as session, session.begin():
+        calc = _calc(session, method="MP2", basis="cc-pVTZ", spin_treatment="unrestricted")
+        _, warnings = _read(session, calc, _gaussian_log("#P uccsd(t)/cc-pvtz sp"))
+        (warning,) = [w for w in warnings if w.code == "level_of_theory_disagrees_with_artifact"]
+        assert warning.context["component"] == "method"
 
 
 def test_orca_method_and_basis_are_compared(db_conn):

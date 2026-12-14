@@ -1096,13 +1096,12 @@ class TunnelingModel(str, Enum):
 
 
 class SpinTreatment(str, Enum):
-    """Spin treatment of the electronic-structure method.
+    """The SCF reference the method is built on.
 
-    Restricted (R), unrestricted (U), and restricted-open-shell (RO) treatments
-    of the same method/basis are genuinely different levels of theory —
-    e.g. UCCSD(T) vs ROCCSD(T), or UB3LYP vs ROB3LYP — and differ at the
-    kJ/mol level for radicals. Part of the level-of-theory identity so they
-    do not collapse to one row. ``unknown`` = not specified by the producer.
+    ``restricted``: RHF/RKS. ``unrestricted``: UHF/UKS. ``restricted_open``: ROHF/ROKS. The correlated method's
+    variant on that reference belongs to the method name: Molpro RHF-UCCSD(T) and RHF-RCCSD(T) on an open shell are
+    both ``restricted_open``. ``unknown``: stated as unknown, or a reference that is none of the three (the CASSCF
+    reference of MRCI or CASPT2); leave the field out when it is not stated. Part of the level-of-theory identity.
     """
 
     restricted = "restricted"

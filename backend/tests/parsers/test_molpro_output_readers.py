@@ -178,6 +178,30 @@ def test_level_of_theory_is_not_determinable(text) -> None:
     assert parse_level_of_theory(text) is None
 
 
+def _reference(text: str) -> tuple[str, ...] | None:
+    level = parse_level_of_theory(text)
+    return None if level is None else level["reference_spin_treatments"]
+
+
+@pytest.mark.parametrize(
+    ("steps", "reference"),
+    [
+        (("{hf}", "{uccsd(t)}"), ("restricted", "restricted_open")),
+        (("{rhf}", "{rccsd(t)}"), ("restricted", "restricted_open")),
+        (("{ccsd(t)-f12}",), ("restricted", "restricted_open")),
+        (("{hf}", "{mp2}", "{ccsd(t)}"), ("restricted", "restricted_open")),
+        (("{casscf}", "{rccsd(t)}"), None),
+        (("{hf}", "{casscf}", "{mrci}"), None),
+        (("{hf}",), None),
+        (("{hf}", "{mp2}"), None),
+    ],
+)
+def test_the_scf_reference_a_deck_allows_is_stated_only_for_coupled_cluster_on_a_hartree_fock_reference(
+    steps, reference
+) -> None:
+    assert _reference(_deck("basis=cc-pvtz", *steps)) == reference
+
+
 def test_set_directives_do_not_hide_the_level() -> None:
     text = _deck("gthresh,energy=1.d-8", "basis=cc-pVTZ-F12", "set,charge=0", "set,spin=1", "{rhf}", "{rccsd(t)-f12}")
     assert _level(text) == (["rccsd(t)-f12", "rccsd(t)-f12a", "rccsd(t)-f12b"], "cc-pvtz-f12", "r")
@@ -780,8 +804,11 @@ _UCC = ["uccsd(t)-f12", "uccsd(t)-f12a", "uccsd(t)-f12b"]
 _MRCI = ["mrci", "mrci+q"]
 
 
-def _lot(methods, basis, open_shell=None) -> dict:
-    return {"methods": methods, "basis": basis, "open_shell_variant": open_shell}
+_RHF_ROHF = ("restricted", "restricted_open")
+
+
+def _lot(methods, basis, open_shell=None, reference=None) -> dict:
+    return {"methods": methods, "basis": basis, "open_shell_variant": open_shell, "reference_spin_treatments": reference}
 
 
 def _mb(method, basis, *, refs=None) -> dict:
@@ -792,12 +819,12 @@ _MRCI_REFS = ["rhf", "casscf"]
 
 # ``parse_level_of_theory`` and ``parse_method_basis`` as returned for each log, whole.
 _LEVEL_AND_PAIR = {
-    "c4h6o/input.out": (_lot(_CC, "cc-pvtz-f12"), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
-    "ccsd_t_n2h4/input.out": (_lot(["ccsd(t)"], "aug-cc-pvqz"), _mb(None, "aug-cc-pvqz")),
-    "ch2co_ketene/input.out": (_lot(_CC, "cc-pvtz-f12"), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
-    "ch3_radical/input.out": (_lot(_UCC, "cc-pvtz-f12", "u"), _mb("uccsd(t)-f12", "cc-pvtz-f12")),
-    "ch4_closed_shell/input.out": (_lot(_CC, "cc-pvtz-f12"), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
-    "hcco_radical/input.out": (_lot(_UCC, "cc-pvtz-f12", "u"), _mb("uccsd(t)-f12", "cc-pvtz-f12")),
+    "c4h6o/input.out": (_lot(_CC, "cc-pvtz-f12", reference=_RHF_ROHF), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
+    "ccsd_t_n2h4/input.out": (_lot(["ccsd(t)"], "aug-cc-pvqz", reference=_RHF_ROHF), _mb(None, "aug-cc-pvqz")),
+    "ch2co_ketene/input.out": (_lot(_CC, "cc-pvtz-f12", reference=_RHF_ROHF), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
+    "ch3_radical/input.out": (_lot(_UCC, "cc-pvtz-f12", "u", _RHF_ROHF), _mb("uccsd(t)-f12", "cc-pvtz-f12")),
+    "ch4_closed_shell/input.out": (_lot(_CC, "cc-pvtz-f12", reference=_RHF_ROHF), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
+    "hcco_radical/input.out": (_lot(_UCC, "cc-pvtz-f12", "u", _RHF_ROHF), _mb("uccsd(t)-f12", "cc-pvtz-f12")),
     "molpro_TS_freq.out": (None, _mb(None, "aug-cc-pvtz")),
     "mrci/h_atom/input.out": (_lot(_MRCI, "cc-pvtz"), _mb("mrci", "cc-pvtz", refs=_MRCI_REFS)),
     "mrci/hydrazine_closed/input.out": (_lot(_MRCI, "cc-pvtz"), _mb("mrci", "cc-pvtz", refs=_MRCI_REFS)),
@@ -809,8 +836,8 @@ _LEVEL_AND_PAIR = {
         _lot(["mrci-f12", "mrci-f12+q"], "aug-cc-pvtz-f12"),
         _mb("mrci-f12", "aug-cc-pvtz-f12", refs=["hf", "casscf"]),
     ),
-    "thf_ring/input.out": (_lot(_CC, "cc-pvtz-f12"), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
-    "uccsd_t_optg/input.out": (_lot(["uccsd(t)"], "aug-cc-pvtz", "u"), _mb(None, "aug-cc-pvtz")),
+    "thf_ring/input.out": (_lot(_CC, "cc-pvtz-f12", reference=_RHF_ROHF), _mb("ccsd(t)-f12", "cc-pvtz-f12")),
+    "uccsd_t_optg/input.out": (_lot(["uccsd(t)"], "aug-cc-pvtz", "u", _RHF_ROHF), _mb(None, "aug-cc-pvtz")),
     "pdep/hydrazine_mrci/Data/N2H4/sp.out": (None, _mb("mrci", None)),
     "pdep/hydrazine_mrci/Data/TS1/sp.out": (None, _mb("mrci", None)),
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.214.1 - 2026-12-14
+
+No schema shape changed. `SpinTreatment` names the SCF reference of a level of theory: `restricted` (RHF), `unrestricted` (UHF) or `restricted_open` (ROHF); the coupled-cluster variant (Molpro `UCCSD(T)` or `RCCSD(T)`) is part of the method name, so both on an open shell are `restricted_open`. `level_of_theory_disagrees_with_artifact` gains the `component` value `spin_treatment`: a Molpro coupled-cluster deck whose SCF step is `hf`/`rhf`, or has no SCF card, runs on a restricted reference, so a declared `spin_treatment` other than `restricted` for a closed shell or `restricted_open` for an open shell is reported, with that single value as `observed_value`. A declared `unrestricted` no longer stands for a `U` method prefix; the method name alone is compared with `UCCSD(T)` or `RCCSD(T)`. No migration and no new environment variable.
+
 ## 0.214.0 - 2026-12-14
 
 No schema changed. New in `tckdb_schemas.fragments.kinetics_plog`: `kinetics_sum_warnings` (from the payload mapping or the model) and `KineticsSumWarning`, a named tuple of `field`, `code` and `context`. It lists the sum warnings the server stores with a kinetics record, in the server's order, so a producer sees them after `kinetics_sum_refusal` accepts the record. The backend stores its sum warnings from it; no code, context, order or outcome changed. No migration and no new environment variable.

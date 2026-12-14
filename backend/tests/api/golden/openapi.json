@@ -13555,12 +13555,13 @@
           "spin_treatment": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/tckdb_schemas__enums__SpinTreatment"
+                "$ref": "#/components/schemas/SpinTreatment"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The SCF reference: restricted (RHF), unrestricted (UHF), restricted_open (ROHF). A coupled-cluster variant such as Molpro UCCSD(T) or RCCSD(T) is part of the method, so on an ROHF reference it is restricted_open."
           }
         },
         "required": [
@@ -32571,7 +32572,7 @@
           "spin_treatment": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SpinTreatment-Output"
+                "$ref": "#/components/schemas/SpinTreatment"
               },
               {
                 "type": "null"
@@ -32839,7 +32840,7 @@
           "spin_treatment": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SpinTreatment-Output"
+                "$ref": "#/components/schemas/SpinTreatment"
               },
               {
                 "type": "null"
@@ -32991,12 +32992,13 @@
           "spin_treatment": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/tckdb_schemas__enums__SpinTreatment"
+                "$ref": "#/components/schemas/SpinTreatment"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The SCF reference: restricted (RHF), unrestricted (UHF), restricted_open (ROHF). A coupled-cluster variant such as Molpro UCCSD(T) or RCCSD(T) is part of the method, so on an ROHF reference it is restricted_open."
           }
         },
         "title": "LevelOfTheoryRef",
@@ -33244,7 +33246,7 @@
           "spin_treatment": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__db__models__common__SpinTreatment"
+                "$ref": "#/components/schemas/SpinTreatment"
               },
               {
                 "type": "null"
@@ -33479,7 +33481,7 @@
           "spin_treatment": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SpinTreatment-Output"
+                "$ref": "#/components/schemas/SpinTreatment"
               },
               {
                 "type": "null"
@@ -48976,7 +48978,7 @@
             "items": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/SpinTreatment-Output"
+                  "$ref": "#/components/schemas/SpinTreatment"
                 },
                 {
                   "type": "null"
@@ -69025,8 +69027,8 @@
         "title": "SpinKind",
         "type": "string"
       },
-      "SpinTreatment-Output": {
-        "description": "Spin treatment of the electronic-structure method.\n\nRestricted (R), unrestricted (U), and restricted-open-shell (RO) treatments\nof the same method/basis are genuinely different levels of theory —\ne.g. UCCSD(T) vs ROCCSD(T), or UB3LYP vs ROB3LYP — and differ at the\nkJ/mol level for radicals. Part of the level-of-theory identity so they\ndo not collapse to one row. ``unknown`` = not specified by the producer.",
+      "SpinTreatment": {
+        "description": "The SCF reference the method is built on.\n\n``restricted``: RHF/RKS. ``unrestricted``: UHF/UKS. ``restricted_open``: ROHF/ROKS. The correlated method's\nvariant on that reference belongs to the method name: Molpro RHF-UCCSD(T) and RHF-RCCSD(T) on an open shell are\nboth ``restricted_open``. ``unknown``: stated as unknown, or a reference that is none of the three (the CASSCF\nreference of MRCI or CASPT2); leave the field out when it is not stated. Part of the level-of-theory identity.",
         "enum": [
           "restricted",
           "unrestricted",
@@ -88710,17 +88712,6 @@
         "title": "PressureContext",
         "type": "string"
       },
-      "app__db__models__common__SpinTreatment": {
-        "description": "Spin treatment of the electronic-structure method.\n\nRestricted (R), unrestricted (U), and restricted-open-shell (RO) treatments\nof the same method/basis are genuinely different levels of theory —\ne.g. UCCSD(T) vs ROCCSD(T), or UB3LYP vs ROB3LYP — and differ at the\nkJ/mol level for radicals. Part of the level-of-theory identity so they\ndo not collapse to one row. ``unknown`` = not specified by the producer.",
-        "enum": [
-          "restricted",
-          "unrestricted",
-          "restricted_open",
-          "unknown"
-        ],
-        "title": "SpinTreatment",
-        "type": "string"
-      },
       "app__db__models__common__StructureSourceRole": {
         "description": "The role one pinned calculation plays in a determination.\n\nOne calculation can fill several roles; each is its own source row.",
         "enum": [
@@ -91765,17 +91756,6 @@
           "pressure_dependent"
         ],
         "title": "PressureContext",
-        "type": "string"
-      },
-      "tckdb_schemas__enums__SpinTreatment": {
-        "description": "Spin treatment of the electronic-structure method.",
-        "enum": [
-          "restricted",
-          "unrestricted",
-          "restricted_open",
-          "unknown"
-        ],
-        "title": "SpinTreatment",
         "type": "string"
       },
       "tckdb_schemas__enums__StructureSourceRole": {
@@ -120212,7 +120192,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/app__db__models__common__SpinTreatment"
+                  "$ref": "#/components/schemas/SpinTreatment"
                 },
                 {
                   "type": "null"
@@ -120665,7 +120645,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/app__db__models__common__SpinTreatment"
+                  "$ref": "#/components/schemas/SpinTreatment"
                 },
                 {
                   "type": "null"
