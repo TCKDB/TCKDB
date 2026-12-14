@@ -50,3 +50,24 @@ def test_the_drawn_molecule_carries_the_text_it_was_read_from() -> None:
 @pytest.mark.parametrize("smiles", ["C" * 1100])
 def test_a_structure_inchi_cannot_encode_keeps_the_smiles_fallback(smiles: str) -> None:
     assert GOLDEN[smiles]["key"].startswith("smiles:")
+
+
+def test_the_shared_functions_return_the_golden_rows() -> None:
+    from rdkit import Chem
+    from tckdb_schemas.chemistry import drawn_identity_mol_from_smiles, identity_key_of_smiles
+
+    def refusal(error: ValueError) -> str:
+        return corpus._refusal(error)
+
+    wrong = {}
+    for smiles, row in GOLDEN.items():
+        expected = None if row["key"] == "" or row["key"].startswith("smiles:") else row["key"]
+        try:
+            drawn, failed = Chem.MolToSmiles(drawn_identity_mol_from_smiles(smiles)), None
+        except ValueError as error:
+            drawn, failed = None, refusal(error)
+        if (identity_key_of_smiles(smiles), drawn) != (expected, row["drawn"]) or (failed or None) != (
+            row["refusal"] if drawn is None else None
+        ):
+            wrong[smiles] = (identity_key_of_smiles(smiles), drawn, failed)
+    assert wrong == {}
