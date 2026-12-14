@@ -373,15 +373,33 @@ export function RecordTable<R>({
                     return () => cell.removeAttribute("title")
                 } : undefined}
                 className={[column.type === "method" ? "record-table-method" : "", words ? "record-table-text" : "", numeric ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}>
-                {column.cell(row, context)}
+                {compact && words ? <span className="record-table-text-clip">{column.cell(row, context)}</span> : column.cell(row, context)}
                 {pad > 0 && <span className="record-table-num-pad" aria-hidden="true" data-point={point ? "" : undefined} style={{ "--pad": pad } as CSSProperties} />}
             </td>
         )
     }
 
+    // A compact row cuts its words cells short, so its details list their whole text.
+    const wordsList = (row: R, context: CellContext) => {
+        const wordsColumns = visible.filter((column) => column.type === "text" || column.type === "enum")
+        if (!compact || wordsColumns.length === 0) return null
+        return (
+            <dl className="record-table-detail-words">
+                {wordsColumns.map((column) => (
+                    <div key={column.id}>
+                        <dt>{column.header}</dt>
+                        <dd>{column.cell(row, context)}</dd>
+                    </div>
+                ))}
+            </dl>
+        )
+    }
+
     const detailRow = (key: string, row: R, members: readonly R[]) => detail && openRow === key && (
         <tr className="record-table-detail">
-            <td id={`${domId}-${key}`} colSpan={visible.length}><div className="record-table-detail-body">{detail(row, members)}</div></td>
+            <td id={`${domId}-${key}`} colSpan={visible.length}>
+                <div className="record-table-detail-body">{wordsList(row, contextFor(key))}{detail(row, members)}</div>
+            </td>
         </tr>
     )
 
