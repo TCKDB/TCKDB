@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta
@@ -156,7 +157,11 @@ def test_script_plan_writes_nothing_and_commit_queues_one_job_naming_no_primary_
     assert code == 0
     assert _job_count(db_session, a) == 1 and _job_count(db_session, b) == 0 and _job_count(db_session, d) == 1
     assert f"skipped (a job is already queued or running): {d.public_ref}" in out.out
-    assert f" {a.id}" not in out.out.replace(a.public_ref, "")
+    listed = [line for line in out.out.splitlines() if line.startswith("  ")]
+    for ref in (a.public_ref, b.public_ref, c.public_ref, d.public_ref):
+        listed = [line.replace(ref, "") for line in listed]
+    # Count lines ("Queued 1 job(s)") are not listings; only a listed line could leak a row id.
+    assert listed and not any(re.search(rf"\b{a.id}\b", line) for line in listed), listed
 
 
 def test_script_refuses_a_requester_who_is_not_an_admin_with_exit_2(db_session, monkeypatch, capsys):
