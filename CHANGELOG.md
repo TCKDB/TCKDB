@@ -25,7 +25,6 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
-## Web UI: the Level of theory and program filters list each value once (Unreleased)
 ## Backend: a kinetics contribution bundle carries the whole rate (Unreleased)
 
 - Exporting a `plog`, `multi_plog`, `chebyshev`, `multi_arrhenius`, `lindemann`, `troe` or `sri` record used to abort
