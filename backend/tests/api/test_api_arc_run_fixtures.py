@@ -269,3 +269,33 @@ def test_arc_run_thermo_and_statmech_source_geometry_check_passes(scenario, clie
         key: EvidenceOutcome.not_applicable if key[1] in single_atoms else EvidenceOutcome.passed for key in seen
     }
     assert seen == expected
+
+
+def test_arc_run_rejected_rotor_statmech_has_no_scan_source_to_find(client, db_session) -> None:
+    """A statmech whose only rotors the producer rejected is not judged on scan evidence."""
+    from app.db.models.statmech import Statmech
+    from app.services.trust.evaluator import evaluate_computed_statmech
+    from app.services.trust.models import EvidenceOutcome
+
+    (payload_file,) = (ARC_RUNS_DIR / "rotor_scan_7" / "tckdb_payloads").rglob("*.payload.json")
+    payload = json.loads(payload_file.read_text(encoding="utf-8"))
+    resp = client.post("/api/v1/uploads/computed-reaction", json=payload)
+    assert 200 <= resp.status_code < 300, resp.text[:2000]
+
+    check = "scan_source_present_if_torsions_present"
+    rejected_only: list[EvidenceOutcome] = []
+    scanned: list[EvidenceOutcome] = []
+    for statmech_id in resp.json()["statmech_ids"]:
+        statmech = db_session.get(Statmech, statmech_id)
+        if not statmech.torsions:
+            continue
+        outcome = evaluate_computed_statmech(db_session, statmech_id).checks[check]
+        if all(t.invalidated_reason is not None for t in statmech.torsions):
+            rejected_only.append(outcome)
+        elif all(t.invalidated_reason is None for t in statmech.torsions):
+            scanned.append(outcome)
+
+    assert rejected_only, "the fixture must carry a statmech whose only torsions were rejected"
+    assert scanned, "the fixture must carry a statmech with treated, scanned torsions"
+    assert set(rejected_only) == {EvidenceOutcome.not_applicable}
+    assert set(scanned) == {EvidenceOutcome.passed}
