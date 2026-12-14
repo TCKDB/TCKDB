@@ -393,6 +393,7 @@ describe("EnergyProfile", () => {
             level_of_theory: { level_of_theory_ref: "lot_none", method: "wb97xd", basis: "def2tzvp" },
             energy_types: ["optimization"],
             versions: ["16"],
+            largest_difference_hartree: 0,
             calculations: [
                 sameCalc("reactant", "calc_opt_ra", -40.1, "spe_a"),
                 sameCalc("reactant", "calc_opt_rb", -75.2, "spe_b"),
@@ -401,12 +402,18 @@ describe("EnergyProfile", () => {
             ],
         }
 
+        it("states the largest point difference when the energies are not identical", async () => {
+            mount(read({ profiles: [{ ...FIRST, same_energies_from: [{ ...SAME, largest_difference_hartree: 4e-7 }] }] }))
+            await loaded()
+            expect(screen.getByText(/Optimisation final energies at/)).toHaveTextContent("give the same energies, with every point within 0.0000004 hartree.")
+        })
+
         it("names the calculations that give the same energies, each linked, and offers one profile", async () => {
             mount(read({ profiles: [{ ...FIRST, same_energies_from: [SAME] }] }))
             await loaded()
             expect(screen.queryByLabelText("Profile")).toBeNull()
             expect(screen.getByText(/Optimisation final energies at/)).toHaveTextContent(
-                "Optimisation final energies at wb97xd/def2tzvp, with no spin treatment stated, give the same energies (each within 0.000001 hartree).",
+                "Optimisation final energies at wb97xd/def2tzvp, with no spin treatment stated, give the same energies, to every recorded digit.",
             )
             const disclosure = screen.getByText("Calculations that give the same energies").closest("details") as HTMLElement
             const hrefs = within(disclosure).getAllByRole("link").map((link) => link.getAttribute("href"))

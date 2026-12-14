@@ -60,6 +60,7 @@ const sameEnergiesSchema = z.object({
     level_of_theory: levelOfTheorySchema,
     energy_types: z.array(energyType),
     versions: z.array(z.string().nullable()),
+    largest_difference_hartree: z.number(),
     calculations: z.array(sameEnergiesCalculationSchema),
 }).passthrough()
 

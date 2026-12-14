@@ -109,6 +109,8 @@ class EnergyProfileSameEnergies(BaseModel):
     level_of_theory: LevelOfTheorySummary
     energy_types: list[Literal["single_point", "optimization"]]
     versions: list[str | None]
+    #: The largest difference, in hartree, between a point here and the matching point of the profile carrying this block.
+    largest_difference_hartree: float
     #: Reactants, transition state, products. Listed, never used for the profile that carries this block.
     calculations: list[EnergyProfileSameEnergiesCalculation]
 

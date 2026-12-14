@@ -103,14 +103,14 @@ describe("profile matching", () => {
     })
 
     it("also returns the profile that lists the group's level as giving the same energies", () => {
-        const absorbing = profile(lotB, "Gaussian", ["16"], [{ level_of_theory: lotA, versions: ["16"], energy_types: ["optimization"], calculations: [] }])
+        const absorbing = profile(lotB, "Gaussian", ["16"], [{ level_of_theory: lotA, versions: ["16"], energy_types: ["optimization"], largest_difference_hartree: 0, calculations: [] }])
         expect(profilesOfGroup(group, [absorbing])).toEqual([absorbing])
         expect(profileAtGroupLevel(group, absorbing)).toBe(false)
         expect(profileAtGroupLevel(group, right)).toBe(true)
     })
 
     it("does not return a profile for a listed level of another version, program or level", () => {
-        const listed = (level: object, versions: (string | null)[]) => [{ level_of_theory: level, versions, energy_types: ["optimization"], calculations: [] }]
+        const listed = (level: object, versions: (string | null)[]) => [{ level_of_theory: level, versions, energy_types: ["optimization"], largest_difference_hartree: 0, calculations: [] }]
         expect(profilesOfGroup(group, [profile(lotB, "Gaussian", ["16"], listed(lotA, ["09"]))])).toHaveLength(0)
         expect(profilesOfGroup(group, [profile(lotB, "Orca", ["16"], listed(lotA, ["16"]))])).toHaveLength(0)
         expect(profilesOfGroup(group, [profile(lotB, "Gaussian", ["16"], listed({ ...lotA, level_of_theory_ref: "lot_other" }, ["16"]))])).toHaveLength(0)

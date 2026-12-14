@@ -42,8 +42,12 @@ export function energyTypesWords(codes: readonly string[]): string {
     return codes.map((code) => plural(energyTypeWord(code))).join(" and ")
 }
 
-/** The tolerance the served same-energies lists are held to, in hartree. */
-export const SAME_ENERGY_TOLERANCE_TEXT = "0.000001"
+/** How closely two profiles' energies agree, from the largest point difference in hartree. */
+export function sameEnergiesAgreement(largestDifferenceHartree: number): string {
+    if (largestDifferenceHartree === 0) return "to every recorded digit"
+    const text = largestDifferenceHartree.toFixed(12).replace(/0+$/, "")
+    return `with every point within ${text} hartree`
+}
 
 export function roleWord(code: string): string {
     return ROLE_WORDS[code] ?? code.replaceAll("_", " ")

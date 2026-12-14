@@ -442,6 +442,10 @@ def _absorb_unstated_spin(
                         level_of_theory=other.level_of_theory,
                         energy_types=list(other.energy_types),
                         versions=list(other.versions),
+                        largest_difference_hartree=max(
+                            abs(pa.energy - pb.energy)
+                            for pa, pb in zip(_profile_points(kept), _profile_points(other), strict=True)
+                        ),
                         calculations=[
                             EnergyProfileSameEnergiesCalculation(
                                 role=p.role,

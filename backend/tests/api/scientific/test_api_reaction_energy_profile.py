@@ -972,6 +972,7 @@ def test_an_unstated_spin_profile_with_the_same_energies_is_listed_under_the_sta
     assert same["level_of_theory"]["level_of_theory_ref"] == w["no_spin"].public_ref
     assert same["level_of_theory"]["spin_treatment"] is None
     assert same["energy_types"] == ["optimization"] and same["versions"] == ["6.0"]
+    assert same["largest_difference_hartree"] == 0.0
     listed = [(c["role"], c["calculation_ref"], c["electronic_energy_hartree"]) for c in same["calculations"]]
     assert listed == [
         ("reactant", opts["closed_r"].public_ref, -40.0),
@@ -992,7 +993,8 @@ def test_absorbing_needs_every_point_within_the_tolerance(client, db_session, ar
     profiles = client.get(url(w["rxn"])).json()["profiles"]
     if merged:
         (profile,) = profiles
-        assert len(profile["same_energies_from"]) == 1
+        (same,) = profile["same_energies_from"]
+        assert same["largest_difference_hartree"] == pytest.approx(shift, abs=1e-9)
     else:
         assert len(profiles) == 2
         assert all(p["same_energies_from"] == [] for p in profiles)

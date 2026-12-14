@@ -25,7 +25,7 @@ import {
     programText,
     relativeKjText,
     roleWord,
-    SAME_ENERGY_TOLERANCE_TEXT,
+    sameEnergiesAgreement,
     transitionStateNamer,
     UNAVAILABLE_WORDS,
 } from "../domain/energyProfile"
@@ -235,7 +235,7 @@ function SameEnergies({ same, labels, pointOf }: { same: EnergyProfileSameEnergi
     return (
         <div className="energy-profile-same">
             <p className="note">
-                {kinds.charAt(0).toUpperCase() + kinds.slice(1)} at <LevelLabel levelOfTheory={same.level_of_theory} plain />, with no spin treatment stated, give the same energies (each within {SAME_ENERGY_TOLERANCE_TEXT} hartree).
+                {kinds.charAt(0).toUpperCase() + kinds.slice(1)} at <LevelLabel levelOfTheory={same.level_of_theory} plain />, with no spin treatment stated, give the same energies, {sameEnergiesAgreement(same.largest_difference_hartree)}.
             </p>
             <Disclosure summary="Calculations that give the same energies" count={same.calculations.length}>
                 <ul className="energy-profile-same-list">
