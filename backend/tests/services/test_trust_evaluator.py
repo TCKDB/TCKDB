@@ -104,6 +104,7 @@ from app.services.trust import (
     COMPUTED_STATMECH,
     COMPUTED_THERMO,
     COMPUTED_TRANSPORT,
+    COMPUTED_TS_STATMECH,
     EvidenceBadge,
     EvidenceEvaluation,
     EvidenceOutcome,
@@ -2014,6 +2015,171 @@ class TestSpeciesRecordSourceGeometryResolution:
         opt = _make_minimal_opt_calc(db_session, geom_validation=None)
         geometry_kit.link(db_session, record, opt, geometry_kit.opt_role)
         assert _record_geometry_checks(db_session, geometry_kit, record)[_PRESENT] is EvidenceOutcome.missing
+
+
+_STATMECH_KIT = _SPECIES_RECORD_KITS["statmech"]
+
+
+def _scan_on(db_session, parent, **kwargs):
+    return _make_dependent_calc(
+        db_session,
+        calc_type=CalculationType.scan,
+        parent=parent,
+        role=CalculationDependencyRole.scan_parent,
+        **kwargs,
+    )
+
+
+def _statmech_with_sources(db_session, *sources):
+    """A statmech record linking each ``(calc, role)`` in ``sources``."""
+    record = _STATMECH_KIT.make(db_session)
+    for calc, role in sources:
+        _STATMECH_KIT.link(db_session, record, calc, role)
+    return record
+
+
+class TestStatmechScanSourceGeometry:
+    """A scan source of a species-owned statmech record is judged on its scan_parent optimization."""
+
+    def test_scan_on_a_validated_parent_rests_on_that_parent(self, db_session):
+        parent = _make_minimal_opt_calc(db_session)
+        record = _statmech_with_sources(
+            db_session,
+            (parent, StatmechCalculationRole.opt),
+            (_scan_on(db_session, parent), StatmechCalculationRole.scan),
+        )
+
+        checks = _record_geometry_checks(db_session, _STATMECH_KIT, record)
+        assert checks[_PRESENT] is EvidenceOutcome.passed
+        assert checks[_NOT_FAILED] is None
+
+    def test_scan_on_a_parent_that_is_not_a_source_reads_that_parent(self, db_session):
+        parent = _make_minimal_opt_calc(db_session)
+        record = _statmech_with_sources(
+            db_session, (_scan_on(db_session, parent), StatmechCalculationRole.scan)
+        )
+
+        assert _record_geometry_checks(db_session, _STATMECH_KIT, record)[_PRESENT] is EvidenceOutcome.passed
+
+    @pytest.mark.parametrize(
+        "validation",
+        [None, ValidationStatus.passed, ValidationStatus.warning, ValidationStatus.fail],
+    )
+    def test_scan_outcome_matches_its_parent_alone(self, db_session, validation):
+        parent = _make_minimal_opt_calc(db_session, geom_validation=validation)
+        via_scan = _statmech_with_sources(
+            db_session, (_scan_on(db_session, parent), StatmechCalculationRole.scan)
+        )
+        alone = _statmech_with_sources(
+            db_session, (_make_minimal_opt_calc(db_session, geom_validation=validation), StatmechCalculationRole.opt)
+        )
+
+        assert _record_geometry_checks(db_session, _STATMECH_KIT, via_scan) == _record_geometry_checks(
+            db_session, _STATMECH_KIT, alone
+        )
+
+    def test_scan_does_not_borrow_a_sibling_opt(self, db_session):
+        sibling = _make_minimal_opt_calc(db_session)
+        unvalidated = _make_minimal_opt_calc(db_session, geom_validation=None)
+        record = _statmech_with_sources(
+            db_session,
+            (sibling, StatmechCalculationRole.opt),
+            (_scan_on(db_session, unvalidated), StatmechCalculationRole.scan),
+        )
+
+        assert _record_geometry_checks(db_session, _STATMECH_KIT, record)[_PRESENT] is EvidenceOutcome.missing
+
+    def test_scan_without_scan_parent_is_missing(self, db_session):
+        scan = _make_dependent_calc(db_session, calc_type=CalculationType.scan, natoms=3)
+        alone = _statmech_with_sources(db_session, (scan, StatmechCalculationRole.scan))
+        assert _record_geometry_checks(db_session, _STATMECH_KIT, alone)[_PRESENT] is EvidenceOutcome.missing
+
+        beside = _statmech_with_sources(
+            db_session,
+            (_make_minimal_opt_calc(db_session), StatmechCalculationRole.opt),
+            (scan, StatmechCalculationRole.scan),
+        )
+        assert _record_geometry_checks(db_session, _STATMECH_KIT, beside)[_PRESENT] is EvidenceOutcome.missing
+
+    def test_scan_on_another_entrys_opt_is_missing(self, db_session):
+        stray = _scan_on(
+            db_session,
+            _make_minimal_opt_calc(db_session),
+            species_entry_id=_make_species_entry(db_session, _make_species(db_session)).id,
+        )
+        record = _statmech_with_sources(db_session, (stray, StatmechCalculationRole.scan))
+
+        assert _record_geometry_checks(db_session, _STATMECH_KIT, record)[_PRESENT] is EvidenceOutcome.missing
+
+    def test_scan_on_a_ts_owned_opt_is_missing(self, db_session):
+        ts_opt = _make_ts_owned_calc(db_session, CalculationType.opt)
+        db_session.add(
+            CalculationGeometryValidation(
+                calculation_id=ts_opt.id,
+                validation_status=ValidationStatus.passed,
+                species_smiles="CCO",
+                is_isomorphic=True,
+            )
+        )
+        db_session.flush()
+        scan = _scan_on(
+            db_session,
+            ts_opt,
+            species_entry_id=_make_species_entry(db_session, _make_species(db_session)).id,
+        )
+        record = _statmech_with_sources(db_session, (scan, StatmechCalculationRole.scan))
+
+        assert _record_geometry_checks(db_session, _STATMECH_KIT, record)[_PRESENT] is EvidenceOutcome.missing
+
+    def test_scan_on_a_composite_parent_is_left_out(self, db_session):
+        composite = _make_dependent_calc(db_session, calc_type=CalculationType.composite)
+        record = _statmech_with_sources(
+            db_session, (_scan_on(db_session, composite), StatmechCalculationRole.scan)
+        )
+
+        assert _record_geometry_checks(db_session, _STATMECH_KIT, record)[_PRESENT] is (
+            EvidenceOutcome.not_applicable
+        )
+
+    def test_withholding_the_scan_parent_does_not_raise_the_score(self, db_session):
+        from app.services.selection_kernel.evidence_view import evidence_subject
+
+        parent = _make_minimal_opt_calc(db_session)
+        record = _statmech_with_sources(
+            db_session, (_scan_on(db_session, parent), StatmechCalculationRole.scan)
+        )
+        db_session.refresh(record)
+
+        shown = _STATMECH_KIT.loaded(record)
+        withheld = _STATMECH_KIT.loaded(evidence_subject(record, {parent.public_ref}))
+        assert shown.checks[_PRESENT] is EvidenceOutcome.passed
+        assert withheld.checks[_PRESENT] is EvidenceOutcome.missing
+        assert withheld.evidence_completeness <= shown.evidence_completeness
+
+    def test_statmech_without_scans_is_unchanged(self, db_session):
+        opt = _make_minimal_opt_calc(db_session)
+        record = _statmech_with_sources(
+            db_session,
+            (opt, StatmechCalculationRole.opt),
+            (_freq_on(db_session, opt), StatmechCalculationRole.freq),
+        )
+
+        assert _record_geometry_checks(db_session, _STATMECH_KIT, record)[_PRESENT] is EvidenceOutcome.passed
+
+    def test_kinetics_scan_source_is_not_followed(self, db_session):
+        kinetics = _make_kinetics(db_session)
+        scan = _scan_on(db_session, _make_minimal_opt_calc(db_session), natoms=3)
+        _link(db_session, kinetics, scan, KineticsCalculationRole.reactant_energy)
+
+        assert _source_geometry_checks(db_session, kinetics)[_PRESENT] is EvidenceOutcome.missing
+
+    def test_statmech_explain_names_the_scan_parent(self):
+        for rubric in (COMPUTED_STATMECH, COMPUTED_TS_STATMECH):
+            explain = {
+                check.name: check.explain for check in rubric.checks
+            }[_PRESENT]
+            assert "scan_parent" in explain
+            assert "A scan source reaches no opt" not in explain
 
 
 # ---------------------------------------------------------------------------
