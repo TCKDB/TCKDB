@@ -34,6 +34,11 @@ dataset must never require a code release.
 - On a phone the table scrolls inside its own box with the Kind column and the group's name kept in view.
 - No backend, schema or contract change.
 
+## Backend: a program has one canonical name (Unreleased)
+
+- A program is stored under one name however it was spelled in a deposit: `qchem`, `QChem` and `q-chem` are `Q-Chem`, and the same holds for Gaussian, ORCA, Molpro, Psi4, xtb, Arkane, CFOUR, TeraChem, NWChem and TURBOMOLE. A release's version is only the version (`Q-Chem 6.1` is `6.1`), so one Q-Chem release is one row whichever way it was declared. The software's public ref follows the name, so a row stored under another spelling (`qchem`) needs its name and ref updated together; stored rows are not changed.
+- Reads and exports keep their shapes. No migration and no new environment variable. `tckdb-schemas` 0.211.3, `tckdb-client` unchanged. Producer contract regenerated.
+
 ## Backend: an additive kinetics component is never a reaction's whole rate (Unreleased)
 
 - A CHEMKIN or Cantera export no longer writes an additive component as a reaction's rate. A reaction with one complete record and components exports the complete record (it was refused as ambiguous); a reaction with only components is a `kinetics` gap with reason `additive_component_not_total_rate` and writes no line; components left out beside a written complete record are a `kinetics_additive_left_out` gap, and a reaction whose complete records are all reference tier keeps its `only_reference_tier` gap (a reference-tier component is neither counted in `reference_tier` nor offered to name); naming a component in `kinetics_refs` is 422 `export_ref_unmatched`. The rate plan also withholds any component that reaches it. The NDJSON export and the ML dataset still list every record. Ordering among complete records is unchanged.
