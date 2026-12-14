@@ -105,6 +105,15 @@ export type FacetDef<R> = {
     emptyNote?: string
     /** Offered inside "More filters" rather than as a button of its own. */
     more?: boolean
+    /** The id of a facet whose older link values this facet may take, when that facet's own `legacy` reads none of them. */
+    adopts?: string
+    /**
+     * The tokens an unticked option may be listed under, given what is ticked in the other facets (by facet id); null
+     * when every option may be. An option outside the set is listed only while ticked.
+     */
+    within?: (rows: readonly R[], filters: Readonly<Record<string, readonly string[]>>) => ReadonlySet<string> | null
+    /** The facet has no button while no record gives it an option and nothing is ticked. */
+    hideEmpty?: boolean
 }
 
 export const facetColumnId = (facetId: string): string => `facet:${facetId}`
