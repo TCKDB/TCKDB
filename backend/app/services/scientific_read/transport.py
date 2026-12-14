@@ -77,10 +77,10 @@ from app.services.scientific_read.species_identity import (
     species_entry_label_for,
 )
 from app.services.scientific_read.supersession import fetch_supersession_notices
+from app.services.scientific_read.trust_floor import evaluate_shown_transport
 from app.services.trust import (
     TrustFragment,
     build_trust_fragment,
-    evaluate_loaded_transport,
 )
 
 # Public include tokens shared by every scientific transport surface —
@@ -322,7 +322,7 @@ def build_transport_trust_fragment(
     review_status: RecordReviewStatus | None = None,
 ) -> TrustFragment:
     """Build the read-layer trust fragment for a transport record."""
-    evaluation = evaluate_loaded_transport(transport)
+    evaluation = evaluate_shown_transport(transport)
     return build_trust_fragment(evaluation, review_status=review_status)
 
 

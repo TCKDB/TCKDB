@@ -124,10 +124,10 @@ from app.services.scientific_read.species_identity import (
     species_entry_label_for,
 )
 from app.services.scientific_read.supersession import fetch_supersession_notices
+from app.services.scientific_read.trust_floor import evaluate_shown_statmech
 from app.services.trust import (
     TrustFragment,
     build_trust_fragment,
-    evaluate_loaded_statmech,
 )
 
 # ---------------------------------------------------------------------------
@@ -487,7 +487,7 @@ def build_statmech_trust_fragment(
     review_status: RecordReviewStatus | None = None,
 ) -> TrustFragment:
     """Build the read-layer trust fragment for a statmech record."""
-    evaluation = evaluate_loaded_statmech(statmech)
+    evaluation = evaluate_shown_statmech(statmech)
     return build_trust_fragment(evaluation, review_status=review_status)
 
 

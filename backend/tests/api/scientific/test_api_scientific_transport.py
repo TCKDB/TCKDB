@@ -464,7 +464,7 @@ def test_detail_include_trust_does_not_mutate_transport(client, db_session):
 def test_detail_trust_path_uses_loaded_evaluator(
     client, db_session, monkeypatch
 ):
-    from app.services.scientific_read import transport as transport_service
+    from app.services.scientific_read import trust_floor
     from app.services.trust import evaluate_loaded_transport
 
     _, _, tr = _make_transport(db_session)
@@ -476,7 +476,7 @@ def test_detail_trust_path_uses_loaded_evaluator(
         return evaluate_loaded_transport(transport)
 
     monkeypatch.setattr(
-        transport_service,
+        trust_floor,
         "evaluate_loaded_transport",
         counted_loaded_evaluator,
     )
