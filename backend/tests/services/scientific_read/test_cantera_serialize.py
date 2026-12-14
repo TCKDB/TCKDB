@@ -15,7 +15,13 @@ import yaml
 from app.api.error_contract import CodedValueError
 from app.chemistry.arrhenius import arrhenius_k
 from app.chemistry.network_kinetics_eval import PlogEntry, evaluate_chebyshev, evaluate_plog
-from app.db.models.common import ArrheniusAUnits, KineticsDirection, KineticsModelKind, MoleculeKind
+from app.db.models.common import (
+    ArrheniusAUnits,
+    KineticsDirection,
+    KineticsModelKind,
+    KineticsRepresentationRole,
+    MoleculeKind,
+)
 from app.services.scientific_read.cantera_serialize import (
     CANTERA_FILE,
     thermo_cantera_incompatibilities,
@@ -531,6 +537,10 @@ def _gap_details(export) -> list[tuple[str, str, str]]:
             "SRI record states only one of d and e",
         ),
         (lambda: rate(a=None), "no pre-exponential factor recorded"),
+        (
+            lambda: rate(representation_role=KineticsRepresentationRole.additive_component),
+            "an additive component is one term of a summed rate, not the reaction's rate",
+        ),
         (
             lambda: rate(is_third_body=True, third_body_efficiencies=[efficiency(4, float("nan"))]),
             "a rate parameter is missing or not finite",

@@ -227,8 +227,41 @@ SUBRESULT_TYPES = {
     "path-search-result": ("path_search",),
     "path-search-points": ("path_search",),
     "opt-result": ("opt",),
+    "wavefunction-diagnostic": ("sp",),
+    "scf-stability": ("sp",),
+    "geometry-validation": ("opt",),
+    "irc": ("irc",),
+    "scan": ("scan",),
+    "path-search": ("path_search",),
 }
 CALCULATION_TYPES = ("opt", "freq", "sp", "irc", "scan", "path_search", "conf", "composite")
+
+#: Calculation sub-route -> (``available_sections`` flag that says the calculation holds it, whether only its own types can).
+SUBRESULT_FLAGS = {
+    "sp-result": ("has_results", True),
+    "opt-result": ("has_results", True),
+    "freq-result": ("has_results", True),
+    "hessian": ("has_hessian", False),
+    "wavefunction-diagnostic": ("has_wavefunction_diagnostic", False),
+    "geometry-validation": ("has_geometry_validation", False),
+    "scf-stability": ("has_scf_stability", False),
+    "scan-result": ("has_scan", False),
+    "scan-points": ("has_scan", False),
+    "scan-coordinates": ("has_scan", False),
+    "irc-result": ("has_irc", False),
+    "irc-points": ("has_irc", False),
+    "path-search-result": ("has_path_search", False),
+    "path-search-points": ("has_path_search", False),
+    "irc": ("has_irc", False),
+    "scan": ("has_scan", False),
+    "path-search": ("has_path_search", False),
+}
+#: Sub-routes that answer 200 for a calculation holding nothing, so they keep their first candidate when none holds one.
+SUBRESULT_ALWAYS_ANSWERED = frozenset({"scf-stability"})
+CALCULATION_SEARCH = f"{SCI}/calculations/search"
+CALCULATION_DETAIL = f"{SCI}/calculations/{{calculation_ref_or_id}}"
+CALCULATION_LIST = f"{API}/calculations"
+SEARCH_PAGE = 50
 
 #: Every subject kind the run reports, and the sentence coverage.md uses when the instance holds none.
 SUBJECT_ABSENT = {
@@ -627,14 +660,62 @@ class Skip(Exception):
         self.reason = reason
 
 
+@dataclass(frozen=True)
+class CalcRow:
+    """One calculation: its ref, which result sections it holds, and its integer id when the legacy list gave it."""
+
+    calculation_id: int | None
+    ref: str
+    sections: dict
+
+
+@dataclass
+class Holders:
+    """Calculations found to hold a result, how many were checked, and why the search stopped."""
+
+    rows: list[CalcRow]
+    checked: int
+    stop: str  # found | budget | exhausted | failed | unavailable
+
+
+def calc_row(record: Any, ident: int | None = None) -> CalcRow | None:
+    """A calculation record's ref and sections; its integer id is never read from the record, which hides it."""
+    core = record.get("calculation") if isinstance(record, dict) else None
+    sections = record.get("available_sections") if isinstance(record, dict) else None
+    if not isinstance(core, dict) or not isinstance(sections, dict) or not isinstance(core.get("calculation_ref"), str):
+        return None
+    return CalcRow(ident, core["calculation_ref"], sections)
+
+
+def sub_result_shape(route: Route) -> tuple[str, bool] | None:
+    """The sub-result name and whether the route is on the scientific surface, for a calculation sub-result route."""
+    parts = route.path.split("/")
+    if route.method != "GET" or len(route.path_params) != 1:
+        return None
+    if len(parts) == 6 and parts[3] == "calculations" and parts[5] in SUBRESULT_FLAGS and not route.path.startswith(SCI + "/"):
+        return parts[5], False
+    if len(parts) == 7 and route.path.startswith(SCI + "/calculations/") and parts[6] in SUBRESULT_FLAGS:
+        return parts[6], True
+    return None
+
+
 class Context:
     """What the run has learned about the instance: subjects, refs seen, ids seen."""
 
-    def __init__(self, runner: Runner, routes: list[Route], max_probe: int, openapi: dict | None = None):
+    def __init__(self, runner: Runner, routes: list[Route], max_probe: int, openapi: dict | None = None, max_calc_pages: int = 20):
         self.runner = runner
         self.schemas = (openapi or {}).get("components", {}).get("schemas", {})
         self.routes = {route.key: route for route in routes}
         self.max_probe = max_probe
+        self.max_calc_pages = max_calc_pages
+        self.calc_pages: dict[str, list[list[CalcRow]]] = {}
+        self.calc_id_pages: dict[str, list[list[int]]] = {}
+        self.calc_totals: dict[str, int] = {}
+        self.calc_detail: dict[int, CalcRow | None] = {}
+        self.calc_listed: set[tuple[str, bool]] = set()
+        self.calc_failed: set[tuple[str, bool]] = set()
+        self.calc_working: dict[bool, bool | None] = {False: None, True: None}
+        self.holders_cache: dict[tuple, Holders] = {}
         self.subjects: dict[str, dict | None] = dict.fromkeys(SUBJECT_ABSENT)
         self.pick: dict[str, str] = {}
         self.pool: dict[str, list[str]] = {}
@@ -1068,6 +1149,172 @@ class Context:
             if ids:
                 self.calc_by_type[kind] = ids
 
+    def calc_search_types(self, legacy: bool = False) -> list[str]:
+        route = self.routes.get(("GET", CALCULATION_LIST if legacy else CALCULATION_SEARCH))
+        name = "type" if legacy else "calculation_type"
+        param = next((p for p in route.query_params if p["name"] == name), None) if route else None
+        return (self.enum_values(param.get("schema", {})) if param else []) or list(CALCULATION_TYPES)
+
+    def calc_unreadable(self, kind: str, legacy: bool) -> None:
+        """A read that failed: the first one of its source means the source is unusable, a later one skips the rest of the type."""
+        self.calc_listed.add((kind, legacy))
+        if self.calc_working[legacy] is None:
+            self.calc_working[legacy] = False
+        else:
+            self.calc_failed.add((kind, legacy))
+
+    def read_calc_page(self, kind: str, legacy: bool = False) -> None:
+        """Read the next page of one calculation type, newest first; the pages are kept, so a page is asked for once.
+
+        The scientific search shows the sections of 50 calculations per page. The legacy list shows ids only,
+        oldest first, so its pages are taken from the end.
+        """
+        if legacy:
+            self.read_id_page(kind)
+            return
+        pages = self.calc_pages.setdefault(kind, [])
+        params = {"calculation_type": kind, "limit": SEARCH_PAGE, "offset": len(pages) * SEARCH_PAGE}
+        reply = self.runner.call("GET", CALCULATION_SEARCH, params=params)
+        body = reply.json() if reply.ok else None
+        records = body.get("records") if isinstance(body, dict) else None
+        if not isinstance(records, list):
+            self.calc_unreadable(kind, False)
+            return
+        self.calc_working[False] = True
+        pages.append([row for row in map(calc_row, records) if row])
+        if len(records) < SEARCH_PAGE:
+            self.calc_listed.add((kind, False))
+
+    def read_id_page(self, kind: str) -> None:
+        pages = self.calc_id_pages.setdefault(kind, [])
+        if kind not in self.calc_totals:
+            reply = self.runner.call("GET", CALCULATION_LIST, params={"type": kind, "limit": 1})
+            body = reply.json() if reply.ok else None
+            total = body.get("total") if isinstance(body, dict) else None
+            if not isinstance(total, int) or isinstance(total, bool):
+                self.calc_unreadable(kind, True)
+                return
+            self.calc_totals[kind] = total
+        remaining = self.calc_totals[kind] - len(pages) * SEARCH_PAGE
+        if remaining <= 0:
+            self.calc_listed.add((kind, True))
+            return
+        size = min(SEARCH_PAGE, remaining)
+        reply = self.runner.call("GET", CALCULATION_LIST, params={"type": kind, "skip": remaining - size, "limit": size})
+        body = reply.json() if reply.ok else None
+        items = body.get("items") if isinstance(body, dict) else None
+        if not isinstance(items, list):
+            self.calc_unreadable(kind, True)
+            return
+        self.calc_working[True] = True
+        pages.append(sorted((i["id"] for i in items if isinstance(i, dict) and isinstance(i.get("id"), int)), reverse=True))
+        if size == remaining:
+            self.calc_listed.add((kind, True))
+
+    def read_calc_detail(self, ident: int) -> CalcRow | None:
+        """A calculation's ref and sections by integer id; read once. ``None`` when the read failed."""
+        if ident not in self.calc_detail:
+            reply = self.runner.call("GET", f"{SCI}/calculations/{ident}")
+            body = reply.json() if reply.ok else None
+            row = calc_row(body.get("record") if isinstance(body, dict) else None, ident)
+            self.calc_detail[ident] = row
+            if row is None and not any(self.calc_detail.values()):
+                self.calc_working[True] = False
+        return self.calc_detail[ident]
+
+    def holders(self, flag: str, types: tuple[str, ...], strict: bool, legacy: bool = False) -> Holders:
+        """Calculations whose ``available_sections`` has ``flag`` set: ``types`` are searched first, newest first.
+
+        At most ``max_calc_pages`` pages of 50 calculations are examined, cached pages included; a page or a
+        calculation read for one flag is reused, not read again, by the next. ``legacy`` asks for integer ids, which
+        the scientific reads hide, from the legacy list and reads each calculation's sections by that id.
+        """
+        key = (flag, types, strict, legacy)
+        if key not in self.holders_cache:
+            self.holders_cache[key] = self.find_holders(flag, types, strict, legacy)
+        return self.holders_cache[key]
+
+    def find_holders(self, flag: str, types: tuple[str, ...], strict: bool, legacy: bool = False) -> Holders:
+        listed = self.calc_search_types(legacy)
+        order = [kind for kind in [*types, *([] if strict else listed)] if kind in listed]
+        order = list(dict.fromkeys(order))
+        seen: set[Any] = set()
+        found: list[CalcRow] = []
+        budget = self.max_calc_pages
+        stop = "exhausted"
+        limit = max(self.max_probe, 1)
+        for kind in order:
+            index = 0
+            while self.calc_working[legacy] is not False:
+                pages = (self.calc_id_pages if legacy else self.calc_pages).setdefault(kind, [])
+                if index >= len(pages) and (kind, legacy) in self.calc_listed:
+                    break
+                if budget <= 0:
+                    stop = "budget"
+                    break
+                if index >= len(pages):
+                    self.read_calc_page(kind, legacy)
+                    continue
+                budget -= 1
+                for item in pages[index]:
+                    row = self.read_calc_detail(item) if legacy else item
+                    if row is None:
+                        self.calc_failed.add((kind, legacy))
+                        if self.calc_working[legacy] is False:
+                            break
+                        continue
+                    if row.ref not in seen:
+                        seen.add(row.ref)
+                        if row.sections.get(flag) is True:
+                            found.append(row)
+                            if len(found) >= limit:
+                                break
+                index += 1
+                if found:
+                    return Holders(found[:limit], len(seen), "found")
+            if self.calc_working[legacy] is False:
+                return Holders([], 0, "unavailable")
+            if stop == "budget":
+                break
+        if stop == "exhausted" and any((kind, legacy) in self.calc_failed for kind in order):
+            stop = "failed"
+        return Holders([], len(seen), stop)
+
+    def subresult_subjects(self, route: Route) -> list[str] | None:
+        """Values of the calculation parameter of a sub-result route that name calculations holding the result.
+
+        ``None`` when the route is not a sub-result route, the instance has no usable way to list calculations and
+        read their sections, or the route answers 200 for a calculation that holds nothing.
+        """
+        shape = sub_result_shape(route)
+        if shape is None:
+            return None
+        name, scientific = shape
+        if scientific:
+            usable = self.sendable("GET", CALCULATION_SEARCH)
+        else:
+            usable = self.sendable("GET", CALCULATION_LIST) and self.sendable("GET", CALCULATION_DETAIL)
+        if not usable:
+            return None
+        flag, strict = SUBRESULT_FLAGS[name]
+        holders = self.holders(flag, SUBRESULT_TYPES.get(name, ()), strict, not scientific)
+        if holders.stop == "unavailable":
+            return None
+        values = [row.ref if scientific else str(row.calculation_id) for row in holders.rows]
+        if values:
+            return values
+        if holders.stop == "found" or name in SUBRESULT_ALWAYS_ANSWERED:
+            return None
+        noun = (f"{SUBRESULT_TYPES[name][0]} " if strict else "") + "calculation" + ("" if holders.checked == 1 else "s")
+        label = flag.removeprefix("has_").replace("_", " ")
+        reason = f"none of the {holders.checked} {noun} "
+        if holders.stop == "exhausted":
+            reason += f"listed has {label} among its available sections"
+        else:
+            why = f"it stopped at its limit of {self.max_calc_pages} pages of {SEARCH_PAGE}" if holders.stop == "budget" else "a read could not be completed"
+            reason += f"examined has {label} among its available sections; {why}"
+        raise Skip("no_holder_found", None, reason)
+
     RELATIVE_ENERGIES = f"{SCI}/species-entries/{{species_entry_ref}}/conformers/relative-energies"
 
     def sendable(self, method: str, template: str) -> bool:
@@ -1184,6 +1431,10 @@ class Context:
             if self.unsafe_artifact_path(self.release_artifact_path):
                 raise Skip("unsafe_artifact_path", None, "the release manifest names an artifact path with an empty, '.' or '..' segment or a leading '/'")
             return self.release_artifact_path
+        if name in {"calculation_id", "calculation_ref_or_id"}:
+            found = self.subresult_subjects(route)
+            if found:
+                return found[0]
         if name in {"method_handle", "basis_set_handle"}:
             handle = self.method_handle if name == "method_handle" else self.basis_handle
             if handle:
@@ -1762,12 +2013,19 @@ class Gallery:
             self.coverage.append(uninterpretable(route.method, route.path, type(exc).__name__))
 
     def probe_ids(self, route: Route, values: dict[str, str], attempt: Attempt, reply: Reply) -> tuple[dict, Reply]:
-        """A detail route that answered 404 for its first id is asked about the other candidate ids, up to --max-probe."""
+        """A detail route that answered 404 for its first id is asked about the other candidate ids, up to --max-probe.
+
+        A calculation sub-result route is asked only of calculations whose sections say they hold the result.
+        """
         ctx = self.ctx
-        if reply.status != 404 or route.method != "GET" or len(route.path_params) != 1 or route.path.startswith(SCI + "/"):
+        if reply.status != 404 or route.method != "GET" or len(route.path_params) != 1:
             return values, reply
         name = route.path_params[0]
-        candidates = [str(i) for i in ctx.id_candidates(route, name) if str(i) != values.get(name)]
+        holders = ctx.subresult_subjects(route)
+        if holders is None and route.path.startswith(SCI + "/"):
+            return values, reply
+        found = holders if holders is not None else [str(i) for i in ctx.id_candidates(route, name)]
+        candidates = [c for c in found if c != values.get(name)]
         probed = 1
         for candidate in candidates[: max(ctx.max_probe - 1, 0)]:
             probed += 1
@@ -1961,7 +2219,7 @@ class Gallery:
             detail = body.get("code") if isinstance(body, dict) and isinstance(body.get("code"), str) else None
             code, reason = "non_2xx", f"answered {status}" + (f" ({detail})" if detail else "")
             if status == 404 and route.key in self.probed:
-                reason += f" for each of the {self.probed[route.key]} ids probed: none holds one"
+                reason += f" for each of the {self.probed[route.key]} ids tried"
         self.coverage.append({"method": route.method, "path": route.path, "reason_code": code, "reason": reason})
 
     # -- refusals ----------------------------------------------------------
@@ -2091,6 +2349,7 @@ def run_gallery(
     post_delay: float = 2.1,
     timeout: float = 30.0,
     max_probe: int = 10,
+    max_calc_pages: int = 20,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     now: Callable[[], datetime] | None = None,
@@ -2101,7 +2360,7 @@ def run_gallery(
     shutil.rmtree(out / "files", ignore_errors=True)
     runner = Runner(client, delay=delay, timeout=timeout, sleep=sleep, post_delay=post_delay, clock=clock)
     routes = list_routes(openapi)
-    ctx = Context(runner, routes, max_probe, openapi)
+    ctx = Context(runner, routes, max_probe, openapi, max_calc_pages)
     status = runner.call("GET", f"{API}/status")
     revision = "unavailable"
     try:
@@ -2211,6 +2470,12 @@ def main(argv: list[str] | None = None, *, client: Any = None) -> int:
     parser.add_argument("--timeout", type=float, default=30.0, help="seconds before a request is recorded as a timeout")
     parser.add_argument("--post-delay", type=float, default=2.1, help="minimum seconds between POSTs (the write rate limit)")
     parser.add_argument("--max-probe", type=int, default=10, help="candidates probed per kind of subject")
+    parser.add_argument(
+        "--max-calc-pages",
+        type=int,
+        default=20,
+        help="pages of 50 calculations examined per sub-result when looking for a calculation that holds it",
+    )
     args = parser.parse_args(argv)
 
     key = os.environ.get("TCKDB_API_KEY") or None
@@ -2235,6 +2500,7 @@ def main(argv: list[str] | None = None, *, client: Any = None) -> int:
             post_delay=args.post_delay,
             timeout=args.timeout,
             max_probe=args.max_probe,
+            max_calc_pages=args.max_calc_pages,
             secret=key,
         )
     finally:
