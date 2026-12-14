@@ -91,10 +91,13 @@ EXPECTED: dict[str, int] = {
 #: export are at 2 because no export picks a record: the native manifest says ``records`` instead of
 #: ``collapse`` / ``selection_policy``, and the ML species record carries ``thermos``, a list, where it carried the one
 #: thermo it had picked. Both are at 3: a reaction record carries no ``reversible``; each kinetics record states its own.
-#: The ML export is at 6 and the dataset release at 3: each record states the ``license`` it is shared
-#: under, and each kinetics record states its ``representation_role``. The export is at 7: a mechanism package's manifest maps each record to its licence, and an export counts
-#: the reference-tier records it left out. The dataset release is at 3 and keeps version 2 readable (see ``READABLE_NON_CURRENT``). Its version 2 stated a
-#: record's seeded reaction family apart from the depositor's text, and a network's ``surface_key``. The rate-vs-thermo rubric is at 3: it skips participants without one shared enthalpy reference and a record that is one term of a summed rate. The review policy is at 2: an approval needs every source the record rests on approved.
+#: The ML export is at 6 and the dataset release at 3: each record states the ``license`` it is shared under, and each
+#: kinetics record states its ``representation_role``. The export is at 7: a mechanism package's manifest maps each
+#: record to its licence, and an export counts the reference-tier records it left out. The dataset release is at 3 and
+#: keeps version 2 readable (see ``READABLE_NON_CURRENT``). Its version 2 stated a record's seeded reaction family apart
+#: from the depositor's text, and a network's ``surface_key``. The rate-vs-thermo rubric is at 3: it skips participants
+#: without one shared enthalpy reference and a record that is one term of a summed rate. The review policy is at 2: an
+#: approval needs every source the record rests on approved.
 EXPECTED_REF: dict[tuple[str, str], int] = {
     ("rubrics", "computed_calculation"): 2,
     ("rubrics", "computed_kinetics"): 2,

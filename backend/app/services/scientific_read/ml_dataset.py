@@ -21,8 +21,8 @@ sibling :mod:`app.services.scientific_read.export` module:
 
 * :func:`iter_ml_reactions_ndjson` — a **reaction-centric** export,
   RDB7-compatible in spirit. One record per ``reaction_entry``: reactant /
-  product SMILES, Arrhenius rate parameters of the complete rates (each states its ``representation_role``; additive
-  components are left out and counted) with LOT labels, a best-effort
+  product SMILES, Arrhenius rate parameters of every record that is not an additive component (each states its
+  ``representation_role``; components are left out and counted) with LOT labels, a best-effort
   electronic forward barrier (``E_TS − ΣE_reactants`` at a shared LOT), a
   reaction enthalpy from thermo, and the transition-state geometry +
   energy where available.
@@ -1129,7 +1129,7 @@ class MLReactionRecord:
     product_refs: list[str]
     reactant_smiles: list[str]
     product_smiles: list[str]
-    #: The complete rates only: an additive component is one term of a sum, so it is counted and never listed here.
+    #: Every record that is not an additive component; a component is one term of a sum, so it is counted, never listed.
     kinetics: list[dict]
     #: Every transition-state entry the profile shows, each with its energies and geometry per calculation and level.
     transition_states: list[dict]

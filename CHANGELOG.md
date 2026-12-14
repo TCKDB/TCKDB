@@ -31,9 +31,9 @@ dataset must never require a code release.
   rate, with the reason `additive_component_not_total_rate`. It does not rebuild the sum. The rubric `thermo_kinetics_consistency` is at 3, so a
   stored finding of the earlier version reads as stale.
 - Every kinetics record in the NDJSON export now carries `representation_role`. Components are still listed.
-- The ML reaction export writes complete rates only: additive components are left out of `kinetics[]` and counted in
-  `export_summary.counts.kinetics_additive_components_left_out`, and each written kinetics record carries
-  `representation_role`.
+- The ML reaction export writes every record that is not an additive component (role `complete` or undeclared):
+  components are left out of `kinetics[]` and counted in `export_summary.counts.kinetics_additive_components_left_out`,
+  and each written kinetics record carries `representation_role`.
 - Formats: `tckdb.export` 7, `tckdb.ml` 6. No migration, no new environment variable, and no change to `tckdb-schemas` or
   `tckdb-client`.
 

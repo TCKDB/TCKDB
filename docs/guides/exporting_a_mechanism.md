@@ -58,7 +58,7 @@ records are all components is the `additive_component_not_total_rate` gap.
 
 The NDJSON export lists every qualifying kinetics record, so a component appears there; each kinetics record states its
 `representation_role` (`additive_component`, `complete`, or `null` when none is declared), and a component is one term of
-a sum, never the reaction's rate. The ML reaction export writes the complete rates only: it leaves components out of
+a sum, never the reaction's rate. The ML reaction export writes every record that is not an additive component: it leaves components out of
 `kinetics[]` and counts them in `export_summary.counts.kinetics_additive_components_left_out`.
 
 A reaction is written as a rate in one direction. A kinetics record that
