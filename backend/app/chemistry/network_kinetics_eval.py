@@ -495,6 +495,36 @@ def evaluate_plog(
     )
 
 
+def evaluate_multi_plog(
+    temperature_k: float,
+    pressure_bar: float,
+    *,
+    terms: Sequence[Sequence[PlogEntry]],
+    tmin_k: float | None = None,
+    tmax_k: float | None = None,
+) -> EvaluatedKPoint:
+    """Evaluate a ``multi_plog`` record at one (T, P) point: the sum of each term's own PLOG value.
+
+    Every term is a complete PLOG table on its own pressure grid and is evaluated by :func:`evaluate_plog`, so
+    interpolation happens inside a term and the results are added. This is the CHEMKIN and Cantera reading of a
+    PLOG reaction written once per term and marked ``DUPLICATE``; it is not the interpolation of the terms' entries
+    taken together. ``in_range`` is ``True`` only when the point is in range of every term.
+
+    :raises KineticsEvaluationError: no terms, an empty term, or any error of a term's own evaluation.
+    """
+    if not terms:
+        raise KineticsEvaluationError("multi_plog has no terms to evaluate.")
+    points = [
+        evaluate_plog(temperature_k, pressure_bar, entries=term, tmin_k=tmin_k, tmax_k=tmax_k) for term in terms
+    ]
+    return EvaluatedKPoint(
+        temperature_k=temperature_k,
+        pressure_bar=pressure_bar,
+        k=sum(point.k for point in points),
+        in_range=all(point.in_range for point in points),
+    )
+
+
 __all__ = [
     "GAS_CONSTANT_J_MOL_K",
     "EvaluatedKPoint",
@@ -503,6 +533,7 @@ __all__ = [
     "chebyshev_reduced_pressure",
     "chebyshev_reduced_temperature",
     "evaluate_chebyshev",
+    "evaluate_multi_plog",
     "evaluate_plog",
     "modified_arrhenius_k",
 ]

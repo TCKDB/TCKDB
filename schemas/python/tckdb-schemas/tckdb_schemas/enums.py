@@ -370,6 +370,7 @@ class KineticsModelKind(str, Enum):
     arrhenius = "arrhenius"
     modified_arrhenius = "modified_arrhenius"
     multi_arrhenius = "multi_arrhenius"
+    multi_plog = "multi_plog"
     lindemann = "lindemann"
     troe = "troe"
     sri = "sri"
