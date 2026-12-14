@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models.calculation import Calculation, CalculationHessian
@@ -81,15 +82,31 @@ def test_the_archive_hessian_is_stored_with_its_source(db_conn) -> None:
         assert len(row.lower_triangle_hartree_bohr2) == 903
 
 
-def test_an_archive_hessian_is_not_bound_to_a_geometry_in_another_frame(db_conn) -> None:
+def test_an_archive_hessian_is_bound_to_a_translated_frame(db_conn) -> None:
     with _isolated_session(db_conn) as session:
         calc = _butane_freq_calc(session, _xyz(shift=1.0))
 
         warning = _hook(session, calc, BUTANE)
 
         assert warning is not None
+        assert warning.code == "hessian_frame_aligned_to_input_geometry"
+        assert warning.context["rotation_angle_deg"] == pytest.approx(0.0, abs=1e-3)
+        assert _hessian_rows(session) == 1
+
+
+def test_an_archive_hessian_is_not_bound_to_a_geometry_that_differs_beyond_a_rotation(db_conn) -> None:
+    lines = _xyz().splitlines()
+    element, x, y, z = lines[5].split()
+    lines[5] = f"{element} {float(x) + 0.02:.8f} {y} {z}"
+    with _isolated_session(db_conn) as session:
+        calc = _butane_freq_calc(session, "\n".join(lines))
+
+        warning = _hook(session, calc, BUTANE)
+
+        assert warning is not None
         assert warning.code == "hessian_not_stored_geometry_mismatch"
         assert warning.context["reason"] == "frame"
+        assert 0.005 < warning.context["aligned_max_deviation_angstrom"] < 0.03
         assert _hessian_rows(session) == 0
 
 

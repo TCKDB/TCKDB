@@ -201,6 +201,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'group_not_found': _R02,
     'handle_not_found': _R02,
     'handle_type_mismatch': _R02,
+    'hessian_frame_aligned_to_input_geometry': _R15,
     'hessian_not_found': 'Read-side: no stored Hessian.',
     'hessian_not_stored_failed': _R15,
     'hessian_not_stored_geometry_mismatch': 'Best-effort Hessian extraction outcome; the geometry rule itself is registered (the geometry composition entry).',

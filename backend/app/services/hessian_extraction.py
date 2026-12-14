@@ -29,6 +29,12 @@ atom count matches the parsed matrix dimension. Zero or several input
 geometries, a missing geometry, or a ``natoms`` mismatch all mean *skip*
 rather than risk binding a Hessian to the wrong geometry.
 
+When the artifact records its own atomic frame (ORCA ``.hess`` ``$atoms``, a Gaussian archive block, a Q-Chem log), a
+frame that matches the bound geometry in the lab frame is bound as it is. One that differs on coordinates alone is
+centred and fitted by a proper rotation (a reflection is never applied); if every atom then lies within
+:data:`_RIGID_ALIGNMENT_ATOL_ANGSTROM` of the bound geometry, the matrix is rotated into the bound frame and stored,
+and the depositor is told with ``hessian_frame_aligned_to_input_geometry``. Anything else is refused as before.
+
 **Composition and isotopes.** The bound geometry is also held to the
 calculation's subject: the same two checks every geometry link gets run before
 the row is written, because ``hessian_reanalysis`` takes its masses from this
@@ -76,14 +82,17 @@ from __future__ import annotations
 import base64
 import binascii
 import logging
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 
+import numpy as np
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.api.error_contract import CodedValueError
+from app.chemistry.rigid_frame_alignment import FrameAlignment, align_frame, rotate_cartesian_hessian
 from app.db.models.calculation import (
     Calculation,
     CalculationHessian,
@@ -117,6 +126,9 @@ W_HESSIAN_NOT_STORED_NO_UNIQUE_INPUT_GEOMETRY = "hessian_not_stored_no_unique_in
 W_HESSIAN_NOT_STORED_UNPARSEABLE = "hessian_not_stored_unparseable"
 W_HESSIAN_NOT_STORED_FAILED = "hessian_not_stored_failed"
 W_HESSIAN_NOT_STORED_NOT_FREQUENCY = "hessian_not_stored_not_frequency_calculation"
+#: Info-tier code for a stored Hessian that was rotated into the bound geometry's frame. Not ``hessian_not_stored_*``:
+#: that prefix selects the refusals and the warnings retired when a Hessian is stored.
+W_HESSIAN_FRAME_ALIGNED = "hessian_frame_aligned_to_input_geometry"
 
 _FIELD = "artifacts"
 #: SQLSTATE of a unique-key violation: losing the race to store the same calculation's Hessian.
@@ -162,10 +174,13 @@ _HESSIAN_ARTIFACT_KINDS = (ArtifactKind.output_log, ArtifactKind.hessian)
 #: link anyway, so nothing useful is lost.)
 _HESSIAN_CALC_TYPES = (CalculationType.freq,)
 
-#: Absolute tolerance (Angstrom) for the ORCA frame cross-check. A genuine
-#: orientation/molecule mismatch differs by far more than this; the bound is
-#: only loose enough to absorb coordinate rounding.
+#: Absolute per-component tolerance (Angstrom) for the lab-frame cross-check of an artifact's own frame (ORCA, Gaussian,
+#: Q-Chem). Only loose enough to absorb coordinate rounding.
 _COORD_ATOL_ANGSTROM = 1e-2
+
+#: Largest per-atom distance (Angstrom) between the aligned artifact frame and the bound geometry for the two to count
+#: as one structure in two orientations. Far below the lab-frame tolerance, so a real geometry difference is not a rotation.
+_RIGID_ALIGNMENT_ATOL_ANGSTROM = 1e-3
 
 
 def try_extract_hessian_from_artifact_upload(
@@ -182,8 +197,9 @@ def try_extract_hessian_from_artifact_upload(
     Runs immediately after the matching ``CalculationArtifact`` row has been
     persisted, decoding bytes from the in-memory base64 payload so no
     object-storage round-trip is needed. Returns an :class:`UploadWarning`
-    when a Hessian was found but not stored (see the module docstring), else
-    ``None``; it never raises.
+    when a Hessian was found but not stored (see the module docstring), or
+    ``hessian_frame_aligned_to_input_geometry`` when the matrix was stored after
+    being rotated into the bound frame, else ``None``; it never raises.
 
     ``takes_input_geometry`` is ``False`` on a route whose calculations cannot carry an input geometry: a Hessian
     it cannot bind is then refused with a reason that says so, not one the depositor could act on.
@@ -217,7 +233,7 @@ def try_extract_hessian_from_artifact_upload(
         lambda: _extract_and_store(session, calculation, artifact_in, field, written_by, takes_input_geometry),
         what=f"hessian extraction for artifact '{artifact_in.filename}'",
     )
-    if outcome is None or outcome.warning is not None:
+    if outcome is None or (outcome.warning is not None and outcome.warning.code != W_HESSIAN_FRAME_ALIGNED):
         note_output_log_reported(session, calculation.id, "hessian")
     if outcome is None:
         # The attempt itself failed and was rolled back (logged by the wrapper).
@@ -263,13 +279,23 @@ def _extract_and_store(
             return _Outcome(_not_stored(W_HESSIAN_NOT_STORED_UNPARSEABLE, artifact_in.filename, reason, field))
         return _Outcome()
 
-    geometry_id, refusal = _resolve_input_geometry_id(
+    geometry_id, refusal, alignment = _resolve_input_geometry_id(
         session, calculation, parsed, artifact_in.filename, field, takes_input_geometry
     )
     if geometry_id is None:
         return _Outcome(refusal)
 
-    return _Outcome(_insert(session, calculation, geometry_id, parsed, artifact_in.filename, field, written_by))
+    if alignment is not None:
+        parsed = replace(
+            parsed,
+            lower_triangle_hartree_bohr2=rotate_cartesian_hessian(
+                parsed.lower_triangle_hartree_bohr2, parsed.natoms, alignment.rotation
+            ),
+        )
+    stored, warning = _insert(session, calculation, geometry_id, parsed, artifact_in.filename, field, written_by)
+    if stored and alignment is not None:
+        warning = _aligned_warning(alignment, artifact_in.filename, field)
+    return _Outcome(warning)
 
 
 def _log_without_matrix_reason(text: str) -> str | None:
@@ -312,8 +338,11 @@ def _resolve_input_geometry_id(
     filename: str,
     field: str = _FIELD,
     takes_input_geometry: bool = True,
-) -> tuple[int | None, UploadWarning | None]:
-    """Return ``(geometry_id, None)`` to bind, or ``(None, warning)`` if binding is unsafe.
+) -> tuple[int | None, UploadWarning | None, FrameAlignment | None]:
+    """Return ``(geometry_id, None, alignment)`` to bind, or ``(None, warning, None)`` if binding is unsafe.
+
+    ``alignment`` is ``None`` when the artifact's frame is the bound geometry's, else the rotation that carries the
+    matrix into it.
 
     Conservative: requires exactly one input geometry for the calculation and
     that its atom count matches the parsed matrix dimension. Queries the rows
@@ -337,20 +366,20 @@ def _resolve_input_geometry_id(
         if not takes_input_geometry:
             return None, _not_stored(
                 W_HESSIAN_NOT_STORED_NO_UNIQUE_INPUT_GEOMETRY, filename, "route_takes_no_input_geometry", field
-            )
+            ), None
         return None, _not_stored(
             W_HESSIAN_NOT_STORED_NO_UNIQUE_INPUT_GEOMETRY,
             filename,
             "input_geometry_count",
             field,
             input_geometries=len(input_geometry_ids),
-        )
+        ), None
 
     geometry_id = input_geometry_ids[0]
     geometry = session.get(Geometry, geometry_id)
     if geometry is None:
         logger.info("hessian extraction skipped: input geometry not found")
-        return None, _not_stored(W_HESSIAN_NOT_STORED_NO_UNIQUE_INPUT_GEOMETRY, filename, "geometry_not_found", field)
+        return None, _not_stored(W_HESSIAN_NOT_STORED_NO_UNIQUE_INPUT_GEOMETRY, filename, "geometry_not_found", field), None
 
     if geometry.natoms != parsed.natoms:
         logger.info(
@@ -366,53 +395,91 @@ def _resolve_input_geometry_id(
             field,
             matrix_atoms=parsed.natoms,
             geometry_atoms=geometry.natoms,
-        )
+        ), None
 
-    # Decisive orientation check: when the artifact records its own atomic
-    # frame (ORCA .hess $atoms), the matrix is only valid for a geometry in
-    # that exact frame. An atom-count match against a different molecule or a
-    # rotated/translated frame is otherwise undetectable.
+    # Decisive orientation check: when the artifact records its own atomic frame, the matrix is only valid for that
+    # frame. An atom-count match against a different molecule or orientation is otherwise undetectable.
+    alignment = None
     if parsed.reference_coords_angstrom is not None:
-        if not _frame_matches(session, geometry_id, parsed.reference_coords_angstrom):
-            logger.info(
-                "hessian extraction skipped: the artifact's atomic frame does "
-                "not match the bound input geometry -- refusing to bind a "
-                "Hessian computed at a different geometry/orientation"
-            )
-            return None, _not_stored(W_HESSIAN_NOT_STORED_GEOMETRY_MISMATCH, filename, "frame", field)
+        atoms = session.scalars(
+            select(GeometryAtom).where(GeometryAtom.geometry_id == geometry_id).order_by(GeometryAtom.atom_index)
+        ).all()
+        if not _frame_matches(atoms, parsed.reference_coords_angstrom):
+            alignment, facts = _align_frames(atoms, parsed.reference_coords_angstrom)
+            if alignment is None:
+                logger.info(
+                    "hessian extraction skipped: the artifact's atomic frame does not match the bound input "
+                    "geometry -- refusing to bind a Hessian computed at a different geometry"
+                )
+                return None, _not_stored(W_HESSIAN_NOT_STORED_GEOMETRY_MISMATCH, filename, "frame", field, **facts), None
 
-    return geometry_id, None
+    return geometry_id, None, alignment
 
 
-def _frame_matches(
-    session: Session,
-    geometry_id: int,
-    reference_coords_angstrom: list[tuple[str, float, float, float]],
-) -> bool:
-    """True if the bound geometry's atoms match the artifact's frame.
+def _same_atoms(atoms: Sequence[GeometryAtom], reference: Sequence[tuple[str, float, float, float]]) -> bool:
+    """True if the bound geometry lists the artifact frame's elements in the same order."""
+    return len(atoms) == len(reference) and all(
+        atom.element.strip().lower() == element.strip().lower()
+        for atom, (element, _x, _y, _z) in zip(atoms, reference, strict=True)
+    )
 
-    Compares element (case-insensitive) and Cartesian coordinates in atom
-    order within :data:`_COORD_ATOL_ANGSTROM`. Order matters: the artifact's
-    atom ordering is the calculation's atom ordering, which is preserved into
-    the stored geometry.
+
+def _frame_matches(atoms: Sequence[GeometryAtom], reference: Sequence[tuple[str, float, float, float]]) -> bool:
+    """True if the bound geometry's atoms match the artifact's frame as it is.
+
+    Compares element (case-insensitive) and Cartesian coordinates in atom order within :data:`_COORD_ATOL_ANGSTROM`.
+    Order matters: the artifact's atom ordering is the calculation's, which is preserved into the stored geometry.
     """
-    atoms = session.scalars(
-        select(GeometryAtom)
-        .where(GeometryAtom.geometry_id == geometry_id)
-        .order_by(GeometryAtom.atom_index)
-    ).all()
-    if len(atoms) != len(reference_coords_angstrom):
+    if not _same_atoms(atoms, reference):
         return False
-    for atom, (element, x, y, z) in zip(atoms, reference_coords_angstrom, strict=True):
-        if atom.element.strip().lower() != element.strip().lower():
-            return False
-        if (
-            abs(atom.x - x) > _COORD_ATOL_ANGSTROM
-            or abs(atom.y - y) > _COORD_ATOL_ANGSTROM
-            or abs(atom.z - z) > _COORD_ATOL_ANGSTROM
-        ):
-            return False
-    return True
+    return all(
+        abs(atom.x - x) <= _COORD_ATOL_ANGSTROM
+        and abs(atom.y - y) <= _COORD_ATOL_ANGSTROM
+        and abs(atom.z - z) <= _COORD_ATOL_ANGSTROM
+        for atom, (_element, x, y, z) in zip(atoms, reference, strict=True)
+    )
+
+
+def _align_frames(
+    atoms: Sequence[GeometryAtom], reference: Sequence[tuple[str, float, float, float]]
+) -> tuple[FrameAlignment | None, dict[str, object]]:
+    """Fit the artifact frame onto the bound geometry by a proper rotation.
+
+    Returns ``(alignment, {})`` when every atom lies within :data:`_RIGID_ALIGNMENT_ATOL_ANGSTROM`, else
+    ``(None, facts)`` with the residual and whether a mirror image would have fitted, for the refusal. Elements and
+    order must already agree; when they do not, only the tolerance is given.
+    """
+    if not _same_atoms(atoms, reference):
+        return None, {"tolerance_angstrom": _RIGID_ALIGNMENT_ATOL_ANGSTROM}
+    bound = np.array([[atom.x, atom.y, atom.z] for atom in atoms], dtype=float)
+    artifact = np.array([[x, y, z] for _element, x, y, z in reference], dtype=float)
+    fit = align_frame(artifact, bound, atol=_RIGID_ALIGNMENT_ATOL_ANGSTROM)
+    if fit.max_deviation_angstrom <= _RIGID_ALIGNMENT_ATOL_ANGSTROM:
+        return fit, {}
+    return None, {
+        "aligned_max_deviation_angstrom": _sig3(fit.max_deviation_angstrom),
+        "tolerance_angstrom": _RIGID_ALIGNMENT_ATOL_ANGSTROM,
+        "reflection": fit.mirror_fits,
+    }
+
+
+def _sig3(value: float) -> float:
+    return float(f"{value:.3g}")
+
+
+def _aligned_warning(alignment: FrameAlignment, filename: str, field: str) -> UploadWarning:
+    """The warning for a Hessian stored after its matrix was rotated into the bound geometry's frame."""
+    return UploadWarning.from_code(
+        field=field,
+        code=W_HESSIAN_FRAME_ALIGNED,
+        context={
+            "rotation_angle_deg": round(alignment.angle_deg, 4),
+            "max_deviation_angstrom": _sig3(alignment.max_deviation_angstrom),
+            "rms_deviation_angstrom": _sig3(alignment.rms_deviation_angstrom),
+            "tolerance_angstrom": _RIGID_ALIGNMENT_ATOL_ANGSTROM,
+            "depositor_supplied": {"artifact_filename": filename},
+        },
+    )
 
 
 def _insert(
@@ -423,8 +490,10 @@ def _insert(
     filename: str,
     field: str = _FIELD,
     written_by: int | None = None,
-) -> UploadWarning | None:
-    """Insert the ``calc_hessian`` row inside a SAVEPOINT; return a warning if it was refused.
+) -> tuple[bool, UploadWarning | None]:
+    """Insert the ``calc_hessian`` row inside a SAVEPOINT; return ``(stored, warning)``.
+
+    ``warning`` is set when the insert was refused; ``stored`` is false when it was refused or lost the race.
 
     A concurrent uploader racing to fill the same calculation (PK is
     ``calculation_id``) cannot poison the outer transaction with a
@@ -472,7 +541,7 @@ def _insert(
         if isinstance(exc, IntegrityError) and getattr(exc.orig, "sqlstate", None) == _UNIQUE_VIOLATION:
             # A concurrent uploader stored this calculation's Hessian first. Any other integrity error
             # (a check constraint, say) is a failure to store and falls through to the warning below.
-            return None
+            return False, None
         logger.warning(
             "hessian insert skipped for calculation id=%s (%s)",
             calculation.id,
@@ -480,17 +549,17 @@ def _insert(
             exc_info=exc,
         )
         if isinstance(exc, CodedValueError):
-            return _not_stored(
+            return False, _not_stored(
                 W_HESSIAN_NOT_STORED_GEOMETRY_MISMATCH,
                 filename,
                 "species_contradiction",
                 field,
                 refusal_code=exc.code,
             )
-        return _not_stored(W_HESSIAN_NOT_STORED_FAILED, filename, "store_failed", field)
+        return False, _not_stored(W_HESSIAN_NOT_STORED_FAILED, filename, "store_failed", field)
     else:
         # Outside the guarded block: a failure here fails the request.
         from app.services.artifact_warning_recheck import retire_hessian_not_stored_warnings
 
         retire_hessian_not_stored_warnings(session, calculation.id, written_by=written_by)
-        return None
+        return True, None
