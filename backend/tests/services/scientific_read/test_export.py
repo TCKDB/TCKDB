@@ -52,6 +52,7 @@ from tests.services.scientific_read._factories import (
     attach_thermo_points,
     attach_thermo_wilhoit,
     attach_transport_source_calculation,
+    make_additive_component,
     make_calculation,
     make_chem_reaction,
     make_geometry,
@@ -87,8 +88,8 @@ def _species_with_nasa(session, *, smiles=None):
     return sp, entry, thermo
 
 
-def _build_one_reaction(session):
-    """A + B <=> C, all species with approved NASA thermo, approved kinetics."""
+def _build_one_reaction(session, *, direction=None, with_kinetics=True):
+    """A + B <=> C, all species with approved NASA thermo, approved kinetics (none when ``with_kinetics`` is false)."""
     _, e_a, _ = _species_with_nasa(session, smiles="C")
     _, e_b, _ = _species_with_nasa(session, smiles="O")
     _, e_c, _ = _species_with_nasa(session, smiles="CO")
@@ -103,7 +104,9 @@ def _build_one_reaction(session):
         reactant_entries=[e_a, e_b],
         product_entries=[e_c],
     )
-    kin = make_kinetics(session, reaction_entry=entry)
+    if not with_kinetics:
+        return entry, (e_a, e_b, e_c), None
+    kin = make_kinetics(session, reaction_entry=entry, direction=direction)
     _approve(session, SubmissionRecordType.kinetics, kin.id)
     return entry, (e_a, e_b, e_c), kin
 
@@ -1251,3 +1254,72 @@ def test_cited_geometries_that_disagree_are_a_named_gap_not_settled_by_a_statmec
         "kind": "calculation_geometry",
         "refs": list(record.linearity_conflict.refs),
     }
+
+
+# ---------------------------------------------------------------------------
+# Additive components are never a reaction's rate in a mechanism file.
+# ---------------------------------------------------------------------------
+
+ADDITIVE_GAP = (
+    "every qualifying kinetics record is an additive component, one term of a summed rate, not the reaction's "
+    "rate: none is written"
+)
+
+
+def _add_components(session, entry, count):
+    first = make_additive_component(session, reaction_entry=entry, direction=KineticsDirection.forward, a=7.0e-13)
+    components = [first]
+    for _ in range(count - 1):
+        components.append(
+            make_additive_component(
+                session,
+                reaction_entry=entry,
+                determination=first.determination,
+                direction=KineticsDirection.forward,
+                a=7.0e-13,
+            )
+        )
+    for k in components:
+        _approve(session, SubmissionRecordType.kinetics, k.id)
+    return components
+
+
+def test_a_complete_record_is_the_only_candidate_beside_an_additive_component(db_session):
+    entry, _, kin = _build_one_reaction(db_session, direction=KineticsDirection.forward)
+    _add_components(db_session, entry, 1)
+
+    rs = build_export_record_set(db_session, seed=SeedSelection(reaction_refs=[entry.public_ref]))
+
+    (rr,) = rs.reaction_records
+    assert [k.kinetics.id for k in rr.kinetics] == [kin.id]
+    assert not [g for g in rs.gaps if g.kind == "kinetics"]
+    (left_out,) = [g for g in rs.gaps if g.kind == "kinetics_additive_left_out"]
+    assert (left_out.ref, left_out.reason_code) == (entry.public_ref, "additive_component_not_total_rate")
+    chem = serialize_chemkin(rs, options=ChemkinOptions()).files["chem.inp"]
+    assert "7.22656891E+11" in chem and "4.2154" not in chem
+
+
+def test_a_reaction_with_only_additive_components_is_a_gap_and_no_line(db_session):
+    entry, _, _ = _build_one_reaction(db_session, with_kinetics=False)
+    _add_components(db_session, entry, 2)
+
+    rs = build_export_record_set(db_session, seed=SeedSelection(reaction_refs=[entry.public_ref]))
+
+    (rr,) = rs.reaction_records
+    assert rr.kinetics == []
+    (gap,) = [g for g in rs.gaps if g.kind == "kinetics"]
+    assert (gap.ref, gap.detail, gap.reason_code) == (entry.public_ref, ADDITIVE_GAP, "additive_component_not_total_rate")
+    chem = serialize_chemkin(rs, options=ChemkinOptions()).files["chem.inp"]
+    assert chem.split("REACTIONS", 1)[1] == " CAL/MOLE MOLES\nEND\n"
+
+
+def test_the_ndjson_export_lists_a_component_with_the_complete_record(db_session):
+    entry, _, kin = _build_one_reaction(db_session)
+    (component,) = _add_components(db_session, entry, 1)
+
+    rs = build_export_record_set(db_session, seed=SeedSelection(reaction_refs=[entry.public_ref]))
+    streamed = [json.loads(line) for line in iter_export_ndjson(db_session, seed=SeedSelection(reaction_refs=[entry.public_ref]))]
+
+    assert [k.kinetics.id for k in rs.reaction_records[0].kinetics] == [kin.id]
+    (reaction,) = [r for r in streamed if r["record_type"] == "reaction"]
+    assert {k["kinetics_ref"] for k in reaction["kinetics"]} == {kin.public_ref, component.public_ref}

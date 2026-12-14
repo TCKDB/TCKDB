@@ -1402,6 +1402,7 @@ class TestABathGasThatIsNotACompositionIsRefusedByName:
 #: ``test_scientific_check_register.py`` requires every envelope code to be named in this file; the test below makes
 #: the naming mean something, by opening the cited file and finding a test that posts a request and reads the code.
 PROVED_IN: dict[str, str] = {
+    "kinetics_additive_component_needs_group": "api/test_api_kinetics_additive_component.py",
     "kinetics_arrhenius_a_not_positive": "api/test_api_kinetics_arrhenius_a.py",
     "kinetics_arrhenius_sum_not_positive": "api/test_api_kinetics_arrhenius_sum.py",
     "kinetics_arrhenius_sum_units_differ": "api/test_api_kinetics_arrhenius_sum.py",

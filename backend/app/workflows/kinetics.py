@@ -19,6 +19,7 @@ from app.db.models.calculation import Calculation, CalculationArtifact
 from app.db.models.common import (
     CalculationType,
     KineticsCalculationRole,
+    KineticsRepresentationRole,
     ReactionRole,
     RiApproximation,
     ScientificOriginKind,
@@ -933,6 +934,35 @@ def persist_tunneling_application(
         result_artifact_id=result_artifact_id,
         sct_path_integral_artifact_id=sct_path_artifact_id,
     ))
+
+
+#: A summed rate is deposited with all its terms in one bundle, not one term at a time.
+W_KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP = "kinetics_additive_component_needs_group"
+
+
+def refuse_lone_additive_component(request: KineticsUploadRequest) -> None:
+    """Refuse a standalone upload whose determination is an additive component stated by ``key``.
+
+    One record is one term of a sum, so it is not a reaction's rate alone. A record that cites ``determination_ref``
+    joins an existing determination and is accepted.
+
+    :raises CodedValueError: 422 ``kinetics_additive_component_needs_group``.
+    """
+    determination = request.determination
+    if (
+        determination is None
+        or determination.representation_role.value != KineticsRepresentationRole.additive_component.value
+        or determination.determination_ref is not None
+    ):
+        return
+    raise CodedValueError(
+        W_KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP,
+        "An additive component is one term of a summed rate, and a single upload would store it as a rate on its "
+        "own. Deposit the terms together in one contribution bundle (records.kinetics_uploads sharing "
+        "determination.group), or cite determination_ref of a determination that already holds additive components.",
+        context={"field": "determination.representation_role", "representation_role": "additive_component"},
+        message_prefix=False,
+    )
 
 
 def persist_kinetics_upload(

@@ -96,6 +96,23 @@ def _standalone(**extra) -> dict:
     return body
 
 
+def _additive_bundle(key: str = "parts", terms: int = 2, **declared) -> dict:
+    """A contribution bundle whose kinetics records are the terms of one sum, grouped by a handle of the import."""
+    from tests.api.test_api_bundle_upload_warnings import _kinetics_bundle
+
+    determination = {
+        "key": key,
+        "target_kind": "whole_reaction",
+        "group": "sum-1",
+        "representation_role": "additive_component",
+    }
+    bundle = _kinetics_bundle()
+    bundle["records"]["kinetics_uploads"] = [
+        _standalone(determination=determination, a=1.0e13 / (index + 1), **declared) for index in range(terms)
+    ]
+    return bundle
+
+
 def _species(key: str, smiles: str, multiplicity: int, xyz: str) -> dict:
     return {
         "key": key,
@@ -965,18 +982,8 @@ def test_an_exported_bundle_carries_the_portable_declarations_and_reimports_into
         "applicability": _applicability(phase="gas", pressure_dependence="independent", **n2_content),
         "protocol": {**PROTOCOL},
     }
-    assert client.post(
-        KINETICS, json=_standalone(determination=_determination("set-A", role="additive_component"), **declared)
-    ).status_code == 201
+    assert client.post("/api/v1/bundles/submit", json=_additive_bundle("set-A", **declared)).status_code in (200, 201)
     det = db_session.scalars(select(KineticsDetermination)).one()
-    # A second component of the same determination: it cites the ref, which anchors it.
-    assert client.post(
-        KINETICS,
-        json=_standalone(
-            determination={"determination_ref": det.public_ref, "representation_role": "additive_component"},
-            **declared,
-        ),
-    ).status_code == 201
     rows = db_session.scalars(select(Kinetics).order_by(Kinetics.id)).all()
     assert rows[0].determination_id == rows[1].determination_id == det.id
     assert [_read(client, row)["determination"]["representation_role"] for row in rows] == ["additive_component"] * 2
@@ -1163,11 +1170,11 @@ def test_a_determination_cannot_mix_complete_and_additive_records(client, db_ses
 
 def test_each_record_reads_its_own_determinations_role(client, db_session):
     assert client.post(KINETICS, json=_standalone(determination=_determination("whole"))).status_code == 201
-    parts = _determination("parts", role="additive_component")
-    assert client.post(KINETICS, json=_standalone(determination=parts)).status_code == 201
+    assert client.post("/api/v1/bundles/submit", json=_additive_bundle("parts")).status_code in (200, 201)
     rows = db_session.scalars(select(Kinetics).order_by(Kinetics.id)).all()
     assert [_read(client, row)["determination"]["representation_role"] for row in rows] == [
         "complete",
+        "additive_component",
         "additive_component",
     ]
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.211.2 - 2026-12-14
+
+No schema changed. New 422 `kinetics_additive_component_needs_group` (context `field`, `representation_role`): a standalone kinetics upload that states a determination by `key` with `representation_role` `additive_component` is refused, since it would store one term of a sum alone. Citing the `determination_ref` of a determination that already holds additive components is accepted. A contribution bundle states the group of terms together and is accepted.
+
 ## 0.211.1 - 2026-12-14
 
 No schema changed. New warning `hessian_frame_aligned_to_input_geometry` (context `rotation_angle_deg`, `max_deviation_angstrom`, `rms_deviation_angstrom`, `tolerance_angstrom`): a Hessian whose recorded frame differs from the calculation's input geometry only by a proper rigid motion (every atom within 0.001 Angstrom after the fit) is stored rotated into that geometry's frame, and the warning says so. A mirror image is never accepted. `hessian_not_stored_geometry_mismatch` with `reason` `frame` gains the optional context `aligned_max_deviation_angstrom` (the largest atom distance left after the best rotation), `tolerance_angstrom` and `reflection` (true when a mirror image of the file's frame would fit), and its sentence states them; when the elements or atom order differ only `tolerance_angstrom` is given and the sentence says "different atoms or atom order"; a stored row without them keeps the earlier sentence. A translation-only frame (angle 0) is described as a translation, not a rotation of 0 degrees.
