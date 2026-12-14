@@ -103,6 +103,7 @@ def test_single_level_profile(client, db_session, world):
     assert body["reaction_entry_ref"] == world["rxn"].public_ref
     (profile,) = body["profiles"]
     assert body["unavailable"] == [] and body["cited_by_kinetics"] == []
+    assert profile["same_energies_from"] == []
     assert profile["transition_state_entry_ref"] == world["tse"].public_ref
     assert profile["program"] == "orca"
     assert profile["energy_kind"] == "electronic"
@@ -888,6 +889,221 @@ def test_statement_count_is_flat_with_spin_variant_levels(client, db_session):
     small, small_profiles = count(build(1))
     large, large_profiles = count(build(5))
     assert (small_profiles, large_profiles) == (1, 5)
+    assert large <= small
+
+
+@pytest.fixture
+def arc_world(db_session):
+    """The hab_world reaction with stated-spin single points, plus a lot that states no spin for the optimisations."""
+    w = {
+        "restricted": make_lot(db_session, method="wb97xd", basis="def2tzvp", spin_treatment=SpinTreatment.restricted),
+        "unrestricted": make_lot(
+            db_session, method="wb97xd", basis="def2tzvp", spin_treatment=SpinTreatment.unrestricted
+        ),
+        "restricted_open": make_lot(
+            db_session, method="wb97xd", basis="def2tzvp", spin_treatment=SpinTreatment.restricted_open
+        ),
+        "unknown": make_lot(db_session, method="wb97xd", basis="def2tzvp", spin_treatment=SpinTreatment.unknown),
+        "no_spin": make_lot(db_session, method="wb97xd", basis="def2tzvp"),
+        "orca": make_software_release(db_session, name="orca", version="6.0"),
+        "gaussian": make_software_release(db_session, name="gaussian", version="16"),
+    }
+    w["closed_r"], w["radical_r"] = _open_entry(db_session, "ARA", 1), _open_entry(db_session, "ARB", 2)
+    w["closed_p"], w["radical_p"] = _open_entry(db_session, "ARC", 1), _open_entry(db_session, "ARD", 2)
+    w["rxn"] = _reaction(
+        db_session, "AR", reactants=[w["closed_r"], w["radical_r"]], products=[w["radical_p"], w["closed_p"]]
+    )
+    w["tse"] = _ts(db_session, w["rxn"])
+    return w
+
+
+ARC_ENERGIES = {"closed_r": -40.0, "radical_r": -75.0, "closed_p": -40.5, "radical_p": -74.4, "tse": -114.8}
+
+
+def _arc_sps(db_session, w, *, stated="unrestricted", release="orca", tse_key="tse", only=None):
+    """Single points on the stated-spin levels: closed-shell participants restricted, the rest at ``stated``."""
+    calcs = {}
+    for key, energy in ARC_ENERGIES.items():
+        if key == "tse" and tse_key != "tse":
+            continue
+        lot = w["restricted"] if key in ("closed_r", "closed_p") else w[stated]
+        calcs[key] = _sp(db_session, owner=w[key], lot=lot, release=w[release], energy=energy)
+    return calcs
+
+
+def _arc_opts(db_session, w, *, lot="no_spin", release="orca", shift=None, keys=None, owner_for=None):
+    """Converged optimisations on one lot; ``shift`` moves chosen participants' final energies."""
+    calcs = {}
+    for key, energy in ARC_ENERGIES.items():
+        if keys is not None and key not in keys:
+            continue
+        owner = (owner_for or {}).get(key, w[key])
+        calc = make_calculation(
+            db_session,
+            type=CalculationType.opt,
+            lot_id=w[lot].id,
+            software_release_id=w[release].id,
+            **(
+                {"species_entry_id": owner.id}
+                if hasattr(owner, "species_id")
+                else {"transition_state_entry_id": owner.id}
+            ),
+        )
+        attach_opt_result(
+            db_session, calculation=calc, final_energy_hartree=energy + (shift or {}).get(key, 0.0), converged=True
+        )
+        calcs[key] = calc
+    return calcs
+
+
+def test_an_unstated_spin_profile_with_the_same_energies_is_listed_under_the_stated_one(client, db_session, arc_world):
+    w = arc_world
+    sps = _arc_sps(db_session, w)
+    opts = _arc_opts(db_session, w)
+    body = client.get(url(w["rxn"])).json()
+    (profile,) = body["profiles"]
+    assert body["unavailable"] == []
+    assert profile["level_of_theory"]["level_of_theory_ref"] == w["unrestricted"].public_ref
+    assert profile["spin_treatments"] == ["restricted", "unrestricted"]
+    assert profile["energy_types"] == ["single_point"]
+    kept = {m["calculation_ref"] for m in profile["reactants"] + profile["products"]}
+    assert kept | {profile["transition_state"]["calculation_ref"]} == {c.public_ref for c in sps.values()}
+    (same,) = profile["same_energies_from"]
+    assert same["level_of_theory"]["level_of_theory_ref"] == w["no_spin"].public_ref
+    assert same["level_of_theory"]["spin_treatment"] is None
+    assert same["energy_types"] == ["optimization"] and same["versions"] == ["6.0"]
+    listed = [(c["role"], c["calculation_ref"], c["electronic_energy_hartree"]) for c in same["calculations"]]
+    assert listed == [
+        ("reactant", opts["closed_r"].public_ref, -40.0),
+        ("reactant", opts["radical_r"].public_ref, -75.0),
+        ("transition_state", opts["tse"].public_ref, -114.8),
+        ("product", opts["radical_p"].public_ref, -74.4),
+        ("product", opts["closed_p"].public_ref, -40.5),
+    ]
+    assert {c["calculation_ref"] for c in same["calculations"]}.isdisjoint(kept)
+    assert all(c["review_status"] == "not_reviewed" for c in same["calculations"])
+
+
+@pytest.mark.parametrize(("shift", "merged"), [(5e-7, True), (2e-6, False)])
+def test_absorbing_needs_every_point_within_the_tolerance(client, db_session, arc_world, shift, merged):
+    w = arc_world
+    _arc_sps(db_session, w)
+    _arc_opts(db_session, w, shift={"closed_p": shift})
+    profiles = client.get(url(w["rxn"])).json()["profiles"]
+    if merged:
+        (profile,) = profiles
+        assert len(profile["same_energies_from"]) == 1
+    else:
+        assert len(profiles) == 2
+        assert all(p["same_energies_from"] == [] for p in profiles)
+        assert {p["level_of_theory"]["level_of_theory_ref"] for p in profiles} == {
+            w["unrestricted"].public_ref,
+            w["no_spin"].public_ref,
+        }
+
+
+def test_a_ts_energy_that_differs_keeps_both_profiles(client, db_session, arc_world):
+    w = arc_world
+    _arc_sps(db_session, w)
+    _arc_opts(db_session, w, shift={"tse": 1e-3})
+    profiles = client.get(url(w["rxn"])).json()["profiles"]
+    assert len(profiles) == 2 and all(p["same_energies_from"] == [] for p in profiles)
+
+
+def test_two_stated_spin_treatments_are_never_merged(client, db_session, arc_world):
+    w = arc_world
+    _arc_sps(db_session, w)
+    _arc_sps(db_session, w, stated="restricted_open")
+    profiles = client.get(url(w["rxn"])).json()["profiles"]
+    assert len(profiles) == 2
+    assert all(p["same_energies_from"] == [] for p in profiles)
+
+
+def test_unknown_and_unstated_spin_are_not_merged(client, db_session, arc_world):
+    w = arc_world
+    _arc_sps(db_session, w, stated="unknown")
+    _arc_opts(db_session, w)
+    profiles = client.get(url(w["rxn"])).json()["profiles"]
+    assert len(profiles) == 2
+    assert all(p["same_energies_from"] == [] for p in profiles)
+
+
+def test_profiles_from_different_programs_are_never_merged(client, db_session, arc_world):
+    w = arc_world
+    _arc_sps(db_session, w, release="orca")
+    _arc_opts(db_session, w, release="gaussian")
+    profiles = client.get(url(w["rxn"])).json()["profiles"]
+    assert sorted(p["program"] for p in profiles) == ["gaussian", "orca"]
+    assert all(p["same_energies_from"] == [] for p in profiles)
+
+
+def test_profiles_of_two_transition_state_entries_are_never_merged(client, db_session, arc_world):
+    w = arc_world
+    other_ts = _ts(db_session, w["rxn"])
+    _arc_sps(db_session, w)
+    opts = _arc_opts(db_session, w, keys={"closed_r", "radical_r", "closed_p", "radical_p"})
+    opts.update(_arc_opts(db_session, w, keys={"tse"}, owner_for={"tse": other_ts}))
+    profiles = client.get(url(w["rxn"])).json()["profiles"]
+    assert sorted(p["transition_state_entry_ref"] for p in profiles) == sorted(
+        [w["tse"].public_ref, other_ts.public_ref]
+    )
+    assert all(p["same_energies_from"] == [] for p in profiles)
+
+
+def test_an_absorbed_profile_leaves_the_kept_one_exactly_as_it_was(client, db_session, arc_world):
+    w = arc_world
+    _arc_sps(db_session, w)
+    alone = client.get(url(w["rxn"])).json()["profiles"]
+    (before,) = alone
+    _arc_opts(db_session, w)
+    (after,) = client.get(url(w["rxn"])).json()["profiles"]
+    assert after.pop("same_energies_from") and before.pop("same_energies_from") == []
+    assert after == before
+
+
+def test_statement_count_is_flat_with_absorbed_levels(client, db_session):
+    orca = make_software_release(db_session, name="orca", version="6.0")
+
+    def build(n_levels):
+        a, c = _open_entry(db_session, "AB", 2), _open_entry(db_session, "ABP", 2)
+        rxn = _reaction(db_session, "AB", reactants=[a], products=[c])
+        tse = _ts(db_session, rxn)
+        for i in range(n_levels):
+            stated = make_lot(db_session, method=f"a{i}", basis="b", spin_treatment=SpinTreatment.unrestricted)
+            bare = make_lot(db_session, method=f"a{i}", basis="b")
+            for owner in (a, c, tse):
+                _sp(db_session, owner=owner, lot=stated, release=orca, energy=-10.0 - i)
+                kwargs = (
+                    {"species_entry_id": owner.id}
+                    if hasattr(owner, "species_id")
+                    else {"transition_state_entry_id": owner.id}
+                )
+                calc = make_calculation(
+                    db_session, type=CalculationType.opt, lot_id=bare.id, software_release_id=orca.id, **kwargs
+                )
+                attach_opt_result(db_session, calculation=calc, final_energy_hartree=-10.0 - i, converged=True)
+        return rxn
+
+    def count(rxn):
+        engine = db_session.connection().engine
+        seen = []
+
+        def _before(conn, cursor, statement, parameters, context, executemany):
+            seen.append(statement)
+
+        event.listen(engine, "before_cursor_execute", _before)
+        try:
+            response = client.get(url(rxn))
+        finally:
+            event.remove(engine, "before_cursor_execute", _before)
+        assert response.status_code == 200
+        profiles = response.json()["profiles"]
+        return len(seen), len(profiles), sum(len(p["same_energies_from"]) for p in profiles)
+
+    small, small_profiles, small_absorbed = count(build(1))
+    large, large_profiles, large_absorbed = count(build(5))
+    assert (small_profiles, large_profiles) == (1, 5)
+    assert (small_absorbed, large_absorbed) == (1, 5)
     assert large <= small
 
 

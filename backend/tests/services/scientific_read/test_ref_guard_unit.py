@@ -700,6 +700,7 @@ def test_the_seeded_pointer_models_are_the_blocks_the_per_surface_tests_pin():
         "ConformerUsageKinetics",
         "ConformerUsageThermo",
         "ReactionEnergyProfile",
+        "EnergyProfileSameEnergies",
         "EnergyProfileUnavailable",
         "KineticsCitedEnergies",
         "CitedCalculation",
@@ -740,3 +741,38 @@ def test_real_pointer_blocks_are_deleted_from_their_lists(monkeypatch):
     run(payload)
     assert [w.calculation_ref for w in payload.witnesses] == [VISIBLE_CALC]
     assert [s.calculation_ref for s in payload.sources] == [VISIBLE_CALC]
+
+
+def test_a_hidden_ref_in_a_same_energies_block_removes_that_block_alone(monkeypatch):
+    """Kills: a withheld listed calculation taking the kept profile (or nothing) with it."""
+    from app.schemas.reads.scientific_common import LevelOfTheorySummary
+    from app.schemas.reads.scientific_reaction_energy_profile import (
+        EnergyProfileSameEnergies,
+        EnergyProfileSameEnergiesCalculation,
+    )
+
+    monkeypatch.setattr(ref_guard, "POINTER_MODELS", REAL_POINTER_MODELS)
+
+    class Env(BaseModel):
+        same: list[EnergyProfileSameEnergies] = []
+
+    def block(calc_ref):
+        return EnergyProfileSameEnergies.model_construct(
+            level_of_theory=LevelOfTheorySummary.model_construct(),
+            energy_types=["optimization"],
+            versions=[None],
+            calculations=[
+                EnergyProfileSameEnergiesCalculation(
+                    role="transition_state",
+                    calculation_ref=calc_ref,
+                    energy_type="optimization",
+                    electronic_energy_hartree=-1.0,
+                    review_status="not_reviewed",
+                )
+            ],
+        )
+
+    hide(monkeypatch, HIDDEN_CALC)
+    payload = Env.model_construct(same=[block(HIDDEN_CALC), block(VISIBLE_CALC)])
+    run(payload)
+    assert [b.calculations[0].calculation_ref for b in payload.same] == [VISIBLE_CALC]

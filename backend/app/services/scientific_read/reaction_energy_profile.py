@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal, NamedTuple
 
 from sqlalchemy import literal, select
 from sqlalchemy.orm import Session
@@ -34,6 +34,8 @@ from app.schemas.reads.scientific_reaction_energy_profile import (
     CitedCalculation,
     EnergyProfileMolecule,
     EnergyProfileRequestEcho,
+    EnergyProfileSameEnergies,
+    EnergyProfileSameEnergiesCalculation,
     EnergyProfileSoftware,
     EnergyProfileTransitionState,
     EnergyProfileUnavailable,
@@ -353,6 +355,111 @@ def _visible_ts_entries(
     return shown
 
 
+#: Largest per-point difference, in hartree, at which two profiles count as giving the same energies.
+SAME_ENERGY_TOLERANCE_HARTREE = 1e-6
+
+
+class _ProfilePoint(NamedTuple):
+    role: Literal["reactant", "transition_state", "product"]
+    species_entry_ref: str | None
+    count: int
+    level_ref: str
+    energy_type: Literal["single_point", "optimization"]
+    energy: float
+    review_status: RecordReviewStatus
+    calculation_ref: str
+
+
+def _profile_points(profile: ReactionEnergyProfile) -> list[_ProfilePoint]:
+    """A profile's points: reactants, then the transition state, then products."""
+
+    def side(role: Literal["reactant", "product"], molecules: list[EnergyProfileMolecule]) -> list[_ProfilePoint]:
+        return [
+            _ProfilePoint(
+                role,
+                m.species_entry_ref,
+                m.count,
+                m.level_of_theory.level_of_theory_ref,
+                m.energy_type,
+                m.electronic_energy_hartree,
+                m.review_status,
+                m.calculation_ref,
+            )
+            for m in molecules
+        ]
+
+    ts = profile.transition_state
+    ts_point = _ProfilePoint(
+        "transition_state",
+        None,
+        1,
+        ts.level_of_theory.level_of_theory_ref,
+        ts.energy_type,
+        ts.electronic_energy_hartree,
+        ts.review_status,
+        ts.calculation_ref,
+    )
+    return [*side("reactant", profile.reactants), ts_point, *side("product", profile.products)]
+
+
+def _absorb_unstated_spin(
+    entry_profiles: list[tuple[str, ReactionEnergyProfile]],
+    lot_rows: dict[str, LevelOfTheory],
+    scheme_ids: set[int],
+) -> list[tuple[str, ReactionEnergyProfile]]:
+    """List a profile whose points state no spin treatment under the profile that states it, when the energies agree.
+
+    ``lot_rows`` maps a level's public ref to its row. The two profiles must share the program, agree on every level
+    field but spin, list the same participants with the same counts, and agree on every point's energy within
+    :data:`SAME_ENERGY_TOLERANCE_HARTREE`. Nothing is copied between them; the first matching profile in order takes it.
+    """
+
+    def stated(profile: ReactionEnergyProfile) -> bool | None:
+        spins = {level_spin_value(lot_rows[p.level_ref]) is not None for p in _profile_points(profile)}
+        return spins.pop() if len(spins) == 1 else None
+
+    def agree(kept: ReactionEnergyProfile, other: ReactionEnergyProfile) -> bool:
+        if kept.program != other.program:
+            return False
+        ts_kept = lot_rows[kept.level_of_theory.level_of_theory_ref]
+        ts_other = lot_rows[other.level_of_theory.level_of_theory_ref]
+        if not kinetics_level_fields_match(ts_kept, ts_other, scheme_ids=scheme_ids):
+            return False
+        a, b = _profile_points(kept), _profile_points(other)
+        return len(a) == len(b) and all(
+            pa[:3] == pb[:3] and abs(pa.energy - pb.energy) <= SAME_ENERGY_TOLERANCE_HARTREE
+            for pa, pb in zip(a, b, strict=True)
+        )
+
+    absorbed: set[int] = set()
+    for i, (_reference, other) in enumerate(entry_profiles):
+        if stated(other) is not False:
+            continue
+        for _kept_reference, kept in entry_profiles:
+            if stated(kept) is True and agree(kept, other):
+                kept.same_energies_from.append(
+                    EnergyProfileSameEnergies(
+                        level_of_theory=other.level_of_theory,
+                        energy_types=list(other.energy_types),
+                        versions=list(other.versions),
+                        calculations=[
+                            EnergyProfileSameEnergiesCalculation(
+                                role=p.role,
+                                species_entry_ref=p.species_entry_ref,
+                                calculation_ref=p.calculation_ref,
+                                energy_type=p.energy_type,
+                                electronic_energy_hartree=p.energy,
+                                review_status=p.review_status,
+                            )
+                            for p in _profile_points(other)
+                        ],
+                    )
+                )
+                absorbed.add(i)
+                break
+    return [rp for i, rp in enumerate(entry_profiles) if i not in absorbed]
+
+
 def _label(lot: LevelOfTheorySummary) -> tuple[str, str, str]:
     return (lot.method, lot.basis or "", lot.level_of_theory_ref)
 
@@ -424,6 +531,7 @@ def build_energy_profiles(
         )
     }
     scheme_ids = declared_scheme_level_ids(session, lot_rows)
+    lot_by_ref = {levels[lot_id].level_of_theory_ref: row for lot_id, row in lot_rows.items()}
     facts = kinetics_spin_facts(
         session, [p.calculation_id for points in (*by_species.values(), *by_ts.values()) for p in points]
     )
@@ -607,6 +715,7 @@ def build_energy_profiles(
         entry_unavailable.sort(
             key=lambda u: (_label(u.level_of_theory) if u.level_of_theory else ("", "", ""), u.program or "")
         )
+        entry_profiles = _absorb_unstated_spin(entry_profiles, lot_by_ref, scheme_ids)
         profiles.extend(profile for _reference, profile in entry_profiles)
         unavailable.extend(entry_unavailable)
     return profiles, unavailable

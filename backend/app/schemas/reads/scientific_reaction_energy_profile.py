@@ -3,7 +3,8 @@
 Electronic-energy profiles (reactants, transition state, products) of one reaction entry. One profile per
 transition-state entry, level of theory and program, and per open-shell spin reference when the transition-state point
 is closed-shell. Every point of a profile comes from that one program and agrees on every level identity field but spin
-treatment (each point states the level it ran at).
+treatment (each point states the level it ran at). A profile whose points state no spin treatment and give the same
+energies as one that states it is listed under that one (``same_energies_from``), not repeated.
 """
 
 from __future__ import annotations
@@ -91,6 +92,27 @@ class EnergyProfileValues(BaseModel):
     products: float
 
 
+class EnergyProfileSameEnergiesCalculation(BaseModel):
+    """One calculation of a profile listed under ``same_energies_from``, with the energy it carries."""
+
+    role: Literal["reactant", "transition_state", "product"]
+    species_entry_ref: str | None = None
+    calculation_ref: str
+    energy_type: Literal["single_point", "optimization"]
+    electronic_energy_hartree: float
+    review_status: RecordReviewStatus
+
+
+class EnergyProfileSameEnergies(BaseModel):
+    """Another profile of the same transition-state entry and program that gives the same energies."""
+
+    level_of_theory: LevelOfTheorySummary
+    energy_types: list[Literal["single_point", "optimization"]]
+    versions: list[str | None]
+    #: Reactants, transition state, products. Listed, never used for the profile that carries this block.
+    calculations: list[EnergyProfileSameEnergiesCalculation]
+
+
 class ReactionEnergyProfile(BaseModel):
     """One complete profile from one program: reactants, transition state and products at one level, spin aside."""
 
@@ -114,6 +136,9 @@ class ReactionEnergyProfile(BaseModel):
     energy_hartree: EnergyProfileValues
     #: Relative to the reactants (so ``reactants`` is 0).
     relative_kj_mol: EnergyProfileValues
+    #: Profiles of this transition-state entry and program whose points state no spin treatment and agree with every
+    #: energy here; this profile's points state it. Empty when none.
+    same_energies_from: list[EnergyProfileSameEnergies] = Field(default_factory=list)
 
 
 class EnergyProfileUnavailable(BaseModel):

@@ -25,6 +25,16 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: an energy profile that states no spin treatment is listed under the one that does (Unreleased)
+
+- `GET /scientific/reaction-entries/{ref}/energy-profile` no longer returns two profiles of one transition-state entry and program when one states a spin treatment, the other states none, and every point agrees to within 1e-6 hartree. The profile that states spin is kept unchanged; the other is listed under its new `same_energies_from` field, which holds that profile's level, kinds of energy, program versions and each of its calculations with its energy and review status. `same_energies_from` is `[]` when nothing was listed.
+- Two profiles that state different spin treatments, differ in any energy beyond the tolerance, come from different programs or belong to different transition-state entries stay separate. Kinetics citations and the other reads are unchanged. No migration, no new environment variable, and no change to `tckdb-schemas` or `tckdb-client`.
+
+## Web UI: one energy profile when the optimisation energies repeat the single points (Unreleased)
+
+- On a reaction entry the Profile choice no longer offers a profile that gives the same energies as another. Under that profile, a note names the calculations that give the same energies (for example the optimisations' final energies at the level with no spin treatment stated), each linking to its calculation.
+- The reaction comparison page still shows a profile for a kinetics record declared at the level with no spin treatment, and labels the level it is drawn at.
+
 ## Schemas: producers build the sum groups and check a `multi_plog` total (Unreleased)
 
 - `tckdb-schemas` 0.213.0 adds `kinetics_sum_groups`, `arrhenius_entries_sum_group`, `plog_sum_groups`,
