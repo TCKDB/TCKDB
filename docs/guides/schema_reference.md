@@ -2271,7 +2271,7 @@ the gap.
 | `id` | BIGINT | no | — | — | — | not documented |
 | `reaction_entry_id` | BIGINT | no | — | reaction_entry.id | — | not documented |
 | `scientific_origin` | ScientificOriginKind (enum) | no | — | — | `computed`, `experimental`, `estimated` | not documented |
-| `model_kind` | KineticsModelKind (enum) | no | modified_arrhenius | — | `arrhenius`, `modified_arrhenius`, `multi_arrhenius`, `lindemann`, `troe`, `sri`, `plog`, `chebyshev` | not documented |
+| `model_kind` | KineticsModelKind (enum) | no | modified_arrhenius | — | `arrhenius`, `modified_arrhenius`, `multi_arrhenius`, `multi_plog`, `lindemann`, `troe`, `sri`, `plog`, `chebyshev` | not documented |
 | `direction` | KineticsDirection (enum) | yes | — | — | `forward`, `reverse` | not documented |
 | `reversible` | BOOLEAN | yes | — | — | — | not documented |
 | `is_third_body` | BOOLEAN | no | false | — | — | not documented |
@@ -2465,6 +2465,7 @@ the gap.
 |---|---|---|---|---|---|---|
 | `id` | BIGINT | no | — | — | — | not documented |
 | `kinetics_id` | BIGINT | no | — | kinetics.id | — | not documented |
+| `term_index` | INTEGER | no | 0 | — | — | not documented |
 | `entry_index` | INTEGER | no | — | — | — | not documented |
 | `pressure_bar` | DOUBLE PRECISION | no | — | — | — | not documented |
 | `a` | DOUBLE PRECISION | no | — | — | — | not documented |
@@ -2476,6 +2477,7 @@ the gap.
 
 - `ck_kinetics_plog_plog_entry_index_ge_1`: `entry_index >= 1`
 - `ck_kinetics_plog_plog_pressure_bar_gt_0`: `pressure_bar > 0`
+- `ck_kinetics_plog_plog_term_index_ge_0`: `term_index >= 0`
 
 ### `kinetics_source_calculation`
 

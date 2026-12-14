@@ -27997,6 +27997,7 @@
           "arrhenius",
           "modified_arrhenius",
           "multi_arrhenius",
+          "multi_plog",
           "lindemann",
           "troe",
           "sri",
@@ -29023,6 +29024,20 @@
               }
             ],
             "title": "Plog Entries"
+          },
+          "plog_terms": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PlogTermBlock"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plog Terms"
           },
           "pressure_bar": {
             "anyOf": [
@@ -31819,6 +31834,18 @@
               "$ref": "#/components/schemas/PlogEntryUpload"
             },
             "title": "Plog Entries",
+            "type": "array"
+          },
+          "plog_terms": {
+            "description": "The terms of a multi_plog record, at least two: each is a complete PLOG table (its own pressure grid, entries at one pressure summed) and the rate is the sum of the terms' PLOG values. Required for multi_plog and refused for every other model_kind.",
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/PlogEntryUpload"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "title": "Plog Terms",
             "type": "array"
           },
           "pressure_bar": {
@@ -48138,6 +48165,28 @@
         "title": "PlogKineticsIn",
         "type": "object"
       },
+      "PlogTermBlock": {
+        "description": "One term of a ``multi_plog`` rate: a complete PLOG table on its own pressure grid.\n\nThe record's rate is the sum of its terms' PLOG values. ``term_index`` counts from 1; entries are ordered by\n``entry_index``.",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PlogEntryBlock"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "term_index": {
+            "title": "Term Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "term_index",
+          "entries"
+        ],
+        "title": "PlogTermBlock",
+        "type": "object"
+      },
       "PnoTruncation": {
         "description": "The DLPNO truncation preset a level of theory was run with.\n\nSource: ORCA 6.1 manual, DLPNO \"Basic Usage\": the ``LoosePNO``,\n``NormalPNO`` and ``TightPNO`` keywords are the recommended way to control\naccuracy. A hand-set numeric threshold is not representable here and stays\na parameter row. Part of the level identity only when stated.",
         "enum": [
@@ -51867,6 +51916,20 @@
               }
             ],
             "title": "Plog Entries"
+          },
+          "plog_terms": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PlogTermBlock"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plog Terms"
           },
           "pressure_bar": {
             "anyOf": [

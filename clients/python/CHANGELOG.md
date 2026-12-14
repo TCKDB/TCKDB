@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.276.0
+
+`KineticsDetailRecord` gains `plog_terms`: the terms of a `multi_plog` record (a sum of PLOG tables, each with its own pressure grid), `term_index` from 1 with `entries`; `plog_entries` is null for it. The client has no PLOG builder, so a `multi_plog` payload is sent as a plain dict. Depends on `tckdb-schemas>=0.212,<0.213`. No migration and no new environment variable.
+
 ## 0.275.0
 
 `RejectionCode` gains `KINETICS_ADDITIVE_COMPONENT_NEEDS_GROUP`. The server now refuses a standalone kinetics upload (and its job) that states an additive component by key; no client behaviour changed. Depends on `tckdb-schemas>=0.211,<0.212`. No migration and no new environment variable.

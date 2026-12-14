@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.212.0 - 2026-12-14
+
+`KineticsModelKind` gains `multi_plog`: a record whose rate is the sum of two or more PLOG tables, each on its own pressure grid. `KineticsUploadRequest` takes its tables as `plog_terms` (a list of at least two lists of PLOG entries), required for `multi_plog` and refused for any other kind; `plog_entries` and a scalar `a` are refused on it. Every entry rule applies inside a term, with the sum rule's `field` naming the term (`plog_terms[t]`); the terms share one unit of `A`, and a total that is not finite is refused with `kinetics_arrhenius_sum_not_positive` (reason `not_finite`, field `plog_terms`). `/uploads/networks/pdep` and `/uploads/computed-reaction` do not take it. Migration `b9e2c5a7d314`; no new environment variable.
+
 ## 0.211.2 - 2026-12-14
 
 No schema changed. New 422 `kinetics_additive_component_needs_group` (context `field`, `representation_role`): a standalone kinetics upload that states a determination by `key` with `representation_role` `additive_component` is refused, since it would store one term of a sum alone. Citing the `determination_ref` of a determination that already holds additive components is accepted. A contribution bundle states the group of terms together and is accepted.
