@@ -1,3 +1,4 @@
+import { FacetMenu } from "./FacetMenu"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import axe from "axe-core"
@@ -452,5 +453,16 @@ describe("a filter that leaves no record", () => {
         expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
         await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
         expect(facetButton("thermo", "Status")).toHaveFocus()
+    })
+})
+
+describe("an option another facet rules out", () => {
+    it("says it is ruled out, not that it has no records", () => {
+        render(<FacetMenu id="p" label="Program version" options={[
+            { id: "a", tokens: ["a"], label: "ORCA 6", count: 0, ticked: false, ruledOut: true },
+            { id: "b", tokens: ["b"], label: "Gaussian 16", count: 3, ticked: false },
+        ]} onToggle={() => {}} />)
+        expect(screen.getByRole("checkbox", { name: "ORCA 6 (ruled out by the other filters)" })).toBeInTheDocument()
+        expect(screen.getByRole("checkbox", { name: "Gaussian 16 (3)" })).toBeInTheDocument()
     })
 })

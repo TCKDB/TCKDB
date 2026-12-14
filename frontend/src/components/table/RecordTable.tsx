@@ -180,6 +180,7 @@ export function RecordTable<R>({
                 id: option.id, tokens: option.tokens, label: option.label,
                 count: ruledOut ? 0 : present.filter((tokens) => option.tokens.some((token) => tokens.has(token))).length,
                 ticked,
+                ...(ruledOut ? { ruledOut } : {}),
             }
         })
         const covered = new Set(all.filter((option) => option.ticked).flatMap((option) => option.tokens))
