@@ -661,7 +661,9 @@ def export_ml_reactions(
     state, level or frequency result is chosen, and absolute energies at
     different levels are never compared. A reference-tier kinetics or thermo record is never exported
     (``export_summary.reference_tier`` counts the distinct ones left out); ``delta_h298`` is summed from
-    the scientific thermo. The RDB7
+    the scientific thermo. An additive kinetics component, one term of a summed rate, is not written as a rate:
+    ``export_summary.counts.kinetics_additive_components_left_out`` counts it, and each written kinetics record states its
+    ``representation_role``. The RDB7
     column mapping is documented on
     ``app.services.scientific_read.ml_dataset.MLReactionRecord``.
     Curator/admin only.

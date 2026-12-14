@@ -52,8 +52,10 @@ FORMATS.register(DATASET_RELEASE, 5, VersionRef(name=DATASET_RELEASE, version=5)
 # Version 5 of the export: a mechanism package's manifest maps each record ref to its licence identifier.
 # Version 6 of the export and 5 of the ML export: a reference-tier record is left out and counted under ``reference_tier``;
 # a mechanism manifest lists the ones it includes under ``reference_records``.
-FORMATS.register(EXPORT, 6, VersionRef(name=EXPORT, version=6), current=True)
-FORMATS.register(ML_EXPORT, 5, VersionRef(name=ML_EXPORT, version=5), current=True)
+# Version 7 of the export and 6 of the ML export: each kinetics record states its ``representation_role``; the ML export
+# leaves additive components out of ``kinetics`` and counts them.
+FORMATS.register(EXPORT, 7, VersionRef(name=EXPORT, version=7), current=True)
+FORMATS.register(ML_EXPORT, 6, VersionRef(name=ML_EXPORT, version=6), current=True)
 FORMATS.validate()
 
 
