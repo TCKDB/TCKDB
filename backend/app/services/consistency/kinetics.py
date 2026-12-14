@@ -1,7 +1,8 @@
 """D3: a supplied elementary rate and its reverse against supplied NASA thermo.
 
 The two records are a pair when they are on the same live reaction and the sides the second runs between are the
-first's, swapped. They need not share a reaction entry.
+first's, swapped. They need not share a reaction entry. A record that is one additive component of a summed rate
+is skipped (``additive_component_not_total_rate``); the sum is never rebuilt here.
 
 A participant set that does not declare one shared enthalpy reference is skipped
 (``enthalpy_reference_unrecorded`` / ``enthalpy_reference_mixed``); a basis is never inferred.
@@ -14,6 +15,7 @@ from math import isfinite, log
 from tckdb_schemas.enthalpy_reference import shared_enthalpy_reference
 
 from app.chemistry.arrhenius import ArrheniusRangeError, a_at_unit_t0
+from app.db.models.common import KineticsRepresentationRole
 from app.services.consistency import engine
 from app.services.consistency.core import (
     KINETICS_HASH_EXCLUDED_COLUMNS,
@@ -145,6 +147,9 @@ def compare_kinetics(forward, reverse, thermo_by_entry, *, temperature_grid):
             "fit_uncertainty": None, "coverage_covariance_independence": "unspecified",
         }, [thermo.public_ref, thermo.species_entry.public_ref]))
     reason = pairing_reason(forward, reverse)
+    if reason is None and any(r.representation_role == KineticsRepresentationRole.additive_component
+                              for r in (forward, reverse)):
+        reason = "additive_component_not_total_rate"
     if reason is not None:
         pass
     elif set(entries) != set(thermo_by_entry) or any(t.species_entry_id != key for key, t in thermo_items):
