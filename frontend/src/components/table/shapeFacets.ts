@@ -1,4 +1,5 @@
 import { baseLabel, inlineQualifiers, inlineText, levelKey } from "../../domain/levelLabel"
+import { versionOf, versionOptionLabel, versionToken, type Program } from "../../domain/methodSummary"
 import { reviewWord } from "../../domain/reviewWords"
 import { KIND_ORDER, kindWords, type ShapeItem } from "../../domain/shapeTable"
 import { NONE_VALUE, type FacetDef, type FacetOptionDef } from "./columns"
@@ -45,19 +46,35 @@ const level: FacetDef<ShapeItem> = {
 
 const program: FacetDef<ShapeItem> = {
     id: "program",
-    label: "Program",
-    chipLabel: "Program",
+    label: "Electronic structure program",
+    chipLabel: "Electronic structure program",
     values: (item) => [item.programName ?? NONE_VALUE],
     options: (items) => listOptions(items.map((item) => (item.programName ? [item.programName, item.programName] as const : [NONE_VALUE, "none recorded"] as const))),
 }
 
-/** The release's version on its own, so one program's releases are told apart here and not in the Program filter. */
+/** The release a calculation ran under; null when it names no program. */
+const releaseOf = (item: ShapeItem): Program | null => (item.programName ? { name: item.programName, version: item.programVersion, ref: null } : null)
+
+/** One option per program name and version, so two programs at one version are told apart and one program's releases are listed under it. */
 const version: FacetDef<ShapeItem> = {
     id: "version",
     label: "Program version",
     chipLabel: "Program version",
-    values: (item) => [item.programVersion ?? NONE_VALUE],
-    options: (items) => listOptions(items.map((item) => (item.programVersion ? [item.programVersion, item.programVersion] as const : [NONE_VALUE, "none recorded"] as const))),
+    more: true,
+    values: (item) => {
+        const release = releaseOf(item)
+        return release ? [versionToken(release)] : []
+    },
+    options: (items) => listOptions(items.flatMap((item) => {
+        const release = releaseOf(item)
+        return release ? [[versionToken(release), versionOptionLabel(release)] as const] : []
+    })),
+    // An older link named a bare version, whatever the program, or none for a release without one.
+    legacy: (items, value) => {
+        const wanted = value === NONE_VALUE ? null : versionOf({ name: "", version: value, ref: null })
+        if (value !== NONE_VALUE && wanted === null) return []
+        return [...new Set(items.flatMap((item) => releaseOf(item) ?? []).filter((release) => versionOf(release) === wanted).map(versionToken))]
+    },
 }
 
 const status: FacetDef<ShapeItem> = {
@@ -119,6 +136,6 @@ export function shapeFacetViews(items: readonly ShapeItem[], filters: Filters, n
             id: token, tokens: [token], label: orphanLabel(facet.id, token, names), count: 0, ticked: true,
         }))
         const all = [...options, ...orphans]
-        return { id: facet.id, label: facet.label, options: all, selected: all.filter((option) => option.ticked).length }
+        return { id: facet.id, label: facet.label, options: all, selected: all.filter((option) => option.ticked).length, more: facet.more }
     })
 }

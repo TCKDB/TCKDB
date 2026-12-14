@@ -14,7 +14,7 @@ import { FilterBar, type FacetView } from "./table/FilterBar"
 import { FilterChips, FilterSummary, type FilterChip } from "./table/FilterSummary"
 import type { FacetOption } from "./table/FacetMenu"
 import { applyShapeFilters, offeredNames, SHAPE_FACETS, shapeFacetViews } from "./table/shapeFacets"
-import { useTableUrlState } from "./table/useTableUrlState"
+import { useTableUrlState, type FacetCheck } from "./table/useTableUrlState"
 import "../record-link.css"
 import "../record-table.css"
 
@@ -139,6 +139,18 @@ export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimis
     const allNames = useMemo(() => new Map([...known, ...names]), [known, names])
     const views = useMemo(() => shapeFacetViews(items, filters, allNames), [items, filters, allNames])
 
+    // An older link's values are rewritten to the tokens the facets list now; filters are shared across shapes, so no value is dropped.
+    const { reconcileLink } = url
+    useEffect(() => {
+        const every = [...items, ...shapeItems(otherRows)]
+        if (every.length === 0) return
+        const facets = Object.fromEntries(SHAPE_FACETS.map((facet): [string, FacetCheck] => [facet.id, {
+            known: new Set(every.flatMap((item) => facet.values(item))),
+            legacy: facet.legacy ? (value, role) => facet.legacy?.(every, value, role) ?? [] : undefined,
+        }]))
+        reconcileLink({ facets, complete: false, sortable: new Set() })
+    }, [items, otherRows, reconcileLink])
+
     const focusToolbar = () => { window.setTimeout(() => toolbarRef.current?.querySelector<HTMLElement>(".record-table-facet-button")?.focus(), 0) }
     const toggle = (facetId: string, option: FacetOption) => {
         url.setValues(facetId, (selected) => (option.tokens.some((token) => selected.includes(token))
@@ -167,7 +179,7 @@ export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimis
         <>
             <p className="note" id={introId}>Every calculation run on this geometry and the energy each gave, grouped by level of theory.</p>
             <div className="record-table-toolbar" ref={toolbarRef}>
-                <FilterBar facets={views} onToggle={toggle} />
+                <FilterBar facets={views} onToggle={toggle} more={views.some((view) => view.more) ? null : undefined} moreCount={views.filter((view) => view.more).reduce((sum, view) => sum + view.selected, 0)} />
                 <FilterSummary
                     shown={shown.length}
                     total={items.length}
