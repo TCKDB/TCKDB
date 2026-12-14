@@ -1280,11 +1280,10 @@ class Context:
             stop = "failed"
         return Holders([], len(seen), stop)
 
-    def subresult_subjects(self, route: Route) -> list[str] | None:
-        """Values of the calculation parameter of a sub-result route that name calculations holding the result.
-
-        ``None`` when the route is not a sub-result route, the instance has no usable way to list calculations and
-        read their sections, or the route answers 200 for a calculation that holds nothing.
+    def subresult_search(self, route: Route) -> tuple[str, str, bool, bool, Holders] | None:
+        """The sub-result name, its section flag, whether only its own types can hold it, whether the route is
+        scientific, and the cached holder search; ``None`` when the route is not a sub-result route or the instance
+        has no usable way to list calculations and read their sections.
         """
         shape = sub_result_shape(route)
         if shape is None:
@@ -1300,20 +1299,54 @@ class Context:
         holders = self.holders(flag, SUBRESULT_TYPES.get(name, ()), strict, not scientific)
         if holders.stop == "unavailable":
             return None
+        return name, flag, strict, scientific, holders
+
+    def none_held(self, flag: str, strict: bool, name: str, holders: Holders) -> str:
+        """Which calculations a search covered and found none holding ``flag``: the count, its type, and why it stopped."""
+        noun = (f"{SUBRESULT_TYPES[name][0]} " if strict else "") + "calculation" + ("" if holders.checked == 1 else "s")
+        label = flag.removeprefix("has_").replace("_", " ")
+        reason = f"{holders.checked} {noun} "
+        if holders.stop == "exhausted":
+            return reason + f"listed has {label} among its available sections"
+        why = f"it stopped at its limit of {self.max_calc_pages} pages of {SEARCH_PAGE}" if holders.stop == "budget" else "a read could not be completed"
+        return reason + f"examined has {label} among its available sections; {why}"
+
+    def subresult_subjects(self, route: Route) -> list[str] | None:
+        """Values of the calculation parameter of a sub-result route that name calculations holding the result.
+
+        ``None`` when the route is not a sub-result route, the instance has no usable way to list calculations and
+        read their sections, or the route answers 200 for a calculation that holds nothing.
+        """
+        search = self.subresult_search(route)
+        if search is None:
+            return None
+        name, flag, strict, scientific, holders = search
         values = [row.ref if scientific else str(row.calculation_id) for row in holders.rows]
         if values:
             return values
         if holders.stop == "found" or name in SUBRESULT_ALWAYS_ANSWERED:
             return None
-        noun = (f"{SUBRESULT_TYPES[name][0]} " if strict else "") + "calculation" + ("" if holders.checked == 1 else "s")
-        label = flag.removeprefix("has_").replace("_", " ")
-        reason = f"none of the {holders.checked} {noun} "
+        raise Skip("no_holder_found", None, "none of the " + self.none_held(flag, strict, name, holders))
+
+    def subresult_note(self, route: Route, reply: Reply) -> str | None:
+        """What to say beside a sub-result answer given for a calculation the holder search found not to hold it.
+
+        Built from the cached search, so it asks for nothing. The whole instance is named only when every calculation
+        of the relevant type was read.
+        """
+        search = self.subresult_search(route) if reply.ok else None
+        if search is None or search[4].rows or search[4].stop == "found":
+            return None
+        name, flag, strict, _, holders = search
         if holders.stop == "exhausted":
-            reason += f"listed has {label} among its available sections"
+            label = flag.removeprefix("has_").replace("_", " ")
+            noun = (f"{SUBRESULT_TYPES[name][0]} " if strict else "") + "calculation" + ("" if holders.checked == 1 else "s")
+            text = f"None of the {holders.checked} {noun} on this instance has {label} among its available sections, so this is the answer for a calculation that has none"
         else:
-            why = f"it stopped at its limit of {self.max_calc_pages} pages of {SEARCH_PAGE}" if holders.stop == "budget" else "a read could not be completed"
-            reason += f"examined has {label} among its available sections; {why}"
-        raise Skip("no_holder_found", None, reason)
+            text = f"None of the {self.none_held(flag, strict, name, holders)}, so the calculation shown is not known to hold one"
+        body = reply.json()
+        status = body.get("status") if isinstance(body, dict) else None
+        return text + (f" (status {status})." if isinstance(status, str) else ".")
 
     RELATIVE_ENERGIES = f"{SCI}/species-entries/{{species_entry_ref}}/conformers/relative-energies"
 
@@ -1941,6 +1974,9 @@ class Gallery:
         }
         if refusal:
             example["refusal"] = refusal
+        note = self.ctx.subresult_note(route, reply)
+        if note:
+            example["note"] = note
         self.store_body(example, reply)
         self.examples.append(example)
         return example

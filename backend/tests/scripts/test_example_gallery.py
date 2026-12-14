@@ -853,6 +853,64 @@ def test_a_route_that_answers_for_a_calculation_with_nothing_keeps_its_first_can
     assert example["status"] == 200
 
 
+SCF_STABILITY = "/api/v1/calculations/{calculation_id}/scf-stability"
+NOT_CHECKED = {"calculation_id": 1, "status": "not_checked", "lowest_eigenvalue": None}
+
+
+def test_an_always_answered_route_with_no_holder_says_how_many_were_checked(tmp_path):
+    """Kills: a not-checked answer shown with nothing to say that no calculation holds a result."""
+    rows = {"sp": [search_row(i, "sp") for i in range(1, 31)]}
+    answers = {("GET", "/api/v1/calculations/*/scf-stability"): NOT_CHECKED}
+    _, _, result = run_stub(calculation_world(rows, [], answers), tmp_path)
+    (example,) = recorded(result, SCF_STABILITY)
+    assert example["status"] == 200
+    assert example["note"].startswith("None of the 30 calculations on this instance has scf stability among its available sections")
+    assert example["note"].endswith("(status not_checked).")
+    stored = [e for section in json.loads((tmp_path / "examples.json").read_text())["sections"] for e in section["examples"]]
+    assert [e["note"] for e in stored if e["path_template"] == SCF_STABILITY and e["variant"] is None] == [example["note"]]
+
+
+def test_the_note_is_built_from_cached_searches_and_asks_for_nothing_more(tmp_path):
+    """Kills: a note that makes its own requests, so the request count of a run changes."""
+    rows = {"sp": [search_row(i, "sp") for i in range(1, 31)]}
+    answers = {("GET", "/api/v1/calculations/*/scf-stability"): NOT_CHECKED}
+    stub, _, result = run_stub(calculation_world(rows, [], answers), tmp_path)
+    reads = detail_reads(stub)
+    assert len(reads) == len(set(reads)), "no calculation is read twice"
+    assert result.meta["request_count"] == len(stub.calls)
+
+
+def test_a_search_that_stopped_at_its_limit_does_not_say_the_instance_holds_none(tmp_path):
+    """Kills: a note that claims a whole instance after examining only the pages the budget allowed."""
+    rows = {"sp": [search_row(i, "sp") for i in range(1, 121)]}
+    answers = {("GET", "/api/v1/calculations/*/scf-stability"): NOT_CHECKED}
+    _, _, result = run_stub(calculation_world(rows, [], answers), tmp_path, max_calc_pages=2)
+    (example,) = recorded(result, SCF_STABILITY)
+    assert "100 calculations examined" in example["note"]
+    assert "limit of 2 pages of 50" in example["note"]
+    assert "on this instance" not in example["note"]
+    assert example["note"].endswith("(status not_checked).")
+
+
+def test_a_calculation_that_holds_the_result_gets_no_note(tmp_path):
+    """Kills: a note on an example whose calculation does hold the result."""
+    rows = {"sp": [search_row(1, "sp", has_scf_stability=True), search_row(2, "sp")]}
+    answers = {("GET", "/api/v1/calculations/1/scf-stability"): {"calculation_id": 1, "status": "stable"}}
+    _, _, result = run_stub(calculation_world(rows, [], answers), tmp_path)
+    (example,) = recorded(result, SCF_STABILITY)
+    assert example["subject"]["calculation_id"] == "1"
+    assert "note" not in example
+
+
+def test_only_a_sub_result_route_without_a_holder_carries_a_note(tmp_path):
+    """Kills: a note on an ordinary example."""
+    rows = {"sp": [search_row(i, "sp") for i in range(1, 31)]}
+    answers = {("GET", "/api/v1/calculations/*/scf-stability"): NOT_CHECKED}
+    _, _, result = run_stub({**calculation_world(rows, [], answers), **species_page_world()}, tmp_path)
+    assert {e["path_template"] for e in result.examples if "note" in e} == {SCF_STABILITY}
+    assert any(e["status"] == 200 for e in result.examples if e["path_template"] != SCF_STABILITY)
+
+
 @pytest.mark.parametrize("detail", ["missing", "failing"])
 def test_without_a_readable_calculation_the_old_probe_runs(tmp_path, detail):
     """Kills: a 404 note that says none of the ids holds a result when only the ids tried were asked."""
