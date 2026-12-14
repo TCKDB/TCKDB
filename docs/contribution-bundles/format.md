@@ -179,6 +179,13 @@ Family rules for version 1:
   **must not** contain any `thermo_uploads`.
 - Mixed bundles are explicitly rejected.
 
+### Kinetics rate rows in a bundle
+
+A `kinetics_uploads` entry carries the rate's child rows with the upload field names: `falloff`,
+`third_body_efficiencies`, `plog_entries` (a `plog` record) or `plog_terms` (a `multi_plog` record, one list per
+term), `arrhenius_entries` (a `multi_arrhenius` record) and `chebyshev`. The exporter writes each one that the record
+has, so a re-import gives the same k(T, P).
+
 ### Kinetics declarations in a bundle
 
 A `kinetics_uploads` entry may carry `determination`, `applicability` and `protocol` (see
