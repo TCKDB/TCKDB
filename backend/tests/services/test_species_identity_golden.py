@@ -67,7 +67,9 @@ def test_the_shared_functions_return_the_golden_rows() -> None:
             drawn, failed = Chem.MolToSmiles(drawn_identity_mol_from_smiles(smiles)), None
         except ValueError as error:
             drawn, failed = None, refusal(error)
-        if (identity_key_of_smiles(smiles), drawn) != (expected, row["drawn"]) or (failed or None) != (
+        # The recorded drawing is rewritten by the installed RDKit, whose canonical spelling can differ by version.
+        recorded = None if row["drawn"] is None else Chem.MolToSmiles(Chem.MolFromSmiles(row["drawn"]))
+        if (identity_key_of_smiles(smiles), drawn) != (expected, recorded) or (failed or None) != (
             row["refusal"] if drawn is None else None
         ):
             wrong[smiles] = (identity_key_of_smiles(smiles), drawn, failed)

@@ -65,11 +65,16 @@ def test_the_shared_keys_equal_the_recorded_keys() -> None:
     assert wrong == {}
 
 
+def _recanonical(smiles: str | None) -> str | None:
+    """The recorded canonical SMILES rewritten by the installed RDKit, whose spelling can differ by version."""
+    return None if smiles is None else Chem.MolToSmiles(Chem.MolFromSmiles(smiles))
+
+
 def test_the_shared_drawing_and_refusals_equal_the_recorded_ones() -> None:
     wrong = {}
     for smiles, row in GOLDEN.items():
         got = _drawn(smiles)
-        if got != (row["drawn"], row["refusal"]):
+        if got != (_recanonical(row["drawn"]), row["refusal"]):
             wrong[smiles] = (got, (row["drawn"], row["refusal"]))
     assert wrong == {}
 
