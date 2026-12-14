@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.279.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.215,<0.216`, which carries `identity_key_of_smiles` and the SMILES reading for a producer to compute a species key. No migration and no new environment variable.
+
 ## 0.278.0
 
 No client behaviour changed. Depends on `tckdb-schemas>=0.214,<0.215`, which carries `kinetics_sum_warnings` for a producer to list the sum warnings the server will store. No migration and no new environment variable.
