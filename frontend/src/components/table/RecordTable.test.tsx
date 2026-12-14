@@ -174,27 +174,27 @@ describe("filters", () => {
         expect(ids()).toEqual(["t4"])
     })
 
-    it("filters the level by the step it ran in: the geometry and frequency level is one option, and ticking it keeps exactly those records", async () => {
+    it("filters the level whatever step it ran in: one option per level, and ticking it keeps every record that used it", async () => {
         const user = userEvent.setup()
         show()
         await user.click(button("Level of theory"))
         expect(within(screen.getByRole("group", { name: "Level of theory filter" })).queryByRole("radio")).toBeNull()
-        await user.click(screen.getByRole("checkbox", { name: /^wb97xd\/def2tzvp · geometry, frequencies/ }))
+        await user.click(screen.getByRole("checkbox", { name: /^wb97xd\/def2tzvp/ }))
         expect(ids()).toEqual(["t3", "t4"])
-        expect(search()).toBe("?thermo.level=lot_g2.geometry&thermo.level=lot_g2.frequency")
-        await user.click(screen.getByRole("checkbox", { name: /^ccsdt\/ccpvtz · energy/ }))
+        expect(new URLSearchParams(search() ?? "").getAll("thermo.level")).toEqual(["wb97xd/def2tzvp"])
+        await user.click(screen.getByRole("checkbox", { name: /^ccsdt\/ccpvtz/ }))
         expect(ids()).toEqual(["t1", "t3", "t4"])
     })
 
-    it("filters by the program that ran a step, by the fitting program and by workflow tool, including none", async () => {
+    it("filters by the program that ran any step, by the fitting program and by workflow tool, including none", async () => {
         const user = userEvent.setup()
         show()
-        await tick(user, "Program", "Gaussian 16 · energy")
+        await tick(user, "Program", "Gaussian 16")
         expect(ids()).toEqual(["t2", "t4"])
-        await user.click(screen.getByRole("checkbox", { name: /^Gaussian 16 · energy/ }))
-        await user.click(screen.getByRole("checkbox", { name: /^Arkane 4 · fitting/ }))
+        await user.click(screen.getByRole("checkbox", { name: /^Gaussian 16/ }))
+        await user.click(screen.getByRole("checkbox", { name: /^Arkane 4/ }))
         expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
-        await user.click(screen.getByRole("checkbox", { name: /^Arkane 4 · fitting/ }))
+        await user.click(screen.getByRole("checkbox", { name: /^Arkane 4/ }))
         await user.click(button("Workflow tool"))
         await user.click(screen.getByRole("checkbox", { name: /^none recorded/ }))
         expect(ids()).toEqual(["t3"])
@@ -234,7 +234,7 @@ describe("filters", () => {
         show(SPECS, "/?thermo.level=lot_e2&thermo.status=gone&conformer=cg_1")
         expect(ids()).toEqual(["t2", "t4"])
         expect(screen.getByText("1 filter from the link no longer applies.")).toBeVisible()
-        expect(search()).toBe("?conformer=cg_1&thermo.level=lot_e2.energy")
+        expect(search()).toBe("?conformer=cg_1&thermo.level=mp2%2Fccpvdz")
     })
 
     it("says the sort, not a filter, was dropped when the link sorts a column the table lacks, and removes an emptied filter from the address", () => {

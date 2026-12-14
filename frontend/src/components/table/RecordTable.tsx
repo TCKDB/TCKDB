@@ -23,10 +23,9 @@ import { useTableDensity } from "./useTableDensity"
 import { useTableUrlState, type Dropped, type FacetCheck, type FacetShape, type ValidView } from "./useTableUrlState"
 import { ViewControls, type UnitChoice } from "./ViewControls"
 
-/** What a ticked token that is only part of an option says: that option's words for the token alone. */
+/** What a ticked token says: its option's words, or the token itself when no record has it. */
 function orphanText(options: readonly FacetOptionDef[], token: string): string {
-    const option = options.find((candidate) => candidate.tokens.includes(token))
-    return option?.tokenLabels?.[token] ?? option?.label ?? token
+    return options.find((candidate) => candidate.tokens.includes(token))?.label ?? token
 }
 
 /** More rows than this and the box gets a height of its own, so the header can stay in view while the rows scroll. */
@@ -148,12 +147,10 @@ export function RecordTable<R>({
     // are translated and, for a whole list, values no record has are dropped. What the reader sets afterwards is never
     // checked, so a filter that leaves no record stays, however often the table is mounted again.
     const facetOptions = useMemo(() => activeFacets.map((facet) => facet.options(rows)), [activeFacets, rows])
-    const facetChecks = useMemo(() => Object.fromEntries(activeFacets.map((facet, index): [string, FacetCheck] => [facet.id, {
+    const facetChecks = useMemo(() => Object.fromEntries(activeFacets.map((facet): [string, FacetCheck] => [facet.id, {
         known: new Set(rows.flatMap((row) => facet.values(row))),
         legacy: facet.legacy ? (value, role) => facet.legacy?.(rows, value, role) ?? [] : undefined,
-        // A merged option means every record uses the value in all its steps, so naming one step keeps the same rows.
-        widen: (tokens) => [...new Set(tokens.flatMap((token) => facetOptions[index].find((option) => option.tokens.includes(token))?.tokens ?? [token]))],
-    }])), [activeFacets, rows, facetOptions])
+    }])), [activeFacets, rows])
     useEffect(() => {
         if (!tableId || rows.length === 0) return
         const valid: ValidView = {

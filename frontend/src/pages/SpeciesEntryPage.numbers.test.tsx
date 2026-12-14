@@ -589,11 +589,11 @@ describe("molecule page: filters, sort and the method cell", () => {
         const transport = region.querySelector("#transport-trn_1")?.closest(".entry-numbers-kind-block") as HTMLElement
         for (const name of ["Status", "Level of theory", "Program", "Workflow tool", "More filters"]) expect(within(transport).getByRole("button", { name })).toBeVisible()
         expect(transport.querySelectorAll(".record-table-sort").length).toBeGreaterThan(0)
-        // A level is named by the calculation role it served, and the menu offers no role switch.
+        // A level is listed once whatever calculation role it served, and the menu offers no role switch.
         await user.click(within(transport).getByRole("button", { name: "Level of theory" }))
         expect(within(within(transport).getByRole("group", { name: "Level of theory filter" })).queryByRole("radio")).toBeNull()
-        await user.click(within(transport).getByRole("checkbox", { name: /^ccsdt\/ccpvtz · dipole \(1\)/ }))
-        expect(search()).toContain("transport.level=lot_b.dipole")
+        await user.click(within(transport).getByRole("checkbox", { name: /^ccsdt\/ccpvtz \(1\)/ }))
+        expect(new URLSearchParams(search()).getAll("transport.level")).toEqual(["ccsdt/ccpvtz"])
     })
 
     it("leaves the URL clean with no table parameter, and keeps the archive's order", async () => {
@@ -607,8 +607,16 @@ describe("molecule page: filters, sort and the method cell", () => {
         const region = await open({}, "?thermo.level=lot_b")
         await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_b1", "statmech-stm_1"]))
         expect(region.querySelector(".record-table-summary")).toHaveTextContent("Showing 1 of 3 records")
-        expect(within(region).getByRole("button", { name: /^Remove filter Level of theory: ccsdt\/ccpvtz · geometry, frequencies, energy/ })).toBeVisible()
-        expect(search()).toContain("thermo.level=lot_b.energy")
+        expect(within(region).getByRole("button", { name: /^Remove filter Level of theory: ccsdt\/ccpvtz$/ })).toBeVisible()
+        expect(new URLSearchParams(search()).getAll("thermo.level")).toEqual(["ccsdt/ccpvtz"])
+    })
+
+    it("reads an older link that named a level and a step as the level, and rewrites the address to one token", async () => {
+        const region = await open({}, "?thermo.level=lot_b.geometry&thermo.level=lot_b.energy")
+        await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_b1", "statmech-stm_1"]))
+        expect(within(region).getByRole("button", { name: /^Remove filter Level of theory: ccsdt\/ccpvtz$/ })).toBeVisible()
+        expect(new URLSearchParams(search()).getAll("thermo.level")).toEqual(["ccsdt/ccpvtz"])
+        expect(within(region).queryByText(/no longer applies/)).toBeNull()
     })
 
     it("keeps a facet panel open while the reader ticks, clicks elsewhere and opens a panel of the other table", async () => {
@@ -617,22 +625,22 @@ describe("molecule page: filters, sort and the method cell", () => {
         await waitFor(() => expect(rowRefs(region)).toHaveLength(4))
         const [thermoBar, statmechBar] = Array.from(region.querySelectorAll<HTMLElement>(".record-table-filter"))
         await user.click(within(thermoBar).getByRole("button", { name: /^Level of theory/ }))
-        await user.click(within(thermoBar).getByRole("checkbox", { name: /^ccsdt\/ccpvtz · geometry, frequencies, energy/ }))
+        await user.click(within(thermoBar).getByRole("checkbox", { name: /^ccsdt\/ccpvtz/ }))
         await user.click(document.body)
         await user.click(within(statmechBar).getByRole("button", { name: /^Level of theory/ }))
         expect(within(thermoBar).getByRole("group", { name: "Level of theory filter" })).toBeVisible()
-        expect(within(thermoBar).getByRole("checkbox", { name: /^ccsdt\/ccpvtz · geometry, frequencies, energy/ })).toBeChecked()
+        expect(within(thermoBar).getByRole("checkbox", { name: /^ccsdt\/ccpvtz/ })).toBeChecked()
         expect(within(statmechBar).getByRole("group", { name: "Level of theory filter" })).toBeVisible()
         expect(within(region).getAllByRole("button", { name: /^Remove filter Level of theory: ccsdt\/ccpvtz/ })).toHaveLength(1)
         expect(within(region).queryByRole("radio", { name: "any role" })).toBeNull()
     })
 
-    it("reads an older link that named a program and its role as the pair, and drops the role from the address", async () => {
+    it("reads an older link that named a program and its role as the program, and drops the role from the address", async () => {
         const record = tied("thm_o")
         const region = await open({ thermoRecords: [record, thermo("thm_x", lotA, 1, ensemble)], statmechRecords: [] }, "?thermo.program=ORCA&thermo.program.role=energy&conformer=cg_1")
         await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_o"]))
-        expect(within(region).getByRole("button", { name: "Remove filter Program: ORCA 6 · energy" })).toBeVisible()
-        expect(search()).toBe("?conformer=cg_1&thermo.program=s_orca.energy")
+        expect(within(region).getByRole("button", { name: "Remove filter Program: ORCA 6" })).toBeVisible()
+        expect(search()).toBe("?conformer=cg_1&thermo.program=s_orca")
         expect(within(region).queryByText(/no longer applies/)).toBeNull()
     })
 
@@ -648,7 +656,7 @@ describe("molecule page: filters, sort and the method cell", () => {
         const region = await open({ thermoRecords: [record, thermo("thm_x", lotA, 1, ensemble)], statmechRecords: [] }, "?thermo.program=ORCA&thermo.program.role=energy")
         await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_o"]))
         await waitFor(() => expect(search()).toContain("conformer=cg_1"))
-        expect(search()).toContain("thermo.program=s_orca.energy")
+        expect(search()).toContain("thermo.program=s_orca")
         expect(search()).not.toContain(".role")
     })
 

@@ -1,21 +1,32 @@
+import type { LevelOfTheory } from "../../api/scientificSchemas"
 import type { NumberRow } from "../../domain/entryNumbers"
 import { displayLevel, programLabeler, type Program } from "../../domain/methodSummary"
-import { inlineQualifiers, levelKey, levelLine } from "../../domain/levelLabel"
+import { baseLabel, inlineQualifiers, levelKey, levelLine, qualifierSignature, type LevelFields } from "../../domain/levelLabel"
 import { reviewWord } from "../../domain/reviewWords"
 import { NONE_VALUE, type FacetDef } from "./columns"
-import { buildPairOptions, listOptions, pairToken, type Pair } from "./facetOptions"
+import { listOptions } from "./facetOptions"
 
 /** The step a role is listed under: a stage keeps its name, a transport calculation's role becomes a slug. */
 const stepOf = (role: string): string => role.trim().toLowerCase().replaceAll(/\s+/g, "-")
 
-/** What a link written before options paired a value with a step meant by each program role. */
+/** What a link written when options named a step meant by each program role. */
 const LEGACY_PROGRAM_STEPS: Readonly<Record<string, readonly string[]>> = {
     energy: ["energy"], geometry: ["geometry", "frequency"], fitting: ["fitting"],
 }
 
 const programKey = (program: Program): string => program.ref ?? (program.version ? `${program.name}:${program.version}` : program.name)
 
-const levelPairs = (row: NumberRow): Pair[] => row.method.roles.map((item) => ({ value: levelKey(item.level), step: stepOf(item.role) }))
+/** A level as every step and spin treatment shares it: the catalogue spelling and its qualifiers, with no spin and no ref. */
+const levelFamily = (level: LevelOfTheory): LevelFields => ({ ...displayLevel(level), spin_treatment: null, level_of_theory_ref: undefined })
+
+/** The URL token of a level's family. */
+const familyToken = (level: LevelOfTheory): string => {
+    const family = levelFamily(level)
+    return [baseLabel(family), qualifierSignature(family)].filter(Boolean).join("|")
+}
+
+/** A link written when options named a step carried the value and the step joined by a dot. */
+const oldPairToken = (value: string, step: string): string => `${value}.${step}`
 
 /** A program with the step it ran in: each role's program, then the program that fitted the record. */
 const programEntries = (row: NumberRow): { program: Program; step: string }[] => [
@@ -39,18 +50,18 @@ function levelFacet(legacyRole: string): FacetDef<NumberRow> {
         id: "level",
         label: "Level of theory",
         chipLabel: "Level of theory",
-        values: (row) => unique(levelPairs(row).map((pair) => pairToken(pair.value, pair.step))),
+        values: (row) => unique(row.method.roles.map((item) => familyToken(item.level))),
         options: (rows) => {
             const levels = rows.flatMap((row) => row.method.roles.map((item) => item.level))
-            const inline = inlineQualifiers(levels.map(displayLevel))
-            const names = new Map(levels.map((level) => [levelKey(level), levelLine(displayLevel(level), inline)]))
-            return buildPairOptions(rows, levelPairs, { value: (id) => names.get(id) ?? id })
+            const inline = inlineQualifiers(levels.map(levelFamily))
+            return listOptions(levels.map((level) => [familyToken(level), levelLine(levelFamily(level), inline)] as const))
         },
         legacy: (rows, value, role) => {
             const asked = role ?? legacyRole
-            return unique(rows.flatMap(levelPairs)
-                .filter((pair) => pair.value === value && (asked === "any" || pair.step === asked))
-                .map((pair) => pairToken(pair.value, pair.step)))
+            const items = rows.flatMap((row) => row.method.roles)
+            const stepped = items.filter((item) => oldPairToken(levelKey(item.level), stepOf(item.role)) === value)
+            const matched = stepped.length > 0 ? stepped : items.filter((item) => levelKey(item.level) === value && (asked === "any" || stepOf(item.role) === asked))
+            return unique(matched.map((item) => familyToken(item.level)))
         },
     }
 }
@@ -59,17 +70,17 @@ const program: FacetDef<NumberRow> = {
     id: "program",
     label: "Program",
     chipLabel: "Program",
-    values: (row) => unique(programEntries(row).map((entry) => pairToken(programKey(entry.program), entry.step))),
+    values: (row) => unique(programEntries(row).map((entry) => programKey(entry.program))),
     options: (rows) => {
         const label = programLabeler(rows.map((row) => row.method))
-        const names = new Map(rows.flatMap(programEntries).map((entry) => [programKey(entry.program), label(entry.program)]))
-        return buildPairOptions(rows, (row) => programEntries(row).map((entry) => ({ value: programKey(entry.program), step: entry.step })), { value: (id) => names.get(id) ?? id })
+        return listOptions(rows.flatMap(programEntries).map((entry) => [programKey(entry.program), label(entry.program)] as const))
     },
     legacy: (rows, value, role) => {
+        const entries = rows.flatMap(programEntries)
+        const stepped = entries.filter((entry) => oldPairToken(programKey(entry.program), entry.step) === value)
         const steps = role === null || role === "any" ? null : (LEGACY_PROGRAM_STEPS[role] ?? [])
-        return unique(rows.flatMap(programEntries)
-            .filter((entry) => entry.program.name === value && (steps === null || steps.includes(entry.step)))
-            .map((entry) => pairToken(programKey(entry.program), entry.step)))
+        const matched = stepped.length > 0 ? stepped : entries.filter((entry) => entry.program.name === value && (steps === null || steps.includes(entry.step)))
+        return unique(matched.map((entry) => programKey(entry.program)))
     },
 }
 

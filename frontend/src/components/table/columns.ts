@@ -84,8 +84,6 @@ export type FacetOptionDef = {
     id: string
     tokens: string[]
     label: string
-    /** The words for one token of a merged option on its own, for a link that ticked only some of them. */
-    tokenLabels?: Readonly<Record<string, string>>
 }
 
 export type FacetDef<R> = {

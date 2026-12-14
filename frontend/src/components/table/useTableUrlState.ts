@@ -141,8 +141,6 @@ export type FacetCheck = {
     known: ReadonlySet<string>
     /** Tokens for a value an older link named, with the role it was read under (null when it named none); none when it names nothing the table has. */
     legacy?: (value: string, role: string | null) => string[]
-    /** Every token of each option the given tokens belong to, so an option named in part is named whole. */
-    widen?: (tokens: string[]) => string[]
 }
 
 export type LinkCheck = {
@@ -249,8 +247,7 @@ export function useTableUrlState(tableId: string | null, facets: readonly FacetS
                 else if (check.complete) { dropped += 1; changed = true }
                 else { kept.push(value); untranslated = true }
             }
-            const values = facet?.widen ? facet.widen(unique(kept)) : unique(kept)
-            if (values.length !== unique(kept).length) changed = true
+            const values = unique(kept)
             // A value that could not be translated yet keeps the role it was read under, so it means the same on the next pass.
             if (selection.legacyRole && !untranslated) changed = true
             if (values.length > 0) filters[facetId] = { values, ...(untranslated && selection.legacyRole && { legacyRole: selection.legacyRole }) }

@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Web UI: the Level of theory and Program filters list each value once (Unreleased)
+
+- Level of theory lists one option per method and basis, with no step and no spin treatment: `ωB97X-D/def2-TZVP (5)`. Levels that differ only by spin treatment are one option; a level that differs by another qualifier (dispersion, CABS basis, core treatment, solvent, RI, PNO, relativistic) is its own option and names that qualifier. Ticking an option keeps every record that used the level at any step, and the count is the number of such records.
+- Program lists one option per release (`ORCA 6 (6)`, `Arkane 4 (6)`), and ticking it keeps every record that ran the release in any step or fitted the record with it.
+- The address keeps one token per option: `thermo.level=<method>/<basis>` (with `|<qualifier>=<value>` for a qualifier that tells levels apart) and `thermo.program=<release ref>`. A link in the earlier `<ref>.<step>` form, or with a `.role` key, ticks the matching option and is rewritten. Method columns, group headers and method details still show spin treatment and steps.
+
 ## Web UI: calculation links in a shape's table read "View" (Unreleased)
 
 - In "Calculations of this shape" a row of one calculation has one `View` link; the numbered links are gone. Identical calculations share a row that opens with an `N identical calculations` toggle, as in the entry tables, and lists one `View` link per calculation in deposit order. A deposit date follows each link only where the calculations were deposited on different days.
@@ -136,11 +142,11 @@ dataset must never require a code release.
 - A request with no artifact hashes exactly as before. A keyed request carrying artifacts that was stored before this change answers 409 if retried with the same key within its 30 days.
 - No migration and no new environment variable. `tckdb-schemas` 0.210.2, `tckdb-client` 0.273.0. Producer contract regenerated.
 
-## Web UI: filter panels stay open; level and program options pair a value with its step (Unreleased)
+## Web UI: filter panels stay open (Unreleased)
 
 - A facet panel in the entry tables stays open until it is closed: by its button, a new Done button, or Escape (the last two return focus to the button), or by opening another panel of the same table. A click elsewhere on the page, a scroll, or using the other table leaves it open, and each table keeps its own. The panel sits under the filter row and never covers the rows.
-- The role choices and "any" are gone from Level of theory and Program. Each option is a value with the step it ran in, listed only where that pair occurs: `ORCA 6 · energy (6)`, `Arkane 4 · fitting (6)`, `B3LYP/6-31G(d) · energy (3)`. Steps of a value that occur on exactly the same records are one option naming them (`ORCA 6 · geometry, frequencies, energy`); a transport level is named by the calculation roles it served. An option no record has under the other filters is not listed; one that is ticked stays and reads `(none with the other filters)`, and one unticked in an open panel stays listed, with focus kept, until the panel is opened again. Chips read `Program: ORCA 6 · energy`.
-- The address keeps `<ref>.<step>` per pair (`thermo.program=<ref>.energy`) and no `.role` key. A link written with `<facet>.role` is translated when the pair exists and rewritten without the role; otherwise it is counted in "N filters from the link no longer apply". A link that names only part of a merged option is read as the whole option, and a `.role` key with no value is removed. Rewriting a link keeps the page's own `conformer` and `selection`. Two quick changes in a row build on each other.
+- The role choices and "any" are gone from Level of theory and Program. An option no record has under the other filters is not listed; one that is ticked stays and reads `(none with the other filters)`, and one unticked in an open panel stays listed, with focus kept, until the panel is opened again.
+- A link written with `<facet>.role` is translated when the option exists and rewritten without the role; otherwise it is counted in "N filters from the link no longer apply". A `.role` key with no value is removed. Rewriting a link keeps the page's own `conformer` and `selection`. Two quick changes in a row build on each other.
 - A link's values are checked once per page load, when a table first has its data. Filters set afterwards are never removed, however often the table is mounted again.
 - A filter combination that leaves no record says "No record matches these filters." in the table, with the chips and one Clear all, inside the visible part of the table on a phone.
 - No backend, schema or contract change.
