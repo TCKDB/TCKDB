@@ -38,6 +38,7 @@ const recordSchema = z.object({
     calculation: z.object({
         calculation_ref: z.string(),
         calculation_type: z.string(),
+        created_at: z.string().nullish(),
     }).passthrough(),
     energy: energyBlockSchema.nullable().optional(),
     conformer: conformerContextSchema.nullable().optional(),

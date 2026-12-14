@@ -136,6 +136,7 @@ export const calculationSummarySchema = z.object({
     level_of_theory: levelOfTheorySchema.nullable().optional(),
     software_release: z.object({ software: z.string() }).passthrough().nullable().optional(),
     workflow_tool_release: z.object({ workflow_tool: z.string() }).passthrough().nullable().optional(),
+    created_at: z.string().nullish(),
 }).passthrough()
 
 /**

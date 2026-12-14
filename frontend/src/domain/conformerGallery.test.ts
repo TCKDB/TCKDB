@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { RelativeEnergies } from "../api/relativeEnergyApi"
-import { cardEnergy, formatHartree, formatRelativeKj, type ProgramIndex } from "./conformerGallery"
+import type { SpeciesCalculationEnergyRecord } from "../api/speciesCalculationsApi"
+import { cardEnergy, formatHartree, formatRelativeKj, shapeRows, type ProgramIndex } from "./conformerGallery"
 
 // The backend's closed set of reasons a shape has no usable value (`REASONS` in relative_conformer_energy/models.py).
 const BACKEND_REASONS = [
@@ -77,5 +78,30 @@ describe("number formats", () => {
         expect(formatHartree(-76.5)).toBe("−76.500000")
         expect(formatRelativeKj(-1.234)).toBe("−1.23")
         expect(formatRelativeKj(0.001)).toBe("0.00")
+    })
+})
+
+describe("shapeRows deposit time", () => {
+    const record = (ref: string, type: string, createdAt: string | null, observation: string | null): SpeciesCalculationEnergyRecord => ({
+        calculation: { calculation_ref: ref, calculation_type: type, created_at: createdAt },
+        energy: { energy_kind: "electronic_energy", energy_hartree: -1 },
+        conformer: observation ? { conformer_observation_ref: observation } : null,
+    }) as unknown as SpeciesCalculationEnergyRecord
+
+    it("carries created_at from the observation's calculations and from an extra energy record", () => {
+        const [row] = shapeRows(
+            { observations: [{ conformer_observation: { conformer_observation_ref: "co_1" }, calculations: [
+                { calculation_ref: "c_opt", type: "opt", created_at: "2026-11-09T18:33:55.037105" },
+                { calculation_ref: "c_sp", type: "sp" },
+            ] }] },
+            [record("c_sp", "sp", "2026-11-10T01:00:00", null), record("c_extra", "sp", "2026-11-11T01:00:00", "co_1")],
+            [],
+        )
+        expect(row.foundBy.map((found) => found.createdAt)).toEqual(["2026-11-09T18:33:55.037105"])
+        expect(Object.fromEntries(row.energies.map((energy) => [energy.ref, energy.createdAt]))).toEqual({
+            c_opt: "2026-11-09T18:33:55.037105",
+            c_sp: "2026-11-10T01:00:00",
+            c_extra: "2026-11-11T01:00:00",
+        })
     })
 })
