@@ -15,7 +15,7 @@ const ready = { status: "ready", records: [], capped: false } as unknown as Sing
 const failed = { status: "failed" } as unknown as SinglePointsState
 
 function calculation(ref: string, extra: Partial<ShapeCalculation> = {}): ShapeCalculation {
-    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", workflowTool: null, review: "not_reviewed", ...extra }
+    return { ref, type: "opt", levelRef: "lot_a", levelLabel: "b3lyp/def2tzvp", level: level("lot_a"), program: "Gaussian 16", workflowTool: null, review: "not_reviewed", createdAt: null, ...extra }
 }
 
 function energy(ref: string, hartree: number | null, extra: Partial<ShapeEnergy> = {}): ShapeEnergy {
@@ -84,19 +84,38 @@ describe("ShapeEnergies as one table", () => {
 
     it("lists an optimisation once, even when it is found by the observation and has an energy", () => {
         show(SHAPE)
-        expect(screen.getAllByRole("link", { name: "Calculation 1" })).toHaveLength(1)
-        expect(screen.getAllByRole("link", { name: "Calculation 1" })[0]).toHaveAttribute("href", "/calculations/c_opt")
-        const total = screen.getAllByRole("link", { name: /^Calculation \d+$/ })
-        expect(total).toHaveLength(5)
+        const links = screen.getAllByRole("link", { name: /^View calculation: optimisation/ })
+        expect(links).toHaveLength(1)
+        expect(links[0]).toHaveAttribute("href", "/calculations/c_opt")
+        expect(links[0]).toHaveTextContent(/^View$/)
+        expect(links[0]).toHaveAccessibleName("View calculation: optimisation, b3lyp/def2tzvp, Gaussian 16, −40.500000 hartree")
     })
 
-    it("lets identical calculations share one row that keeps every link", () => {
+    it("lets identical calculations share one row that holds every link behind one toggle", async () => {
+        const user = userEvent.setup()
         show(SHAPE)
-        const shared = dataRows().find((row) => rowText(row).some((text) => text === "Calculations 3, 4"))
+        const shared = dataRows().find((row) => within(row as HTMLElement).queryByRole("button", { name: "2 identical calculations" }))
         expect(shared).toBeDefined()
-        expect(within(shared as HTMLElement).getByRole("link", { name: "Calculation 3" })).toHaveAttribute("href", "/calculations/c_sp1")
-        expect(within(shared as HTMLElement).getByRole("link", { name: "Calculation 4" })).toHaveAttribute("href", "/calculations/c_sp2")
+        const toggle = within(shared as HTMLElement).getByRole("button", { name: "2 identical calculations" })
+        expect(toggle).toHaveClass("record-table-same-toggle")
+        expect(toggle).toHaveAttribute("aria-expanded", "false")
+        expect(toggle).not.toHaveAttribute("aria-controls")
+        const cell = (shared as HTMLElement).querySelectorAll("td")[1] as HTMLElement
+        expect(within(cell).queryByRole("link")).toBeNull()
         expect(dataRows()).toHaveLength(4)
+        await user.click(toggle)
+        expect(toggle).toHaveAttribute("aria-expanded", "true")
+        const list = document.getElementById(toggle.getAttribute("aria-controls") as string) as HTMLElement
+        const links = within(list).getAllByRole("link")
+        expect(links.map((link) => link.getAttribute("href"))).toEqual(["/calculations/c_sp1", "/calculations/c_sp2"])
+        expect(links.map((link) => link.textContent)).toEqual(["View", "View"])
+        expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
+            "View calculation: single-point energy, b3lyp/cc-pvtz, ORCA 6.0.0, −40.900000 hartree, 1 of 2",
+            "View calculation: single-point energy, b3lyp/cc-pvtz, ORCA 6.0.0, −40.900000 hartree, 2 of 2",
+        ])
+        await user.click(toggle)
+        expect(toggle).toHaveAttribute("aria-expanded", "false")
+        expect(within(cell).queryByRole("link")).toBeNull()
     })
 
     it("keeps apart rows that differ in value, kind of energy or review", () => {
@@ -163,9 +182,13 @@ describe("ShapeEnergies filters", () => {
         expect(screen.getByRole("button", { name: "Remove filter Kind: Single-point energy" })).toBeInTheDocument()
     })
 
-    it("keeps the numbers the same under a filter", async () => {
+    it("keeps row and member order under a filter", async () => {
+        const user = userEvent.setup()
         show(SHAPE, { start: "/?shape.kind=sp" })
-        expect(screen.getAllByRole("link", { name: /^Calculation \d+$/ }).map((link) => link.textContent)).toEqual(["3", "4", "5"])
+        await user.click(screen.getByRole("button", { name: "2 identical calculations" }))
+        expect(screen.getAllByRole("link", { name: /^View calculation/ }).map((link) => link.getAttribute("href"))).toEqual([
+            "/calculations/c_sp1", "/calculations/c_sp2", "/calculations/c_sp3",
+        ])
     })
 
     it("combines facets with and, and the values of one facet with or", async () => {
@@ -249,5 +272,100 @@ describe("ShapeEnergies filters", () => {
         await user.keyboard("{Escape}")
         expect(button).toHaveAttribute("aria-expanded", "false")
         expect(button).toHaveFocus()
+    })
+})
+
+describe("ShapeEnergies calculation links", () => {
+    const names = () => screen.queryAllByRole("link", { name: /^View calculation/ }).map((link) => link.getAttribute("aria-label"))
+
+    it("shows no page-local calculation numbers", async () => {
+        const user = userEvent.setup()
+        show(SHAPE)
+        await user.click(screen.getByRole("button", { name: "2 identical calculations" }))
+        expect(document.body.textContent).not.toMatch(/Calculations? \d/)
+        expect([...document.querySelectorAll("a")].map((link) => link.textContent)).not.toContain("1")
+    })
+
+    it("keeps keyboard focus and order: Tab to the toggle, Enter opens, Tab reaches each link, Space closes", async () => {
+        const user = userEvent.setup()
+        show(SHAPE)
+        const toggle = screen.getByRole("button", { name: "2 identical calculations" })
+        toggle.focus()
+        await user.keyboard("{Enter}")
+        expect(toggle).toHaveAttribute("aria-expanded", "true")
+        await user.tab()
+        expect(document.activeElement).toHaveAttribute("href", "/calculations/c_sp1")
+        await user.tab()
+        expect(document.activeElement).toHaveAttribute("href", "/calculations/c_sp2")
+        toggle.focus()
+        await user.keyboard(" ")
+        expect(toggle).toHaveAttribute("aria-expanded", "false")
+    })
+
+    it("shows each member's deposit date only when the dates differ, never as a raw timestamp", async () => {
+        const user = userEvent.setup()
+        const rows = (first: string | null, second: string | null): ShapeRow[] => [{ observationRef: "co_1", foundBy: [], energies: [
+            energy("c1", -40.1, { createdAt: first }), energy("c2", -40.1, { createdAt: second }),
+        ] }]
+        show(rows("2026-11-09T18:33:55.037105", "2026-11-10T08:10:12.307425"))
+        await user.click(screen.getByRole("button", { name: "2 identical calculations" }))
+        const items = [...document.querySelectorAll(".shape-calc-members li")].map((item) => item.textContent)
+        expect(items).toEqual(["View2026-11-09", "View2026-11-10"])
+        expect(document.body.textContent).not.toMatch(/T18|037105/)
+        cleanup()
+        show(rows("2026-11-09T18:33:55.037105", "2026-11-09T23:10:12.307425"))
+        await user.click(screen.getByRole("button", { name: "2 identical calculations" }))
+        expect([...document.querySelectorAll(".shape-calc-members li")].map((item) => item.textContent)).toEqual(["View", "View"])
+        cleanup()
+        show(rows("2026-11-09T18:33:55", null))
+        await user.click(screen.getByRole("button", { name: "2 identical calculations" }))
+        expect([...document.querySelectorAll(".shape-calc-members li")].map((item) => item.textContent)).toEqual(["View2026-11-09", "Viewdate not recorded"])
+    })
+
+    it("gives every link its own accessible name, adding the tool, review or place only where nothing else tells two apart", async () => {
+        const user = userEvent.setup()
+        show([{ observationRef: "co_1", foundBy: [], energies: [
+            energy("c1", -40.1), energy("c2", -40.1, { workflowTool: "ARC 1.0" }),
+            energy("c3", -40.2), energy("c4", -40.2, { review: "approved" }),
+        ] }])
+        for (const toggle of screen.queryAllByRole("button", { name: /identical calculations/ })) await user.click(toggle)
+        const all = names()
+        expect(all).toHaveLength(4)
+        expect(new Set(all).size).toBe(4)
+        expect(all.some((name) => name?.includes("run by ARC 1.0"))).toBe(true)
+        expect(all.some((name) => /approved/i.test(name ?? ""))).toBe(true)
+        expect(all.join(" ")).not.toMatch(/\bc\d\b/)
+    })
+
+    it("makes names unique for two levels that read alike", () => {
+        show([{ observationRef: "co_1", foundBy: [], energies: [
+            energy("c1", -40.1),
+            energy("c2", -40.1, { levelRef: "lot_z", level: { method: "b3lyp", basis: "def2tzvp", level_of_theory_ref: "lot_z" } as LevelOfTheory }),
+        ] }])
+        const all = names()
+        expect(all).toHaveLength(2)
+        expect(new Set(all).size).toBe(2)
+    })
+
+    it("keeps an expanded row open only while it stays shown", async () => {
+        const user = userEvent.setup()
+        show(SHAPE)
+        await user.click(screen.getByRole("button", { name: "2 identical calculations" }))
+        await user.click(screen.getByRole("button", { name: "Kind" }))
+        await user.click(within(screen.getByRole("group", { name: "Kind filter" })).getByRole("checkbox", { name: /Optimisation/ }))
+        expect(screen.queryByRole("button", { name: "2 identical calculations" })).toBeNull()
+        await user.click(screen.getByRole("button", { name: "Clear all" }))
+        expect(screen.getByRole("button", { name: "2 identical calculations" })).toHaveAttribute("aria-expanded", "false")
+        expect(search()).toBe("")
+    })
+
+    it("keeps an expanded row open when a filter change leaves it shown, and never writes it to the URL", async () => {
+        const user = userEvent.setup()
+        show(SHAPE)
+        await user.click(screen.getByRole("button", { name: "2 identical calculations" }))
+        await user.click(screen.getByRole("button", { name: "Program" }))
+        await user.click(screen.getByRole("checkbox", { name: /ORCA 6.0.0/ }))
+        expect(screen.getByRole("button", { name: "2 identical calculations" })).toHaveAttribute("aria-expanded", "true")
+        expect(search()).toBe("?shape.program=ORCA+6.0.0")
     })
 })

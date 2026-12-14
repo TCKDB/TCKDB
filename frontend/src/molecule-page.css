@@ -750,3 +750,31 @@
     min-block-size: 1.5rem;
     padding-block: .2rem;
 }
+
+.shape-calculations-table .shape-calc-members {
+    margin: var(--s-1) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.shape-calculations-table .shape-calc-members li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--s-2);
+    min-height: 24px;
+}
+
+.shape-calculations-table .shape-calc-members li + li {
+    margin-top: var(--s-2);
+}
+
+.shape-calculations-table .shape-calc-members a,
+.shape-calculations-table .shape-calc-date {
+    white-space: nowrap;
+}
+
+.shape-calculations-table .shape-calc-date {
+    color: var(--ink-2);
+    font: var(--type-note-font);
+}

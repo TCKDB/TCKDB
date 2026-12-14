@@ -16,6 +16,7 @@ type ObservationCalculation = {
     software_release?: { software?: string | null; version?: string | null } | null
     workflow_tool_release?: { workflow_tool?: string | null; version?: string | null } | null
     review?: { status?: unknown } | null
+    created_at?: string | null
 }
 /** The observations of a conformer group, from the conformer search or from the group's own read. */
 export type ObservationSource = {
@@ -260,6 +261,8 @@ export type ShapeCalculation = {
     program: string | null
     workflowTool: string | null
     review: string | null
+    /** When the calculation was deposited, as the API sent it. */
+    createdAt: string | null
 }
 
 export type EnergyKind = "sp" | "opt"
@@ -292,6 +295,7 @@ const describeCalculation = (calculation: ObservationCalculation): ShapeCalculat
         program: softwareLabel(calculation.software_release),
         workflowTool: toolReleaseLabel(calculation.workflow_tool_release),
         review: typeof calculation.review?.status === "string" ? calculation.review.status : null,
+        createdAt: calculation.created_at ?? null,
     }
 }
 
@@ -304,6 +308,7 @@ const recordCalculation = (record: SpeciesCalculationEnergyRecord): ShapeCalcula
     program: softwareLabel(record.software_release),
     workflowTool: null,
     review: null,
+    createdAt: record.calculation.created_at ?? null,
 })
 
 const reviewOf = (record: SpeciesCalculationEnergyRecord | undefined): string | null => {
@@ -336,6 +341,7 @@ export function shapeRows(
                 levelLabel: own.levelLabel ?? fromRecord?.levelLabel ?? null,
                 level: own.level ?? fromRecord?.level ?? null,
                 program: own.program ?? fromRecord?.program ?? null,
+                createdAt: own.createdAt ?? fromRecord?.createdAt ?? null,
                 energyKind: record?.energy?.energy_kind ?? null,
                 hartree: record?.energy?.energy_hartree ?? null,
                 review: reviewOf(record),
