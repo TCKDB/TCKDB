@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Schemas: producers list the sum warnings the server stores (Unreleased)
+
+- `tckdb-schemas` 0.214.0 adds `kinetics_sum_warnings` and `KineticsSumWarning` (in `tckdb_schemas.fragments.kinetics_plog`):
+  the sum warnings the server stores with a kinetics record, each as `field`, `code` and `context`, in the server's order.
+  A producer calls it after `kinetics_sum_refusal` accepts the record.
+- The backend stores its sum warnings from it. No schema, code, context, order or outcome changed. No migration and no new
+  environment variable.
+- `tckdb-client` 0.278.0 widens its `tckdb-schemas` window to `>=0.214,<0.215`; no client behaviour changed.
+
 ## Backend: an energy profile that states no spin treatment is listed under the one that does (Unreleased)
 
 - `GET /scientific/reaction-entries/{ref}/energy-profile` no longer returns two profiles of one transition-state entry and program when one states a spin treatment, the other states none, and every point agrees to within 1e-6 hartree. The profile that states spin is kept unchanged; the other is listed under its new `same_energies_from` field, which holds that profile's level, kinds of energy, program versions and each of its calculations with its energy and review status. `same_energies_from` is `[]` when nothing was listed.
@@ -67,9 +76,10 @@ dataset must never require a code release.
   `plog_terms_sum_groups`, `ea_to_kj_mol` (in `tckdb_schemas.fragments.kinetics_arrhenius`) and the PLOG and
   `multi_plog` evaluator with `multi_plog_total_refusal` and `kinetics_sum_refusal` (new `tckdb_schemas.fragments.kinetics_plog`). A producer
   builds the same groups, field paths and refusals the server does, from the payload it is about to send.
-- The backend calls them in place of its own copies. No schema, code, message, field path or outcome changed, and
-  `app.chemistry.network_kinetics_eval` and `app.chemistry.units` keep their import paths. No migration and no new
-  environment variable.
+- The backend calls `kinetics_sum_groups`, `judge_arrhenius_sums` and `multi_plog_total_refusal` in place of its own
+  copies, and repeats the other checks of `kinetics_sum_refusal` in its validators in the same order. No schema, code,
+  message, field path or outcome changed, and `app.chemistry.network_kinetics_eval` and `app.chemistry.units` keep their
+  import paths. No migration and no new environment variable.
 - `tckdb-client` 0.277.0 widens its `tckdb-schemas` window to `>=0.213,<0.214`; no client behaviour changed.
 
 ## Backend: a kinetics contribution bundle carries the whole rate (Unreleased)
