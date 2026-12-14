@@ -32,8 +32,10 @@ import pytest
 from sqlalchemy import func, select
 from tckdb_schemas.fragments.version import VersionRef
 
-from app.db.models.calculation import CalculationGeometryValidation
+from app.db.models.calculation import Calculation, CalculationDependency, CalculationGeometryValidation
 from app.db.models.common import (
+    CalculationDependencyRole,
+    CalculationType,
     RigidRotorKind,
     ScientificOriginKind,
     StatmechCalculationRole,
@@ -278,6 +280,29 @@ def test_a_ts_record_judges_each_source_on_itself_for_geometry_validation(db_ses
 
     unvalidated = _attach_ts_opt_calc(db_session, statmech.transition_state_entry, geom_validation=None)
     _link(db_session, statmech, unvalidated, StatmechCalculationRole.opt)
+    assert evaluate_computed_statmech(db_session, statmech.id).checks[present] is EvidenceOutcome.missing
+
+
+def test_a_ts_record_judges_a_scan_source_on_itself(db_session):
+    """A scan on a validated TS opt is still judged on its own validation, which it lacks."""
+    present = "geometry_validation_present_for_source_calculations"
+    statmech = _make_ts_statmech(db_session, sources=False)
+    validated = _attach_ts_opt_calc(db_session, statmech.transition_state_entry)
+    scan = Calculation(
+        type=CalculationType.scan, transition_state_entry_id=statmech.transition_state_entry_id
+    )
+    db_session.add(scan)
+    db_session.flush()
+    db_session.add(
+        CalculationDependency(
+            parent_calculation_id=validated.id,
+            child_calculation_id=scan.id,
+            dependency_role=CalculationDependencyRole.scan_parent,
+        )
+    )
+    db_session.flush()
+    _link(db_session, statmech, scan, StatmechCalculationRole.scan)
+
     assert evaluate_computed_statmech(db_session, statmech.id).checks[present] is EvidenceOutcome.missing
 
 

@@ -25,6 +25,14 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a statmech scan source is judged on the optimization it started from (Unreleased)
+
+- For a species-owned statmech record, a `scan` source is judged on the optimization named by its own `scan_parent` edge, one hop, never a sibling the record does not link. `geometry_validation_present_for_source_calculations` reads that optimization's validation instead of `missing`, and `geometry_validation_not_failed_for_source_calculations` follows the same optimization.
+- A scan on a composite parent is now left out, as a freq or sp source on a composite parent is: it no longer reads `missing`, and when it is the only source both checks read `not_applicable`. A scan with no `scan_parent` edge still reads `missing`, and a transition-state-owned record still judges each source on itself. Kinetics, thermo and transport are unchanged.
+- The check wording in the rubric, `docs/guides/api_vocabulary.md` and the reader text now says so.
+- The `computed_statmech` and `computed_ts_statmech` rubrics are re-pinned without a version bump (still version 2), as are `computed_kinetics`, `computed_thermo` and `computed_transport`, which share the changed code and decide nothing new.
+- No migration, no wire change, no new environment variable, no `tckdb-schemas` or client change.
+
 ## Schemas and backend: spin treatment names the SCF reference (Unreleased)
 
 - `SpinTreatment` is the SCF reference of a level of theory: `restricted` (RHF), `unrestricted` (UHF), `restricted_open` (ROHF).

@@ -7,22 +7,22 @@
       "2": "d3f3819316df277ebf13a4e2696d6919374d3abb13f8606fa53d89b93e1256f2"
     },
     "computed_kinetics": {
-      "2": "1bdc013c631304315da3208f2cf0715b90694fd308dc0f2e8ff53a6b3a6ab7da"
+      "2": "4cb747ed528ca677566216e2aaaa7641a4b32a0e611b3bdbc5aabb9770ed02c7"
     },
     "computed_statmech": {
-      "2": "7fd7629d9b486d236eaee35ea2ed91066bd68f16f43c9e194e39cc17ced960bf"
+      "2": "e7e7c63837322dda0332183e700b8ee34f7ee1b1f44d39b2cf24d706e8d48d76"
     },
     "computed_thermo": {
-      "2": "23b9a8c72e90879ae584d2da81c5183a341e21b193e666771112b62ae19c6413"
+      "2": "8f94202cee53721a41a70582c0d4d4647ad299c9b3673c18858dda25a0b0281d"
     },
     "computed_transition_state": {
       "3": "aee17ae204b2bf69c0cb6e3bc8ef539d4dfcb6b1e207dd1568a8dc0e93a61254"
     },
     "computed_transport": {
-      "2": "ae34a2110808e00d66dba4455ce5b08303076774291c83b7adec864d0fe12080"
+      "2": "af41eaa30ed1ac40fddd6c19df02f02394518a92c39114747cbf23c1abfe6dee"
     },
     "computed_ts_statmech": {
-      "2": "5ac5d9ed2433353c8b744064bf13c6f69c0ef6d874cceb698dc6465b61be4eef"
+      "2": "068c4cb12463bb9b022aa51a348e21b15e8dc8a1a2207cc917c91fa94fd4c57f"
     },
     "tckdb_reproducibility": {
       "1": "f0ea43c041e471f46f4076a64e6f453c9684588d817df9eb0ee9b35fbc542f6a"
@@ -1017,6 +1017,31 @@
       "name": "computed_ts_statmech",
       "version": 2,
       "reason": "a torsion the producer rejected (invalidated_reason set) is not a treated rotor: it no longer makes scan, torsion-definition and torsion-symmetry checks applicable or requires a scan source; outcomes move between passed, missing and not_applicable only for records with rejected torsions"
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "a species-owned statmech record judges a scan source on its scan_parent optimization, so the source-geometry present check moves from missing to passed, missing or not_applicable and the not-failed check between not_applicable, passed and warning, only for records that link a scan; a transition-state-owned record still judges each source on itself, and kinetics, thermo and transport call the shared resolver unchanged and decide nothing new"
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "a species-owned statmech record judges a scan source on its scan_parent optimization, so the source-geometry present check moves from missing to passed, missing or not_applicable and the not-failed check between not_applicable, passed and warning, only for records that link a scan; a transition-state-owned record still judges each source on itself, and kinetics, thermo and transport call the shared resolver unchanged and decide nothing new"
+    },
+    {
+      "name": "computed_thermo",
+      "version": 2,
+      "reason": "a species-owned statmech record judges a scan source on its scan_parent optimization, so the source-geometry present check moves from missing to passed, missing or not_applicable and the not-failed check between not_applicable, passed and warning, only for records that link a scan; a transition-state-owned record still judges each source on itself, and kinetics, thermo and transport call the shared resolver unchanged and decide nothing new"
+    },
+    {
+      "name": "computed_transport",
+      "version": 2,
+      "reason": "a species-owned statmech record judges a scan source on its scan_parent optimization, so the source-geometry present check moves from missing to passed, missing or not_applicable and the not-failed check between not_applicable, passed and warning, only for records that link a scan; a transition-state-owned record still judges each source on itself, and kinetics, thermo and transport call the shared resolver unchanged and decide nothing new"
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "shares the statmech runners and wording; a transition-state-owned record still judges each source on itself, so no outcome moves"
     }
   ]
 }
