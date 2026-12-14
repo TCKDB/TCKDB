@@ -2076,14 +2076,21 @@ def _hessian_not_stored(code: str):
                 residual, tolerance = _num(context.get("aligned_max_deviation_angstrom")), _num(context.get("tolerance_angstrom"))
                 if residual is not None and tolerance is not None:
                     how = (
-                        "is a mirror image of it"
+                        "is a mirror image of the calculation's input geometry"
                         if context.get("reflection") is True
-                        else f"still differs from it by up to {residual:.2g} Angstrom after the best rotation"
+                        else f"still differs from the calculation's input geometry by up to {residual:.2g} Angstrom "
+                        "after the best rotation"
                     )
                     return (
                         "A Hessian was found in an uploaded artifact but not stored: the atomic frame recorded in "
                         f"the file {how}, and only a rigid motion within {tolerance:g} Angstrom is accepted."
                         f"{_HESSIAN_TAIL}"
+                    )
+                if tolerance is not None:
+                    return (
+                        "A Hessian was found in an uploaded artifact but not stored: the atomic frame recorded in the "
+                        "file does not match the calculation's input geometry (different atoms or atom "
+                        f"order).{_HESSIAN_TAIL}"
                     )
                 return (
                     "A Hessian was found in an uploaded artifact but not stored: the atomic frame recorded in the "
@@ -2111,6 +2118,13 @@ def _hessian_frame_aligned(context: Mapping[str, Any]) -> str | None:
     rms, tolerance = _num(context.get("rms_deviation_angstrom")), _num(context.get("tolerance_angstrom"))
     if angle is None or maximum is None or rms is None or tolerance is None:
         return None
+    if round(angle, 4) == 0:
+        return (
+            "The Hessian in an uploaded artifact was stored in the frame of the calculation's input geometry: the "
+            "frame the artifact records differs from that geometry only by a translation "
+            f"(the atoms agree to {maximum:.2g} Angstrom at most and {rms:.2g} Angstrom RMS, within the "
+            f"{tolerance:g} Angstrom accepted). Every frequency is unchanged."
+        )
     return (
         "The Hessian in an uploaded artifact was stored after rotating it into the frame of the calculation's input "
         f"geometry: the frame the artifact records differs from that geometry by a rotation of {angle:g} degrees "

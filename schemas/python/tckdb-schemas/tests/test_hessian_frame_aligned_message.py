@@ -30,6 +30,13 @@ def test_the_aligned_sentence_without_its_numbers_is_the_fixed_one() -> None:
     assert render_message(ALIGNED, {"rotation_angle_deg": 1.0}) == fixed
 
 
+def test_a_translation_only_frame_is_not_called_a_rotation() -> None:
+    message = render_message(ALIGNED, {**CONTEXT, "rotation_angle_deg": 0.0})
+    assert "only by a translation" in message
+    assert "rotation of" not in message
+    assert "0.001 Angstrom" in message
+
+
 def test_the_aligned_context_is_accepted() -> None:
     assert context_problems(ALIGNED, CONTEXT) == []
 
@@ -37,17 +44,25 @@ def test_the_aligned_context_is_accepted() -> None:
 def test_a_frame_refusal_states_the_residual_and_the_tolerance() -> None:
     context = {"reason": "frame", "aligned_max_deviation_angstrom": 0.0203, "tolerance_angstrom": 0.001, "reflection": False}
     message = render_message(MISMATCH, context)
-    assert "up to 0.02 Angstrom after the best rotation" in message
+    assert "differs from the calculation's input geometry by up to 0.02 Angstrom after the best rotation" in message
     assert "0.001 Angstrom" in message
     assert "mirror image" not in message
 
 
 def test_a_frame_refusal_names_a_mirror_image() -> None:
     context = {"reason": "frame", "aligned_max_deviation_angstrom": 1.4, "tolerance_angstrom": 0.001, "reflection": True}
-    assert "mirror image" in render_message(MISMATCH, context)
+    assert "is a mirror image of the calculation's input geometry" in render_message(MISMATCH, context)
     assert context_problems(MISMATCH, context) == []
 
 
 def test_a_frame_refusal_without_the_residual_keeps_the_earlier_sentence() -> None:
     message = render_message(MISMATCH, {"reason": "frame"})
     assert "different atoms, order or orientation" in message
+
+
+def test_a_frame_refusal_for_different_atoms_names_atoms_and_order() -> None:
+    context = {"reason": "frame", "tolerance_angstrom": 0.001}
+    message = render_message(MISMATCH, context)
+    assert "different atoms or atom order" in message
+    assert "orientation" not in message
+    assert context_problems(MISMATCH, context) == []

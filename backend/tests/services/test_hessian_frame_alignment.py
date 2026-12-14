@@ -177,6 +177,8 @@ def test_a_translated_frame_is_stored_with_zero_angle(db_conn) -> None:
         assert warning is not None and warning.code == ALIGNED
         assert warning.context["rotation_angle_deg"] == pytest.approx(0.0, abs=1e-3)
         assert np.allclose(_stored(session), _spring_hessian(CH3OH), atol=1e-9)
+        assert "only by a translation" in warning.message
+        assert "rotation of" not in warning.message
 
 
 def test_one_atom_moved_002_after_rotation_is_refused_with_the_residual(db_conn) -> None:
@@ -237,6 +239,46 @@ def test_swapped_element_order_is_refused_without_an_alignment(db_conn) -> None:
         assert warning is not None and warning.code == MISMATCH
         assert warning.context["reason"] == "frame"
         assert "aligned_max_deviation_angstrom" not in warning.context
+        assert warning.context["tolerance_angstrom"] == 0.001
+        assert "different atoms or atom order" in warning.message
+        assert _hessian_rows(session) == 0
+
+
+def test_an_aligned_frame_refused_by_the_composition_guard_returns_only_the_refusal(db_conn, monkeypatch) -> None:
+    """The aligned warning is for a stored matrix only: a refused insert gives the refusal, never both."""
+    from app.api.error_contract import CodedValueError
+
+    def refuse(*args, **kwargs):
+        raise CodedValueError("calculation_geometry_composition_mismatch", "refused")
+
+    monkeypatch.setattr(hessian_extraction, "assert_calculation_geometry_composition", refuse)
+    _, text = _methanol_case(_rotation((1.0, 0.3, 0.2), 0.65))
+    with _isolated_session(db_conn) as session:
+        calc = _freq_calc(session, smiles="CO", xyz=_xyz(ELEMENTS, CH3OH))
+
+        warning = _hook(session, calc, text)
+
+        assert warning is not None and warning.code == MISMATCH
+        assert warning.context["reason"] == "species_contradiction"
+        assert _hessian_rows(session) == 0
+
+
+def test_an_aligned_frame_that_loses_the_unique_race_returns_no_warning(db_conn, monkeypatch) -> None:
+    """Another request stored this calculation's Hessian first: nothing was stored here, so nothing is reported."""
+    from sqlalchemy.exc import IntegrityError
+
+    class _Orig(Exception):
+        sqlstate = "23505"
+
+    def lose(*args, **kwargs):
+        raise IntegrityError("INSERT", {}, _Orig())
+
+    monkeypatch.setattr(hessian_extraction, "CalculationHessian", lose)
+    _, text = _methanol_case(_rotation((1.0, 0.3, 0.2), 0.65))
+    with _isolated_session(db_conn) as session:
+        calc = _freq_calc(session, smiles="CO", xyz=_xyz(ELEMENTS, CH3OH))
+
+        assert _hook(session, calc, text) is None
         assert _hessian_rows(session) == 0
 
 

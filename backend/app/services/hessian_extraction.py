@@ -197,8 +197,9 @@ def try_extract_hessian_from_artifact_upload(
     Runs immediately after the matching ``CalculationArtifact`` row has been
     persisted, decoding bytes from the in-memory base64 payload so no
     object-storage round-trip is needed. Returns an :class:`UploadWarning`
-    when a Hessian was found but not stored (see the module docstring), else
-    ``None``; it never raises.
+    when a Hessian was found but not stored (see the module docstring), or
+    ``hessian_frame_aligned_to_input_geometry`` when the matrix was stored after
+    being rotated into the bound frame, else ``None``; it never raises.
 
     ``takes_input_geometry`` is ``False`` on a route whose calculations cannot carry an input geometry: a Hessian
     it cannot bind is then refused with a reason that says so, not one the depositor could act on.
@@ -446,10 +447,10 @@ def _align_frames(
 
     Returns ``(alignment, {})`` when every atom lies within :data:`_RIGID_ALIGNMENT_ATOL_ANGSTROM`, else
     ``(None, facts)`` with the residual and whether a mirror image would have fitted, for the refusal. Elements and
-    order must already agree; when they do not, no facts are given.
+    order must already agree; when they do not, only the tolerance is given.
     """
     if not _same_atoms(atoms, reference):
-        return None, {}
+        return None, {"tolerance_angstrom": _RIGID_ALIGNMENT_ATOL_ANGSTROM}
     bound = np.array([[atom.x, atom.y, atom.z] for atom in atoms], dtype=float)
     artifact = np.array([[x, y, z] for _element, x, y, z in reference], dtype=float)
     fit = align_frame(artifact, bound, atol=_RIGID_ALIGNMENT_ATOL_ANGSTROM)
