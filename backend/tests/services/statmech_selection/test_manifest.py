@@ -120,11 +120,11 @@ def test_the_manifest_holds_an_ordering_block_and_no_rule_edge_or_conflict_field
 def test_the_manifest_names_what_it_was_made_under_and_leaks_no_database_id():
     manifest = make_manifest()
     assert manifest["versions"] == {
-        "contract": 1, "assessment": 3, "normalizer": 1, "decision": 1,
+        "contract": 1, "assessment": 4, "normalizer": 1, "decision": 1,
         "administrative_key": 2, "finding_semantics": [1],
     }
     assert manifest["assessment_semantics"]["name"] == "statmech_selection_assessment"
-    assert manifest["assessment_semantics"]["version"] == 3
+    assert manifest["assessment_semantics"]["version"] == 4
     assert manifest["assessment_semantics"]["source_findings"] == {"name": "structure_source_findings", "version": 1}
     assert manifest["assessment_semantics"]["evidence_rubric"] == {"name": "statmech_qualification", "version": 1}
 
@@ -315,16 +315,16 @@ def test_an_older_supported_manifest_is_labelled_historical_and_never_reassessed
 
     from app.versioning import VersionRegistry
 
-    # A release that moved to semantics 4 and still reads 3 (for a published release that cites it): 3 is registered, not current.
+    # A release that moved to semantics 5 and still reads 4 (for a published release that cites it): 4 is registered, not current.
     both = VersionRegistry("test_semantics")
     name = manifest_module.ASSESSMENT_SEMANTICS_NAME
-    both.register(name, 3, VersionRef(name=name, version=3), current=False)
-    both.register(name, 4, VersionRef(name=name, version=4), current=True)
-    monkeypatch.setattr(manifest_module, "ASSESSMENT_VERSION", 4)
+    both.register(name, 4, VersionRef(name=name, version=4), current=False)
+    both.register(name, 5, VersionRef(name=name, version=5), current=True)
+    monkeypatch.setattr(manifest_module, "ASSESSMENT_VERSION", 5)
     monkeypatch.setattr(manifest_module, "ASSESSMENT_SEMANTICS", both)
     label = reproduce_statmech_ordering(manifest)["label"]
-    assert label["kind"] == "historical" and label["recorded_assessment_semantics"] == 3 and label["reassessed"] is False
-    assert "made under 3" in label["statement"] and "assessed under 4" in label["statement"]
+    assert label["kind"] == "historical" and label["recorded_assessment_semantics"] == 4 and label["reassessed"] is False
+    assert "made under 4" in label["statement"] and "assessed under 5" in label["statement"]
     refused("historical_manifest_cannot_be_reassessed", reassess_statmech_captured_inputs, manifest)
     refused("historical_manifest_cannot_be_reassessed", replay_statmech_decision, manifest)
 

@@ -81,7 +81,7 @@ CH4_PREDICTED = -66.531 + CH4_INCREMENT - CH4_ELEMENTS
 
 def build(session, *, smiles="C", h298=-74.500, h0=-66.531, modes=tuple(CH4_MODES), rotor=RigidRotorKind.spherical_top,
           is_linear=False, treatment=StatmechTreatmentKind.rrho, phase=PhaseKind.gas, reference="formation_298k",
-          cite=True, freq_calcs=1, scale=None, levels=(), torsion=None, other_entry=False):
+          cite=True, freq_calcs=1, scale=None, levels=(), torsion=None, torsion_invalidated=None, other_entry=False):
     entry = make_species_entry(session, make_species(session, smiles=smiles))
     thermo = make_thermo_scalar(session, species_entry=entry, h298_kj_mol=h298)
     thermo.enthalpy_formation_0k_kj_mol = h0
@@ -96,7 +96,8 @@ def build(session, *, smiles="C", h298=-74.500, h0=-66.531, modes=tuple(CH4_MODE
             attach_statmech_electronic_level(session, statmech=statmech, level_index=index, energy_cm1=energy,
                                              degeneracy=degeneracy)
         if torsion is not None:
-            attach_statmech_torsion(session, statmech=statmech, treatment_kind=torsion)
+            attach_statmech_torsion(session, statmech=statmech, treatment_kind=torsion,
+                                    invalidated_reason=torsion_invalidated)
         for _ in range(freq_calcs):
             calculation = make_calculation(session, type=CalculationType.freq, species_entry_id=subject.id)
             attach_freq_result(session, calculation=calculation, frequencies_cm1=list(modes))
@@ -367,6 +368,12 @@ def test_ions_and_labelled_species_are_not_judged(db_session, smiles, expected):
 def test_a_statmech_that_cannot_give_the_increment_is_not_judged(db_session, kwargs, detail):
     payload = one(run(db_session, build(db_session, **kwargs)))
     skipped(payload, "statmech_increment_unavailable_not_judged", detail)
+
+
+def test_a_rotor_the_producer_rejected_does_not_stop_the_plain_rrho_judgement(db_session):
+    thermo = build(db_session, torsion=TorsionTreatmentKind.hindered_rotor,
+                   torsion_invalidated="rejected by the producer")
+    assert one(run(db_session, thermo))["reason"] == formation_0k.AGREE
 
 
 # -- never writes ----------------------------------------------------------------------

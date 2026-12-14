@@ -1755,6 +1755,7 @@ def attach_statmech_torsion(
     source_scan_calculation=None,
     atoms: tuple[int, int, int, int] | None = (1, 2, 3, 4),
     note: str | None = None,
+    invalidated_reason: str | None = None,
 ) -> StatmechTorsion:
     """Create a StatmechTorsion + optional torsion definition row."""
     row = StatmechTorsion(
@@ -1767,6 +1768,7 @@ def attach_statmech_torsion(
             source_scan_calculation.id if source_scan_calculation is not None else None
         ),
         note=note,
+        invalidated_reason=invalidated_reason,
     )
     session.add(row)
     session.flush()

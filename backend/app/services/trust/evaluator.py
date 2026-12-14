@@ -284,10 +284,10 @@ def _detect_thermo_hard_fail(thermo: Thermo) -> Optional[HardFailReason]:
 
 
 def _statmech_has_torsions_or_torsion_treatment(statmech: Statmech) -> bool:
-    """Return True when statmech source roles should include scan evidence."""
+    """Return True when a torsion the producer did not reject, or a rotor-aware treatment, implies scan evidence."""
     treatment = statmech.statmech_treatment
     treatment_value = getattr(treatment, "value", treatment)
-    return len(statmech.torsions) >= 1 or (
+    return any(torsion.invalidated_reason is None for torsion in statmech.torsions) or (
         isinstance(treatment_value, str)
         and ("1d" in treatment_value or "nd" in treatment_value)
     )
@@ -345,6 +345,8 @@ def _detect_statmech_hard_fail(
             return HardFailReason.source_calculation_hard_failed_for_required_role
 
     for torsion in statmech.torsions:
+        if torsion.invalidated_reason is not None:
+            continue
         calc = torsion.source_scan_calculation
         if calc is not None and _detect_calculation_hard_fail(calc) is not None:
             return HardFailReason.source_calculation_hard_failed_for_required_role

@@ -362,8 +362,8 @@ Which rubric applies is decided by the kind of record, and for a statmech record
 | `rigid_rotor_kind_present` | `computed_ts_statmech` | required | 1 | Rigid rotor treatment should be recorded. |
 | `rotational_relaxation_present` | `computed_transport` | optional | 1 | Rotational-relaxation evidence should be populated when present. |
 | `scalar_thermo_present` | `computed_thermo` | optional | 1 | Scalar H298 or S298 values should be populated when using scalar thermo. |
-| `scan_source_present_if_torsions_present` | `computed_statmech` | optional | 1 | Torsion-bearing statmech should link scan source evidence. |
-| `scan_source_present_if_torsions_present` | `computed_ts_statmech` | optional | 1 | Torsion-bearing statmech should link scan source evidence. |
+| `scan_source_present_if_torsions_present` | `computed_statmech` | optional | 1 | Statmech that treats internal rotors (a rotor-aware treatment, or a torsion the producer did not reject) should link scan source evidence. |
+| `scan_source_present_if_torsions_present` | `computed_ts_statmech` | optional | 1 | Statmech that treats internal rotors (a rotor-aware treatment, or a torsion the producer did not reject) should link scan source evidence. |
 | `scf_stability_present_if_claimed` | `computed_calculation` | optional | 1 | SCF stability evidence should be attached when claimed. |
 | `sigma_epsilon_pair_consistent` | `computed_transport` | required | 1 | sigma_angstrom and epsilon_over_k_k must be both present or both absent. |
 | `sigma_present` | `computed_transport` | optional | 1 | Lennard-Jones transport should include sigma. |
