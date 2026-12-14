@@ -16,7 +16,7 @@
       "2": "23b9a8c72e90879ae584d2da81c5183a341e21b193e666771112b62ae19c6413"
     },
     "computed_transition_state": {
-      "3": "8aa3e75ea5f562e3c2b8eecd7f2952d3510c7b4b75d7dc185037e60ff0ec5edd"
+      "3": "aee17ae204b2bf69c0cb6e3bc8ef539d4dfcb6b1e207dd1568a8dc0e93a61254"
     },
     "computed_transport": {
       "2": "ae34a2110808e00d66dba4455ce5b08303076774291c83b7adec864d0fe12080"
@@ -25,10 +25,10 @@
       "2": "70723064d794ee24cc1334a63aa96cc636e9a9c21721e64b0ee068632d6955fd"
     },
     "tckdb_reproducibility": {
-      "1": "7d9025bb804b8a8e35cf5e5602340b1e32eabce62517537703cbfa9b0f71d523"
+      "1": "f0ea43c041e471f46f4076a64e6f453c9684588d817df9eb0ee9b35fbc542f6a"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "417db0be29ca037e7a1ec8b6ca6a6fbbcf8e4830f803e2923e072213e38d4cea"
+      "1": "a08c88e6aa76530dbb1b551dcd153aaf6c829d3e24cc68d422738dd0a660a7b4"
     }
   },
   "unbumped_overrides": [
@@ -992,6 +992,21 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "multi_plog enum value and kinetics_plog.term_index snapshot default; no check or grade changes"
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "normalize_software_name folds a program to its one canonical spelling through program_key, and checks key programs by program_key, so no check or grade changes"
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "normalize_software_name folds a program to its one canonical spelling through program_key, and checks key programs by program_key, so no check or grade changes"
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "normalize_software_name folds a program to its one canonical spelling through program_key, and checks key programs by program_key, so no check or grade changes"
     }
   ]
 }
