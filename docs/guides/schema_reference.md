@@ -2340,6 +2340,64 @@ the gap.
 
 - `ck_kinetics_arrhenius_entry_arrhenius_entry_index_ge_1`: `entry_index >= 1`
 
+### `kinetics_artifact`
+
+**Role:** role not stated on the model
+
+**Purpose:** A file stored on a barrierless kinetics record: a MESS input or a VRC-TST flux file.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `id` | BIGINT | no | — | — | — | not documented |
+| `kinetics_id` | BIGINT | no | — | kinetics.id | — | not documented |
+| `kind` | KineticsArtifactKind (enum) | no | — | — | `mess_input`, `vrc_flux` | not documented |
+| `uri` | TEXT | no | — | — | — | not documented |
+| `sha256` | CHAR(64) | no | — | — | — | not documented |
+| `bytes` | BIGINT | no | — | — | — | not documented |
+| `filename` | TEXT | no | — | — | — | not documented |
+| `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+| `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
+
+**Check constraints:**
+
+- `ck_kinetics_artifact_bytes_gt_0`: `bytes > 0`
+- `ck_kinetics_artifact_sha256_lower_hex`: `sha256 ~ '^[0-9a-f]{64}$'`
+
+### `kinetics_barrierless_treatment`
+
+**Role:** role not stated on the model
+
+**Purpose:** How a rate with no saddle point was obtained, and what that method states.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `kinetics_id` | BIGINT | no | — | kinetics.id | — | not documented |
+| `method` | RateTreatment (enum) | no | — | — | `rrkm`, `variational_tst`, `phase_space_theory`, `inverse_laplace_transform`, `vrc_tst`, `variational_tst_scan`, `capture` | not documented |
+| `sampling_level_of_theory_id` | BIGINT | yes | — | level_of_theory.id | — | not documented |
+| `correction_level_of_theory_id` | BIGINT | yes | — | level_of_theory.id | — | not documented |
+| `correction_potential_used` | BOOLEAN | yes | — | — | — | not documented |
+| `dynamical_correction_factor` | DOUBLE PRECISION | yes | — | — | — | not documented |
+| `pst_potential_prefactor_hartree_bohr_n` | DOUBLE PRECISION | yes | — | — | — | not documented |
+| `pst_potential_exponent` | SMALLINT | yes | — | — | — | not documented |
+| `capture_model` | CaptureModel (enum) | yes | — | — | `langevin`, `su_chesnavich`, `average_dipole_orientation` | not documented |
+| `capture_polarizability_angstrom3` | DOUBLE PRECISION | yes | — | — | — | not documented |
+| `capture_dipole_debye` | DOUBLE PRECISION | yes | — | — | — | not documented |
+| `high_pressure_kinetics_id` | BIGINT | yes | — | kinetics.id | — | not documented |
+
+**Check constraints:**
+
+- `ck_kinetics_barrierless_treatment_capture_dipole_ge_0`: `capture_dipole_debye IS NULL OR capture_dipole_debye >= 0`
+- `ck_kinetics_barrierless_treatment_capture_fields_only_for_capture`: `method::text = 'capture' OR num_nonnulls(capture_model, capture_polarizability_angstrom3, capture_dipole_debye) = 0`
+- `ck_kinetics_barrierless_treatment_capture_polarizability_gt_0`: `capture_polarizability_angstrom3 IS NULL OR capture_polarizability_angstrom3 > 0`
+- `ck_kinetics_barrierless_treatment_dynamical_correction_factor_in_unit_interval`: `dynamical_correction_factor IS NULL OR (dynamical_correction_factor > 0 AND dynamical_correction_factor <= 1)`
+- `ck_kinetics_barrierless_treatment_high_pressure_kinetics_is_another_record`: `high_pressure_kinetics_id IS NULL OR high_pressure_kinetics_id <> kinetics_id`
+- `ck_kinetics_barrierless_treatment_high_pressure_kinetics_only_for_ilt`: `method::text = 'inverse_laplace_transform' OR high_pressure_kinetics_id IS NULL`
+- `ck_kinetics_barrierless_treatment_method_is_barrierless`: `method::text IN ('vrc_tst', 'variational_tst_scan', 'phase_space_theory', 'capture', 'inverse_laplace_transform')`
+- `ck_kinetics_barrierless_treatment_pst_exponent_ge_1`: `pst_potential_exponent IS NULL OR pst_potential_exponent >= 1`
+- `ck_kinetics_barrierless_treatment_pst_fields_only_for_phase_space_theory`: `method::text = 'phase_space_theory' OR num_nonnulls(pst_potential_prefactor_hartree_bohr_n, pst_potential_exponent) = 0`
+- `ck_kinetics_barrierless_treatment_pst_prefactor_gt_0`: `pst_potential_prefactor_hartree_bohr_n IS NULL OR pst_potential_prefactor_hartree_bohr_n > 0`
+- `ck_kinetics_barrierless_treatment_vrc_fields_only_for_vrc_tst`: `method::text = 'vrc_tst' OR num_nonnulls(sampling_level_of_theory_id, correction_level_of_theory_id, correction_potential_used, dynamical_correction_factor) = 0`
+
 ### `kinetics_bath_gas`
 
 **Role:** role not stated on the model
@@ -2489,7 +2547,7 @@ the gap.
 |---|---|---|---|---|---|---|
 | `kinetics_id` | BIGINT | no | — | kinetics.id | — | not documented |
 | `calculation_id` | BIGINT | no | — | calculation.id | — | not documented |
-| `role` | KineticsCalculationRole (enum) | no | — | — | `reactant_energy`, `product_energy`, `ts_energy`, `freq`, `irc`, `master_equation`, `fit_source` | not documented |
+| `role` | KineticsCalculationRole (enum) | no | — | — | `reactant_energy`, `product_energy`, `ts_energy`, `freq`, `irc`, `master_equation`, `fit_source`, `reaction_path_scan` | not documented |
 
 ### `kinetics_tunneling_application`
 
@@ -2869,7 +2927,7 @@ the gap.
 |---|---|---|---|---|---|---|
 | `solve_id` | BIGINT | no | — | network_solve.id | — | not documented |
 | `channel_microreaction_id` | BIGINT | no | — | network_channel_microreaction.id | — | not documented |
-| `treatment` | NetworkChannelRateTreatment (enum) | no | — | — | `rrkm`, `variational_tst`, `phase_space_theory`, `inverse_laplace_transform` | not documented |
+| `treatment` | RateTreatment (enum) | no | — | — | `rrkm`, `variational_tst`, `phase_space_theory`, `inverse_laplace_transform`, `vrc_tst`, `variational_tst_scan`, `capture` | not documented |
 | `high_pressure_kinetics_id` | BIGINT | yes | — | kinetics.id | — | not documented |
 
 **Check constraints:**
@@ -3245,7 +3303,7 @@ the gap.
 **Check constraints:**
 
 - `ck_record_review_approved_has_approvable_basis`: `status <> 'approved' OR evidence_basis IS NULL OR evidence_basis = 'calculations_with_outputs'`
-- `ck_record_review_evidence_gaps_known`: `evidence_gaps <@ ARRAY['thermo_target_not_stated', 'thermo_enthalpy_reference_not_stated']::text[]`
+- `ck_record_review_evidence_gaps_known`: `evidence_gaps <@ ARRAY['thermo_target_not_stated', 'thermo_enthalpy_reference_not_stated', 'kinetics_barrierless_mess_input_missing', 'kinetics_barrierless_flux_file_missing', 'kinetics_barrierless_sampling_level_not_stated', 'kinetics_barrierless_correction_level_not_stated', 'kinetics_barrierless_correction_factor_not_stated', 'kinetics_barrierless_scan_not_linked', 'kinetics_barrierless_model_parameters_not_stated', 'kinetics_barrierless_high_pressure_rate_not_cited', 'kinetics_barrierless_high_pressure_rate_not_backed']::text[]`
 - `ck_record_review_product_has_evidence_basis`: `record_type NOT IN ('statmech', 'thermo', 'kinetics', 'transport', 'network_solve') OR evidence_basis IS NOT NULL`
 - `ck_record_review_product_has_evidence_gaps`: `(record_type IN ('statmech', 'thermo', 'kinetics', 'transport', 'network_solve')) = (evidence_gaps IS NOT NULL)`
 - `ck_record_review_record_review_approved_has_first_approval`: `status <> 'approved' OR first_approved_at IS NOT NULL`

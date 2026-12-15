@@ -460,7 +460,7 @@
     },
     "ChannelTreatmentIn": {
       "additionalProperties": false,
-      "description": "How the microcanonical rate of one channel path was obtained in this solve.\n\nThe path is addressed as in ``channel_barriers``, except that ``transition_state_key`` is ``null`` for a\nbarrierless path. Paths of two channels that are the same elementary reaction through the same transition\nstate (a channel and its reverse) must state the same treatment.\n\n:param channel_key: Local key of the channel.\n:param micro_reaction_key: Local key of the elementary step of the path.\n:param transition_state_key: Local key of the path's saddle point, or ``null`` for a barrierless path.\n:param treatment: ``rrkm``, ``variational_tst``, ``phase_space_theory`` or ``inverse_laplace_transform``.\n:param high_pressure_kinetics_ref: Public ref of the stored kinetics record the inverse Laplace transform\n    started from. Required for ``inverse_laplace_transform`` and refused with any other treatment. The record\n    must be a rate of the path's own reaction with ``pressure_context`` ``high_p_limit``.",
+      "description": "How the microcanonical rate of one channel path was obtained in this solve.\n\nThe path is addressed as in ``channel_barriers``, except that ``transition_state_key`` is ``null`` for a\nbarrierless path. Paths of two channels that are the same elementary reaction through the same transition\nstate (a channel and its reverse) must state the same treatment.\n\n:param channel_key: Local key of the channel.\n:param micro_reaction_key: Local key of the elementary step of the path.\n:param transition_state_key: Local key of the path's saddle point, or ``null`` for a barrierless path.\n:param treatment: ``rrkm``, ``variational_tst``, ``variational_tst_scan``, ``vrc_tst``, ``phase_space_theory``,\n    ``capture`` or ``inverse_laplace_transform``. A solve states the treatment only: the files and parameters\n    that back a barrierless rate are deposited on the rate's own kinetics record.\n:param high_pressure_kinetics_ref: Public ref of the stored kinetics record the inverse Laplace transform\n    started from. Required for ``inverse_laplace_transform`` and refused with any other treatment. The record\n    must be a rate of the path's own reaction with ``pressure_context`` ``high_p_limit``.",
       "properties": {
         "channel_key": {
           "minLength": 1,
@@ -499,7 +499,7 @@
           "title": "Transition State Key"
         },
         "treatment": {
-          "$ref": "#/$defs/NetworkChannelRateTreatment"
+          "$ref": "#/$defs/RateTreatment"
         }
       },
       "required": [
@@ -3448,17 +3448,6 @@
       "title": "NetworkChannelMicroReactionIn",
       "type": "object"
     },
-    "NetworkChannelRateTreatment": {
-      "description": "How the microcanonical rate of one elementary path of a solve was obtained.\n\n``rrkm``: RRKM theory at a fixed transition state. ``variational_tst``: a variationally located dividing\nsurface. ``phase_space_theory``: phase space theory. ``inverse_laplace_transform``: k(E) from the inverse Laplace\ntransform of a high-pressure-limit rate, which the row then cites.",
-      "enum": [
-        "rrkm",
-        "variational_tst",
-        "phase_space_theory",
-        "inverse_laplace_transform"
-      ],
-      "title": "NetworkChannelRateTreatment",
-      "type": "string"
-    },
     "NetworkClaimOrigin": {
       "description": "Whose claim a declaration is: the source's own statement, or the depositor's reading.",
       "enum": [
@@ -5176,6 +5165,19 @@
         "atm"
       ],
       "title": "PressureUnit",
+      "type": "string"
+    },
+    "RateTreatment": {
+      "enum": [
+        "rrkm",
+        "variational_tst",
+        "phase_space_theory",
+        "inverse_laplace_transform",
+        "vrc_tst",
+        "variational_tst_scan",
+        "capture"
+      ],
+      "title": "RateTreatment",
       "type": "string"
     },
     "RelativisticFact": {

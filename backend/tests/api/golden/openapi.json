@@ -4058,6 +4058,307 @@
         "title": "AvailableTransportSections",
         "type": "object"
       },
+      "BarrierlessFileBlock": {
+        "description": "A file stored with a rate that has no saddle point. The bytes are served by digest, to signed-in callers.",
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/KineticsArtifactKind"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "filename",
+          "sha256",
+          "bytes"
+        ],
+        "title": "BarrierlessFileBlock",
+        "type": "object"
+      },
+      "BarrierlessTreatmentBlock": {
+        "description": "How a rate with no saddle point was obtained, as stated, and the files stored with it.\n\n``potential_basis`` is derived from ``method`` and states what the rate rests on: ``sampled_surface`` (VRC-TST),\n``scanned_path`` (a scan along the bond), ``model_potential`` (phase space theory or capture) or ``inherited``\n(an inverse Laplace transform, which takes it from the rate it starts from). Only the fields of the stated method\nare set. ``high_pressure_kinetics_ref`` is ``null`` for a transform whose rate the read profile withholds.",
+        "properties": {
+          "capture_model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaptureModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "correction_level_of_theory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LevelOfTheorySummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "correction_potential_used": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Potential Used"
+          },
+          "dipole_debye": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dipole Debye"
+          },
+          "dynamical_correction_factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dynamical Correction Factor"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/BarrierlessFileBlock"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "high_pressure_kinetics_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Pressure Kinetics Ref"
+          },
+          "method": {
+            "$ref": "#/components/schemas/RateTreatment"
+          },
+          "polarizability_angstrom3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Polarizability Angstrom3"
+          },
+          "potential_basis": {
+            "enum": [
+              "sampled_surface",
+              "scanned_path",
+              "model_potential",
+              "inherited"
+            ],
+            "title": "Potential Basis",
+            "type": "string"
+          },
+          "potential_exponent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Potential Exponent"
+          },
+          "potential_prefactor_hartree_bohr_n": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Potential Prefactor Hartree Bohr N"
+          },
+          "sampling_level_of_theory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LevelOfTheorySummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "method",
+          "potential_basis"
+        ],
+        "title": "BarrierlessTreatmentBlock",
+        "type": "object"
+      },
+      "BarrierlessTreatmentIn": {
+        "additionalProperties": false,
+        "description": "The method of a rate with no saddle point, and what that method states.\n\n:param method: ``vrc_tst``, ``variational_tst_scan``, ``phase_space_theory``, ``capture`` or\n    ``inverse_laplace_transform``.\n:param sampling_level_of_theory: ``vrc_tst``: the level of theory the dividing surfaces were sampled at.\n:param correction_level_of_theory: ``vrc_tst``: the level of theory of the correction potential. Left out when\n    ``correction_potential_used`` is ``false``.\n:param correction_potential_used: ``vrc_tst``: whether a correction potential was applied to the sampled one.\n:param dynamical_correction_factor: ``vrc_tst``: the dynamical correction factor ``f``, ``0 < f <= 1``.\n:param potential_prefactor_hartree_bohr_n: ``phase_space_theory``: ``C`` of ``V(r) = -C / r**n``, in hartree\n    bohr**n.\n:param potential_exponent: ``phase_space_theory``: ``n`` of ``V(r) = -C / r**n``.\n:param capture_model: ``capture``: the model. ``langevin`` needs the polarizability; ``su_chesnavich`` and\n    ``average_dipole_orientation`` need the polarizability and the dipole moment.\n:param polarizability_angstrom3: ``capture``: the polarizability of the neutral fragment, in cubic angstrom.\n:param dipole_debye: ``capture``: the dipole moment of the neutral fragment, in debye.\n:param high_pressure_kinetics_ref: ``inverse_laplace_transform``: public ref of the high-pressure-limit rate of\n    the same reaction that the transform started from. Deposit that rate first.\n:param files: The MESS input (``mess_input``, any method) and the flux file (``vrc_flux``, ``vrc_tst`` only),\n    stored with the record and not parsed.",
+        "properties": {
+          "capture_model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaptureModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "correction_level_of_theory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LevelOfTheoryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "correction_potential_used": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Potential Used"
+          },
+          "dipole_debye": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dipole Debye"
+          },
+          "dynamical_correction_factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dynamical Correction Factor"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/KineticsArtifactIn"
+            },
+            "maxItems": 16,
+            "title": "Files",
+            "type": "array"
+          },
+          "high_pressure_kinetics_ref": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Pressure Kinetics Ref"
+          },
+          "method": {
+            "$ref": "#/components/schemas/RateTreatment"
+          },
+          "polarizability_angstrom3": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Polarizability Angstrom3"
+          },
+          "potential_exponent": {
+            "anyOf": [
+              {
+                "maximum": 32.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Potential Exponent"
+          },
+          "potential_prefactor_hartree_bohr_n": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Potential Prefactor Hartree Bohr N"
+          },
+          "sampling_level_of_theory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LevelOfTheoryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "title": "BarrierlessTreatmentIn",
+        "type": "object"
+      },
       "BasinScope": {
         "additionalProperties": false,
         "properties": {
@@ -4408,7 +4709,7 @@
       },
       "BundleKineticsIn": {
         "additionalProperties": false,
-        "description": "One kinetics fit (Arrhenius parameters) within the bundle.\n\nThe reaction direction is determined by ``reactant_keys`` / ``product_keys``\nwhich reference species keys. For the forward direction, these match the\nbundle's reaction; for the reverse, they are swapped.\n\n:param reactant_keys: Species keys on the reactant side of this fit.\n:param product_keys: Species keys on the product side of this fit.\n:param scientific_origin: Scientific origin category.\n:param model_kind: Kinetics functional form.\n:param is_third_body: True for a simple ``+M`` third-body reaction (no falloff).\n:param a: Arrhenius pre-exponential factor.\n:param a_units: Units for A.\n:param n: Temperature exponent.\n:param reported_ea: Activation energy in reported units.\n:param reported_ea_units: Units for Ea.\n:param tmin_k: Minimum valid temperature.\n:param tmax_k: Maximum valid temperature.\n:param tunneling_model: Optional tunneling model label.\n:param degeneracy: Optional finite, strictly positive multiplicative\n    reaction-path degeneracy associated with the reported kinetics\n    expression. ``None`` means no claim is made; do not interpret it as\n    ``1.0``.\n:param degeneracy_convention: Whether degeneracy is already included in\n    the reported rate. Defaults to ``unknown``.\n:param bath_gas: Optional bath gas the rate was obtained for (species keys with mole\n    fractions summing to 1; not valid at ``pressure_context='high_p_limit'``).\n:param note: Optional note.\n\n:param t0_k: Reference temperature T0 in K, so that\n    ``k = A (T/T0)^n exp(-Ea/RT)``. Defaults to 1 K.\n:param interpretation_assignments: Which statmech records the rate's\n    partition functions came from. The same model, validation and\n    persistence as ``KineticsUploadRequest``; every reference is a public\n    ref of a record already deposited (see\n    :mod:`tckdb_schemas.fragments.kinetics_evidence`).\n:param tunneling_application: The typed, replayable tunneling evidence,\n    cross-checked against ``tunneling_model`` exactly as the standalone\n    route does.\n:param network_kinetics_ref: Public ref of the master-equation solve a\n    fitted rate delegates its pressure dependence to.\n:param direction: ``forward`` or ``net`` only (a reverse fit swaps the keys).\n:param determination: Needs ``direction`` and the bundle's literature or workflow tool.\n:param applicability: Optional declaration of what the coefficient is.\n:param protocol: Optional declaration of how the rate was produced.\n:param energy_level_of_theory: Optional level of theory the fit's energies came from,\n    stored as declared. A level the linked calculations contradict is refused. The kinetics energy level names method, basis and qualifiers. Spin treatment is per participant. When at least one participant is open-shell, closed-shell participants (singlets computed restricted, restricted-open, or unrestricted collapsing to restricted) do not constrain it; the open-shell participants must share one reference (unrestricted or restricted-open), and a stated spin treatment names that reference. When every participant is closed-shell, a stated spin treatment must match their spin treatment.\n\nThis model and ``KineticsUploadRequest`` share their kinetics-evidence\nmodels and their cross-field checks (``kinetics_evidence``), so the two\nroutes refuse the same interpretation and tunneling mistakes. The\npressure-dependent child-row forms (PLOG, Chebyshev, falloff,\nsum-of-Arrhenius) stay standalone-only.",
+        "description": "One kinetics fit (Arrhenius parameters) within the bundle.\n\nThe reaction direction is determined by ``reactant_keys`` / ``product_keys``\nwhich reference species keys. For the forward direction, these match the\nbundle's reaction; for the reverse, they are swapped.\n\n:param reactant_keys: Species keys on the reactant side of this fit.\n:param product_keys: Species keys on the product side of this fit.\n:param scientific_origin: Scientific origin category.\n:param model_kind: Kinetics functional form.\n:param is_third_body: True for a simple ``+M`` third-body reaction (no falloff).\n:param a: Arrhenius pre-exponential factor.\n:param a_units: Units for A.\n:param n: Temperature exponent.\n:param reported_ea: Activation energy in reported units.\n:param reported_ea_units: Units for Ea.\n:param tmin_k: Minimum valid temperature.\n:param tmax_k: Maximum valid temperature.\n:param tunneling_model: Optional tunneling model label.\n:param degeneracy: Optional finite, strictly positive multiplicative\n    reaction-path degeneracy associated with the reported kinetics\n    expression. ``None`` means no claim is made; do not interpret it as\n    ``1.0``.\n:param degeneracy_convention: Whether degeneracy is already included in\n    the reported rate. Defaults to ``unknown``.\n:param bath_gas: Optional bath gas the rate was obtained for (species keys with mole\n    fractions summing to 1; not valid at ``pressure_context='high_p_limit'``).\n:param note: Optional note.\n\n:param t0_k: Reference temperature T0 in K, so that\n    ``k = A (T/T0)^n exp(-Ea/RT)``. Defaults to 1 K.\n:param interpretation_assignments: Which statmech records the rate's\n    partition functions came from. The same model, validation and\n    persistence as ``KineticsUploadRequest``; every reference is a public\n    ref of a record already deposited (see\n    :mod:`tckdb_schemas.fragments.kinetics_evidence`).\n:param tunneling_application: The typed, replayable tunneling evidence,\n    cross-checked against ``tunneling_model`` exactly as the standalone\n    route does.\n:param network_kinetics_ref: Public ref of the master-equation solve a\n    fitted rate delegates its pressure dependence to.\n:param direction: ``forward`` or ``net`` only (a reverse fit swaps the keys).\n:param determination: Needs ``direction`` and the bundle's literature or workflow tool.\n:param applicability: Optional declaration of what the coefficient is.\n:param protocol: Optional declaration of how the rate was produced.\n:param barrierless: Marks the rate as one with no saddle point, and states how it was obtained and what backs it\n    (see :class:`~tckdb_schemas.fragments.kinetics_barrierless.BarrierlessTreatmentIn`). The fragments and the\n    adduct are linked as ``reactant_energy`` and ``product_energy``; a ``variational_tst_scan`` links its scan in\n    the ``reaction_path_scan`` role. Refused beside a transition state, a tunneling model, a transition-state\n    energy, frequency or IRC link, or a rate that is not computed. An item the method needs and the record\n    leaves out is accepted with a warning, and the record is not backed by calculations until it is complete.\n:param energy_level_of_theory: Optional level of theory the fit's energies came from,\n    stored as declared. A level the linked calculations contradict is refused. The kinetics energy level names method, basis and qualifiers. Spin treatment is per participant. When at least one participant is open-shell, closed-shell participants (singlets computed restricted, restricted-open, or unrestricted collapsing to restricted) do not constrain it; the open-shell participants must share one reference (unrestricted or restricted-open), and a stated spin treatment names that reference. When every participant is closed-shell, a stated spin treatment must match their spin treatment.\n\nThis model and ``KineticsUploadRequest`` share their kinetics-evidence\nmodels and their cross-field checks (``kinetics_evidence``), so the two\nroutes refuse the same interpretation and tunneling mistakes. The\npressure-dependent child-row forms (PLOG, Chebyshev, falloff,\nsum-of-Arrhenius) stay standalone-only.",
         "properties": {
           "a": {
             "anyOf": [
@@ -4456,6 +4757,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/KineticsApplicabilityDeclaration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "barrierless": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BarrierlessTreatmentIn"
               },
               {
                 "type": "null"
@@ -12290,6 +12601,15 @@
         "title": "CanteraExportRequest",
         "type": "object"
       },
+      "CaptureModel": {
+        "enum": [
+          "langevin",
+          "su_chesnavich",
+          "average_dipole_orientation"
+        ],
+        "title": "CaptureModel",
+        "type": "string"
+      },
       "CatalogueCitation": {
         "description": "One article a catalogue entry cites.\n\n``title`` is served with its ``title_source``, as every literature summary is. ``doi`` is served only when the\nrow's metadata was resolved from the DOI registry (``title_source = resolved_metadata``).",
         "properties": {
@@ -12611,7 +12931,7 @@
       },
       "ChannelTreatmentIn": {
         "additionalProperties": false,
-        "description": "How the microcanonical rate of one channel path was obtained in this solve.\n\nThe path is addressed as in ``channel_barriers``, except that ``transition_state_key`` is ``null`` for a\nbarrierless path. Paths of two channels that are the same elementary reaction through the same transition\nstate (a channel and its reverse) must state the same treatment.\n\n:param channel_key: Local key of the channel.\n:param micro_reaction_key: Local key of the elementary step of the path.\n:param transition_state_key: Local key of the path's saddle point, or ``null`` for a barrierless path.\n:param treatment: ``rrkm``, ``variational_tst``, ``phase_space_theory`` or ``inverse_laplace_transform``.\n:param high_pressure_kinetics_ref: Public ref of the stored kinetics record the inverse Laplace transform\n    started from. Required for ``inverse_laplace_transform`` and refused with any other treatment. The record\n    must be a rate of the path's own reaction with ``pressure_context`` ``high_p_limit``.",
+        "description": "How the microcanonical rate of one channel path was obtained in this solve.\n\nThe path is addressed as in ``channel_barriers``, except that ``transition_state_key`` is ``null`` for a\nbarrierless path. Paths of two channels that are the same elementary reaction through the same transition\nstate (a channel and its reverse) must state the same treatment.\n\n:param channel_key: Local key of the channel.\n:param micro_reaction_key: Local key of the elementary step of the path.\n:param transition_state_key: Local key of the path's saddle point, or ``null`` for a barrierless path.\n:param treatment: ``rrkm``, ``variational_tst``, ``variational_tst_scan``, ``vrc_tst``, ``phase_space_theory``,\n    ``capture`` or ``inverse_laplace_transform``. A solve states the treatment only: the files and parameters\n    that back a barrierless rate are deposited on the rate's own kinetics record.\n:param high_pressure_kinetics_ref: Public ref of the stored kinetics record the inverse Laplace transform\n    started from. Required for ``inverse_laplace_transform`` and refused with any other treatment. The record\n    must be a rate of the path's own reaction with ``pressure_context`` ``high_p_limit``.",
         "properties": {
           "channel_key": {
             "minLength": 1,
@@ -12648,7 +12968,7 @@
             "title": "Transition State Key"
           },
           "treatment": {
-            "$ref": "#/components/schemas/NetworkChannelRateTreatment"
+            "$ref": "#/components/schemas/RateTreatment"
           }
         },
         "required": [
@@ -23426,10 +23746,19 @@
         "type": "object"
       },
       "EvidenceGap": {
-        "description": "A field a product record leaves unstated that approval needs.\n\nDerived by the server from the record's stored columns and stored on its\n``record_review`` row beside the evidence basis. A record with a gap is not\napproved until the field is stated.\n\n``thermo_target_not_stated``\n    A thermo record states no thermodynamic target.\n``thermo_enthalpy_reference_not_stated``\n    A thermo record carries enthalpy values and states no enthalpy reference.",
+        "description": "A field a product record leaves unstated that approval needs.\n\nDerived by the server from the record's stored columns and stored on its\n``record_review`` row beside the evidence basis. A record with a gap is not\napproved until the field is stated.\n\n``thermo_target_not_stated``\n    A thermo record states no thermodynamic target.\n``thermo_enthalpy_reference_not_stated``\n    A thermo record carries enthalpy values and states no enthalpy reference.\n``kinetics_barrierless_*``\n    A kinetics record with no saddle point leaves out an item its method needs: the MESS input or the flux file\n    (``vrc_tst``), the sampling level, the correction level or the correction factor (``vrc_tst``), the scan\n    (``variational_tst_scan``), the model parameters (``phase_space_theory``, ``capture``), or the high-pressure-limit\n    rate it starts from (``inverse_laplace_transform``): not cited, or cited and not backed.",
         "enum": [
           "thermo_target_not_stated",
-          "thermo_enthalpy_reference_not_stated"
+          "thermo_enthalpy_reference_not_stated",
+          "kinetics_barrierless_mess_input_missing",
+          "kinetics_barrierless_flux_file_missing",
+          "kinetics_barrierless_sampling_level_not_stated",
+          "kinetics_barrierless_correction_level_not_stated",
+          "kinetics_barrierless_correction_factor_not_stated",
+          "kinetics_barrierless_scan_not_linked",
+          "kinetics_barrierless_model_parameters_not_stated",
+          "kinetics_barrierless_high_pressure_rate_not_cited",
+          "kinetics_barrierless_high_pressure_rate_not_backed"
         ],
         "title": "EvidenceGap",
         "type": "string"
@@ -27537,6 +27866,75 @@
         "title": "KineticsApplicabilityDeclaration",
         "type": "object"
       },
+      "KineticsArtifactIn": {
+        "additionalProperties": false,
+        "description": "A file stored with a barrierless rate: a MESS input or a VRC-TST flux file.\n\nThe transport of ``ArtifactIn`` (base64, optional zstd, declared sha256 and size) with a kind of its own. The\nserver checks that the file is UTF-8 text and stores it as it came.",
+        "properties": {
+          "bytes": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bytes"
+          },
+          "content_base64": {
+            "minLength": 1,
+            "title": "Content Base64",
+            "type": "string"
+          },
+          "content_encoding": {
+            "default": "identity",
+            "description": "identity, or zstd: one zstd frame of the file, with sha256 and bytes required for the raw file.",
+            "enum": [
+              "identity",
+              "zstd"
+            ],
+            "title": "Content Encoding",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/KineticsArtifactKind"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          }
+        },
+        "required": [
+          "kind",
+          "filename",
+          "content_base64"
+        ],
+        "title": "KineticsArtifactIn",
+        "type": "object"
+      },
+      "KineticsArtifactKind": {
+        "enum": [
+          "mess_input",
+          "vrc_flux"
+        ],
+        "title": "KineticsArtifactKind",
+        "type": "string"
+      },
       "KineticsBarrierBasis": {
         "description": "Which barrier the energies describe: electronic only, or including zero-point energy.",
         "enum": [
@@ -27606,7 +28004,8 @@
           "freq",
           "irc",
           "master_equation",
-          "fit_source"
+          "fit_source",
+          "reaction_path_scan"
         ],
         "title": "KineticsCalculationRole",
         "type": "string"
@@ -29009,6 +29408,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/PublicAssessmentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "barrierless": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BarrierlessTreatmentBlock"
               },
               {
                 "type": "null"
@@ -37825,17 +38234,6 @@
         "title": "NetworkChannelMicroreactionSummary",
         "type": "object"
       },
-      "NetworkChannelRateTreatment": {
-        "description": "How the microcanonical rate of one elementary path of a solve was obtained.\n\n``rrkm``: RRKM theory at a fixed transition state. ``variational_tst``: a variationally located dividing\nsurface. ``phase_space_theory``: phase space theory. ``inverse_laplace_transform``: k(E) from the inverse Laplace\ntransform of a high-pressure-limit rate, which the row then cites.",
-        "enum": [
-          "rrkm",
-          "variational_tst",
-          "phase_space_theory",
-          "inverse_laplace_transform"
-        ],
-        "title": "NetworkChannelRateTreatment",
-        "type": "string"
-      },
       "NetworkChannelRead": {
         "description": "A directed phenomenological channel between two network states.",
         "properties": {
@@ -43217,7 +43615,7 @@
             "title": "Transition State Entry Ref"
           },
           "treatment": {
-            "$ref": "#/components/schemas/NetworkChannelRateTreatment"
+            "$ref": "#/components/schemas/RateTreatment"
           }
         },
         "required": [
@@ -48674,6 +49072,19 @@
         "title": "RateOrientationSpecies",
         "type": "object"
       },
+      "RateTreatment": {
+        "enum": [
+          "rrkm",
+          "variational_tst",
+          "phase_space_theory",
+          "inverse_laplace_transform",
+          "vrc_tst",
+          "variational_tst_scan",
+          "capture"
+        ],
+        "title": "RateTreatment",
+        "type": "string"
+      },
       "ReactionAtomMapBadge": {
         "description": "Says whether this reaction is atom-mapped, and on whose authority.\n\nPresent on every ``/full`` response without asking for the map itself, so\na mapped reaction can be told from an unmapped one in a single request.\nAn empty ``atom_maps`` list on the reaction-entry header means the record\ngenuinely carries no map — it does not mean the section was not requested.\n\n``source`` is the load-bearing field. A map produced by an algorithm reads\nback as ``inferred`` and is never presented as though a human asserted it;\na consumer that treats the two alike is reading a claim the\nrecord does not make.\n\n``equivalent_map_count`` is ``null`` when the depositor made no claim. It\nis **not** ``1``: symmetry makes a valid map routinely non-unique, and\nTCKDB does not canonicalise among the alternatives.\n\n``reactant_atoms_mapped`` / ``product_atoms_mapped`` count the mapped\natoms on each leg. Compare them against the participants' atom counts to\nsee whether the map is complete; a partial map is accepted and says\nnothing about the atoms it omits.",
         "properties": {
@@ -51953,6 +52364,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/PublicAssessmentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "barrierless": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BarrierlessTreatmentBlock"
               },
               {
                 "type": "null"

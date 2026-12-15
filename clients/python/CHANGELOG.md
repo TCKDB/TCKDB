@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.283.0
+
+Depends on `tckdb-schemas>=0.216,<0.217`, which adds the `barrierless` block of a computed-reaction kinetics fit (a rate with no saddle point, its method and the files and parameters that back it) and the `reaction_path_scan` kinetics source role. The client's rejection-code enum gains the new refusal codes. No migration and no new environment variable.
+
 ## 0.282.0
 
 No client behaviour changed. Depends on `tckdb-schemas>=0.218,<0.219`, whose `output_log_program` recognises TeraChem output logs. No migration and no new environment variable.

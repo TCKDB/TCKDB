@@ -234,6 +234,16 @@ class RejectionCode(str, Enum):
     KINETICS_ARRHENIUS_A_NOT_POSITIVE = "kinetics_arrhenius_a_not_positive"
     KINETICS_ARRHENIUS_SUM_NOT_POSITIVE = "kinetics_arrhenius_sum_not_positive"
     KINETICS_ARRHENIUS_SUM_UNITS_DIFFER = "kinetics_arrhenius_sum_units_differ"
+    KINETICS_BARRIERLESS_CORRECTION_FACTOR_OUT_OF_RANGE = "kinetics_barrierless_correction_factor_out_of_range"
+    KINETICS_BARRIERLESS_FIELD_NOT_FOR_METHOD = "kinetics_barrierless_field_not_for_method"
+    KINETICS_BARRIERLESS_ILT_CITES_ILT = "kinetics_barrierless_ilt_cites_ilt"
+    KINETICS_BARRIERLESS_ILT_RATE_NOT_CITABLE = "kinetics_barrierless_ilt_rate_not_citable"
+    KINETICS_BARRIERLESS_ILT_RATE_NOT_HIGH_PRESSURE_LIMIT = "kinetics_barrierless_ilt_rate_not_high_pressure_limit"
+    KINETICS_BARRIERLESS_ILT_RATE_OF_OTHER_REACTION = "kinetics_barrierless_ilt_rate_of_other_reaction"
+    KINETICS_BARRIERLESS_METHOD_NOT_BARRIERLESS = "kinetics_barrierless_method_not_barrierless"
+    KINETICS_BARRIERLESS_NOT_COMPUTED = "kinetics_barrierless_not_computed"
+    KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION = "kinetics_barrierless_protocol_contradiction"
+    KINETICS_BARRIERLESS_WITH_TRANSITION_STATE = "kinetics_barrierless_with_transition_state"
     KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT = "kinetics_bath_gas_at_high_pressure_limit"
     KINETICS_BATH_GAS_DUPLICATE_SPECIES = "kinetics_bath_gas_duplicate_species"
     KINETICS_BATH_GAS_MOLE_FRACTION_SUM = "kinetics_bath_gas_mole_fraction_sum"
@@ -246,6 +256,7 @@ class RejectionCode(str, Enum):
     KINETICS_INTERPRETATION_CONFORMER_SELECTION_OWNER_MISMATCH = "kinetics_interpretation_conformer_selection_owner_mismatch"
     KINETICS_INTERPRETATION_STATMECH_OWNER_MISMATCH = "kinetics_interpretation_statmech_owner_mismatch"
     KINETICS_PROTOCOL_CALCULATION_OWNER_MISMATCH = "kinetics_protocol_calculation_owner_mismatch"
+    KINETICS_REACTION_PATH_SCAN_NEEDS_BARRIERLESS = "kinetics_reaction_path_scan_needs_barrierless"
     KINETICS_SELECTION_POPULATION_TOO_LARGE = "kinetics_selection_population_too_large"
     LAST_ADMIN_DEMOTION = "last_admin_demotion"
     LAST_GROUP_MEMBERSHIP = "last_group_membership"
@@ -683,6 +694,16 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.KINETICS_ARRHENIUS_A_NOT_POSITIVE,
         RejectionCode.KINETICS_ARRHENIUS_SUM_NOT_POSITIVE,
         RejectionCode.KINETICS_ARRHENIUS_SUM_UNITS_DIFFER,
+        RejectionCode.KINETICS_BARRIERLESS_CORRECTION_FACTOR_OUT_OF_RANGE,
+        RejectionCode.KINETICS_BARRIERLESS_FIELD_NOT_FOR_METHOD,
+        RejectionCode.KINETICS_BARRIERLESS_ILT_CITES_ILT,
+        RejectionCode.KINETICS_BARRIERLESS_ILT_RATE_NOT_CITABLE,
+        RejectionCode.KINETICS_BARRIERLESS_ILT_RATE_NOT_HIGH_PRESSURE_LIMIT,
+        RejectionCode.KINETICS_BARRIERLESS_ILT_RATE_OF_OTHER_REACTION,
+        RejectionCode.KINETICS_BARRIERLESS_METHOD_NOT_BARRIERLESS,
+        RejectionCode.KINETICS_BARRIERLESS_NOT_COMPUTED,
+        RejectionCode.KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION,
+        RejectionCode.KINETICS_BARRIERLESS_WITH_TRANSITION_STATE,
         RejectionCode.KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT,
         RejectionCode.KINETICS_BATH_GAS_DUPLICATE_SPECIES,
         RejectionCode.KINETICS_BATH_GAS_MOLE_FRACTION_SUM,
@@ -695,6 +716,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.KINETICS_INTERPRETATION_CONFORMER_SELECTION_OWNER_MISMATCH,
         RejectionCode.KINETICS_INTERPRETATION_STATMECH_OWNER_MISMATCH,
         RejectionCode.KINETICS_PROTOCOL_CALCULATION_OWNER_MISMATCH,
+        RejectionCode.KINETICS_REACTION_PATH_SCAN_NEEDS_BARRIERLESS,
         RejectionCode.KINETICS_SELECTION_POPULATION_TOO_LARGE,
         RejectionCode.LEVEL_OF_THEORY_HANDLE_CONFLICT,
         RejectionCode.LEVEL_OF_THEORY_METHOD_IS_COMPOUND,
@@ -1163,6 +1185,16 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.KINETICS_ARRHENIUS_A_NOT_POSITIVE: frozenset({422}),
     RejectionCode.KINETICS_ARRHENIUS_SUM_NOT_POSITIVE: frozenset({422}),
     RejectionCode.KINETICS_ARRHENIUS_SUM_UNITS_DIFFER: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_CORRECTION_FACTOR_OUT_OF_RANGE: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_FIELD_NOT_FOR_METHOD: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_ILT_CITES_ILT: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_ILT_RATE_NOT_CITABLE: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_ILT_RATE_NOT_HIGH_PRESSURE_LIMIT: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_ILT_RATE_OF_OTHER_REACTION: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_METHOD_NOT_BARRIERLESS: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_NOT_COMPUTED: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_WITH_TRANSITION_STATE: frozenset({422}),
     RejectionCode.KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT: frozenset({422}),
     RejectionCode.KINETICS_BATH_GAS_DUPLICATE_SPECIES: frozenset({422}),
     RejectionCode.KINETICS_BATH_GAS_MOLE_FRACTION_SUM: frozenset({422}),
@@ -1175,6 +1207,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.KINETICS_INTERPRETATION_CONFORMER_SELECTION_OWNER_MISMATCH: frozenset({422}),
     RejectionCode.KINETICS_INTERPRETATION_STATMECH_OWNER_MISMATCH: frozenset({422}),
     RejectionCode.KINETICS_PROTOCOL_CALCULATION_OWNER_MISMATCH: frozenset({422}),
+    RejectionCode.KINETICS_REACTION_PATH_SCAN_NEEDS_BARRIERLESS: frozenset({422}),
     RejectionCode.KINETICS_SELECTION_POPULATION_TOO_LARGE: frozenset({422}),
     RejectionCode.LAST_ADMIN_DEMOTION: frozenset({409}),
     RejectionCode.LAST_GROUP_MEMBERSHIP: frozenset({409}),
