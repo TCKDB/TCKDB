@@ -25,6 +25,30 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: stored, versioned selection orderings order thermo selection (Unreleased)
+
+- A selection ordering is a named, versioned, append-only record: a list of rules from a closed vocabulary (`review_rank`,
+  `method_group`, `deposited_at`), a digest of the rules and an author. It orders the eligible candidates and never changes,
+  averages, corrects or hides a value; candidates that tie on every rule stay a tie. `GET /scientific/selection-orderings`
+  and `GET /scientific/selection-orderings/{ordering_ref}` read them; there is no write route.
+- `POST .../thermo/select` takes `ordering` (an `ord_` ref); omitted, the instance default `tckdb_default` version 1 applies
+  (review rank, then method group of the energy level, then newest deposited). The new outcome `first_under_ordering` names
+  the first candidate under it, with the rule that decided; the response lists `ordering`, each candidate's
+  `ordering_values` and `ordering_tier`. `policy` still sets the display order.
+- The outlier check and the ordering read one method grouping (`app/services/method_groups.py`): `cc_benchmark` (tolerance
+  4 kJ/mol), `cc_standard` (8; canonical CCSD(T) at any basis, other DLPNO-CCSD(T), CCSDT, CCSDT(Q), QCISD(T), BD(T), FCI),
+  `composite` (8; G3, G3X, G4, CBS-APNO), `multireference` (8), `correlated_wavefunction` (25) and `semiempirical` (25).
+  CASSCF, MCSCF and RASSCF read as `semiempirical`; a correlated wavefunction method with a bond correction (BAC-MP2,
+  BAC-MP4) as `dft_bac`. The groups are a coarse family order: `cc_benchmark` and `cc_standard` share the first tier of the
+  default ordering, nothing inside a tier is compared (basis set, PNO threshold) and the next rule decides. The rubric
+  `thermo_outlier_comparison` is at 2, so a stored outlier result of version 1 reads as stale.
+- Thermo selection policy `h298_selection` is at 2 and the manifest format at 7: a manifest of an earlier format is not
+  replayable. The manifest records the ordering with its rules.
+- Archives carry both ordering tables. A restore keeps the target's seeded `tckdb_default` row, its `created_at` included (an append-only table cannot be
+  cleared), refuses an archive whose seed differs, and restores the other versions and the default pointer.
+- Migration `c7a4e9d2b6f1` (tables `selection_ordering` and `selection_ordering_default`, the seeded default). No new
+  environment variable. `tckdb-schemas` 0.217.0 and `tckdb-client` 0.281.0. The CHEMKIN and Cantera export is unchanged.
+
 ## Backend: exports state a kinetics record's role, and the rate-vs-thermo check skips additive components (Unreleased)
 
 - The thermo-kinetics consistency check (D3) skips a pair when either record is an additive component, one term of a summed

@@ -3546,9 +3546,11 @@ ISOTOPE_IDENTITY_CONSISTENCY = EvidenceRubric(
 WIDE_BASIN_CONSISTENCY = EvidenceRubric(
     name="wide_basin_consistency", version=1, record_type="conformer_group", checks=(),
 )
-# A computed formation enthalpy against the other calculation-backed values of its species entry.
+# A computed formation enthalpy against the other calculation-backed values of its species entry. Version 2: the method
+# groups gain multireference (8 kJ/mol), correlated wavefunction (25) and semi-empirical (25), and a method that read as
+# unclassified before is judged at its group's tolerance.
 THERMO_OUTLIER_COMPARISON = EvidenceRubric(
-    name="thermo_outlier_comparison", version=1, record_type="thermo", checks=(),
+    name="thermo_outlier_comparison", version=2, record_type="thermo", checks=(),
 )
 # A thermo record's formation enthalpy at 0 K against its formation enthalpy at 298.15 K.
 FORMATION_0K_298K_CONSISTENCY = EvidenceRubric(

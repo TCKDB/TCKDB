@@ -105,6 +105,8 @@ from tckdb_client.scientific_types import (
     ThermoAnalyticsResponse,
     ThermoRecord,
     ThermoSearchResponse,
+    SelectionOrderingBrowseResponse,
+    SelectionOrderingDetailResponse,
     ThermoSelectionRequest,
     StatmechSelectionResponse,
     RelativeConformerEnergyCompareManifest,
@@ -190,12 +192,13 @@ def _selection_body(
     phase: str | None,
     filters: Mapping[str, Any] | None = None,
     eligibility: Mapping[str, Any] | None = None,
+    ordering: str | None = None,
 ) -> ThermoSelectionRequest:
     """The request body: ``target`` plus whichever optional fields were supplied (never defaults of ours)."""
     body: dict[str, Any] = {"target": dict(target)}
     for key, value in (
-        ("policy", policy), ("result_mode", result_mode), ("min_review_status", min_review_status),
-        ("temperature_k", temperature_k), ("phase", phase),
+        ("policy", policy), ("ordering", ordering), ("result_mode", result_mode),
+        ("min_review_status", min_review_status), ("temperature_k", temperature_k), ("phase", phase),
         ("filters", dict(filters) if filters is not None else None),
         ("eligibility", dict(eligibility) if eligibility is not None else None),
     ):
@@ -2355,15 +2358,19 @@ class TCKDBClient:
         phase: str | None = None,
         filters: Mapping[str, Any] | None = None,
         eligibility: Mapping[str, Any] | None = None,
+        ordering: str | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
     ) -> ThermoSelectionResponse:
         """``POST /scientific/species-entries/{ref}/thermo/select``.
 
         Selection of one species entry's thermo record for the
-        gas-phase formation enthalpy at 298.15 K: which records are eligible and their display order. TCKDB
-        ranks no method above another. Read-only; the ordinary
-        :meth:`get_species_thermo` browse order is unchanged.
+        gas-phase formation enthalpy at 298.15 K: which records are eligible, and the order a stored ordering gives
+        them. An ordering only orders eligible records; it changes no value, and records that tie on every rule are
+        returned as a tie. Read-only; the ordinary :meth:`get_species_thermo` browse order is unchanged.
+
+        ``ordering`` is the ``ord_...`` ref of a stored ordering (see :meth:`list_selection_orderings`); omitted, the
+        instance default applies. The answer's ``ordering`` names the ordering and version used.
 
         ``species_entry_ref`` must be a public ``spe_...`` ref; an integer id is
         refused here and by the server. ``target`` is required:
@@ -2388,7 +2395,7 @@ class TCKDBClient:
         body: ThermoSelectionRequest = _selection_body(
             target=target, policy=policy, result_mode=result_mode,
             min_review_status=min_review_status, temperature_k=temperature_k, phase=phase,
-            filters=filters, eligibility=eligibility,
+            filters=filters, eligibility=eligibility, ordering=ordering,
         )
         return self.request_json(
             "POST", path, json=body, params={"profile": profile, "include_reference": include_reference},
@@ -2405,6 +2412,7 @@ class TCKDBClient:
         min_review_status: str | None = None,
         filters: Mapping[str, Any] | None = None,
         eligibility: Mapping[str, Any] | None = None,
+        ordering: str | None = None,
         profile: str | None = None,
         include_reference: bool | None = None,
     ) -> JSONDict:
@@ -2417,7 +2425,7 @@ class TCKDBClient:
         body = _selection_body(
             target=target, policy=policy, result_mode=result_mode,
             min_review_status=min_review_status, temperature_k=None, phase=None,
-            filters=filters, eligibility=eligibility,
+            filters=filters, eligibility=eligibility, ordering=ordering,
         )
         return self.request_json(
             "POST", _selection_path(species_entry_ref) + "/manifest", json=body,
@@ -5621,6 +5629,40 @@ class TCKDBClient:
 
         return self._get_scientific_detail(
             f"/scientific/methods/{quote(method_handle, safe='')}",
+            include=None, profile=profile, include_reference=include_reference,
+        )
+
+    def list_selection_orderings(
+        self,
+        *,
+        profile: str | None = None,
+        include_reference: bool | None = None,
+    ) -> SelectionOrderingBrowseResponse:
+        """``GET /scientific/selection-orderings`` -- every published ordering, newest version of each name first.
+
+        Each card carries its ``ordering_ref``, name, version, rules (a closed vocabulary), digest and a sentence per
+        rule; ``is_instance_default`` marks the one a selection applies when it names none. The list is the same under
+        every read profile.
+        """
+
+        return self.request_json(
+            "GET",
+            "/scientific/selection-orderings",
+            params={"profile": profile, "include_reference": include_reference},
+            authenticated=False,
+        ).data
+
+    def get_selection_ordering(
+        self,
+        ordering_ref: str,
+        *,
+        profile: str | None = None,
+        include_reference: bool | None = None,
+    ) -> SelectionOrderingDetailResponse:
+        """``GET /scientific/selection-orderings/{ordering_ref}`` -- one published ordering by its ``ord_`` ref."""
+
+        return self._get_scientific_detail(
+            f"/scientific/selection-orderings/{quote(ordering_ref, safe='')}",
             include=None, profile=profile, include_reference=include_reference,
         )
 

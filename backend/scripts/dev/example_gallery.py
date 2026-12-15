@@ -748,6 +748,7 @@ class Context:
         self.release_artifact_path: str | None = None
         self.method_handle: str | None = None
         self.basis_handle: str | None = None
+        self.ordering_ref: str | None = None
         self.solve_detail: dict | None = None
         self.reference_thermo_entry: str | None = None
         self.no_target_entry: str | None = None
@@ -1108,6 +1109,10 @@ class Context:
             rows = body.get("records", []) if isinstance(body, dict) else []
             if rows and isinstance(rows[0].get("key"), str):
                 setattr(self, attr, rows[0]["key"])
+        body = self.get(f"{SCI}/selection-orderings")
+        rows = body.get("records", []) if isinstance(body, dict) else []
+        if rows and isinstance(rows[0].get("ordering_ref"), str):
+            self.ordering_ref = rows[0]["ordering_ref"]
 
     def _conformers(self) -> None:
         candidates = [self.pick.get("species_entry")] + [
@@ -1478,6 +1483,10 @@ class Context:
             found = self.subresult_subjects(route)
             if found:
                 return found[0]
+        if name == "ordering_ref":
+            if self.ordering_ref:
+                return self.ordering_ref
+            raise Skip("no_subject", "selection_ordering")
         if name in {"method_handle", "basis_set_handle"}:
             handle = self.method_handle if name == "method_handle" else self.basis_handle
             if handle:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 from datetime import datetime
 
 import pytest
@@ -146,6 +147,108 @@ def test_archive_round_trip_preserves_groups_merge_forwarding_and_memberships(db
     ended = [m for m in memberships if m.ended_at is not None]
     assert [m.group_id for m in live] == [groups_by_ref[newer_ref].id]
     assert [m.end_reason.value for m in ended] == ["group_merged"]
+
+
+def test_archive_round_trip_keeps_the_seeded_ordering_and_restores_user_versions_and_the_default(db_session) -> None:
+    from tckdb_schemas.selection_ordering import RULE_VOCABULARY_VERSION, rules_digest
+
+    from app.db.models.common import SelectionOrderingAuthorKind
+    from app.db.models.selection_ordering import SelectionOrdering, SelectionOrderingDefault
+
+    rules = [{"kind": "deposited_at", "direction": "newest_first"}]
+    newest = SelectionOrdering(
+        name="archive_newest",
+        version=1,
+        author_kind=SelectionOrderingAuthorKind.instance,
+        rule_vocabulary_version=RULE_VOCABULARY_VERSION,
+        rules=rules,
+        rules_digest=rules_digest(rules),
+    )
+    db_session.add(newest)
+    db_session.flush()
+    newest_ref = newest.public_ref
+    seed = db_session.scalars(select(SelectionOrdering).where(SelectionOrdering.name == "tckdb_default")).one()
+    seed_id, seed_ref = seed.id, seed.public_ref
+    db_session.execute(
+        SelectionOrderingDefault.__table__.update().values(ordering_id=newest.id)
+    )
+    archive = io.BytesIO()
+    write_archive(db_session, archive)
+    user_before = (newest.rules, newest.rules_digest, newest.created_at)
+    _empty_archive_tables(db_session)
+    # The target's seed keeps its own created_at: the archived copy is skipped, not copied over it.
+    target_seed_created_at = datetime(2020, 1, 2, 3, 4, 5)
+    db_session.execute(text("SET LOCAL session_replication_role = replica"))
+    db_session.execute(
+        text("UPDATE selection_ordering SET created_at = :at WHERE id = :id"), {"at": target_seed_created_at, "id": seed_id}
+    )
+    db_session.execute(text("SET LOCAL session_replication_role = origin"))
+    db_session.expire_all()
+    assert db_session.scalar(select(SelectionOrdering).where(SelectionOrdering.name == "archive_newest")) is None
+
+    restore_archive(db_session, io.BytesIO(archive.getvalue()))
+
+    restored = {row.name: row for row in db_session.scalars(select(SelectionOrdering))}
+    assert set(restored) == {"tckdb_default", "archive_newest"}
+    assert (restored["tckdb_default"].id, restored["tckdb_default"].public_ref) == (seed_id, seed_ref)
+    assert restored["archive_newest"].public_ref == newest_ref
+    assert restored["tckdb_default"].created_at == target_seed_created_at
+    assert (
+        restored["archive_newest"].rules,
+        restored["archive_newest"].rules_digest,
+        restored["archive_newest"].created_at,
+    ) == user_before
+    default = db_session.scalars(select(SelectionOrderingDefault)).one()
+    assert default.ordering_id == restored["archive_newest"].id
+
+
+def _archive_with_altered_seed(db_session, *, rules=None, new_id=None) -> bytes:
+    """An archive written while the seeded ordering is altered; the target's seed is then put back."""
+    from app.db.models.selection_ordering import SelectionOrdering
+
+    seed = db_session.scalars(select(SelectionOrdering).where(SelectionOrdering.name == "tckdb_default")).one()
+    seed_id, seed_rules = seed.id, seed.rules
+    db_session.execute(text("SET LOCAL session_replication_role = replica"))
+    if rules is not None:
+        db_session.execute(
+            text("UPDATE selection_ordering SET rules = CAST(:rules AS jsonb) WHERE id = :id"),
+            {"rules": json.dumps(rules), "id": seed_id},
+        )
+    if new_id is not None:
+        db_session.execute(text("UPDATE selection_ordering SET id = :new WHERE id = :id"), {"new": new_id, "id": seed_id})
+        db_session.execute(text("UPDATE selection_ordering_default SET ordering_id = :new"), {"new": new_id})
+    db_session.execute(text("SET LOCAL session_replication_role = origin"))
+    db_session.expire_all()
+    archive = io.BytesIO()
+    write_archive(db_session, archive)
+    db_session.execute(text("SET LOCAL session_replication_role = replica"))
+    if rules is not None:
+        db_session.execute(
+            text("UPDATE selection_ordering SET rules = CAST(:rules AS jsonb) WHERE id = :id"),
+            {"rules": json.dumps(seed_rules), "id": seed_id},
+        )
+    if new_id is not None:
+        db_session.execute(text("UPDATE selection_ordering SET id = :id WHERE id = :new"), {"new": new_id, "id": seed_id})
+        db_session.execute(text("UPDATE selection_ordering_default SET ordering_id = :id"), {"id": seed_id})
+    db_session.execute(text("SET LOCAL session_replication_role = origin"))
+    db_session.expire_all()
+    return archive.getvalue()
+
+
+def test_restore_refuses_an_archived_seed_whose_rules_differ(db_session) -> None:
+    _empty_archive_tables(db_session)
+    payload = _archive_with_altered_seed(db_session, rules=[{"kind": "review_rank"}])
+
+    with pytest.raises(archive_core.ArchiveIntegrityError, match="tckdb_default"):
+        restore_archive(db_session, io.BytesIO(payload))
+
+
+def test_restore_refuses_an_archived_seed_with_a_different_id(db_session) -> None:
+    _empty_archive_tables(db_session)
+    payload = _archive_with_altered_seed(db_session, new_id=987654)
+
+    with pytest.raises(archive_core.ArchiveCompatibilityError, match=r"tckdb_default.*different id"):
+        restore_archive(db_session, io.BytesIO(payload))
 
 
 def test_archive_registry_fails_closed_without_execution_environment_manifest() -> None:

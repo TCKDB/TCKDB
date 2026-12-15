@@ -853,6 +853,21 @@ class TestCompositeScheme:
 # ---------------------------------------------------------------------------
 
 
+class TestSelectionOrderings:
+    def test_list_reaches_the_path_and_returns_the_body_untouched(self):
+        body = _envelope([{"ordering_ref": "ord_abc", "name": "tckdb_default"}])
+        handler, seen = _capture(body)
+        client, _ = make_client(handler)
+        assert client.list_selection_orderings() == body
+        assert seen[0].method == "GET" and _path_of(str(seen[0].url)).endswith("/scientific/selection-orderings")
+
+    def test_get_reaches_the_detail_path(self):
+        handler, seen = _capture(_detail({"ordering_ref": "ord_abc"}))
+        client, _ = make_client(handler)
+        assert client.get_selection_ordering("ord_abc")["record"] == {"ordering_ref": "ord_abc"}
+        assert seen[0].url.path.endswith("/scientific/selection-orderings/ord_abc")
+
+
 class TestMethodCatalogue:
     def test_browse_methods_reaches_the_path_with_filters(self):
         handler, seen = _capture(_envelope())

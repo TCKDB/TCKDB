@@ -1,4 +1,4 @@
-"""Selection of a thermo record for formation enthalpy at 298.15 K (service layer): eligibility, then display order.
+"""Selection of a thermo record for formation enthalpy at 298.15 K (service layer): eligibility, then a stored ordering or display order.
 
 See :mod:`app.services.thermo_selection.service` for the entry point and the module
 docstrings of ``assessment``, ``engine`` and ``manifest`` for the semantics.

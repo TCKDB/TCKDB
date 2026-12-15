@@ -843,6 +843,11 @@ enum ScientificOriginKind {
   estimated
 }
 
+enum SelectionOrderingAuthorKind {
+  instance
+  user
+}
+
 enum SoftwareReconciliationStatus {
   matched
   enriched
@@ -4383,6 +4388,47 @@ Table scientific_record_supersession {
   }
 
   Note: 'One immutable, one-to-one edge from an accepted record to its replacement.'
+}
+
+Table selection_ordering {
+  id bigint [pk, not null]
+  name string [not null]
+  version int [not null]
+  author_kind SelectionOrderingAuthorKind [not null]
+  rule_vocabulary_version int [not null]
+  rules jsonb [not null]
+  rules_digest string [not null]
+  created_at timestamp [not null, default: 'now']
+  created_by bigint [ref: > app_user.id]
+  public_ref string [not null]
+
+  indexes {
+    public_ref [unique, name: 'ix_selection_ordering_public_ref']
+    (name, version) [unique, name: 'uq_selection_ordering_name_version']
+  }
+
+  checks {
+    `(author_kind = 'user') = (created_by IS NOT NULL)` [name: 'ck_selection_ordering_author_kind_matches_created_by']
+    `name ~ '^[a-z][a-z0-9_]{0,63}$'` [name: 'ck_selection_ordering_name_token']
+    `rule_vocabulary_version >= 1` [name: 'ck_selection_ordering_rule_vocabulary_version_positive']
+    `rules_digest ~ '^[0-9a-f]{64}$'` [name: 'ck_selection_ordering_rules_digest_hex']
+    `jsonb_typeof(rules) = 'array' AND jsonb_array_length(rules) >= 1` [name: 'ck_selection_ordering_rules_nonempty_array']
+    `version >= 1` [name: 'ck_selection_ordering_version_positive']
+  }
+
+  Note: 'One published version of a named ordering. Append-only.'
+}
+
+Table selection_ordering_default {
+  scope string [pk, not null]
+  ordering_id bigint [not null, ref: > selection_ordering.id]
+  updated_at timestamp [not null, default: 'now']
+
+  checks {
+    `scope = 'instance'` [name: 'ck_selection_ordering_default_scope_instance']
+  }
+
+  Note: 'The ordering a selection applies when its request names none.'
 }
 
 Table software {

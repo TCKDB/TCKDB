@@ -1138,6 +1138,29 @@ class CatalogueBrowseResponse(TypedDict):
     uncatalogued: list[UncataloguedKey]
 
 
+class SelectionOrderingCard(TypedDict):
+    """One published version of a selection ordering: rules from a closed vocabulary, in the order they apply."""
+
+    ordering_ref: str
+    name: str
+    version: int
+    author_kind: Literal["instance", "user"]
+    rule_vocabulary: JSONDict
+    rules: list[JSONDict]
+    rules_digest: str
+    is_instance_default: bool
+    explanation: list[str]
+    created_at: str
+
+
+class SelectionOrderingBrowseResponse(TypedDict):
+    """Every published ordering, newest version of each name first."""
+
+    request: ScientificRequestEcho
+    review_summary: ReviewStatusSummary
+    records: list[SelectionOrderingCard]
+
+
 class MethodCatalogueRecord(TypedDict):
     """One method or dispersion correction and the levels of theory that use it."""
 
@@ -1506,6 +1529,7 @@ class ThermoSelectionRequest(TypedDict, total=False):
     temperature_k: float
     phase: Literal["gas"]
     policy: Literal["default", "most_reviewed", "latest"]
+    ordering: str
     result_mode: Literal["all", "first"]
     min_review_status: str
     filters: SelectionFilters
@@ -1514,6 +1538,7 @@ class ThermoSelectionRequest(TypedDict, total=False):
 
 ThermoSelectionOutcomeToken: TypeAlias = Literal[
     "incomparable_alternatives",
+    "first_under_ordering",
     "sole_eligible_candidate",
     "no_applicable_candidate",
 ]
@@ -1523,11 +1548,12 @@ class ThermoSelectionPick(TypedDict):
     """The one record the response names, and exactly why.
 
     ``administrative`` is true when the record is first in display order among several eligible
-    alternatives: that is not a claim it is better, preferred or method-superior.
+    alternatives the applied ordering did not separate: that is not a claim it is better, preferred or
+    method-superior.
     """
 
     thermo_ref: str
-    basis: Literal["sole_eligible_candidate", "administrative_first"]
+    basis: Literal["sole_eligible_candidate", "first_under_ordering", "administrative_first"]
     administrative: bool
     explanation: str
 
@@ -1544,6 +1570,8 @@ class ThermoSelectionCandidate(TypedDict):
     protocol_state: str
     protocol: JSONDict | None
     linked_recipe_keys: list[str]
+    ordering_values: dict[str, str]
+    ordering_tier: int | None
     applicability: str
     reasons: list[JSONDict]
     answer_representation: str | None
@@ -1554,6 +1582,15 @@ class ThermoSelectionCandidate(TypedDict):
     eligible: bool
     blocked_by: list[str]
     passed_only_by_override: list[str]
+
+
+class ThermoSelectionOrderingInfo(TypedDict):
+    """The stored ordering a selection applied: its ref, name, version and the digest of its rules."""
+
+    ordering_ref: str
+    name: str
+    version: int
+    rules_digest: str
 
 
 class ThermoSelectionDisclosures(TypedDict):
@@ -1569,14 +1606,15 @@ class ThermoSelectionResponse(TypedDict):
     """The decision, its basis, and everything it rests on, as public refs only.
 
     ``outcome`` is the selection basis. Preserve it and ``basis`` verbatim when
-    reporting a result: ``incomparable_alternatives`` means several records are eligible and TCKDB
-    ranks none above another.
+    reporting a result: ``first_under_ordering`` means the applied ordering put one eligible record first (``ordering``
+    names it); ``incomparable_alternatives`` means several records are eligible and tie on every rule of it.
     """
 
     request: JSONDict
     forwarded_from_conformer_group_ref: str | None
     review: JSONDict
     policy: JSONDict
+    ordering: ThermoSelectionOrderingInfo | None
     outcome: ThermoSelectionOutcomeToken
     basis: str
     selection: ThermoSelectionPick | None
@@ -2004,6 +2042,7 @@ CompositeSchemeDetailResponse: TypeAlias = ScientificDetailResponse[
     CompositeSchemeRecord
 ]
 MethodCatalogueDetailResponse: TypeAlias = ScientificDetailResponse[MethodCatalogueRecord]
+SelectionOrderingDetailResponse: TypeAlias = ScientificDetailResponse[SelectionOrderingCard]
 BasisSetCatalogueDetailResponse: TypeAlias = ScientificDetailResponse[BasisSetCatalogueRecord]
 LiteratureDetailResponse: TypeAlias = ScientificDetailResponse[LiteratureRecord]
 LiteratureRecordsResponse: TypeAlias = ScientificProductSearchResponse[
@@ -2157,6 +2196,10 @@ __all__ = [
     "ThermoSearchResponse",
     "ThermoSelectionCandidate",
     "ThermoSelectionDisclosures",
+    "SelectionOrderingBrowseResponse",
+    "SelectionOrderingCard",
+    "SelectionOrderingDetailResponse",
+    "ThermoSelectionOrderingInfo",
     "ThermoSelectionOutcomeToken",
     "ThermoSelectionPick",
     "SelectionEligibilityIn",

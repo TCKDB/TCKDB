@@ -32,6 +32,7 @@ BY_NAME = {
     "Methane": {"smiles": "C", "inchikey": "VNWKTOKETHGBQD-UHFFFAOYSA-N", "multiplicity": 1},
     "Propane": {"smiles": "CCC", "inchikey": "ATUOYWHBWRKTHZ-UHFFFAOYSA-N", "multiplicity": 1},
     "Methylene": {"smiles": "[CH2]", "inchikey": "HZVOZRGWRWCICA-UHFFFAOYSA-N", "multiplicity": 1},
+    "Methyl": {"smiles": "[CH3]", "inchikey": "WCYWZMWISLQXQU-UHFFFAOYSA-N", "multiplicity": 2},
 }
 
 
@@ -75,6 +76,8 @@ def cand(
     id_rank: int | None = None,
     origin: str = "computed",
     linked: tuple[str, ...] = (),
+    group: str = "unclassified",
+    t1: bool = False,
 ) -> NormalizedCandidate:
     """A normalised candidate for the pure tests. ``proto`` is a recipe name, a dict, or ``None`` (undeclared)."""
     if isinstance(proto, str):
@@ -92,6 +95,8 @@ def cand(
         protocol_state="absent" if proto is None else "valid",
         protocol=proto,
         linked_recipe_keys=linked,
+        method_group=group,
+        t1_above_closed_shell_threshold=t1,
     )
 
 
@@ -146,3 +151,16 @@ def make_thermo(
     if status is not None:
         set_review(session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=status)
     return thermo
+
+
+def seeded_ordering():
+    """The seeded default ordering as a selection applies it, without a database."""
+    from tckdb_schemas.selection_ordering import OrderingRules, rules_digest
+
+    from app.services.selection_kernel import OrderingSpec
+    from app.services.selection_orderings import SEEDED_DEFAULT_RULES
+
+    return OrderingSpec(
+        ref="ord_seeded", name="tckdb_default", version=1, rule_vocabulary_version=1,
+        rules=OrderingRules.model_validate(SEEDED_DEFAULT_RULES), rules_digest=rules_digest(SEEDED_DEFAULT_RULES),
+    )

@@ -16,7 +16,7 @@
       "2": "58cb9fea3ab2f4d35e2c00a64b3461db1e1e1e2672d7c40a0625803000e82ebf"
     },
     "computed_transition_state": {
-      "3": "0c22704de824c9b8f94f52a2551e62dc91aa832418d3e8074bd1f75572b6faa2"
+      "3": "7c0b1f295185c44599e9eca3288dbe9182aaa1e07924d123f10becba8dd2eba3"
     },
     "computed_transport": {
       "2": "b1eada314a31b25be571028244ad022171609e387476f676869858756cf12677"
@@ -25,10 +25,10 @@
       "2": "8b1bbc21ab6e276870ef81f819ad8f4f596f987d466b2f0e157c3cca8fea74af"
     },
     "tckdb_reproducibility": {
-      "1": "255cdc35a3d567cf485b310c4dfcc6d682a61cc954c387f518424cafbf4f57ab"
+      "1": "1e3be15959b9e6b75dc72ed4e048b07f33cecfa714ca47585706e78859ff28eb"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "d8c46f7d7f56cf20d574316d23519565d4ad63d38fdc7f8ebffec0ad3e6bcd30"
+      "1": "1935a6eb35006ce5c850f0a0f3d140422c0c0b97b723cbb6166f672367593a16"
     }
   },
   "unbumped_overrides": [
@@ -1077,6 +1077,21 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "the output-log signature table moved into tckdb-schemas and the program-name table gained PySCF; no verdict changes"
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "The closed-shell T1 test moved into a shared function; the warning it raises is unchanged."
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "The closed-shell T1 test moved into a shared function; the warning it raises is unchanged."
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "The closed-shell T1 test moved into a shared function; the warning it raises is unchanged."
     }
   ]
 }

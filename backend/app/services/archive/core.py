@@ -55,6 +55,7 @@ from app.services.archive.registry import (
     EXCLUDED_TABLES,
     MIGRATION_WRITTEN_TABLES,
     PRESEEDED_TABLES,
+    RETAINED_PRESEEDED_TABLES,
     included_column_names,
     included_tables_in_fk_order,
 )
@@ -689,7 +690,36 @@ def _remove_target_preseeds(session: Session, tables) -> None:
 
     by_name = {table.name: table for table in tables}
     for table_name in reversed(tuple(PRESEEDED_TABLES)):
+        if table_name in RETAINED_PRESEEDED_TABLES:
+            continue
         session.execute(by_name[table_name].delete())
+
+
+def _without_retained_seeds(session: Session, table, rows: list[dict]) -> list[dict]:
+    """Drop archived rows the target already holds as retained seeds, keyed by the registry identity.
+
+    The target's row stays as it is, ``created_at`` included. Every other column, ``id`` too, must equal the archived
+    row's: a different id is a compatibility failure, any other difference an integrity failure.
+    """
+
+    identity_names = PRESEEDED_TABLES[table.name][0]
+
+    def identity(row) -> tuple:
+        return tuple(row[name] for name in identity_names)
+
+    kept = {identity(row): row for row in session.execute(select(table)).mappings()}
+    remaining = []
+    for row in rows:
+        seed = kept.get(identity(row))
+        if seed is None:
+            remaining.append(row)
+            continue
+        label = f"{table.name!r} {identity(row)!r}"
+        if seed["id"] != row["id"]:
+            raise ArchiveCompatibilityError(f"Archived seed {label} has a different id from the target's seed")
+        if any(seed[name] != row[name] for name in row if name in seed and name not in ("created_at",)):
+            raise ArchiveIntegrityError(f"Archived seed {label} differs from the target's seed")
+    return remaining
 
 
 def _repair_sequences(session: Session, tables) -> None:
@@ -1008,6 +1038,10 @@ def restore_archive(
             rows = rows_by_table.get(table.name, [])
             if not rows:
                 continue
+            if table.name in RETAINED_PRESEEDED_TABLES:
+                rows = _without_retained_seeds(session, table, rows)
+                if not rows:
+                    continue
             if table.name == "calculation_artifact":
                 rows = [{**row, "uri": artifact_uris[row["sha256"]]} for row in rows]
                 for sha256 in sorted({row["sha256"] for row in rows}):

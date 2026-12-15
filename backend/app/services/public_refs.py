@@ -70,6 +70,7 @@ PREFIXES: dict[str, str] = {
     # Method and basis-set catalogue entries. Content-derived from the entry's identity key.
     "MethodCatalogue": "mcat",
     "BasisSetCatalogue": "bcat",
+    "SelectionOrdering": "ord",
     # Events / provenance (opaque)
     "SpeciesEntry": "spe",
     "ReactionEntry": "rxe",
@@ -149,6 +150,7 @@ _CONTENT_DERIVED: set[str] = {
     "CompositeScheme",
     "MethodCatalogue",
     "BasisSetCatalogue",
+    "SelectionOrdering",
 }
 
 # Body length (after the ``{prefix}_`` separator). 26 characters matches
@@ -546,6 +548,11 @@ def _canonical_basis_set_catalogue(obj: Any) -> str:
     return f"basis_set_catalogue:key={obj.key}"
 
 
+def _canonical_selection_ordering(obj: Any) -> str:
+    """A published ordering version: its name, version and the digest of its rules."""
+    return f"selection_ordering:name={obj.name};version={obj.version};rules_digest={obj.rules_digest}"
+
+
 # Dispatch table from class name → canonical-identity extractor.
 # Extractors may return ``None`` to signal "no canonical identity
 # available, fall back to opaque ref" (see ``_canonical_literature`` and
@@ -566,6 +573,7 @@ _CANONICALIZERS: dict[str, Callable[[Any], str | None]] = {
     "CompositeScheme": _canonical_composite_scheme,
     "MethodCatalogue": _canonical_method_catalogue,
     "BasisSetCatalogue": _canonical_basis_set_catalogue,
+    "SelectionOrdering": _canonical_selection_ordering,
 }
 
 

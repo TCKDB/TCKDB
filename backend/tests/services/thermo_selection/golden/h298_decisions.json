@@ -11,6 +11,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "c",
@@ -18,6 +19,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -32,6 +34,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "c",
@@ -39,6 +42,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -53,6 +57,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "c",
@@ -60,6 +65,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -75,6 +81,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "y",
@@ -83,6 +90,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -98,6 +106,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "y",
@@ -106,6 +115,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -121,6 +131,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "y",
@@ -129,6 +140,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -143,6 +155,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "c",
@@ -150,6 +163,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -164,6 +178,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "c",
@@ -171,6 +186,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -185,6 +201,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "c",
@@ -192,6 +209,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -206,6 +224,7 @@
     "g4"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "g3",
@@ -213,6 +232,7 @@
      "g4"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -227,6 +247,7 @@
     "g4"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "g3",
@@ -234,6 +255,7 @@
      "g4"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -248,6 +270,7 @@
     "g4"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "g3",
@@ -255,6 +278,7 @@
      "g4"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -268,12 +292,14 @@
     "g4"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "g3",
      "g4"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -287,12 +313,14 @@
     "g4"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "g3",
      "g4"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -306,12 +334,14 @@
     "g4"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "g3",
      "g4"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -325,12 +355,14 @@
     "g4"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "g3",
      "g4"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -344,12 +376,14 @@
     "g4"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "g3",
      "g4"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -363,12 +397,14 @@
     "g4"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "g3",
      "g4"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -376,7 +412,9 @@
    "administrative_first": null,
    "administrative_order": [],
    "basis": "no candidate is eligible for this request",
+   "decided_by": null,
    "fronts": [],
+   "ordering": null,
    "outcome": "no_applicable_candidate",
    "selected_ref": null
   },
@@ -384,7 +422,9 @@
    "administrative_first": null,
    "administrative_order": [],
    "basis": "no candidate is eligible for this request",
+   "decided_by": null,
    "fronts": [],
+   "ordering": null,
    "outcome": "no_applicable_candidate",
    "selected_ref": null
   },
@@ -392,7 +432,9 @@
    "administrative_first": null,
    "administrative_order": [],
    "basis": "no candidate is eligible for this request",
+   "decided_by": null,
    "fronts": [],
+   "ordering": null,
    "outcome": "no_applicable_candidate",
    "selected_ref": null
   },
@@ -406,12 +448,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -425,12 +469,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -444,12 +490,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -464,6 +512,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "c",
@@ -471,6 +520,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -485,6 +535,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "c",
@@ -492,6 +543,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -506,6 +558,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "c",
@@ -513,6 +566,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -526,12 +580,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -545,12 +601,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -564,12 +622,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -583,12 +643,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -602,12 +664,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -621,12 +685,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -640,12 +706,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -659,12 +727,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -678,14 +748,1522 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
+  },
+  "ordered_ch3_style/default": {
+   "administrative_first": null,
+   "administrative_order": [
+    "xtb",
+    "b3lyp",
+    "cbs-qb3",
+    "g4",
+    "ccsdt-f12"
+   ],
+   "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite)",
+   "decided_by": {
+    "first": "cc_benchmark",
+    "rule": "method_group",
+    "second": "composite"
+   },
+   "fronts": [
+    [
+     "ccsdt-f12"
+    ],
+    [
+     "g4"
+    ],
+    [
+     "cbs-qb3"
+    ],
+    [
+     "b3lyp"
+    ],
+    [
+     "xtb"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "ccsdt-f12"
+  },
+  "ordered_ch3_style/latest": {
+   "administrative_first": null,
+   "administrative_order": [
+    "xtb",
+    "b3lyp",
+    "cbs-qb3",
+    "g4",
+    "ccsdt-f12"
+   ],
+   "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite)",
+   "decided_by": {
+    "first": "cc_benchmark",
+    "rule": "method_group",
+    "second": "composite"
+   },
+   "fronts": [
+    [
+     "ccsdt-f12"
+    ],
+    [
+     "g4"
+    ],
+    [
+     "cbs-qb3"
+    ],
+    [
+     "b3lyp"
+    ],
+    [
+     "xtb"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "ccsdt-f12"
+  },
+  "ordered_ch3_style/most_reviewed": {
+   "administrative_first": null,
+   "administrative_order": [
+    "xtb",
+    "b3lyp",
+    "cbs-qb3",
+    "g4",
+    "ccsdt-f12"
+   ],
+   "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite)",
+   "decided_by": {
+    "first": "cc_benchmark",
+    "rule": "method_group",
+    "second": "composite"
+   },
+   "fronts": [
+    [
+     "ccsdt-f12"
+    ],
+    [
+     "g4"
+    ],
+    [
+     "cbs-qb3"
+    ],
+    [
+     "b3lyp"
+    ],
+    [
+     "xtb"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "ccsdt-f12"
+  },
+  "ordered_empty/default": {
+   "administrative_first": null,
+   "administrative_order": [],
+   "basis": "no candidate is eligible for this request",
+   "decided_by": null,
+   "fronts": [],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "no_applicable_candidate",
+   "selected_ref": null
+  },
+  "ordered_empty/latest": {
+   "administrative_first": null,
+   "administrative_order": [],
+   "basis": "no candidate is eligible for this request",
+   "decided_by": null,
+   "fronts": [],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "no_applicable_candidate",
+   "selected_ref": null
+  },
+  "ordered_empty/most_reviewed": {
+   "administrative_first": null,
+   "administrative_order": [],
+   "basis": "no candidate is eligible for this request",
+   "decided_by": null,
+   "fronts": [],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "no_applicable_candidate",
+   "selected_ref": null
+  },
+  "ordered_full_tie/default": {
+   "administrative_first": {
+    "basis": "first in display order among eligible alternatives; not a claim that the record is better, preferred or method-superior",
+    "thermo_ref": "b"
+   },
+   "administrative_order": [
+    "b",
+    "a"
+   ],
+   "basis": "several candidates tie under ordering tckdb_default v1 after every rule; none is chosen and they are listed in display order",
+   "decided_by": null,
+   "fronts": [
+    [
+     "b",
+     "a"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "incomparable_alternatives",
+   "selected_ref": null
+  },
+  "ordered_full_tie/latest": {
+   "administrative_first": {
+    "basis": "first in display order among eligible alternatives; not a claim that the record is better, preferred or method-superior",
+    "thermo_ref": "b"
+   },
+   "administrative_order": [
+    "b",
+    "a"
+   ],
+   "basis": "several candidates tie under ordering tckdb_default v1 after every rule; none is chosen and they are listed in display order",
+   "decided_by": null,
+   "fronts": [
+    [
+     "b",
+     "a"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "incomparable_alternatives",
+   "selected_ref": null
+  },
+  "ordered_full_tie/most_reviewed": {
+   "administrative_first": {
+    "basis": "first in display order among eligible alternatives; not a claim that the record is better, preferred or method-superior",
+    "thermo_ref": "b"
+   },
+   "administrative_order": [
+    "b",
+    "a"
+   ],
+   "basis": "several candidates tie under ordering tckdb_default v1 after every rule; none is chosen and they are listed in display order",
+   "decided_by": null,
+   "fronts": [
+    [
+     "b",
+     "a"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "incomparable_alternatives",
+   "selected_ref": null
+  },
+  "ordered_high_t1_below_multireference/default": {
+   "administrative_first": null,
+   "administrative_order": [
+    "g4",
+    "mrci",
+    "cc"
+   ],
+   "basis": "first under ordering tckdb_default v1: method group (multireference before coupled_cluster_high_t1)",
+   "decided_by": {
+    "first": "multireference",
+    "rule": "method_group",
+    "second": "coupled_cluster_high_t1"
+   },
+   "fronts": [
+    [
+     "mrci"
+    ],
+    [
+     "cc"
+    ],
+    [
+     "g4"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "mrci"
+  },
+  "ordered_high_t1_below_multireference/latest": {
+   "administrative_first": null,
+   "administrative_order": [
+    "g4",
+    "mrci",
+    "cc"
+   ],
+   "basis": "first under ordering tckdb_default v1: method group (multireference before coupled_cluster_high_t1)",
+   "decided_by": {
+    "first": "multireference",
+    "rule": "method_group",
+    "second": "coupled_cluster_high_t1"
+   },
+   "fronts": [
+    [
+     "mrci"
+    ],
+    [
+     "cc"
+    ],
+    [
+     "g4"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "mrci"
+  },
+  "ordered_high_t1_below_multireference/most_reviewed": {
+   "administrative_first": null,
+   "administrative_order": [
+    "g4",
+    "mrci",
+    "cc"
+   ],
+   "basis": "first under ordering tckdb_default v1: method group (multireference before coupled_cluster_high_t1)",
+   "decided_by": {
+    "first": "multireference",
+    "rule": "method_group",
+    "second": "coupled_cluster_high_t1"
+   },
+   "fronts": [
+    [
+     "mrci"
+    ],
+    [
+     "cc"
+    ],
+    [
+     "g4"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "mrci"
+  },
+  "ordered_newest_inside_a_group/default": {
+   "administrative_first": null,
+   "administrative_order": [
+    "new",
+    "old"
+   ],
+   "basis": "first under ordering tckdb_default v1: deposited at (2026-05-31T12:00:00 before 2026-05-02T12:00:00)",
+   "decided_by": {
+    "first": "2026-05-31T12:00:00",
+    "rule": "deposited_at",
+    "second": "2026-05-02T12:00:00"
+   },
+   "fronts": [
+    [
+     "new"
+    ],
+    [
+     "old"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "new"
+  },
+  "ordered_newest_inside_a_group/latest": {
+   "administrative_first": null,
+   "administrative_order": [
+    "new",
+    "old"
+   ],
+   "basis": "first under ordering tckdb_default v1: deposited at (2026-05-31T12:00:00 before 2026-05-02T12:00:00)",
+   "decided_by": {
+    "first": "2026-05-31T12:00:00",
+    "rule": "deposited_at",
+    "second": "2026-05-02T12:00:00"
+   },
+   "fronts": [
+    [
+     "new"
+    ],
+    [
+     "old"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "new"
+  },
+  "ordered_newest_inside_a_group/most_reviewed": {
+   "administrative_first": null,
+   "administrative_order": [
+    "new",
+    "old"
+   ],
+   "basis": "first under ordering tckdb_default v1: deposited at (2026-05-31T12:00:00 before 2026-05-02T12:00:00)",
+   "decided_by": {
+    "first": "2026-05-31T12:00:00",
+    "rule": "deposited_at",
+    "second": "2026-05-02T12:00:00"
+   },
+   "fronts": [
+    [
+     "new"
+    ],
+    [
+     "old"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "new"
+  },
+  "ordered_review_rank_first/default": {
+   "administrative_first": null,
+   "administrative_order": [
+    "approved-dft",
+    "unreviewed-cc"
+   ],
+   "basis": "first under ordering tckdb_default v1: review rank (approved before not_reviewed)",
+   "decided_by": {
+    "first": "approved",
+    "rule": "review_rank",
+    "second": "not_reviewed"
+   },
+   "fronts": [
+    [
+     "approved-dft"
+    ],
+    [
+     "unreviewed-cc"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "approved-dft"
+  },
+  "ordered_review_rank_first/latest": {
+   "administrative_first": null,
+   "administrative_order": [
+    "unreviewed-cc",
+    "approved-dft"
+   ],
+   "basis": "first under ordering tckdb_default v1: review rank (approved before not_reviewed)",
+   "decided_by": {
+    "first": "approved",
+    "rule": "review_rank",
+    "second": "not_reviewed"
+   },
+   "fronts": [
+    [
+     "approved-dft"
+    ],
+    [
+     "unreviewed-cc"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "approved-dft"
+  },
+  "ordered_review_rank_first/most_reviewed": {
+   "administrative_first": null,
+   "administrative_order": [
+    "approved-dft",
+    "unreviewed-cc"
+   ],
+   "basis": "first under ordering tckdb_default v1: review rank (approved before not_reviewed)",
+   "decided_by": {
+    "first": "approved",
+    "rule": "review_rank",
+    "second": "not_reviewed"
+   },
+   "fronts": [
+    [
+     "approved-dft"
+    ],
+    [
+     "unreviewed-cc"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "first_under_ordering",
+   "selected_ref": "approved-dft"
+  },
+  "ordered_single/default": {
+   "administrative_first": null,
+   "administrative_order": [
+    "only"
+   ],
+   "basis": "the only eligible candidate in the searched corpus; not a comparative or global-best claim",
+   "decided_by": null,
+   "fronts": [
+    [
+     "only"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "sole_eligible_candidate",
+   "selected_ref": "only"
+  },
+  "ordered_single/latest": {
+   "administrative_first": null,
+   "administrative_order": [
+    "only"
+   ],
+   "basis": "the only eligible candidate in the searched corpus; not a comparative or global-best claim",
+   "decided_by": null,
+   "fronts": [
+    [
+     "only"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "sole_eligible_candidate",
+   "selected_ref": "only"
+  },
+  "ordered_single/most_reviewed": {
+   "administrative_first": null,
+   "administrative_order": [
+    "only"
+   ],
+   "basis": "the only eligible candidate in the searched corpus; not a comparative or global-best claim",
+   "decided_by": null,
+   "fronts": [
+    [
+     "only"
+    ]
+   ],
+   "ordering": {
+    "name": "tckdb_default",
+    "ref": "ord_seeded",
+    "rule_vocabulary_version": 1,
+    "rules": [
+     {
+      "kind": "review_rank"
+     },
+     {
+      "kind": "method_group",
+      "tiers": [
+       [
+        "cc_benchmark",
+        "cc_standard"
+       ],
+       [
+        "multireference"
+       ],
+       [
+        "coupled_cluster_high_t1"
+       ],
+       [
+        "composite"
+       ],
+       [
+        "composite_unvalidated"
+       ],
+       [
+        "dft_bac"
+       ],
+       [
+        "dft",
+        "correlated_wavefunction"
+       ],
+       [
+        "semiempirical"
+       ],
+       [
+        "unclassified"
+       ]
+      ]
+     },
+     {
+      "direction": "newest_first",
+      "kind": "deposited_at"
+     }
+    ],
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+    "version": 1
+   },
+   "outcome": "sole_eligible_candidate",
+   "selected_ref": "only"
   },
   "outside_scope/default": {
    "administrative_first": {
@@ -697,12 +2275,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -716,12 +2296,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -735,12 +2317,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -756,6 +2340,7 @@
     "s"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "r",
@@ -764,6 +2349,7 @@
      "s"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -779,6 +2365,7 @@
     "s"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "p",
@@ -787,6 +2374,7 @@
      "s"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -802,6 +2390,7 @@
     "s"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "r",
@@ -810,6 +2399,7 @@
      "s"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -825,6 +2415,7 @@
     "s"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "r",
@@ -833,6 +2424,7 @@
      "s"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -848,6 +2440,7 @@
     "s"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "p",
@@ -856,6 +2449,7 @@
      "s"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -871,6 +2465,7 @@
     "s"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "r",
@@ -879,6 +2474,7 @@
      "s"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -894,6 +2490,7 @@
     "s"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "r",
@@ -902,6 +2499,7 @@
      "s"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -917,6 +2515,7 @@
     "s"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "p",
@@ -925,6 +2524,7 @@
      "s"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -940,6 +2540,7 @@
     "s"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "r",
@@ -948,6 +2549,7 @@
      "s"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -957,11 +2559,13 @@
     "a"
    ],
    "basis": "the only eligible candidate in the searched corpus; not a comparative or global-best claim",
+   "decided_by": null,
    "fronts": [
     [
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "sole_eligible_candidate",
    "selected_ref": "a"
   },
@@ -971,11 +2575,13 @@
     "a"
    ],
    "basis": "the only eligible candidate in the searched corpus; not a comparative or global-best claim",
+   "decided_by": null,
    "fronts": [
     [
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "sole_eligible_candidate",
    "selected_ref": "a"
   },
@@ -985,11 +2591,13 @@
     "a"
    ],
    "basis": "the only eligible candidate in the searched corpus; not a comparative or global-best claim",
+   "decided_by": null,
    "fronts": [
     [
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "sole_eligible_candidate",
    "selected_ref": "a"
   },
@@ -1003,12 +2611,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -1022,12 +2632,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -1041,12 +2653,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -1062,6 +2676,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "d",
@@ -1070,6 +2685,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -1085,6 +2701,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "d",
@@ -1093,6 +2710,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -1108,6 +2726,7 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "d",
@@ -1116,6 +2735,7 @@
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -1130,6 +2750,7 @@
     "n"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "m",
@@ -1137,6 +2758,7 @@
      "n"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -1151,6 +2773,7 @@
     "m"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "u",
@@ -1158,6 +2781,7 @@
      "m"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -1172,6 +2796,7 @@
     "n"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "m",
@@ -1179,6 +2804,7 @@
      "n"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -1192,12 +2818,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -1211,12 +2839,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   },
@@ -1230,12 +2860,14 @@
     "a"
    ],
    "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+   "decided_by": null,
    "fronts": [
     [
      "b",
      "a"
     ]
    ],
+   "ordering": null,
    "outcome": "incomparable_alternatives",
    "selected_ref": null
   }
@@ -1282,6 +2914,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -1302,6 +2935,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "c"
@@ -1332,6 +2966,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -1352,6 +2987,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -1382,6 +3018,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -1402,6 +3039,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -1418,6 +3056,7 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "c",
@@ -1425,17 +3064,18 @@
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 3,
@@ -1478,6 +3118,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -1508,6 +3149,7 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "c",
@@ -1515,6 +3157,7 @@
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -1560,6 +3203,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -1580,6 +3224,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -1610,6 +3255,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -1630,6 +3276,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -1660,6 +3307,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 8,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -1680,6 +3328,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "z"
@@ -1710,6 +3359,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 9,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -1730,6 +3380,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "y"
@@ -1747,6 +3398,7 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "y",
@@ -1755,17 +3407,18 @@
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 4,
@@ -1808,6 +3461,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -1839,6 +3493,7 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "y",
@@ -1847,6 +3502,7 @@
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -1892,6 +3548,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -1912,6 +3569,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "c"
@@ -1942,6 +3600,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -1962,6 +3621,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -1992,6 +3652,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -2012,6 +3673,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -2028,6 +3690,7 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "c",
@@ -2035,17 +3698,18 @@
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 3,
@@ -2088,6 +3752,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -2118,6 +3783,7 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "c",
@@ -2125,6 +3791,7 @@
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -2170,11 +3837,13 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1009501285,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": null,
       "protocol_state": "absent",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "blank"
@@ -2205,6 +3874,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1255217962,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -2224,6 +3894,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "g4"
@@ -2254,6 +3925,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3568668297,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -2273,6 +3945,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "g3"
@@ -2289,6 +3962,7 @@
       "g4"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "g3",
@@ -2296,17 +3970,18 @@
        "g4"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 3,
@@ -2349,6 +4024,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -2379,6 +4055,7 @@
      "g4"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "g3",
@@ -2386,6 +4063,7 @@
       "g4"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -2431,6 +4109,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -2450,6 +4129,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "g4"
@@ -2480,6 +4160,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -2499,6 +4180,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "g3"
@@ -2514,23 +4196,25 @@
       "g4"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "g3",
        "g4"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 2,
@@ -2573,6 +4257,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -2602,12 +4287,14 @@
      "g4"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "g3",
       "g4"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -2653,6 +4340,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -2672,6 +4360,7 @@
       "protocol_state": "valid",
       "review_status": "not_reviewed",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "g4"
@@ -2702,6 +4391,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -2721,6 +4411,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "g3"
@@ -2736,23 +4427,25 @@
       "g4"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "g3",
        "g4"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 2,
@@ -2795,6 +4488,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -2824,12 +4518,14 @@
      "g4"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "g3",
       "g4"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -2853,18 +4549,20 @@
      "administrative_first": null,
      "administrative_order": [],
      "basis": "no candidate is eligible for this request",
+     "decided_by": null,
      "fronts": [],
+     "ordering": null,
      "outcome": "no_applicable_candidate",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "no_applicable_candidate",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 0,
@@ -2907,6 +4605,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -2930,7 +4629,9 @@
     "administrative_first": null,
     "administrative_order": [],
     "basis": "no candidate is eligible for this request",
+    "decided_by": null,
     "fronts": [],
+    "ordering": null,
     "outcome": "no_applicable_candidate",
     "selected_ref": null
    }
@@ -2976,6 +4677,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -2996,6 +4698,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -3026,6 +4729,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -3046,6 +4750,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -3061,23 +4766,25 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "b",
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 2,
@@ -3120,6 +4827,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -3149,12 +4857,14 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "b",
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -3200,6 +4910,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -3220,6 +4931,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "c"
@@ -3250,6 +4962,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -3270,6 +4983,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -3300,6 +5014,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -3320,6 +5035,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -3336,6 +5052,7 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "c",
@@ -3343,17 +5060,18 @@
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 3,
@@ -3396,6 +5114,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -3426,6 +5145,7 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "c",
@@ -3433,6 +5153,7 @@
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -3478,6 +5199,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -3498,6 +5220,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -3528,6 +5251,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -3548,6 +5272,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -3563,23 +5288,25 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "b",
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 2,
@@ -3622,6 +5349,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -3651,12 +5379,14 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "b",
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -3702,6 +5432,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -3722,6 +5453,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -3752,6 +5484,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -3772,6 +5505,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -3787,23 +5521,25 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "b",
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 2,
@@ -3846,6 +5582,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -3875,12 +5612,14 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "b",
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -3926,6 +5665,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -3946,6 +5686,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -3976,6 +5717,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -3996,6 +5738,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -4011,23 +5754,25 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "b",
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 2,
@@ -4070,6 +5815,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -4099,14 +5845,2393 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "b",
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
+   }
+  },
+  "ordered_ch3_style": {
+   "manifest": {
+    "assessment_semantics": {
+     "evidence_rubric": {
+      "name": "computed_thermo",
+      "version": 2
+     },
+     "name": "thermo_selection_assessment",
+     "source_findings": {
+      "name": "structure_source_findings",
+      "version": 1
+     },
+     "version": 2
+    },
+    "candidates": [
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "xtb",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-06-01T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 1,
+      "linked_recipe_keys": [],
+      "method_group": "semiempirical",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "xtb"
+     },
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "b3lyp",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-05-31T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 2,
+      "linked_recipe_keys": [],
+      "method_group": "dft",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "b3lyp"
+     },
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "cbs-qb3",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-05-30T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 3,
+      "linked_recipe_keys": [],
+      "method_group": "composite_unvalidated",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "cbs-qb3"
+     },
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "g4",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-05-29T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 4,
+      "linked_recipe_keys": [],
+      "method_group": "composite",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "g4"
+     },
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "ccsdt-f12",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-05-28T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 5,
+      "linked_recipe_keys": [],
+      "method_group": "cc_benchmark",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "ccsdt-f12"
+     }
+    ],
+    "decision": {
+     "administrative_first": null,
+     "administrative_order": [
+      "xtb",
+      "b3lyp",
+      "cbs-qb3",
+      "g4",
+      "ccsdt-f12"
+     ],
+     "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite)",
+     "decided_by": {
+      "first": "cc_benchmark",
+      "rule": "method_group",
+      "second": "composite"
+     },
+     "fronts": [
+      [
+       "ccsdt-f12"
+      ],
+      [
+       "g4"
+      ],
+      [
+       "cbs-qb3"
+      ],
+      [
+       "b3lyp"
+      ],
+      [
+       "xtb"
+      ]
+     ],
+     "ordering": {
+      "name": "tckdb_default",
+      "ref": "ord_seeded",
+      "rule_vocabulary_version": 1,
+      "rules": [
+       {
+        "kind": "review_rank"
+       },
+       {
+        "kind": "method_group",
+        "tiers": [
+         [
+          "cc_benchmark",
+          "cc_standard"
+         ],
+         [
+          "multireference"
+         ],
+         [
+          "coupled_cluster_high_t1"
+         ],
+         [
+          "composite"
+         ],
+         [
+          "composite_unvalidated"
+         ],
+         [
+          "dft_bac"
+         ],
+         [
+          "dft",
+          "correlated_wavefunction"
+         ],
+         [
+          "semiempirical"
+         ],
+         [
+          "unclassified"
+         ]
+        ]
+       },
+       {
+        "direction": "newest_first",
+        "kind": "deposited_at"
+       }
+      ],
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+      "version": 1
+     },
+     "outcome": "first_under_ordering",
+     "selected_ref": "ccsdt-f12"
+    },
+    "format": {
+     "name": "thermo_selection_manifest",
+     "version": 7
+    },
+    "outcome": "first_under_ordering",
+    "policy": {
+     "name": "h298_selection",
+     "version": 2
+    },
+    "population": {
+     "assessed": 5,
+     "excluded_by_review": [],
+     "funnel": {
+      "admitted_by_override": {},
+      "considered": 5,
+      "excluded_by_default": {},
+      "remaining": 5,
+      "removed_by_eligibility": 0,
+      "removed_by_filters": 0,
+      "removed_by_floor": 0,
+      "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
+     },
+     "thermo_rows_for_entry": 5,
+     "visible_candidates": 5
+    },
+    "read_profile": {
+     "linked_evidence_withheld": [],
+     "profile": "exploratory",
+     "review_floor": null
+    },
+    "request": {
+     "administrative_policy": "default",
+     "effective_review_statuses": [
+      "approved",
+      "not_reviewed"
+     ],
+     "eligibility": {
+      "include_confirmed_findings": false,
+      "include_deprecated": false,
+      "include_hard_failed_evidence": false,
+      "include_rejected": false
+     },
+     "filters": {},
+     "max_candidates": 500,
+     "min_review_status": null,
+     "ordering_ref": "ord_seeded",
+     "phase": "gas",
+     "quantity": "formation_enthalpy_298k",
+     "target": {
+      "conformer_group_ref": null,
+      "kind": "equilibrium_ensemble"
+     },
+     "temperature_k": 298.15
+    },
+    "subject": {
+     "charge": 0,
+     "electronic_state_kind": "ground",
+     "entry_kind": "minimum",
+     "inchi_key": "VNWKTOKETHGBQD-UHFFFAOYSA-N",
+     "isotope_key": null,
+     "molecular_formula": "CH4",
+     "multiplicity": 1,
+     "species_entry_ref": "sp_Methane"
+    }
+   },
+   "replay": {
+    "administrative_first": null,
+    "administrative_order": [
+     "xtb",
+     "b3lyp",
+     "cbs-qb3",
+     "g4",
+     "ccsdt-f12"
+    ],
+    "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite)",
+    "decided_by": {
+     "first": "cc_benchmark",
+     "rule": "method_group",
+     "second": "composite"
+    },
+    "fronts": [
+     [
+      "ccsdt-f12"
+     ],
+     [
+      "g4"
+     ],
+     [
+      "cbs-qb3"
+     ],
+     [
+      "b3lyp"
+     ],
+     [
+      "xtb"
+     ]
+    ],
+    "ordering": {
+     "name": "tckdb_default",
+     "ref": "ord_seeded",
+     "rule_vocabulary_version": 1,
+     "rules": [
+      {
+       "kind": "review_rank"
+      },
+      {
+       "kind": "method_group",
+       "tiers": [
+        [
+         "cc_benchmark",
+         "cc_standard"
+        ],
+        [
+         "multireference"
+        ],
+        [
+         "coupled_cluster_high_t1"
+        ],
+        [
+         "composite"
+        ],
+        [
+         "composite_unvalidated"
+        ],
+        [
+         "dft_bac"
+        ],
+        [
+         "dft",
+         "correlated_wavefunction"
+        ],
+        [
+         "semiempirical"
+        ],
+        [
+         "unclassified"
+        ]
+       ]
+      },
+      {
+       "direction": "newest_first",
+       "kind": "deposited_at"
+      }
+     ],
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+     "version": 1
+    },
+    "outcome": "first_under_ordering",
+    "selected_ref": "ccsdt-f12"
+   }
+  },
+  "ordered_empty": {
+   "manifest": {
+    "assessment_semantics": {
+     "evidence_rubric": {
+      "name": "computed_thermo",
+      "version": 2
+     },
+     "name": "thermo_selection_assessment",
+     "source_findings": {
+      "name": "structure_source_findings",
+      "version": 1
+     },
+     "version": 2
+    },
+    "candidates": [],
+    "decision": {
+     "administrative_first": null,
+     "administrative_order": [],
+     "basis": "no candidate is eligible for this request",
+     "decided_by": null,
+     "fronts": [],
+     "ordering": {
+      "name": "tckdb_default",
+      "ref": "ord_seeded",
+      "rule_vocabulary_version": 1,
+      "rules": [
+       {
+        "kind": "review_rank"
+       },
+       {
+        "kind": "method_group",
+        "tiers": [
+         [
+          "cc_benchmark",
+          "cc_standard"
+         ],
+         [
+          "multireference"
+         ],
+         [
+          "coupled_cluster_high_t1"
+         ],
+         [
+          "composite"
+         ],
+         [
+          "composite_unvalidated"
+         ],
+         [
+          "dft_bac"
+         ],
+         [
+          "dft",
+          "correlated_wavefunction"
+         ],
+         [
+          "semiempirical"
+         ],
+         [
+          "unclassified"
+         ]
+        ]
+       },
+       {
+        "direction": "newest_first",
+        "kind": "deposited_at"
+       }
+      ],
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+      "version": 1
+     },
+     "outcome": "no_applicable_candidate",
+     "selected_ref": null
+    },
+    "format": {
+     "name": "thermo_selection_manifest",
+     "version": 7
+    },
+    "outcome": "no_applicable_candidate",
+    "policy": {
+     "name": "h298_selection",
+     "version": 2
+    },
+    "population": {
+     "assessed": 0,
+     "excluded_by_review": [],
+     "funnel": {
+      "admitted_by_override": {},
+      "considered": 0,
+      "excluded_by_default": {},
+      "remaining": 0,
+      "removed_by_eligibility": 0,
+      "removed_by_filters": 0,
+      "removed_by_floor": 0,
+      "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
+     },
+     "thermo_rows_for_entry": 0,
+     "visible_candidates": 0
+    },
+    "read_profile": {
+     "linked_evidence_withheld": [],
+     "profile": "exploratory",
+     "review_floor": null
+    },
+    "request": {
+     "administrative_policy": "default",
+     "effective_review_statuses": [
+      "approved",
+      "not_reviewed"
+     ],
+     "eligibility": {
+      "include_confirmed_findings": false,
+      "include_deprecated": false,
+      "include_hard_failed_evidence": false,
+      "include_rejected": false
+     },
+     "filters": {},
+     "max_candidates": 500,
+     "min_review_status": null,
+     "ordering_ref": "ord_seeded",
+     "phase": "gas",
+     "quantity": "formation_enthalpy_298k",
+     "target": {
+      "conformer_group_ref": null,
+      "kind": "equilibrium_ensemble"
+     },
+     "temperature_k": 298.15
+    },
+    "subject": {
+     "charge": 0,
+     "electronic_state_kind": "ground",
+     "entry_kind": "minimum",
+     "inchi_key": "VNWKTOKETHGBQD-UHFFFAOYSA-N",
+     "isotope_key": null,
+     "molecular_formula": "CH4",
+     "multiplicity": 1,
+     "species_entry_ref": "sp_Methane"
+    }
+   },
+   "replay": {
+    "administrative_first": null,
+    "administrative_order": [],
+    "basis": "no candidate is eligible for this request",
+    "decided_by": null,
+    "fronts": [],
+    "ordering": {
+     "name": "tckdb_default",
+     "ref": "ord_seeded",
+     "rule_vocabulary_version": 1,
+     "rules": [
+      {
+       "kind": "review_rank"
+      },
+      {
+       "kind": "method_group",
+       "tiers": [
+        [
+         "cc_benchmark",
+         "cc_standard"
+        ],
+        [
+         "multireference"
+        ],
+        [
+         "coupled_cluster_high_t1"
+        ],
+        [
+         "composite"
+        ],
+        [
+         "composite_unvalidated"
+        ],
+        [
+         "dft_bac"
+        ],
+        [
+         "dft",
+         "correlated_wavefunction"
+        ],
+        [
+         "semiempirical"
+        ],
+        [
+         "unclassified"
+        ]
+       ]
+      },
+      {
+       "direction": "newest_first",
+       "kind": "deposited_at"
+      }
+     ],
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+     "version": 1
+    },
+    "outcome": "no_applicable_candidate",
+    "selected_ref": null
+   }
+  },
+  "ordered_full_tie": {
+   "manifest": {
+    "assessment_semantics": {
+     "evidence_rubric": {
+      "name": "computed_thermo",
+      "version": 2
+     },
+     "name": "thermo_selection_assessment",
+     "source_findings": {
+      "name": "structure_source_findings",
+      "version": 1
+     },
+     "version": 2
+    },
+    "candidates": [
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "a",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-06-01T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 1,
+      "linked_recipe_keys": [],
+      "method_group": "dft",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "a"
+     },
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "b",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-06-01T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 2,
+      "linked_recipe_keys": [],
+      "method_group": "dft",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "b"
+     }
+    ],
+    "decision": {
+     "administrative_first": {
+      "basis": "first in display order among eligible alternatives; not a claim that the record is better, preferred or method-superior",
+      "thermo_ref": "b"
+     },
+     "administrative_order": [
+      "b",
+      "a"
+     ],
+     "basis": "several candidates tie under ordering tckdb_default v1 after every rule; none is chosen and they are listed in display order",
+     "decided_by": null,
+     "fronts": [
+      [
+       "b",
+       "a"
+      ]
+     ],
+     "ordering": {
+      "name": "tckdb_default",
+      "ref": "ord_seeded",
+      "rule_vocabulary_version": 1,
+      "rules": [
+       {
+        "kind": "review_rank"
+       },
+       {
+        "kind": "method_group",
+        "tiers": [
+         [
+          "cc_benchmark",
+          "cc_standard"
+         ],
+         [
+          "multireference"
+         ],
+         [
+          "coupled_cluster_high_t1"
+         ],
+         [
+          "composite"
+         ],
+         [
+          "composite_unvalidated"
+         ],
+         [
+          "dft_bac"
+         ],
+         [
+          "dft",
+          "correlated_wavefunction"
+         ],
+         [
+          "semiempirical"
+         ],
+         [
+          "unclassified"
+         ]
+        ]
+       },
+       {
+        "direction": "newest_first",
+        "kind": "deposited_at"
+       }
+      ],
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+      "version": 1
+     },
+     "outcome": "incomparable_alternatives",
+     "selected_ref": null
+    },
+    "format": {
+     "name": "thermo_selection_manifest",
+     "version": 7
+    },
+    "outcome": "incomparable_alternatives",
+    "policy": {
+     "name": "h298_selection",
+     "version": 2
+    },
+    "population": {
+     "assessed": 2,
+     "excluded_by_review": [],
+     "funnel": {
+      "admitted_by_override": {},
+      "considered": 2,
+      "excluded_by_default": {},
+      "remaining": 2,
+      "removed_by_eligibility": 0,
+      "removed_by_filters": 0,
+      "removed_by_floor": 0,
+      "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
+     },
+     "thermo_rows_for_entry": 2,
+     "visible_candidates": 2
+    },
+    "read_profile": {
+     "linked_evidence_withheld": [],
+     "profile": "exploratory",
+     "review_floor": null
+    },
+    "request": {
+     "administrative_policy": "default",
+     "effective_review_statuses": [
+      "approved",
+      "not_reviewed"
+     ],
+     "eligibility": {
+      "include_confirmed_findings": false,
+      "include_deprecated": false,
+      "include_hard_failed_evidence": false,
+      "include_rejected": false
+     },
+     "filters": {},
+     "max_candidates": 500,
+     "min_review_status": null,
+     "ordering_ref": "ord_seeded",
+     "phase": "gas",
+     "quantity": "formation_enthalpy_298k",
+     "target": {
+      "conformer_group_ref": null,
+      "kind": "equilibrium_ensemble"
+     },
+     "temperature_k": 298.15
+    },
+    "subject": {
+     "charge": 0,
+     "electronic_state_kind": "ground",
+     "entry_kind": "minimum",
+     "inchi_key": "VNWKTOKETHGBQD-UHFFFAOYSA-N",
+     "isotope_key": null,
+     "molecular_formula": "CH4",
+     "multiplicity": 1,
+     "species_entry_ref": "sp_Methane"
+    }
+   },
+   "replay": {
+    "administrative_first": {
+     "basis": "first in display order among eligible alternatives; not a claim that the record is better, preferred or method-superior",
+     "thermo_ref": "b"
+    },
+    "administrative_order": [
+     "b",
+     "a"
+    ],
+    "basis": "several candidates tie under ordering tckdb_default v1 after every rule; none is chosen and they are listed in display order",
+    "decided_by": null,
+    "fronts": [
+     [
+      "b",
+      "a"
+     ]
+    ],
+    "ordering": {
+     "name": "tckdb_default",
+     "ref": "ord_seeded",
+     "rule_vocabulary_version": 1,
+     "rules": [
+      {
+       "kind": "review_rank"
+      },
+      {
+       "kind": "method_group",
+       "tiers": [
+        [
+         "cc_benchmark",
+         "cc_standard"
+        ],
+        [
+         "multireference"
+        ],
+        [
+         "coupled_cluster_high_t1"
+        ],
+        [
+         "composite"
+        ],
+        [
+         "composite_unvalidated"
+        ],
+        [
+         "dft_bac"
+        ],
+        [
+         "dft",
+         "correlated_wavefunction"
+        ],
+        [
+         "semiempirical"
+        ],
+        [
+         "unclassified"
+        ]
+       ]
+      },
+      {
+       "direction": "newest_first",
+       "kind": "deposited_at"
+      }
+     ],
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+     "version": 1
+    },
+    "outcome": "incomparable_alternatives",
+    "selected_ref": null
+   }
+  },
+  "ordered_high_t1_below_multireference": {
+   "manifest": {
+    "assessment_semantics": {
+     "evidence_rubric": {
+      "name": "computed_thermo",
+      "version": 2
+     },
+     "name": "thermo_selection_assessment",
+     "source_findings": {
+      "name": "structure_source_findings",
+      "version": 1
+     },
+     "version": 2
+    },
+    "candidates": [
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "cc",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-06-01T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 1,
+      "linked_recipe_keys": [],
+      "method_group": "cc_benchmark",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": true,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "cc"
+     },
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "mrci",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-06-01T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 2,
+      "linked_recipe_keys": [],
+      "method_group": "multireference",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "mrci"
+     },
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "g4",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-06-01T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 3,
+      "linked_recipe_keys": [],
+      "method_group": "composite",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "g4"
+     }
+    ],
+    "decision": {
+     "administrative_first": null,
+     "administrative_order": [
+      "g4",
+      "mrci",
+      "cc"
+     ],
+     "basis": "first under ordering tckdb_default v1: method group (multireference before coupled_cluster_high_t1)",
+     "decided_by": {
+      "first": "multireference",
+      "rule": "method_group",
+      "second": "coupled_cluster_high_t1"
+     },
+     "fronts": [
+      [
+       "mrci"
+      ],
+      [
+       "cc"
+      ],
+      [
+       "g4"
+      ]
+     ],
+     "ordering": {
+      "name": "tckdb_default",
+      "ref": "ord_seeded",
+      "rule_vocabulary_version": 1,
+      "rules": [
+       {
+        "kind": "review_rank"
+       },
+       {
+        "kind": "method_group",
+        "tiers": [
+         [
+          "cc_benchmark",
+          "cc_standard"
+         ],
+         [
+          "multireference"
+         ],
+         [
+          "coupled_cluster_high_t1"
+         ],
+         [
+          "composite"
+         ],
+         [
+          "composite_unvalidated"
+         ],
+         [
+          "dft_bac"
+         ],
+         [
+          "dft",
+          "correlated_wavefunction"
+         ],
+         [
+          "semiempirical"
+         ],
+         [
+          "unclassified"
+         ]
+        ]
+       },
+       {
+        "direction": "newest_first",
+        "kind": "deposited_at"
+       }
+      ],
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+      "version": 1
+     },
+     "outcome": "first_under_ordering",
+     "selected_ref": "mrci"
+    },
+    "format": {
+     "name": "thermo_selection_manifest",
+     "version": 7
+    },
+    "outcome": "first_under_ordering",
+    "policy": {
+     "name": "h298_selection",
+     "version": 2
+    },
+    "population": {
+     "assessed": 3,
+     "excluded_by_review": [],
+     "funnel": {
+      "admitted_by_override": {},
+      "considered": 3,
+      "excluded_by_default": {},
+      "remaining": 3,
+      "removed_by_eligibility": 0,
+      "removed_by_filters": 0,
+      "removed_by_floor": 0,
+      "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
+     },
+     "thermo_rows_for_entry": 3,
+     "visible_candidates": 3
+    },
+    "read_profile": {
+     "linked_evidence_withheld": [],
+     "profile": "exploratory",
+     "review_floor": null
+    },
+    "request": {
+     "administrative_policy": "default",
+     "effective_review_statuses": [
+      "approved",
+      "not_reviewed"
+     ],
+     "eligibility": {
+      "include_confirmed_findings": false,
+      "include_deprecated": false,
+      "include_hard_failed_evidence": false,
+      "include_rejected": false
+     },
+     "filters": {},
+     "max_candidates": 500,
+     "min_review_status": null,
+     "ordering_ref": "ord_seeded",
+     "phase": "gas",
+     "quantity": "formation_enthalpy_298k",
+     "target": {
+      "conformer_group_ref": null,
+      "kind": "equilibrium_ensemble"
+     },
+     "temperature_k": 298.15
+    },
+    "subject": {
+     "charge": 0,
+     "electronic_state_kind": "ground",
+     "entry_kind": "minimum",
+     "inchi_key": "VNWKTOKETHGBQD-UHFFFAOYSA-N",
+     "isotope_key": null,
+     "molecular_formula": "CH4",
+     "multiplicity": 1,
+     "species_entry_ref": "sp_Methane"
+    }
+   },
+   "replay": {
+    "administrative_first": null,
+    "administrative_order": [
+     "g4",
+     "mrci",
+     "cc"
+    ],
+    "basis": "first under ordering tckdb_default v1: method group (multireference before coupled_cluster_high_t1)",
+    "decided_by": {
+     "first": "multireference",
+     "rule": "method_group",
+     "second": "coupled_cluster_high_t1"
+    },
+    "fronts": [
+     [
+      "mrci"
+     ],
+     [
+      "cc"
+     ],
+     [
+      "g4"
+     ]
+    ],
+    "ordering": {
+     "name": "tckdb_default",
+     "ref": "ord_seeded",
+     "rule_vocabulary_version": 1,
+     "rules": [
+      {
+       "kind": "review_rank"
+      },
+      {
+       "kind": "method_group",
+       "tiers": [
+        [
+         "cc_benchmark",
+         "cc_standard"
+        ],
+        [
+         "multireference"
+        ],
+        [
+         "coupled_cluster_high_t1"
+        ],
+        [
+         "composite"
+        ],
+        [
+         "composite_unvalidated"
+        ],
+        [
+         "dft_bac"
+        ],
+        [
+         "dft",
+         "correlated_wavefunction"
+        ],
+        [
+         "semiempirical"
+        ],
+        [
+         "unclassified"
+        ]
+       ]
+      },
+      {
+       "direction": "newest_first",
+       "kind": "deposited_at"
+      }
+     ],
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+     "version": 1
+    },
+    "outcome": "first_under_ordering",
+    "selected_ref": "mrci"
+   }
+  },
+  "ordered_newest_inside_a_group": {
+   "manifest": {
+    "assessment_semantics": {
+     "evidence_rubric": {
+      "name": "computed_thermo",
+      "version": 2
+     },
+     "name": "thermo_selection_assessment",
+     "source_findings": {
+      "name": "structure_source_findings",
+      "version": 1
+     },
+     "version": 2
+    },
+    "candidates": [
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "old",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-05-02T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 1,
+      "linked_recipe_keys": [],
+      "method_group": "dft",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "old"
+     },
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "new",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-05-31T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 2,
+      "linked_recipe_keys": [],
+      "method_group": "dft",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "new"
+     }
+    ],
+    "decision": {
+     "administrative_first": null,
+     "administrative_order": [
+      "new",
+      "old"
+     ],
+     "basis": "first under ordering tckdb_default v1: deposited at (2026-05-31T12:00:00 before 2026-05-02T12:00:00)",
+     "decided_by": {
+      "first": "2026-05-31T12:00:00",
+      "rule": "deposited_at",
+      "second": "2026-05-02T12:00:00"
+     },
+     "fronts": [
+      [
+       "new"
+      ],
+      [
+       "old"
+      ]
+     ],
+     "ordering": {
+      "name": "tckdb_default",
+      "ref": "ord_seeded",
+      "rule_vocabulary_version": 1,
+      "rules": [
+       {
+        "kind": "review_rank"
+       },
+       {
+        "kind": "method_group",
+        "tiers": [
+         [
+          "cc_benchmark",
+          "cc_standard"
+         ],
+         [
+          "multireference"
+         ],
+         [
+          "coupled_cluster_high_t1"
+         ],
+         [
+          "composite"
+         ],
+         [
+          "composite_unvalidated"
+         ],
+         [
+          "dft_bac"
+         ],
+         [
+          "dft",
+          "correlated_wavefunction"
+         ],
+         [
+          "semiempirical"
+         ],
+         [
+          "unclassified"
+         ]
+        ]
+       },
+       {
+        "direction": "newest_first",
+        "kind": "deposited_at"
+       }
+      ],
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+      "version": 1
+     },
+     "outcome": "first_under_ordering",
+     "selected_ref": "new"
+    },
+    "format": {
+     "name": "thermo_selection_manifest",
+     "version": 7
+    },
+    "outcome": "first_under_ordering",
+    "policy": {
+     "name": "h298_selection",
+     "version": 2
+    },
+    "population": {
+     "assessed": 2,
+     "excluded_by_review": [],
+     "funnel": {
+      "admitted_by_override": {},
+      "considered": 2,
+      "excluded_by_default": {},
+      "remaining": 2,
+      "removed_by_eligibility": 0,
+      "removed_by_filters": 0,
+      "removed_by_floor": 0,
+      "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
+     },
+     "thermo_rows_for_entry": 2,
+     "visible_candidates": 2
+    },
+    "read_profile": {
+     "linked_evidence_withheld": [],
+     "profile": "exploratory",
+     "review_floor": null
+    },
+    "request": {
+     "administrative_policy": "default",
+     "effective_review_statuses": [
+      "approved",
+      "not_reviewed"
+     ],
+     "eligibility": {
+      "include_confirmed_findings": false,
+      "include_deprecated": false,
+      "include_hard_failed_evidence": false,
+      "include_rejected": false
+     },
+     "filters": {},
+     "max_candidates": 500,
+     "min_review_status": null,
+     "ordering_ref": "ord_seeded",
+     "phase": "gas",
+     "quantity": "formation_enthalpy_298k",
+     "target": {
+      "conformer_group_ref": null,
+      "kind": "equilibrium_ensemble"
+     },
+     "temperature_k": 298.15
+    },
+    "subject": {
+     "charge": 0,
+     "electronic_state_kind": "ground",
+     "entry_kind": "minimum",
+     "inchi_key": "VNWKTOKETHGBQD-UHFFFAOYSA-N",
+     "isotope_key": null,
+     "molecular_formula": "CH4",
+     "multiplicity": 1,
+     "species_entry_ref": "sp_Methane"
+    }
+   },
+   "replay": {
+    "administrative_first": null,
+    "administrative_order": [
+     "new",
+     "old"
+    ],
+    "basis": "first under ordering tckdb_default v1: deposited at (2026-05-31T12:00:00 before 2026-05-02T12:00:00)",
+    "decided_by": {
+     "first": "2026-05-31T12:00:00",
+     "rule": "deposited_at",
+     "second": "2026-05-02T12:00:00"
+    },
+    "fronts": [
+     [
+      "new"
+     ],
+     [
+      "old"
+     ]
+    ],
+    "ordering": {
+     "name": "tckdb_default",
+     "ref": "ord_seeded",
+     "rule_vocabulary_version": 1,
+     "rules": [
+      {
+       "kind": "review_rank"
+      },
+      {
+       "kind": "method_group",
+       "tiers": [
+        [
+         "cc_benchmark",
+         "cc_standard"
+        ],
+        [
+         "multireference"
+        ],
+        [
+         "coupled_cluster_high_t1"
+        ],
+        [
+         "composite"
+        ],
+        [
+         "composite_unvalidated"
+        ],
+        [
+         "dft_bac"
+        ],
+        [
+         "dft",
+         "correlated_wavefunction"
+        ],
+        [
+         "semiempirical"
+        ],
+        [
+         "unclassified"
+        ]
+       ]
+      },
+      {
+       "direction": "newest_first",
+       "kind": "deposited_at"
+      }
+     ],
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+     "version": 1
+    },
+    "outcome": "first_under_ordering",
+    "selected_ref": "new"
+   }
+  },
+  "ordered_review_rank_first": {
+   "manifest": {
+    "assessment_semantics": {
+     "evidence_rubric": {
+      "name": "computed_thermo",
+      "version": 2
+     },
+     "name": "thermo_selection_assessment",
+     "source_findings": {
+      "name": "structure_source_findings",
+      "version": 1
+     },
+     "version": 2
+    },
+    "candidates": [
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "approved-dft",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-06-01T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 1,
+      "linked_recipe_keys": [],
+      "method_group": "dft",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "approved-dft"
+     },
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "unreviewed-cc",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-06-01T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 2,
+      "linked_recipe_keys": [],
+      "method_group": "cc_benchmark",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "not_reviewed",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "unreviewed-cc"
+     }
+    ],
+    "decision": {
+     "administrative_first": null,
+     "administrative_order": [
+      "approved-dft",
+      "unreviewed-cc"
+     ],
+     "basis": "first under ordering tckdb_default v1: review rank (approved before not_reviewed)",
+     "decided_by": {
+      "first": "approved",
+      "rule": "review_rank",
+      "second": "not_reviewed"
+     },
+     "fronts": [
+      [
+       "approved-dft"
+      ],
+      [
+       "unreviewed-cc"
+      ]
+     ],
+     "ordering": {
+      "name": "tckdb_default",
+      "ref": "ord_seeded",
+      "rule_vocabulary_version": 1,
+      "rules": [
+       {
+        "kind": "review_rank"
+       },
+       {
+        "kind": "method_group",
+        "tiers": [
+         [
+          "cc_benchmark",
+          "cc_standard"
+         ],
+         [
+          "multireference"
+         ],
+         [
+          "coupled_cluster_high_t1"
+         ],
+         [
+          "composite"
+         ],
+         [
+          "composite_unvalidated"
+         ],
+         [
+          "dft_bac"
+         ],
+         [
+          "dft",
+          "correlated_wavefunction"
+         ],
+         [
+          "semiempirical"
+         ],
+         [
+          "unclassified"
+         ]
+        ]
+       },
+       {
+        "direction": "newest_first",
+        "kind": "deposited_at"
+       }
+      ],
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+      "version": 1
+     },
+     "outcome": "first_under_ordering",
+     "selected_ref": "approved-dft"
+    },
+    "format": {
+     "name": "thermo_selection_manifest",
+     "version": 7
+    },
+    "outcome": "first_under_ordering",
+    "policy": {
+     "name": "h298_selection",
+     "version": 2
+    },
+    "population": {
+     "assessed": 2,
+     "excluded_by_review": [],
+     "funnel": {
+      "admitted_by_override": {},
+      "considered": 2,
+      "excluded_by_default": {},
+      "remaining": 2,
+      "removed_by_eligibility": 0,
+      "removed_by_filters": 0,
+      "removed_by_floor": 0,
+      "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
+     },
+     "thermo_rows_for_entry": 2,
+     "visible_candidates": 2
+    },
+    "read_profile": {
+     "linked_evidence_withheld": [],
+     "profile": "exploratory",
+     "review_floor": null
+    },
+    "request": {
+     "administrative_policy": "default",
+     "effective_review_statuses": [
+      "approved",
+      "not_reviewed"
+     ],
+     "eligibility": {
+      "include_confirmed_findings": false,
+      "include_deprecated": false,
+      "include_hard_failed_evidence": false,
+      "include_rejected": false
+     },
+     "filters": {},
+     "max_candidates": 500,
+     "min_review_status": null,
+     "ordering_ref": "ord_seeded",
+     "phase": "gas",
+     "quantity": "formation_enthalpy_298k",
+     "target": {
+      "conformer_group_ref": null,
+      "kind": "equilibrium_ensemble"
+     },
+     "temperature_k": 298.15
+    },
+    "subject": {
+     "charge": 0,
+     "electronic_state_kind": "ground",
+     "entry_kind": "minimum",
+     "inchi_key": "VNWKTOKETHGBQD-UHFFFAOYSA-N",
+     "isotope_key": null,
+     "molecular_formula": "CH4",
+     "multiplicity": 1,
+     "species_entry_ref": "sp_Methane"
+    }
+   },
+   "replay": {
+    "administrative_first": null,
+    "administrative_order": [
+     "approved-dft",
+     "unreviewed-cc"
+    ],
+    "basis": "first under ordering tckdb_default v1: review rank (approved before not_reviewed)",
+    "decided_by": {
+     "first": "approved",
+     "rule": "review_rank",
+     "second": "not_reviewed"
+    },
+    "fronts": [
+     [
+      "approved-dft"
+     ],
+     [
+      "unreviewed-cc"
+     ]
+    ],
+    "ordering": {
+     "name": "tckdb_default",
+     "ref": "ord_seeded",
+     "rule_vocabulary_version": 1,
+     "rules": [
+      {
+       "kind": "review_rank"
+      },
+      {
+       "kind": "method_group",
+       "tiers": [
+        [
+         "cc_benchmark",
+         "cc_standard"
+        ],
+        [
+         "multireference"
+        ],
+        [
+         "coupled_cluster_high_t1"
+        ],
+        [
+         "composite"
+        ],
+        [
+         "composite_unvalidated"
+        ],
+        [
+         "dft_bac"
+        ],
+        [
+         "dft",
+         "correlated_wavefunction"
+        ],
+        [
+         "semiempirical"
+        ],
+        [
+         "unclassified"
+        ]
+       ]
+      },
+      {
+       "direction": "newest_first",
+       "kind": "deposited_at"
+      }
+     ],
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+     "version": 1
+    },
+    "outcome": "first_under_ordering",
+    "selected_ref": "approved-dft"
+   }
+  },
+  "ordered_single": {
+   "manifest": {
+    "assessment_semantics": {
+     "evidence_rubric": {
+      "name": "computed_thermo",
+      "version": 2
+     },
+     "name": "thermo_selection_assessment",
+     "source_findings": {
+      "name": "structure_source_findings",
+      "version": 1
+     },
+     "version": 2
+    },
+    "candidates": [
+     {
+      "assessment": {
+       "advisory": [],
+       "answer_representation": "h298",
+       "applicability": "applicable",
+       "blocking": [],
+       "physically_eligible": true,
+       "reasons": [],
+       "representations": [
+        {
+         "representation": "h298",
+         "value_kj_mol": -74.6
+        }
+       ],
+       "thermo_ref": "only",
+       "value_kj_mol": -74.6
+      },
+      "created_at": "2026-06-01T12:00:00",
+      "eligibility": {
+       "blocked_by": [],
+       "passed_only_by_override": []
+      },
+      "eligible": true,
+      "enthalpy_reference_kind": "formation_298k",
+      "id_rank": 1,
+      "linked_recipe_keys": [],
+      "method_group": "dft",
+      "phase": "gas",
+      "protocol": {
+       "departures": [],
+       "formation_reference": {
+        "derivation": "atomization",
+        "reference_data_source": "nist_janaf"
+       },
+       "recipe": {
+        "name": "g4"
+       },
+       "thermal_approximation": {
+        "ensemble_representation": "lowest_conformer",
+        "internal_motion": "harmonic"
+       },
+       "version": 1
+      },
+      "protocol_state": "valid",
+      "review_status": "approved",
+      "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
+      "target_group_ref": null,
+      "target_kind": "equilibrium_ensemble",
+      "thermo_ref": "only"
+     }
+    ],
+    "decision": {
+     "administrative_first": null,
+     "administrative_order": [
+      "only"
+     ],
+     "basis": "the only eligible candidate in the searched corpus; not a comparative or global-best claim",
+     "decided_by": null,
+     "fronts": [
+      [
+       "only"
+      ]
+     ],
+     "ordering": {
+      "name": "tckdb_default",
+      "ref": "ord_seeded",
+      "rule_vocabulary_version": 1,
+      "rules": [
+       {
+        "kind": "review_rank"
+       },
+       {
+        "kind": "method_group",
+        "tiers": [
+         [
+          "cc_benchmark",
+          "cc_standard"
+         ],
+         [
+          "multireference"
+         ],
+         [
+          "coupled_cluster_high_t1"
+         ],
+         [
+          "composite"
+         ],
+         [
+          "composite_unvalidated"
+         ],
+         [
+          "dft_bac"
+         ],
+         [
+          "dft",
+          "correlated_wavefunction"
+         ],
+         [
+          "semiempirical"
+         ],
+         [
+          "unclassified"
+         ]
+        ]
+       },
+       {
+        "direction": "newest_first",
+        "kind": "deposited_at"
+       }
+      ],
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+      "version": 1
+     },
+     "outcome": "sole_eligible_candidate",
+     "selected_ref": "only"
+    },
+    "format": {
+     "name": "thermo_selection_manifest",
+     "version": 7
+    },
+    "outcome": "sole_eligible_candidate",
+    "policy": {
+     "name": "h298_selection",
+     "version": 2
+    },
+    "population": {
+     "assessed": 1,
+     "excluded_by_review": [],
+     "funnel": {
+      "admitted_by_override": {},
+      "considered": 1,
+      "excluded_by_default": {},
+      "remaining": 1,
+      "removed_by_eligibility": 0,
+      "removed_by_filters": 0,
+      "removed_by_floor": 0,
+      "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
+     },
+     "thermo_rows_for_entry": 1,
+     "visible_candidates": 1
+    },
+    "read_profile": {
+     "linked_evidence_withheld": [],
+     "profile": "exploratory",
+     "review_floor": null
+    },
+    "request": {
+     "administrative_policy": "default",
+     "effective_review_statuses": [
+      "approved",
+      "not_reviewed"
+     ],
+     "eligibility": {
+      "include_confirmed_findings": false,
+      "include_deprecated": false,
+      "include_hard_failed_evidence": false,
+      "include_rejected": false
+     },
+     "filters": {},
+     "max_candidates": 500,
+     "min_review_status": null,
+     "ordering_ref": "ord_seeded",
+     "phase": "gas",
+     "quantity": "formation_enthalpy_298k",
+     "target": {
+      "conformer_group_ref": null,
+      "kind": "equilibrium_ensemble"
+     },
+     "temperature_k": 298.15
+    },
+    "subject": {
+     "charge": 0,
+     "electronic_state_kind": "ground",
+     "entry_kind": "minimum",
+     "inchi_key": "VNWKTOKETHGBQD-UHFFFAOYSA-N",
+     "isotope_key": null,
+     "molecular_formula": "CH4",
+     "multiplicity": 1,
+     "species_entry_ref": "sp_Methane"
+    }
+   },
+   "replay": {
+    "administrative_first": null,
+    "administrative_order": [
+     "only"
+    ],
+    "basis": "the only eligible candidate in the searched corpus; not a comparative or global-best claim",
+    "decided_by": null,
+    "fronts": [
+     [
+      "only"
+     ]
+    ],
+    "ordering": {
+     "name": "tckdb_default",
+     "ref": "ord_seeded",
+     "rule_vocabulary_version": 1,
+     "rules": [
+      {
+       "kind": "review_rank"
+      },
+      {
+       "kind": "method_group",
+       "tiers": [
+        [
+         "cc_benchmark",
+         "cc_standard"
+        ],
+        [
+         "multireference"
+        ],
+        [
+         "coupled_cluster_high_t1"
+        ],
+        [
+         "composite"
+        ],
+        [
+         "composite_unvalidated"
+        ],
+        [
+         "dft_bac"
+        ],
+        [
+         "dft",
+         "correlated_wavefunction"
+        ],
+        [
+         "semiempirical"
+        ],
+        [
+         "unclassified"
+        ]
+       ]
+      },
+      {
+       "direction": "newest_first",
+       "kind": "deposited_at"
+      }
+     ],
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
+     "version": 1
+    },
+    "outcome": "sole_eligible_candidate",
+    "selected_ref": "only"
    }
   },
   "outside_scope": {
@@ -4150,6 +8275,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -4170,6 +8296,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -4200,6 +8327,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -4220,6 +8348,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -4235,23 +8364,25 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "b",
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 2,
@@ -4294,6 +8425,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -4323,12 +8455,14 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "b",
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -4374,6 +8508,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -4394,6 +8529,7 @@
       "protocol_state": "valid",
       "review_status": "not_reviewed",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "p"
@@ -4424,6 +8560,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -4444,6 +8581,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "q"
@@ -4474,6 +8612,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -4494,6 +8633,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "r"
@@ -4524,6 +8664,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 4,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -4544,6 +8685,7 @@
       "protocol_state": "valid",
       "review_status": "not_reviewed",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "s"
@@ -4561,6 +8703,7 @@
       "s"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "r",
@@ -4569,17 +8712,18 @@
        "s"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 4,
@@ -4622,6 +8766,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -4653,6 +8798,7 @@
      "s"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "r",
@@ -4661,6 +8807,7 @@
       "s"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -4706,6 +8853,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -4726,6 +8874,7 @@
       "protocol_state": "valid",
       "review_status": "not_reviewed",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "p"
@@ -4756,6 +8905,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -4776,6 +8926,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "q"
@@ -4806,6 +8957,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -4826,6 +8978,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "r"
@@ -4856,6 +9009,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 4,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -4876,6 +9030,7 @@
       "protocol_state": "valid",
       "review_status": "not_reviewed",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "s"
@@ -4893,6 +9048,7 @@
       "s"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "r",
@@ -4901,17 +9057,18 @@
        "s"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 4,
@@ -4954,6 +9111,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -4985,6 +9143,7 @@
      "s"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "r",
@@ -4993,6 +9152,7 @@
       "s"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -5038,6 +9198,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -5058,6 +9219,7 @@
       "protocol_state": "valid",
       "review_status": "not_reviewed",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "p"
@@ -5088,6 +9250,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -5108,6 +9271,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "q"
@@ -5138,6 +9302,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -5158,6 +9323,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "r"
@@ -5188,6 +9354,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 4,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -5208,6 +9375,7 @@
       "protocol_state": "valid",
       "review_status": "not_reviewed",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "s"
@@ -5225,6 +9393,7 @@
       "s"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "r",
@@ -5233,17 +9402,18 @@
        "s"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 4,
@@ -5286,6 +9456,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -5317,6 +9488,7 @@
      "s"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "r",
@@ -5325,6 +9497,7 @@
       "s"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -5370,6 +9543,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -5390,6 +9564,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -5401,22 +9576,24 @@
       "a"
      ],
      "basis": "the only eligible candidate in the searched corpus; not a comparative or global-best claim",
+     "decided_by": null,
      "fronts": [
       [
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "sole_eligible_candidate",
      "selected_ref": "a"
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "sole_eligible_candidate",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 1,
@@ -5459,6 +9636,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -5484,11 +9662,13 @@
      "a"
     ],
     "basis": "the only eligible candidate in the searched corpus; not a comparative or global-best claim",
+    "decided_by": null,
     "fronts": [
      [
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "sole_eligible_candidate",
     "selected_ref": "a"
    }
@@ -5534,6 +9714,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -5554,6 +9735,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -5584,6 +9766,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -5604,6 +9787,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -5619,23 +9803,25 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "b",
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 2,
@@ -5678,6 +9864,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -5707,12 +9894,14 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "b",
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -5758,6 +9947,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 0,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -5778,6 +9968,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "d"
@@ -5808,6 +9999,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -5828,6 +10020,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "c"
@@ -5858,6 +10051,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -5878,6 +10072,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -5908,6 +10103,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -5928,6 +10124,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -5945,6 +10142,7 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "d",
@@ -5953,17 +10151,18 @@
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 4,
@@ -6006,6 +10205,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -6037,6 +10237,7 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "d",
@@ -6045,6 +10246,7 @@
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -6090,6 +10292,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 1,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -6110,6 +10313,7 @@
       "protocol_state": "valid",
       "review_status": "under_review",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "u"
@@ -6140,6 +10344,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -6160,6 +10365,7 @@
       "protocol_state": "valid",
       "review_status": "not_reviewed",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "n"
@@ -6190,6 +10396,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -6210,6 +10417,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "m"
@@ -6226,6 +10434,7 @@
       "n"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "m",
@@ -6233,17 +10442,18 @@
        "n"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 3,
@@ -6286,6 +10496,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -6316,6 +10527,7 @@
      "n"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "m",
@@ -6323,6 +10535,7 @@
       "n"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }
@@ -6368,6 +10581,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 2,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -6388,6 +10602,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "b"
@@ -6418,6 +10633,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
+      "method_group": "unclassified",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -6438,6 +10654,7 @@
       "protocol_state": "valid",
       "review_status": "approved",
       "scientific_origin": "computed",
+      "t1_above_closed_shell_threshold": false,
       "target_group_ref": null,
       "target_kind": "equilibrium_ensemble",
       "thermo_ref": "a"
@@ -6453,23 +10670,25 @@
       "a"
      ],
      "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+     "decided_by": null,
      "fronts": [
       [
        "b",
        "a"
       ]
      ],
+     "ordering": null,
      "outcome": "incomparable_alternatives",
      "selected_ref": null
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 6
+     "version": 7
     },
     "outcome": "incomparable_alternatives",
     "policy": {
      "name": "h298_selection",
-     "version": 1
+     "version": 2
     },
     "population": {
      "assessed": 2,
@@ -6512,6 +10731,7 @@
      "filters": {},
      "max_candidates": 500,
      "min_review_status": null,
+     "ordering_ref": null,
      "phase": "gas",
      "quantity": "formation_enthalpy_298k",
      "target": {
@@ -6541,12 +10761,14 @@
      "a"
     ],
     "basis": "more than one candidate is eligible; TCKDB carries no ranking between methods, so none is preferred and they are listed in display order only",
+    "decided_by": null,
     "fronts": [
      [
       "b",
       "a"
      ]
     ],
+    "ordering": null,
     "outcome": "incomparable_alternatives",
     "selected_ref": null
    }

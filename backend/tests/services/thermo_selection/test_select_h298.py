@@ -84,7 +84,9 @@ def test_an_older_g4_and_a_newer_g3_are_incomparable_and_listed_in_display_order
     assert result.decision.fronts == ((new_g3.public_ref, old_g4.public_ref),)  # one front, newest deposited first
     assert result.decision.administrative_order == (new_g3.public_ref, old_g4.public_ref)
     assert set(result.decision.to_dict()) == {
-        "outcome", "selected_ref", "basis", "fronts", "administrative_order", "administrative_first"}
+        "outcome", "selected_ref", "basis", "fronts", "administrative_order", "administrative_first", "ordering",
+        "decided_by"}
+    assert result.decision.ordering is None  # no ordering was asked for: display order only
 
 
 @pytest.mark.parametrize("proto", [protocol("g4"), protocol("g4mp2"), protocol("g4", departures=None), None])
@@ -296,8 +298,8 @@ def test_the_decision_manifest_replays_without_the_database(db_session, methane)
 def test_the_manifest_records_inputs_and_order_with_public_refs_only(db_session, methane):
     result = _scenario(db_session, methane)
     m = result.manifest
-    assert m["policy"] == {"name": "h298_selection", "version": 1}
-    assert m["format"] == {"name": "thermo_selection_manifest", "version": 6}
+    assert m["policy"] == {"name": "h298_selection", "version": 2}
+    assert m["format"] == {"name": "thermo_selection_manifest", "version": 7}
     assert m["request"]["administrative_policy"] == "latest" and m["request"]["quantity"] == "formation_enthalpy_298k"
     assert m["decision"]["fronts"] and m["decision"]["administrative_order"]
     assert not {"rules", "rule_matches", "edges", "overridden_edges", "opposing_pairs", "cycles"} & set(m["decision"])

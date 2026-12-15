@@ -1838,6 +1838,9 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
         )
     )
     ext["composite_scheme"] = scheme
+    from app.db.models.selection_ordering import SelectionOrdering
+
+    ext["selection_ordering"] = session.query(SelectionOrdering).order_by(SelectionOrdering.id).first()
     session.flush()
 
     # -- analytics: a visible kinetics whose only interpretation assignment names a hidden statmech and a hidden entry --

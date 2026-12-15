@@ -25,11 +25,14 @@ class Applicability(str, Enum):
 class Outcome(str, Enum):
     """What a selection found over its eligible candidates.
 
-    TCKDB carries no method-versus-method ranking, so a selection can only say that one candidate was eligible,
-    that several were (and none is preferred), or that none was.
+    Without a stored ordering a selection can only say that one candidate was eligible, that several were (and none is
+    preferred), or that none was. A selector that applies a stored ordering may also name the candidate that comes first
+    under it (``first_under_ordering``); candidates that tie on every rule of the ordering stay incomparable alternatives.
     """
 
     incomparable_alternatives = "incomparable_alternatives"
+    #: Several candidates were eligible and the applied ordering put exactly one first.
+    first_under_ordering = "first_under_ordering"
     sole_eligible_candidate = "sole_eligible_candidate"
     no_applicable_candidate = "no_applicable_candidate"
     #: The visible population exceeded the cap, so nothing was assessed and nothing is selected.

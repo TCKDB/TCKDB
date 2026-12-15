@@ -61,10 +61,10 @@ Three things are deliberately absent:
 | Kind of token | Count | Read from |
 | --- | --- | --- |
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
-| Identifier prefixes | 48 | `backend/app/services/public_refs.py` |
+| Identifier prefixes | 49 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
 | Refusal codes a caller can receive | 479 | `backend/app/api/code_catalogue.py` |
-| **total** | **822** | |
+| **total** | **823** | |
 
 ## How a record is named
 
@@ -77,7 +77,7 @@ There are two kinds of reference, and the difference matters more than it looks:
 
 Nothing in the string says which kind you are holding, which is why this table exists.
 
-### Content-derived prefixes (15)
+### Content-derived prefixes (16)
 
 | Prefix | Names a | Same on every instance? |
 | --- | --- | --- |
@@ -90,6 +90,7 @@ Nothing in the string says which kind you are holding, which is why this table e
 | `lit_` | literature | yes |
 | `lot_` | level of theory | yes |
 | `mcat_` | method catalogue | yes |
+| `ord_` | selection ordering | yes |
 | `rxn_` | chem reaction | yes |
 | `soft_` | software | yes |
 | `spc_` | species | yes |

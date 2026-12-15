@@ -1,8 +1,8 @@
 """POST /api/v1/scientific/species-entries/{species_entry_ref}/thermo/select (+ ``/manifest``).
 
 Selection of one species entry's thermo record for the formation enthalpy at
-298.15 K: which records are eligible and, among those, the browse display
-order. TCKDB ranks no method above another. Read-only: a POST because the request is a structured body, not because anything
+298.15 K: which records are eligible and, among those, the order a stored ordering gives them (the instance default
+unless the request names one). An ordering only orders eligible records. Read-only: a POST because the request is a structured body, not because anything
 is written. The ordinary ``GET .../thermo`` browse order is untouched.
 
 The path takes a public ``spe_...`` ref only; an integer id is refused. The request body is a
@@ -72,13 +72,14 @@ def select_species_thermo(
     """Assess every visible thermo record of the entry for H298 and say which, if any, to use.
 
     ``outcome`` is the selection basis: ``sole_eligible_candidate`` (one record is eligible; it is the
-    only one, not the best), ``incomparable_alternatives`` (several are eligible and TCKDB ranks none
-    above another) or ``no_applicable_candidate``. More than 500 visible
+    only one, not the best), ``first_under_ordering`` (several are eligible and the applied ordering puts
+    one first, with the rule that decided), ``incomparable_alternatives`` (several tie on every rule of
+    the ordering) or ``no_applicable_candidate``. More than 500 visible
     candidates is refused with 422 ``thermo_selection_population_too_large``: nothing is assessed,
     because an answer picked from part of the population would say nothing about the rest. Only records
     visible under the caller's read profile are counted.
 
-    ``result_mode=first`` may name the first record in display order among the alternatives; the
+    ``result_mode=first`` may name the first record in display order among tied alternatives; the
     ``selection`` then says ``administrative_first`` and that this is not a method claim.
     """
     _refuse_unknown_query_keys(request)

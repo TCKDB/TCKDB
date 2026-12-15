@@ -19334,6 +19334,31 @@
         "title": "DepositWarningItem",
         "type": "object"
       },
+      "DepositedAtRule": {
+        "additionalProperties": false,
+        "description": "Newest or oldest deposition first.",
+        "properties": {
+          "direction": {
+            "enum": [
+              "newest_first",
+              "oldest_first"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "kind": {
+            "const": "deposited_at",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ],
+        "title": "DepositedAtRule",
+        "type": "object"
+      },
       "DerivedSinglePointEnergy": {
         "description": "A same-level-of-theory single-point-equivalent, read off an ``opt``.\n\nA geometry optimisation computes the electronic energy at its final\ngeometry; running a separate ``sp`` calculation at the *same* level of\ntheory would reproduce that number, not a different one. When the opt's\nowner — a conformer observation for a species-owned calculation, a\ntransition-state entry for a TS-owned one, whichever owner the\ncalculation actually has — has no independent ``sp`` calculation at\nthe ``opt``'s own ``level_of_theory_id``, this block offers the opt's\nown ``final_energy_hartree`` as the value a caller would otherwise\nhave gone looking for under ``calculation_type=sp``.\n\nThis is a **read-time derivation, never a fabricated record**: no\n``calculation`` row is created, and it is computed fresh on every\nresponse rather than stored. ``calculation_count``,\n``evidence_coverage.sp``, and ``has_sp`` are all read from real\n``sp`` calculation rows only and never see this value — see\n:mod:`app.services.scientific_read.conformers` (species) and\n:mod:`app.services.scientific_read.transition_states` (transition\nstates).\n\nOnly ever attached to an ``opt`` calculation's :class:`CalculationEnergyBlock`\n(never to an ``sp`` one — a real ``sp`` result is never replaced by a\nderivation), and only when the *same* owner (conformer observation or\ntransition-state entry) has no ``sp`` calculation at the *same*\n``level_of_theory_id``. An ``sp`` at a **different** level of theory,\nor on a **different** owner of the same kind, is a different number\nand does not suppress this block.",
         "properties": {
@@ -36288,6 +36313,35 @@
         "title": "MethodFamily",
         "type": "string"
       },
+      "MethodGroupRule": {
+        "additionalProperties": false,
+        "description": "The method group of the energy level of theory, best tier first.",
+        "properties": {
+          "kind": {
+            "const": "method_group",
+            "title": "Kind",
+            "type": "string"
+          },
+          "tiers": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/OrderingGroupKey"
+              },
+              "type": "array"
+            },
+            "maxItems": 11,
+            "minItems": 1,
+            "title": "Tiers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "tiers"
+        ],
+        "title": "MethodGroupRule",
+        "type": "object"
+      },
       "MicroReactionParticipantUpload": {
         "additionalProperties": false,
         "description": "An ordered participant in a micro reaction.\n\n:param species_key: Local key referencing a species in the ``species`` list.\n:param note: Optional note stored on the structured participant row.",
@@ -47017,6 +47071,24 @@
         ],
         "title": "OrderKeyEcho",
         "type": "object"
+      },
+      "OrderingGroupKey": {
+        "description": "A key a ``method_group`` rule places in a tier: every method group, and the high-T1 coupled-cluster key.",
+        "enum": [
+          "cc_benchmark",
+          "cc_standard",
+          "coupled_cluster_high_t1",
+          "multireference",
+          "composite",
+          "composite_unvalidated",
+          "dft_bac",
+          "dft",
+          "correlated_wavefunction",
+          "semiempirical",
+          "unclassified"
+        ],
+        "title": "OrderingGroupKey",
+        "type": "string"
       },
       "Outcome": {
         "description": "What a selection found. A negative scientific outcome is a valid answer (HTTP 200), not an error.",
@@ -57974,6 +58046,22 @@
         "title": "ReviewQueueSubjectRead",
         "type": "object"
       },
+      "ReviewRankRule": {
+        "additionalProperties": false,
+        "description": "Approved before not reviewed and under review (which rank together).",
+        "properties": {
+          "kind": {
+            "const": "review_rank",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ReviewRankRule",
+        "type": "object"
+      },
       "ReviewRecordEntry": {
         "description": "Audit-array entry returned only when ``include_review=full``.",
         "properties": {
@@ -66687,6 +66775,264 @@
           "chosen"
         ],
         "title": "SelectionGroup",
+        "type": "object"
+      },
+      "SelectionOrderingAuthorKind": {
+        "description": "Who authored a stored selection ordering: the instance (a seeded default) or a user.",
+        "enum": [
+          "instance",
+          "user"
+        ],
+        "title": "SelectionOrderingAuthorKind",
+        "type": "string"
+      },
+      "SelectionOrderingBrowseResponse": {
+        "description": "Response envelope for ``GET /scientific/selection-orderings``: every published version, newest version of each\nname first, then by name.",
+        "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/SelectionOrderingCard"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "request": {
+            "$ref": "#/components/schemas/SelectionOrderingRequestEcho"
+          },
+          "review_status_by_ref": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/RecordReviewStatus"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Status By Ref"
+          },
+          "review_summary": {
+            "$ref": "#/components/schemas/ReviewStatusSummary"
+          }
+        },
+        "required": [
+          "request",
+          "review_summary",
+          "records"
+        ],
+        "title": "SelectionOrderingBrowseResponse",
+        "type": "object"
+      },
+      "SelectionOrderingCard": {
+        "description": "One published version of an ordering.",
+        "properties": {
+          "author_kind": {
+            "$ref": "#/components/schemas/SelectionOrderingAuthorKind"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "explanation": {
+            "description": "One sentence per rule, rendered from the rule's tokens.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Explanation",
+            "type": "array"
+          },
+          "is_instance_default": {
+            "description": "True when a selection that names no ordering applies this one.",
+            "title": "Is Instance Default",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ordering_ref": {
+            "title": "Ordering Ref",
+            "type": "string"
+          },
+          "rule_vocabulary": {
+            "$ref": "#/components/schemas/VersionRef",
+            "description": "The rule vocabulary the rules are written in, by name and version."
+          },
+          "rules": {
+            "description": "The rules in the order they apply: a later rule only separates candidates every earlier rule left equal.",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "deposited_at": "#/components/schemas/DepositedAtRule",
+                  "method_group": "#/components/schemas/MethodGroupRule",
+                  "review_rank": "#/components/schemas/ReviewRankRule"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ReviewRankRule"
+                },
+                {
+                  "$ref": "#/components/schemas/MethodGroupRule"
+                },
+                {
+                  "$ref": "#/components/schemas/DepositedAtRule"
+                }
+              ]
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "rules_digest": {
+            "description": "SHA-256 of the canonical JSON of the rules; identifies this version.",
+            "title": "Rules Digest",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ordering_ref",
+          "name",
+          "version",
+          "author_kind",
+          "rule_vocabulary",
+          "rules",
+          "rules_digest",
+          "is_instance_default",
+          "explanation",
+          "created_at"
+        ],
+        "title": "SelectionOrderingCard",
+        "type": "object"
+      },
+      "SelectionOrderingDetailResponse": {
+        "description": "Response envelope for ``GET /scientific/selection-orderings/{ordering_ref}``.",
+        "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
+          "record": {
+            "$ref": "#/components/schemas/SelectionOrderingCard"
+          },
+          "request": {
+            "$ref": "#/components/schemas/SelectionOrderingRequestEcho"
+          },
+          "review_status_by_ref": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/RecordReviewStatus"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Status By Ref"
+          },
+          "review_summary": {
+            "$ref": "#/components/schemas/ReviewStatusSummary"
+          }
+        },
+        "required": [
+          "request",
+          "review_summary",
+          "record"
+        ],
+        "title": "SelectionOrderingDetailResponse",
+        "type": "object"
+      },
+      "SelectionOrderingRequestEcho": {
+        "description": "Echo of the parsed request.",
+        "properties": {
+          "hidden_by_default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiddenByDefault"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "include_reference": {
+            "default": false,
+            "title": "Include Reference",
+            "type": "boolean"
+          },
+          "merged_refs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Merged Refs",
+            "type": "object"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ReadProfile",
+            "default": "exploratory"
+          },
+          "profile_recommendation": {
+            "$ref": "#/components/schemas/ProfileRecommendation",
+            "default": "none"
+          },
+          "profile_release_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Release Ref"
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "SelectionOrderingRequestEcho",
         "type": "object"
       },
       "SelectionPolicy": {
@@ -81342,6 +81688,26 @@
             "title": "Linked Recipe Keys",
             "type": "array"
           },
+          "ordering_tier": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its position among the tiers of eligible candidates, 1 first; records in one tier tie on every rule. Null for a record that did not compete.",
+            "title": "Ordering Tier"
+          },
+          "ordering_values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What each rule of the applied ordering read on this record, by rule kind (review_rank, method_group, deposited_at): the values that placed it. Present for every candidate, eligible or not.",
+            "title": "Ordering Values",
+            "type": "object"
+          },
           "passed_only_by_override": {
             "description": "Eligibility defaults this candidate would fail but the request lifted. It competes because of that only if it is also applicable and fails no applied default.",
             "items": {
@@ -81876,10 +82242,40 @@
         "title": "ThermoSelectionMode",
         "type": "string"
       },
+      "ThermoSelectionOrderingInfo": {
+        "description": "The stored ordering a selection applied: the version of it that was used, and the digest of its rules.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ordering_ref": {
+            "title": "Ordering Ref",
+            "type": "string"
+          },
+          "rules_digest": {
+            "title": "Rules Digest",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ordering_ref",
+          "name",
+          "version",
+          "rules_digest"
+        ],
+        "title": "ThermoSelectionOrderingInfo",
+        "type": "object"
+      },
       "ThermoSelectionOutcome": {
         "description": "The selection basis. The service ``Outcome`` minus ``bounded_search_exceeded``, which the endpoint\nreports as the 422 ``thermo_selection_population_too_large`` instead (a test holds the two in step).",
         "enum": [
           "incomparable_alternatives",
+          "first_under_ordering",
           "sole_eligible_candidate",
           "no_applicable_candidate"
         ],
@@ -81890,13 +82286,14 @@
         "description": "The one record this response names, and exactly why it is named.",
         "properties": {
           "administrative": {
-            "description": "True when the record is first in display order among several eligible alternatives. That is not a claim that it is better, preferred or method-superior.",
+            "description": "True when the record is first in display order among several eligible alternatives that the applied ordering did not separate. That is not a claim that it is better, preferred or method-superior.",
             "title": "Administrative",
             "type": "boolean"
           },
           "basis": {
             "enum": [
               "sole_eligible_candidate",
+              "first_under_ordering",
               "administrative_first"
             ],
             "title": "Basis",
@@ -81921,7 +82318,7 @@
         "type": "object"
       },
       "ThermoSelectionPolicy": {
-        "description": "Which administrative order the request asks for.\n\nEvery policy is administrative: an order over review status and deposition time, exactly as on the browse\nendpoints. None is a claim about which method is better.\n``default``        review rank, then newest deposited.\n``most_reviewed``  review rank, then newest deposited.\n``latest``         newest deposited first.",
+        "description": "Which administrative display order the request asks for.\n\nEvery policy is administrative: an order over review status and deposition time, exactly as on the browse\nendpoints. It orders the display and the records inside one tier of the applied ordering; it never changes the\noutcome and is no claim about which method is better.\n``default``        review rank, then newest deposited.\n``most_reviewed``  review rank, then newest deposited.\n``latest``         newest deposited first.",
         "enum": [
           "default",
           "most_reviewed",
@@ -81989,6 +82386,19 @@
               }
             ],
             "description": "Optional floor, applied on top of the read profile's floor (the stricter wins)."
+          },
+          "ordering": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Public ref (ord_...) of the stored ordering to apply, from GET /scientific/selection-orderings. Absent: the instance's default ordering applies.",
+            "title": "Ordering"
           },
           "phase": {
             "anyOf": [
@@ -82080,6 +82490,18 @@
                 "type": "null"
               }
             ]
+          },
+          "ordering": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ref of the ordering applied: the one the request named, else the instance default.",
+            "title": "Ordering"
           },
           "phase": {
             "const": "gas",
@@ -82200,7 +82622,7 @@
             "title": "Forwarded From Conformer Group Ref"
           },
           "fronts": {
-            "description": "The eligible records that tie, in display order. With no ranking between methods there is exactly one front (none when nothing is eligible); its order is not a preference.",
+            "description": "The eligible records in tiers, best first under the applied ordering; records in one tier tie on every rule and are listed in display order, which is not a preference. Empty when nothing is eligible.",
             "items": {
               "items": {
                 "type": "string"
@@ -82227,6 +82649,17 @@
             ],
             "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
             "title": "License Notices"
+          },
+          "ordering": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThermoSelectionOrderingInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored ordering applied to the eligible candidates, by ref and version."
           },
           "outcome": {
             "$ref": "#/components/schemas/ThermoSelectionOutcome"
@@ -128343,6 +128776,167 @@
         ]
       }
     },
+    "/api/v1/scientific/selection-orderings": {
+      "get": {
+        "description": "List every published selection ordering, newest version of each name first, with its rules and which one is the\ninstance default.",
+        "operationId": "scientific_selection_orderings_browse_api_v1_scientific_selection_orderings_get",
+        "parameters": [
+          {
+            "description": "Read contract. 'exploratory' (default) returns every visible candidate with its review state and carries no TCKDB recommendation. 'curated' applies the 'approved' review floor to the records a list, search, browse, select or export returns. A detail page serves any record that is not rejected or deprecated, and the linked evidence of a returned record is shown (with a badge where the response carries review_status_by_ref; a single-record read on the /api/v1 entity routes carries the record's own status in X-TCKDB-Review-Status); only rejected and deprecated records are withheld. It claims nothing further (profile_recommendation='approved_floor_only'); it does NOT mean a curator selected these records. For records an attributed release selection actually names, use /api/v1/scientific/releases/*.",
+            "in": "query",
+            "name": "profile",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReadProfile",
+              "default": "exploratory",
+              "description": "Read contract. 'exploratory' (default) returns every visible candidate with its review state and carries no TCKDB recommendation. 'curated' applies the 'approved' review floor to the records a list, search, browse, select or export returns. A detail page serves any record that is not rejected or deprecated, and the linked evidence of a returned record is shown (with a badge where the response carries review_status_by_ref; a single-record read on the /api/v1 entity routes carries the record's own status in X-TCKDB-Review-Status); only rejected and deprecated records are withheld. It claims nothing further (profile_recommendation='approved_floor_only'); it does NOT mean a curator selected these records. For records an attributed release selection actually names, use /api/v1/scientific/releases/*."
+            }
+          },
+          {
+            "description": "Reserved. Scoping a general read to one dataset release is not implemented and supplying this parameter is rejected (422) rather than silently ignored. To read exactly what a release selected, use GET /api/v1/scientific/releases/{tag}/selections or its selected_records.ndjson artifact.",
+            "in": "query",
+            "name": "release",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Reserved. Scoping a general read to one dataset release is not implemented and supplying this parameter is rejected (422) rather than silently ignored. To read exactly what a release selected, use GET /api/v1/scientific/releases/{tag}/selections or its selected_records.ndjson artifact.",
+              "title": "Release"
+            }
+          },
+          {
+            "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. A selection never considers a reference-tier record and this does not change it (reference_tier.include_reference is not_applicable). An export leaves reference-tier records out and counts them under reference_tier; a CHEMKIN or Cantera export includes one only when it is named in thermo_refs, transport_refs or kinetics_refs and this is true, and marks it (the NDJSON and ML exports have none to name). Releases are not affected.",
+            "in": "query",
+            "name": "include_reference",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. A selection never considers a reference-tier record and this does not change it (reference_tier.include_reference is not_applicable). An export leaves reference-tier records out and counts them under reference_tier; a CHEMKIN or Cantera export includes one only when it is named in thermo_refs, transport_refs or kinetics_refs and this is true, and marks it (the NDJSON and ML exports have none to name). Releases are not affected.",
+              "title": "Include Reference",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionOrderingBrowseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "Scientific Selection Orderings Browse",
+        "tags": [
+          "scientific"
+        ]
+      }
+    },
+    "/api/v1/scientific/selection-orderings/{ordering_ref}": {
+      "get": {
+        "description": "Return one published ordering by its ``ord_...`` ref.",
+        "operationId": "scientific_selection_ordering_detail_api_v1_scientific_selection_orderings__ordering_ref__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ordering_ref",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ordering Ref",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Read contract. 'exploratory' (default) returns every visible candidate with its review state and carries no TCKDB recommendation. 'curated' applies the 'approved' review floor to the records a list, search, browse, select or export returns. A detail page serves any record that is not rejected or deprecated, and the linked evidence of a returned record is shown (with a badge where the response carries review_status_by_ref; a single-record read on the /api/v1 entity routes carries the record's own status in X-TCKDB-Review-Status); only rejected and deprecated records are withheld. It claims nothing further (profile_recommendation='approved_floor_only'); it does NOT mean a curator selected these records. For records an attributed release selection actually names, use /api/v1/scientific/releases/*.",
+            "in": "query",
+            "name": "profile",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReadProfile",
+              "default": "exploratory",
+              "description": "Read contract. 'exploratory' (default) returns every visible candidate with its review state and carries no TCKDB recommendation. 'curated' applies the 'approved' review floor to the records a list, search, browse, select or export returns. A detail page serves any record that is not rejected or deprecated, and the linked evidence of a returned record is shown (with a badge where the response carries review_status_by_ref; a single-record read on the /api/v1 entity routes carries the record's own status in X-TCKDB-Review-Status); only rejected and deprecated records are withheld. It claims nothing further (profile_recommendation='approved_floor_only'); it does NOT mean a curator selected these records. For records an attributed release selection actually names, use /api/v1/scientific/releases/*."
+            }
+          },
+          {
+            "description": "Reserved. Scoping a general read to one dataset release is not implemented and supplying this parameter is rejected (422) rather than silently ignored. To read exactly what a release selected, use GET /api/v1/scientific/releases/{tag}/selections or its selected_records.ndjson artifact.",
+            "in": "query",
+            "name": "release",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Reserved. Scoping a general read to one dataset release is not implemented and supplying this parameter is rejected (422) rather than silently ignored. To read exactly what a release selected, use GET /api/v1/scientific/releases/{tag}/selections or its selected_records.ndjson artifact.",
+              "title": "Release"
+            }
+          },
+          {
+            "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. A selection never considers a reference-tier record and this does not change it (reference_tier.include_reference is not_applicable). An export leaves reference-tier records out and counts them under reference_tier; a CHEMKIN or Cantera export includes one only when it is named in thermo_refs, transport_refs or kinetics_refs and this is true, and marks it (the NDJSON and ML exports have none to name). Releases are not affected.",
+            "in": "query",
+            "name": "include_reference",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. A selection never considers a reference-tier record and this does not change it (reference_tier.include_reference is not_applicable). An export leaves reference-tier records out and counts them under reference_tier; a CHEMKIN or Cantera export includes one only when it is named in thermo_refs, transport_refs or kinetics_refs and this is true, and marks it (the NDJSON and ML exports have none to name). Releases are not affected.",
+              "title": "Include Reference",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionOrderingDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "Scientific Selection Ordering Detail",
+        "tags": [
+          "scientific"
+        ]
+      }
+    },
     "/api/v1/scientific/species-calculations/search": {
       "get": {
         "description": "Chemistry-first species calculation/conformer search.\n\nCalculation-centered records that include resolved species identity,\nenergy or frequency results (whichever the calculation type\nproduces), level of theory, software, conformer context (when\npresent), geometry IDs, validation, review state, and provenance.\n``include=freq_modes`` adds the per-mode harmonic frequency array.\n\n``record.provenance.submission_ref`` on each result is served only\nto an authenticated caller — see\n``app.services.scientific_read.auth_visibility``.",
@@ -131209,7 +131803,7 @@
     },
     "/api/v1/scientific/species-entries/{species_entry_ref}/thermo/select": {
       "post": {
-        "description": "Assess every visible thermo record of the entry for H298 and say which, if any, to use.\n\n``outcome`` is the selection basis: ``sole_eligible_candidate`` (one record is eligible; it is the\nonly one, not the best), ``incomparable_alternatives`` (several are eligible and TCKDB ranks none\nabove another) or ``no_applicable_candidate``. More than 500 visible\ncandidates is refused with 422 ``thermo_selection_population_too_large``: nothing is assessed,\nbecause an answer picked from part of the population would say nothing about the rest. Only records\nvisible under the caller's read profile are counted.\n\n``result_mode=first`` may name the first record in display order among the alternatives; the\n``selection`` then says ``administrative_first`` and that this is not a method claim.",
+        "description": "Assess every visible thermo record of the entry for H298 and say which, if any, to use.\n\n``outcome`` is the selection basis: ``sole_eligible_candidate`` (one record is eligible; it is the\nonly one, not the best), ``first_under_ordering`` (several are eligible and the applied ordering puts\none first, with the rule that decided), ``incomparable_alternatives`` (several tie on every rule of\nthe ordering) or ``no_applicable_candidate``. More than 500 visible\ncandidates is refused with 422 ``thermo_selection_population_too_large``: nothing is assessed,\nbecause an answer picked from part of the population would say nothing about the rest. Only records\nvisible under the caller's read profile are counted.\n\n``result_mode=first`` may name the first record in display order among tied alternatives; the\n``selection`` then says ``administrative_first`` and that this is not a method claim.",
         "operationId": "select_species_thermo_api_v1_scientific_species_entries__species_entry_ref__thermo_select_post",
         "parameters": [
           {

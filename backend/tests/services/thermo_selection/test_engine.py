@@ -108,7 +108,10 @@ def test_decision_is_deterministic_regardless_of_input_order():
 
 def test_the_decision_document_holds_no_rule_edge_or_conflict_field():
     keys = set(decide([cand("a"), cand("b")]).to_dict())
-    assert keys == {"outcome", "selected_ref", "basis", "fronts", "administrative_order", "administrative_first"}
+    assert keys == {
+        "outcome", "selected_ref", "basis", "fronts", "administrative_order", "administrative_first", "ordering",
+        "decided_by",
+    }
 
 
 def test_normalized_candidates_round_trip_through_their_manifest_form():

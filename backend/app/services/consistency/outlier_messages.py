@@ -10,15 +10,20 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from app.services.consistency import kinetics_outlier, outlier_groups, thermo_outlier
+from app.services import method_groups
+from app.services.consistency import kinetics_outlier, thermo_outlier
 
 _GROUP_LABELS = {
-    outlier_groups.CC_BENCHMARK: "coupled-cluster class",
-    outlier_groups.COMPOSITE_OR_CC: "composite or coupled-cluster method",
-    outlier_groups.COMPOSITE_UNVALIDATED: "composite method without a validated correction scheme",
-    outlier_groups.DFT_BAC: "DFT with bond-additivity corrections",
-    outlier_groups.DFT: "DFT without bond corrections",
-    outlier_groups.UNCLASSIFIED: "unclassified method",
+    method_groups.CC_BENCHMARK: "coupled-cluster class",
+    method_groups.MULTIREFERENCE: "multireference method",
+    method_groups.CC_STANDARD: "coupled-cluster method",
+    method_groups.COMPOSITE: "composite method with a validated correction scheme",
+    method_groups.COMPOSITE_UNVALIDATED: "composite method without a validated correction scheme",
+    method_groups.DFT_BAC: "DFT or correlated wavefunction method with bond-additivity corrections",
+    method_groups.DFT: "DFT without bond corrections",
+    method_groups.CORRELATED_WAVEFUNCTION: "correlated wavefunction method other than coupled cluster",
+    method_groups.SEMIEMPIRICAL: "semi-empirical, tight-binding, force-field, Hartree-Fock or CASSCF-type method",
+    method_groups.UNCLASSIFIED: "unclassified method",
 }
 
 _LISTED_PEERS = 5
@@ -26,7 +31,7 @@ _LISTED_POINTS = 4
 
 
 def _group(name: str | None) -> str:
-    return _GROUP_LABELS.get(name or "", _GROUP_LABELS[outlier_groups.UNCLASSIFIED])
+    return _GROUP_LABELS.get(name or "", _GROUP_LABELS[method_groups.UNCLASSIFIED])
 
 
 def _schemes(corrections: Iterable[Mapping[str, Any]], role: str) -> str:
