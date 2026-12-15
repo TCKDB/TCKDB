@@ -69,7 +69,7 @@ dataset must never require a code release.
   `kinetics_source_calculation`; the enum type `network_channel_rate_treatment` becomes `rate_treatment` with three values added;
   `reaction_path_scan` and `reaction_path_point` join `kinetics_calc_role`; the evidence gaps gain the barrierless values; the
   approval-sources trigger follows a rate's cited high-pressure-limit rate. No new environment variable.
-- `tckdb-schemas` 0.216.0, `tckdb-client` 0.280.0.
+- `tckdb-schemas` 0.219.0, `tckdb-client` 0.283.0 (window `>=0.219,<0.220`).
 
 ## Backend: stored, versioned selection orderings order thermo selection (Unreleased)
 
