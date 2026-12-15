@@ -39,7 +39,6 @@ from app.db.models.common import (
     EnergyZeroConvention,
     NetworkChannelKind,
     NetworkChannelMechanism,
-    NetworkChannelRateTreatment,
     NetworkEnergyTransferScope,
     NetworkKineticsModelKind,
     NetworkSolveCalculationRole,
@@ -47,6 +46,7 @@ from app.db.models.common import (
     NetworkSolveMethod,
     NetworkSpeciesRole,
     NetworkStateKind,
+    RateTreatment,
     ScientificOriginKind,
 )
 from app.schemas.reads.scientific_common import (
@@ -641,7 +641,7 @@ class NetworkSolveChannelTreatmentSummary(BaseModel):
     reaction_entry_ref: str
     transition_state_entry_ref: str | None = None
     path_kind: Literal["saddle_point", "barrierless"]
-    treatment: NetworkChannelRateTreatment
+    treatment: RateTreatment
     high_pressure_kinetics_ref: str | None = None
 
 

@@ -43,6 +43,7 @@ from tckdb_schemas.enthalpy_reference import (
     W_THERMO_ENTHALPY_REFERENCE_NOT_STATED,
     enthalpy_reference_error,
 )
+from tckdb_schemas.fragments import kinetics_barrierless as wire_barrierless
 from tckdb_schemas.fragments import reaction_atom_map as wire_atom_map
 from tckdb_schemas.fragments.calculation import (
     COMPOSITE_ARITHMETIC_TOLERANCE_HARTREE,
@@ -163,6 +164,7 @@ from app.services import (
     composite_result_resolution,
     conformer_resolution,
     energy_correction_resolution,
+    evidence_basis,
     frequency_geometry_linearity,
     hessian_method_deck_check,
     kinetics_declaration_resolution,
@@ -186,9 +188,16 @@ from app.services import (
     wavefunction_reliability_warnings,
 )
 from app.services import geometry_validation as geometry_validation_service
+from app.services import kinetics_barrierless as barrierless_service
 from app.services import reaction_atom_map as reaction_atom_map_service
 from app.services.artifact_integrity import record_integrity_observation
 from app.services.artifact_storage import load_artifact_bytes
+from app.services.kinetics_barrierless import (
+    W_KINETICS_BARRIERLESS_ILT_CITES_ILT,
+    W_KINETICS_BARRIERLESS_ILT_RATE_NOT_CITABLE,
+    W_KINETICS_BARRIERLESS_ILT_RATE_NOT_HIGH_PRESSURE_LIMIT,
+    W_KINETICS_BARRIERLESS_ILT_RATE_OF_OTHER_REACTION,
+)
 from app.services.network_surface import state_surface
 from app.services.provenance_warnings import (
     W_NETWORK_CHANNEL_BARRIERLESS_TREATMENT_NOT_STATED,
@@ -1967,6 +1976,106 @@ CHECK_A_TERM_OF_A_SUMMED_RATE_IS_DEPOSITED_WITH_ITS_SUM = ScientificCheck(
         "Deposit the terms together in one contribution bundle (kinetics_uploads sharing a determination.group), "
         "or cite the determination_ref of a determination that already holds additive components."
     ),
+)
+
+
+# ---------------------------------------------------------------------------
+# Rate with no saddle point
+# ---------------------------------------------------------------------------
+
+CHECK_A_RATE_WITH_NO_SADDLE_POINT_STATES_NOTHING_OF_ONE = ScientificCheck(
+    group="A rate with no saddle point",
+    sort_key=1,
+    code=(
+        wire_barrierless.W_KINETICS_BARRIERLESS_WITH_TRANSITION_STATE,
+        wire_barrierless.W_KINETICS_BARRIERLESS_NOT_COMPUTED,
+        wire_barrierless.W_KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION,
+        wire_barrierless.W_KINETICS_REACTION_PATH_SCAN_NEEDS_BARRIERLESS,
+    ),
+    asserts=(
+        "A rate that states a barrierless method has no saddle point and is computed: it links no transition-state "
+        "energy, frequency or IRC calculation, states no tunneling, transition-state interpretation or "
+        "transition-state determination, is not declared a saddle-point rate, and a scan along the "
+        "reaction path is linked only to a rate that states the method."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(
+        PythonCheck(wire_barrierless.check_fit_has_no_saddle_point),
+        PythonCheck(wire_barrierless.check_bundle_has_no_barrierless_fit_beside_transition_state),
+    ),
+    escape_hatch=(
+        "Remove the saddle-point evidence or the barrierless block, deposit the barrierless rate in a bundle of its "
+        "own, or state barrierless.method for a rate whose path is a scan."
+    ),
+)
+
+CHECK_THE_FIELDS_OF_A_BARRIERLESS_METHOD_BELONG_TO_IT = ScientificCheck(
+    group="A rate with no saddle point",
+    sort_key=2,
+    code=(
+        wire_barrierless.W_KINETICS_BARRIERLESS_METHOD_NOT_BARRIERLESS,
+        wire_barrierless.W_KINETICS_BARRIERLESS_FIELD_NOT_FOR_METHOD,
+        wire_barrierless.W_KINETICS_BARRIERLESS_CORRECTION_FACTOR_OUT_OF_RANGE,
+    ),
+    asserts=(
+        "The method of a rate with no saddle point is one of the barrierless treatments, each field it states "
+        "belongs to that method, and the VRC-TST dynamical correction factor is greater than 0 and at most 1."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(
+        PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_method_is_barrierless),
+        PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_correction_factor),
+        PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_fields_belong_to_the_method),
+    ),
+    escape_hatch="Correct the method, or remove the field that belongs to another method.",
+)
+
+CHECK_A_CITED_HIGH_PRESSURE_RATE_IS_A_HIGH_PRESSURE_LIMIT_RATE_OF_THE_REACTION = ScientificCheck(
+    group="A rate with no saddle point",
+    sort_key=3,
+    code=(
+        W_KINETICS_BARRIERLESS_ILT_RATE_OF_OTHER_REACTION,
+        W_KINETICS_BARRIERLESS_ILT_RATE_NOT_HIGH_PRESSURE_LIMIT,
+        W_KINETICS_BARRIERLESS_ILT_RATE_NOT_CITABLE,
+        W_KINETICS_BARRIERLESS_ILT_CITES_ILT,
+    ),
+    asserts=(
+        "The rate an inverse Laplace transform starts from is a high-pressure-limit rate of the same reaction that "
+        "is not withdrawn and is not itself an inverse Laplace transform."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(PythonCheck(barrierless_service._cited_rate),),
+    escape_hatch="Cite the high-pressure-limit rate it was computed from, or the rate that was computed directly.",
+)
+
+CHECK_A_RATE_WITH_NO_SADDLE_POINT_HAS_WHAT_ITS_METHOD_NEEDS = ScientificCheck(
+    group="A rate with no saddle point",
+    sort_key=4,
+    code=(
+        "kinetics_barrierless_mess_input_missing",
+        "kinetics_barrierless_flux_file_missing",
+        "kinetics_barrierless_sampling_level_not_stated",
+        "kinetics_barrierless_correction_level_not_stated",
+        "kinetics_barrierless_correction_factor_not_stated",
+        "kinetics_barrierless_scan_not_linked",
+        "kinetics_barrierless_model_parameters_not_stated",
+        "kinetics_barrierless_high_pressure_rate_not_cited",
+        "kinetics_barrierless_high_pressure_rate_not_backed",
+    ),
+    asserts=(
+        "A rate with no saddle point has what its method needs to be backed by calculations (for VRC-TST the MESS "
+        "input, the flux file, the sampling level, the correction level unless no correction potential was used and "
+        "the correction factor; for a scanned variational rate the scan; for phase space theory and capture the "
+        "parameters of the model; for an inverse Laplace transform a cited high-pressure-limit rate that is itself "
+        "backed), and a rate without them is accepted and is not backed by calculations."
+    ),
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
+    enforced_by=(PythonCheck(evidence_basis._barrierless_gaps),),
+    escape_hatch="Deposit the rate again with the missing items.",
 )
 
 

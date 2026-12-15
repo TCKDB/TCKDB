@@ -53,13 +53,16 @@ from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from tckdb_schemas.fragments.kinetics_barrierless import KineticsArtifactIn
 
 from app.db.models.app_user import AppUser, AppUserRole
 from app.db.models.calculation import CalculationArtifact
 from app.db.models.common import (
     ArtifactIntegrityDetectionContext,
+    ArtifactKind,
     SubmissionRecordType,
 )
+from app.db.models.kinetics import KineticsArtifact
 from app.db.models.submission import Submission, SubmissionRecordLink
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services.artifact_compression import enqueue as enqueue_for_compression
@@ -261,6 +264,71 @@ def persist_artifact_batch(
         _undo_partial_batch(session, rows, stored_shas)
         raise
 
+    return rows
+
+
+def persist_kinetics_artifacts(
+    session: Session,
+    *,
+    kinetics_id: int,
+    artifacts: list[KineticsArtifactIn],
+    created_by: int | None = None,
+) -> list[KineticsArtifact]:
+    """Validate and store the files of a barrierless kinetics record, and record each.
+
+    Every file is decoded and validated before the first object-store write. A file must be UTF-8 text; it is
+    stored as it came, never masked and never compressed, and is not parsed. The caller's transaction commits
+    the rows and the caller owns it.
+    """
+    validate_encoded_lengths([len(a.content_base64) for a in artifacts])
+    decoded: list[tuple[KineticsArtifactIn, bytes, str]] = []
+    for artifact_in in artifacts:
+        assert artifact_in.content_encoding == "identity", "artifact reached persistence still encoded"
+        content = _strict_b64decode(artifact_in.filename, artifact_in.content_base64)
+        sha256 = validate_artifact(
+            content, ArtifactKind.ancillary, declared_sha256=artifact_in.sha256, declared_bytes=artifact_in.bytes
+        )
+        try:
+            content.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ArtifactValidationError(
+                code="artifact_not_utf8_text",
+                detail=(
+                    f"Artifact kind '{artifact_in.kind.value}' must be valid UTF-8 text, "
+                    "but the content contains invalid byte sequences."
+                ),
+                context={"artifact_kind": artifact_in.kind.value},
+            ) from exc
+        decoded.append((artifact_in, content, sha256))
+    validate_total_upload_size([len(content) for _, content, _ in decoded])
+
+    rows: list[KineticsArtifact] = []
+    for artifact_in, content, sha256 in decoded:
+        # Held to the end of the transaction, so the compactor keeps the raw object this row points at.
+        lock_digest_for_reference(session, sha256)
+        try:
+            uri = store_artifact(content, sha256)
+        except (ArtifactValidationError, ArtifactStorageUnavailable):
+            raise
+        except ArtifactIntegrityError as exc:
+            record_from_error(exc, detected_during=ArtifactIntegrityDetectionContext.store_dedup_verification)
+            raise
+        except Exception as exc:
+            raise ArtifactStorageUnavailable(
+                f"Artifact storage write failed: {type(exc).__name__}: {exc}"
+            ) from exc
+        row = KineticsArtifact(
+            kinetics_id=kinetics_id,
+            kind=artifact_in.kind,
+            uri=uri,
+            sha256=sha256,
+            bytes=len(content),
+            filename=artifact_in.filename,
+            created_by=created_by,
+        )
+        session.add(row)
+        rows.append(row)
+    session.flush()
     return rows
 
 

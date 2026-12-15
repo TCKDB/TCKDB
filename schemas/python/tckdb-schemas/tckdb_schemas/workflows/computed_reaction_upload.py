@@ -64,6 +64,11 @@ from tckdb_schemas.fragments.calculation import (
 )
 from tckdb_schemas.fragments.geometry import GeometryPayload
 from tckdb_schemas.fragments.kinetics_arrhenius import arrhenius_a_refusal
+from tckdb_schemas.fragments.kinetics_barrierless import (
+    BarrierlessTreatmentIn,
+    check_bundle_has_no_barrierless_fit_beside_transition_state,
+    check_fit_has_no_saddle_point,
+)
 from tckdb_schemas.fragments.kinetics_bath_gas import (
     BundleKineticsBathGasIn,
     check_kinetics_bath_gas,
@@ -1326,6 +1331,12 @@ class BundleKineticsIn(SchemaBase):
     :param determination: Needs ``direction`` and the bundle's literature or workflow tool.
     :param applicability: Optional declaration of what the coefficient is.
     :param protocol: Optional declaration of how the rate was produced.
+    :param barrierless: Marks the rate as one with no saddle point, and states how it was obtained and what backs it
+        (see :class:`~tckdb_schemas.fragments.kinetics_barrierless.BarrierlessTreatmentIn`). The fragments and the
+        adduct are linked as ``reactant_energy`` and ``product_energy``; a ``variational_tst_scan`` links its scan in
+        the ``reaction_path_scan`` role. Refused beside a transition state, a tunneling model, a transition-state
+        energy, frequency or IRC link, or a rate that is not computed. An item the method needs and the record
+        leaves out is accepted with a warning, and the record is not backed by calculations until it is complete.
     :param energy_level_of_theory: Optional level of theory the fit's energies came from,
         stored as declared. A level the linked calculations contradict is refused. The kinetics energy level names method, basis and qualifiers. Spin treatment is per participant. When at least one participant is open-shell, closed-shell participants (singlets computed restricted, restricted-open, or unrestricted collapsing to restricted) do not constrain it; the open-shell participants must share one reference (unrestricted or restricted-open), and a stated spin treatment names that reference. When every participant is closed-shell, a stated spin treatment must match their spin treatment.
 
@@ -1352,6 +1363,7 @@ class BundleKineticsIn(SchemaBase):
     determination: KineticsDeterminationDeclaration | None = None
     applicability: KineticsApplicabilityDeclaration | None = None
     protocol: KineticsProtocolDeclaration | None = None
+    barrierless: BarrierlessTreatmentIn | None = None
     energy_level_of_theory: LevelOfTheoryRef | None = None
 
     a: float | None = None
@@ -1547,6 +1559,12 @@ class BundleKineticsIn(SchemaBase):
             raise CodedValidationError(
                 code, message, context=kinetics_declaration_context(code, message), message_prefix=False
             )
+        return self
+
+    @model_validator(mode="after")
+    def validate_barrierless_has_no_saddle_point(self) -> Self:
+        """A rate with no saddle point states nothing of one, and a scan role goes with a barrierless block."""
+        check_fit_has_no_saddle_point(self)
         return self
 
     @model_validator(mode="after")
@@ -1797,6 +1815,12 @@ class ComputedReactionUploadRequest(ArtifactCarryingRequest):
             else MoleculeKind.molecule
             for key in species_keys
         ]
+
+    @model_validator(mode="after")
+    def validate_barrierless_fits_have_no_transition_state(self) -> Self:
+        """A bundle with a transition state holds no barrierless fit."""
+        check_bundle_has_no_barrierless_fit_beside_transition_state(self)
+        return self
 
     @model_validator(mode="after")
     def validate_ts_validation_evidence(self) -> Self:

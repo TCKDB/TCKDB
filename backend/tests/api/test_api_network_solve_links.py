@@ -20,8 +20,8 @@ from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
     KineticsDirection,
-    NetworkChannelRateTreatment,
     PressureContext,
+    RateTreatment,
     RecordReviewStatus,
     SubmissionRecordType,
 )
@@ -352,7 +352,9 @@ def test_an_unknown_resolution_is_refused_on_upload(client) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("treatment", ["rrkm", "variational_tst", "phase_space_theory"])
+@pytest.mark.parametrize(
+    "treatment", ["rrkm", "variational_tst", "phase_space_theory", "vrc_tst", "variational_tst_scan", "capture"]
+)
 def test_each_treatment_without_a_cited_rate_round_trips(client, db_session, treatment) -> None:
     payload = _full_payload()
     payload["solve"]["channel_treatments"] = [
@@ -413,7 +415,7 @@ def test_an_inverse_laplace_transform_cites_a_high_pressure_limit_rate_and_reads
     rows = db_session.scalars(
         select(NetworkSolveChannelTreatment).where(NetworkSolveChannelTreatment.solve_id == solve.id)
     ).all()
-    assert [row.treatment for row in rows] == [NetworkChannelRateTreatment.inverse_laplace_transform] * 2
+    assert [row.treatment for row in rows] == [RateTreatment.inverse_laplace_transform] * 2
     assert {row.high_pressure_kinetics_id for row in rows} == {kinetics.id}
 
     read = client.get(f"/api/v1/scientific/network-solves/{solve.public_ref}?include=channel_treatments")
@@ -517,7 +519,7 @@ def test_the_database_refuses_a_transform_with_no_rate(client, db_session) -> No
             NetworkSolveChannelTreatment(
                 solve_id=solve.id,
                 channel_microreaction_id=path_id,
-                treatment=NetworkChannelRateTreatment.inverse_laplace_transform,
+                treatment=RateTreatment.inverse_laplace_transform,
             )
         )
         db_session.flush()

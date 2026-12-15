@@ -454,6 +454,33 @@ RENDERED: dict[str, str] = {
         "export leaves it out. State formation_298k only when the source states that convention; the "
         "reference is never defaulted or inferred."
     ),
+    "kinetics_barrierless_mess_input_missing": (
+        "This rate with no saddle point was obtained by VRC-TST and carries no MESS input file, so the master-equation setup behind it cannot be checked. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_flux_file_missing": (
+        "This rate with no saddle point was obtained by VRC-TST and carries no flux file, so the numbers of states behind it cannot be checked. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_sampling_level_not_stated": (
+        "This rate with no saddle point was obtained by VRC-TST and states no sampling level of theory. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_correction_level_not_stated": (
+        "This rate with no saddle point was obtained by VRC-TST with a correction potential and states no correction level of theory. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_correction_factor_not_stated": (
+        "This rate with no saddle point was obtained by VRC-TST and states no dynamical correction factor. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_scan_not_linked": (
+        "This rate with no saddle point was obtained by variational TST on a scan, and no scan along a bond of the reaction is linked to it as reaction_path_scan. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_model_parameters_not_stated": (
+        "This rate with no saddle point rests on a model potential, and the parameters of the model it names are not all stated. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_high_pressure_rate_not_cited": (
+        "This rate was obtained by an inverse Laplace transform and cites no high-pressure-limit rate it started from. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_high_pressure_rate_not_backed": (
+        "This rate was obtained by an inverse Laplace transform of a high-pressure-limit rate that is not itself backed by calculations with output files. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
     # -- provenance gaps ----------------------------------------------------------------------------------------
     "missing_literature_provenance": (
         "No literature provenance was supplied. A record that is not computed, and a new energy correction scheme, "

@@ -1751,6 +1751,72 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "additive_component, so it would store one term of a sum alone. context carries field and "
                 "representation_role. A contribution bundle states the group of terms and is not refused."
             )),
+    ApiCode("kinetics_barrierless_correction_factor_out_of_range", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "The VRC-TST dynamical correction factor is not greater than 0 and at most 1. context carries field."
+            )),
+    ApiCode("kinetics_barrierless_field_not_for_method", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "A barrierless block states a field or file that belongs to another method, or a correction level of theory beside correction_potential_used false. context carries method and fields."
+            )),
+    ApiCode("kinetics_barrierless_ilt_cites_ilt", 422, Surface.coded_exception,
+            "backend/app/services/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "The high-pressure-limit rate an inverse Laplace transform cites is itself an inverse Laplace transform. context carries field and kinetics_ref."
+            )),
+    ApiCode("kinetics_barrierless_ilt_rate_not_citable", 422, Surface.coded_exception,
+            "backend/app/services/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "The high-pressure-limit rate an inverse Laplace transform cites is rejected or deprecated. context carries field and kinetics_ref."
+            )),
+    ApiCode("kinetics_barrierless_ilt_rate_not_high_pressure_limit", 422, Surface.coded_exception,
+            "backend/app/services/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "The rate an inverse Laplace transform cites does not declare pressure_context high_p_limit. context carries field, kinetics_ref and pressure_context."
+            )),
+    ApiCode("kinetics_barrierless_ilt_rate_of_other_reaction", 422, Surface.coded_exception,
+            "backend/app/services/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "The rate an inverse Laplace transform cites is a rate of another reaction. context carries field and kinetics_ref."
+            )),
+    ApiCode("kinetics_barrierless_method_not_barrierless", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "barrierless.method is the treatment of a path through a saddle point (rrkm or variational_tst). context carries method."
+            )),
+    ApiCode("kinetics_barrierless_not_computed", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "A fit states a barrierless method and a scientific_origin other than computed. context carries scientific_origin."
+            )),
+    ApiCode("kinetics_barrierless_protocol_contradiction", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "A fit states a barrierless method and a protocol method_kind of saddle_point_tst. context carries method_kind and method."
+            )),
+    ApiCode("kinetics_barrierless_with_transition_state", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "A fit states a barrierless method beside a saddle point: a ts_energy, freq or irc link, tunneling, a transition_state interpretation or determination, or a bundle that carries a transition_state. context carries method and fields or field."
+            )),
+    ApiCode("kinetics_reaction_path_scan_needs_barrierless", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "A calculation is linked as reaction_path_scan on a fit that states no barrierless method. context carries field."
+            )),
     ApiCode("kinetics_arrhenius_a_not_positive", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py",
             shape=Shape.relationship,
@@ -3215,7 +3281,9 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "leaves a field unstated that approval needs: a thermo "
                 "record with no thermodynamic target "
                 "(thermo_target_not_stated), or with enthalpy values and no "
-                "enthalpy reference (thermo_enthalpy_reference_not_stated). The "
+                "enthalpy reference (thermo_enthalpy_reference_not_stated), or a "
+                "kinetics record with no saddle point that leaves out what its "
+                "method needs (kinetics_barrierless_*). The "
                 "gaps are derived again inside the request, after the "
                 "evidence basis is judged. State the field, then approve; "
                 "under_review, rejected and deprecated stay open. A "

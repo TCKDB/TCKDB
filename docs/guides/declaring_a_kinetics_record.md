@@ -113,6 +113,51 @@ is not checked against the linked calculations.
 The full vocabulary, the refusal codes and the lifecycle (declarations are frozen with an approved record,
 and corrected only by a replacement) are in `backend/schema_spec.md`.
 
+## A rate with no saddle point
+
+A barrierless rate (no transition state) states how it was obtained in a `barrierless` block of the kinetics fit in
+a computed-reaction bundle. The fragments and the adduct are linked as `reactant_energy` and `product_energy`, as for
+any reaction. Do not send a transition state, a `ts_energy`, `freq` or `irc` link, tunneling or a transition-state
+interpretation with it: that is refused (`kinetics_barrierless_with_transition_state`), as is a method on a rate that is
+not `computed` (`kinetics_barrierless_not_computed`).
+
+What each method needs to count as backed by calculations:
+
+| `method` | What backs it |
+| --- | --- |
+| `vrc_tst` | the MESS input (`files[].kind = "mess_input"`) and the flux file (`"vrc_flux"`), `sampling_level_of_theory`, `dynamical_correction_factor` (greater than 0, at most 1) and `correction_level_of_theory`, which is left out when `correction_potential_used` is `false`. The sampled energies are not asked for. The files are stored as text and are not parsed. |
+| `variational_tst_scan` | a scan calculation along a bond of the reaction, linked in the `reaction_path_scan` source role |
+| `phase_space_theory` | `potential_prefactor_hartree_bohr_n` and `potential_exponent` of `V(r) = -C / r**n` |
+| `capture` | `capture_model` and `polarizability_angstrom3`; with `su_chesnavich` or `average_dipole_orientation` also `dipole_debye` |
+| `inverse_laplace_transform` | `high_pressure_kinetics_ref`: the public ref of the high-pressure-limit rate of the same reaction it started from. That rate has to be backed itself, and has to be deposited first. |
+
+```json
+{
+  "scientific_origin": "computed",
+  "direction": "forward",
+  "pressure_context": "high_p_limit",
+  "barrierless": {
+    "method": "vrc_tst",
+    "sampling_level_of_theory": {"method": "caspt2", "basis": "cc-pvdz"},
+    "correction_potential_used": true,
+    "correction_level_of_theory": {"method": "dlpno-ccsd(t)", "basis": "cc-pvtz"},
+    "dynamical_correction_factor": 0.85,
+    "files": [
+      {"kind": "mess_input", "filename": "mess.inp", "content_base64": "..."},
+      {"kind": "vrc_flux", "filename": "flux.dat", "content_base64": "..."}
+    ]
+  }
+}
+```
+
+An item the method needs and the deposit leaves out is not refused. The rate is stored, a warning
+(`kinetics_barrierless_*`) names what is missing, and the record stays reference tier: it is left out of a default read and
+cannot be approved, selected or released. Records are not edited, so deposit the rate again with the missing item.
+Phase space theory and capture rest on a model potential: they are backed and approvable, and the record's evidence
+carries `barrierless_rate_rests_on_sampled_potential` as a visible label. The read gives `barrierless.potential_basis`
+(`sampled_surface`, `scanned_path`, `model_potential` or `inherited`) and lists the stored files, which are downloaded by
+digest at `/scientific/artifacts/{sha256}/download` by a signed-in caller.
+
 ## The reaction family
 
 The reaction block (`reaction` of a kinetics, transition-state or network upload, and the top level of a
