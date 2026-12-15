@@ -102,7 +102,7 @@ _ADVISORY_RECIPES = {
     (kirchhoff.RUNNER, KIRCHHOFF_CONSISTENCY): VersionRef(name="kirchhoff_consistency", version=1),
     (wide_basin.RUNNER, WIDE_BASIN_CONSISTENCY): VersionRef(name="wide_basin_consistency", version=1),
     (cp.RUNNER, EXTERNAL_CP_COMPARISON): VersionRef(name="external_cp_comparison", version=1),
-    (thermo_outlier.RUNNER, THERMO_OUTLIER_COMPARISON): VersionRef(name="thermo_outlier_comparison", version=1),
+    (thermo_outlier.RUNNER, THERMO_OUTLIER_COMPARISON): VersionRef(name="thermo_outlier_comparison", version=2),
     (kinetics_outlier.RUNNER, KINETICS_OUTLIER_COMPARISON): VersionRef(name="kinetics_outlier_comparison", version=1),
     (formation_0k.RUNNER, FORMATION_0K_298K_CONSISTENCY): VersionRef(name="formation_0k_298k_consistency", version=1),
 }
