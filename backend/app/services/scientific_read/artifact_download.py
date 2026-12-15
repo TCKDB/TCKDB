@@ -1,4 +1,4 @@
-"""Resolve downloadable calculation artifacts by digest.
+"""Resolve downloadable artifacts by digest: calculation artifacts, then the files stored on a kinetics record.
 
 Any authenticated caller may fetch any stored artifact; review status and
 ownership do not narrow the result.
@@ -17,12 +17,16 @@ from sqlalchemy.orm import Session
 
 from app.db.models.app_user import AppUser
 from app.db.models.calculation import CalculationArtifact
+from app.db.models.kinetics import KineticsArtifact
 
 
 def resolve_downloadable_artifact_by_sha256(
     session: Session, sha256: str, user: AppUser
-) -> CalculationArtifact | None:
+) -> CalculationArtifact | KineticsArtifact | None:
     """Return the artifact row for *sha256*, or ``None`` if there is none.
+
+    A calculation artifact is preferred. A digest that only a kinetics record's stored file (a MESS input, a flux
+    file) holds resolves to that file's row, which is always stored as uploaded.
 
     Authentication is the gate. Any authenticated caller may fetch any
     stored artifact's bytes; ``user`` is accepted so callers need not
@@ -47,7 +51,7 @@ def resolve_downloadable_artifact_by_sha256(
     and a verification failure is still recorded as a custody break.
     """
 
-    return session.scalar(
+    calculation_artifact = session.scalar(
         select(CalculationArtifact)
         .where(
             CalculationArtifact.sha256 == sha256,
@@ -58,6 +62,11 @@ def resolve_downloadable_artifact_by_sha256(
         # them names the same bytes; the earliest is chosen so the
         # filename and expected byte count are deterministic.
         .order_by(CalculationArtifact.id.asc())
+    )
+    if calculation_artifact is not None:
+        return calculation_artifact
+    return session.scalar(
+        select(KineticsArtifact).where(KineticsArtifact.sha256 == sha256).order_by(KineticsArtifact.id.asc())
     )
 
 

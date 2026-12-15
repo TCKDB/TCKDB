@@ -26,10 +26,12 @@ from app.api.routes.scientific._response import (
 )
 from app.api.server_faults import ServerFaultRoute, caller_input
 from app.db.models.app_user import AppUser
+from app.db.models.calculation import CalculationArtifact
 from app.db.models.common import (
     ArtifactIntegrityDetectionContext,
     ArtifactIntegrityFinding,
     ArtifactKind,
+    ArtifactStorageEncoding,
     CalculationType,
     RecordReviewStatus,
 )
@@ -413,10 +415,16 @@ def download_approved_artifact(
         # such digest and a signed-in caller can take it literally.
         raise HTTPException(status_code=404, detail="No artifact with this digest is in the archive.")
 
+    # A kinetics file is stored as uploaded and has no integrity-event row to point at.
+    calculation_artifact = artifact if isinstance(artifact, CalculationArtifact) else None
     try:
         content = load_artifact_bytes(
             sha256,
-            encoding=artifact.storage_encoding,
+            encoding=(
+                artifact.storage_encoding
+                if calculation_artifact is not None
+                else ArtifactStorageEncoding.identity
+            ),
             expected_bytes=artifact.bytes,
         )
     # Both are caught for their side effect and then **re-raised typed**, so
@@ -436,7 +444,7 @@ def download_approved_artifact(
         record_from_error(
             exc,
             detected_during=ArtifactIntegrityDetectionContext.download,
-            artifact=artifact,
+            artifact=calculation_artifact,
             detected_by=user.id,
         )
         raise
@@ -458,8 +466,8 @@ def download_approved_artifact(
                 finding=ArtifactIntegrityFinding.object_missing,
                 detected_during=ArtifactIntegrityDetectionContext.download,
                 expected_bytes=artifact.bytes,
-                artifact_id=artifact.id,
-                artifact_recorded_at=artifact.created_at,
+                artifact_id=calculation_artifact.id if calculation_artifact is not None else None,
+                artifact_recorded_at=calculation_artifact.created_at if calculation_artifact is not None else None,
                 detected_by=user.id,
                 detail=str(exc),
             )

@@ -252,6 +252,8 @@ OWNED_ROWS: dict[SubmissionRecordType, tuple[OwnedTable, ...]] = {
         "kinetics_id",
         (
             "kinetics_arrhenius_entry",
+            "kinetics_artifact",
+            "kinetics_barrierless_treatment",
             "kinetics_bath_gas",
             "kinetics_chebyshev",
             "kinetics_falloff",
@@ -381,6 +383,7 @@ CITATIONS: tuple[Citation, ...] = (
         _DETERMINATION,
     ),
     # -- kinetics --
+    Citation("kinetics_barrierless_treatment", "high_pressure_kinetics_id", "kinetics", "kinetics", _KINETICS),
     Citation("network_solve_channel_treatment", "high_pressure_kinetics_id", "kinetics", "network_solve", _SOLVE),
     # -- network --
     Citation("network_solve", "network_id", "network", "network_solve", _SELF),

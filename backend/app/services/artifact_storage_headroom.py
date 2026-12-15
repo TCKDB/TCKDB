@@ -87,7 +87,7 @@ the naive sum.
 What the ledger cannot see, stated rather than papered over
 ------------------------------------------------------------
 The ledger is a **lower bound** on what the bucket holds, so this arm
-errs towards reporting *more* headroom than exists. Three things occupy
+errs towards reporting *more* headroom than exists. Four things occupy
 the bucket without a ``calculation_artifact`` row behind them:
 
 1. ``reclaimed/<digest>`` holds. The orphan sweep in
@@ -99,6 +99,8 @@ the bucket without a ``calculation_artifact`` row behind them:
    before the row commits, so a failed upload can leave bytes with no row
    (see :mod:`app.services.artifact_persistence`).
 3. Anything an operator put in the bucket by hand.
+4. The text files stored beside a kinetics record (``kinetics_artifact``) and the ThermoML snapshots: small, stored
+   raw, and not counted here.
 
 The free-space arm sees all three; the quota arm does not. Since the two
 are combined with ``min()``, the warning is still raised by whichever arm

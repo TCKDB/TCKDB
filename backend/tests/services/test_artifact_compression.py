@@ -437,6 +437,30 @@ def test_a_thermoml_snapshot_keeps_the_raw_object(world) -> None:
     assert world.session.scalars(select(ArtifactCompressionQueue)).all() == []
 
 
+def test_a_kinetics_file_keeps_the_raw_object(world) -> None:
+    from app.db.models.common import KineticsArtifactKind
+    from app.db.models.kinetics import KineticsArtifact
+    from tests.services.test_evidence_basis import _Reaction
+
+    row = _upload(world, GAUSSIAN_LOG)
+    kinetics = _Reaction(world.session).kinetics([])
+    world.session.add(
+        KineticsArtifact(
+            kinetics_id=kinetics.id,
+            kind=KineticsArtifactKind.mess_input,
+            uri=row.uri,
+            sha256=row.sha256,
+            bytes=row.bytes,
+            filename="mess.inp",
+        )
+    )
+    world.session.flush()
+
+    assert _compact(world, row.sha256) is CompactionOutcome.converted
+
+    assert _keys(world) == {_key(row.sha256, IDENTITY), _key(row.sha256, ZSTD)}
+
+
 # ---------------------------------------------------------------------------
 # The accepted-science guard
 # ---------------------------------------------------------------------------

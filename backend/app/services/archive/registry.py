@@ -111,6 +111,8 @@ INCLUDED_TABLES: frozenset[str] = frozenset(
         "group_additivity_scheme",
         "kinetics",
         "kinetics_arrhenius_entry",
+        "kinetics_artifact",
+        "kinetics_barrierless_treatment",
         "kinetics_bath_gas",
         "kinetics_chebyshev",
         # A complete determination of a rate: identity. A restore that dropped it would hand

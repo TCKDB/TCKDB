@@ -18,8 +18,10 @@ from tckdb_schemas.kinetics_declarations import (
 
 from app.db.models.common import (
     ArrheniusAUnits,
+    CaptureModel,
     EnergyCorrectionConvention,
     EnergyZeroConvention,
+    KineticsArtifactKind,
     KineticsDegeneracyConvention,
     KineticsDegeneracyInterpretation,
     KineticsDeterminationTargetKind,
@@ -30,6 +32,7 @@ from app.db.models.common import (
     KineticsStandardStateConvention,
     KineticsUncertaintyKind,
     PressureContext,
+    RateTreatment,
     RecordReviewStatus,
     ScientificOriginKind,
 )
@@ -300,6 +303,39 @@ class KineticsBathGasBlock(BaseModel):
     mole_fraction: float
 
 
+class BarrierlessFileBlock(BaseModel):
+    """A file stored with a rate that has no saddle point. The bytes are served by digest, to signed-in callers."""
+
+    kind: KineticsArtifactKind
+    filename: str
+    sha256: str
+    bytes: int
+
+
+class BarrierlessTreatmentBlock(BaseModel):
+    """How a rate with no saddle point was obtained, as stated, and the files stored with it.
+
+    ``potential_basis`` is derived from ``method`` and states what the rate rests on: ``sampled_surface`` (VRC-TST),
+    ``scanned_path`` (a scan along the bond), ``model_potential`` (phase space theory or capture) or ``inherited``
+    (an inverse Laplace transform, which takes it from the rate it starts from). Only the fields of the stated method
+    are set. ``high_pressure_kinetics_ref`` is ``null`` for a transform whose rate the read profile withholds.
+    """
+
+    method: RateTreatment
+    potential_basis: Literal["sampled_surface", "scanned_path", "model_potential", "inherited"]
+    sampling_level_of_theory: LevelOfTheorySummary | None = None
+    correction_level_of_theory: LevelOfTheorySummary | None = None
+    correction_potential_used: bool | None = None
+    dynamical_correction_factor: float | None = None
+    potential_prefactor_hartree_bohr_n: float | None = None
+    potential_exponent: int | None = None
+    capture_model: CaptureModel | None = None
+    polarizability_angstrom3: float | None = None
+    dipole_debye: float | None = None
+    high_pressure_kinetics_ref: str | None = None
+    files: list[BarrierlessFileBlock] = Field(default_factory=list)
+
+
 class PressureCoverage(BaseModel):
     """Why a returned rate is applicable at the requested pressure.
 
@@ -533,6 +569,8 @@ class KineticsRecord(BaseModel):
     third_body_efficiencies: list[ThirdBodyEfficiencyBlock] | None = None
     #: The bath gas this rate was obtained for, where the depositor stated it; ``null`` otherwise.
     bath_gas: list[KineticsBathGasBlock] | None = None
+    #: How a rate with no saddle point was obtained and what is stored with it; ``null`` for every other rate.
+    barrierless: BarrierlessTreatmentBlock | None = None
     uncertainty: KineticsUncertainty
     temperature_coverage: TemperatureCoverage | None = None
     evidence_completeness: EvidenceCompletenessBreakdown
