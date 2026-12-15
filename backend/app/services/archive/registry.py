@@ -191,6 +191,11 @@ INCLUDED_TABLES: frozenset[str] = frozenset(
         "software_version_attestation",
         "software_version_attestation_calculation",
         "scientific_record_supersession",
+        # Stored selection orderings: curation configuration, append-only. The migration seeds the instance default
+        # (``tckdb_default`` v1) and its pointer (preseeded and retained, below); a restore hands back the source's
+        # user versions and which ordering is the default.
+        "selection_ordering",
+        "selection_ordering_default",
         "species",
         "species_entry",
         "species_entry_review",
@@ -411,8 +416,20 @@ PRESEEDED_TABLES: Mapping[
         ("name", "version"),
         frozenset({("torsion_basin", 1), ("torsion_basin", 2), ("torsion_basin", 3)}),
     ),
+    "selection_ordering": (
+        ("name", "version"),
+        frozenset({("tckdb_default", 1)}),
+    ),
+    "selection_ordering_default": (
+        ("scope",),
+        frozenset({("instance",)}),
+    ),
     **_catalogue_preseeds(),
 }
+
+# Append-only preseeded tables: a restore cannot delete the seed row (a trigger rejects it), so it keeps the target's
+# seed and skips the archived copy, which must be identical.
+RETAINED_PRESEEDED_TABLES: frozenset[str] = frozenset({"selection_ordering"})
 
 
 class ArchiveRegistryError(RuntimeError):
@@ -451,6 +468,10 @@ def validate_registry(metadata: MetaData) -> None:
         errors.append(
             f"migration-written tables must be excluded from the archive: {sorted(not_excluded)}"
         )
+
+    not_preseeded = RETAINED_PRESEEDED_TABLES - set(PRESEEDED_TABLES)
+    if not_preseeded:
+        errors.append(f"retained tables must be preseeded: {sorted(not_preseeded)}")
 
     for table_name, (identity_columns, _identities) in PRESEEDED_TABLES.items():
         table = metadata.tables.get(table_name)
@@ -494,6 +515,7 @@ __all__ = [
     "INCLUDED_TABLES",
     "MIGRATION_WRITTEN_TABLES",
     "PRESEEDED_TABLES",
+    "RETAINED_PRESEEDED_TABLES",
     "ArchiveRegistryError",
     "included_column_names",
     "included_tables_in_fk_order",

@@ -179,7 +179,14 @@ def _derived_energy(thermo: Thermo, unavailable: Collection[str] = ()) -> tuple[
         "importeds": calcs("imported"),
         "legacy_composites": calcs("composite", composite=False),
     }
-    derived = derive_levels(**{name: [info for _, info in items] for name, items in lists.items()})
+    derived = derive_levels(
+        opts=[info for _, info in lists["opts"]],
+        freqs=[info for _, info in lists["freqs"]],
+        sps=[info for _, info in lists["sps"]],
+        composites=[info for _, info in lists["composites"]],
+        importeds=[info for _, info in lists["importeds"]],
+        legacy_composites=[info for _, info in lists["legacy_composites"]],
+    )
     suppliers = level_suppliers(derived, **lists)
     return derived.energy_lot_id, suppliers["energy"][1]
 

@@ -44,6 +44,8 @@ dataset must never require a code release.
   version 1 reads as stale.
 - Thermo selection policy `h298_selection` is at 2 and the manifest format at 7: a manifest of an earlier format is not
   replayable. The manifest records the ordering with its rules.
+- Archives carry both ordering tables. A restore keeps the target's seeded `tckdb_default` row (an append-only table cannot be
+  cleared) and restores the other versions and the default pointer.
 - Migration `c7a4e9d2b6f1` (tables `selection_ordering` and `selection_ordering_default`, the seeded default). No new
   environment variable. `tckdb-schemas` 0.216.0 and `tckdb-client` 0.280.0. The CHEMKIN and Cantera export is unchanged.
 

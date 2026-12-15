@@ -148,6 +148,43 @@ def test_archive_round_trip_preserves_groups_merge_forwarding_and_memberships(db
     assert [m.end_reason.value for m in ended] == ["group_merged"]
 
 
+def test_archive_round_trip_keeps_the_seeded_ordering_and_restores_user_versions_and_the_default(db_session) -> None:
+    from app.db.models.common import SelectionOrderingAuthorKind
+    from app.db.models.selection_ordering import SelectionOrdering, SelectionOrderingDefault
+    from tckdb_schemas.selection_ordering import RULE_VOCABULARY_VERSION, rules_digest
+
+    rules = [{"kind": "deposited_at", "direction": "newest_first"}]
+    newest = SelectionOrdering(
+        name="archive_newest",
+        version=1,
+        author_kind=SelectionOrderingAuthorKind.instance,
+        rule_vocabulary_version=RULE_VOCABULARY_VERSION,
+        rules=rules,
+        rules_digest=rules_digest(rules),
+    )
+    db_session.add(newest)
+    db_session.flush()
+    newest_ref = newest.public_ref
+    seed = db_session.scalars(select(SelectionOrdering).where(SelectionOrdering.name == "tckdb_default")).one()
+    seed_id, seed_ref = seed.id, seed.public_ref
+    db_session.execute(
+        SelectionOrderingDefault.__table__.update().values(ordering_id=newest.id)
+    )
+    archive = io.BytesIO()
+    write_archive(db_session, archive)
+    _empty_archive_tables(db_session)
+    assert db_session.scalar(select(SelectionOrdering).where(SelectionOrdering.name == "archive_newest")) is None
+
+    restore_archive(db_session, io.BytesIO(archive.getvalue()))
+
+    restored = {row.name: row for row in db_session.scalars(select(SelectionOrdering))}
+    assert set(restored) == {"tckdb_default", "archive_newest"}
+    assert (restored["tckdb_default"].id, restored["tckdb_default"].public_ref) == (seed_id, seed_ref)
+    assert restored["archive_newest"].public_ref == newest_ref
+    default = db_session.scalars(select(SelectionOrderingDefault)).one()
+    assert default.ordering_id == restored["archive_newest"].id
+
+
 def test_archive_registry_fails_closed_without_execution_environment_manifest() -> None:
     """A newly classified immutable registry cannot silently fall out of archives."""
     from app.services.archive import registry

@@ -1010,6 +1010,7 @@ UNGATED_SUBJECTS: dict[str, str] = {
         ("DatasetReleaseSummary", "ReleaseSelectionRecord"),
         "dataset releases are exempt from the record floor and the evidence rule",
     ),
+    "SelectionOrderingCard": "a stored selection ordering is curation configuration, not a scientific record",
     "ArtifactIntegrityDigestSummary": "an integrity digest of a stored file; not a reviewed record",
     **dict.fromkeys(
         ("MethodCatalogueCard", "MethodCatalogueDetailRecord", "BasisSetCatalogueCard", "BasisSetCatalogueDetailRecord"),

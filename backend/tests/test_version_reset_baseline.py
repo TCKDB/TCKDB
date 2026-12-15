@@ -72,9 +72,10 @@ REGISTRIES: dict[str, Callable[[], VersionRegistry]] = {
 #: The thermo, kinetics, statmech and network selection formats moved up one: the population records ``reference_tier``.
 #: The kinetics format moved up one more: each candidate records the fitted pressure span of each ``multi_plog`` term.
 #: The statmech assessment semantics are at 4: a torsion the producer rejected does not make a record rotor-bearing.
+#: The thermo format is at 7: a manifest records the stored ordering the selection applied.
 EXPECTED: dict[str, int] = {
     "machine_review_payload_formats": 2,
-    "thermo_formats": 6,
+    "thermo_formats": 7,
     "thermo_semantics": 2,
     "kinetics_formats": 8,
     "kinetics_semantics": 2,
@@ -98,6 +99,7 @@ EXPECTED: dict[str, int] = {
 #: from the depositor's text, and a network's ``surface_key``. The rate-vs-thermo rubric is at 3: it skips participants
 #: without one shared enthalpy reference and a record that is one term of a summed rate. The review policy is at 2: an
 #: approval needs every source the record rests on approved.
+#: The thermo outlier rubric is at 2: it groups methods through the shared method grouping.
 EXPECTED_REF: dict[tuple[str, str], int] = {
     ("rubrics", "computed_calculation"): 2,
     ("rubrics", "computed_kinetics"): 2,
@@ -107,6 +109,7 @@ EXPECTED_REF: dict[tuple[str, str], int] = {
     ("rubrics", "computed_transport"): 2,
     ("rubrics", "computed_transition_state"): 3,
     ("rubrics", "thermo_kinetics_consistency"): 3,
+    ("rubrics", "thermo_outlier_comparison"): 2,
     ("document_formats", "tckdb.export"): 7,
     ("document_formats", "tckdb.ml"): 6,
     ("document_formats", "tckdb.dataset_release"): 5,

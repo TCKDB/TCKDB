@@ -55,6 +55,7 @@ from app.services.archive.registry import (
     EXCLUDED_TABLES,
     MIGRATION_WRITTEN_TABLES,
     PRESEEDED_TABLES,
+    RETAINED_PRESEEDED_TABLES,
     included_column_names,
     included_tables_in_fk_order,
 )
@@ -689,7 +690,23 @@ def _remove_target_preseeds(session: Session, tables) -> None:
 
     by_name = {table.name: table for table in tables}
     for table_name in reversed(tuple(PRESEEDED_TABLES)):
+        if table_name in RETAINED_PRESEEDED_TABLES:
+            continue
         session.execute(by_name[table_name].delete())
+
+
+def _without_retained_seeds(session: Session, table, rows: list[dict]) -> list[dict]:
+    """Drop archived rows the target already holds as retained seeds, after checking they are identical."""
+
+    kept = {row["id"]: row for row in session.execute(select(table)).mappings()}
+    remaining = []
+    for row in rows:
+        seed = kept.get(row["id"])
+        if seed is None:
+            remaining.append(row)
+        elif any(seed[name] != row[name] for name in row if name in seed and name != "created_at"):
+            raise ArchiveIntegrityError(f"Archived row differs from the target's seed in table {table.name!r}")
+    return remaining
 
 
 def _repair_sequences(session: Session, tables) -> None:
@@ -1008,6 +1025,10 @@ def restore_archive(
             rows = rows_by_table.get(table.name, [])
             if not rows:
                 continue
+            if table.name in RETAINED_PRESEEDED_TABLES:
+                rows = _without_retained_seeds(session, table, rows)
+                if not rows:
+                    continue
             if table.name == "calculation_artifact":
                 rows = [{**row, "uri": artifact_uris[row["sha256"]]} for row in rows]
                 for sha256 in sorted({row["sha256"] for row in rows}):
