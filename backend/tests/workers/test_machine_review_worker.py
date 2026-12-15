@@ -904,12 +904,43 @@ def test_a_known_tool_keeps_its_name_on_the_events(db_session, factory, local_st
     assert names == ["get_record", "get_record"]
 
 
-def test_a_budget_exhausted_job_keeps_the_tokens_it_spent_and_the_event_agrees(db_session, factory, local_stub):
+class _FakeClock:
+    """A monotonic clock the test moves by hand."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_a_budget_exhausted_job_keeps_the_tokens_it_spent_and_the_event_agrees(
+    db_session, factory, local_stub, monkeypatch
+):
+    import functools
+
+    from app.services.machine_review.agent import loop
+    from app.services.machine_review.agent.tools import ToolRegistry
+    from app.services.machine_review.providers import local
+
+    wall, left = 60, 0.25
+    # The budget reads a hand-moved clock, so a slow first reply cannot spend it; the clock jumps in the
+    # tool step, leaving the second call `left` seconds, which its delayed reply overruns.
+    clock = _FakeClock()
+    monkeypatch.setattr(local, "run_review_loop", functools.partial(loop.run_review_loop, clock=clock))
+    real_execute = ToolRegistry.execute
+
+    def execute(self, name, arguments_text):
+        result = real_execute(self, name, arguments_text)
+        clock.now = wall - left
+        return result
+
+    monkeypatch.setattr(ToolRegistry, "execute", execute)
     server, submission, job, settings_obj = _agent_job(
         db_session,
         local_stub,
-        [{"body": _tool_reply("calculation", "777")}, {"body": _pass_reply("x"), "delay": 1.5}, {"body": _pass_reply()}],
-        llm_precheck_run_wall_seconds=1,
+        [{"body": _tool_reply("calculation", "777")}, {"body": _pass_reply("x"), "delay": 3.0}, {"body": _pass_reply()}],
+        llm_precheck_run_wall_seconds=wall,
     )
     _local_cycle(factory, settings_obj)
     job = _reload(db_session, job)
@@ -917,6 +948,7 @@ def test_a_budget_exhausted_job_keeps_the_tokens_it_spent_and_the_event_agrees(d
     assert (job.tokens_in, job.tokens_out) == (100, 20)
     turns = [e.status_code for e in _events(db_session, job) if e.kind is K.model_turn]
     assert turns == ["ok", "budget_exhausted"]
+    assert len(server.requests) == 2
 
 
 def test_cancel_during_the_tool_phase_cancels_with_no_further_requests_and_no_audit_event(
