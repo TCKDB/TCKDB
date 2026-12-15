@@ -23,9 +23,10 @@ from app.db.models.common import (
 from app.db.models.energy_correction import EnergyCorrectionScheme
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.thermo import Thermo
+from app.services import method_groups
 from app.services.consistency import outlier_groups, thermo_outlier
-from app.services.consistency.outlier_groups import LevelFacts
 from app.services.consistency.record_checks import outcome_of_result
+from app.services.method_groups import LevelFacts
 from tests.services.scientific_read._factories import (
     attach_thermo_source_calculation,
     make_applied_energy_correction,
@@ -39,12 +40,15 @@ from tests.services.scientific_read._factories import (
 )
 
 O = ScientificCheckOutcome  # noqa: E741
-CC = outlier_groups.CC_BENCHMARK
-G4 = outlier_groups.COMPOSITE_OR_CC
-QB3 = outlier_groups.COMPOSITE_UNVALIDATED
-BAC = outlier_groups.DFT_BAC
-DFT = outlier_groups.DFT
-UNCLASSIFIED = outlier_groups.UNCLASSIFIED
+CC = method_groups.CC_BENCHMARK
+G4 = method_groups.COMPOSITE_OR_CC
+QB3 = method_groups.COMPOSITE_UNVALIDATED
+BAC = method_groups.DFT_BAC
+DFT = method_groups.DFT
+MRCI = method_groups.MULTIREFERENCE
+CORRELATED = method_groups.CORRELATED_WAVEFUNCTION
+SEMI = method_groups.SEMIEMPIRICAL
+UNCLASSIFIED = method_groups.UNCLASSIFIED
 
 
 def _lot(session, method, basis=None, pno: PnoTruncation | None = None) -> LevelOfTheory:
@@ -180,14 +184,28 @@ def _outcome(session, thermo):
         (LevelFacts("B3LYP", "6-31G(d)"), True, BAC),
         (LevelFacts("B3LYP", "6-31G(d)"), False, DFT),
         (LevelFacts("wB97X-D3", "def2-TZVP"), False, DFT),
-        (LevelFacts("MP2", "cc-pVTZ"), False, UNCLASSIFIED),
-        (LevelFacts("xtb"), False, UNCLASSIFIED),
+        (LevelFacts("MP2", "cc-pVTZ"), False, CORRELATED),
+        (LevelFacts("MP2", "cc-pVTZ"), True, CORRELATED),
+        (LevelFacts("CCSD", "cc-pVTZ"), False, CORRELATED),
+        (LevelFacts("QCISD(T)", "cc-pVTZ"), False, CORRELATED),
+        (LevelFacts("CCSDT(Q)", "cc-pVTZ"), False, G4),
+        (LevelFacts("MRCI+Q", "cc-pVTZ"), False, MRCI),
+        (LevelFacts("MRCI", "cc-pVTZ"), False, MRCI),
+        (LevelFacts("CASPT2", "cc-pVTZ"), False, MRCI),
+        (LevelFacts("NEVPT2", "def2-TZVP"), False, MRCI),
+        (LevelFacts("CASSCF", "cc-pVTZ"), False, MRCI),
+        (LevelFacts("xtb"), False, SEMI),
+        (LevelFacts("GFN2-xTB"), False, SEMI),
+        (LevelFacts("PM6"), False, SEMI),
+        (LevelFacts("UFF"), False, SEMI),
+        (LevelFacts("HF", "cc-pVTZ"), False, SEMI),
+        (LevelFacts("ROHF", "cc-pVTZ"), False, SEMI),
         (LevelFacts("some-new-method"), False, UNCLASSIFIED),
         (None, False, UNCLASSIFIED),
     ],
 )
 def test_classifier_assigns_groups(facts, bond, group):
-    assert outlier_groups.classify_level(facts, bond_correction=bond) == group
+    assert method_groups.classify_level(facts, bond_correction=bond) == group
 
 
 def test_the_table_is_the_decided_one():
@@ -197,6 +215,9 @@ def test_the_table_is_the_decided_one():
         QB3: 13.0,
         BAC: 20.0,
         DFT: 25.0,
+        MRCI: 8.0,
+        CORRELATED: 25.0,
+        SEMI: 25.0,
         UNCLASSIFIED: 25.0,
     }
 
@@ -208,6 +229,9 @@ def test_a_pair_takes_the_widest_tolerance_of_its_groups():
     assert outlier_groups.pair_tolerance([BAC, CC]) == 20.0
     assert outlier_groups.pair_tolerance([DFT, CC]) == 25.0
     assert outlier_groups.pair_tolerance([UNCLASSIFIED, CC]) == 25.0
+    assert outlier_groups.pair_tolerance([MRCI, CC]) == 8.0
+    assert outlier_groups.pair_tolerance([MRCI, DFT]) == 25.0
+    assert outlier_groups.pair_tolerance([SEMI, CC]) == 25.0
 
 
 # -- boundaries -------------------------------------------------------------------------------------------------
@@ -218,6 +242,8 @@ _GROUPS = [
     (QB3, 13.0, {"method": "CBS-QB3"}, {}),
     (BAC, 20.0, {"method": "B3LYP", "basis": "6-31G(d)"}, {"bond": True}),
     (DFT, 25.0, {"method": "wB97XD", "basis": "def2-TZVP"}, {}),
+    (MRCI, 8.0, {"method": "MRCI+Q", "basis": "cc-pVTZ"}, {}),
+    (SEMI, 25.0, {"method": "GFN2-xTB"}, {}),
 ]
 
 
@@ -243,6 +269,27 @@ def test_a_difference_under_the_tolerance_passes_and_is_still_reported(db_sessio
     outcome, payload = _outcome(db_session, under)
     assert outcome == (O.passed, "h298_within_tolerance_of_other_calculations")
     assert payload["difference_kj_mol"] == pytest.approx(tolerance - 0.01)
+
+
+def test_an_mrci_pair_ten_kj_apart_is_a_finding_and_names_the_rubric_version(db_session):
+    entry = _entry(db_session)
+    lot = _lot(db_session, "MRCI+Q", "cc-pVTZ")
+    _record(db_session, entry, lot, -100.0)
+    new = _record(db_session, entry, lot, -90.0)
+    result, payload = _run(db_session, new)
+    assert payload["group"] == MRCI and payload["tolerance_kj_mol"] == 8.0
+    assert payload["within_tolerance"] is False
+    assert (result.rubric.name, result.rubric.version) == ("thermo_outlier_comparison", 2)
+
+
+def test_an_xtb_pair_ten_kj_apart_is_within_its_tolerance(db_session):
+    entry = _entry(db_session)
+    lot = _lot(db_session, "GFN2-xTB")
+    _record(db_session, entry, lot, -100.0)
+    new = _record(db_session, entry, lot, -90.0)
+    outcome, payload = _outcome(db_session, new)
+    assert outcome[0] is O.passed
+    assert payload["group"] == SEMI and payload["tolerance_kj_mol"] == 25.0
 
 
 def test_a_pair_of_different_groups_uses_the_wider_tolerance(db_session):

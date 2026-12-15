@@ -98,6 +98,7 @@ __all__ = [
     "collect_wavefunction_reliability_warnings",
     "ideal_s_squared",
     "is_coupled_cluster_method",
+    "t1_above_closed_shell_threshold",
 ]
 
 #: The warning a closed-shell coupled-cluster calculation earns when its T1 is above the conventional rule of thumb.
@@ -165,15 +166,20 @@ class _CalculationFacts:
     spin: CalculationSpinDiagnostic | None
 
 
+def t1_above_closed_shell_threshold(method: str | None, multiplicity: int | None, t1: float | None) -> bool:
+    """True when the closed-shell T1 warning applies: multiplicity 1, a restricted coupled-cluster method, ``t1`` stored
+    and strictly above :data:`T1_CLOSED_SHELL_THRESHOLD`."""
+    if multiplicity != 1 or t1 is None or not is_coupled_cluster_method(method):
+        return False
+    return bool(t1 > T1_CLOSED_SHELL_THRESHOLD)
+
+
 def _t1_closed_shell(facts: _CalculationFacts) -> UploadWarning | None:
     """The closed-shell T1 warning, or ``None`` when any of its four conditions does not hold."""
-    if facts.multiplicity != 1 or facts.wavefunction is None:
+    t1 = facts.wavefunction.t1_diagnostic if facts.wavefunction is not None else None
+    if not t1_above_closed_shell_threshold(facts.method, facts.multiplicity, t1):
         return None
-    t1 = facts.wavefunction.t1_diagnostic
-    if t1 is None or not is_coupled_cluster_method(facts.method):
-        return None
-    if not t1 > T1_CLOSED_SHELL_THRESHOLD:
-        return None
+    assert t1 is not None
     return UploadWarning.from_code(
         field="wavefunction_diagnostic.t1_diagnostic",
         code=W_T1_DIAGNOSTIC_ABOVE_CLOSED_SHELL_THRESHOLD,

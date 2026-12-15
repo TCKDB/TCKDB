@@ -2,8 +2,10 @@
 
 **This is a classification, not a measure of accuracy.** A family or rung says what kind of method a name is. It does
 not say how good the method is. The rung ladder covers density functionals only, so a wavefunction or composite method
-sits outside it, and how accurate any method is depends on the property and the system. Nothing in TCKDB orders, ranks,
-breaks a tie with, defaults to or labels "best" by a family or a rung. It is a filter fact and nothing else.
+sits outside it, and how accurate any method is depends on the property and the system. A family or a rung is a filter
+fact. The method group the server derives from it (``services/method_groups.py``) is what the outlier tolerance reads
+and what a stored selection ordering's ``method_group`` rule places in tiers; nothing else orders, ranks, breaks a tie
+with, defaults to or labels "best" by a family or a rung.
 
 The classification is **derived** from ``level_of_theory.method`` at read time. Nothing is stored, so changing the table
 needs no migration and re-classifies every level at once. It is versioned the way every versioned thing here is: a

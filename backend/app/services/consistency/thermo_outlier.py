@@ -1,7 +1,7 @@
 """A computed formation enthalpy against the other calculation-backed values of the same species entry.
 
 The comparison value is the median of the other values (the value itself when there is one). The method groups of the
-record and of every value it is compared with decide the tolerance (:mod:`.outlier_groups`); the tolerance only decides
+record and of every value it is compared with decide the tolerance (:mod:`.outlier_groups`, over the groups of :mod:`app.services.method_groups`); the tolerance only decides
 whether the difference is reported as a finding. Every difference is stored, and the check never ranks, hides, selects or
 changes a value. Only values with the same stated enthalpy reference and the same stated thermodynamic target are
 compared.
@@ -19,30 +19,20 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import aliased, joinedload, object_session, selectinload
+from sqlalchemy.orm import joinedload, object_session, selectinload
 
 from app.db.models.common import (
-    CalculationType,
-    EnergyCorrectionApplicationRole,
-    EnergyCorrectionSchemeKind,
     RecordReviewStatus,
     ScientificOriginKind,
     SubmissionRecordType,
 )
-from app.db.models.composite_scheme import (
-    CompositeScheme,
-    CompositeSchemeTerm,
-    CompositeSchemeTermInput,
-    LevelOfTheoryComposite,
-)
 from app.db.models.energy_correction import AppliedEnergyCorrection
-from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.record_review import RecordReview
 from app.db.models.thermo import Thermo, ThermoSourceCalculation
-from app.services.calculation_levels import RoleCalcInfo, derive_levels
+from app.services import method_groups
 from app.services.consistency import outlier_groups
 from app.services.consistency.core import AdvisoryResult, encoded, finding, snapshot, thermo_inputs
-from app.services.consistency.outlier_groups import LevelFacts
+from app.services.method_groups import LevelFacts
 from app.services.trust.rubrics import THERMO_OUTLIER_COMPARISON
 
 RUNNER = "thermo_outlier_comparison"
@@ -64,12 +54,6 @@ MAX_LISTED_CORRECTIONS = 6
 #: A finding cites at most 20 refs: the record, its species entry and these.
 _MAX_CITED_PEERS = 18
 
-_BOND_KINDS = frozenset({EnergyCorrectionSchemeKind.bac_petersson, EnergyCorrectionSchemeKind.bac_melius})
-_ATOM_KINDS = frozenset(
-    {EnergyCorrectionSchemeKind.atom_energy, EnergyCorrectionSchemeKind.atom_hf, EnergyCorrectionSchemeKind.atom_thermal}
-)
-
-
 @dataclass(frozen=True)
 class _Value:
     """One thermo record as the comparison reads it."""
@@ -77,7 +61,7 @@ class _Value:
     thermo: Thermo
     ref: str
     h298: float | None
-    group: str = outlier_groups.UNCLASSIFIED
+    group: str = method_groups.UNCLASSIFIED
     corrections: tuple[dict[str, str], ...] = ()
     level: dict[str, Any] | None = None
 
@@ -106,90 +90,11 @@ def _is_calculation_backed(thermo: Thermo) -> bool:
     return thermo.scientific_origin is ScientificOriginKind.computed and bool(thermo.source_calculations)
 
 
-def _energy_lot_id(thermo: Thermo) -> int | None:
-    """The level of theory the record's energy is at, derived from its own role links."""
-    by_role: dict[str, dict[int, Any]] = {}
-    for link in thermo.source_calculations:
-        by_role.setdefault(link.role.value, {})[link.calculation_id] = link.calculation
-
-    def calcs(role: str, *, composite: bool | None = None) -> list[RoleCalcInfo]:
-        found = sorted(by_role.get(role, {}).values(), key=lambda calc: calc.id)
-        if composite is not None:
-            found = [c for c in found if (c.type == CalculationType.composite) is composite]
-        return [RoleCalcInfo(lot_id=c.lot_id) for c in found]
-
-    return derive_levels(
-        opts=calcs("opt"),
-        freqs=calcs("freq"),
-        sps=calcs("sp"),
-        composites=calcs("composite", composite=True),
-        importeds=calcs("imported"),
-        legacy_composites=calcs("composite", composite=False),
-    ).energy_lot_id
-
-
-def _level_facts(session, lot_ids: set[int]) -> dict[int, LevelFacts]:
-    if not lot_ids:
-        return {}
-    bound: dict[int, tuple[str, list[str]]] = {}
-    inputs = aliased(LevelOfTheory)
-    for lot_id, kind, method in session.execute(
-        select(LevelOfTheoryComposite.level_of_theory_id, CompositeScheme.kind, inputs.method)
-        .join(CompositeScheme, CompositeScheme.id == LevelOfTheoryComposite.scheme_id)
-        .outerjoin(CompositeSchemeTerm, CompositeSchemeTerm.scheme_id == CompositeScheme.id)
-        .outerjoin(CompositeSchemeTermInput, CompositeSchemeTermInput.term_id == CompositeSchemeTerm.id)
-        .outerjoin(inputs, inputs.id == CompositeSchemeTermInput.level_of_theory_id)
-        .where(LevelOfTheoryComposite.level_of_theory_id.in_(lot_ids))
-    ):
-        entry = bound.setdefault(lot_id, (kind.value, []))
-        if method is not None:
-            entry[1].append(method)
-    facts: dict[int, LevelFacts] = {}
-    for lot in session.scalars(select(LevelOfTheory).where(LevelOfTheory.id.in_(lot_ids))):
-        kind, methods = bound.get(lot.id, (None, []))
-        facts[lot.id] = LevelFacts(
-            method=lot.method,
-            basis=lot.basis,
-            pno_truncation=lot.pno_truncation.value if lot.pno_truncation is not None else None,
-            scheme_kind=kind,
-            scheme_inputs=tuple(sorted(methods)),
-        )
-    return facts
-
-
-def _correction_role(correction: AppliedEnergyCorrection) -> str | None:
-    kind = correction.scheme.kind
-    if correction.application_role is EnergyCorrectionApplicationRole.bac_total or kind in _BOND_KINDS:
-        return "bond"
-    if correction.application_role is EnergyCorrectionApplicationRole.aec_total or kind in _ATOM_KINDS:
-        return "atom"
-    return None
-
-
-def _attributed(thermo: Thermo, lot_id: int | None, corrections: list[AppliedEnergyCorrection]) -> list[dict[str, str]]:
-    """The atom and bond corrections that rest on this record's own calculations or on its energy level.
-
-    A correction is stored against the species entry, shared by every record of it, so one that names neither a
-    calculation of this record nor this record's energy level is not attributed to it.
-    """
-    calc_ids = {link.calculation_id for link in thermo.source_calculations}
-    found: set[tuple[str, str, str]] = set()
-    for correction in corrections:
-        role = _correction_role(correction)
-        if role is None:
-            continue
-        by_calculation = correction.source_calculation_id in calc_ids
-        by_level = lot_id is not None and correction.scheme.level_of_theory_id == lot_id
-        if by_calculation or by_level:
-            found.add((role, correction.scheme.kind.value, correction.scheme.public_ref))
-    return [{"kind": kind, "role": role, "scheme": ref} for role, kind, ref in sorted(found)]
-
-
 def _value(thermo: Thermo, context: _Context) -> _Value:
-    lot_id = _energy_lot_id(thermo)
-    corrections = _attributed(thermo, lot_id, context.corrections)
+    lot_id = method_groups.energy_lot_id(thermo)
+    corrections = method_groups.attributed_corrections(thermo, lot_id, context.corrections)
     facts = context.facts.get(lot_id) if lot_id is not None else None
-    group = outlier_groups.classify_level(facts, bond_correction=any(c["role"] == "bond" for c in corrections))
+    group = method_groups.classify_level(facts, bond_correction=any(c["role"] == "bond" for c in corrections))
     level = None
     if facts is not None:
         level = {
@@ -248,7 +153,7 @@ def _context(session, record: Thermo, peers: list[Thermo]) -> _Context:
             .order_by(AppliedEnergyCorrection.id)
         )
     )
-    context.facts = _level_facts(session, {lot for t in everyone if (lot := _energy_lot_id(t)) is not None})
+    context.facts = method_groups.level_facts(session, {lot for t in everyone if (lot := method_groups.energy_lot_id(t)) is not None})
     if peers:
         context.statuses = {
             row.record_id: row.status
