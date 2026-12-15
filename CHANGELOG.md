@@ -25,6 +25,52 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend and schemas: a computed rate with no saddle point states what backs it (Unreleased)
+
+- A kinetics fit in the computed-reaction bundle may carry `barrierless`: its `method` (`vrc_tst`, `variational_tst_scan`,
+  `phase_space_theory`, `capture` or `inverse_laplace_transform`) and what that method needs. VRC-TST: the MESS input and the flux
+  file (stored, not parsed; the flux file names its `mess_barrier_label`), the sampling level, the correction level (a level of
+  theory or `none`) and the correction factor, `0 < f <= 1` (`1.0` is none applied). A scanned variational rate: its
+  `path_coordinate` and at least two `reaction_path_point` calculations of the adduct, each with a `path_ordinal` and a
+  `path_coordinate_angstrom`; a relaxed scan (`reaction_path_scan`) is an optional extra. Phase space theory: `potential_prefactor_au`
+  and `potential_exponent` (above 2), with an optional `tst_level` and `prefactor_source`. Capture: the model parameters. An inverse
+  Laplace transform: the high-pressure-limit rate it starts from, cited by public ref and itself backed.
+- Optional stored files: `vrc_sampling_template`, `vrc_tst_input`, `vrc_dividing_surfaces`, `vrc_structure_input`, `vrc_raw_flux`
+  and `mess_output`. Optional `sampling_relative_error`. A flux file without a master-equation input is not a rate. One rate is one barrier: its flux files name one `mess_barrier_label`.
+- The symmetry factor given to the master-equation program is stated with its parts (`fragment_symmetry_numbers`,
+  `identical_fragments`, `facets_sampled`, `facets_total`, `master_equation_symmetry_factor`). A value that is neither the product
+  of the parts nor that product divided by the correction factor is accepted with `kinetics_barrierless_symmetry_factor_mismatch`.
+  Identical fragments have equal symmetry numbers and no more facets are sampled than the surface has.
+  The check is `tckdb_schemas.barrierless_symmetry.barrierless_symmetry_warnings`, shared with producers.
+- A record that leaves out an item its method needs is accepted with a coded warning and an evidence gap. It stays reference
+  tier and cannot be approved, selected or released until it is deposited complete. A complete record is calculation-backed
+  without a transition state. Only contradictions are refused: a saddle point, tunneling or a non-computed origin beside a
+  barrierless method, a method of a saddle-point path, a field of another method, a correction factor outside `(0, 1]`, a flux
+  file without its label or another file with one or with two labels, a symmetry factor without its parts or contradicting them, a
+  path coordinate outside the adduct's atoms, or a path point without its ordinal and value.
+- The files are listed on the kinetics read as `barrierless.files` and served by digest at
+  `/scientific/artifacts/{sha256}/download` to signed-in callers. The read gives `barrierless.potential_basis`
+  (`sampled_surface`, `scanned_path`, `model_potential` or `inherited`), the path points and the coordinate.
+- The rubric `computed_kinetics` is at 3: it adds `barrierless_method_requirements_met` and the warning
+  `barrierless_rate_rests_on_sampled_potential` (phase space theory and capture; not applicable to an inverse Laplace transform), and the
+  transition-state checks do not apply to a rate with no saddle point. The rubric pins are re-pinned: `computed_kinetics` for the
+  version bump, the other eight without one (their verdicts are unchanged).
+- Network solves share the treatment names (`vrc_tst`, `variational_tst_scan`, `capture` join `rrkm`, `variational_tst`,
+  `phase_space_theory` and `inverse_laplace_transform`); the backend enum `NetworkChannelRateTreatment` is now `RateTreatment`. A solve does not cite the evidence
+  of a barrierless path. A network path states `vrc_tst`, `variational_tst_scan` or `capture` only without a `transition_state_key`
+  (`kinetics_barrierless_with_transition_state`).
+- A capture rate of a reaction with no charged species is accepted with the warning
+  `kinetics_barrierless_capture_without_charged_fragment`, and a phase-space-theory rate whose prefactor is `estimated` with
+  `kinetics_barrierless_prefactor_estimated`; neither holds the record back. The rubric `computed_kinetics` adds the warning check
+  `barrierless_rate_rests_on_estimated_potential`.
+- The data licence of an inverse-Laplace-transform record follows the rate it cites, so a restricted program that only the cited
+  rate's calculations ran in is carried onto it.
+- Migration `153b3e08e506`: tables `kinetics_barrierless_treatment` and `kinetics_artifact`; path point columns on
+  `kinetics_source_calculation`; the enum type `network_channel_rate_treatment` becomes `rate_treatment` with three values added;
+  `reaction_path_scan` and `reaction_path_point` join `kinetics_calc_role`; the evidence gaps gain the barrierless values; the
+  approval-sources trigger follows a rate's cited high-pressure-limit rate. No new environment variable.
+- `tckdb-schemas` 0.219.0, `tckdb-client` 0.283.0 (window `>=0.219,<0.220`).
+
 ## Backend: stored, versioned selection orderings order thermo selection (Unreleased)
 
 - A selection ordering is a named, versioned, append-only record: a list of rules from a closed vocabulary (`review_rank`,

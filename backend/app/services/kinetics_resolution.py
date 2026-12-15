@@ -68,6 +68,7 @@ _TYPE_PHRASE_ORDER: tuple[CalculationType, ...] = (
     CalculationType.composite,
     CalculationType.freq,
     CalculationType.irc,
+    CalculationType.scan,
 )
 
 
@@ -102,6 +103,16 @@ _KINETICS_ROLE_COMPATIBILITY: dict[
     KineticsCalculationRole.irc: {
         "calculation_types": frozenset({CalculationType.irc}),
         "owner": "transition_state_entry",
+    },
+    # The relaxed scan along the forming or breaking bond of a rate with no saddle point.
+    KineticsCalculationRole.reaction_path_scan: {
+        "calculation_types": frozenset({CalculationType.scan}),
+        "owner": "species_entry",
+    },
+    # One point of the path of a variational rate with no saddle point: its geometry and projected frequencies.
+    KineticsCalculationRole.reaction_path_point: {
+        "calculation_types": frozenset({CalculationType.freq}),
+        "owner": "species_entry",
     },
     # master_equation and fit_source are intentionally unrestricted in v0.
     # They are broad provenance roles for analysis/fitting workflows whose

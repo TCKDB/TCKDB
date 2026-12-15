@@ -115,7 +115,9 @@ def test_both_gaps_are_named_in_the_order_of_the_enum(db_session) -> None:
     thermo = _thermo(db_session, target=None)
     _point_h(db_session, thermo)
     assert _gaps(db_session, thermo) == (TARGET, REFERENCE)
-    assert list(EvidenceGap) == [TARGET, REFERENCE]
+    members = list(EvidenceGap)
+    assert members[:2] == [TARGET, REFERENCE]
+    assert all(gap.value.startswith("kinetics_barrierless_") for gap in members[2:])
 
 
 def test_an_entropy_and_heat_capacity_only_thermo_has_no_reference_gap(db_session) -> None:

@@ -184,7 +184,9 @@ warning on the solve record; a `reported` solve is not asked.
   `network_solve_resolution_not_stated`.
 - **Path treatment.** `solve.channel_treatments[]` names a path by `channel_key`, `micro_reaction_key` and
   `transition_state_key` (null for a barrierless path) and gives its `treatment`: `rrkm`, `variational_tst`,
-  `phase_space_theory` or `inverse_laplace_transform`. A barrierless path without an entry:
+  `variational_tst_scan`, `vrc_tst`, `phase_space_theory`, `capture` or `inverse_laplace_transform`. The solve states
+  the treatment only; what backs a barrierless rate (the MESS input and flux file of a VRC-TST rate, the scan, the model
+  parameters) is deposited on the rate's own kinetics record. A barrierless path without an entry:
   `network_channel_barrierless_treatment_not_stated`. State the forward and the reverse channel of a path separately
   and with the same treatment.
 

@@ -35,6 +35,7 @@ from app.db.models.common import (
     ArtifactStorageEncoding,
 )
 from app.db.models.external_source import ExternalSourceRecord
+from app.db.models.kinetics import KineticsArtifact
 from app.services import artifact_storage
 from app.services.artifact_storage import (
     _MISSING_OBJECT_CODES,
@@ -292,7 +293,12 @@ def _finish(sha256: str, *, client, bucket: str, session_factory: SessionFactory
                 return CompactionOutcome.deferred
             if _has_rows(session, sha256, ArtifactStorageEncoding.identity):
                 return CompactionOutcome.deferred
-            referenced_elsewhere = session.scalar(select(exists().where(ExternalSourceRecord.content_sha256 == sha256)))
+            referenced_elsewhere = session.scalar(
+                select(
+                    exists().where(ExternalSourceRecord.content_sha256 == sha256)
+                    | exists().where(KineticsArtifact.sha256 == sha256)
+                )
+            )
             removed = False
             raw_key = stored_object_key(sha256, ArtifactStorageEncoding.identity)
             if _has_rows(session, sha256, ArtifactStorageEncoding.zstd) and not referenced_elsewhere:

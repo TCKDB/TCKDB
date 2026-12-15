@@ -379,6 +379,22 @@ _DYNAMIC = {
     # kinetics_arrhenius.judge_arrhenius_sum, whose findings the request-warnings collectors wrap
     "kinetics_arrhenius_sum_near_cancellation",
     "kinetics_arrhenius_sum_not_positive_in_window",
+    # kinetics_barrierless.barrierless_warnings: one warning per EvidenceGap value the derivation names for the record
+    "kinetics_barrierless_mess_input_missing",
+    "kinetics_barrierless_flux_file_missing",
+    "kinetics_barrierless_sampling_level_not_stated",
+    "kinetics_barrierless_correction_level_not_stated",
+    "kinetics_barrierless_correction_factor_not_stated",
+    "kinetics_barrierless_path_points_not_linked",
+    "kinetics_barrierless_path_coordinate_not_stated",
+    "kinetics_barrierless_model_parameters_not_stated",
+    "kinetics_barrierless_high_pressure_rate_not_cited",
+    "kinetics_barrierless_high_pressure_rate_not_backed",
+    # kinetics_barrierless._symmetry_warnings, whose code comes from tckdb_schemas.barrierless_symmetry
+    "kinetics_barrierless_symmetry_factor_mismatch",
+    # kinetics_barrierless.barrierless_warnings, from the constants of the service module
+    "kinetics_barrierless_capture_without_charged_fragment",
+    "kinetics_barrierless_prefactor_estimated",
 }
 
 #: Block-tier findings share the producer: they refuse the payload and never reach a read.
@@ -435,17 +451,33 @@ def test_the_dynamic_code_list_is_exactly_what_the_code_tables_hold():
     Every ``W_*`` string constant of the modules that choose a code at run time, and every value of the code
     tables, that the literal sweep did not reach must be listed; and nothing may be listed that no module defines.
     """
-    from tckdb_schemas import stationary_point
+    from tckdb_schemas import barrierless_symmetry, stationary_point
     from tckdb_schemas.fragments import kinetics_arrhenius, refs
 
-    from app.services import hessian_extraction, upload_reconciliation
+    from app.api.code_catalogue import catalogued_codes
+    from app.db.models.common import EvidenceGap
+    from app.services import hessian_extraction, kinetics_barrierless, upload_reconciliation
     from app.services.composite_result_resolution import _DEPOSITED_AS_WARNING_CODE
 
     defined: set[str] = set()
-    for module in (refs, stationary_point, hessian_extraction, upload_reconciliation, kinetics_arrhenius):
+    for module in (
+        refs,
+        stationary_point,
+        hessian_extraction,
+        upload_reconciliation,
+        kinetics_arrhenius,
+        barrierless_symmetry,
+    ):
         defined |= {value for name, value in vars(module).items() if name.startswith("W_") and isinstance(value, str)}
     defined |= set(upload_reconciliation._DEDUCTION_WARNING_CODES.values())
     defined |= set(_DEPOSITED_AS_WARNING_CODE.values())
+    defined |= {gap.value for gap in EvidenceGap if gap.value.startswith("kinetics_barrierless_")}
+    # Every W_ constant of the service module is a warning code unless the API catalogue lists it as a refusal.
+    defined |= {
+        value
+        for name, value in vars(kinetics_barrierless).items()
+        if name.startswith("W_") and isinstance(value, str)
+    } - catalogued_codes()
 
     unreached = (defined - _swept_codes()) - _BLOCK_ONLY
     assert unreached <= _DYNAMIC, f"a code chosen at run time is missing from _DYNAMIC: {sorted(unreached - _DYNAMIC)}"

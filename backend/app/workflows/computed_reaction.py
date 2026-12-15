@@ -128,6 +128,7 @@ from app.services.hessian_extraction import (
 from app.services.input_geometry_extraction import (
     try_extract_input_geometry_from_artifact_upload,
 )
+from app.services.kinetics_barrierless import barrierless_warnings, persist_barrierless_treatment
 from app.services.kinetics_bath_gas import persist_kinetics_bath_gas
 from app.services.kinetics_declaration_resolution import (
     assert_kinetics_declaration_columns,
@@ -1927,6 +1928,7 @@ def persist_computed_reaction_upload(
     canonical_product_keys = list(request.product_keys)
 
     kinetics_ids = []
+    barrierless_records: list[tuple[int, str]] = []
     for kin_index, kin in enumerate(request.kinetics):
         # If the fit's participant ordering matches the bundle's canonical
         # direction exactly, reuse ``canonical_reaction_entry`` rather than
@@ -2239,6 +2241,8 @@ def persist_computed_reaction_upload(
                         kinetics_id=kinetics.id,
                         calculation_id=calc_id,
                         role=entry.role,
+                        path_ordinal=entry.path_ordinal,
+                        path_coordinate_angstrom=entry.path_coordinate_angstrom,
                     )
                 )
                 kin_energy_links.append(RoleLink(entry.role.value, source_calc))
@@ -2278,6 +2282,18 @@ def persist_computed_reaction_upload(
                         RoleLink(role.value, session.get(Calculation, sp_calc_ids[0]))
                     )
 
+        if kin.barrierless is not None:
+            session.flush()
+            persist_barrierless_treatment(
+                session,
+                kinetics,
+                kin.barrierless,
+                reaction_id=kin_entry.reaction_id,
+                created_by=created_by,
+                field=f"{kin_field_prefix}barrierless",
+            )
+            barrierless_records.append((kinetics.id, f"{kin_field_prefix}barrierless"))
+
         # A declared level must not contradict the energies this record links (the
         # same check thermo and statmech apply; nothing is inferred when none is linked).
         assert_kinetics_energy_level_consistency(kin_energy_links, kin_declared_energy_lot)
@@ -2293,6 +2309,7 @@ def persist_computed_reaction_upload(
             )
 
     session.flush()
+    sp_energy_warnings.extend(barrierless_warnings(session, barrierless_records))
 
     review_targets.extend(
         RecordRef(SubmissionRecordType.kinetics, kid) for kid in kinetics_ids

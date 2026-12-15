@@ -65,6 +65,7 @@ READING_ORDER: tuple[str, ...] = (
     "Formation enthalpy at 0 K and 298 K",
     "Sign of an Arrhenius expression",
     "A term of a summed rate",
+    "A rate with no saddle point",
 )
 
 

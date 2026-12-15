@@ -76,10 +76,10 @@ _DIGEST = MachineReviewContextDigest(context_hash="c" * 64, context_schema_versi
 _PROMPT = ACTIVE_MACHINE_REVIEW_PROMPT
 
 #: What each reviewer-family record type must store: exactly its own rubric (every rubric is at version 2 except the
-#: transition-state one, at 3: its qualifying refs are listed in the structure administrative key).
+#: transition-state and computed-kinetics ones, at 3: its qualifying refs are listed in the structure administrative key).
 _REVIEWER_RECIPES = {
     "calculation": VersionRef(name="computed_calculation", version=2),
-    "kinetics": VersionRef(name="computed_kinetics", version=2),
+    "kinetics": VersionRef(name="computed_kinetics", version=3),
     "thermo": VersionRef(name="computed_thermo", version=2),
     "statmech": VersionRef(name="computed_statmech", version=2),
     "transport": VersionRef(name="computed_transport", version=2),

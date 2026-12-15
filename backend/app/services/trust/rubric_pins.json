@@ -4,31 +4,31 @@
   "algorithm": 6,
   "pins": {
     "computed_calculation": {
-      "2": "d3f3819316df277ebf13a4e2696d6919374d3abb13f8606fa53d89b93e1256f2"
+      "2": "e287a760b585e6625d09f123ab7b9351b2eada598641a37d2126f656bc4a0162"
     },
     "computed_kinetics": {
-      "2": "4cb747ed528ca677566216e2aaaa7641a4b32a0e611b3bdbc5aabb9770ed02c7"
+      "3": "6bed85728cb5804d1c1fcf8c1dc6e8198439ac96ad6e3453b0e2d47ab819e527"
     },
     "computed_statmech": {
-      "2": "c34bc555a1384a876fbbcd181d7f2a1981b6b1112b6a742a17bae12fe35e3f4f"
+      "2": "32560891cc9db0a83d4f74e5a1e2475b66cfb4ddf8be6c3666ffa7cf3eaf4df7"
     },
     "computed_thermo": {
-      "2": "58cb9fea3ab2f4d35e2c00a64b3461db1e1e1e2672d7c40a0625803000e82ebf"
+      "2": "9d9250fcbf2b2fe95030e0ca5bde3c5c47046842c4c4f92d01c0d70736a06891"
     },
     "computed_transition_state": {
-      "3": "7c0b1f295185c44599e9eca3288dbe9182aaa1e07924d123f10becba8dd2eba3"
+      "3": "18b750efe173622bdeb4c716e84bde8a792bc2afdbed67a0059c4e3ea83f2ac9"
     },
     "computed_transport": {
-      "2": "b1eada314a31b25be571028244ad022171609e387476f676869858756cf12677"
+      "2": "a7f0133c323fc4d5667c56e8ab480a1d70fa5bcbf76655cc4e00015d0c1cfc2d"
     },
     "computed_ts_statmech": {
-      "2": "8b1bbc21ab6e276870ef81f819ad8f4f596f987d466b2f0e157c3cca8fea74af"
+      "2": "465bb1230ba781f42feb67fd93e84d375802461e4447b8215f90258c5c6ca154"
     },
     "tckdb_reproducibility": {
-      "1": "1e3be15959b9e6b75dc72ed4e048b07f33cecfa714ca47585706e78859ff28eb"
+      "1": "815dcfc36b3437b9324efd8484b3440151376aed3bb7d459e6bee2de35f0f7cd"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "1935a6eb35006ce5c850f0a0f3d140422c0c0b97b723cbb6166f672367593a16"
+      "1": "0a84ddf4fc85740342d6c033a53562e86a72831b46a4a56932267271a99254d7"
     }
   },
   "unbumped_overrides": [
@@ -1092,6 +1092,46 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "The closed-shell T1 test moved into a shared function; the warning it raises is unchanged."
+    },
+    {
+      "name": "computed_calculation",
+      "version": 2,
+      "reason": "gained the enum classes KineticsArtifactKind, KineticsCalculationRole, PstTstLevel, PstPrefactorSource, RateTreatment and CaptureModel, which the fingerprint walk reaches whole (new members and new classes); no check or grading rule of this rubric reads them, so its verdicts are unchanged"
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "gained the enum classes KineticsArtifactKind, KineticsCalculationRole, PstTstLevel, PstPrefactorSource, RateTreatment and CaptureModel, which the fingerprint walk reaches whole (new members and new classes); no check or grading rule of this rubric reads them, so its verdicts are unchanged"
+    },
+    {
+      "name": "computed_thermo",
+      "version": 2,
+      "reason": "gained the enum classes KineticsArtifactKind, KineticsCalculationRole, PstTstLevel, PstPrefactorSource, RateTreatment and CaptureModel, which the fingerprint walk reaches whole (new members and new classes); no check or grading rule of this rubric reads them, so its verdicts are unchanged"
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "the evidence-gap message of a variational rate changed (its path points and coordinate replace the scan), and the enum classes KineticsArtifactKind, KineticsCalculationRole, PstTstLevel, PstPrefactorSource, RateTreatment, CaptureModel and EvidenceGap, which the fingerprint walk reaches whole (new members and new classes); the transition-state rubric reads the gap messages, and its verdicts are unchanged"
+    },
+    {
+      "name": "computed_transport",
+      "version": 2,
+      "reason": "gained the enum classes KineticsArtifactKind, KineticsCalculationRole, PstTstLevel, PstPrefactorSource, RateTreatment and CaptureModel, which the fingerprint walk reaches whole (new members and new classes); no check or grading rule of this rubric reads them, so its verdicts are unchanged"
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "gained the enum classes KineticsArtifactKind, KineticsCalculationRole, PstTstLevel, PstPrefactorSource, RateTreatment and CaptureModel, which the fingerprint walk reaches whole (new members and new classes); no check or grading rule of this rubric reads them, so its verdicts are unchanged"
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "gained the enum classes KineticsArtifactKind, KineticsCalculationRole, PstTstLevel, PstPrefactorSource, RateTreatment and CaptureModel, which the fingerprint walk reaches whole (new members and new classes); no check or grading rule of this rubric reads them, so its verdicts are unchanged"
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "gained the enum classes KineticsArtifactKind, KineticsCalculationRole, PstTstLevel, PstPrefactorSource, RateTreatment and CaptureModel, which the fingerprint walk reaches whole (new members and new classes); no check or grading rule of this rubric reads them, so its verdicts are unchanged"
     }
   ]
 }

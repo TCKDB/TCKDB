@@ -220,7 +220,7 @@ def test_full_include_trust_attaches_kinetics_trust(client, db_session):
     assert trust is not None
     assert trust["review_status"] == "approved"
     assert trust["evidence"]["rubric"] == "computed_kinetics"
-    assert trust["evidence"]["rubric_version"] == 2
+    assert trust["evidence"]["rubric_version"] == 3
     assert trust["llm_precheck"] == {
         "enabled": False,
         "label": "not_run",

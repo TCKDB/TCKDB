@@ -127,12 +127,25 @@ def _read_by_current_review_code(engine) -> None:
     """Stand in for upgrading with the release before the evidence-gaps revision first.
 
     The step restamps kinetics evidence through the application of the revision's own time. The application now reads
-    ``record_review.evidence_gaps`` and ``gaps_changed_at``, which only later revisions add, so a populated database below this revision
-    cannot go straight to head; it takes a release that predates the column first.
+    ``record_review.evidence_gaps`` and ``gaps_changed_at`` and the barrierless tables, which only later revisions add,
+    so a populated database below this revision cannot go straight to head; it takes a release that predates them first.
     """
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE record_review ADD COLUMN evidence_gaps text[]"))
         conn.execute(text("ALTER TABLE record_review ADD COLUMN gaps_changed_at timestamp"))
+        # The barrierless tables and path columns of ``153b3e08e506``, which the same application reads.
+        conn.execute(
+            text(
+                "CREATE TABLE kinetics_barrierless_treatment (kinetics_id bigint, method text, "
+                "sampling_level_of_theory_id bigint, correction_level_of_theory_id bigint, correction_none boolean, "
+                "dynamical_correction_factor double precision, path_coordinate_atom_1 smallint, "
+                "pst_potential_prefactor_au double precision, pst_potential_exponent smallint, capture_model text, "
+                "capture_polarizability_angstrom3 double precision, capture_dipole_debye double precision, "
+                "high_pressure_kinetics_id bigint)"
+            )
+        )
+        conn.execute(text("CREATE TABLE kinetics_artifact (kinetics_id bigint, kind text)"))
+        conn.execute(text("ALTER TABLE kinetics_source_calculation ADD COLUMN path_ordinal smallint"))
 
 
 def _upgrade(env):

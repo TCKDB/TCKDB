@@ -67,6 +67,18 @@ def _source_task_table(engine, *, present: bool) -> None:
             conn.execute(text("DROP TABLE record_source_task"))
 
 
+def _barrierless_tables(engine, *, present: bool) -> None:
+    """Stands in for the tables ``153b3e08e506`` adds, which the deletion lists among a rate's rows and citations."""
+    with engine.begin() as conn:
+        if present:
+            conn.execute(
+                text("CREATE TABLE kinetics_barrierless_treatment (kinetics_id bigint, high_pressure_kinetics_id bigint)")
+            )
+            conn.execute(text("CREATE TABLE kinetics_artifact (kinetics_id bigint)"))
+        else:
+            conn.execute(text("DROP TABLE kinetics_barrierless_treatment, kinetics_artifact"))
+
+
 def _fit_error_table(engine, *, present: bool) -> None:
     """Stands in for the table ``f7b3d1a8c2e5`` adds, which the deletion lists among a solve's rows."""
     with engine.begin() as conn:
@@ -204,6 +216,7 @@ def test_the_operator_removes_the_solve_the_revision_stops_on_and_finishes_the_u
 
     _alembic("upgrade", DELETION_REVISION, env)
     _fit_error_table(engine, present=True)
+    _barrierless_tables(engine, present=True)
     _source_task_table(engine, present=True)
     assert _version(engine) == DELETION_REVISION
     assert _run(PREFLIGHT, env).returncode == 2
@@ -234,6 +247,8 @@ def test_the_operator_removes_the_solve_the_revision_stops_on_and_finishes_the_u
     assert _run(PREFLIGHT, env).returncode == 0
 
     _fit_error_table(engine, present=False)
+
+    _barrierless_tables(engine, present=False)
     _source_task_table(engine, present=False)
     _alembic("upgrade", "head", env)
     assert _version(engine) == current_head()
@@ -248,6 +263,7 @@ def test_a_cited_solve_is_refused_with_its_citing_record_until_that_is_removed(s
     world = _stopped_world(engine, cited=True)
     _alembic("upgrade", DELETION_REVISION, env)
     _fit_error_table(engine, present=True)
+    _barrierless_tables(engine, present=True)
     _source_task_table(engine, present=True)
 
     refused = _delete(env, "network_solve", world["solve"], "--apply")
@@ -264,6 +280,7 @@ def test_a_cited_solve_is_refused_with_its_citing_record_until_that_is_removed(s
     assert _delete(env, "kinetics", world["kinetics"], "--apply", reason="cites a solve being removed").returncode == 0
     assert _delete(env, "network_solve", world["solve"], "--apply").returncode == 0
     _fit_error_table(engine, present=False)
+    _barrierless_tables(engine, present=False)
     _source_task_table(engine, present=False)
     _alembic("upgrade", "head", env)
 

@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.api.error_contract import CodedValueError
 from app.db.models.common import (
-    NetworkChannelRateTreatment,
     PressureContext,
+    RateTreatment,
     RecordReviewStatus,
     SubmissionRecordType,
 )
@@ -54,6 +54,7 @@ __all__ = [
     "W_NETWORK_SOLVE_TRANSPORT_UNDECLARED",
     "assert_high_pressure_limit_rate_of",
     "assert_lennard_jones_of_species",
+    "assert_record_citable",
     "persist_solve_channel_treatments",
     "persist_solve_transport_links",
 ]
@@ -99,6 +100,13 @@ def _assert_citable(
             **context,
             review_status=review.status.value,
         )
+
+
+def assert_record_citable(
+    session: Session, record_type: SubmissionRecordType, record_id: int, *, code: str, field: str, **context: Any
+) -> None:
+    """Refuse a cited record that is rejected or deprecated, with ``code``."""
+    _assert_citable(session, record_type, record_id, code=code, field=field, **context)
 
 
 def assert_lennard_jones_of_species(transport: Transport, species_entry_id: int, *, field: str, species_key: str) -> None:
@@ -221,7 +229,7 @@ def persist_solve_channel_treatments(
 ) -> None:
     """Write one ``network_solve_channel_treatment`` row per ``solve.channel_treatments`` entry."""
     #: (reaction entry, transition-state entry or None) -> (treatment, kinetics ref, index of the entry that said so).
-    stated: dict[tuple[int, int | None], tuple[NetworkChannelRateTreatment, str | None, int]] = {}
+    stated: dict[tuple[int, int | None], tuple[RateTreatment, str | None, int]] = {}
     for index, item in enumerate(treatments):
         field = f"solve.channel_treatments[{index}]"
         channel = resolve_network_channel_key(item.channel_key, channel_key_to_row, field=f"{field}.channel_key")
@@ -248,7 +256,7 @@ def persist_solve_channel_treatments(
         if path_id is None:
             # The request validator refuses this with its own code; a request built without validators stops here.
             raise ValueError(f"{field} names a path its channel does not declare.")
-        treatment = NetworkChannelRateTreatment(item.treatment)
+        treatment = RateTreatment(item.treatment)
         earlier = stated.setdefault(
             (reaction_entry_id, ts_entry_id), (treatment, item.high_pressure_kinetics_ref, index)
         )

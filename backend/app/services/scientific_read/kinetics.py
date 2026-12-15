@@ -42,6 +42,7 @@ from app.db.models.common import (
     KineticsRepresentationRole,
     PnoTruncation,
     PressureContext,
+    RateTreatment,
     RecordReviewStatus,
     RelativisticHamiltonian,
     RiApproximation,
@@ -53,6 +54,7 @@ from app.db.models.common import (
 from app.db.models.kinetics import (
     Kinetics,
     KineticsArrheniusEntry,
+    KineticsBarrierlessTreatment,
     KineticsBathGas,
     KineticsDetermination,
     KineticsInterpretationAssignment,
@@ -88,6 +90,9 @@ from app.schemas.reads.scientific_common import (
 )
 from app.schemas.reads.scientific_kinetics import (
     ArrheniusParameters,
+    BarrierlessFileBlock,
+    BarrierlessPathPointBlock,
+    BarrierlessTreatmentBlock,
     ChebyshevBlock,
     FalloffBlock,
     KineticsBathGasBlock,
@@ -201,6 +206,8 @@ def _reaction_path_degeneracy(kinetics: Kinetics) -> ReactionPathDegeneracy | No
 
 
 _TRUST_EAGER_LOADS = (
+    selectinload(Kinetics.barrierless_treatment),
+    selectinload(Kinetics.artifacts),
     selectinload(Kinetics.reaction_entry).selectinload(
         ReactionEntry.structure_participants
     ),
@@ -263,6 +270,8 @@ KINETICS_TRUST_EAGER_LOADS = _TRUST_EAGER_LOADS
 # kinetics record; eager-load them on the base
 # query to avoid an N+1 over plog/chebyshev/falloff/third-body children.
 _PDEP_EAGER_LOADS = (
+    selectinload(Kinetics.barrierless_treatment).selectinload(KineticsBarrierlessTreatment.high_pressure_kinetics),
+    selectinload(Kinetics.artifacts),
     selectinload(Kinetics.plog_entries),
     selectinload(Kinetics.chebyshev),
     selectinload(Kinetics.falloff),
@@ -614,7 +623,19 @@ def get_reaction_kinetics(
     # The depositor's declared energy level, bulk-loaded for the page. Only the record's
     # own stored declaration: never filled from a linked calculation or a sibling record.
     declared_energy_summaries = load_declared_energy_summaries(
-        session, [k.energy_level_of_theory_id for k in kinetics_rows]
+        session,
+        [
+            level_id
+            for k in kinetics_rows
+            for level_id in (
+                k.energy_level_of_theory_id,
+                *(
+                    (k.barrierless_treatment.sampling_level_of_theory_id, k.barrierless_treatment.correction_level_of_theory_id)
+                    if k.barrierless_treatment is not None
+                    else ()
+                ),
+            )
+        ],
     )
 
     # Pass 1: build every record's provenance eagerly. This is needed
@@ -771,6 +792,7 @@ def get_reaction_kinetics(
                 falloff=_falloff_block(k),
                 third_body_efficiencies=_third_body_blocks(k, collider_refs),
                 bath_gas=_bath_gas_blocks(k),
+                barrierless=_barrierless_block(k, declared_energy_summaries, withheld_source_calc_ids),
                 uncertainty=KineticsUncertainty(
                     A_uncertainty=k.a_uncertainty,
                     A_uncertainty_kind=k.a_uncertainty_kind,
@@ -1814,6 +1836,71 @@ def _third_body_blocks(
     ]
     blocks.sort(key=lambda b: b.collider_ref)
     return blocks
+
+
+_POTENTIAL_BASIS: dict[RateTreatment, str] = {
+    RateTreatment.vrc_tst: "sampled_surface",
+    RateTreatment.variational_tst_scan: "scanned_path",
+    RateTreatment.phase_space_theory: "model_potential",
+    RateTreatment.capture: "model_potential",
+    RateTreatment.inverse_laplace_transform: "inherited",
+}
+
+
+def _barrierless_block(
+    kinetics: Kinetics,
+    level_summaries: Mapping[int, LevelOfTheorySummary],
+    withheld_calc_ids: set[int] | frozenset[int] = frozenset(),
+) -> BarrierlessTreatmentBlock | None:
+    """The stated treatment of a rate with no saddle point and its stored files; ``None`` for any other rate.
+
+    The potential basis is derived from the method. A level of theory stands for what the depositor stated, never for
+    one read off a linked calculation. A path point whose calculation the read withholds is left out.
+    """
+    treatment = kinetics.barrierless_treatment
+    if treatment is None:
+        return None
+    cited = treatment.high_pressure_kinetics
+    numbers = (treatment.fragment_symmetry_number_a, treatment.fragment_symmetry_number_b)
+    atoms = (treatment.path_coordinate_atom_1, treatment.path_coordinate_atom_2)
+    points = sorted(
+        (
+            BarrierlessPathPointBlock(ordinal=link.path_ordinal, coordinate_angstrom=link.path_coordinate_angstrom)
+            for link in kinetics.source_calculations
+            if link.role is KineticsCalculationRole.reaction_path_point and link.calculation_id not in withheld_calc_ids
+        ),
+        key=lambda point: point.ordinal,
+    )
+    return BarrierlessTreatmentBlock(
+        method=treatment.method,
+        potential_basis=_POTENTIAL_BASIS[treatment.method],
+        sampling_level_of_theory=level_summaries.get(treatment.sampling_level_of_theory_id),
+        correction_level_of_theory=level_summaries.get(treatment.correction_level_of_theory_id),
+        correction_none=treatment.correction_none,
+        dynamical_correction_factor=treatment.dynamical_correction_factor,
+        sampling_relative_error=treatment.sampling_relative_error,
+        fragment_symmetry_numbers=None if None in numbers else list(numbers),
+        identical_fragments=treatment.identical_fragments,
+        facets_sampled=treatment.facets_sampled,
+        facets_total=treatment.facets_total,
+        master_equation_symmetry_factor=treatment.master_equation_symmetry_factor,
+        potential_prefactor_au=treatment.pst_potential_prefactor_au,
+        potential_exponent=treatment.pst_potential_exponent,
+        tst_level=treatment.pst_tst_level,
+        prefactor_source=treatment.pst_prefactor_source,
+        path_coordinate_atom_indices=None if None in atoms else list(atoms),
+        path_points=points,
+        capture_model=treatment.capture_model,
+        polarizability_angstrom3=treatment.capture_polarizability_angstrom3,
+        dipole_debye=treatment.capture_dipole_debye,
+        high_pressure_kinetics_ref=None if cited is None else cited.public_ref,
+        files=[
+            BarrierlessFileBlock(
+                kind=a.kind, filename=a.filename, sha256=a.sha256, bytes=a.bytes, mess_barrier_label=a.mess_barrier_label
+            )
+            for a in kinetics.artifacts
+        ],
+    )
 
 
 def _bath_gas_blocks(kinetics: Kinetics) -> list[KineticsBathGasBlock] | None:

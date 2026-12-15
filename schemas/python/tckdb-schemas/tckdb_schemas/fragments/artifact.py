@@ -26,7 +26,7 @@ from pydantic import (
 
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.common import SchemaBase
-from tckdb_schemas.enums import ArtifactKind
+from tckdb_schemas.enums import ArtifactKind, KineticsArtifactKind
 
 #: Per-component limit on most filesystems (ext4, NTFS, APFS).
 MAX_FILENAME_LENGTH = 255
@@ -56,7 +56,7 @@ _ZSTD_FEED_BYTES = 256
 #: because ``.exe`` is not in any kind's set. Content validation
 #: (ESS-header signature, UTF-8 check) lives in ``artifact_storage``;
 #: this set is the coarse first-pass label check.
-KIND_ALLOWED_EXTENSIONS: dict[ArtifactKind, frozenset[str]] = {
+KIND_ALLOWED_EXTENSIONS: dict[ArtifactKind | KineticsArtifactKind, frozenset[str]] = {
     ArtifactKind.input: frozenset({".gjf", ".in"}),
     ArtifactKind.output_log: frozenset({".out", ".log", ".orca"}),
     ArtifactKind.checkpoint: frozenset({".chk", ".gbw"}),
@@ -69,10 +69,19 @@ KIND_ALLOWED_EXTENSIONS: dict[ArtifactKind, frozenset[str]] = {
     ArtifactKind.ancillary: frozenset(
         {".txt", ".dat", ".csv", ".json", ".yml", ".yaml"}
     ),
+    # Files of a barrierless kinetics record, stored as text and never parsed.
+    KineticsArtifactKind.mess_input: frozenset({".inp", ".txt", ".dat", ".mess"}),
+    KineticsArtifactKind.vrc_flux: frozenset({".dat", ".out", ".txt", ".flux"}),
+    KineticsArtifactKind.vrc_sampling_template: frozenset({".tml", ".inp", ".txt", ".dat"}),
+    KineticsArtifactKind.vrc_tst_input: frozenset({".inp", ".txt", ".dat"}),
+    KineticsArtifactKind.vrc_dividing_surfaces: frozenset({".inp", ".txt", ".dat"}),
+    KineticsArtifactKind.vrc_structure_input: frozenset({".inp", ".txt", ".dat"}),
+    KineticsArtifactKind.vrc_raw_flux: frozenset({".dat", ".out", ".txt", ".flux"}),
+    KineticsArtifactKind.mess_output: frozenset({".out", ".log", ".txt", ".dat"}),
 }
 
 
-def _validate_filename(value: str, kind: ArtifactKind) -> str:
+def _validate_filename(value: str, kind: ArtifactKind | KineticsArtifactKind) -> str:
     """Reject filenames that would be unsafe to echo back, log, or
     surface in UIs, and enforce a per-kind extension allowlist.
 

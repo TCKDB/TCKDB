@@ -140,6 +140,7 @@ from app.db.models.common import (  # noqa: E402
     ArtifactStorageEncoding,
 )
 from app.db.models.external_source import ExternalSourceRecord  # noqa: E402
+from app.db.models.kinetics import KineticsArtifact  # noqa: E402
 from app.services.artifact_integrity import (  # noqa: E402
     digests_with_recorded_breaks,
     record_integrity_observation,
@@ -178,7 +179,7 @@ def _parse_object_id(name: str) -> tuple[str, ArtifactStorageEncoding] | None:
 
 
 def _referenced_ids(session: Session, only: set[str] | None = None) -> set[str]:
-    """Object names a committed row points at: artifact rows by their encoding, ThermoML snapshots as raw."""
+    """Object names a committed row points at: artifact rows by their encoding, ThermoML snapshots and kinetics files as raw."""
     ids = {
         _object_id(sha, ArtifactStorageEncoding(enc))
         for sha, enc in session.execute(
@@ -186,6 +187,7 @@ def _referenced_ids(session: Session, only: set[str] | None = None) -> set[str]:
         )
     }
     ids.update(session.scalars(select(ExternalSourceRecord.content_sha256).distinct()).all())
+    ids.update(session.scalars(select(KineticsArtifact.sha256).distinct()).all())
     return ids if only is None else ids & only
 
 

@@ -18,7 +18,7 @@ Dependents are found from stored links, never by scanning product tables:
   observation to another group (:func:`recheck_dependents_of_observations`) derives the records citing its calculations again;
 * :data:`RECORD_LINKS`: a product record that reads another record's links (a
   thermo record through its statmech, a kinetics record through the solve of
-  its network fit, a solve through its network).
+  its network fit or through the rate an inverse Laplace transform cites, a solve through its network).
 
 An approved record is derived again like any other: the value lives on its
 review row, not on the frozen product row, and a recheck never changes a
@@ -114,7 +114,8 @@ class RecordLink:
     sources: str
 
 
-#: In an order that reaches every dependent in one pass: a source type is never a later link's dependent.
+#: In an order that reaches every dependent in one pass: a source type is never a later link's dependent. The last link
+#: is the exception: it is last so that every kinetics record the others reach is read, and what it adds is not read again.
 RECORD_LINKS: tuple[RecordLink, ...] = (
     RecordLink(
         T.network,
@@ -144,6 +145,18 @@ RECORD_LINKS: tuple[RecordLink, ...] = (
         "network_kinetics",
         "SELECT k.id, nk.solve_id FROM kinetics k JOIN network_kinetics nk ON nk.id = k.network_kinetics_id "
         "WHERE k.id = ANY(:ids)",
+    ),
+    # An inverse-Laplace-transform record reads the basis of the one rate it cites; a cited record is never
+    # one that cites in turn, so a dependent found here is not followed again.
+    RecordLink(
+        T.kinetics,
+        T.kinetics,
+        ("kinetics_barrierless_treatment", "high_pressure_kinetics_id"),
+        "SELECT t.kinetics_id FROM kinetics_barrierless_treatment t WHERE t.high_pressure_kinetics_id = ANY(:ids)",
+        "SELECT k.id FROM kinetics k WHERE k.id = ANY(:ids)",
+        "kinetics",
+        "SELECT t.kinetics_id, t.high_pressure_kinetics_id FROM kinetics_barrierless_treatment t "
+        "WHERE t.kinetics_id = ANY(:ids) AND t.high_pressure_kinetics_id IS NOT NULL",
     ),
 )
 

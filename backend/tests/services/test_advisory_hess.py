@@ -699,7 +699,7 @@ def test_hess_check_does_not_restale_the_reviewer_review(db_conn):
     from tests.services.test_advisory_persistence import _seed_reviewer_review
 
     # The reviewer family's kinetics recipe is its own rubric, not the hess check's.
-    assert active_rubric_for_record_type("kinetics") == VersionRef(name="computed_kinetics", version=2)
+    assert active_rubric_for_record_type("kinetics") == VersionRef(name="computed_kinetics", version=3)
     with uploads(db_conn) as session:
         kinetics, thermo = abstraction(session)
         digest, prompt, rubrics = _seed_reviewer_review(

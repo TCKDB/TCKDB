@@ -62,9 +62,9 @@ Three things are deliberately absent:
 | --- | --- | --- |
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 49 | `backend/app/services/public_refs.py` |
-| Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 479 | `backend/app/api/code_catalogue.py` |
-| **total** | **823** | |
+| Trust check names | 176 | `backend/app/services/trust/rubrics.py` |
+| Refusal codes a caller can receive | 495 | `backend/app/api/code_catalogue.py` |
+| **total** | **842** | |
 
 ## How a record is named
 
@@ -280,7 +280,7 @@ A check name is an assertion, so read it together with its value: `"irc_evidence
 
 `kind` decides what a failure costs: **required** — failing it stops the record reaching `well_supported`, however good the ratio is; **optional** — contributes to completeness; its absence blocks no badge; **warning** — informational; carries zero weight. `weight` is that check's share of the completeness ratio.
 
-Which rubric applies is decided by the kind of record, and for a statmech record by what owns it (`computed_statmech` for a species entry, `computed_ts_statmech` for a transition-state entry): `computed_calculation` (v2), `computed_kinetics` (v2), `computed_statmech` (v2), `computed_thermo` (v2), `computed_transition_state` (v3), `computed_transport` (v2), `computed_ts_statmech` (v2).
+Which rubric applies is decided by the kind of record, and for a statmech record by what owns it (`computed_statmech` for a species entry, `computed_ts_statmech` for a transition-state entry): `computed_calculation` (v2), `computed_kinetics` (v3), `computed_statmech` (v2), `computed_thermo` (v2), `computed_transition_state` (v3), `computed_transport` (v2), `computed_ts_statmech` (v2).
 
 | Check | Rubric | Kind | Weight | What it asks |
 | --- | --- | --- | --- | --- |
@@ -288,6 +288,9 @@ Which rubric applies is decided by the kind of record, and for a statmech record
 | `arrhenius_units_present` | `computed_kinetics` | optional | 1 | Arrhenius A units should be populated for Arrhenius-family kinetics. |
 | `artifacts_present` | `computed_calculation` | optional | 1 | At least one calculation_artifact (log, input, ...) should be retained. |
 | `at_least_one_thermo_representation_present` | `computed_thermo` | required | 1 | Thermo must have scalar, NASA-7, NASA-9, Wilhoit, or tabulated-point evidence. |
+| `barrierless_method_requirements_met` | `computed_kinetics` | optional | 1 | A rate with no saddle point should hold what its method needs: for VRC-TST the MESS input, the flux file and the stated levels and factor; for a scanned variational rate the scan; for phase space theory and capture the model parameters; for an inverse Laplace transform a cited high-pressure-limit rate. Not applicable to a rate through a saddle point. |
+| `barrierless_rate_rests_on_estimated_potential` | `computed_kinetics` | warning | 0 | A phase-space-theory rate whose potential prefactor is stated as estimated (not computed or taken from the literature) rests on an estimated model potential. Advisory: it does not hold the record back. Not applicable to another method or a rate through a saddle point. |
+| `barrierless_rate_rests_on_sampled_potential` | `computed_kinetics` | warning | 0 | Phase space theory and capture rest on a model potential rather than a sampled or scanned one. Advisory: it does not hold the record back. Not applicable to an inverse Laplace transform or a rate through a saddle point. |
 | `calculation_dependencies_present` | `computed_transition_state` | optional | 1 | At least one calculation_dependency edge should document the source-set DAG. |
 | `calculation_dependencies_present_when_expected` | `computed_calculation` | optional | 1 | Calculations derived from another step (freq/sp/irc/scan) should record their upstream parent. |
 | `calculation_has_owner` | `computed_calculation` | required | 1 | Calculation must be owned by exactly one species_entry or transition_state_entry. |
@@ -869,7 +872,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (361 codes)
+### HTTP 422 (377 codes)
 
 | Code | Names |
 | --- | --- |
@@ -989,6 +992,20 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `kinetics_arrhenius_a_not_positive` | a relationship — read `context` |
 | `kinetics_arrhenius_sum_not_positive` | a relationship — read `context` |
 | `kinetics_arrhenius_sum_units_differ` | a relationship — read `context` |
+| `kinetics_barrierless_correction_factor_out_of_range` | a relationship — read `context` |
+| `kinetics_barrierless_field_not_for_method` | a relationship — read `context` |
+| `kinetics_barrierless_file_label_invalid` | a relationship — read `context` |
+| `kinetics_barrierless_ilt_cites_ilt` | a relationship — read `context` |
+| `kinetics_barrierless_ilt_rate_not_citable` | a relationship — read `context` |
+| `kinetics_barrierless_ilt_rate_not_high_pressure_limit` | a relationship — read `context` |
+| `kinetics_barrierless_ilt_rate_of_other_reaction` | a relationship — read `context` |
+| `kinetics_barrierless_method_not_barrierless` | a relationship — read `context` |
+| `kinetics_barrierless_not_computed` | a relationship — read `context` |
+| `kinetics_barrierless_path_coordinate_invalid` | a relationship — read `context` |
+| `kinetics_barrierless_protocol_contradiction` | a relationship — read `context` |
+| `kinetics_barrierless_symmetry_contradiction` | a relationship — read `context` |
+| `kinetics_barrierless_symmetry_incomplete` | a relationship — read `context` |
+| `kinetics_barrierless_with_transition_state` | a relationship — read `context` |
 | `kinetics_bath_gas_at_high_pressure_limit` | a relationship — read `context` |
 | `kinetics_bath_gas_duplicate_species` | a relationship — read `context` |
 | `kinetics_bath_gas_mole_fraction_sum` | a relationship — read `context` |
@@ -1001,6 +1018,8 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `kinetics_interpretation_conformer_selection_owner_mismatch` | a relationship — read `context` |
 | `kinetics_interpretation_statmech_owner_mismatch` | a relationship — read `context` |
 | `kinetics_protocol_calculation_owner_mismatch` | a relationship — read `context` |
+| `kinetics_reaction_path_point_invalid` | a relationship — read `context` |
+| `kinetics_reaction_path_scan_needs_barrierless` | a relationship — read `context` |
 | `kinetics_selection_population_too_large` | a thing |
 | `level_of_theory_handle_conflict` | a relationship — read `context` |
 | `level_of_theory_method_is_compound` | a thing |

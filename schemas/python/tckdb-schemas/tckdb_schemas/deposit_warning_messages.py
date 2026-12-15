@@ -454,6 +454,52 @@ RENDERED: dict[str, str] = {
         "export leaves it out. State formation_298k only when the source states that convention; the "
         "reference is never defaulted or inferred."
     ),
+    "kinetics_barrierless_mess_input_missing": (
+        "This rate with no saddle point was obtained by VRC-TST and carries no MESS input file. A flux file alone is not a rate: the master-equation input is what turns it into one, so without it the rate is not backed. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_flux_file_missing": (
+        "This rate with no saddle point was obtained by VRC-TST and carries no flux file, so the numbers of states behind it cannot be checked. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_sampling_level_not_stated": (
+        "This rate with no saddle point was obtained by VRC-TST and states no sampling level of theory. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_correction_level_not_stated": (
+        "This rate with no saddle point was obtained by VRC-TST and does not state its correction level: a level of theory, or none when no correction potential was used. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_correction_factor_not_stated": (
+        "This rate with no saddle point was obtained by VRC-TST and states no dynamical correction factor (1.0 when none was applied). The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_path_points_not_linked": (
+        "This rate with no saddle point was obtained by variational TST along a path, and fewer than two calculations of its points are linked to it as reaction_path_point, each a frequency calculation of the adduct with an ordinal and a coordinate value. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_path_coordinate_not_stated": (
+        "This rate with no saddle point was obtained by variational TST along a path and does not state the coordinate its points are along (the two atoms of the bond). The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_model_parameters_not_stated": (
+        "This rate with no saddle point rests on a model potential, and the parameters of the model it names are not all stated. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_high_pressure_rate_not_cited": (
+        "This rate was obtained by an inverse Laplace transform and cites no high-pressure-limit rate it started from. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+    ),
+    "kinetics_barrierless_high_pressure_rate_not_backed": (
+        "This rate was obtained by an inverse Laplace transform of a high-pressure-limit rate that is not itself backed by calculations with output files. The rate was stored as deposited. It cannot be approved, selected or released until the cited rate is backed, for example by attaching its missing output logs, and it then becomes backed without a new deposit."
+    ),
+    "kinetics_barrierless_symmetry_factor_mismatch": (
+        "The symmetry factor given to the master-equation program for this rate with no saddle point is neither the "
+        "product of the symmetry numbers of the fragments (with the facet term for VRC-TST) nor that product divided by the "
+        "dynamical correction factor. The rate was stored as deposited and is not held back for this: the facet term "
+        "holds only for symmetry-equivalent facets, and samplers differ in their conventions."
+    ),
+    "kinetics_barrierless_capture_without_charged_fragment": (
+        "This rate with no saddle point is stated as capture, and no species of its reaction is charged. The capture "
+        "models (Langevin, Su-Chesnavich, average dipole orientation) describe an ion and a neutral molecule. The rate "
+        "was stored as deposited and is not held back for this."
+    ),
+    "kinetics_barrierless_prefactor_estimated": (
+        "The potential prefactor of this phase-space-theory rate is stated as estimated, not computed or taken from "
+        "the literature. The rate rests on an estimated model potential. The rate was stored as deposited and is not "
+        "held back for this."
+    ),
     # -- provenance gaps ----------------------------------------------------------------------------------------
     "missing_literature_provenance": (
         "No literature provenance was supplied. A record that is not computed, and a new energy correction scheme, "
@@ -1813,6 +1859,21 @@ def _sum_near_cancellation(context: Mapping[str, Any]) -> str | None:
     )
 
 
+def _barrierless_symmetry_mismatch(context: Mapping[str, Any]) -> str | None:
+    stated, product = _num(context.get("stated")), _num(context.get("product"))
+    if stated is None or product is None:
+        return None
+    folded = _num(context.get("product_over_kappa"))
+    tolerance = _num(context.get("tolerance"))
+    against = f"{product:.6g}" if folded is None else f"{product:.6g}, or {folded:.6g} with the dynamical correction factor folded in"
+    within = "" if tolerance is None else f" (relative tolerance {tolerance:g})"
+    return (
+        f"The symmetry factor given to the master-equation program is {stated:.6g}; the symmetry numbers of the fragments "
+        f"imply {against}{within}. The rate was stored as deposited and is not held back for this: the facet term "
+        "holds only for symmetry-equivalent facets, and samplers differ in their conventions."
+    )
+
+
 def _fit_error_disagrees(context: Mapping[str, Any]) -> str | None:
     metric = _token(context.get("metric"), frozenset(_FIT_ERROR_METRICS))
     stated, computed = _num(context.get("stated")), _num(context.get("computed"))
@@ -2452,6 +2513,7 @@ _WITH_CONTEXT: dict[str, Any] = {
     "network_fit_error_disagrees_with_stated": _fit_error_disagrees,
     "kinetics_arrhenius_sum_not_positive_in_window": _sum_not_positive_in_window,
     "kinetics_arrhenius_sum_near_cancellation": _sum_near_cancellation,
+    "kinetics_barrierless_symmetry_factor_mismatch": _barrierless_symmetry_mismatch,
     "network_solve_lennard_jones_not_linked": _lennard_jones_not_linked,
     "network_channel_barrierless_treatment_not_stated": _barrierless_treatment_not_stated,
     "output_log_not_fully_read": _output_log_not_fully_read,
@@ -2598,6 +2660,8 @@ def _closed_values(key: str, code: str) -> Any:
         if code.startswith("hessian_not_stored_"):
             return _HESSIAN_REASONS
         return by_code.get(code)
+    if key == "method" and code == "kinetics_barrierless_symmetry_factor_mismatch":
+        return frozenset({"vrc_tst", "phase_space_theory"})
     if key == "reasons":
         if code == "species_entry_stereo_not_represented":
             return frozenset(STEREO_NOT_REPRESENTED_REASONS)

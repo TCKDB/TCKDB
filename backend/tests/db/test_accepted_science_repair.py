@@ -603,7 +603,6 @@ def test_every_guarded_table_is_declarable(db_session) -> None:
     # repair can ever touch, and a table leaving or joining that set is a fact
     # about the regime worth failing on.
     assert all_key_tables == [
-        "kinetics_source_calculation",
         "network_reaction",
         "network_solve_source_calculation",
         "network_species",

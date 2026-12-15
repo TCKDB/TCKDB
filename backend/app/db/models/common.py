@@ -1399,6 +1399,8 @@ class KineticsCalculationRole(str, Enum):
     irc = "irc"
     master_equation = "master_equation"
     fit_source = "fit_source"
+    reaction_path_scan = "reaction_path_scan"
+    reaction_path_point = "reaction_path_point"
 
 
 class NetworkSpeciesRole(str, Enum):
@@ -1626,18 +1628,66 @@ class NetworkSolveMethod(str, Enum):
     other = "other"
 
 
-class NetworkChannelRateTreatment(str, Enum):
-    """How the microcanonical rate of one elementary path of a solve was obtained.
-
-    ``rrkm``: RRKM theory at a fixed transition state. ``variational_tst``: a variationally located dividing
-    surface. ``phase_space_theory``: phase space theory. ``inverse_laplace_transform``: k(E) from the inverse Laplace
-    transform of a high-pressure-limit rate, which the row then cites.
-    """
-
+# How the rate of one elementary path was obtained. rrkm and variational_tst are the treatments of a path of a
+# network solve; vrc_tst, variational_tst_scan and capture, with phase_space_theory and inverse_laplace_transform,
+# are the treatments of a rate with no saddle point. inverse_laplace_transform cites the high-pressure-limit rate it
+# starts from.
+class RateTreatment(str, Enum):
     rrkm = "rrkm"
     variational_tst = "variational_tst"
     phase_space_theory = "phase_space_theory"
     inverse_laplace_transform = "inverse_laplace_transform"
+    vrc_tst = "vrc_tst"
+    variational_tst_scan = "variational_tst_scan"
+    capture = "capture"
+
+
+#: The treatments of a rate with no saddle point.
+BARRIERLESS_RATE_TREATMENTS: frozenset[RateTreatment] = frozenset(
+    {
+        RateTreatment.vrc_tst,
+        RateTreatment.variational_tst_scan,
+        RateTreatment.phase_space_theory,
+        RateTreatment.capture,
+        RateTreatment.inverse_laplace_transform,
+    }
+)
+
+
+# What a file stored on a barrierless kinetics record is. mess_input and vrc_flux back a VRC-TST rate; the other kinds
+# are optional attachments that never change what backs it.
+class KineticsArtifactKind(str, Enum):
+    mess_input = "mess_input"
+    vrc_flux = "vrc_flux"
+    vrc_sampling_template = "vrc_sampling_template"
+    vrc_tst_input = "vrc_tst_input"
+    vrc_dividing_surfaces = "vrc_dividing_surfaces"
+    vrc_structure_input = "vrc_structure_input"
+    vrc_raw_flux = "vrc_raw_flux"
+    mess_output = "mess_output"
+
+
+# The resolution of the number of states of a phase-space-theory rate (MESS ``TSTLevel``: EJ, E, T, J=0).
+class PstTstLevel(str, Enum):
+    ej = "ej"
+    e = "e"
+    t = "t"
+    j0 = "j0"
+
+
+# Where the potential prefactor of a phase-space-theory rate came from.
+class PstPrefactorSource(str, Enum):
+    computed = "computed"
+    literature = "literature"
+    estimated = "estimated"
+
+
+# The capture model of a capture rate: langevin needs the polarizability; su_chesnavich and
+# average_dipole_orientation need the polarizability and the dipole moment.
+class CaptureModel(str, Enum):
+    langevin = "langevin"
+    su_chesnavich = "su_chesnavich"
+    average_dipole_orientation = "average_dipole_orientation"
 
 
 class NetworkSolveCalculationRole(str, Enum):
@@ -2179,10 +2229,26 @@ class EvidenceGap(str, Enum):
         A thermo record states no thermodynamic target.
     ``thermo_enthalpy_reference_not_stated``
         A thermo record carries enthalpy values and states no enthalpy reference.
+    ``kinetics_barrierless_*``
+        A kinetics record with no saddle point leaves out an item its method needs: the MESS input or the flux file
+        (``vrc_tst``), the sampling level, the correction level or the correction factor (``vrc_tst``), the path
+        (``variational_tst_scan``: the per-point calculations or the coordinate they are along), the model parameters
+        (``phase_space_theory``, ``capture``), or the high-pressure-limit rate it starts from
+        (``inverse_laplace_transform``): not cited, or cited and not backed.
     """
 
     thermo_target_not_stated = "thermo_target_not_stated"
     thermo_enthalpy_reference_not_stated = "thermo_enthalpy_reference_not_stated"
+    kinetics_barrierless_mess_input_missing = "kinetics_barrierless_mess_input_missing"
+    kinetics_barrierless_flux_file_missing = "kinetics_barrierless_flux_file_missing"
+    kinetics_barrierless_sampling_level_not_stated = "kinetics_barrierless_sampling_level_not_stated"
+    kinetics_barrierless_correction_level_not_stated = "kinetics_barrierless_correction_level_not_stated"
+    kinetics_barrierless_correction_factor_not_stated = "kinetics_barrierless_correction_factor_not_stated"
+    kinetics_barrierless_path_points_not_linked = "kinetics_barrierless_path_points_not_linked"
+    kinetics_barrierless_path_coordinate_not_stated = "kinetics_barrierless_path_coordinate_not_stated"
+    kinetics_barrierless_model_parameters_not_stated = "kinetics_barrierless_model_parameters_not_stated"
+    kinetics_barrierless_high_pressure_rate_not_cited = "kinetics_barrierless_high_pressure_rate_not_cited"
+    kinetics_barrierless_high_pressure_rate_not_backed = "kinetics_barrierless_high_pressure_rate_not_backed"
 
 
 class ScientificCheckOutcome(str, Enum):

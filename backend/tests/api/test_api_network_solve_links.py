@@ -20,8 +20,8 @@ from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
     KineticsDirection,
-    NetworkChannelRateTreatment,
     PressureContext,
+    RateTreatment,
     RecordReviewStatus,
     SubmissionRecordType,
 )
@@ -352,7 +352,9 @@ def test_an_unknown_resolution_is_refused_on_upload(client) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("treatment", ["rrkm", "variational_tst", "phase_space_theory"])
+@pytest.mark.parametrize(
+    "treatment", ["rrkm", "variational_tst", "phase_space_theory", "vrc_tst", "variational_tst_scan", "capture"]
+)
 def test_each_treatment_without_a_cited_rate_round_trips(client, db_session, treatment) -> None:
     payload = _full_payload()
     payload["solve"]["channel_treatments"] = [
@@ -413,7 +415,7 @@ def test_an_inverse_laplace_transform_cites_a_high_pressure_limit_rate_and_reads
     rows = db_session.scalars(
         select(NetworkSolveChannelTreatment).where(NetworkSolveChannelTreatment.solve_id == solve.id)
     ).all()
-    assert [row.treatment for row in rows] == [NetworkChannelRateTreatment.inverse_laplace_transform] * 2
+    assert [row.treatment for row in rows] == [RateTreatment.inverse_laplace_transform] * 2
     assert {row.high_pressure_kinetics_id for row in rows} == {kinetics.id}
 
     read = client.get(f"/api/v1/scientific/network-solves/{solve.public_ref}?include=channel_treatments")
@@ -444,6 +446,26 @@ def test_another_treatment_that_cites_a_rate_is_refused(client) -> None:
     assert body["code"] == "network_channel_high_pressure_kinetics_without_ilt"
     assert body["context"]["treatment"] == "phase_space_theory"
     assert body["context"]["channel_key"] == "association_path"
+
+
+@pytest.mark.parametrize("treatment", ["vrc_tst", "variational_tst_scan", "capture"])
+def test_a_treatment_with_no_saddle_point_beside_a_transition_state_is_refused(client, treatment) -> None:
+    payload = _full_payload()
+    payload["solve"]["channel_treatments"] = [{**_ELIMINATION, "treatment": treatment}]
+    body = _refused(client, payload)
+    assert body["code"] == "kinetics_barrierless_with_transition_state"
+    assert body["context"] == {"field": "transition_state_key", "method": treatment}
+
+
+@pytest.mark.parametrize("treatment", ["rrkm", "variational_tst", "phase_space_theory"])
+def test_a_treatment_that_may_have_a_saddle_point_beside_a_transition_state_is_accepted(client, treatment) -> None:
+    payload = _full_payload()
+    payload["solve"]["channel_treatments"] = [
+        {**_ASSOCIATION, "treatment": "rrkm"},
+        {**_DISSOCIATION, "treatment": "rrkm"},
+        {**_ELIMINATION, "treatment": treatment},
+    ]
+    _post(client, payload)
 
 
 def test_a_cited_rate_that_names_nothing_is_a_404(client) -> None:
@@ -517,7 +539,7 @@ def test_the_database_refuses_a_transform_with_no_rate(client, db_session) -> No
             NetworkSolveChannelTreatment(
                 solve_id=solve.id,
                 channel_microreaction_id=path_id,
-                treatment=NetworkChannelRateTreatment.inverse_laplace_transform,
+                treatment=RateTreatment.inverse_laplace_transform,
             )
         )
         db_session.flush()

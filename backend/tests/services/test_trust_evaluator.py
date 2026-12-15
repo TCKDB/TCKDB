@@ -1341,7 +1341,7 @@ class TestComputedKineticsEvaluator:
         rubric = select_rubric("kinetics")
         assert rubric is COMPUTED_KINETICS
         assert rubric.name == "computed_kinetics"
-        assert rubric.version == 2
+        assert rubric.version == 3
 
     def test_missing_loaded_kinetics_returns_hard_failed(self):
         result = evaluate_loaded_kinetics(None)
