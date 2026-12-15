@@ -9,11 +9,17 @@ import { pageKey } from "../domain/pageKey"
 
 afterEach(cleanup)
 
+// The slow page swaps its heading when a test says so, not after a timer, so the swap
+// cannot land before the test has looked at the loading heading.
+const slowGate = new EventTarget()
+const releaseSlow = () => act(async () => { slowGate.dispatchEvent(new Event("open")) })
+
 function Slow() {
     const [ready, setReady] = useState(false)
     useEffect(() => {
-        const timer = setTimeout(() => setReady(true), 30)
-        return () => clearTimeout(timer)
+        const open = () => setReady(true)
+        slowGate.addEventListener("open", open)
+        return () => slowGate.removeEventListener("open", open)
     }, [])
     // Keyed so the loading heading is replaced by a new element, as a lazily loaded page does.
     return ready ? <h1 key="loaded">Slow page loaded</h1> : <h1 key="loading">Slow page loading</h1>
@@ -86,6 +92,7 @@ describe("RouteFocus", () => {
         render(<Harness />)
         await user.click(screen.getByRole("link", { name: "to slow" }))
         await waitFor(() => expect(screen.getByRole("heading", { name: "Slow page loading" })).toHaveFocus())
+        await releaseSlow()
         await waitFor(() => expect(screen.getByRole("heading", { name: "Slow page loaded" })).toHaveFocus())
     })
 
@@ -97,6 +104,7 @@ describe("RouteFocus", () => {
         await waitFor(() => expect(loading).toHaveFocus())
         await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })) })
         await user.tab()
+        await releaseSlow()
         await waitFor(() => expect(screen.getByRole("heading", { name: "Slow page loaded" })).toBeInTheDocument())
         expect(screen.getByRole("heading", { name: "Slow page loaded" })).not.toHaveFocus()
     })
