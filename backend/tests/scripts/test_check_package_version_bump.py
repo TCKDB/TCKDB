@@ -41,6 +41,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND_ROOT.parent
@@ -770,6 +771,47 @@ def test_the_gate_passes_a_base_and_a_separate_novelty_ref() -> None:
         "--base-ref should be the event's base sha; merge-base is computed "
         "from it inside the script"
     )
+    run = " ".join(_gate_step_run().split())
+    base_ref = run.split("--base-ref", 1)[1].split("--head-ref", 1)[0]
+    head_ref = run.split("--head-ref", 1)[1].split("--main-ref", 1)[0]
+    main_ref = run.split("--main-ref", 1)[1]
+    assert "merge_group.base_sha" in base_ref, "in the queue the base is the queue group's base"
+    assert "merge_group.head_sha" in head_ref
+    assert "merge_group.base_sha" in main_ref, (
+        "in the queue the novelty ref is the group's base, whose history carries every change queued ahead"
+    )
+
+
+def _gate_step_run() -> str:
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    steps = [
+        step["run"]
+        for job in workflow["jobs"].values()
+        for step in job["steps"]
+        if "scripts/check_package_version_bump.py" in str(step.get("run", ""))
+    ]
+    assert len(steps) == 1
+    return steps[0]
+
+
+def test_two_queued_changes_claiming_one_version_are_refused_in_the_queue(repo: Repo) -> None:
+    """The second queue commit sits on the first, so its group base carries the first's version.
+
+    With the queue refs (base and novelty ref both the group base) the second
+    change is not a bump over where it was built. With a pull request's
+    refs, evaluated on the queue commit itself, the same commit is compared
+    with itself and the collision passes.
+    """
+    repo.branch("queue1")
+    queue1 = repo.commit("first queued change", version="0.47.0", body="VALUE = 'A'\n")
+    repo.branch("queue2")
+    queue2 = repo.commit("second queued change", version="0.47.0", body="VALUE = 'B'\n")
+
+    in_queue = checker.check(repo.git, base_ref=queue1, head_ref=queue2, main_ref=queue1)
+    assert _codes(in_queue) == {"not-bumped"}
+
+    self_compared = checker.check(repo.git, base_ref=queue2, head_ref=queue2, main_ref="main")
+    assert self_compared.ok, "this is why the queue refs must be wired in the workflow"
 
 
 def _demo_package(contract: str) -> object:

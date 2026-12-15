@@ -38,6 +38,9 @@ on:
       - "backend/tests/api/golden/openapi.json"
       - "backend/app/services/relative_conformer_energy/compare.py"
       - "integrations/mcp/**"
+  # Merge queue commits run in full: GitHub applies no paths: filter to them.
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 permissions:

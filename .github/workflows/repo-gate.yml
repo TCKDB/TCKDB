@@ -9,8 +9,11 @@ name: Repo Gate
 #   for the four separate ways it had already stopped holding.
 #
 # WHY IT IS ITS OWN WORKFLOW
-#   Every other workflow here is path-filtered, which is correct for them
-#   and fatal for this one. The failure being guarded against is "somebody
+#   The other required workflows are path-filtered on pull_request and push,
+#   which is correct for them and fatal for this one. All of them also trigger
+#   on merge_group, where GitHub applies no paths: filter, so they run in full
+#   on every merge queue commit and this workflow's Required gates job waits
+#   for all of them there. The failure being guarded against is "somebody
 #   adds a test directory that no job runs" -- and a new directory is, by
 #   construction, outside whatever filters exist today. Backend CI would
 #   not fire for a pull request that only adds clients/python/adapters/
@@ -33,6 +36,8 @@ on:
   push:
     branches:
       - main
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 permissions:
@@ -117,11 +122,25 @@ jobs:
       - name: The guard against two packages claiming one version works
         run: python -m pytest --noconftest -q backend/tests/scripts/test_check_package_version_bump.py
 
+      # In the merge queue the commit under test sits directly on its group
+      # base: the previous queue entry's commit, or the branch tip when it is
+      # first. The version and debt checks below rely on that, so a commit
+      # that does not sit on it fails here instead of being compared wrongly.
+      - name: The queue commit sits on its group base
+        if: github.event_name == 'merge_group'
+        run: |
+          parent="$(git rev-parse "${{ github.event.merge_group.head_sha }}^1")"
+          if [ "$parent" != "${{ github.event.merge_group.base_sha }}" ]; then
+            echo "queue head ${{ github.event.merge_group.head_sha }} has first parent $parent," >&2
+            echo "not its group base ${{ github.event.merge_group.base_sha }}" >&2
+            exit 1
+          fi
+
       # THE TWO REFS ARE DIFFERENT ON PURPOSE.
       #
       #   --base-ref is the base branch's tip *as the pull request event saw
-      #   it*, a concrete sha that always exists in the checkout. The script
-      #   takes merge-base(base, head) from it, which is the only ref that
+      #   it* (in the merge queue, the group base), a concrete sha that always
+      #   exists in the checkout. The script takes merge-base(base, head) from it, which is the only ref that
       #   asks the author the question they can answer: "did you raise the
       #   number from where you branched?" Comparing against the current tip
       #   instead would fail a branch that is merely behind, blaming it for
@@ -134,18 +153,18 @@ jobs:
       #   arrives on main after the branch point, which is what makes the
       #   collision possible.
       #
-      # RESIDUAL GAP, STATED RATHER THAN HIDDEN
-      #   If this job last ran before the sibling merged and is never re-run,
-      #   its green is stale. No CI check can close that from inside the run;
-      #   it needs "Require branches to be up to date before merging" in
-      #   branch protection. The guard narrows the window to the interval
-      #   between the last run and the merge, instead of leaving it open.
+      # THE MERGE QUEUE CLOSES THE STALE-GREEN GAP
+      #   Outside the queue, a green from before a sibling merged is stale and
+      #   no check can see that from inside the run. In the queue both refs are
+      #   the group base, and the queue commit carries every change queued
+      #   ahead of it, so a sibling's version is already on the history being
+      #   checked and two changes claiming one version are refused.
       - name: A changed package carries an unused, strictly greater version
         run: >-
           python backend/scripts/check_package_version_bump.py
-          --base-ref "${{ github.event.pull_request.base.sha || github.sha }}"
-          --head-ref "${{ github.event.pull_request.head.sha || github.sha }}"
-          --main-ref "origin/${{ github.base_ref || github.event.repository.default_branch }}"
+          --base-ref "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}"
+          --head-ref "${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}"
+          --main-ref "${{ github.event.merge_group.base_sha || format('origin/{0}', github.base_ref || github.event.repository.default_branch) }}"
 
       # THE VERSIONED-NAMES DEBT LIST MAY ONLY SHRINK, AND ONLY THE BASE BRANCH CAN SAY SO.
       #   backend/tests/test_no_versioned_names.py judges the debt list against
@@ -155,8 +174,8 @@ jobs:
       #   It is here because this job has the full history (the backend gates use a
       #   depth-1 checkout with no merge base) and needs only the standard library.
       #
-      #   BASE BY EVENT. A pull request compares with its base sha. A push to main
-      #   compares with ``github.event.before`` (the tip it replaced), so the push is a
+      #   BASE BY EVENT. A pull request compares with its base sha and a merge
+      #   queue commit with its group base. A push to main compares with ``github.event.before`` (the tip it replaced), so the push is a
       #   real check and not a comparison of a commit with itself. ``workflow_dispatch``
       #   has no ``before`` and falls back to the default branch's remote tip. The
       #   all-zero ``before`` of a push that created a branch is passed through and the
@@ -166,8 +185,8 @@ jobs:
       - name: The versioned-names debt list has not grown
         run: >-
           python backend/scripts/check_versioned_debt_not_grown.py
-          --base-ref "${{ github.event.pull_request.base.sha || github.event.before || format('origin/{0}', github.event.repository.default_branch) }}"
-          --head-ref "${{ github.event.pull_request.head.sha || github.sha }}"
+          --base-ref "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || format('origin/{0}', github.event.repository.default_branch) }}"
+          --head-ref "${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}"
 
       - name: The debt-growth check works
         run: python -m pytest --noconftest -q backend/tests/scripts/test_check_versioned_debt_not_grown.py
@@ -216,7 +235,8 @@ jobs:
       # Read the conclusions of the path-filtered workflow runs.
       actions: read
       # Read the pull request's changed-file list, which is what decides
-      # whether an absent run is legitimate.
+      # whether an absent run is legitimate. Merge queue commits need no
+      # listing: every workflow is expected there.
       pull-requests: read
 
     steps:
@@ -231,6 +251,8 @@ jobs:
       - name: Install check dependencies
         run: python -m pip install "PyYAML>=6"
 
+      # On a pull request this waits for the workflows whose paths: filter
+      # matches; on a merge queue commit it waits for all of them.
       - name: Report the path-filtered gates
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -238,6 +260,6 @@ jobs:
           python backend/scripts/aggregate_pr_gates.py
           --repo "${{ github.repository }}"
           --pr-number "${{ github.event.pull_request.number || 0 }}"
-          --head-sha "${{ github.event.pull_request.head.sha || github.sha }}"
+          --head-sha "${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}"
           --run-id "${{ github.run_id }}"
           --event-name "${{ github.event_name }}"
