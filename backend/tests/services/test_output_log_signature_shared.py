@@ -80,12 +80,12 @@ def test_no_pyscf_fixture_matches_another_programs_signature() -> None:
 
 
 def test_every_non_pyscf_fixture_keeps_the_program_it_had() -> None:
-    without_pyscf = {n: s for n, s in shared.OUTPUT_LOG_SIGNATURES.items() if n not in ("pyscf", "terachem")}
+    without_new = {n: s for n, s in shared.OUTPUT_LOG_SIGNATURES.items() if n not in ("pyscf", "terachem")}
     others = [p for p in ALL_FIXTURES if p.parent not in (PYSCF_DIR, TERACHEM_DIR)]
     assert any(shared.output_log_program(p.read_bytes()) is not None for p in others)
     for path in others:
         head = path.read_bytes()[:4096]
-        expected = next((n for n, s in without_pyscf.items() if s in head), None)
+        expected = next((n for n, s in without_new.items() if s in head), None)
         assert shared.output_log_program(path.read_bytes()) == expected, path
 
 

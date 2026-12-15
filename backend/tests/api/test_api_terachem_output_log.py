@@ -15,6 +15,7 @@ from app.db.models.deposit_warning import DepositWarning
 from tests.api.artifact_urls import artifacts_url
 from tests.api.test_api_artifact_sp_energy_hook import stub_store_artifact  # noqa: F401  (a fixture)
 
+# Nothing is read from a TeraChem log, so its molecule, level and outcome are not checked against the calculation.
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "terachem"
 LOGS = [
     "ethane_minimize_output.out",

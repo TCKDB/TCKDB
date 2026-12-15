@@ -18,5 +18,5 @@ Every byte is what TeraChem wrote except these placeholders:
 |---|---|
 | `formaldehyde_sp_terachem_output.out` | Single-point energy of formaldehyde |
 | `formaldehyde_freq_output.out` | Frequency job by finite difference of analytic gradients |
-| `ethane_minimize_output.out` | Geometry minimisation that ran in demo mode (no license found) |
+| `ethane_minimize_output.out` | Geometry minimisation of ethylene (C2H4; the upstream file name says ethane) that ran in demo mode (no license found) |
 | `failed_freq_job.out` | Frequency job that stopped on "Maximum component of gradient is too large"; CRLF line endings |
