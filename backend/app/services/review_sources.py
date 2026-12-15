@@ -12,7 +12,7 @@ Required sources are the calculations a record cites in a role the trust rubric
 or the evidence basis reads, a statmech it cites, the transition-state entry it
 is of, and, for a kinetics record bridged to a network fit, the solve behind the
 fit. A network solve also requires the high-pressure-limit kinetics its channel
-treatments cite. The inputs of a composite calculation do not gate, and neither
+treatments cite, and so does an inverse-Laplace-transform kinetics record. The inputs of a composite calculation do not gate, and neither
 do the ``imported`` links of a thermo or statmech record. The transport records a
 solve cites for its species are identities: shown, never gating, because a
 library value is a record that can never be approved. A source that can never be
@@ -273,6 +273,16 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         "high_pressure_kinetics",
         "network_solve_channel_treatment t",
         "t.solve_id",
+        "t.high_pressure_kinetics_id",
+        "t.high_pressure_kinetics_id IS NOT NULL",
+    ),
+    _edge(
+        T.kinetics,
+        T.kinetics,
+        "kinetics_barrierless_treatment.high_pressure_kinetics_id",
+        "high_pressure_kinetics",
+        "kinetics_barrierless_treatment t",
+        "t.kinetics_id",
         "t.high_pressure_kinetics_id",
         "t.high_pressure_kinetics_id IS NOT NULL",
     ),

@@ -34,10 +34,10 @@ from app.db.models.common import (
     KineticsEnsemblePolicy,
     KineticsRepresentationRole,
     KineticsStandardStateConvention,
-    NetworkChannelRateTreatment,
     NetworkKineticsModelKind,
     NetworkSolveCalculationRole,
     NetworkStateKind,
+    RateTreatment,
     StatmechModelScopeKind,
     StatmechModelSourceRole,
     StructureDeterminationTargetKind,
@@ -481,7 +481,7 @@ def solve_high_pressure_kinetics(w: World) -> Root:
         NetworkSolveChannelTreatment(
             solve_id=solve.id,
             channel_microreaction_id=micro.id,
-            treatment=NetworkChannelRateTreatment.inverse_laplace_transform,
+            treatment=RateTreatment.inverse_laplace_transform,
             high_pressure_kinetics_id=k.id,
         )
     )

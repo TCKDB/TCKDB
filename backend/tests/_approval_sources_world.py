@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.db.models.common import (
     CalculationType,
-    NetworkChannelRateTreatment,
     NetworkStateKind,
+    RateTreatment,
     RecordReviewStatus,
     SubmissionRecordType,
     ThermoCalculationRole,
@@ -253,7 +253,7 @@ def solve_with_hp_kinetics(session):
         NetworkSolveChannelTreatment(
             solve_id=solve.id,
             channel_microreaction_id=path.id,
-            treatment=NetworkChannelRateTreatment.inverse_laplace_transform,
+            treatment=RateTreatment.inverse_laplace_transform,
             high_pressure_kinetics_id=kinetics.id,
         )
     )

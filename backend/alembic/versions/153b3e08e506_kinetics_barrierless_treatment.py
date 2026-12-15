@@ -1,0 +1,340 @@
+"""Store a computed rate with no saddle point, with the method that produced it and the files behind it.
+
+Renames the enum type ``network_channel_rate_treatment`` to ``rate_treatment`` and adds ``vrc_tst``,
+``variational_tst_scan`` and ``capture`` to it, so one vocabulary names how a network path and a standalone rate was
+obtained. Adds ``kinetics_calc_role.reaction_path_scan``.
+
+Adds ``kinetics_barrierless_treatment`` (one row per barrierless kinetics record: the method and the fields of that
+method, checked per method) and ``kinetics_artifact`` (a MESS input or a flux file stored with the record). The
+``evidence_gaps_known`` check of ``record_review`` accepts the nine ``kinetics_barrierless_*`` gaps. The function of the
+approval-sources trigger is replaced: a kinetics record also waits for the scan it cites in the ``reaction_path_scan``
+role and for the high-pressure-limit rate an inverse Laplace transform starts from.
+
+No stored row changes.
+
+``downgrade`` refuses while a barrierless treatment, a stored kinetics file, or a ``reaction_path_scan`` link exists, or
+while a network solve states a treatment that exists only here. Otherwise it restores the previous trigger function
+and gap check, drops both tables and the two types, rebuilds ``kinetics_calc_role`` and ``rate_treatment`` without
+the new values, and renames the type back.
+"""
+
+from __future__ import annotations
+
+from typing import Sequence, Union
+
+import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
+
+from alembic import op
+
+revision: str = "153b3e08e506"
+down_revision: Union[str, Sequence[str], None] = "b9e2c5a7d314"
+branch_labels: Union[str, Sequence[str], None] = None
+depends_on: Union[str, Sequence[str], None] = None
+
+_NEW_TREATMENTS = ("vrc_tst", "variational_tst_scan", "capture")
+_OLD_TREATMENTS = ("rrkm", "variational_tst", "phase_space_theory", "inverse_laplace_transform")
+_OLD_ROLES = (
+    "reactant_energy",
+    "product_energy",
+    "ts_energy",
+    "freq",
+    "irc",
+    "master_equation",
+    "fit_source",
+)
+
+_THERMO_GAPS = ("thermo_target_not_stated", "thermo_enthalpy_reference_not_stated")
+_BARRIERLESS_GAPS = (
+    "kinetics_barrierless_mess_input_missing",
+    "kinetics_barrierless_flux_file_missing",
+    "kinetics_barrierless_sampling_level_not_stated",
+    "kinetics_barrierless_correction_level_not_stated",
+    "kinetics_barrierless_correction_factor_not_stated",
+    "kinetics_barrierless_scan_not_linked",
+    "kinetics_barrierless_model_parameters_not_stated",
+    "kinetics_barrierless_high_pressure_rate_not_cited",
+    "kinetics_barrierless_high_pressure_rate_not_backed",
+)
+_GAPS_CHECK = "ck_record_review_evidence_gaps_known"
+_ILT_CHECK = "ck_network_solve_channel_treatment_ilt_cites_kinetics"
+_ILT_EXPRESSION = "(treatment = 'inverse_laplace_transform') = (high_pressure_kinetics_id IS NOT NULL)"
+
+_FUNCTION_HEAD = (
+    "CREATE OR REPLACE FUNCTION public.tckdb_record_review_requires_approved_sources() RETURNS trigger\n"
+    "    LANGUAGE plpgsql\n"
+    "    SET search_path TO 'pg_catalog', 'public'\n"
+    "    AS $_$"
+)
+_FUNCTION_TAIL = "$_$;"
+
+_BODY = r"""
+        DECLARE current_status public.record_review_status; open_source boolean; product_ref text;
+        BEGIN
+            IF NEW.record_type::text NOT IN ('kinetics', 'network_solve', 'statmech', 'thermo', 'transport') THEN
+                RETURN NULL;
+            END IF;
+            SELECT r.status INTO current_status FROM public.record_review r WHERE r.id = NEW.id;
+            IF current_status IS DISTINCT FROM 'approved' THEN
+                RETURN NULL;
+            END IF;
+            IF NEW.record_type = 'kinetics' THEN
+                SELECT EXISTS (
+                    SELECT 1 FROM (SELECT l.calculation_id AS source_id, 'calculation' AS source_type FROM kinetics_source_calculation l WHERE l.kinetics_id = NEW.record_id AND l.calculation_id IS NOT NULL AND l.role::text IN ('freq', 'product_energy', 'reactant_energy', 'reaction_path_scan', 'ts_energy') UNION ALL SELECT a.statmech_id AS source_id, 'statmech' AS source_type FROM kinetics_interpretation_assignment a WHERE a.kinetics_id = NEW.record_id UNION ALL SELECT a.transition_state_entry_id AS source_id, 'transition_state_entry' AS source_type FROM kinetics_interpretation_assignment a WHERE a.kinetics_id = NEW.record_id AND a.transition_state_entry_id IS NOT NULL UNION ALL SELECT d.target_transition_state_entry_id AS source_id, 'transition_state_entry' AS source_type FROM kinetics k JOIN kinetics_determination d ON d.id = k.determination_id WHERE k.id = NEW.record_id AND d.target_transition_state_entry_id IS NOT NULL UNION ALL SELECT a.transition_state_entry_id AS source_id, 'transition_state_entry' AS source_type FROM kinetics_tunneling_application a WHERE a.kinetics_id = NEW.record_id UNION ALL SELECT c.transition_state_entry_id AS source_id, 'transition_state_entry' AS source_type FROM kinetics_source_calculation l JOIN calculation c ON c.id = l.calculation_id WHERE l.kinetics_id = NEW.record_id AND l.role::text IN ('freq', 'product_energy', 'reactant_energy', 'reaction_path_scan', 'ts_energy') AND c.transition_state_entry_id IS NOT NULL UNION ALL SELECT t.high_pressure_kinetics_id AS source_id, 'kinetics' AS source_type FROM kinetics_barrierless_treatment t WHERE t.kinetics_id = NEW.record_id AND t.high_pressure_kinetics_id IS NOT NULL UNION ALL SELECT nk.solve_id AS source_id, 'network_solve' AS source_type FROM kinetics k JOIN network_kinetics nk ON nk.id = k.network_kinetics_id WHERE k.id = NEW.record_id) e
+                    LEFT JOIN public.record_review sr ON sr.record_type = e.source_type::public.submission_record_type
+                        AND sr.record_id = e.source_id
+                    WHERE sr.status IS DISTINCT FROM 'approved'
+                ) INTO open_source;
+            ELSIF NEW.record_type = 'network_solve' THEN
+                SELECT EXISTS (
+                    SELECT 1 FROM (SELECT l.calculation_id AS source_id, 'calculation' AS source_type FROM network_solve_source_calculation l WHERE l.solve_id = NEW.record_id AND l.calculation_id IS NOT NULL AND l.role::text IN ('barrier_energy', 'barrier_freq', 'well_energy', 'well_freq') UNION ALL SELECT l.source_calculation_id AS source_id, 'calculation' AS source_type FROM network_solve_state_energy l WHERE l.solve_id = NEW.record_id AND l.source_calculation_id IS NOT NULL UNION ALL SELECT l.calculation_id AS source_id, 'calculation' AS source_type FROM network_solve_state_energy_source l WHERE l.solve_id = NEW.record_id AND l.calculation_id IS NOT NULL UNION ALL SELECT l.source_calculation_id AS source_id, 'calculation' AS source_type FROM network_solve_channel_barrier l WHERE l.solve_id = NEW.record_id AND l.source_calculation_id IS NOT NULL UNION ALL SELECT b.transition_state_entry_id AS source_id, 'transition_state_entry' AS source_type FROM network_solve_channel_barrier b WHERE b.solve_id = NEW.record_id UNION ALL SELECT t.high_pressure_kinetics_id AS source_id, 'kinetics' AS source_type FROM network_solve_channel_treatment t WHERE t.solve_id = NEW.record_id AND t.high_pressure_kinetics_id IS NOT NULL) e
+                    LEFT JOIN public.record_review sr ON sr.record_type = e.source_type::public.submission_record_type
+                        AND sr.record_id = e.source_id
+                    WHERE sr.status IS DISTINCT FROM 'approved'
+                ) INTO open_source;
+            ELSIF NEW.record_type = 'statmech' THEN
+                SELECT EXISTS (
+                    SELECT 1 FROM (SELECT l.calculation_id AS source_id, 'calculation' AS source_type FROM statmech_source_calculation l WHERE l.statmech_id = NEW.record_id AND l.calculation_id IS NOT NULL AND l.role::text IN ('composite', 'freq', 'opt', 'scan', 'sp') UNION ALL SELECT t.source_scan_calculation_id AS source_id, 'calculation' AS source_type FROM statmech_torsion t WHERE t.statmech_id = NEW.record_id AND t.source_scan_calculation_id IS NOT NULL UNION ALL SELECT s.transition_state_entry_id AS source_id, 'transition_state_entry' AS source_type FROM statmech s WHERE s.id = NEW.record_id AND s.transition_state_entry_id IS NOT NULL) e
+                    LEFT JOIN public.record_review sr ON sr.record_type = e.source_type::public.submission_record_type
+                        AND sr.record_id = e.source_id
+                    WHERE sr.status IS DISTINCT FROM 'approved'
+                ) INTO open_source;
+            ELSIF NEW.record_type = 'thermo' THEN
+                SELECT EXISTS (
+                    SELECT 1 FROM (SELECT l.calculation_id AS source_id, 'calculation' AS source_type FROM thermo_source_calculation l WHERE l.thermo_id = NEW.record_id AND l.calculation_id IS NOT NULL AND l.role::text IN ('composite', 'freq', 'opt', 'sp') UNION ALL SELECT t.statmech_id AS source_id, 'statmech' AS source_type FROM thermo t WHERE t.id = NEW.record_id AND t.statmech_id IS NOT NULL) e
+                    LEFT JOIN public.record_review sr ON sr.record_type = e.source_type::public.submission_record_type
+                        AND sr.record_id = e.source_id
+                    WHERE sr.status IS DISTINCT FROM 'approved'
+                ) INTO open_source;
+            ELSIF NEW.record_type = 'transport' THEN
+                SELECT EXISTS (
+                    SELECT 1 FROM (SELECT l.calculation_id AS source_id, 'calculation' AS source_type FROM transport_source_calculation l WHERE l.transport_id = NEW.record_id AND l.calculation_id IS NOT NULL AND l.role::text IN ('full_transport')) e
+                    LEFT JOIN public.record_review sr ON sr.record_type = e.source_type::public.submission_record_type
+                        AND sr.record_id = e.source_id
+                    WHERE sr.status IS DISTINCT FROM 'approved'
+                ) INTO open_source;
+            END IF;
+            IF open_source THEN
+                EXECUTE format('SELECT public_ref FROM public.%I WHERE id = $1', NEW.record_type::text)
+                    INTO product_ref USING NEW.record_id;
+                RAISE EXCEPTION 'required_sources_not_approved: a required source is not approved'
+                    USING ERRCODE = '23514', CONSTRAINT = 'tckdb_record_review_requires_approved_sources',
+                        DETAIL = format('record_type=%s;record_ref=%s', NEW.record_type, coalesce(product_ref, ''));
+            END IF;
+            RETURN NULL;
+        END;
+    """
+
+_HIGH_PRESSURE_EDGE = (
+    " UNION ALL SELECT t.high_pressure_kinetics_id AS source_id, 'kinetics' AS source_type "
+    "FROM kinetics_barrierless_treatment t WHERE t.kinetics_id = NEW.record_id AND t.high_pressure_kinetics_id IS NOT NULL"
+)
+_ROLES_NEW = "('freq', 'product_energy', 'reactant_energy', 'reaction_path_scan', 'ts_energy')"
+_ROLES_OLD = "('freq', 'product_energy', 'reactant_energy', 'ts_energy')"
+
+
+def _previous_body() -> str:
+    """The function body before this revision: no scan role and no high-pressure-limit edge."""
+    assert _ROLES_NEW in _BODY and _HIGH_PRESSURE_EDGE in _BODY
+    return _BODY.replace(_ROLES_NEW, _ROLES_OLD).replace(_HIGH_PRESSURE_EDGE, "")
+
+
+def _execute(sql: str) -> None:
+    op.get_bind().execution_options(no_parameters=True).exec_driver_sql(sql)
+
+
+def _gaps_check(gaps: Sequence[str]) -> str:
+    return "evidence_gaps <@ ARRAY[" + ", ".join(f"'{gap}'" for gap in gaps) + "]::text[]"
+
+
+def _sha256_check(table: str) -> None:
+    op.create_check_constraint(op.f(f"ck_{table}_sha256_lower_hex"), table, "sha256 ~ '^[0-9a-f]{64}$'")
+    op.create_check_constraint(op.f(f"ck_{table}_bytes_gt_0"), table, "bytes > 0")
+
+
+def upgrade() -> None:
+    op.execute("ALTER TYPE network_channel_rate_treatment RENAME TO rate_treatment")
+    for value in _NEW_TREATMENTS:
+        op.execute(f"ALTER TYPE rate_treatment ADD VALUE IF NOT EXISTS '{value}'")
+    op.execute("ALTER TYPE kinetics_calc_role ADD VALUE IF NOT EXISTS 'reaction_path_scan'")
+    op.execute("CREATE TYPE kinetics_artifact_kind AS ENUM ('mess_input', 'vrc_flux')")
+    op.execute("CREATE TYPE capture_model AS ENUM ('langevin', 'su_chesnavich', 'average_dipole_orientation')")
+
+    op.create_table(
+        "kinetics_barrierless_treatment",
+        sa.Column("kinetics_id", sa.BigInteger(), nullable=False),
+        sa.Column("method", postgresql.ENUM(name="rate_treatment", create_type=False), nullable=False),
+        sa.Column("sampling_level_of_theory_id", sa.BigInteger(), nullable=True),
+        sa.Column("correction_level_of_theory_id", sa.BigInteger(), nullable=True),
+        sa.Column("correction_potential_used", sa.Boolean(), nullable=True),
+        sa.Column("dynamical_correction_factor", sa.Double(), nullable=True),
+        sa.Column("pst_potential_prefactor_hartree_bohr_n", sa.Double(), nullable=True),
+        sa.Column("pst_potential_exponent", sa.SmallInteger(), nullable=True),
+        sa.Column("capture_model", postgresql.ENUM(name="capture_model", create_type=False), nullable=True),
+        sa.Column("capture_polarizability_angstrom3", sa.Double(), nullable=True),
+        sa.Column("capture_dipole_debye", sa.Double(), nullable=True),
+        sa.Column("high_pressure_kinetics_id", sa.BigInteger(), nullable=True),
+        sa.PrimaryKeyConstraint("kinetics_id", name=op.f("pk_kinetics_barrierless_treatment")),
+        sa.ForeignKeyConstraint(
+            ["kinetics_id"],
+            ["kinetics.id"],
+            name=op.f("fk_kinetics_barrierless_treatment_kinetics_id_kinetics"),
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["sampling_level_of_theory_id"],
+            ["level_of_theory.id"],
+            name="fk_kinetics_barrierless_treatment_sampling_lot",
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["correction_level_of_theory_id"],
+            ["level_of_theory.id"],
+            name="fk_kinetics_barrierless_treatment_correction_lot",
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["high_pressure_kinetics_id"],
+            ["kinetics.id"],
+            name="fk_kinetics_barrierless_treatment_high_pressure_kinetics",
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+    )
+    op.create_index(
+        op.f("ix_kinetics_barrierless_treatment_high_pressure_kinetics_id"),
+        "kinetics_barrierless_treatment",
+        ["high_pressure_kinetics_id"],
+    )
+    for name, expression in (
+        (
+            "method_is_barrierless",
+            "method::text IN ('vrc_tst', 'variational_tst_scan', 'phase_space_theory', 'capture', "
+            "'inverse_laplace_transform')",
+        ),
+        (
+            "dynamical_correction_factor_in_unit_interval",
+            "dynamical_correction_factor IS NULL OR (dynamical_correction_factor > 0 AND dynamical_correction_factor <= 1)",
+        ),
+        (
+            "pst_prefactor_gt_0",
+            "pst_potential_prefactor_hartree_bohr_n IS NULL OR pst_potential_prefactor_hartree_bohr_n > 0",
+        ),
+        ("pst_exponent_ge_1", "pst_potential_exponent IS NULL OR pst_potential_exponent >= 1"),
+        (
+            "capture_polarizability_gt_0",
+            "capture_polarizability_angstrom3 IS NULL OR capture_polarizability_angstrom3 > 0",
+        ),
+        ("capture_dipole_ge_0", "capture_dipole_debye IS NULL OR capture_dipole_debye >= 0"),
+        (
+            "high_pressure_kinetics_is_another_record",
+            "high_pressure_kinetics_id IS NULL OR high_pressure_kinetics_id <> kinetics_id",
+        ),
+        (
+            "vrc_fields_only_for_vrc_tst",
+            "method::text = 'vrc_tst' OR num_nonnulls(sampling_level_of_theory_id, correction_level_of_theory_id, "
+            "correction_potential_used, dynamical_correction_factor) = 0",
+        ),
+        (
+            "pst_fields_only_for_phase_space_theory",
+            "method::text = 'phase_space_theory' OR num_nonnulls(pst_potential_prefactor_hartree_bohr_n, "
+            "pst_potential_exponent) = 0",
+        ),
+        (
+            "capture_fields_only_for_capture",
+            "method::text = 'capture' OR num_nonnulls(capture_model, capture_polarizability_angstrom3, "
+            "capture_dipole_debye) = 0",
+        ),
+        (
+            "high_pressure_kinetics_only_for_ilt",
+            "method::text = 'inverse_laplace_transform' OR high_pressure_kinetics_id IS NULL",
+        ),
+    ):
+        op.create_check_constraint(
+            op.f(f"ck_kinetics_barrierless_treatment_{name}"), "kinetics_barrierless_treatment", expression
+        )
+
+    op.create_table(
+        "kinetics_artifact",
+        sa.Column("id", sa.BigInteger(), nullable=False),
+        sa.Column("kinetics_id", sa.BigInteger(), nullable=False),
+        sa.Column("kind", postgresql.ENUM(name="kinetics_artifact_kind", create_type=False), nullable=False),
+        sa.Column("uri", sa.Text(), nullable=False),
+        sa.Column("sha256", sa.CHAR(64), nullable=False),
+        sa.Column("bytes", sa.BigInteger(), nullable=False),
+        sa.Column("filename", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_by", sa.BigInteger(), nullable=True),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_kinetics_artifact")),
+        sa.ForeignKeyConstraint(
+            ["kinetics_id"],
+            ["kinetics.id"],
+            name=op.f("fk_kinetics_artifact_kinetics_id_kinetics"),
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["created_by"],
+            ["app_user.id"],
+            name=op.f("fk_kinetics_artifact_created_by_app_user"),
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+    )
+    op.create_index(op.f("ix_kinetics_artifact_kinetics_id"), "kinetics_artifact", ["kinetics_id"])
+    op.create_index(op.f("ix_kinetics_artifact_sha256"), "kinetics_artifact", ["sha256"])
+    _sha256_check("kinetics_artifact")
+
+    op.drop_constraint(op.f(_GAPS_CHECK), "record_review", type_="check")
+    op.create_check_constraint(op.f(_GAPS_CHECK), "record_review", _gaps_check((*_THERMO_GAPS, *_BARRIERLESS_GAPS)))
+
+    _execute(_FUNCTION_HEAD + _BODY + _FUNCTION_TAIL)
+
+
+def downgrade() -> None:
+    bind = op.get_bind()
+    treatments = bind.scalar(sa.text("SELECT count(*) FROM kinetics_barrierless_treatment"))
+    files = bind.scalar(sa.text("SELECT count(*) FROM kinetics_artifact"))
+    scans = bind.scalar(sa.text("SELECT count(*) FROM kinetics_source_calculation WHERE role::text = 'reaction_path_scan'"))
+    paths = bind.scalar(
+        sa.text(
+            "SELECT count(*) FROM network_solve_channel_treatment WHERE treatment::text IN "
+            "('vrc_tst', 'variational_tst_scan', 'capture')"
+        )
+    )
+    if treatments or files or scans or paths:
+        raise RuntimeError(
+            f"{treatments} barrierless treatment(s), {files} stored kinetics file(s), {scans} reaction_path_scan "
+            f"link(s) and {paths} channel treatment(s) of a barrierless-only kind exist; delete those records "
+            "before downgrading, as dropping the tables or the enum values would delete or merge them."
+        )
+    _execute(_FUNCTION_HEAD + _previous_body() + _FUNCTION_TAIL)
+    op.drop_constraint(op.f(_GAPS_CHECK), "record_review", type_="check")
+    op.create_check_constraint(op.f(_GAPS_CHECK), "record_review", _gaps_check(_THERMO_GAPS))
+    op.drop_table("kinetics_artifact")
+    op.drop_table("kinetics_barrierless_treatment")
+    op.execute("DROP TYPE capture_model")
+    op.execute("DROP TYPE kinetics_artifact_kind")
+
+    op.execute("ALTER TYPE kinetics_calc_role RENAME TO kinetics_calc_role_old")
+    roles = ", ".join(f"'{role}'" for role in _OLD_ROLES)
+    op.execute(f"CREATE TYPE kinetics_calc_role AS ENUM ({roles})")
+    op.execute(
+        "ALTER TABLE kinetics_source_calculation ALTER COLUMN role TYPE kinetics_calc_role "
+        "USING role::text::kinetics_calc_role"
+    )
+    op.execute("DROP TYPE kinetics_calc_role_old")
+
+    op.drop_constraint(op.f(_ILT_CHECK), "network_solve_channel_treatment", type_="check")
+    op.execute("ALTER TYPE rate_treatment RENAME TO network_channel_rate_treatment_new")
+    treatments_sql = ", ".join(f"'{value}'" for value in _OLD_TREATMENTS)
+    op.execute(f"CREATE TYPE network_channel_rate_treatment AS ENUM ({treatments_sql})")
+    op.execute(
+        "ALTER TABLE network_solve_channel_treatment ALTER COLUMN treatment TYPE network_channel_rate_treatment "
+        "USING treatment::text::network_channel_rate_treatment"
+    )
+    op.execute("DROP TYPE network_channel_rate_treatment_new")
+    op.create_check_constraint(op.f(_ILT_CHECK), "network_solve_channel_treatment", _ILT_EXPRESSION)

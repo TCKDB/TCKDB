@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import (
+    CHAR,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -22,8 +23,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, CreatedByMixin, PublicRefMixin, TimestampMixin
 from app.db.models.common import (
     ArrheniusAUnits,
+    CaptureModel,
     EnergyCorrectionConvention,
     EnergyZeroConvention,
+    KineticsArtifactKind,
     KineticsCalculationRole,
     KineticsDegeneracyConvention,
     KineticsDegeneracyInterpretation,
@@ -35,12 +38,14 @@ from app.db.models.common import (
     KineticsStandardStateConvention,
     KineticsUncertaintyKind,
     PressureContext,
+    RateTreatment,
     ScientificOriginKind,
     TunnelingModel,
 )
 
 if TYPE_CHECKING:
     from app.db.models.calculation import Calculation, CalculationArtifact
+    from app.db.models.level_of_theory import LevelOfTheory
     from app.db.models.literature import Literature
     from app.db.models.network_pdep import NetworkChannel, NetworkKinetics
     from app.db.models.reaction import ReactionEntry
@@ -383,6 +388,15 @@ class Kinetics(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     tunneling_applications: Mapped[list["KineticsTunnelingApplication"]] = relationship(
         back_populates="kinetics", cascade="all, delete-orphan"
     )
+    barrierless_treatment: Mapped[Optional["KineticsBarrierlessTreatment"]] = relationship(
+        back_populates="kinetics",
+        foreign_keys="KineticsBarrierlessTreatment.kinetics_id",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    artifacts: Mapped[list["KineticsArtifact"]] = relationship(
+        back_populates="kinetics", order_by="KineticsArtifact.id", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -435,6 +449,157 @@ class Kinetics(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
             "AND coalesce(jsonb_typeof(protocol_declaration -> 'version'), '') = 'number')",
             name="protocol_declaration_versioned_object",
         ),
+    )
+
+
+class KineticsBarrierlessTreatment(Base):
+    """How a rate with no saddle point was obtained, and what that method states.
+
+    One row per kinetics record at most; a record with no row is not a barrierless rate. ``method`` is one of the
+    barrierless treatments of ``rate_treatment``. Each other column belongs to one method and is NULL for the rest
+    (``ck_kinetics_barrierless_treatment_*``). Nothing is inferred: a column is what the depositor stated.
+
+    ``vrc_tst``: the sampling and correction levels of theory, whether a correction potential was used, and the
+    dynamical correction factor ``0 < f <= 1``. ``phase_space_theory``: the potential ``V(r) = -C / r**n`` as its
+    prefactor ``C`` in hartree bohr**n and its exponent ``n``. ``capture``: the model, the polarizability and the
+    dipole moment. ``inverse_laplace_transform``: the high-pressure-limit rate it starts from.
+    """
+
+    __tablename__ = "kinetics_barrierless_treatment"
+
+    kinetics_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("kinetics.id", deferrable=True, initially="IMMEDIATE"),
+        primary_key=True,
+    )
+    method: Mapped[RateTreatment] = mapped_column(SAEnum(RateTreatment, name="rate_treatment", create_type=False), nullable=False)
+
+    sampling_level_of_theory_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger,
+        ForeignKey(
+            "level_of_theory.id",
+            name="fk_kinetics_barrierless_treatment_sampling_lot",
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+        nullable=True,
+    )
+    correction_level_of_theory_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger,
+        ForeignKey(
+            "level_of_theory.id",
+            name="fk_kinetics_barrierless_treatment_correction_lot",
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+        nullable=True,
+    )
+    correction_potential_used: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    dynamical_correction_factor: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
+
+    pst_potential_prefactor_hartree_bohr_n: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
+    pst_potential_exponent: Mapped[Optional[int]] = mapped_column(SmallInteger, nullable=True)
+
+    capture_model: Mapped[Optional[CaptureModel]] = mapped_column(
+        SAEnum(CaptureModel, name="capture_model"), nullable=True
+    )
+    capture_polarizability_angstrom3: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
+    capture_dipole_debye: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
+
+    high_pressure_kinetics_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger,
+        ForeignKey(
+            "kinetics.id",
+            name="fk_kinetics_barrierless_treatment_high_pressure_kinetics",
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+        nullable=True,
+        index=True,
+    )
+
+    kinetics: Mapped["Kinetics"] = relationship(back_populates="barrierless_treatment", foreign_keys=[kinetics_id])
+    high_pressure_kinetics: Mapped[Optional["Kinetics"]] = relationship(foreign_keys=[high_pressure_kinetics_id])
+    sampling_level_of_theory: Mapped[Optional["LevelOfTheory"]] = relationship(foreign_keys=[sampling_level_of_theory_id])
+    correction_level_of_theory: Mapped[Optional["LevelOfTheory"]] = relationship(foreign_keys=[correction_level_of_theory_id])
+
+    __table_args__ = (
+        CheckConstraint(
+            "method::text IN ('vrc_tst', 'variational_tst_scan', 'phase_space_theory', 'capture', "
+            "'inverse_laplace_transform')",
+            name="method_is_barrierless",
+        ),
+        CheckConstraint(
+            "dynamical_correction_factor IS NULL OR (dynamical_correction_factor > 0 AND dynamical_correction_factor <= 1)",
+            name="dynamical_correction_factor_in_unit_interval",
+        ),
+        CheckConstraint(
+            "pst_potential_prefactor_hartree_bohr_n IS NULL OR pst_potential_prefactor_hartree_bohr_n > 0",
+            name="pst_prefactor_gt_0",
+        ),
+        CheckConstraint(
+            "pst_potential_exponent IS NULL OR pst_potential_exponent >= 1", name="pst_exponent_ge_1"
+        ),
+        CheckConstraint(
+            "capture_polarizability_angstrom3 IS NULL OR capture_polarizability_angstrom3 > 0",
+            name="capture_polarizability_gt_0",
+        ),
+        CheckConstraint("capture_dipole_debye IS NULL OR capture_dipole_debye >= 0", name="capture_dipole_ge_0"),
+        CheckConstraint(
+            "high_pressure_kinetics_id IS NULL OR high_pressure_kinetics_id <> kinetics_id",
+            name="high_pressure_kinetics_is_another_record",
+        ),
+        CheckConstraint(
+            "method::text = 'vrc_tst' OR num_nonnulls(sampling_level_of_theory_id, correction_level_of_theory_id, "
+            "correction_potential_used, dynamical_correction_factor) = 0",
+            name="vrc_fields_only_for_vrc_tst",
+        ),
+        CheckConstraint(
+            "method::text = 'phase_space_theory' OR num_nonnulls(pst_potential_prefactor_hartree_bohr_n, "
+            "pst_potential_exponent) = 0",
+            name="pst_fields_only_for_phase_space_theory",
+        ),
+        CheckConstraint(
+            "method::text = 'capture' OR num_nonnulls(capture_model, capture_polarizability_angstrom3, "
+            "capture_dipole_debye) = 0",
+            name="capture_fields_only_for_capture",
+        ),
+        CheckConstraint(
+            "method::text = 'inverse_laplace_transform' OR high_pressure_kinetics_id IS NULL",
+            name="high_pressure_kinetics_only_for_ilt",
+        ),
+    )
+
+
+class KineticsArtifact(Base, TimestampMixin, CreatedByMixin):
+    """A file stored on a barrierless kinetics record: a MESS input or a VRC-TST flux file.
+
+    Append-only and content-addressed like ``calculation_artifact``: ``sha256``, ``bytes`` and ``uri`` describe the
+    stored object, kept as uploaded (never masked, never compressed). The file is stored, not parsed.
+    """
+
+    __tablename__ = "kinetics_artifact"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    kinetics_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("kinetics.id", deferrable=True, initially="IMMEDIATE"),
+        nullable=False,
+        index=True,
+    )
+    kind: Mapped[KineticsArtifactKind] = mapped_column(
+        SAEnum(KineticsArtifactKind, name="kinetics_artifact_kind"), nullable=False
+    )
+    uri: Mapped[str] = mapped_column(Text, nullable=False)
+    sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False, index=True)
+    bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    filename: Mapped[str] = mapped_column(Text, nullable=False)
+
+    kinetics: Mapped["Kinetics"] = relationship(back_populates="artifacts")
+
+    __table_args__ = (
+        CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="sha256_lower_hex"),
+        CheckConstraint("bytes > 0", name="bytes_gt_0"),
     )
 
 

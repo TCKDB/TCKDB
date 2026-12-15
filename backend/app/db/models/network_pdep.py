@@ -29,7 +29,6 @@ from app.db.models.common import (
     EnergyZeroConvention,
     NetworkChannelKind,
     NetworkChannelMechanism,
-    NetworkChannelRateTreatment,
     NetworkEnergyTransferScope,
     NetworkKineticsModelKind,
     NetworkRepresentationRole,
@@ -38,6 +37,7 @@ from app.db.models.common import (
     NetworkSolveMethod,
     NetworkStateKind,
     PressureUnit,
+    RateTreatment,
     ScientificOriginKind,
     TemperatureUnit,
 )
@@ -866,8 +866,8 @@ class NetworkSolveChannelTreatment(Base):
         nullable=False,
         index=True,
     )
-    treatment: Mapped[NetworkChannelRateTreatment] = mapped_column(
-        SAEnum(NetworkChannelRateTreatment, name="network_channel_rate_treatment"),
+    treatment: Mapped[RateTreatment] = mapped_column(
+        SAEnum(RateTreatment, name="rate_treatment"),
         nullable=False,
     )
     high_pressure_kinetics_id: Mapped[Optional[int]] = mapped_column(

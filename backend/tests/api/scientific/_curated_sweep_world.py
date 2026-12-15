@@ -1449,7 +1449,7 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
     # Settings of the visible solve that cite hidden records: Lennard-Jones parameters from the hidden transport
     # record (beside a visible one of another species), a treatment on the path through the hidden entry, and an inverse Laplace transform of the hidden rate
     # on the barrierless path. The path through the visible entry keeps a treatment that cites nothing hidden.
-    from app.db.models.common import NetworkChannelRateTreatment
+    from app.db.models.common import RateTreatment
 
     paths = {
         path.transition_state_entry_id: path.id
@@ -1469,17 +1469,17 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
             NetworkSolveChannelTreatment(
                 solve_id=nsolve_v.id,
                 channel_microreaction_id=paths[tse_v2.id],
-                treatment=NetworkChannelRateTreatment.rrkm,
+                treatment=RateTreatment.rrkm,
             ),
             NetworkSolveChannelTreatment(
                 solve_id=nsolve_v.id,
                 channel_microreaction_id=paths[tse_h.id],
-                treatment=NetworkChannelRateTreatment.rrkm,
+                treatment=RateTreatment.rrkm,
             ),
             NetworkSolveChannelTreatment(
                 solve_id=nsolve_v.id,
                 channel_microreaction_id=paths[None],
-                treatment=NetworkChannelRateTreatment.inverse_laplace_transform,
+                treatment=RateTreatment.inverse_laplace_transform,
                 high_pressure_kinetics_id=hid["kin_h"].id,
             ),
         ]

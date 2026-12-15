@@ -15,7 +15,7 @@ from app.db.models.common import (
     CalculationDependencyRole,
     CalculationType,
     KineticsCalculationRole,
-    NetworkChannelRateTreatment,
+    RateTreatment,
 )
 from app.db.models.kinetics import Kinetics, KineticsSourceCalculation
 from app.db.models.network_pdep import NetworkChannelMicroReaction, NetworkKinetics, NetworkSolveChannelTreatment
@@ -155,7 +155,7 @@ def test_a_cycle_through_network_kinetics_terminates(db_session):
         NetworkSolveChannelTreatment(
             solve_id=nk.solve_id,
             channel_microreaction_id=db_session.scalar(select(NetworkChannelMicroReaction.id)),
-            treatment=NetworkChannelRateTreatment.inverse_laplace_transform,
+            treatment=RateTreatment.inverse_laplace_transform,
             high_pressure_kinetics_id=kinetics.id,
         )
     )
