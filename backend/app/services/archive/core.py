@@ -696,16 +696,29 @@ def _remove_target_preseeds(session: Session, tables) -> None:
 
 
 def _without_retained_seeds(session: Session, table, rows: list[dict]) -> list[dict]:
-    """Drop archived rows the target already holds as retained seeds, after checking they are identical."""
+    """Drop archived rows the target already holds as retained seeds, keyed by the registry identity.
 
-    kept = {row["id"]: row for row in session.execute(select(table)).mappings()}
+    The target's row stays as it is, ``created_at`` included. Every other column, ``id`` too, must equal the archived
+    row's: a different id is a compatibility failure, any other difference an integrity failure.
+    """
+
+    identity_names = PRESEEDED_TABLES[table.name][0]
+
+    def identity(row) -> tuple:
+        return tuple(row[name] for name in identity_names)
+
+    kept = {identity(row): row for row in session.execute(select(table)).mappings()}
     remaining = []
     for row in rows:
-        seed = kept.get(row["id"])
+        seed = kept.get(identity(row))
         if seed is None:
             remaining.append(row)
-        elif any(seed[name] != row[name] for name in row if name in seed and name != "created_at"):
-            raise ArchiveIntegrityError(f"Archived row differs from the target's seed in table {table.name!r}")
+            continue
+        label = f"{table.name!r} {identity(row)!r}"
+        if seed["id"] != row["id"]:
+            raise ArchiveCompatibilityError(f"Archived seed {label} has a different id from the target's seed")
+        if any(seed[name] != row[name] for name in row if name in seed and name not in ("created_at",)):
+            raise ArchiveIntegrityError(f"Archived seed {label} differs from the target's seed")
     return remaining
 
 

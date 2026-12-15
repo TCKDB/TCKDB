@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from tckdb_schemas.selection_ordering import COUPLED_CLUSTER_HIGH_T1
+from tckdb_schemas.selection_ordering import COUPLED_CLUSTER_HIGH_T1, MethodGroup
 
 from app.schemas.reads.scientific_common import SelectionPolicy
 from app.services.selection_kernel import (  # noqa: F401  (the BASIS_* sentences are re-exported unchanged)
@@ -33,7 +33,7 @@ from app.services.selection_kernel import (  # noqa: F401  (the BASIS_* sentence
 )
 from app.services.thermo_selection.models import Decision, NormalizedCandidate
 
-_COUPLED_CLUSTER = frozenset({"cc_benchmark", "cc_standard"})
+_COUPLED_CLUSTER = frozenset({MethodGroup.cc_benchmark.value, MethodGroup.cc_standard.value})
 
 
 def group_key(c: NormalizedCandidate) -> str:

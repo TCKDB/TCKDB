@@ -2,7 +2,7 @@
 
 ## 0.281.0
 
-`select_species_thermo` and `get_species_thermo_selection_manifest` take `ordering`, the `ord_...` ref of a stored selection ordering (omitted: the instance default applies). New `list_selection_orderings` and `get_selection_ordering`. `ThermoSelectionOutcomeToken` gains `first_under_ordering`; `ThermoSelectionResponse` gains `ordering`; `ThermoSelectionCandidate` gains `ordering_values` and `ordering_tier`; new `SelectionOrderingCard`, `SelectionOrderingBrowseResponse` and `SelectionOrderingDetailResponse`. Depends on `tckdb-schemas>=0.216,<0.217`. No migration and no new environment variable.
+`select_species_thermo` and `get_species_thermo_selection_manifest` take `ordering`, the `ord_...` ref of a stored selection ordering (omitted: the instance default applies). New `list_selection_orderings` and `get_selection_ordering`. `ThermoSelectionOutcomeToken` gains `first_under_ordering`; `ThermoSelectionResponse` gains `ordering`; `ThermoSelectionCandidate` gains `ordering_values` and `ordering_tier`; new `SelectionOrderingCard`, `SelectionOrderingBrowseResponse` and `SelectionOrderingDetailResponse`. Depends on `tckdb-schemas>=0.217,<0.218`. No migration and no new environment variable.
 
 ## 0.280.0
 

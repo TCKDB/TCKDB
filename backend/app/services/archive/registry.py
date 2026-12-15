@@ -428,7 +428,7 @@ PRESEEDED_TABLES: Mapping[
 }
 
 # Append-only preseeded tables: a restore cannot delete the seed row (a trigger rejects it), so it keeps the target's
-# seed and skips the archived copy, which must be identical.
+# seed row, ``created_at`` included, and skips the archived copy, which must be identical in every other column.
 RETAINED_PRESEEDED_TABLES: frozenset[str] = frozenset({"selection_ordering"})
 
 

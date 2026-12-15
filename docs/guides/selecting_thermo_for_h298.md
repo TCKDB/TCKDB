@@ -124,9 +124,10 @@ group tiers, best first, are `cc_benchmark` with `cc_standard`; `multireference`
 - `dft_bac` also holds a correlated wavefunction method (MP2 and kin) with a bond correction. Hartree-Fock and the
   active-space reference-only methods (CASSCF, MCSCF, RASSCF) are `semiempirical`. QCISD(T), BD(T) and full CI are
   `cc_standard`; G3, G3X, G4 and CBS-APNO are `composite`.
-- The groups are a coarse family order. Every coupled-cluster method shares the first tier whatever its basis set or
-  PNO threshold; within a tier nothing is compared and the next rule decides. The finer split (`cc_benchmark` against
-  `cc_standard`) sets only the outlier tolerance.
+- The groups are a coarse family order. CCSD(T)-class methods (`cc_benchmark` and `cc_standard`) share the first tier in
+  `tckdb_default` whatever their basis set or PNO threshold; within a tier nothing is compared and the next rule decides.
+  In `tckdb_default` the finer split (`cc_benchmark` against `cc_standard`) sets only the outlier tolerance; a stored
+  ordering may place the two in different tiers.
 - `coupled_cluster_high_t1` is a key of the ordering only. A closed-shell `cc_benchmark` or `cc_standard` record whose
   energy calculation carries the T1 warning (T1 above 0.02) takes it, so it ranks below `multireference` and above
   `composite`. An open-shell record is never moved.
