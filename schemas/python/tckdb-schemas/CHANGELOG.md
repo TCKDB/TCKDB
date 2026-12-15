@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.218.0 - 2026-12-15
+
+No schema shape changed. TeraChem output logs (banner `TeraChem v`, as in `TeraChem v1.9-2018.07-dev`) are accepted as `output_log`; nothing is read from them, so a stored one earns `output_log_not_fully_read` with `program` `terachem`. `OUTPUT_LOG_SIGNATURES` and `OUTPUT_LOG_PROGRAMS` gain `terachem`, last in table order, and `context.supported` of `output_log_signature_unrecognized` lists `terachem`. No migration and no new environment variable.
+
 ## 0.217.0 - 2026-12-15
 
 New module `tckdb_schemas.selection_ordering`: the closed rule vocabulary of a stored selection ordering (`RULE_VOCABULARY_NAME`, `RULE_VOCABULARY_VERSION`), `OrderingRules` with the rules `ReviewRankRule`, `MethodGroupRule` and `DepositedAtRule`, the `MethodGroup` and `OrderingGroupKey` enums, and `canonical_json` and `rules_digest`. A rule list holds one to eight rules, each kind at most once, and a `method_group` rule places every key in exactly one tier; there is no rule that reads an id. No wire schema of an upload changed. No migration and no new environment variable.
