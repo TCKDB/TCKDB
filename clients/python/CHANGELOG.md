@@ -14,6 +14,8 @@ No client behaviour changed. Depends on `tckdb-schemas>=0.218,<0.219`, whose `ou
 
 ## 0.280.0
 
+Depends on `tckdb-schemas>=0.216,<0.217`, which adds the `barrierless` block of a computed-reaction kinetics fit (a rate with no saddle point, its method and the files and parameters that back it) and the `reaction_path_scan` and `reaction_path_point` kinetics source roles, and the shared symmetry check `tckdb_schemas.barrierless_symmetry`. The client's rejection-code enum gains the new refusal codes. No migration and no new environment variable.
+
 No client behaviour changed. Depends on `tckdb-schemas>=0.216,<0.217`, which carries `output_log_program` for a producer to check an output log before sending it. No migration and no new environment variable.
 
 ## 0.279.0

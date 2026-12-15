@@ -72,6 +72,12 @@ KIND_ALLOWED_EXTENSIONS: dict[ArtifactKind | KineticsArtifactKind, frozenset[str
     # Files of a barrierless kinetics record, stored as text and never parsed.
     KineticsArtifactKind.mess_input: frozenset({".inp", ".txt", ".dat", ".mess"}),
     KineticsArtifactKind.vrc_flux: frozenset({".dat", ".out", ".txt", ".flux"}),
+    KineticsArtifactKind.vrc_sampling_template: frozenset({".tml", ".inp", ".txt", ".dat"}),
+    KineticsArtifactKind.vrc_tst_input: frozenset({".inp", ".txt", ".dat"}),
+    KineticsArtifactKind.vrc_dividing_surfaces: frozenset({".inp", ".txt", ".dat"}),
+    KineticsArtifactKind.vrc_structure_input: frozenset({".inp", ".txt", ".dat"}),
+    KineticsArtifactKind.vrc_raw_flux: frozenset({".dat", ".out", ".txt", ".flux"}),
+    KineticsArtifactKind.mess_output: frozenset({".out", ".log", ".txt", ".dat"}),
 }
 
 

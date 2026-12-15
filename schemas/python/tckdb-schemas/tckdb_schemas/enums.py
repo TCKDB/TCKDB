@@ -604,6 +604,7 @@ class KineticsCalculationRole(str, Enum):
     master_equation = "master_equation"
     fit_source = "fit_source"
     reaction_path_scan = "reaction_path_scan"
+    reaction_path_point = "reaction_path_point"
 
 
 # How the rate of one elementary path was obtained. rrkm and variational_tst are the treatments of a path of a
@@ -633,9 +634,31 @@ BARRIERLESS_RATE_TREATMENTS: frozenset[RateTreatment] = frozenset(
 
 
 # What a file stored on a barrierless kinetics record is.
+# mess_input and vrc_flux back a VRC-TST rate; the other kinds are optional attachments that never change what backs it.
 class KineticsArtifactKind(str, Enum):
     mess_input = "mess_input"
     vrc_flux = "vrc_flux"
+    vrc_sampling_template = "vrc_sampling_template"
+    vrc_tst_input = "vrc_tst_input"
+    vrc_dividing_surfaces = "vrc_dividing_surfaces"
+    vrc_structure_input = "vrc_structure_input"
+    vrc_raw_flux = "vrc_raw_flux"
+    mess_output = "mess_output"
+
+
+# The resolution of the number of states of a phase-space-theory rate (MESS ``TSTLevel``: ``EJ``, ``E``, ``T``, ``J=0``).
+class PstTstLevel(str, Enum):
+    ej = "ej"
+    e = "e"
+    t = "t"
+    j0 = "j0"
+
+
+# Where the potential prefactor of a phase-space-theory rate came from.
+class PstPrefactorSource(str, Enum):
+    computed = "computed"
+    literature = "literature"
+    estimated = "estimated"
 
 
 # The capture model of a capture rate: langevin needs the polarizability; su_chesnavich and
@@ -987,6 +1010,8 @@ __all__ = (
     "PathCoordinateUnit",
     "CoreTreatment",
     "PnoTruncation",
+    "PstPrefactorSource",
+    "PstTstLevel",
     "RateTreatment",
     "RelativisticHamiltonian",
     "RiApproximation",

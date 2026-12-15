@@ -2,13 +2,19 @@
 
 A rate with no saddle point states the method that produced it (``barrierless.method``) and what that method needs:
 
-* ``vrc_tst``: the MESS input and the flux file as stored files, the sampling level of theory, the correction level of
-  theory (left out when no correction potential was used) and the dynamical correction factor ``0 < f <= 1``.
-  The sampled energies are not asked for. The files are stored, not parsed.
-* ``variational_tst_scan``: the scan along the forming or breaking bond, linked in the ``reaction_path_scan`` role.
+* ``vrc_tst``: the MESS input and the flux file as stored files, the sampling level of theory, the correction level
+  (a level of theory, or ``none`` when no correction potential was used) and the dynamical correction factor
+  ``0 < f <= 1`` (``1.0`` when none was applied). The sampled energies are not asked for. The files are stored, not
+  parsed. The flux file is the one the master-equation input names, and carries the barrier label it belongs to.
+* ``variational_tst_scan``: the per-point calculations the rate used (geometry and projected frequencies of each
+  point), linked in the ``reaction_path_point`` role with an ordinal and a coordinate value, and the coordinate they
+  are along, stated once.
 * ``phase_space_theory``: the potential ``V(r) = -C / r**n`` as ``C`` and ``n``.
 * ``capture``: the capture model and the properties it uses.
 * ``inverse_laplace_transform``: the high-pressure-limit rate it starts from, cited by public ref.
+
+``vrc_tst`` and ``phase_space_theory`` may state the symmetry factor given to the master-equation program with the parts
+it is made of; :func:`tckdb_schemas.barrierless_symmetry.barrierless_symmetry_warnings` judges them.
 
 A field is refused when it belongs to another method. A missing item is never refused: the deposit is accepted with a
 warning and the record is not backed by calculations until it is complete.
@@ -18,7 +24,7 @@ from __future__ import annotations
 
 import math
 from enum import Enum
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 
@@ -28,6 +34,8 @@ from tckdb_schemas.enums import (
     BARRIERLESS_RATE_TREATMENTS,
     CaptureModel,
     KineticsArtifactKind,
+    PstPrefactorSource,
+    PstTstLevel,
     RateTreatment,
 )
 from tckdb_schemas.fragments.artifact import ArtifactIn
@@ -45,8 +53,14 @@ W_KINETICS_BARRIERLESS_WITH_TRANSITION_STATE = "kinetics_barrierless_with_transi
 W_KINETICS_BARRIERLESS_NOT_COMPUTED = "kinetics_barrierless_not_computed"
 #: The protocol declaration says the rate is a saddle-point one.
 W_KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION = "kinetics_barrierless_protocol_contradiction"
-#: A scan is linked as the path of a rate that states no barrierless method.
+#: A scan or a path point is linked to a rate that states no barrierless method.
 W_KINETICS_REACTION_PATH_SCAN_NEEDS_BARRIERLESS = "kinetics_reaction_path_scan_needs_barrierless"
+#: A path point states no ordinal or coordinate value, another link states one, or two points share an ordinal.
+W_KINETICS_REACTION_PATH_POINT_INVALID = "kinetics_reaction_path_point_invalid"
+#: A flux file states no barrier label, or another file states one.
+W_KINETICS_BARRIERLESS_FILE_LABEL_INVALID = "kinetics_barrierless_file_label_invalid"
+#: A symmetry factor is stated without the parts it is made of, or the facet counts are not stated together.
+W_KINETICS_BARRIERLESS_SYMMETRY_INCOMPLETE = "kinetics_barrierless_symmetry_incomplete"
 
 #: The most files one record carries.
 MAX_FILES = 16
@@ -54,12 +68,28 @@ MAX_FILES = 16
 #: What each method states, by family; a family used under another method is refused.
 _VRC_FIELDS = (
     "sampling_level_of_theory",
-    "correction_level_of_theory",
-    "correction_potential_used",
+    "correction_level",
     "dynamical_correction_factor",
+    "sampling_relative_error",
+    "facets_sampled",
+    "facets_total",
 )
-_PST_FIELDS = ("potential_prefactor_hartree_bohr_n", "potential_exponent")
+_SYMMETRY_FIELDS = ("fragment_symmetry_numbers", "identical_fragments", "master_equation_symmetry_factor")
+_PST_FIELDS = ("potential_prefactor_au", "potential_exponent", "tst_level", "prefactor_source")
+_SCAN_FIELDS = ("path_coordinate",)
 _CAPTURE_FIELDS = ("capture_model", "polarizability_angstrom3", "dipole_debye")
+
+#: The file kinds that belong to a VRC-TST rate; ``mess_input`` and ``mess_output`` go with any method.
+_VRC_FILE_KINDS = frozenset(
+    {
+        KineticsArtifactKind.vrc_flux,
+        KineticsArtifactKind.vrc_sampling_template,
+        KineticsArtifactKind.vrc_tst_input,
+        KineticsArtifactKind.vrc_dividing_surfaces,
+        KineticsArtifactKind.vrc_structure_input,
+        KineticsArtifactKind.vrc_raw_flux,
+    }
+)
 
 #: Treatments that have no saddle point at all; the others may be stated of a path through one.
 _NO_SADDLE_POINT_TREATMENTS = frozenset({"vrc_tst", "variational_tst_scan", "capture"})
@@ -68,31 +98,81 @@ __all__ = [
     "MAX_FILES",
     "W_KINETICS_BARRIERLESS_CORRECTION_FACTOR_OUT_OF_RANGE",
     "W_KINETICS_BARRIERLESS_FIELD_NOT_FOR_METHOD",
+    "W_KINETICS_BARRIERLESS_FILE_LABEL_INVALID",
     "W_KINETICS_BARRIERLESS_METHOD_NOT_BARRIERLESS",
     "W_KINETICS_BARRIERLESS_NOT_COMPUTED",
     "W_KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION",
+    "W_KINETICS_BARRIERLESS_SYMMETRY_INCOMPLETE",
     "W_KINETICS_BARRIERLESS_WITH_TRANSITION_STATE",
+    "W_KINETICS_REACTION_PATH_POINT_INVALID",
     "W_KINETICS_REACTION_PATH_SCAN_NEEDS_BARRIERLESS",
     "BarrierlessTreatmentIn",
     "KineticsArtifactIn",
+    "PathCoordinateIn",
+    "check_path_point_link",
     "check_bundle_has_no_barrierless_fit_beside_transition_state",
     "check_channel_treatment_has_no_saddle_point",
     "check_fit_has_no_saddle_point",
 ]
 
 
+def _barrierless_refusal(code: str, detail: str, **context: object) -> CodedValidationError:
+    return CodedValidationError(code, detail, context=dict(context), message_prefix=False)
+
+
 class KineticsArtifactIn(ArtifactIn):
-    """A file stored with a barrierless rate: a MESS input or a VRC-TST flux file.
+    """A file stored with a barrierless rate: a MESS input, a VRC-TST flux file or one of their companions.
 
     The transport of ``ArtifactIn`` (base64, optional zstd, declared sha256 and size) with a kind of its own. The
     server checks that the file is UTF-8 text and stores it as it came.
+
+    ``mess_input`` and ``vrc_flux`` back a VRC-TST rate. The other kinds (``vrc_sampling_template``, ``vrc_tst_input``,
+    ``vrc_dividing_surfaces``, ``vrc_structure_input``, ``vrc_raw_flux``, ``mess_output``) are optional attachments and
+    never change what backs a rate.
+
+    :param kind: What the file is.
+    :param mess_barrier_label: ``vrc_flux`` only, and required there: the label of the barrier of the master-equation
+        input the flux file belongs to (the name after ``Barrier`` in a MESS input). One barrierless channel has one
+        label.
     """
 
     kind: KineticsArtifactKind  # type: ignore[assignment]
+    mess_barrier_label: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^\S+$")
+
+    @model_validator(mode="after")
+    def validate_label_belongs_to_a_flux_file(self) -> Self:
+        """A ``vrc_flux`` file states the barrier label it belongs to; no other file does."""
+        is_flux = self.kind is KineticsArtifactKind.vrc_flux
+        if is_flux == (self.mess_barrier_label is not None):
+            return self
+        raise _barrierless_refusal(
+            W_KINETICS_BARRIERLESS_FILE_LABEL_INVALID,
+            (
+                "A vrc_flux file states mess_barrier_label, the label of the barrier of the master-equation input it "
+                "belongs to."
+                if is_flux
+                else f"mess_barrier_label belongs to a vrc_flux file; a '{self.kind.value}' file states none."
+            ),
+            kind=self.kind.value,
+        )
 
 
-def _barrierless_refusal(code: str, detail: str, **context: object) -> CodedValidationError:
-    return CodedValidationError(code, detail, context=dict(context), message_prefix=False)
+class PathCoordinateIn(SchemaBase):
+    """The coordinate the per-point calculations of a variational rate are along, stated once.
+
+    :param atom_indices: The two atoms of the bond, 1-based, in the numbering of the geometries of the points. The
+        coordinate value of each point is the distance between them, in angstrom.
+    """
+
+    atom_indices: list[int] = Field(min_length=2, max_length=2)
+
+    @field_validator("atom_indices")
+    @classmethod
+    def validate_two_distinct_atoms(cls, value: list[int]) -> list[int]:
+        """The bond joins two different atoms, numbered from 1."""
+        if min(value) < 1 or value[0] == value[1]:
+            raise ValueError("atom_indices are two different atoms, numbered from 1")
+        return value
 
 
 class BarrierlessTreatmentIn(SchemaBase):
@@ -101,30 +181,55 @@ class BarrierlessTreatmentIn(SchemaBase):
     :param method: ``vrc_tst``, ``variational_tst_scan``, ``phase_space_theory``, ``capture`` or
         ``inverse_laplace_transform``.
     :param sampling_level_of_theory: ``vrc_tst``: the level of theory the dividing surfaces were sampled at.
-    :param correction_level_of_theory: ``vrc_tst``: the level of theory of the correction potential. Left out when
-        ``correction_potential_used`` is ``false``.
-    :param correction_potential_used: ``vrc_tst``: whether a correction potential was applied to the sampled one.
-    :param dynamical_correction_factor: ``vrc_tst``: the dynamical correction factor ``f``, ``0 < f <= 1``.
-    :param potential_prefactor_hartree_bohr_n: ``phase_space_theory``: ``C`` of ``V(r) = -C / r**n``, in hartree
-        bohr**n.
-    :param potential_exponent: ``phase_space_theory``: ``n`` of ``V(r) = -C / r**n``.
+    :param correction_level: ``vrc_tst``: the level of theory of the correction potential, or ``none`` when no
+        correction potential was applied to the sampled one. Left out: not stated.
+    :param dynamical_correction_factor: ``vrc_tst``: the dynamical correction factor ``f``, ``0 < f <= 1``; ``1.0``
+        means none was applied. Left out: not stated.
+    :param sampling_relative_error: ``vrc_tst``: the Monte Carlo uncertainty of the flux (1 sigma), as a fraction,
+        greater than 0.
+    :param fragment_symmetry_numbers: ``vrc_tst``, ``phase_space_theory``: the external rotational symmetry numbers
+        of the two fragments (an atom is 1).
+    :param identical_fragments: ``vrc_tst``, ``phase_space_theory``: whether the two fragments are the same species.
+    :param facets_sampled: ``vrc_tst``: the sum of the sampler's face weights over the faces it sampled (the
+        ``face_symm`` values of the sampled faces in VaReCoF).
+    :param facets_total: ``vrc_tst``: the number of faces of the dividing surface (the product of the fragments'
+        pivot-point counts in VaReCoF).
+    :param master_equation_symmetry_factor: ``vrc_tst``, ``phase_space_theory``: the ``SymmetryFactor`` the
+        master-equation input gives the barrier. It is judged against the parts above; a mismatch is a warning.
+    :param potential_prefactor_au: ``phase_space_theory``: ``Cn`` of ``V(r) = -Cn / r**n``, in atomic units with ``r``
+        in bohr.
+    :param potential_exponent: ``phase_space_theory``: ``n`` of ``V(r) = -Cn / r**n``, greater than 2.
+    :param tst_level: ``phase_space_theory``: the resolution of the number of states (``ej``, ``e``, ``t`` or ``j0``;
+        MESS ``TSTLevel`` ``EJ``, ``E``, ``T``, ``J=0``).
+    :param prefactor_source: ``phase_space_theory``: ``computed``, ``literature`` or ``estimated``. An estimated
+        prefactor marks the rate as resting on a model potential.
+    :param path_coordinate: ``variational_tst_scan``: the bond the per-point calculations are along.
     :param capture_model: ``capture``: the model. ``langevin`` needs the polarizability; ``su_chesnavich`` and
         ``average_dipole_orientation`` need the polarizability and the dipole moment.
     :param polarizability_angstrom3: ``capture``: the polarizability of the neutral fragment, in cubic angstrom.
     :param dipole_debye: ``capture``: the dipole moment of the neutral fragment, in debye.
     :param high_pressure_kinetics_ref: ``inverse_laplace_transform``: public ref of the high-pressure-limit rate of
         the same reaction that the transform started from. Deposit that rate first.
-    :param files: The MESS input (``mess_input``, any method) and the flux file (``vrc_flux``, ``vrc_tst`` only),
-        stored with the record and not parsed.
+    :param files: The MESS input (``mess_input``, any method), the flux file (``vrc_flux``, ``vrc_tst`` only) and the
+        optional attachments (``vrc_sampling_template``, ``vrc_tst_input``, ``vrc_dividing_surfaces``,
+        ``vrc_structure_input``, ``vrc_raw_flux``, ``mess_output``), stored with the record and not parsed.
     """
 
     method: RateTreatment
     sampling_level_of_theory: LevelOfTheoryRef | None = None
-    correction_level_of_theory: LevelOfTheoryRef | None = None
-    correction_potential_used: bool | None = None
+    correction_level: LevelOfTheoryRef | Literal["none"] | None = None
     dynamical_correction_factor: float | None = Field(default=None, allow_inf_nan=False)
-    potential_prefactor_hartree_bohr_n: float | None = Field(default=None, gt=0, allow_inf_nan=False)
-    potential_exponent: int | None = Field(default=None, ge=1, le=32)
+    sampling_relative_error: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    fragment_symmetry_numbers: list[int] | None = Field(default=None, min_length=2, max_length=2)
+    identical_fragments: bool | None = None
+    facets_sampled: int | None = Field(default=None, ge=1)
+    facets_total: int | None = Field(default=None, ge=1)
+    master_equation_symmetry_factor: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    potential_prefactor_au: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    potential_exponent: int | None = Field(default=None, gt=2, le=32)
+    tst_level: PstTstLevel | None = None
+    prefactor_source: PstPrefactorSource | None = None
+    path_coordinate: PathCoordinateIn | None = None
     capture_model: CaptureModel | None = None
     polarizability_angstrom3: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     dipole_debye: float | None = Field(default=None, ge=0, allow_inf_nan=False)
@@ -158,9 +263,17 @@ class BarrierlessTreatmentIn(SchemaBase):
             )
         return value
 
+    @field_validator("fragment_symmetry_numbers")
+    @classmethod
+    def validate_symmetry_numbers_are_positive(cls, value: list[int] | None) -> list[int] | None:
+        """Each fragment's symmetry number is a positive integer."""
+        if value is not None and min(value) < 1:
+            raise ValueError("fragment_symmetry_numbers are positive integers")
+        return value
+
     @model_validator(mode="after")
     def validate_fields_belong_to_the_method(self) -> Self:
-        """Each field and file stated belongs to the stated method; no correction level beside no correction potential."""
+        """Each field and file stated belongs to the stated method."""
         method = self.method
 
         def stated(names: tuple[str, ...]) -> list[str]:
@@ -169,16 +282,19 @@ class BarrierlessTreatmentIn(SchemaBase):
         misplaced: list[str] = []
         if method is not RateTreatment.vrc_tst:
             misplaced += stated(_VRC_FIELDS)
+        if method not in (RateTreatment.vrc_tst, RateTreatment.phase_space_theory):
+            misplaced += stated(_SYMMETRY_FIELDS)
         if method is not RateTreatment.phase_space_theory:
             misplaced += stated(_PST_FIELDS)
+        if method is not RateTreatment.variational_tst_scan:
+            misplaced += stated(_SCAN_FIELDS)
         if method is not RateTreatment.capture:
             misplaced += stated(_CAPTURE_FIELDS)
         if method is not RateTreatment.inverse_laplace_transform and self.high_pressure_kinetics_ref is not None:
             misplaced.append("high_pressure_kinetics_ref")
-        if method is not RateTreatment.vrc_tst and any(f.kind is KineticsArtifactKind.vrc_flux for f in self.files):
-            misplaced.append("files (vrc_flux)")
-        if self.correction_potential_used is False and self.correction_level_of_theory is not None:
-            misplaced.append("correction_level_of_theory (no correction potential was used)")
+        if method is not RateTreatment.vrc_tst:
+            kinds = sorted({f.kind.value for f in self.files if f.kind in _VRC_FILE_KINDS})
+            misplaced += [f"files ({kind})" for kind in kinds]
         if misplaced:
             raise _barrierless_refusal(
                 W_KINETICS_BARRIERLESS_FIELD_NOT_FOR_METHOD,
@@ -189,25 +305,83 @@ class BarrierlessTreatmentIn(SchemaBase):
             )
         return self
 
+    @model_validator(mode="after")
+    def validate_symmetry_is_stated_with_its_parts(self) -> Self:
+        """A master-equation symmetry factor comes with the parts it is made of; the facet counts come together."""
+        incomplete: list[str] = []
+        if (self.facets_sampled is None) != (self.facets_total is None):
+            incomplete.append("facets_sampled and facets_total are stated together")
+        if self.master_equation_symmetry_factor is not None:
+            needed = ["fragment_symmetry_numbers", "identical_fragments"]
+            if self.method is RateTreatment.vrc_tst:
+                needed += ["facets_sampled", "facets_total"]
+            absent = [name for name in needed if getattr(self, name) is None]
+            if absent:
+                incomplete.append("master_equation_symmetry_factor needs " + ", ".join(absent))
+        if incomplete:
+            raise _barrierless_refusal(
+                W_KINETICS_BARRIERLESS_SYMMETRY_INCOMPLETE,
+                "; ".join(incomplete) + ". The factor given to the master-equation program is stated with the "
+                "symmetry numbers and facet counts it is made of, not alone.",
+                method=self.method.value,
+                fields=incomplete,
+            )
+        return self
+
+
+def check_path_point_link(role: object, path_ordinal: int | None, path_coordinate_angstrom: float | None) -> None:
+    """Refuse a source link whose path-point fields do not match its role.
+
+    A ``reaction_path_point`` link states ``path_ordinal`` and ``path_coordinate_angstrom``; no other link does.
+
+    :param role: The link's ``KineticsCalculationRole`` (or its value).
+    :param path_ordinal: The point's position along the path, from 1.
+    :param path_coordinate_angstrom: The coordinate value of the point, in angstrom.
+    :raises CodedValidationError: ``kinetics_reaction_path_point_invalid``.
+    """
+    is_point = getattr(role, "value", role) == "reaction_path_point"
+    stated = path_ordinal is not None and path_coordinate_angstrom is not None
+    if is_point and not stated:
+        raise _barrierless_refusal(
+            W_KINETICS_REACTION_PATH_POINT_INVALID,
+            "A calculation linked as reaction_path_point states path_ordinal and path_coordinate_angstrom.",
+            fields=["path_ordinal", "path_coordinate_angstrom"],
+        )
+    if not is_point and (path_ordinal is not None or path_coordinate_angstrom is not None):
+        raise _barrierless_refusal(
+            W_KINETICS_REACTION_PATH_POINT_INVALID,
+            "path_ordinal and path_coordinate_angstrom belong to a reaction_path_point link; "
+            f"a '{getattr(role, 'value', role)}' link states neither.",
+            fields=["path_ordinal", "path_coordinate_angstrom"],
+        )
+
 
 def check_fit_has_no_saddle_point(fit: Any) -> None:
     """Refuse a kinetics fit whose barrierless block sits beside a saddle point, or whose scan role has no block.
 
     :param fit: A ``BundleKineticsIn``.
     :raises CodedValidationError: ``kinetics_reaction_path_scan_needs_barrierless``,
-        ``kinetics_barrierless_with_transition_state``, ``kinetics_barrierless_not_computed`` or
+        ``kinetics_reaction_path_point_invalid``, ``kinetics_barrierless_with_transition_state``, ``kinetics_barrierless_not_computed`` or
         ``kinetics_barrierless_protocol_contradiction``.
     """
     roles = {entry.role.value for entry in fit.source_calculations}
+    path_roles = roles & {"reaction_path_scan", "reaction_path_point"}
     if fit.barrierless is None:
-        if "reaction_path_scan" in roles:
+        if path_roles:
             raise _barrierless_refusal(
                 W_KINETICS_REACTION_PATH_SCAN_NEEDS_BARRIERLESS,
-                "A calculation linked as reaction_path_scan backs the rate of a path with no saddle point; "
-                "state barrierless.method (variational_tst_scan) or remove the link.",
+                f"A calculation linked as {' or '.join(sorted(path_roles))} backs the rate of a path with no saddle "
+                "point; state barrierless.method (variational_tst_scan) or remove the link.",
                 field="source_calculations",
             )
         return
+    ordinals = [entry.path_ordinal for entry in fit.source_calculations if entry.path_ordinal is not None]
+    if len(ordinals) != len(set(ordinals)):
+        raise _barrierless_refusal(
+            W_KINETICS_REACTION_PATH_POINT_INVALID,
+            "Two reaction_path_point links state the same path_ordinal; each point of the path has its own.",
+            fields=["path_ordinal"],
+        )
     method = fit.barrierless.method.value
     stated: list[str] = []
     saddle_roles = roles & {"ts_energy", "freq", "irc"}

@@ -432,7 +432,7 @@
     },
     "BarrierlessTreatmentIn": {
       "additionalProperties": false,
-      "description": "The method of a rate with no saddle point, and what that method states.\n\n:param method: ``vrc_tst``, ``variational_tst_scan``, ``phase_space_theory``, ``capture`` or\n    ``inverse_laplace_transform``.\n:param sampling_level_of_theory: ``vrc_tst``: the level of theory the dividing surfaces were sampled at.\n:param correction_level_of_theory: ``vrc_tst``: the level of theory of the correction potential. Left out when\n    ``correction_potential_used`` is ``false``.\n:param correction_potential_used: ``vrc_tst``: whether a correction potential was applied to the sampled one.\n:param dynamical_correction_factor: ``vrc_tst``: the dynamical correction factor ``f``, ``0 < f <= 1``.\n:param potential_prefactor_hartree_bohr_n: ``phase_space_theory``: ``C`` of ``V(r) = -C / r**n``, in hartree\n    bohr**n.\n:param potential_exponent: ``phase_space_theory``: ``n`` of ``V(r) = -C / r**n``.\n:param capture_model: ``capture``: the model. ``langevin`` needs the polarizability; ``su_chesnavich`` and\n    ``average_dipole_orientation`` need the polarizability and the dipole moment.\n:param polarizability_angstrom3: ``capture``: the polarizability of the neutral fragment, in cubic angstrom.\n:param dipole_debye: ``capture``: the dipole moment of the neutral fragment, in debye.\n:param high_pressure_kinetics_ref: ``inverse_laplace_transform``: public ref of the high-pressure-limit rate of\n    the same reaction that the transform started from. Deposit that rate first.\n:param files: The MESS input (``mess_input``, any method) and the flux file (``vrc_flux``, ``vrc_tst`` only),\n    stored with the record and not parsed.",
+      "description": "The method of a rate with no saddle point, and what that method states.\n\n:param method: ``vrc_tst``, ``variational_tst_scan``, ``phase_space_theory``, ``capture`` or\n    ``inverse_laplace_transform``.\n:param sampling_level_of_theory: ``vrc_tst``: the level of theory the dividing surfaces were sampled at.\n:param correction_level: ``vrc_tst``: the level of theory of the correction potential, or ``none`` when no\n    correction potential was applied to the sampled one. Left out: not stated.\n:param dynamical_correction_factor: ``vrc_tst``: the dynamical correction factor ``f``, ``0 < f <= 1``; ``1.0``\n    means none was applied. Left out: not stated.\n:param sampling_relative_error: ``vrc_tst``: the Monte Carlo uncertainty of the flux (1 sigma), as a fraction,\n    greater than 0.\n:param fragment_symmetry_numbers: ``vrc_tst``, ``phase_space_theory``: the external rotational symmetry numbers\n    of the two fragments (an atom is 1).\n:param identical_fragments: ``vrc_tst``, ``phase_space_theory``: whether the two fragments are the same species.\n:param facets_sampled: ``vrc_tst``: the sum of the sampler's face weights over the faces it sampled (the\n    ``face_symm`` values of the sampled faces in VaReCoF).\n:param facets_total: ``vrc_tst``: the number of faces of the dividing surface (the product of the fragments'\n    pivot-point counts in VaReCoF).\n:param master_equation_symmetry_factor: ``vrc_tst``, ``phase_space_theory``: the ``SymmetryFactor`` the\n    master-equation input gives the barrier. It is judged against the parts above; a mismatch is a warning.\n:param potential_prefactor_au: ``phase_space_theory``: ``Cn`` of ``V(r) = -Cn / r**n``, in atomic units with ``r``\n    in bohr.\n:param potential_exponent: ``phase_space_theory``: ``n`` of ``V(r) = -Cn / r**n``, greater than 2.\n:param tst_level: ``phase_space_theory``: the resolution of the number of states (``ej``, ``e``, ``t`` or ``j0``;\n    MESS ``TSTLevel`` ``EJ``, ``E``, ``T``, ``J=0``).\n:param prefactor_source: ``phase_space_theory``: ``computed``, ``literature`` or ``estimated``. An estimated\n    prefactor marks the rate as resting on a model potential.\n:param path_coordinate: ``variational_tst_scan``: the bond the per-point calculations are along.\n:param capture_model: ``capture``: the model. ``langevin`` needs the polarizability; ``su_chesnavich`` and\n    ``average_dipole_orientation`` need the polarizability and the dipole moment.\n:param polarizability_angstrom3: ``capture``: the polarizability of the neutral fragment, in cubic angstrom.\n:param dipole_debye: ``capture``: the dipole moment of the neutral fragment, in debye.\n:param high_pressure_kinetics_ref: ``inverse_laplace_transform``: public ref of the high-pressure-limit rate of\n    the same reaction that the transform started from. Deposit that rate first.\n:param files: The MESS input (``mess_input``, any method), the flux file (``vrc_flux``, ``vrc_tst`` only) and the\n    optional attachments (``vrc_sampling_template``, ``vrc_tst_input``, ``vrc_dividing_surfaces``,\n    ``vrc_structure_input``, ``vrc_raw_flux``, ``mess_output``), stored with the record and not parsed.",
       "properties": {
         "capture_model": {
           "anyOf": [
@@ -445,28 +445,21 @@
           ],
           "default": null
         },
-        "correction_level_of_theory": {
+        "correction_level": {
           "anyOf": [
             {
               "$ref": "#/$defs/LevelOfTheoryRef"
             },
             {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "correction_potential_used": {
-          "anyOf": [
-            {
-              "type": "boolean"
+              "const": "none",
+              "type": "string"
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "title": "Correction Potential Used"
+          "title": "Correction Level"
         },
         "dipole_debye": {
           "anyOf": [
@@ -493,6 +486,32 @@
           "default": null,
           "title": "Dynamical Correction Factor"
         },
+        "facets_sampled": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Facets Sampled"
+        },
+        "facets_total": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Facets Total"
+        },
         "files": {
           "items": {
             "$ref": "#/$defs/KineticsArtifactIn"
@@ -500,6 +519,23 @@
           "maxItems": 16,
           "title": "Files",
           "type": "array"
+        },
+        "fragment_symmetry_numbers": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fragment Symmetry Numbers"
         },
         "high_pressure_kinetics_ref": {
           "anyOf": [
@@ -514,8 +550,44 @@
           "default": null,
           "title": "High Pressure Kinetics Ref"
         },
+        "identical_fragments": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Identical Fragments"
+        },
+        "master_equation_symmetry_factor": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Master Equation Symmetry Factor"
+        },
         "method": {
           "$ref": "#/$defs/RateTreatment"
+        },
+        "path_coordinate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathCoordinateIn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "polarizability_angstrom3": {
           "anyOf": [
@@ -533,8 +605,8 @@
         "potential_exponent": {
           "anyOf": [
             {
+              "exclusiveMinimum": 2,
               "maximum": 32,
-              "minimum": 1,
               "type": "integer"
             },
             {
@@ -544,7 +616,7 @@
           "default": null,
           "title": "Potential Exponent"
         },
-        "potential_prefactor_hartree_bohr_n": {
+        "potential_prefactor_au": {
           "anyOf": [
             {
               "exclusiveMinimum": 0,
@@ -555,12 +627,47 @@
             }
           ],
           "default": null,
-          "title": "Potential Prefactor Hartree Bohr N"
+          "title": "Potential Prefactor Au"
+        },
+        "prefactor_source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PstPrefactorSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "sampling_level_of_theory": {
           "anyOf": [
             {
               "$ref": "#/$defs/LevelOfTheoryRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sampling_relative_error": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sampling Relative Error"
+        },
+        "tst_level": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PstTstLevel"
             },
             {
               "type": "null"
@@ -600,7 +707,7 @@
     },
     "BundleKineticsIn": {
       "additionalProperties": false,
-      "description": "One kinetics fit (Arrhenius parameters) within the bundle.\n\nThe reaction direction is determined by ``reactant_keys`` / ``product_keys``\nwhich reference species keys. For the forward direction, these match the\nbundle's reaction; for the reverse, they are swapped.\n\n:param reactant_keys: Species keys on the reactant side of this fit.\n:param product_keys: Species keys on the product side of this fit.\n:param scientific_origin: Scientific origin category.\n:param model_kind: Kinetics functional form.\n:param is_third_body: True for a simple ``+M`` third-body reaction (no falloff).\n:param a: Arrhenius pre-exponential factor.\n:param a_units: Units for A.\n:param n: Temperature exponent.\n:param reported_ea: Activation energy in reported units.\n:param reported_ea_units: Units for Ea.\n:param tmin_k: Minimum valid temperature.\n:param tmax_k: Maximum valid temperature.\n:param tunneling_model: Optional tunneling model label.\n:param degeneracy: Optional finite, strictly positive multiplicative\n    reaction-path degeneracy associated with the reported kinetics\n    expression. ``None`` means no claim is made; do not interpret it as\n    ``1.0``.\n:param degeneracy_convention: Whether degeneracy is already included in\n    the reported rate. Defaults to ``unknown``.\n:param bath_gas: Optional bath gas the rate was obtained for (species keys with mole\n    fractions summing to 1; not valid at ``pressure_context='high_p_limit'``).\n:param note: Optional note.\n\n:param t0_k: Reference temperature T0 in K, so that\n    ``k = A (T/T0)^n exp(-Ea/RT)``. Defaults to 1 K.\n:param interpretation_assignments: Which statmech records the rate's\n    partition functions came from. The same model, validation and\n    persistence as ``KineticsUploadRequest``; every reference is a public\n    ref of a record already deposited (see\n    :mod:`tckdb_schemas.fragments.kinetics_evidence`).\n:param tunneling_application: The typed, replayable tunneling evidence,\n    cross-checked against ``tunneling_model`` exactly as the standalone\n    route does.\n:param network_kinetics_ref: Public ref of the master-equation solve a\n    fitted rate delegates its pressure dependence to.\n:param direction: ``forward`` or ``net`` only (a reverse fit swaps the keys).\n:param determination: Needs ``direction`` and the bundle's literature or workflow tool.\n:param applicability: Optional declaration of what the coefficient is.\n:param protocol: Optional declaration of how the rate was produced.\n:param barrierless: Marks the rate as one with no saddle point, and states how it was obtained and what backs it\n    (see :class:`~tckdb_schemas.fragments.kinetics_barrierless.BarrierlessTreatmentIn`). The fragments and the\n    adduct are linked as ``reactant_energy`` and ``product_energy``; a ``variational_tst_scan`` links its scan in\n    the ``reaction_path_scan`` role. Refused beside a transition state, a tunneling model, a transition-state\n    energy, frequency or IRC link, or a rate that is not computed. An item the method needs and the record\n    leaves out is accepted with a warning, and the record is not backed by calculations until it is complete.\n:param energy_level_of_theory: Optional level of theory the fit's energies came from,\n    stored as declared. A level the linked calculations contradict is refused. The kinetics energy level names method, basis and qualifiers. Spin treatment is per participant. When at least one participant is open-shell, closed-shell participants (singlets computed restricted, restricted-open, or unrestricted collapsing to restricted) do not constrain it; the open-shell participants must share one reference (unrestricted or restricted-open), and a stated spin treatment names that reference. When every participant is closed-shell, a stated spin treatment must match their spin treatment.\n\nThis model and ``KineticsUploadRequest`` share their kinetics-evidence\nmodels and their cross-field checks (``kinetics_evidence``), so the two\nroutes refuse the same interpretation and tunneling mistakes. The\npressure-dependent child-row forms (PLOG, Chebyshev, falloff,\nsum-of-Arrhenius) stay standalone-only.",
+      "description": "One kinetics fit (Arrhenius parameters) within the bundle.\n\nThe reaction direction is determined by ``reactant_keys`` / ``product_keys``\nwhich reference species keys. For the forward direction, these match the\nbundle's reaction; for the reverse, they are swapped.\n\n:param reactant_keys: Species keys on the reactant side of this fit.\n:param product_keys: Species keys on the product side of this fit.\n:param scientific_origin: Scientific origin category.\n:param model_kind: Kinetics functional form.\n:param is_third_body: True for a simple ``+M`` third-body reaction (no falloff).\n:param a: Arrhenius pre-exponential factor.\n:param a_units: Units for A.\n:param n: Temperature exponent.\n:param reported_ea: Activation energy in reported units.\n:param reported_ea_units: Units for Ea.\n:param tmin_k: Minimum valid temperature.\n:param tmax_k: Maximum valid temperature.\n:param tunneling_model: Optional tunneling model label.\n:param degeneracy: Optional finite, strictly positive multiplicative\n    reaction-path degeneracy associated with the reported kinetics\n    expression. ``None`` means no claim is made; do not interpret it as\n    ``1.0``.\n:param degeneracy_convention: Whether degeneracy is already included in\n    the reported rate. Defaults to ``unknown``.\n:param bath_gas: Optional bath gas the rate was obtained for (species keys with mole\n    fractions summing to 1; not valid at ``pressure_context='high_p_limit'``).\n:param note: Optional note.\n\n:param t0_k: Reference temperature T0 in K, so that\n    ``k = A (T/T0)^n exp(-Ea/RT)``. Defaults to 1 K.\n:param interpretation_assignments: Which statmech records the rate's\n    partition functions came from. The same model, validation and\n    persistence as ``KineticsUploadRequest``; every reference is a public\n    ref of a record already deposited (see\n    :mod:`tckdb_schemas.fragments.kinetics_evidence`).\n:param tunneling_application: The typed, replayable tunneling evidence,\n    cross-checked against ``tunneling_model`` exactly as the standalone\n    route does.\n:param network_kinetics_ref: Public ref of the master-equation solve a\n    fitted rate delegates its pressure dependence to.\n:param direction: ``forward`` or ``net`` only (a reverse fit swaps the keys).\n:param determination: Needs ``direction`` and the bundle's literature or workflow tool.\n:param applicability: Optional declaration of what the coefficient is.\n:param protocol: Optional declaration of how the rate was produced.\n:param barrierless: Marks the rate as one with no saddle point, and states how it was obtained and what backs it\n    (see :class:`~tckdb_schemas.fragments.kinetics_barrierless.BarrierlessTreatmentIn`). The fragments and the\n    adduct are linked as ``reactant_energy`` and ``product_energy``; a ``variational_tst_scan`` links the\n    calculations of its points in the ``reaction_path_point`` role (each with ``path_ordinal`` and\n    ``path_coordinate_angstrom``), and may link its relaxed scan in the ``reaction_path_scan`` role. Refused beside\n    a transition state, a tunneling model, a transition-state energy, frequency or IRC link, or a rate that is not\n    computed. An item the method needs and the record leaves out is accepted with a warning, and the record is not\n    backed by calculations until it is complete.\n:param energy_level_of_theory: Optional level of theory the fit's energies came from,\n    stored as declared. A level the linked calculations contradict is refused. The kinetics energy level names method, basis and qualifiers. Spin treatment is per participant. When at least one participant is open-shell, closed-shell participants (singlets computed restricted, restricted-open, or unrestricted collapsing to restricted) do not constrain it; the open-shell participants must share one reference (unrestricted or restricted-open), and a stated spin treatment names that reference. When every participant is closed-shell, a stated spin treatment must match their spin treatment.\n\nThis model and ``KineticsUploadRequest`` share their kinetics-evidence\nmodels and their cross-field checks (``kinetics_evidence``), so the two\nroutes refuse the same interpretation and tunneling mistakes. The\npressure-dependent child-row forms (PLOG, Chebyshev, falloff,\nsum-of-Arrhenius) stay standalone-only.",
       "properties": {
         "a": {
           "anyOf": [
@@ -4709,7 +4816,7 @@
     },
     "KineticsArtifactIn": {
       "additionalProperties": false,
-      "description": "A file stored with a barrierless rate: a MESS input or a VRC-TST flux file.\n\nThe transport of ``ArtifactIn`` (base64, optional zstd, declared sha256 and size) with a kind of its own. The\nserver checks that the file is UTF-8 text and stores it as it came.",
+      "description": "A file stored with a barrierless rate: a MESS input, a VRC-TST flux file or one of their companions.\n\nThe transport of ``ArtifactIn`` (base64, optional zstd, declared sha256 and size) with a kind of its own. The\nserver checks that the file is UTF-8 text and stores it as it came.\n\n``mess_input`` and ``vrc_flux`` back a VRC-TST rate. The other kinds (``vrc_sampling_template``, ``vrc_tst_input``,\n``vrc_dividing_surfaces``, ``vrc_structure_input``, ``vrc_raw_flux``, ``mess_output``) are optional attachments and\nnever change what backs a rate.\n\n:param kind: What the file is.\n:param mess_barrier_label: ``vrc_flux`` only, and required there: the label of the barrier of the master-equation\n    input the flux file belongs to (the name after ``Barrier`` in a MESS input). One barrierless channel has one\n    label.",
       "properties": {
         "bytes": {
           "anyOf": [
@@ -4748,6 +4855,21 @@
         "kind": {
           "$ref": "#/$defs/KineticsArtifactKind"
         },
+        "mess_barrier_label": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mess Barrier Label"
+        },
         "sha256": {
           "anyOf": [
             {
@@ -4773,7 +4895,13 @@
     "KineticsArtifactKind": {
       "enum": [
         "mess_input",
-        "vrc_flux"
+        "vrc_flux",
+        "vrc_sampling_template",
+        "vrc_tst_input",
+        "vrc_dividing_surfaces",
+        "vrc_structure_input",
+        "vrc_raw_flux",
+        "mess_output"
       ],
       "title": "KineticsArtifactKind",
       "type": "string"
@@ -4808,7 +4936,8 @@
         "irc",
         "master_equation",
         "fit_source",
-        "reaction_path_scan"
+        "reaction_path_scan",
+        "reaction_path_point"
       ],
       "title": "KineticsCalculationRole",
       "type": "string"
@@ -5410,12 +5539,38 @@
     },
     "KineticsSourceCalculationIn": {
       "additionalProperties": false,
-      "description": "A producer-declared link from a kinetics fit to a supporting calc.\n\nThe calculation is identified by its bundle-local key. ``role`` ties\nthe calculation to the scientific role it plays in supporting the\nfit (reactant_energy, ts_energy, freq, irc, master_equation,\nfit_source, ...). Role/type/owner compatibility is enforced at the\nworkflow layer.",
+      "description": "A producer-declared link from a kinetics fit to a supporting calc.\n\nThe calculation is identified by its bundle-local key. ``role`` ties\nthe calculation to the scientific role it plays in supporting the\nfit (reactant_energy, ts_energy, freq, irc, master_equation,\nfit_source, ...). Role/type/owner compatibility is enforced at the\nworkflow layer.\n\n:param path_ordinal: ``reaction_path_point`` only: the position of the point along the path, from 1.\n:param path_coordinate_angstrom: ``reaction_path_point`` only: the value of the path coordinate at the point, in\n    angstrom (the distance between the two atoms of ``barrierless.path_coordinate``).",
       "properties": {
         "calculation_key": {
           "minLength": 1,
           "title": "Calculation Key",
           "type": "string"
+        },
+        "path_coordinate_angstrom": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Coordinate Angstrom"
+        },
+        "path_ordinal": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Ordinal"
         },
         "role": {
           "$ref": "#/$defs/KineticsCalculationRole"
@@ -6723,6 +6878,26 @@
       "title": "ParserStamp",
       "type": "object"
     },
+    "PathCoordinateIn": {
+      "additionalProperties": false,
+      "description": "The coordinate the per-point calculations of a variational rate are along, stated once.\n\n:param atom_indices: The two atoms of the bond, 1-based, in the numbering of the geometries of the points. The\n    coordinate value of each point is the distance between them, in angstrom.",
+      "properties": {
+        "atom_indices": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Atom Indices",
+          "type": "array"
+        }
+      },
+      "required": [
+        "atom_indices"
+      ],
+      "title": "PathCoordinateIn",
+      "type": "object"
+    },
     "PathCoordinateUnit": {
       "enum": [
         "angstrom",
@@ -7042,6 +7217,25 @@
         "pressure_dependent"
       ],
       "title": "PressureContext",
+      "type": "string"
+    },
+    "PstPrefactorSource": {
+      "enum": [
+        "computed",
+        "literature",
+        "estimated"
+      ],
+      "title": "PstPrefactorSource",
+      "type": "string"
+    },
+    "PstTstLevel": {
+      "enum": [
+        "ej",
+        "e",
+        "t",
+        "j0"
+      ],
+      "title": "PstTstLevel",
       "type": "string"
     },
     "RateTreatment": {
