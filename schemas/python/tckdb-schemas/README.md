@@ -131,7 +131,7 @@ The check needs no RDKit:
 ```python
 from tckdb_schemas.output_log_signature import output_log_program
 
-program = output_log_program(path.read_bytes())  # "pyscf", "gaussian", ... or None
+program = output_log_program(path.read_bytes())  # "pyscf", "terachem", "gaussian", ... or None
 ```
 
 It looks for the banner in the first `OUTPUT_LOG_SIGNATURE_WINDOW` (4096) bytes, case-sensitively, and returns the first

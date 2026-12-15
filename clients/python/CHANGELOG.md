@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.282.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.218,<0.219`, whose `output_log_program` recognises TeraChem output logs. No migration and no new environment variable.
+
 ## 0.281.0
 
 `select_species_thermo` and `get_species_thermo_selection_manifest` take `ordering`, the `ord_...` ref of a stored selection ordering (omitted: the instance default applies). New `list_selection_orderings` and `get_selection_ordering`. `ThermoSelectionOutcomeToken` gains `first_under_ordering`; `ThermoSelectionResponse` gains `ordering`; `ThermoSelectionCandidate` gains `ordering_values` and `ordering_tier`; new `SelectionOrderingCard`, `SelectionOrderingBrowseResponse` and `SelectionOrderingDetailResponse`. Depends on `tckdb-schemas>=0.217,<0.218`. No migration and no new environment variable.

@@ -61,6 +61,12 @@ dataset must never require a code release.
 - Formats: `tckdb.export` 7, `tckdb.ml` 6. No migration, no new environment variable, and no change to `tckdb-schemas` or
   `tckdb-client`.
 
+## Backend: TeraChem output logs are accepted (Unreleased)
+
+- A TeraChem output log (banner `TeraChem v`, within the first 4 KB) is accepted as `output_log` on every upload route, including inline in a computed-species bundle. Nothing is read from it, so a stored one earns `output_log_not_fully_read` with `program` `terachem`.
+- `tckdb-schemas` 0.218.0 adds `terachem` to `OUTPUT_LOG_SIGNATURES` and `OUTPUT_LOG_PROGRAMS`; the refusal code, status and context keys are unchanged, and `context.supported` of `output_log_signature_unrecognized` gains `terachem`.
+- `tckdb-client` 0.282.0 widens its `tckdb-schemas` window to `>=0.218,<0.219`; no client behaviour changed. No migration and no new environment variable.
+
 ## Backend: PySCF output logs are accepted (Unreleased)
 
 - A PySCF output log (banner `PySCF version`, within the first 4 KB) is accepted as `output_log` on every upload route, including inline in a computed-species bundle. Nothing is read from it, so a stored one earns `output_log_not_fully_read` with `program` `pyscf`. A file that is only a Python traceback, with no PySCF banner, is still refused as `output_log` and can be sent as `ancillary` under a `.txt` name. A PySCF log that begins with a dumped input script longer than 4 KB is not recognised.
