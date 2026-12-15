@@ -212,6 +212,11 @@ def _file_at(root: Path, rev: str, rel: str) -> str:
     return _git(root, "show", f"{rev}:{rel}").stdout
 
 
+def _without_suffix(heading: str) -> str:
+    """A section heading without its trailing ``(Unreleased)`` or release-label suffix."""
+    return re.sub(r" \([^()]*\)$", "", heading.rstrip())
+
+
 def check_base(root: Path, base: str) -> list[str]:
     resolved = _git(root, "rev-parse", "--verify", "-q", f"{base}^{{commit}}", check=False)
     if resolved.returncode != 0:
@@ -230,7 +235,16 @@ def check_base(root: Path, base: str) -> list[str]:
     if grown <= folded:
         return []
     diff = _git(root, "diff", "--no-renames", "-U0", mb, "HEAD", "--", CHANGELOG).stdout
-    added = [line[1:] for line in diff.splitlines() if line.startswith("+## ")]
+    # Name only the sections nobody accounts for: a relabelled heading (same text, new suffix) and a folded
+    # fragment's heading are expected, and listing them would bury the offender among hundreds of lines.
+    explained = {_without_suffix(line[1:]) for line in diff.splitlines() if line.startswith("-## ")}
+    for name in deleted.stdout.splitlines():
+        if name.startswith(f"{FRAGMENT_DIR}/") and name != f"{FRAGMENT_DIR}/{README}":
+            explained.add(_without_suffix(_file_at(root, mb, name).split("\n", 1)[0]))
+    added = [
+        line[1:] for line in diff.splitlines()
+        if line.startswith("+## ") and _without_suffix(line[1:]) not in explained
+    ]
     problems = [
         f"{CHANGELOG}: gains {grown - folded} section(s); write each change as a file in "
         f"{FRAGMENT_DIR}/ (see {FRAGMENT_DIR}/{README}), not a '## ' section in {CHANGELOG}"

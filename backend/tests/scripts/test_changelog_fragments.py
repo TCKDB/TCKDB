@@ -252,6 +252,10 @@ def test_a_fold_commit_that_adds_one_more_heading_than_it_deleted_fails(repo, ca
     code, out = run(repo, capsys, "check", "--base", "main")
     assert code == 1, out
     assert "## Backend: smuggled (0.6.0)" in out
+    # The relabelled (Unreleased) headings and the folded fragment's heading are not listed as added sections.
+    assert [line for line in out.splitlines() if "added line" in line] == [
+        "CHANGELOG.md: added line: ## Backend: smuggled (0.6.0)"
+    ], out
 
 
 def test_an_unknown_base_fails_closed(repo, capsys):
