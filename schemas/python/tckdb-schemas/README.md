@@ -62,6 +62,7 @@ tckdb_schemas/
   common.py                — SchemaBase
   utils.py                 — text/ORCID normalization helpers
   upload_warning.py        — UploadWarning
+  output_log_signature.py  — the program banner an output_log must carry
   reaction_family.py       — canonical RMG family vocabulary
   fragments/               — reusable upload fragments
   literature.py            — LiteratureUploadRequest
@@ -121,6 +122,22 @@ are not part of it. The pieces are importable on their own: `kinetics_sum_groups
 
 `kinetics_sum_warnings` lists the sum warnings the server stores with a record that `kinetics_sum_refusal` accepts, each
 as `field`, `code` and `context`, in the server's order. It does not check for refusals itself.
+
+## Output log check before sending
+
+An `output_log` artifact must open with a known program banner, so a producer checks a file before sending it as one.
+The check needs no RDKit:
+
+```python
+from tckdb_schemas.output_log_signature import output_log_program
+
+program = output_log_program(path.read_bytes())  # "pyscf", "gaussian", ... or None
+```
+
+It looks for the banner in the first `OUTPUT_LOG_SIGNATURE_WINDOW` (4096) bytes, case-sensitively, and returns the first
+program of `OUTPUT_LOG_SIGNATURES` that matches. `None` means the server refuses the file as `output_log` with
+`output_log_signature_unrecognized`. Such a file, for example a Python traceback written before PySCF printed its
+banner, can be sent as `ancillary` under one of that kind's extensions (`.txt`, not `.log`).
 
 ## Chemistry rules (optional)
 

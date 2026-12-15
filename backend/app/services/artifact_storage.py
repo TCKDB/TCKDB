@@ -42,6 +42,13 @@ from boto3.s3.transfer import TransferConfig
 from botocore.exceptions import BotoCoreError, ClientError
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.fragments.artifact import MAX_ARTIFACT_BYTES, MAX_TOTAL_UPLOAD_BYTES
+from tckdb_schemas.output_log_signature import (
+    OUTPUT_LOG_SIGNATURE_WINDOW as _SIGNATURE_WINDOW,
+)
+from tckdb_schemas.output_log_signature import (
+    OUTPUT_LOG_SIGNATURES,
+    output_log_program,
+)
 
 from app.db.models.common import (
     ArtifactIntegrityFinding,
@@ -91,27 +98,6 @@ MAX_ENCODED_ARTIFACT_LEN = ((MAX_ARTIFACT_BYTES + 2) // 3) * 4 + 4
 #: Aggregate encoded-length cap for one upload request — same intent as
 #: above, applied before any artifact in the batch is decoded.
 MAX_TOTAL_ENCODED_UPLOAD_LEN = ((MAX_TOTAL_UPLOAD_BYTES + 2) // 3) * 4 + 4
-
-# ---------------------------------------------------------------------------
-# ESS output signatures — first ~4 KB of a legitimate log must contain one.
-# ---------------------------------------------------------------------------
-
-#: Map of ESS name → byte string that must appear in the first 4 KB.
-OUTPUT_LOG_SIGNATURES: dict[str, bytes] = {
-    "gaussian": b"Entering Gaussian System",
-    "orca": b"O   R   C   A",
-    "qchem": b"Q-Chem",
-    "molpro": b"MOLPRO",
-    "psi4": b"Psi4",
-    "nwchem": b"Northwest Computational Chemistry Package",
-    "turbomole": b"TURBOMOLE",
-    "cfour": b"CFOUR",
-    # xtb prints ``* xtb version 6.7.1 (...)`` under a boxed ``x T B`` banner.
-    "xtb": b"xtb version",
-}
-
-#: How many bytes to inspect for signature detection.
-_SIGNATURE_WINDOW = 4096
 
 #: S3/MinIO error codes that mean "the store answered, and the object is
 #: not there" — as opposed to "the store did not answer".
@@ -649,10 +635,8 @@ def validate_artifact(
 
 def _validate_output_log_signature(content: bytes) -> None:
     """Verify that an output_log artifact contains a recognized ESS header."""
-    head = content[:_SIGNATURE_WINDOW]
-    for _ess_name, signature in OUTPUT_LOG_SIGNATURES.items():
-        if signature in head:
-            return
+    if output_log_program(content) is not None:
+        return
 
     known = ", ".join(sorted(OUTPUT_LOG_SIGNATURES))
     raise ArtifactValidationError(

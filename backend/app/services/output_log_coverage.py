@@ -31,6 +31,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from tckdb_schemas.output_log_signature import output_log_program
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.db.models.calculation import (
@@ -45,7 +46,6 @@ from app.db.models.common import SubmissionRecordType as RT
 from app.db.models.deposit_warning import DepositWarning
 from app.parser_registry import OUTPUT_LOG_READ_BY_PROGRAM
 from app.schemas.fragments.artifact import ArtifactIn
-from app.services.artifact_storage import _SIGNATURE_WINDOW, OUTPUT_LOG_SIGNATURES
 from app.services.best_effort import isolated_best_effort
 from app.services.deposit_warnings import current_warnings
 from app.services.ess_software_detection import detect_software_from_text
@@ -89,8 +89,7 @@ def program_of(content: bytes) -> str | None:
     detected = detect_software_from_text(content.decode("utf-8", errors="replace"))
     if detected is not None:
         return detected
-    head = content[:_SIGNATURE_WINDOW]
-    return next((name for name, signature in OUTPUT_LOG_SIGNATURES.items() if signature in head), None)
+    return output_log_program(content)
 
 
 @dataclass(frozen=True)
