@@ -136,11 +136,11 @@ jobs:
             exit 1
           fi
 
-      # THE TWO REFS ARE DIFFERENT ON PURPOSE.
+      # THE TWO REFS ARE DIFFERENT ON PURPOSE (outside the merge queue).
       #
       #   --base-ref is the base branch's tip *as the pull request event saw
-      #   it* (in the merge queue, the group base), a concrete sha that always
-      #   exists in the checkout. The script takes merge-base(base, head) from it, which is the only ref that
+      #   it*, a concrete sha that always exists in the checkout. The script
+      #   takes merge-base(base, head) from it, which is the only ref that
       #   asks the author the question they can answer: "did you raise the
       #   number from where you branched?" Comparing against the current tip
       #   instead would fail a branch that is merely behind, blaming it for
@@ -175,7 +175,8 @@ jobs:
       #   depth-1 checkout with no merge base) and needs only the standard library.
       #
       #   BASE BY EVENT. A pull request compares with its base sha and a merge
-      #   queue commit with its group base. A push to main compares with ``github.event.before`` (the tip it replaced), so the push is a
+      #   queue commit with its group base. A push to main compares with
+      #   ``github.event.before`` (the tip it replaced), so the push is a
       #   real check and not a comparison of a commit with itself. ``workflow_dispatch``
       #   has no ``before`` and falls back to the default branch's remote tip. The
       #   all-zero ``before`` of a push that created a branch is passed through and the
