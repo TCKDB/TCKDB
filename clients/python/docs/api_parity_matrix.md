@@ -11,10 +11,10 @@ Every operation in the backend's OpenAPI document (`backend/tests/api/golden/ope
 
 | Classification | Operations |
 |---|---|
-| typed | 137 |
+| typed | 139 |
 | raw_only | 111 |
 | not_applicable | 83 |
-| **total** | **331** |
+| **total** | **333** |
 
 ## Typed coverage
 
@@ -113,6 +113,8 @@ A first-class client method exists for these operations.
 | `GET /api/v1/scientific/reactions/browse` | yes | `browse_reactions` | — | — | `tests/test_typed_parity_methods.py` |
 | `GET /api/v1/scientific/reactions/search` | yes | `search_reactions` | `iter_reactions` | `examples/scientific_reads.py` | `tests/test_scientific.py` |
 | `POST /api/v1/scientific/reactions/search` | yes | `search_reactions` | `iter_reactions` | `examples/scientific_reads.py` | `tests/test_scientific.py` |
+| `GET /api/v1/scientific/selection-orderings` | yes | `list_selection_orderings` | — | — | `tests/test_typed_parity_methods.py` |
+| `GET /api/v1/scientific/selection-orderings/{ordering_ref}` | yes | `get_selection_ordering` | — | — | `tests/test_typed_parity_methods.py` |
 | `GET /api/v1/scientific/species-calculations/search` | yes | `search_species_calculations` | `iter_species_calculations` | `examples/query_cookbook.py` | `tests/test_scientific_search.py` |
 | `POST /api/v1/scientific/species-calculations/search` | yes | `search_species_calculations` | `iter_species_calculations` | `examples/query_cookbook.py` | `tests/test_scientific_search.py` |
 | `GET /api/v1/scientific/species-entries/{species_entry_id}/observations` | yes | `get_species_observations` | — | — | `tests/test_typed_parity_methods.py` |

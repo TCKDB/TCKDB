@@ -618,6 +618,14 @@ _TYPED: tuple[tuple[str, str, str, str | None, str | None, str], ...] = (
     # --- Method and basis-set catalogue -------------------------------
     ("GET", "/api/v1/scientific/methods", "browse_methods", None, None, _NEW_METHOD_TESTS),
     ("GET", "/api/v1/scientific/methods/{method_handle}", "get_method", None, None, _NEW_METHOD_TESTS),
+    (
+        "GET", "/api/v1/scientific/selection-orderings", "list_selection_orderings", None, None,
+        _NEW_METHOD_TESTS,
+    ),
+    (
+        "GET", "/api/v1/scientific/selection-orderings/{ordering_ref}", "get_selection_ordering", None, None,
+        _NEW_METHOD_TESTS,
+    ),
     ("GET", "/api/v1/scientific/basis-sets", "browse_basis_sets", None, None, _NEW_METHOD_TESTS),
     (
         "GET", "/api/v1/scientific/basis-sets/{basis_set_handle}",

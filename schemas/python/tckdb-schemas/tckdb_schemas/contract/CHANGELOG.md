@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.217.0 - 2026-12-15
+
+New module `tckdb_schemas.selection_ordering`: the closed rule vocabulary of a stored selection ordering (`RULE_VOCABULARY_NAME`, `RULE_VOCABULARY_VERSION`), `OrderingRules` with the rules `ReviewRankRule`, `MethodGroupRule` and `DepositedAtRule`, the `MethodGroup` and `OrderingGroupKey` enums, and `canonical_json` and `rules_digest`. A rule list holds one to eight rules, each kind at most once, and a `method_group` rule places every key in exactly one tier; there is no rule that reads an id. No wire schema of an upload changed. No migration and no new environment variable.
+
 ## 0.216.0 - 2026-12-15
 
 No schema shape changed. New module `output_log_signature` with `OUTPUT_LOG_SIGNATURES`, `OUTPUT_LOG_SIGNATURE_WINDOW` and `output_log_program(content)`: the program banner the server requires in the first 4096 bytes of an `output_log` artifact, so a producer checks a file before sending it. `None` means the server refuses the file as `output_log` with `output_log_signature_unrecognized`; a file of that kind, such as a Python traceback written before PySCF printed its banner, can be sent as `ancillary` under a `.txt` name. The check is reliable for a log that opens with the banner; a PySCF log that begins with a dumped input script longer than the window is not recognised. PySCF output logs (banner `PySCF version`) are accepted as `output_log`; nothing is read from them, so a stored one earns `output_log_not_fully_read` with `program` `pyscf`. `CANONICAL_PROGRAM_NAMES` and `OUTPUT_LOG_PROGRAMS` gain `pyscf` as `PySCF`, and `context.supported` of `output_log_signature_unrecognized` lists `pyscf`. The backend reads the same table. No migration and no new environment variable.

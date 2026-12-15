@@ -109,6 +109,21 @@ def test_the_manifest_method_posts_to_the_manifest_path():
 def test_the_response_type_names_the_outcome_vocabulary():
     outcomes = set(get_args(get_type_hints(ThermoSelectionResponse)["outcome"]))
     assert outcomes == {
-        "incomparable_alternatives", "sole_eligible_candidate",
+        "incomparable_alternatives", "first_under_ordering", "sole_eligible_candidate",
         "no_applicable_candidate",
     }
+
+
+def test_ordering_is_sent_only_when_named_and_reaches_the_select_and_manifest_bodies():
+    seen, handler = _recorder()
+    with _client(handler) as client:
+        client.select_species_thermo(ENTRY, target=EQUILIBRIUM, ordering="ord_abc")
+        client.get_species_thermo_selection_manifest(ENTRY, target=EQUILIBRIUM, ordering="ord_abc")
+        client.select_species_thermo(ENTRY, target=EQUILIBRIUM)
+    assert json.loads(seen[0].content) == {"target": EQUILIBRIUM, "ordering": "ord_abc"}
+    assert json.loads(seen[1].content) == {"target": EQUILIBRIUM, "ordering": "ord_abc"}
+    assert json.loads(seen[2].content) == {"target": EQUILIBRIUM}
+
+
+def test_the_response_type_carries_the_applied_ordering():
+    assert "ordering" in get_type_hints(ThermoSelectionResponse)
