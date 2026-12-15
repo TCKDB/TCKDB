@@ -150,9 +150,10 @@ def test_archive_round_trip_preserves_groups_merge_forwarding_and_memberships(db
 
 
 def test_archive_round_trip_keeps_the_seeded_ordering_and_restores_user_versions_and_the_default(db_session) -> None:
+    from tckdb_schemas.selection_ordering import RULE_VOCABULARY_VERSION, rules_digest
+
     from app.db.models.common import SelectionOrderingAuthorKind
     from app.db.models.selection_ordering import SelectionOrdering, SelectionOrderingDefault
-    from tckdb_schemas.selection_ordering import RULE_VOCABULARY_VERSION, rules_digest
 
     rules = [{"kind": "deposited_at", "direction": "newest_first"}]
     newest = SelectionOrdering(
