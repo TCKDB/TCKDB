@@ -24,6 +24,14 @@ kinetics
     species entries, each as often, on the same or exchanged sides. A record
     whose ``network_kinetics_id`` names a fit of a channel of its own reaction
     takes the basis of that fit's solve when it is the stronger one.
+    A record with a barrierless treatment (a rate with no saddle point) needs no transition state: it is complete
+    when every reactant and product entry is covered and its method's requirements hold. ``vrc_tst``: a ``mess_input``
+    file, a ``vrc_flux`` file, a sampling level, the dynamical correction factor, and a correction level unless the
+    record states that no correction potential was used. ``variational_tst_scan``: a ``reaction_path_scan`` link to a
+    scan with a bond coordinate, owned by a species entry of the reaction entry. ``phase_space_theory``: the
+    prefactor and the exponent of the potential. ``capture``: the model and the properties it needs
+    (the polarizability, and the dipole moment for the ion-dipole models). ``inverse_laplace_transform``: a cited
+    high-pressure-limit rate that is itself approvable. The scan counts toward the output logs like any other link.
 transport
     At least one ``full_transport`` link owned by the record's species entry,
     of any calculation type.
@@ -57,8 +65,9 @@ Named gaps
 ----------
 :func:`derive_evidence` also names what a record's stored columns leave unstated: a thermo record without a
 thermodynamic target (``thermo_target_not_stated``) or with enthalpy values and no enthalpy reference
-(``thermo_enthalpy_reference_not_stated``). Gaps are read from stored columns and child rows, never from warnings, and are
-stored beside the basis. A statmech, kinetics, transport or network solve record has none.
+(``thermo_enthalpy_reference_not_stated``), and a barrierless kinetics record that leaves out what its method needs
+(``kinetics_barrierless_*``). Gaps are read from stored columns and child rows, never from warnings, and are
+stored beside the basis. A statmech, transport, network solve or other kinetics record has none.
 
 Keeping the stored value current
 --------------------------------
@@ -312,6 +321,13 @@ _KINETICS_SIDE = """
  WHERE p.reaction_entry_id = k.reaction_entry_id AND p.role = '{side}')
 """
 
+# Link ``l`` of the kinetics record ``{record}`` is a scan along a bond of a species entry of the record's reaction entry.
+_REACTION_PATH_SCAN = """(l.role = 'reaction_path_scan' AND l.type = 'scan' AND l.species_entry_id IS NOT NULL
+        AND EXISTS (SELECT 1 FROM reaction_entry_structure_participant p
+                    WHERE p.reaction_entry_id = {record}.reaction_entry_id AND p.species_entry_id = l.species_entry_id)
+        AND EXISTS (SELECT 1 FROM calc_scan_coordinate sc
+                    WHERE sc.calculation_id = l.calculation_id AND sc.coordinate_kind::text = 'bond'))"""
+
 # ``solve_id`` is the fit's solve only when the fit's channel has a micro-reaction of the record's reaction.
 # ``o.ts_owned``: the link's calculation is of a transition state between the record's own species entries.
 _KINETICS_SQL = """
@@ -329,6 +345,7 @@ SELECT k.id AS id,
        count(DISTINCT l.species_entry_id) FILTER (WHERE q.reactant) AS reactants_covered,
        {products} AS products,
        count(DISTINCT l.species_entry_id) FILTER (WHERE q.product) AS products_covered,
+       count(DISTINCT l.calculation_id) FILTER (WHERE q.scan) AS scans,
        COALESCE(bool_and(lg.logged) FILTER (WHERE q.counted), true) AS logged
 FROM kinetics k
 JOIN reaction_entry re ON re.id = k.reaction_entry_id
@@ -345,11 +362,12 @@ LEFT JOIN LATERAL (
            COALESCE(l.role = 'reactant_energy' AND l.type IN ('sp', 'composite')
                     AND {reactant_owned} AND {has_energy}, false) AS reactant,
            COALESCE(l.role = 'product_energy' AND l.type IN ('sp', 'composite')
-                    AND {product_owned} AND {has_energy}, false) AS product
+                    AND {product_owned} AND {has_energy}, false) AS product,
+           COALESCE({scan}, false) AS scan
 ) r ON true
 LEFT JOIN LATERAL (
-    SELECT r.ts_energy, r.ts_freq, r.reactant, r.product,
-           (r.ts_energy OR r.ts_freq OR r.reactant OR r.product) AS counted
+    SELECT r.ts_energy, r.ts_freq, r.reactant, r.product, r.scan,
+           (r.ts_energy OR r.ts_freq OR r.reactant OR r.product OR r.scan) AS counted
 ) q ON true
 LEFT JOIN LATERAL (SELECT CASE WHEN q.counted THEN {logged} END AS logged) lg ON true
 WHERE k.id IN :ids
@@ -364,7 +382,38 @@ GROUP BY k.id, k.reaction_entry_id, k.network_kinetics_id, re.reaction_id
     product_owned=_KINETICS_SIDE_OWNED.format(side="product"),
     logged=_logged("l.calculation_id"),
     has_energy=_has_energy("l.calculation_id", "l.type"),
+    scan=_REACTION_PATH_SCAN.format(record="k"),
 )
+
+# What a barrierless record states, one row per record with a treatment. ``scan_linked``: a link of the record is a
+# scan along a bond of a species entry of its reaction entry (as ``_REACTION_PATH_SCAN``, over the link tables).
+_BARRIERLESS_SQL = """
+SELECT t.kinetics_id AS id,
+       t.method::text AS method,
+       EXISTS (SELECT 1 FROM kinetics_artifact a
+               WHERE a.kinetics_id = t.kinetics_id AND a.kind::text = 'mess_input') AS mess_input,
+       EXISTS (SELECT 1 FROM kinetics_artifact a
+               WHERE a.kinetics_id = t.kinetics_id AND a.kind::text = 'vrc_flux') AS vrc_flux,
+       t.sampling_level_of_theory_id IS NOT NULL AS sampling_level,
+       t.correction_level_of_theory_id IS NOT NULL AS correction_level,
+       t.correction_potential_used AS correction_potential_used,
+       t.dynamical_correction_factor IS NOT NULL AS correction_factor,
+       EXISTS (SELECT 1 FROM kinetics_source_calculation l
+               JOIN calculation c ON c.id = l.calculation_id
+               WHERE l.kinetics_id = t.kinetics_id AND l.role::text = 'reaction_path_scan' AND c.type::text = 'scan'
+                 AND EXISTS (SELECT 1 FROM reaction_entry_structure_participant p
+                             WHERE p.reaction_entry_id = k.reaction_entry_id AND p.species_entry_id = c.species_entry_id)
+                 AND EXISTS (SELECT 1 FROM calc_scan_coordinate sc
+                             WHERE sc.calculation_id = c.id AND sc.coordinate_kind::text = 'bond')) AS scan_linked,
+       (t.pst_potential_prefactor_hartree_bohr_n IS NOT NULL AND t.pst_potential_exponent IS NOT NULL) AS pst_parameters,
+       t.capture_model::text AS capture_model,
+       t.capture_polarizability_angstrom3 IS NOT NULL AS polarizability,
+       t.capture_dipole_debye IS NOT NULL AS dipole,
+       t.high_pressure_kinetics_id AS high_pressure_id
+FROM kinetics_barrierless_treatment t
+JOIN kinetics k ON k.id = t.kinetics_id
+WHERE t.kinetics_id IN :ids
+"""
 
 _TRANSPORT_SQL = """
 SELECT t.id AS id,
@@ -599,20 +648,74 @@ def _solve_basis(session: Session, ids: list[int]) -> dict[int, EvidenceBasis]:
     return out
 
 
-def _kinetics_basis(session: Session, ids: list[int]) -> dict[int, EvidenceBasis]:
+def _barrierless_gaps(
+    session: Session, ids: list[int], *, depth: int = 0
+) -> dict[int, tuple[EvidenceGap, ...]]:
+    """What each barrierless record among ``ids`` leaves out of what its method needs; an empty tuple: nothing.
+
+    A record with no treatment is absent. The high-pressure-limit rate an inverse Laplace transform cites is judged
+    one level down: a cited rate that is itself an inverse Laplace transform is not backed.
+    """
+    rows = _rows(session, _BARRIERLESS_SQL, ids)
+    cited_ids = sorted(
+        {row["high_pressure_id"] for row in rows if row["method"] == "inverse_laplace_transform"} - {None}
+    )
+    cited = _kinetics_basis(session, cited_ids, depth=depth + 1) if cited_ids and depth == 0 else {}
+    out: dict[int, tuple[EvidenceGap, ...]] = {}
+    for row in rows:
+        missing: set[EvidenceGap] = set()
+        method = row["method"]
+        if method == "vrc_tst":
+            for gap, present in (
+                (EvidenceGap.kinetics_barrierless_mess_input_missing, row["mess_input"]),
+                (EvidenceGap.kinetics_barrierless_flux_file_missing, row["vrc_flux"]),
+                (EvidenceGap.kinetics_barrierless_sampling_level_not_stated, row["sampling_level"]),
+                (
+                    EvidenceGap.kinetics_barrierless_correction_level_not_stated,
+                    row["correction_level"] or row["correction_potential_used"] is False,
+                ),
+                (EvidenceGap.kinetics_barrierless_correction_factor_not_stated, row["correction_factor"]),
+            ):
+                if not present:
+                    missing.add(gap)
+        elif method == "variational_tst_scan":
+            if not row["scan_linked"]:
+                missing.add(EvidenceGap.kinetics_barrierless_scan_not_linked)
+        elif method == "phase_space_theory":
+            if not row["pst_parameters"]:
+                missing.add(EvidenceGap.kinetics_barrierless_model_parameters_not_stated)
+        elif method == "capture":
+            model = row["capture_model"]
+            if model is None or not row["polarizability"] or (model != "langevin" and not row["dipole"]):
+                missing.add(EvidenceGap.kinetics_barrierless_model_parameters_not_stated)
+        elif method == "inverse_laplace_transform":
+            if row["high_pressure_id"] is None:
+                missing.add(EvidenceGap.kinetics_barrierless_high_pressure_rate_not_cited)
+            elif cited.get(row["high_pressure_id"]) not in APPROVABLE_BASES:
+                missing.add(EvidenceGap.kinetics_barrierless_high_pressure_rate_not_backed)
+        out[row["id"]] = tuple(gap for gap in EvidenceGap if gap in missing)
+    return out
+
+
+def _kinetics_basis(session: Session, ids: list[int], *, depth: int = 0) -> dict[int, EvidenceBasis]:
     rows = _rows(session, _KINETICS_SQL, ids)
     solve_ids = sorted({row["solve_id"] for row in rows if row["solve_id"] is not None})
     solves = _solve_basis(session, solve_ids) if solve_ids else {}
+    barrierless = _barrierless_gaps(session, ids, depth=depth)
     out: dict[int, EvidenceBasis] = {}
     for row in rows:
-        # The energy and the frequencies are of one transition-state entry.
-        complete = (
-            bool(set(row["ts_energy_entries"] or ()) & set(row["ts_freq_entries"] or ()))
-            and row["reactants"] > 0
+        participants = (
+            row["reactants"] > 0
             and row["reactants_covered"] == row["reactants"]
             and row["products"] > 0
             and row["products_covered"] == row["products"]
         )
+        if row["id"] in barrierless:
+            # No saddle point: what the method needs stands in for the transition state.
+            complete = participants and not barrierless[row["id"]]
+        else:
+            # The energy and the frequencies are of one transition-state entry.
+            complete = participants and bool(set(row["ts_energy_entries"] or ()) & set(row["ts_freq_entries"] or ()))
         basis = _grade(any_link=row["any_link"], complete=complete, logged=row["logged"])
         if row["solve_id"] is not None:
             basis = stronger_basis(basis, solves[row["solve_id"]])
@@ -671,9 +774,14 @@ def _thermo_gaps(session: Session, ids: list[int]) -> dict[int, tuple[EvidenceGa
     return out
 
 
+def _kinetics_gaps(session: Session, ids: list[int]) -> dict[int, tuple[EvidenceGap, ...]]:
+    return _barrierless_gaps(session, ids)
+
+
 #: Per record type, how the gaps of a batch are derived; a type absent from it has none.
 _GAP_DERIVERS: dict[SubmissionRecordType, Callable[[Session, list[int]], dict[int, tuple[EvidenceGap, ...]]]] = {
     SubmissionRecordType.thermo: _thermo_gaps,
+    SubmissionRecordType.kinetics: _kinetics_gaps,
 }
 
 

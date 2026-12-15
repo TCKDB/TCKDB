@@ -138,6 +138,7 @@ KINETICS_REQUIRED_SOURCE_ROLES: frozenset[KineticsCalculationRole] = frozenset(
         KineticsCalculationRole.product_energy,
         KineticsCalculationRole.ts_energy,
         KineticsCalculationRole.freq,
+        KineticsCalculationRole.reaction_path_scan,
     }
 )
 
@@ -1107,6 +1108,8 @@ def evaluate_computed_kinetics(
         select(Kinetics)
         .where(Kinetics.id == kinetics_id)
         .options(
+            selectinload(Kinetics.barrierless_treatment),
+            selectinload(Kinetics.artifacts),
             selectinload(Kinetics.reaction_entry).selectinload(
                 ReactionEntry.structure_participants
             ),

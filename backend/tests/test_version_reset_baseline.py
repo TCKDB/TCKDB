@@ -99,10 +99,12 @@ EXPECTED: dict[str, int] = {
 #: from the depositor's text, and a network's ``surface_key``. The rate-vs-thermo rubric is at 3: it skips participants
 #: without one shared enthalpy reference and a record that is one term of a summed rate. The review policy is at 2: an
 #: approval needs every source the record rests on approved.
-#: The thermo outlier rubric is at 2: it groups methods through the shared method grouping.
+#: The thermo outlier rubric is at 2: it groups methods through the shared method grouping. The computed-kinetics
+#: rubric is at 3: it checks what a barrierless method needs and does not ask a rate with no saddle point for
+#: transition-state evidence.
 EXPECTED_REF: dict[tuple[str, str], int] = {
     ("rubrics", "computed_calculation"): 2,
-    ("rubrics", "computed_kinetics"): 2,
+    ("rubrics", "computed_kinetics"): 3,
     ("rubrics", "computed_thermo"): 2,
     ("rubrics", "computed_statmech"): 2,
     ("rubrics", "computed_ts_statmech"): 2,

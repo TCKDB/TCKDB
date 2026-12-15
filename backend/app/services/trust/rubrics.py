@@ -29,9 +29,11 @@ from app.db.models.calculation import Calculation
 from app.db.models.common import (
     CalculationDependencyRole,
     CalculationType,
+    CaptureModel,
     EnergyCorrectionSchemeKind,
     KineticsCalculationRole,
     KineticsModelKind,
+    RateTreatment,
     ReactionRole,
     ScientificOriginKind,
     StatmechCalculationRole,
@@ -433,8 +435,15 @@ def _check_source_calculations_present(kinetics: Kinetics) -> EvidenceOutcome:
     return _bool_outcome(len(kinetics.source_calculations) >= 1)
 
 
+def _is_barrierless(kinetics: Kinetics) -> bool:
+    """Whether the record is a rate with no saddle point: it states a barrierless treatment."""
+    return kinetics.barrierless_treatment is not None
+
+
 def _check_ts_energy_source_present(kinetics: Kinetics) -> EvidenceOutcome:
-    """Return passed when a TS energy source calculation is linked."""
+    """Return passed when a TS energy source calculation is linked; a rate with no saddle point has none to link."""
+    if _is_barrierless(kinetics):
+        return EvidenceOutcome.not_applicable
     return _bool_outcome(
         len(_kinetics_sources_by_role(kinetics, KineticsCalculationRole.ts_energy)) >= 1
     )
@@ -463,7 +472,9 @@ def _check_product_energy_sources_present(kinetics: Kinetics) -> EvidenceOutcome
 
 
 def _check_frequency_source_present(kinetics: Kinetics) -> EvidenceOutcome:
-    """Return passed when a frequency source calculation is linked."""
+    """Return passed when a frequency source calculation is linked; not applicable with no saddle point."""
+    if _is_barrierless(kinetics):
+        return EvidenceOutcome.not_applicable
     return _bool_outcome(
         len(_kinetics_sources_by_role(kinetics, KineticsCalculationRole.freq)) >= 1
     )
@@ -666,7 +677,9 @@ def _check_geometry_validation_not_failed_for_source_calculations(
 
 
 def _check_irc_evidence_present(kinetics: Kinetics) -> EvidenceOutcome:
-    """Return passed when explicit IRC evidence is linked or present on a source calc."""
+    """Return passed when explicit IRC evidence is linked or present on a source calc; not applicable with no saddle point."""
+    if _is_barrierless(kinetics):
+        return EvidenceOutcome.not_applicable
     if _kinetics_sources_by_role(kinetics, KineticsCalculationRole.irc):
         return EvidenceOutcome.passed
     return _bool_outcome(
@@ -678,13 +691,73 @@ def _check_irc_evidence_present(kinetics: Kinetics) -> EvidenceOutcome:
 
 
 def _check_path_search_evidence_present(kinetics: Kinetics) -> EvidenceOutcome:
-    """Return passed when a linked source calculation has path-search evidence."""
+    """Return passed when a linked source calculation has path-search evidence; not applicable with no saddle point."""
+    if _is_barrierless(kinetics):
+        return EvidenceOutcome.not_applicable
     return _bool_outcome(
         any(
             calc.path_search_result is not None
             for calc in _kinetics_source_calculations(kinetics)
         )
     )
+
+
+def _barrierless_requirements_met(kinetics: Kinetics) -> bool:
+    """Whether the loaded treatment, files and links hold what its method needs (the derivation's own rule)."""
+    treatment = kinetics.barrierless_treatment
+    kinds = {artifact.kind.value for artifact in kinetics.artifacts}
+    method = treatment.method
+    if method is RateTreatment.vrc_tst:
+        return (
+            {"mess_input", "vrc_flux"} <= kinds
+            and treatment.sampling_level_of_theory_id is not None
+            and treatment.dynamical_correction_factor is not None
+            and (treatment.correction_level_of_theory_id is not None or treatment.correction_potential_used is False)
+        )
+    if method is RateTreatment.variational_tst_scan:
+        return any(
+            link.role is KineticsCalculationRole.reaction_path_scan for link in kinetics.source_calculations
+        )
+    if method is RateTreatment.phase_space_theory:
+        return (
+            treatment.pst_potential_prefactor_hartree_bohr_n is not None
+            and treatment.pst_potential_exponent is not None
+        )
+    if method is RateTreatment.capture:
+        return (
+            treatment.capture_model is not None
+            and treatment.capture_polarizability_angstrom3 is not None
+            and (treatment.capture_model is CaptureModel.langevin or treatment.capture_dipole_debye is not None)
+        )
+    return treatment.high_pressure_kinetics_id is not None
+
+
+def _check_barrierless_method_requirements_met(kinetics: Kinetics) -> EvidenceOutcome:
+    """Return passed when a rate with no saddle point has what its method needs; not applicable otherwise.
+
+    A cited high-pressure-limit rate counts as present here; whether it is itself backed is the evidence basis's
+    judgement, and approval waits for it.
+    """
+    if not _is_barrierless(kinetics):
+        return EvidenceOutcome.not_applicable
+    return _bool_outcome(_barrierless_requirements_met(kinetics))
+
+
+def _check_barrierless_rate_rests_on_sampled_potential(kinetics: Kinetics) -> EvidenceOutcome:
+    """Return warning when the rate rests on a model potential, not on a sampled or scanned one.
+
+    Phase space theory and capture use a model potential and an inverse Laplace transform inherits its source's;
+    VRC-TST samples the surface and a scanned variational rate follows a computed path.
+    """
+    if not _is_barrierless(kinetics):
+        return EvidenceOutcome.not_applicable
+    if kinetics.barrierless_treatment.method in (
+        RateTreatment.phase_space_theory,
+        RateTreatment.capture,
+        RateTreatment.inverse_laplace_transform,
+    ):
+        return EvidenceOutcome.warning
+    return EvidenceOutcome.passed
 
 
 def _check_uncertainty_present(kinetics: Kinetics) -> EvidenceOutcome:
@@ -1865,7 +1938,7 @@ COMPUTED_CALCULATION: EvidenceRubric = EvidenceRubric(
 
 COMPUTED_KINETICS: EvidenceRubric = EvidenceRubric(
     name="computed_kinetics",
-    version=2,
+    version=3,
     record_type="kinetics",
     checks=(
         EvidenceCheckSpec(
@@ -1991,6 +2064,26 @@ COMPUTED_KINETICS: EvidenceRubric = EvidenceRubric(
                 "Geometry validation of the optimizations the source calculations ran on is warning (advisory)."
             ),
             runner=_check_geometry_validation_not_failed_for_source_calculations,
+        ),
+        EvidenceCheckSpec(
+            name="barrierless_method_requirements_met",
+            kind=EvidenceCheckKind.optional,
+            explain=(
+                "A rate with no saddle point should hold what its method needs: for VRC-TST the MESS input, "
+                "the flux file and the stated levels and factor; for a scanned variational rate the scan; for "
+                "phase space theory and capture the model parameters; for an inverse Laplace transform a cited "
+                "high-pressure-limit rate. Not applicable to a rate through a saddle point."
+            ),
+            runner=_check_barrierless_method_requirements_met,
+        ),
+        EvidenceCheckSpec(
+            name="barrierless_rate_rests_on_sampled_potential",
+            kind=EvidenceCheckKind.warning,
+            explain=(
+                "Phase space theory, capture and an inverse Laplace transform rest on a model potential rather "
+                "than a sampled or scanned one. Advisory: it does not hold the record back."
+            ),
+            runner=_check_barrierless_rate_rests_on_sampled_potential,
         ),
         EvidenceCheckSpec(
             name="irc_evidence_present",

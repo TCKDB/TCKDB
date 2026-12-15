@@ -87,10 +87,13 @@ DERIVATION_TABLES = frozenset(
         "calc_sp_result",
         "calculation",
         "calculation_artifact",
+        "calc_scan_coordinate",
         "composite_scheme_term",
         "composite_scheme_term_input",
         "conformer_observation",
         "kinetics",
+        "kinetics_artifact",
+        "kinetics_barrierless_treatment",
         "kinetics_source_calculation",
         "level_of_theory_composite",
         "network_channel",
@@ -135,9 +138,10 @@ _DEPOSIT_SERVICE_REASON = (
 WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
     "app/services/artifact_persistence.py": (
         RECHECK,
-        frozenset({"calculation_artifact"}),
+        frozenset({"calculation_artifact", "kinetics_artifact"}),
         "the one place a calculation_artifact row is created, for the artifact route and for every deposit workflow, "
-        "bundle and worker job that carries artifacts inline",
+        "bundle and worker job that carries artifacts inline; a kinetics_artifact row is written for the barrierless "
+        "kinetics record created in the same request, which apply_review_policy stamps",
     ),
     "app/services/artifact_compression.py": (
         STORAGE,
@@ -259,6 +263,16 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         _DEPOSIT_SERVICE_REASON + "; the composite calculation is itself created in that request",
     ),
     "app/services/kinetics_resolution.py": (DEPOSIT_SERVICE, frozenset({"kinetics"}), _DEPOSIT_SERVICE_REASON),
+    "app/services/kinetics_barrierless.py": (
+        DEPOSIT_SERVICE,
+        frozenset({"kinetics_barrierless_treatment"}),
+        _DEPOSIT_SERVICE_REASON + "; the kinetics record is itself created in that request",
+    ),
+    "app/services/calculation_scan_resolution.py": (
+        DEPOSIT_SERVICE,
+        frozenset({"calc_scan_coordinate"}),
+        "inserts the coordinates of a scan calculation created in the same request, before any record cites it",
+    ),
     "app/services/species_resolution.py": (
         DEPOSIT_SERVICE,
         frozenset({"species", "species_entry"}),
@@ -382,6 +396,7 @@ CALCULATION_COLUMNS_NOT_LINKS: dict[tuple[str, str], str] = {
     ("calculation_artifact", "calculation_id"): "the artifact's own calculation: the trigger of the recheck",
     ("calc_composite_result", "calculation_id"): "the composite's own result row, written with the calculation",
     ("calc_opt_result", "calculation_id"): "the optimisation's own result row, written with the calculation",
+    ("calc_scan_coordinate", "calculation_id"): "the scan's own coordinate rows, written with the calculation",
     ("calc_sp_result", "calculation_id"): (
         "the single point's own result row, written with the calculation; an energy filled from a log afterwards "
         "derives the records citing it again"
@@ -394,6 +409,7 @@ _SQL_SOURCES = (
     "_STATMECH_LINKS",
     "_THERMO_LINKS",
     "_KINETICS_SQL",
+    "_BARRIERLESS_SQL",
     "_TRANSPORT_SQL",
     "_THERMO_GAPS_SQL",
     "_SOLVE_SQL",
@@ -720,7 +736,7 @@ def test_every_calculation_foreign_key_on_a_read_table_is_followed_or_listed():
     followed = {(link.table, link.calculation_column) for link in CALCULATION_LINKS}
     followed |= {(COMPOSITE_INPUT[0], COMPOSITE_INPUT[1]), (COMPOSITE_INPUT[0], COMPOSITE_INPUT[2])}
 
-    assert len(found) == 15
+    assert len(found) == 16
     assert found - followed - set(CALCULATION_COLUMNS_NOT_LINKS) == set()
     assert followed <= found
     assert set(CALCULATION_COLUMNS_NOT_LINKS) <= found
@@ -758,7 +774,7 @@ def test_every_column_the_dependents_lookup_filters_by_leads_an_index():
     filtered = {(link.table, link.calculation_column) for link in CALCULATION_LINKS}
     filtered |= {(COMPOSITE_INPUT[0], COMPOSITE_INPUT[2]), ("network_kinetics", "solve_id")}
     filtered |= {link.column for link in RECORD_LINKS}
-    assert len(filtered) == 13
+    assert len(filtered) == 14
 
     unindexed = set()
     for table, column in filtered:
@@ -847,6 +863,7 @@ def test_the_scan_sees_models_reached_by_alias_module_attribute_and_bulk_calls()
 def test_the_scan_sees_link_column_assignments_and_row_deletes():
     assert _link_column_names() == {
         "calculation_id",
+        "high_pressure_kinetics_id",
         "input_calculation_id",
         "network_id",
         "network_kinetics_id",
@@ -1009,7 +1026,7 @@ def test_a_deposit_workflow_hands_its_records_to_the_review_policy():
 def test_a_deposit_service_only_inserts():
     modules = _modules()
     services = [module for module, (cover, _, _) in WRITERS.items() if cover == DEPOSIT_SERVICE]
-    assert len(services) == 10
+    assert len(services) == 12
     for module in services:
         assert module.startswith("app/services/"), module
         assert DYNAMIC not in WRITERS[module][1], module
