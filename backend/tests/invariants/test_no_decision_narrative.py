@@ -1,6 +1,6 @@
 """Source, test, script, client and frontend text describes present behaviour only.
 
-Scans six trees for text that records how a decision was reached instead of what the
+Scans seven trees for text that records how a decision was reached instead of what the
 code does: design-record pointers, links into decision-record folders, references to the
 manuscript folder, an owner's name, owner-decision wording, issue and pull-request ids,
 review-finding numbers, work-package and phase labels used as history. Every hit is
@@ -9,7 +9,7 @@ reported as ``path:line: [pattern] matched text``.
 Lowercase usernames and email addresses are not part of this guard; ``\bCalvin\b`` is
 matched case-sensitively.
 
-The file list is ``git ls-files`` over the six trees, so untracked and ignored files
+The file list is ``git ls-files`` over the seven trees, so untracked and ignored files
 never reach the scan (a new file is scanned once it is ``git add``-ed, and CI always
 sees it); the test fails with a clear message when git or the repository
 is unavailable. Nothing else is read from outside the working tree. The module uses
@@ -60,6 +60,7 @@ TREES: dict[str, int] = {
     "schemas/python": 90,
     "clients/python": 140,
     "frontend/src": 450,
+    "changelog.d": 1,
 }
 
 #: Pattern name -> regular expression. A line is a hit when any pattern matches.
