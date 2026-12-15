@@ -18,10 +18,10 @@ _GROUP_LABELS = {
     method_groups.MULTIREFERENCE: "multireference method",
     method_groups.COMPOSITE_OR_CC: "composite or coupled-cluster method",
     method_groups.COMPOSITE_UNVALIDATED: "composite method without a validated correction scheme",
-    method_groups.DFT_BAC: "DFT with bond-additivity corrections",
+    method_groups.DFT_BAC: "DFT or correlated wavefunction method with bond-additivity corrections",
     method_groups.DFT: "DFT without bond corrections",
     method_groups.CORRELATED_WAVEFUNCTION: "correlated wavefunction method other than coupled cluster",
-    method_groups.SEMIEMPIRICAL: "semi-empirical, tight-binding, force-field or Hartree-Fock method",
+    method_groups.SEMIEMPIRICAL: "semi-empirical, tight-binding, force-field, Hartree-Fock or CASSCF-type method",
     method_groups.UNCLASSIFIED: "unclassified method",
 }
 

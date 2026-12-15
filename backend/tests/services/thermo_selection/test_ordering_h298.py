@@ -11,10 +11,17 @@ import copy
 import json
 
 import pytest
+from tckdb_schemas.selection_ordering import RULE_VOCABULARY_VERSION, rules_digest
 
 from app.db.models.calculation import CalculationWavefunctionDiagnostic
-from app.db.models.common import CalculationType, SubmissionRecordType, ThermoCalculationRole
+from app.db.models.common import (
+    CalculationType,
+    SelectionOrderingAuthorKind,
+    SubmissionRecordType,
+    ThermoCalculationRole,
+)
 from app.db.models.common import RecordReviewStatus as S
+from app.db.models.selection_ordering import SelectionOrdering
 from app.services.thermo_selection import ReplayError, replay_decision, replay_matches
 from tests.services.scientific_read._factories import (
     attach_thermo_source_calculation,
@@ -87,9 +94,30 @@ def test_the_seeded_default_applies_when_the_request_names_none_and_orders_a_ch3
 
 
 def test_an_explicit_ordering_ref_is_honoured_and_an_unknown_or_foreign_ref_is_refused(client, db_session, methyl):
-    ch3_set(db_session, methyl)
-    default_ref = select(client, methyl).json()["ordering"]["ordering_ref"]
+    r = ch3_set(db_session, methyl)
+    default = select(client, methyl).json()
+    default_ref = default["ordering"]["ordering_ref"]
+    assert default["selection"]["thermo_ref"] == r["cc"].public_ref
     assert select(client, methyl, {**EQUILIBRIUM, "ordering": default_ref}).status_code == 200
+
+    rules = [{"kind": "deposited_at", "direction": "newest_first"}]
+    newest = SelectionOrdering(
+        name="test_newest",
+        version=1,
+        author_kind=SelectionOrderingAuthorKind.instance,
+        rule_vocabulary_version=RULE_VOCABULARY_VERSION,
+        rules=rules,
+        rules_digest=rules_digest(rules),
+    )
+    db_session.add(newest)
+    db_session.flush()
+    named = select(client, methyl, {**EQUILIBRIUM, "ordering": newest.public_ref}).json()
+    assert named["ordering"]["ordering_ref"] == newest.public_ref != default_ref
+    assert named["ordering"]["name"] == "test_newest" and named["request"]["ordering"] == newest.public_ref
+    assert named["selection"]["thermo_ref"] == r["xtb"].public_ref  # newest deposited, not the CC record
+    assert named["basis"].startswith("first under ordering test_newest v1")
+    assert select(client, methyl).json()["selection"]["thermo_ref"] == r["cc"].public_ref  # the default is unchanged
+
     unknown = select(client, methyl, {**EQUILIBRIUM, "ordering": "ord_aaaaaaaaaaaaaaaaaaaaaaaaaa"})
     assert unknown.status_code == 404 and unknown.json()["code"] == "handle_not_found"
     foreign = select(client, methyl, {**EQUILIBRIUM, "ordering": methyl.public_ref})

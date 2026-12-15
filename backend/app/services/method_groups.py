@@ -57,6 +57,10 @@ _VALIDATED_COMPOSITES = frozenset({"g3", "g3x", "g4", "cbs-apno"})
 _CCSDT_FAMILY = re.compile(r"^(?:[ur]|ro)?(?:dlpno-|pno-l|l)?(?:ccsd\(t[*1]?\)|ccsdt(?:\(q\))?|ccsdtq)(?:-f12[abc]?)?$")
 #: Hartree-Fock, a one-determinant method with no correlation: grouped with the semi-empirical and force-field methods.
 _HARTREE_FOCK = frozenset({"hf", "rhf", "uhf", "rohf"})
+#: Active-space reference methods with no dynamic correlation: grouped with Hartree-Fock.
+_REFERENCE_ONLY_MC = frozenset({"casscf", "mcscf", "rasscf"})
+#: Wavefunction methods of CCSD(T) quality: QCISD(T), BD(T) and full CI.
+_CCSDT_QUALITY = re.compile(r"^(?:[ur]|ro)?(?:qcisd\(t\)|bd\(t\)|fci)$")
 _CARDINAL = re.compile(r"v\(?([dtq56])(?:\+d)?\)?z")
 _DEF2_CARDINAL = re.compile(r"def2-(sv|tz|qz)")
 _DEF2_LETTER = {"sv": "d", "tz": "t", "qz": "q"}
@@ -113,6 +117,8 @@ def classify_level(facts: LevelFacts | None, *, bond_correction: bool) -> str:
     family = classify_method(facts.method).family
     if family is MethodFamily.composite:
         return COMPOSITE_OR_CC if key in _VALIDATED_COMPOSITES else COMPOSITE_UNVALIDATED
+    if _CCSDT_QUALITY.match(key):
+        return COMPOSITE_OR_CC
     if _CCSDT_FAMILY.match(key):
         if "dlpno" in key:
             return CC_BENCHMARK if facts.pno_truncation == "tight" and _large_basis(facts.basis) else COMPOSITE_OR_CC
@@ -121,12 +127,14 @@ def classify_level(facts: LevelFacts | None, *, bond_correction: bool) -> str:
         return COMPOSITE_OR_CC
     if family is MethodFamily.dft:
         return DFT_BAC if bond_correction else DFT
+    if key in _REFERENCE_ONLY_MC:
+        return SEMIEMPIRICAL
     if family is MethodFamily.multireference:
         return MULTIREFERENCE
     if family in (MethodFamily.semiempirical, MethodFamily.force_field) or key in _HARTREE_FOCK:
         return SEMIEMPIRICAL
     if family is MethodFamily.wavefunction:
-        return CORRELATED_WAVEFUNCTION
+        return DFT_BAC if bond_correction else CORRELATED_WAVEFUNCTION
     return UNCLASSIFIED
 
 

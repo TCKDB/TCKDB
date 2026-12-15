@@ -31,7 +31,7 @@ MAX_CANDIDATES = 500
 #: ``replay_decision`` re-runs. How a candidate's eligibility is *assessed* (the evidence rubric version, the
 #: source-finding gate) is a separate contract, ``ASSESSMENT_SEMANTICS_VERSION`` below, recorded in its own
 #: structured manifest block; replay reads the recorded ``eligible`` flags and never reruns the assessment.
-#: A decision manifest records both versions. The procedure carries no method-versus-method rule.
+#: A decision manifest records both versions. The procedure applies the rules of the recorded ordering and no other.
 POLICY_NAME = "h298_selection"
 #: A manifest made under another name or version is refused by ``replay_decision`` rather than silently re-answered.
 #: Version 2: the decision applies a stored ordering to the eligible candidates and records it.

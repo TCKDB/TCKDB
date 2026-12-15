@@ -40,13 +40,13 @@ CHECK_THERMO_OUTLIER_COMPARISON = ScientificCheck(
             name="thermo_outlier_tolerance_composite",
             value=_TOLERANCES[method_groups.COMPOSITE_OR_CC],
             unit="kJ/mol",
-            rationale="A composite method with a validated correction scheme or a lower coupled-cluster level has an uncertainty of about 3 kJ/mol.",
+            rationale="A composite method with a validated correction scheme, or a lower coupled-cluster level (including QCISD(T) and full CI), has an uncertainty of about 3 kJ/mol.",
         ),
         ConstantThreshold(
             name="thermo_outlier_tolerance_multireference",
             value=_TOLERANCES[method_groups.MULTIREFERENCE],
             unit="kJ/mol",
-            rationale="A multireference method (MRCI, CASPT2, NEVPT2 and kin) is held to the tolerance of a composite method.",
+            rationale="A dynamically correlated multireference method (MRCI, CASPT2, NEVPT2 and kin) is held to the tolerance of a composite method.",
         ),
         ConstantThreshold(
             name="thermo_outlier_tolerance_composite_unvalidated",
@@ -58,7 +58,7 @@ CHECK_THERMO_OUTLIER_COMPARISON = ScientificCheck(
             name="thermo_outlier_tolerance_dft_with_bond_corrections",
             value=_TOLERANCES[method_groups.DFT_BAC],
             unit="kJ/mol",
-            rationale="A density functional with bond-additivity corrections has an uncertainty of about 10 kJ/mol.",
+            rationale="A density functional or a correlated wavefunction method (MP2 and kin) with bond-additivity corrections has an uncertainty of about 10 kJ/mol.",
         ),
         ConstantThreshold(
             name="thermo_outlier_tolerance_dft",
@@ -76,7 +76,7 @@ CHECK_THERMO_OUTLIER_COMPARISON = ScientificCheck(
             name="thermo_outlier_tolerance_semiempirical",
             value=_TOLERANCES[method_groups.SEMIEMPIRICAL],
             unit="kJ/mol",
-            rationale="A semi-empirical, tight-binding, force-field or Hartree-Fock method has an uncertainty well above that of a density functional; a method in no group is held to the same tolerance.",
+            rationale="A semi-empirical, tight-binding, force-field, Hartree-Fock or active-space reference-only (CASSCF) method has an uncertainty well above that of a density functional; a method in no group is held to the same tolerance.",
         ),
     ),
     enforced_by=(PythonCheck(compare_thermo_outlier),),

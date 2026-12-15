@@ -121,8 +121,11 @@ group tiers, best first, are `cc_benchmark`; `multireference`; `cc_benchmark_hig
 
 - The method group comes from the energy level of theory the record's sources supply, by the same classification
   the outlier check uses. A record with no readable energy level is `unclassified`.
+- `dft_bac` also holds a correlated wavefunction method (MP2 and kin) with a bond correction. Hartree-Fock and the
+  active-space reference-only methods (CASSCF, MCSCF, RASSCF) are `semiempirical`. QCISD(T), BD(T) and full CI are
+  `composite_or_cc`.
 - `cc_benchmark_high_t1` is a key of the ordering only. A closed-shell `cc_benchmark` record whose energy
-  calculation carries the T1 warning (T1 above 0.02) takes it, so it ranks below a composite method. An open-shell record is never moved.
+  calculation carries the T1 warning (T1 above 0.02) takes it, so it ranks below `multireference` and above `composite_or_cc`. An open-shell record is never moved.
 - An ordering never makes a record eligible and never changes or hides a value. Each candidate shows what each
   rule read on it (`ordering_values`) and its tier (`ordering_tier`).
 - A record's declared protocol and linked levels are shown on each candidate as facts. The protocol label never
