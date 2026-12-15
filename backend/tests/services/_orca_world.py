@@ -46,6 +46,7 @@ from app.db.models.common import (
 )
 from app.db.models.kinetics import (
     Kinetics,
+    KineticsBarrierlessTreatment,
     KineticsDetermination,
     KineticsInterpretationAssignment,
     KineticsSourceCalculation,
@@ -489,6 +490,22 @@ def solve_high_pressure_kinetics(w: World) -> Root:
     return "network_solve", solve.id
 
 
+def kinetics_high_pressure_kinetics(w: World) -> Root:
+    """An inverse Laplace transform record whose numbers come from a rate that carries the calculation."""
+    cited = _kinetics(w)
+    w.session.add(
+        KineticsSourceCalculation(kinetics_id=cited.id, calculation_id=w.calc().id, role=KineticsCalculationRole.freq)
+    )
+    k = _kinetics(w)
+    w.session.add(
+        KineticsBarrierlessTreatment(
+            kinetics_id=k.id, method=RateTreatment.inverse_laplace_transform, high_pressure_kinetics_id=cited.id
+        )
+    )
+    w.session.flush()
+    return "kinetics", k.id
+
+
 def solve_transport(w: World) -> Root:
     solve, *_ = _network(w)
     tr = make_transport(w.session, species_entry=w.species_entry, backed=False)
@@ -671,6 +688,7 @@ PLANTERS: dict[str, Callable[[World], Root]] = {
     "solve_barrier_calculation": solve_barrier_calculation,
     "solve_barrier_ts_entry": solve_barrier_ts_entry,
     "solve_high_pressure_kinetics": solve_high_pressure_kinetics,
+    "kinetics_high_pressure_kinetics": kinetics_high_pressure_kinetics,
     "solve_transport": solve_transport,
     "network_kinetics_via_solve": network_kinetics_via_solve,
     "kinetics_via_network_kinetics": kinetics_via_network_kinetics,

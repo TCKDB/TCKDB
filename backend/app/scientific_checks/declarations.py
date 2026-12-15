@@ -2064,17 +2064,22 @@ CHECK_A_RATE_WITH_NO_SADDLE_POINT_HAS_WHAT_ITS_METHOD_NEEDS = ScientificCheck(
         "kinetics_barrierless_model_parameters_not_stated",
         "kinetics_barrierless_high_pressure_rate_not_cited",
         "kinetics_barrierless_high_pressure_rate_not_backed",
+        "kinetics_barrierless_capture_without_charged_fragment",
     ),
     asserts=(
         "A rate with no saddle point has what its method needs to be backed by calculations (for VRC-TST the MESS "
         "input, the flux file, the sampling level, the correction level unless no correction potential was used and "
-        "the correction factor; for a scanned variational rate the scan; for phase space theory and capture the "
-        "parameters of the model; for an inverse Laplace transform a cited high-pressure-limit rate that is itself "
-        "backed), and a rate without them is accepted and is not backed by calculations."
+        "the correction factor; for a scanned variational rate a scan along a bond of the adduct; for phase space theory and "
+        "capture the parameters of the model; for an inverse Laplace transform a cited high-pressure-limit rate that is itself "
+        "backed), and a rate without them is accepted and is not backed by calculations; a capture rate of a reaction "
+        "with no charged species is accepted and flagged."
     ),
     tier=CheckTier.warn,
     channel=CodeChannel.upload_warning,
-    enforced_by=(PythonCheck(evidence_basis._barrierless_gaps),),
+    enforced_by=(
+        PythonCheck(evidence_basis._barrierless_gaps),
+        PythonCheck(barrierless_service._capture_without_charged_fragment),
+    ),
     escape_hatch="Deposit the rate again with the missing items.",
 )
 

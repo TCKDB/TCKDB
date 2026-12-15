@@ -448,6 +448,26 @@ def test_another_treatment_that_cites_a_rate_is_refused(client) -> None:
     assert body["context"]["channel_key"] == "association_path"
 
 
+@pytest.mark.parametrize("treatment", ["vrc_tst", "variational_tst_scan", "capture"])
+def test_a_treatment_with_no_saddle_point_beside_a_transition_state_is_refused(client, treatment) -> None:
+    payload = _full_payload()
+    payload["solve"]["channel_treatments"] = [{**_ELIMINATION, "treatment": treatment}]
+    body = _refused(client, payload)
+    assert body["code"] == "kinetics_barrierless_with_transition_state"
+    assert body["context"] == {"field": "transition_state_key", "method": treatment}
+
+
+@pytest.mark.parametrize("treatment", ["rrkm", "variational_tst", "phase_space_theory"])
+def test_a_treatment_that_may_have_a_saddle_point_beside_a_transition_state_is_accepted(client, treatment) -> None:
+    payload = _full_payload()
+    payload["solve"]["channel_treatments"] = [
+        {**_ASSOCIATION, "treatment": "rrkm"},
+        {**_DISSOCIATION, "treatment": "rrkm"},
+        {**_ELIMINATION, "treatment": treatment},
+    ]
+    _post(client, payload)
+
+
 def test_a_cited_rate_that_names_nothing_is_a_404(client) -> None:
     body = _refused(client, _ilt_payload("kin_does_not_exist"), status=404)
     assert body["code"] == "unknown_kinetics_ref"

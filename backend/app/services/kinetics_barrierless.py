@@ -32,7 +32,11 @@ W_KINETICS_BARRIERLESS_ILT_RATE_NOT_CITABLE = "kinetics_barrierless_ilt_rate_not
 #: The rate an inverse Laplace transform cites is itself an inverse Laplace transform.
 W_KINETICS_BARRIERLESS_ILT_CITES_ILT = "kinetics_barrierless_ilt_cites_ilt"
 
+#: A capture rate is stated of a reaction with no charged species entry.
+W_KINETICS_BARRIERLESS_CAPTURE_NEUTRAL = "kinetics_barrierless_capture_without_charged_fragment"
+
 __all__ = [
+    "W_KINETICS_BARRIERLESS_CAPTURE_NEUTRAL",
     "W_KINETICS_BARRIERLESS_ILT_CITES_ILT",
     "W_KINETICS_BARRIERLESS_ILT_RATE_NOT_CITABLE",
     "W_KINETICS_BARRIERLESS_ILT_RATE_NOT_HIGH_PRESSURE_LIMIT",
@@ -169,4 +173,20 @@ def barrierless_warnings(session: Session, kinetics_ids: Sequence[tuple[int, str
             continue
         for gap in found.gaps:
             warnings.append(UploadWarning.from_code(field=field, code=gap.value))
+        if _capture_without_charged_fragment(session, record_id):
+            warnings.append(UploadWarning.from_code(field=field, code=W_KINETICS_BARRIERLESS_CAPTURE_NEUTRAL))
     return warnings
+
+
+def _capture_without_charged_fragment(session: Session, kinetics_id: int) -> bool:
+    """Whether the record states a capture model and no species of its reaction entry carries a charge.
+
+    The capture models describe an ion and a neutral; a rate of neutral fragments is accepted and flagged.
+    """
+    kinetics = session.get(Kinetics, kinetics_id)
+    treatment = None if kinetics is None else kinetics.barrierless_treatment
+    if kinetics is None or treatment is None or treatment.method is not RateTreatment.capture:
+        return False
+    return not any(
+        participant.species_entry.species.charge != 0 for participant in kinetics.reaction_entry.structure_participants
+    )

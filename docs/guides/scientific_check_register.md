@@ -1928,17 +1928,18 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Escape hatch.** Cite the high-pressure-limit rate it was computed from, or the rate that was computed directly.
 
-### 108. A rate with no saddle point has what its method needs to be backed by calculations (for VRC-TST the MESS input, the flux file, the sampling level, the correction level unless no correction potential was used and the correction factor; for a scanned variational rate the scan; for phase space theory and capture the parameters of the model; for an inverse Laplace transform a cited high-pressure-limit rate that is itself backed), and a rate without them is accepted and is not backed by calculations.
+### 108. A rate with no saddle point has what its method needs to be backed by calculations (for VRC-TST the MESS input, the flux file, the sampling level, the correction level unless no correction potential was used and the correction factor; for a scanned variational rate a scan along a bond of the adduct; for phase space theory and capture the parameters of the model; for an inverse Laplace transform a cited high-pressure-limit rate that is itself backed), and a rate without them is accepted and is not backed by calculations; a capture rate of a reaction with no charged species is accepted and flagged.
 
 | Field | Value |
 | --- | --- |
 | **Tier** | `warn` |
-| **Code** | `kinetics_barrierless_mess_input_missing`, `kinetics_barrierless_flux_file_missing`, `kinetics_barrierless_sampling_level_not_stated`, `kinetics_barrierless_correction_level_not_stated`, `kinetics_barrierless_correction_factor_not_stated`, `kinetics_barrierless_scan_not_linked`, `kinetics_barrierless_model_parameters_not_stated`, `kinetics_barrierless_high_pressure_rate_not_cited`, `kinetics_barrierless_high_pressure_rate_not_backed` |
+| **Code** | `kinetics_barrierless_mess_input_missing`, `kinetics_barrierless_flux_file_missing`, `kinetics_barrierless_sampling_level_not_stated`, `kinetics_barrierless_correction_level_not_stated`, `kinetics_barrierless_correction_factor_not_stated`, `kinetics_barrierless_scan_not_linked`, `kinetics_barrierless_model_parameters_not_stated`, `kinetics_barrierless_high_pressure_rate_not_cited`, `kinetics_barrierless_high_pressure_rate_not_backed`, `kinetics_barrierless_capture_without_charged_fragment` |
 | **Code reaches a client via** | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 
 **Enforced at.**
 
 - `_barrierless_gaps` — `backend/app/services/evidence_basis.py::_barrierless_gaps`
+- `_capture_without_charged_fragment` — `backend/app/services/kinetics_barrierless.py::_capture_without_charged_fragment`
 
 **Escape hatch.** Deposit the rate again with the missing items.
 

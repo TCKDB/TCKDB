@@ -35,6 +35,7 @@ from app.db.models.common import (
     KineticsModelKind,
     RateTreatment,
     ReactionRole,
+    ScanCoordinateKind,
     ScientificOriginKind,
     StatmechCalculationRole,
     StatmechTreatmentKind,
@@ -702,8 +703,27 @@ def _check_path_search_evidence_present(kinetics: Kinetics) -> EvidenceOutcome:
     )
 
 
+def _is_reaction_path_scan(kinetics: Kinetics, link: object) -> bool:
+    """Whether a source link is a scan along a bond of the adduct: the one entry alone on its side of the reaction."""
+    calc = link.calculation
+    if link.role is not KineticsCalculationRole.reaction_path_scan or calc is None:
+        return False
+    if calc.type is not CalculationType.scan or calc.species_entry_id is None:
+        return False
+    if not any(coordinate.coordinate_kind is ScanCoordinateKind.bond for coordinate in calc.scan_coordinates):
+        return False
+    participants = kinetics.reaction_entry.structure_participants
+    for participant in participants:
+        if participant.species_entry_id != calc.species_entry_id:
+            continue
+        own = sum(1 for other in participants if other.role is participant.role)
+        opposite = sum(1 for other in participants if other.role is not participant.role)
+        return own == 1 and opposite > 1
+    return False
+
+
 def _barrierless_requirements_met(kinetics: Kinetics) -> bool:
-    """Whether the loaded treatment, files and links hold what its method needs (the derivation's own rule)."""
+    """Whether the loaded treatment, files and links hold what its method needs (the evidence basis's rule)."""
     treatment = kinetics.barrierless_treatment
     kinds = {artifact.kind.value for artifact in kinetics.artifacts}
     method = treatment.method
@@ -715,9 +735,7 @@ def _barrierless_requirements_met(kinetics: Kinetics) -> bool:
             and (treatment.correction_level_of_theory_id is not None or treatment.correction_potential_used is False)
         )
     if method is RateTreatment.variational_tst_scan:
-        return any(
-            link.role is KineticsCalculationRole.reaction_path_scan for link in kinetics.source_calculations
-        )
+        return any(_is_reaction_path_scan(kinetics, link) for link in kinetics.source_calculations)
     if method is RateTreatment.phase_space_theory:
         return (
             treatment.pst_potential_prefactor_hartree_bohr_n is not None
@@ -746,16 +764,15 @@ def _check_barrierless_method_requirements_met(kinetics: Kinetics) -> EvidenceOu
 def _check_barrierless_rate_rests_on_sampled_potential(kinetics: Kinetics) -> EvidenceOutcome:
     """Return warning when the rate rests on a model potential, not on a sampled or scanned one.
 
-    Phase space theory and capture use a model potential and an inverse Laplace transform inherits its source's;
-    VRC-TST samples the surface and a scanned variational rate follows a computed path.
+    Phase space theory and capture use a model potential. VRC-TST samples the surface and a scanned variational rate
+    follows a computed path. An inverse Laplace transform uses no potential of its own: it takes its cited rate's.
     """
     if not _is_barrierless(kinetics):
         return EvidenceOutcome.not_applicable
-    if kinetics.barrierless_treatment.method in (
-        RateTreatment.phase_space_theory,
-        RateTreatment.capture,
-        RateTreatment.inverse_laplace_transform,
-    ):
+    method = kinetics.barrierless_treatment.method
+    if method is RateTreatment.inverse_laplace_transform:
+        return EvidenceOutcome.not_applicable
+    if method in (RateTreatment.phase_space_theory, RateTreatment.capture):
         return EvidenceOutcome.warning
     return EvidenceOutcome.passed
 
@@ -2080,8 +2097,9 @@ COMPUTED_KINETICS: EvidenceRubric = EvidenceRubric(
             name="barrierless_rate_rests_on_sampled_potential",
             kind=EvidenceCheckKind.warning,
             explain=(
-                "Phase space theory, capture and an inverse Laplace transform rest on a model potential rather "
-                "than a sampled or scanned one. Advisory: it does not hold the record back."
+                "Phase space theory and capture rest on a model potential rather than a sampled or scanned one. "
+                "Advisory: it does not hold the record back. Not applicable to an inverse Laplace transform or a "
+                "rate through a saddle point."
             ),
             runner=_check_barrierless_rate_rests_on_sampled_potential,
         ),

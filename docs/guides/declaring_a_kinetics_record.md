@@ -126,7 +126,7 @@ What each method needs to count as backed by calculations:
 | `method` | What backs it |
 | --- | --- |
 | `vrc_tst` | the MESS input (`files[].kind = "mess_input"`) and the flux file (`"vrc_flux"`), `sampling_level_of_theory`, `dynamical_correction_factor` (greater than 0, at most 1) and `correction_level_of_theory`, which is left out when `correction_potential_used` is `false`. The sampled energies are not asked for. The files are stored as text and are not parsed. |
-| `variational_tst_scan` | a scan calculation along a bond of the reaction, linked in the `reaction_path_scan` source role |
+| `variational_tst_scan` | a scan calculation along a bond of the adduct (the species alone on its side of the reaction; which bond is not checked), linked in the `reaction_path_scan` source role |
 | `phase_space_theory` | `potential_prefactor_hartree_bohr_n` and `potential_exponent` of `V(r) = -C / r**n` |
 | `capture` | `capture_model` and `polarizability_angstrom3`; with `su_chesnavich` or `average_dipole_orientation` also `dipole_debye` |
 | `inverse_laplace_transform` | `high_pressure_kinetics_ref`: the public ref of the high-pressure-limit rate of the same reaction it started from. That rate has to be backed itself, and has to be deposited first. |
@@ -152,7 +152,8 @@ What each method needs to count as backed by calculations:
 
 An item the method needs and the deposit leaves out is not refused. The rate is stored, a warning
 (`kinetics_barrierless_*`) names what is missing, and the record stays reference tier: it is left out of a default read and
-cannot be approved, selected or released. Records are not edited, so deposit the rate again with the missing item.
+cannot be approved, selected or released. Records are not edited, so deposit the rate again with the missing item; the exception
+is an inverse Laplace transform whose cited rate is not backed, which becomes backed when the cited rate does.
 Phase space theory and capture rest on a model potential: they are backed and approvable, and the record's evidence
 carries `barrierless_rate_rests_on_sampled_potential` as a visible label. The read gives `barrierless.potential_basis`
 (`sampled_surface`, `scanned_path`, `model_potential` or `inherited`) and lists the stored files, which are downloaded by

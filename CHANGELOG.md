@@ -31,7 +31,7 @@ dataset must never require a code release.
   `phase_space_theory`, `capture` or `inverse_laplace_transform`) and what that method needs. VRC-TST: the MESS input and the flux
   file, stored and not parsed, the sampling level, the correction level (unless no correction potential was used) and the
   correction factor, `0 < f <= 1`. A scanned variational rate: a `reaction_path_scan` source calculation along a bond of the
-  reaction. Phase space theory and capture: the model parameters. An inverse Laplace transform: the high-pressure-limit rate it
+  adduct (the species alone on its side of the reaction); that the bond is the forming one is not checked. Phase space theory and capture: the model parameters. An inverse Laplace transform: the high-pressure-limit rate it
   starts from, cited by public ref and itself backed.
 - A record that leaves out an item its method needs is accepted with a coded warning and an evidence gap. It stays reference
   tier and cannot be approved, selected or released until it is deposited complete. A complete record is calculation-backed
@@ -41,12 +41,17 @@ dataset must never require a code release.
   `/scientific/artifacts/{sha256}/download` to signed-in callers. The read gives `barrierless.potential_basis`
   (`sampled_surface`, `scanned_path`, `model_potential` or `inherited`).
 - The rubric `computed_kinetics` is at 3: it adds `barrierless_method_requirements_met` and the warning
-  `barrierless_rate_rests_on_sampled_potential` (phase space theory, capture and inverse Laplace transform), and the
+  `barrierless_rate_rests_on_sampled_potential` (phase space theory and capture; not applicable to an inverse Laplace transform), and the
   transition-state checks do not apply to a rate with no saddle point. The rubric pins are re-pinned: `computed_kinetics` for the
   version bump, the other eight without one (their verdicts are unchanged).
 - Network solves share the treatment names (`vrc_tst`, `variational_tst_scan`, `capture` join `rrkm`, `variational_tst`,
   `phase_space_theory` and `inverse_laplace_transform`); the backend enum `NetworkChannelRateTreatment` is now `RateTreatment`. A solve does not cite the evidence
-  of a barrierless path.
+  of a barrierless path. A network path states `vrc_tst`, `variational_tst_scan` or `capture` only without a `transition_state_key`
+  (`kinetics_barrierless_with_transition_state`).
+- A capture rate of a reaction with no charged species is accepted with the warning
+  `kinetics_barrierless_capture_without_charged_fragment`, which does not hold the record back.
+- The data licence of an inverse-Laplace-transform record follows the rate it cites, so a restricted program that only the cited
+  rate's calculations ran in is carried onto it.
 - Migration `153b3e08e506`: tables `kinetics_barrierless_treatment` and `kinetics_artifact`; the enum type `network_channel_rate_treatment`
   becomes `rate_treatment` with three values added; `reaction_path_scan` joins `kinetics_calc_role`; nine values join the evidence gaps; the
   approval-sources trigger follows a rate's cited high-pressure-limit rate. No new environment variable.

@@ -1809,7 +1809,7 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
             shape=Shape.relationship,
             note=(
-                "A fit states a barrierless method beside a saddle point: a ts_energy, freq or irc link, tunneling, a transition_state interpretation or determination, or a bundle that carries a transition_state. context carries method and fields or field."
+                "A fit states a barrierless method beside a saddle point: a ts_energy, freq or irc link, tunneling, a transition_state interpretation or determination, or a bundle that carries a transition_state; also a network channel treatment of vrc_tst, variational_tst_scan or capture beside a transition_state_key. context carries method and fields or field."
             )),
     ApiCode("kinetics_reaction_path_scan_needs_barrierless", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",

@@ -68,6 +68,7 @@ from tckdb_schemas.fragments.kinetics_arrhenius import (
     plog_sum_groups,
     summed_arrhenius_a_refusal,
 )
+from tckdb_schemas.fragments.kinetics_barrierless import check_channel_treatment_has_no_saddle_point
 from tckdb_schemas.fragments.kinetics_bath_gas import check_bath_gas_mole_fraction_sum
 from tckdb_schemas.fragments.kinetics_evidence import (
     ENERGY_CORRECTION_CONVENTION_DESCRIPTION,
@@ -1059,7 +1060,9 @@ class ChannelTreatmentIn(SchemaBase):
     :param transition_state_key: Local key of the path's saddle point, or ``null`` for a barrierless path.
     :param treatment: ``rrkm``, ``variational_tst``, ``variational_tst_scan``, ``vrc_tst``, ``phase_space_theory``,
         ``capture`` or ``inverse_laplace_transform``. A solve states the treatment only: the files and parameters
-        that back a barrierless rate are deposited on the rate's own kinetics record.
+        that back a barrierless rate are deposited on the rate's own kinetics record. ``vrc_tst``,
+        ``variational_tst_scan`` and ``capture`` have no saddle point and are refused beside a
+        ``transition_state_key``.
     :param high_pressure_kinetics_ref: Public ref of the stored kinetics record the inverse Laplace transform
         started from. Required for ``inverse_laplace_transform`` and refused with any other treatment. The record
         must be a rate of the path's own reaction with ``pressure_context`` ``high_p_limit``.
@@ -1073,6 +1076,7 @@ class ChannelTreatmentIn(SchemaBase):
 
     @model_validator(mode="after")
     def validate_inverse_laplace_cites_kinetics(self) -> Self:
+        check_channel_treatment_has_no_saddle_point(self.treatment, self.transition_state_key)
         inverse_laplace = self.treatment is RateTreatment.inverse_laplace_transform
         if inverse_laplace and self.high_pressure_kinetics_ref is None:
             raise CodedValidationError(

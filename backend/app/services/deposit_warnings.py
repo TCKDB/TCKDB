@@ -174,6 +174,7 @@ REGISTER_ENTRY: dict[str, int] = {
     "kinetics_barrierless_model_parameters_not_stated": 108,
     "kinetics_barrierless_high_pressure_rate_not_cited": 108,
     "kinetics_barrierless_high_pressure_rate_not_backed": 108,
+    "kinetics_barrierless_capture_without_charged_fragment": 108,
     "thermo_target_not_stated": 93,
     "thermo_enthalpy_reference_not_stated": 94,
 }

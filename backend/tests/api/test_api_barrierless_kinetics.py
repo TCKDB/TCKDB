@@ -143,7 +143,9 @@ def _vrc(**patch) -> dict:
     return {key: value for key, value in block.items() if value is not None}
 
 
-def _payload(barrierless: dict | None, *, scan: bool | str = False, source_scan: bool = False, **kinetics) -> dict:
+def _payload(
+    barrierless: dict | None, *, scan: bool | str = False, source_scan: bool = False, scan_on: str = "ch4", **kinetics
+) -> dict:
     entry = {
         "scientific_origin": "computed",
         "model_kind": "modified_arrhenius",
@@ -161,11 +163,15 @@ def _payload(barrierless: dict | None, *, scan: bool | str = False, source_scan:
             {"calculation_key": "ch3-sp", "role": "reactant_energy"},
             {"calculation_key": "h-sp", "role": "reactant_energy"},
             {"calculation_key": "ch4-sp", "role": "product_energy"},
-            {"calculation_key": "ch4-scan", "role": "reaction_path_scan"},
+            {"calculation_key": f"{scan_on}-scan", "role": "reaction_path_scan"},
         ]
     entry.update(kinetics)
     return {
-        "species": [_species("ch3"), _species("h"), _species("ch4", scan=scan)],
+        "species": [
+            _species("ch3", scan=scan if scan_on == "ch3" else False),
+            _species("h"),
+            _species("ch4", scan=scan if scan_on == "ch4" else False),
+        ],
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch4"],
         "kinetics": [entry],
@@ -214,10 +220,10 @@ def _refused(client, payload: dict, code: str, status: int = 422) -> None:
 def approve(client, db_session, login_as, _api_curator_user):
     """Approve a kinetics record as a curator other than its depositor, after its sources (unless left)."""
 
-    def approve_record(kinetics_id: int, *, sources_first: bool = True):
+    def approve_record(kinetics_id: int, *, sources_first: bool = True, skip: frozenset = frozenset()):
         login_as(_api_curator_user)
         if sources_first:
-            approve_required_sources(db_session, SubmissionRecordType.kinetics, kinetics_id)
+            approve_required_sources(db_session, SubmissionRecordType.kinetics, kinetics_id, skip=skip)
         return client.patch(f"/api/v1/record-reviews/kinetics/{kinetics_id}", json={"status": "approved"})
 
     return approve_record
@@ -371,6 +377,32 @@ def test_a_dihedral_scan_is_not_a_reaction_path_scan(client, db_session) -> None
     assert _stamp(db_session, body["kinetics_ids"][0]) == (PARTIAL, ["kinetics_barrierless_scan_not_linked"])
 
 
+def test_a_scan_of_a_separated_fragment_is_not_a_reaction_path_scan(client, db_session) -> None:
+    body = _post(client, _payload({"method": "variational_tst_scan"}, scan=True, source_scan=True, scan_on="ch3"))
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (PARTIAL, ["kinetics_barrierless_scan_not_linked"])
+
+
+@pytest.mark.parametrize(
+    ("scan", "scan_on", "met", "gaps"),
+    [
+        (True, "ch4", "passed", []),
+        ("dihedral", "ch4", "missing", ["kinetics_barrierless_scan_not_linked"]),
+        (True, "ch3", "missing", ["kinetics_barrierless_scan_not_linked"]),
+    ],
+    ids=["adduct-bond-scan", "adduct-dihedral-scan", "fragment-bond-scan"],
+)
+def test_the_scan_rule_of_the_trust_check_is_the_one_of_the_evidence_basis(
+    client, db_session, scan, scan_on, met, gaps
+) -> None:
+    from app.services.trust import evaluate_computed_kinetics
+
+    body = _post(client, _payload({"method": "variational_tst_scan"}, scan=scan, source_scan=True, scan_on=scan_on))
+    kinetics_id = body["kinetics_ids"][0]
+    assert _stamp(db_session, kinetics_id)[1] == gaps
+    outcome = evaluate_computed_kinetics(db_session, kinetics_id)
+    assert outcome.checks["barrierless_method_requirements_met"].value == met
+
+
 def test_a_scan_role_without_a_barrierless_block_is_refused(client) -> None:
     _refused(client, _payload(None, scan=True, source_scan=True), "kinetics_reaction_path_scan_needs_barrierless")
 
@@ -465,6 +497,46 @@ def test_ilt_is_backed_iff_its_high_pressure_rate_is(client, db_session) -> None
     assert _stamp(db_session, bad) == (PARTIAL, ["kinetics_barrierless_high_pressure_rate_not_backed"])
 
 
+def test_an_inverse_laplace_transform_carries_no_model_potential_label(client, db_session) -> None:
+    from app.services.trust import evaluate_computed_kinetics
+
+    cited = _post(client, _payload(_vrc()))["kinetics_ids"][0]
+    dependent = _post(client, _payload(_ilt(_ref(db_session, cited))))["kinetics_ids"][0]
+    outcome = evaluate_computed_kinetics(db_session, dependent)
+    assert outcome.checks["barrierless_rate_rests_on_sampled_potential"].value == "not_applicable"
+    assert outcome.checks["barrierless_method_requirements_met"].value == "passed"
+
+
+def test_capture_of_neutral_species_is_accepted_and_flagged(client, db_session) -> None:
+    block = {"method": "capture", "capture_model": "langevin", "polarizability_angstrom3": 2.6}
+    body = _post(client, _payload(block))
+    assert "kinetics_barrierless_capture_without_charged_fragment" in _codes(body)
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (WITH_OUTPUTS, [])
+
+
+def test_capture_of_a_charged_species_is_not_flagged(client, db_session) -> None:
+    from app.services.kinetics_barrierless import _capture_without_charged_fragment
+
+    block = {"method": "capture", "capture_model": "langevin", "polarizability_angstrom3": 2.6}
+    kinetics_id = _post(client, _payload(block))["kinetics_ids"][0]
+    assert _capture_without_charged_fragment(db_session, kinetics_id) is True
+    # The reaction balances only with every species neutral, so the charge is set on the stored species.
+    db_session.execute(
+        text(
+            "UPDATE species SET charge = 1 WHERE id = (SELECT se.species_id FROM kinetics k "
+            "JOIN reaction_entry_structure_participant p ON p.reaction_entry_id = k.reaction_entry_id "
+            "JOIN species_entry se ON se.id = p.species_entry_id WHERE k.id = :k LIMIT 1)"
+        ),
+        {"k": kinetics_id},
+    )
+    db_session.expire_all()
+    assert _capture_without_charged_fragment(db_session, kinetics_id) is False
+
+
+def test_a_method_that_is_not_capture_is_never_flagged_for_charge(client) -> None:
+    assert "kinetics_barrierless_capture_without_charged_fragment" not in _codes(_post(client, _payload(_pst())))
+
+
 def test_ilt_without_a_cited_rate_warns_and_gaps(client, db_session) -> None:
     body = _post(client, _payload(_ilt(None)))
     assert "kinetics_barrierless_high_pressure_rate_not_cited" in _codes(body)
@@ -475,7 +547,7 @@ def test_ilt_without_a_cited_rate_warns_and_gaps(client, db_session) -> None:
 
 
 def test_ilt_rechecks_when_its_cited_rate_gains_backing(client, db_session) -> None:
-    from app.services.evidence_basis_recheck import recheck_dependents_of_calculations
+    from tests.api.artifact_urls import artifacts_url
 
     unlogged = _payload(_vrc())
     for species in unlogged["species"]:
@@ -486,13 +558,17 @@ def test_ilt_rechecks_when_its_cited_rate_gains_backing(client, db_session) -> N
     dependent = _post(client, _payload(_ilt(_ref(db_session, cited))))["kinetics_ids"][0]
     assert _stamp(db_session, dependent)[0] is PARTIAL
 
-    from tests.services.scientific_read._backing import log_calculations
-
-    calculation_ids = db_session.execute(
-        text("SELECT calculation_id FROM kinetics_source_calculation WHERE kinetics_id = :k"), {"k": cited}
-    ).scalars().all()
-    log_calculations(db_session, calculation_ids)
-    recheck_dependents_of_calculations(db_session, calculation_ids)
+    calculation_ids = (
+        db_session.execute(
+            text("SELECT calculation_id FROM kinetics_source_calculation WHERE kinetics_id = :k"), {"k": cited}
+        )
+        .scalars()
+        .all()
+    )
+    assert calculation_ids
+    for calculation_id in calculation_ids:
+        response = client.post(artifacts_url(client, calculation_id), json={"artifacts": [_log()]})
+        assert response.status_code in (200, 201), response.text[:500]
     assert _stamp(db_session, cited)[0] is WITH_OUTPUTS
     assert _stamp(db_session, dependent) == (WITH_OUTPUTS, [])
 
@@ -526,9 +602,17 @@ def test_a_withdrawn_cited_rate_is_refused(client, db_session) -> None:
 def test_ilt_approval_waits_for_the_cited_rate(client, db_session, approve) -> None:
     cited = _post(client, _payload(_vrc()))["kinetics_ids"][0]
     dependent = _post(client, _payload(_ilt(_ref(db_session, cited))))["kinetics_ids"][0]
-    first = approve(dependent, sources_first=False)
-    assert first.status_code == 409
+    first = approve(dependent, skip=frozenset({(SubmissionRecordType.kinetics, cited)}))
+    assert first.status_code == 409, first.text
     assert first.json()["code"] == "required_sources_not_approved"
+    assert first.json()["context"]["required_sources"] == [
+        {
+            "record_type": "kinetics",
+            "record_ref": _ref(db_session, cited),
+            "role": "high_pressure_kinetics",
+            "review_status": "not_reviewed",
+        }
+    ]
     assert approve(cited).status_code == 200
     assert approve(dependent).status_code == 200
 

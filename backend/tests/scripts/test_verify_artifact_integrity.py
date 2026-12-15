@@ -413,6 +413,31 @@ def test_a_referenced_object_is_never_an_orphan(db_session, sweep):
     assert digest not in orphans
 
 
+def test_a_kinetics_file_is_never_an_orphan(db_session, sweep):
+    """A MESS input or flux file is referenced by a kinetics row alone, and the sweep must read that reference."""
+    from app.db.models.common import KineticsArtifactKind
+    from app.db.models.kinetics import KineticsArtifact
+    from tests.services.test_evidence_basis import _Reaction
+
+    digest = _digest("kinetics-file-referenced-and-old")
+    kinetics = _Reaction(db_session).kinetics([])
+    db_session.add(
+        KineticsArtifact(
+            kinetics_id=kinetics.id,
+            kind=KineticsArtifactKind.mess_input,
+            uri=_cas_key(digest),
+            sha256=digest,
+            bytes=1,
+            filename="mess.inp",
+        )
+    )
+    db_session.flush()
+    client = _FakeBucket({_cas_key(digest): datetime.now(timezone.utc) - timedelta(days=365)})
+
+    assert digest in sweep._referenced_ids(db_session)
+    assert digest not in sweep._find_orphans(db_session, client=client, bucket="b", min_age_days=30)
+
+
 def test_reclaiming_moves_bytes_and_never_deletes_them(db_session, sweep):
     """Reclaim is a rename. Being wrong must not cost the bytes."""
     digest = _digest("reclaimable")

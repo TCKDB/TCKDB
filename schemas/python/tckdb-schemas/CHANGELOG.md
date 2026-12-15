@@ -7,16 +7,16 @@ A computed rate with no saddle point states how it was obtained and what backs i
 `method` is `vrc_tst`, `variational_tst_scan`, `phase_space_theory`, `capture` or `inverse_laplace_transform`, and each method has its own fields:
 
 - `vrc_tst`: `sampling_level_of_theory`, `correction_level_of_theory` (left out when `correction_potential_used` is `false`), `dynamical_correction_factor` (greater than 0, at most 1) and the stored files `mess_input` and `vrc_flux` (`KineticsArtifactIn`, in `files`).
-- `variational_tst_scan`: its scan is linked in the new `reaction_path_scan` kinetics source role.
+- `variational_tst_scan`: its scan, along a bond of the adduct (the species alone on its side of the reaction), is linked in the new `reaction_path_scan` kinetics source role.
 - `phase_space_theory`: `potential_prefactor_hartree_bohr_n` and `potential_exponent`.
 - `capture`: `capture_model`, `polarizability_angstrom3` and, for the dipole models, `dipole_debye`.
 - `inverse_laplace_transform`: `high_pressure_kinetics_ref`.
 
-New enums: `RateTreatment` (`rrkm`, `variational_tst`, `phase_space_theory`, `inverse_laplace_transform`, `vrc_tst`, `variational_tst_scan` and `capture`), `CaptureModel`, `KineticsArtifactKind` and the set `BARRIERLESS_RATE_TREATMENTS`. A network solve's `channel_treatments[].treatment` accepts the same names.
+New enums: `RateTreatment` (`rrkm`, `variational_tst`, `phase_space_theory`, `inverse_laplace_transform`, `vrc_tst`, `variational_tst_scan` and `capture`), `CaptureModel`, `KineticsArtifactKind` and the set `BARRIERLESS_RATE_TREATMENTS`. A network solve's `channel_treatments[].treatment` accepts the same names; `vrc_tst`, `variational_tst_scan` and `capture` are refused beside a `transition_state_key` with `kinetics_barrierless_with_transition_state`.
 
 New refusals: `kinetics_barrierless_with_transition_state`, `kinetics_barrierless_not_computed`, `kinetics_barrierless_protocol_contradiction`, `kinetics_barrierless_method_not_barrierless`, `kinetics_barrierless_field_not_for_method`, `kinetics_barrierless_correction_factor_out_of_range` and `kinetics_reaction_path_scan_needs_barrierless`.
 
-An item a method needs and the record leaves out is accepted with a warning (`kinetics_barrierless_mess_input_missing`, `_flux_file_missing`, `_sampling_level_not_stated`, `_correction_level_not_stated`, `_correction_factor_not_stated`, `_scan_not_linked`, `_model_parameters_not_stated`, `_high_pressure_rate_not_cited`, `_high_pressure_rate_not_backed`), and the record is not backed by calculations until it is complete. No new environment variable.
+An item a method needs and the record leaves out is accepted with a warning (`kinetics_barrierless_mess_input_missing`, `_flux_file_missing`, `_sampling_level_not_stated`, `_correction_level_not_stated`, `_correction_factor_not_stated`, `_scan_not_linked`, `_model_parameters_not_stated`, `_high_pressure_rate_not_cited`, `_high_pressure_rate_not_backed`), and the record is not backed by calculations until it is complete. A `capture` rate of a reaction with no charged species is accepted with `kinetics_barrierless_capture_without_charged_fragment`, which does not hold the record back. No new environment variable.
 
 ## 0.218.0 - 2026-12-15
 

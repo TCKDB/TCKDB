@@ -321,12 +321,24 @@ _KINETICS_SIDE = """
  WHERE p.reaction_entry_id = k.reaction_entry_id AND p.role = '{side}')
 """
 
-# Link ``l`` of the kinetics record ``{record}`` is a scan along a bond of a species entry of the record's reaction entry.
-_REACTION_PATH_SCAN = """(l.role = 'reaction_path_scan' AND l.type = 'scan' AND l.species_entry_id IS NOT NULL
-        AND EXISTS (SELECT 1 FROM reaction_entry_structure_participant p
-                    WHERE p.reaction_entry_id = {record}.reaction_entry_id AND p.species_entry_id = l.species_entry_id)
+# Species entry ``{entry}`` is the adduct of the record ``{record}``: alone on its side of the reaction entry, against a
+# separated pair. Whether the scanned bond is the forming one is not checked.
+_ADDUCT_OWNED = """EXISTS (SELECT 1 FROM reaction_entry_structure_participant p
+                    WHERE p.reaction_entry_id = {record}.reaction_entry_id AND p.species_entry_id = {entry}
+                      AND (SELECT count(*) FROM reaction_entry_structure_participant q
+                           WHERE q.reaction_entry_id = p.reaction_entry_id AND q.role = p.role) = 1
+                      AND (SELECT count(*) FROM reaction_entry_structure_participant q
+                           WHERE q.reaction_entry_id = p.reaction_entry_id AND q.role <> p.role) > 1)"""
+
+# Link ``l`` of the kinetics record ``{record}`` is a scan along a bond of the adduct species entry of its reaction entry.
+_REACTION_PATH_SCAN = (
+    """(l.role = 'reaction_path_scan' AND l.type = 'scan' AND l.species_entry_id IS NOT NULL
+        AND """
+    + _ADDUCT_OWNED.replace("{entry}", "l.species_entry_id")
+    + """
         AND EXISTS (SELECT 1 FROM calc_scan_coordinate sc
                     WHERE sc.calculation_id = l.calculation_id AND sc.coordinate_kind::text = 'bond'))"""
+)
 
 # ``solve_id`` is the fit's solve only when the fit's channel has a micro-reaction of the record's reaction.
 # ``o.ts_owned``: the link's calculation is of a transition state between the record's own species entries.
@@ -386,7 +398,7 @@ GROUP BY k.id, k.reaction_entry_id, k.network_kinetics_id, re.reaction_id
 )
 
 # What a barrierless record states, one row per record with a treatment. ``scan_linked``: a link of the record is a
-# scan along a bond of a species entry of its reaction entry (as ``_REACTION_PATH_SCAN``, over the link tables).
+# scan along a bond of the adduct of its reaction entry (as ``_REACTION_PATH_SCAN``, over the link tables).
 _BARRIERLESS_SQL = """
 SELECT t.kinetics_id AS id,
        t.method::text AS method,
@@ -401,8 +413,7 @@ SELECT t.kinetics_id AS id,
        EXISTS (SELECT 1 FROM kinetics_source_calculation l
                JOIN calculation c ON c.id = l.calculation_id
                WHERE l.kinetics_id = t.kinetics_id AND l.role::text = 'reaction_path_scan' AND c.type::text = 'scan'
-                 AND EXISTS (SELECT 1 FROM reaction_entry_structure_participant p
-                             WHERE p.reaction_entry_id = k.reaction_entry_id AND p.species_entry_id = c.species_entry_id)
+                 AND {adduct_owned}
                  AND EXISTS (SELECT 1 FROM calc_scan_coordinate sc
                              WHERE sc.calculation_id = c.id AND sc.coordinate_kind::text = 'bond')) AS scan_linked,
        (t.pst_potential_prefactor_hartree_bohr_n IS NOT NULL AND t.pst_potential_exponent IS NOT NULL) AS pst_parameters,
@@ -413,7 +424,9 @@ SELECT t.kinetics_id AS id,
 FROM kinetics_barrierless_treatment t
 JOIN kinetics k ON k.id = t.kinetics_id
 WHERE t.kinetics_id IN :ids
-"""
+""".format(
+    adduct_owned=_ADDUCT_OWNED.format(record="k", entry="c.species_entry_id")
+)
 
 _TRANSPORT_SQL = """
 SELECT t.id AS id,

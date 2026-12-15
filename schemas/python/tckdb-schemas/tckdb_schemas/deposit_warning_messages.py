@@ -470,7 +470,7 @@ RENDERED: dict[str, str] = {
         "This rate with no saddle point was obtained by VRC-TST and states no dynamical correction factor. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
     ),
     "kinetics_barrierless_scan_not_linked": (
-        "This rate with no saddle point was obtained by variational TST on a scan, and no scan along a bond of the reaction is linked to it as reaction_path_scan. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+        "This rate with no saddle point was obtained by variational TST on a scan, and no scan along a bond of the adduct is linked to it as reaction_path_scan. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
     ),
     "kinetics_barrierless_model_parameters_not_stated": (
         "This rate with no saddle point rests on a model potential, and the parameters of the model it names are not all stated. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
@@ -479,7 +479,12 @@ RENDERED: dict[str, str] = {
         "This rate was obtained by an inverse Laplace transform and cites no high-pressure-limit rate it started from. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
     ),
     "kinetics_barrierless_high_pressure_rate_not_backed": (
-        "This rate was obtained by an inverse Laplace transform of a high-pressure-limit rate that is not itself backed by calculations with output files. The rate was stored as deposited. It cannot be approved, selected or released until a record states it, and records are not edited, so deposit the rate again with it."
+        "This rate was obtained by an inverse Laplace transform of a high-pressure-limit rate that is not itself backed by calculations with output files. The rate was stored as deposited. It cannot be approved, selected or released until the cited rate is backed, for example by attaching its missing output logs, and it then becomes backed without a new deposit."
+    ),
+    "kinetics_barrierless_capture_without_charged_fragment": (
+        "This rate with no saddle point is stated as capture, and no species of its reaction is charged. The capture "
+        "models (Langevin, Su-Chesnavich, average dipole orientation) describe an ion and a neutral molecule. The rate "
+        "was stored as deposited and is not held back for this."
     ),
     # -- provenance gaps ----------------------------------------------------------------------------------------
     "missing_literature_provenance": (

@@ -17,6 +17,7 @@ warning and the record is not backed by calculations until it is complete.
 from __future__ import annotations
 
 import math
+from enum import Enum
 from typing import Any, Self
 
 from pydantic import Field, field_validator, model_validator
@@ -60,6 +61,9 @@ _VRC_FIELDS = (
 _PST_FIELDS = ("potential_prefactor_hartree_bohr_n", "potential_exponent")
 _CAPTURE_FIELDS = ("capture_model", "polarizability_angstrom3", "dipole_debye")
 
+#: Treatments that have no saddle point at all; the others may be stated of a path through one.
+_NO_SADDLE_POINT_TREATMENTS = frozenset({"vrc_tst", "variational_tst_scan", "capture"})
+
 __all__ = [
     "MAX_FILES",
     "W_KINETICS_BARRIERLESS_CORRECTION_FACTOR_OUT_OF_RANGE",
@@ -72,6 +76,7 @@ __all__ = [
     "BarrierlessTreatmentIn",
     "KineticsArtifactIn",
     "check_bundle_has_no_barrierless_fit_beside_transition_state",
+    "check_channel_treatment_has_no_saddle_point",
     "check_fit_has_no_saddle_point",
 ]
 
@@ -258,3 +263,23 @@ def check_bundle_has_no_barrierless_fit_beside_transition_state(bundle: Any) -> 
                 field=f"kinetics[{index}].barrierless",
                 method=fit.barrierless.method.value,
             )
+
+
+def check_channel_treatment_has_no_saddle_point(treatment: Enum, transition_state_key: str | None) -> None:
+    """Refuse a network path that states a saddle point and a treatment that has none.
+
+    Phase space theory and an inverse Laplace transform may be stated of a path through a saddle point, as before.
+
+    :param treatment: The treatment the path states, a ``RateTreatment``.
+    :param transition_state_key: Local key of the path's saddle point, or ``None``.
+    :raises CodedValidationError: ``kinetics_barrierless_with_transition_state``.
+    """
+    if transition_state_key is None or treatment.value not in _NO_SADDLE_POINT_TREATMENTS:
+        return
+    raise _barrierless_refusal(
+        W_KINETICS_BARRIERLESS_WITH_TRANSITION_STATE,
+        f"A path with a transition_state_key has a saddle point, and treatment '{treatment.value}' has none. "
+        "Correct the treatment or leave out the transition_state_key.",
+        field="transition_state_key",
+        method=treatment.value,
+    )

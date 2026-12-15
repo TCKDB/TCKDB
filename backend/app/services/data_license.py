@@ -212,6 +212,7 @@ _EDGES: tuple[_Edge, ...] = (
         "k.id = w.id",
     ),
     _Edge(KINETICS, NETWORK_KINETICS, "network_kinetics_id", "kinetics", "id = w.id"),
+    _Edge(KINETICS, KINETICS, "high_pressure_kinetics_id", "kinetics_barrierless_treatment", "kinetics_id = w.id"),
     _Edge(TS_ENTRY, CALCULATION, "id", "calculation", "transition_state_entry_id = w.id"),
     _Edge(NETWORK_KINETICS, NETWORK_SOLVE, "solve_id", "network_kinetics", "id = w.id"),
     _Edge(NETWORK_SOLVE, CALCULATION, "calculation_id", "network_solve_source_calculation", "solve_id = w.id"),

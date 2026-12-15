@@ -53,7 +53,7 @@ EVIDENCE_GAPS: dict[EvidenceGap, EvidenceGapSpec] = {
     ),
     EvidenceGap.kinetics_barrierless_scan_not_linked: EvidenceGapSpec(
         field="source_calculations (reaction_path_scan)",
-        message="No scan along a bond of the reaction is linked to this variational rate.",
+        message="No scan along a bond of the adduct is linked to this variational rate.",
     ),
     EvidenceGap.kinetics_barrierless_model_parameters_not_stated: EvidenceGapSpec(
         field="potential_prefactor_hartree_bohr_n, potential_exponent, capture_model, polarizability_angstrom3, dipole_debye",
