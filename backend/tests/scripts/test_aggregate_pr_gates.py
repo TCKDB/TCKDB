@@ -1079,7 +1079,16 @@ def test_main_fails_a_queue_commit_whose_gates_did_not_pass(monkeypatch):
 
 
 @pytest.mark.parametrize("missing", ["--repo", "--head-sha", "--run-id"])
-def test_main_refuses_a_queue_commit_with_incomplete_input(missing):
+def test_main_refuses_a_queue_commit_with_incomplete_input(missing, monkeypatch):
+    # --repo and --run-id default to GITHUB_REPOSITORY and GITHUB_RUN_ID, which every Actions runner sets;
+    # clear them so the input is really missing.
+    for name in ("GITHUB_REPOSITORY", "GITHUB_RUN_ID"):
+        monkeypatch.delenv(name, raising=False)
+
+    def must_not_aggregate(**_kwargs):
+        raise AssertionError("incomplete input must be refused before any aggregation")
+
+    monkeypatch.setattr(gates, "aggregate", must_not_aggregate)
     values = {"--repo": "o/r", "--head-sha": "abc", "--run-id": "9"}
     del values[missing]
     argv = ["--event-name", "merge_group"] + [part for item in values.items() for part in item]
