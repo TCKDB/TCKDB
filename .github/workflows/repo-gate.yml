@@ -166,6 +166,19 @@ jobs:
           --head-ref "${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}"
           --main-ref "${{ github.event.merge_group.base_sha || format('origin/{0}', github.base_ref || github.event.repository.default_branch) }}"
 
+      # A change is a file in changelog.d/, not a section in CHANGELOG.md.
+      #   Here and not in a path-filtered workflow because a change that touches
+      #   only changelog.d/ or CHANGELOG.md starts none of those. The base is the
+      #   versioned-names step's, so a push to the default branch compares with
+      #   the tip it replaced and not with itself.
+      - name: Changes are recorded as files in changelog.d
+        run: >-
+          python backend/scripts/changelog_fragments.py check
+          --base "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || format('origin/{0}', github.event.repository.default_branch) }}"
+
+      - name: The changelog-fragment check works
+        run: python -m pytest --noconftest -q backend/tests/scripts/test_changelog_fragments.py
+
       # THE VERSIONED-NAMES DEBT LIST MAY ONLY SHRINK, AND ONLY THE BASE BRANCH CAN SAY SO.
       #   backend/tests/test_no_versioned_names.py judges the debt list against
       #   numbers in the same pull request, so a change that fixes one violation,

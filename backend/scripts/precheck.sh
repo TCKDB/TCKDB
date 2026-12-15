@@ -5,7 +5,7 @@
 # --check (their tests otherwise fail only inside the slow gates): lint, the
 # runtime-ASCII lint, mypy, whitespace, the OpenAPI snapshot, the MCP gate,
 # generated files in sync, rubric pins, gate coverage, the narrative check, the
-# package-version and versioned-names checks against the base, and the alembic
+# package-version, changelog-fragment and versioned-names checks against the base, and the alembic
 # checks when the branch touches models or migrations. It runs every check and
 # reports all failures together. It does not run the three pytest gates.
 #
@@ -52,6 +52,7 @@ run "MCP integration gate" bash -c 'cd integrations/mcp && pytest -q'
 run "gate coverage" python -m pytest --noconftest -q backend/tests/scripts/test_gate_coverage.py
 run "no decision narrative" python -m pytest --noconftest -q backend/tests/invariants/test_no_decision_narrative.py
 run "package versions" python backend/scripts/check_package_version_bump.py --base-ref "$BASE" --head-ref HEAD --main-ref "$BASE"
+run "changelog fragments" python backend/scripts/changelog_fragments.py check --base "$BASE"
 run "versioned-names debt" python backend/scripts/check_versioned_debt_not_grown.py --base-ref "$BASE" --head-ref HEAD
 
 if git diff --name-only "$BASE"...HEAD | grep -qE '^backend/(alembic/|app/db/models/)'; then

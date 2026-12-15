@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+Changes newer than the sections below are one file each in
+[`changelog.d/`](changelog.d/README.md), and are folded into this file at
+release.
+
+<!-- changelog.d fragments are folded in below this line -->
+
 ## Backend and schemas: a computed rate with no saddle point states what backs it (Unreleased)
 
 - A kinetics fit in the computed-reaction bundle may carry `barrierless`: its `method` (`vrc_tst`, `variational_tst_scan`,
