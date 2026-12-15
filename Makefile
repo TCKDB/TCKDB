@@ -28,7 +28,7 @@
 #                      rather than in `reset` so the rotation is an
 #                      explicit, visible step.
 
-.PHONY: up down migrate reset reset-login selfhost test test-fast test-scientific test-api test-rest test-full test-profile update-openapi-golden api admin doctor check help
+.PHONY: up down migrate reset reset-login selfhost test test-fast test-scientific test-api test-rest test-full test-profile precheck update-openapi-golden api admin doctor check help
 
 # Print available targets.
 help:
@@ -51,6 +51,7 @@ help:
 	@echo "  make test-rest        Tier 3:   everything the other two gates exclude"
 	@echo "  make test-full        Tier 4:   full backend suite (pre-push)"
 	@echo "  make test-profile     Surface the slowest tests in a target subset"
+	@echo "  make precheck         Every fast CI check (lint, types, generated files, versions); ARGS='--base <ref>'"
 	@echo ""
 	@echo "Snapshots:"
 	@echo "  make update-openapi-golden  Regenerate backend/tests/api/golden/openapi.json"
@@ -125,6 +126,10 @@ test-full:
 
 test-profile:
 	conda run -n tckdb_env bash backend/scripts/test-profile.sh $(ARGS)
+
+# Every fast check CI runs (lint, types, generated files, versions, migrations), not the pytest gates.
+precheck:
+	conda run -n tckdb_env bash backend/scripts/precheck.sh $(ARGS)
 
 # Regenerate the OpenAPI golden snapshot at
 # ``backend/tests/api/golden/openapi.json``. Run this only after an
