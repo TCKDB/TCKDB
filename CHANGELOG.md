@@ -37,7 +37,10 @@ dataset must never require a code release.
   `ordering_values` and `ordering_tier`. `policy` still sets the display order.
 - The outlier check and the ordering read one method grouping (`app/services/method_groups.py`), which gains
   `multireference` (tolerance 8 kJ/mol), `correlated_wavefunction` (25) and `semiempirical` (25); CCSDT and CCSDT(Q) read as
-  `composite_or_cc` or `cc_benchmark` like CCSD(T). The rubric `thermo_outlier_comparison` is at 2, so a stored outlier result of
+  `composite_or_cc` or `cc_benchmark` like CCSD(T). QCISD(T), BD(T) and FCI read as `composite_or_cc` (was unclassified);
+  CASSCF, MCSCF and RASSCF as `semiempirical`; a correlated wavefunction method with a bond correction (BAC-MP2, BAC-MP4) as
+  `dft_bac`. `cc_benchmark` needs F12 with a TZ-F12 or larger basis, an extrapolation, TightPNO DLPNO with a large basis or a
+  Wn/HEAT/ANL recipe; canonical CCSD(T) at any single basis stays `composite_or_cc`. The rubric `thermo_outlier_comparison` is at 2, so a stored outlier result of
   version 1 reads as stale.
 - Thermo selection policy `h298_selection` is at 2 and the manifest format at 7: a manifest of an earlier format is not
   replayable. The manifest records the ordering with its rules.

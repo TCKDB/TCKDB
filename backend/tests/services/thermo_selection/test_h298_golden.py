@@ -1,10 +1,10 @@
 """The H298 selector's decisions and manifests are byte-identical to the committed golden.
 
 ``golden/h298_decisions.json`` is regenerated only with ``TCKDB_REGEN_H298_GOLDEN=1``, and only for a change to the
-H298 semantics. TCKDB carries no method-preference rule, so the populations whose scenario names mention an edge
-(9 of them E1's, 21 a synthetic R1-R4 test rule) or a ``policy_conflict`` decide ``incomparable_alternatives`` in
-one front, while sole, empty and already-incomparable populations decide as they do. The names that mention a
-rule describe the population, not a rule that exists.
+H298 semantics. Scenarios run with no ordering: the populations whose names mention an edge (9 of them E1's, 21 a
+synthetic R1-R4 test rule) or a ``policy_conflict`` decide ``incomparable_alternatives`` in one front, while sole,
+empty and already-incomparable populations decide as they do; the names that mention a rule describe the population,
+not a rule that exists. The ``ordered_*`` scenarios are decided under the seeded default ordering.
 The matrix runs every administrative policy over those populations. Each decision is compared as the exact JSON
 the manifest embeds, together with the manifest assembled around it and its replay.
 """
