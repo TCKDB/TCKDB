@@ -26,10 +26,10 @@ SEEDED_DEFAULT_RULES: list[dict] = [
     {
         "kind": "method_group",
         "tiers": [
-            ["cc_benchmark"],
+            ["cc_benchmark", "cc_standard"],
             ["multireference"],
-            ["cc_benchmark_high_t1"],
-            ["composite_or_cc"],
+            ["coupled_cluster_high_t1"],
+            ["composite"],
             ["composite_unvalidated"],
             ["dft_bac"],
             ["dft", "correlated_wavefunction"],

@@ -1705,8 +1705,10 @@ Checks whose guarantee is narrower than their name suggests.
 
 - `thermo_outlier_tolerance_coupled_cluster` = **4 kJ/mol** — a constant fixed in code.
   The expected 1-sigma of a coupled-cluster class value is about 2 kJ/mol against ATcT.
+- `thermo_outlier_tolerance_coupled_cluster_standard` = **8 kJ/mol** — a constant fixed in code.
+  A coupled-cluster method below the benchmark class (canonical CCSD(T) at a single basis, DLPNO-CCSD(T) other than TightPNO with a large basis, CCSDT, CCSDT(Q), QCISD(T), BD(T), full CI) has an uncertainty of about 3 kJ/mol.
 - `thermo_outlier_tolerance_composite` = **8 kJ/mol** — a constant fixed in code.
-  A composite method with a validated correction scheme, or a lower coupled-cluster level (including QCISD(T) and full CI), has an uncertainty of about 3 kJ/mol.
+  A composite method with a validated correction scheme (G3, G3X, G4, CBS-APNO) has an uncertainty of about 3 kJ/mol.
 - `thermo_outlier_tolerance_multireference` = **8 kJ/mol** — a constant fixed in code.
   A dynamically correlated multireference method (MRCI, CASPT2, NEVPT2 and kin) is held to the tolerance of a composite method.
 - `thermo_outlier_tolerance_composite_unvalidated` = **13 kJ/mol** — a constant fixed in code.

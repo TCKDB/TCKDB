@@ -16,7 +16,8 @@ from app.services.consistency import kinetics_outlier, thermo_outlier
 _GROUP_LABELS = {
     method_groups.CC_BENCHMARK: "coupled-cluster class",
     method_groups.MULTIREFERENCE: "multireference method",
-    method_groups.COMPOSITE_OR_CC: "composite or coupled-cluster method",
+    method_groups.CC_STANDARD: "coupled-cluster method",
+    method_groups.COMPOSITE: "composite method with a validated correction scheme",
     method_groups.COMPOSITE_UNVALIDATED: "composite method without a validated correction scheme",
     method_groups.DFT_BAC: "DFT or correlated wavefunction method with bond-additivity corrections",
     method_groups.DFT: "DFT without bond corrections",

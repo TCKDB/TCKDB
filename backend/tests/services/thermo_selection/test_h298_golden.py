@@ -94,14 +94,14 @@ def _ordered_scenarios():
         cand("xtb", group="semiempirical", age_days=0, id_rank=1),
         cand("b3lyp", group="dft", age_days=1, id_rank=2),
         cand("cbs-qb3", group="composite_unvalidated", age_days=2, id_rank=3),
-        cand("g4", group="composite_or_cc", age_days=3, id_rank=4),
+        cand("g4", group="composite", age_days=3, id_rank=4),
         cand("ccsdt-f12", group="cc_benchmark", age_days=4, id_rank=5),
     ]
     yield "ordered_ch3_style", ch3
     yield "ordered_high_t1_below_multireference", [
         cand("cc", group="cc_benchmark", t1=True, id_rank=1),
         cand("mrci", group="multireference", id_rank=2),
-        cand("g4", group="composite_or_cc", id_rank=3),
+        cand("g4", group="composite", id_rank=3),
     ]
     yield "ordered_review_rank_first", [
         cand("approved-dft", group="dft", status=S.approved, id_rank=1),

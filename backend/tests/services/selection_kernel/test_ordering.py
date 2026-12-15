@@ -38,7 +38,7 @@ CH3_STYLE = [
     node("xtb", "semiempirical", age=0),
     node("b3lyp", "dft", age=1),
     node("cbs-qb3", "composite_unvalidated", age=2),
-    node("g4", "composite_or_cc", age=3),
+    node("g4", "composite", age=3),
     node("ccsdt-f12", "cc_benchmark", age=4),
 ]
 
@@ -48,14 +48,31 @@ def test_a_ch3_style_set_is_ordered_by_method_group_when_review_rank_is_equal():
     verdict = result.verdict
     assert verdict.outcome is Outcome.first_under_ordering and verdict.selected_ref == "ccsdt-f12"
     assert verdict.fronts == (("ccsdt-f12",), ("g4",), ("cbs-qb3",), ("b3lyp",), ("xtb",))
-    assert result.decided_by == {"rule": "method_group", "first": "cc_benchmark", "second": "composite_or_cc"}
-    assert verdict.basis == "first under ordering tckdb_default v1: method group (cc_benchmark before composite_or_cc)"
+    assert result.decided_by == {"rule": "method_group", "first": "cc_benchmark", "second": "composite"}
+    assert verdict.basis == "first under ordering tckdb_default v1: method group (cc_benchmark before composite)"
 
 
 def test_the_high_t1_coupled_cluster_record_sits_between_multireference_and_composite():
-    nodes = [node("mrci", "multireference"), node("cc-t1", "cc_benchmark_high_t1"), node("g4", "composite_or_cc")]
+    nodes = [node("mrci", "multireference"), node("cc-t1", "coupled_cluster_high_t1"), node("g4", "composite")]
     assert decide(nodes).verdict.fronts == (("mrci",), ("cc-t1",), ("g4",))
-    assert decide([node("cc-t1", "cc_benchmark_high_t1"), node("cc", "cc_benchmark")]).verdict.selected_ref == "cc"
+    assert decide([node("cc-t1", "coupled_cluster_high_t1"), node("cc", "cc_benchmark")]).verdict.selected_ref == "cc"
+
+
+def test_the_two_coupled_cluster_groups_share_the_first_tier_and_the_next_rule_decides():
+    nodes = [node("standard", "cc_standard", age=1), node("benchmark", "cc_benchmark", age=5)]
+    result = decide(nodes)
+    assert result.verdict.selected_ref == "standard" and result.decided_by["rule"] == "deposited_at"
+    older_standard = [node("standard", "cc_standard", age=9), node("benchmark", "cc_benchmark", age=2)]
+    assert decide(older_standard).verdict.selected_ref == "benchmark"
+    tie = decide([node("a", "cc_standard", rank=1), node("b", "cc_benchmark", rank=2)]).verdict
+    assert tie.outcome is Outcome.incomparable_alternatives and set(tie.fronts[0]) == {"a", "b"}
+
+
+def test_a_standard_coupled_cluster_record_ranks_above_a_composite_and_a_multireference_one():
+    nodes = [node("g4", "composite"), node("mrci", "multireference"), node("ccsdt", "cc_standard")]
+    assert decide(nodes).verdict.fronts == (("ccsdt",), ("mrci",), ("g4",))
+    flagged = [node("g4", "composite"), node("mrci", "multireference"), node("ccsdt", "coupled_cluster_high_t1")]
+    assert decide(flagged).verdict.fronts == (("mrci",), ("ccsdt",), ("g4",))
 
 
 def test_review_rank_comes_before_the_method_group():

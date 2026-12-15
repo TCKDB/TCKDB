@@ -36329,7 +36329,7 @@
               },
               "type": "array"
             },
-            "maxItems": 10,
+            "maxItems": 11,
             "minItems": 1,
             "title": "Tiers",
             "type": "array"
@@ -47076,9 +47076,10 @@
         "description": "A key a ``method_group`` rule places in a tier: every method group, and the high-T1 coupled-cluster key.",
         "enum": [
           "cc_benchmark",
-          "cc_benchmark_high_t1",
+          "cc_standard",
+          "coupled_cluster_high_t1",
           "multireference",
-          "composite_or_cc",
+          "composite",
           "composite_unvalidated",
           "dft_bac",
           "dft",

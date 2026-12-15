@@ -41,7 +41,8 @@ from tests.services.scientific_read._factories import (
 
 O = ScientificCheckOutcome  # noqa: E741
 CC = method_groups.CC_BENCHMARK
-G4 = method_groups.COMPOSITE_OR_CC
+G4 = method_groups.COMPOSITE
+CCS = method_groups.CC_STANDARD
 QB3 = method_groups.COMPOSITE_UNVALIDATED
 BAC = method_groups.DFT_BAC
 DFT = method_groups.DFT
@@ -148,20 +149,20 @@ def _outcome(session, thermo):
         (LevelFacts("ANL0"), False, CC),
         (LevelFacts("CCSD(T)-F12", "cc-pVTZ-F12"), False, CC),
         (LevelFacts("CCSD(T)-F12b", "cc-pVQZ-F12"), False, CC),
-        (LevelFacts("CCSD(T)-F12", "cc-pVDZ-F12"), False, G4),
-        (LevelFacts("CCSD(T)-F12", None), False, G4),
-        (LevelFacts("CCSD(T)-F12", "aug-cc-pVTZ"), False, G4),
-        (LevelFacts("CCSD(T)-F12", "cc-pVTZ"), False, G4),
-        (LevelFacts("CCSD(T)-F12b", "jun-cc-pVTZ"), False, G4),
+        (LevelFacts("CCSD(T)-F12", "cc-pVDZ-F12"), False, CCS),
+        (LevelFacts("CCSD(T)-F12", None), False, CCS),
+        (LevelFacts("CCSD(T)-F12", "aug-cc-pVTZ"), False, CCS),
+        (LevelFacts("CCSD(T)-F12", "cc-pVTZ"), False, CCS),
+        (LevelFacts("CCSD(T)-F12b", "jun-cc-pVTZ"), False, CCS),
         (LevelFacts("CCSD(T)-F12a", "cc-pV5Z-F12"), False, CC),
         (LevelFacts("DLPNO-CCSD(T)", "def2-TZVP", "tight"), False, CC),
         (LevelFacts("DLPNO-CCSD(T)", "cc-pVTZ", "tight"), False, CC),
         (LevelFacts("DLPNO-CCSD(T)", "cc-pVTZ-F12", "tight"), False, CC),
         (LevelFacts("DLPNO-CCSD(T)", "aug-cc-pVQZ", "tight"), False, CC),
-        (LevelFacts("DLPNO-CCSD(T)", "def2-SVP", "tight"), False, G4),
-        (LevelFacts("DLPNO-CCSD(T)", "cc-pVDZ", "tight"), False, G4),
-        (LevelFacts("DLPNO-CCSD(T)", "cc-pVDZ-F12", "tight"), False, G4),
-        (LevelFacts("DLPNO-CCSD(T)", None, "tight"), False, G4),
+        (LevelFacts("DLPNO-CCSD(T)", "def2-SVP", "tight"), False, CCS),
+        (LevelFacts("DLPNO-CCSD(T)", "cc-pVDZ", "tight"), False, CCS),
+        (LevelFacts("DLPNO-CCSD(T)", "cc-pVDZ-F12", "tight"), False, CCS),
+        (LevelFacts("DLPNO-CCSD(T)", None, "tight"), False, CCS),
         (LevelFacts("W1-F12"), False, CC),
         (LevelFacts("W2-F12"), False, CC),
         (LevelFacts("W3.2"), False, CC),
@@ -169,12 +170,12 @@ def _outcome(session, thermo):
         (LevelFacts("HEAT-456QP"), False, CC),
         (LevelFacts("HEAT-345(Q)"), False, CC),
         (LevelFacts("DLPNO-CCSD(T)", "def2-QZVPP", "tight"), False, CC),
-        (LevelFacts("DLPNO-CCSD(T)", "def2-QZVPP", "normal"), False, G4),
-        (LevelFacts("DLPNO-CCSD(T)", "def2-QZVPP", "loose"), False, G4),
-        (LevelFacts("DLPNO-CCSD(T)", "def2-QZVPP", None), False, G4),
+        (LevelFacts("DLPNO-CCSD(T)", "def2-QZVPP", "normal"), False, CCS),
+        (LevelFacts("DLPNO-CCSD(T)", "def2-QZVPP", "loose"), False, CCS),
+        (LevelFacts("DLPNO-CCSD(T)", "def2-QZVPP", None), False, CCS),
         (LevelFacts("CCSD(T)", "cbs", None, "extrapolation", ("CCSD(T)", "CCSD(T)")), False, CC),
         (LevelFacts("CCSD(T)", "cbs", None, "extrapolation", ("CCSD(T)", "MP2")), False, UNCLASSIFIED),
-        (LevelFacts("CCSD(T)", "cc-pVTZ"), False, G4),
+        (LevelFacts("CCSD(T)", "cc-pVTZ"), False, CCS),
         (LevelFacts("G4"), False, G4),
         (LevelFacts("G3"), False, G4),
         (LevelFacts("CBS-APNO"), False, G4),
@@ -188,10 +189,10 @@ def _outcome(session, thermo):
         (LevelFacts("MP2", "cc-pVTZ"), True, BAC),
         (LevelFacts("MP4", "cc-pVTZ"), True, BAC),
         (LevelFacts("CCSD", "cc-pVTZ"), False, CORRELATED),
-        (LevelFacts("QCISD(T)", "cc-pVTZ"), False, G4),
-        (LevelFacts("BD(T)", "cc-pVTZ"), False, G4),
-        (LevelFacts("FCI", "cc-pVTZ"), False, G4),
-        (LevelFacts("CCSDT(Q)", "cc-pVTZ"), False, G4),
+        (LevelFacts("QCISD(T)", "cc-pVTZ"), False, CCS),
+        (LevelFacts("BD(T)", "cc-pVTZ"), False, CCS),
+        (LevelFacts("FCI", "cc-pVTZ"), False, CCS),
+        (LevelFacts("CCSDT(Q)", "cc-pVTZ"), False, CCS),
         (LevelFacts("MRCI+Q", "cc-pVTZ"), False, MRCI),
         (LevelFacts("MRCI", "cc-pVTZ"), False, MRCI),
         (LevelFacts("CASPT2", "cc-pVTZ"), False, MRCI),
@@ -217,6 +218,7 @@ def test_classifier_assigns_groups(facts, bond, group):
 def test_the_table_is_the_decided_one():
     assert outlier_groups.TOLERANCE_KJ_MOL == {
         CC: 4.0,
+        CCS: 8.0,
         G4: 8.0,
         QB3: 13.0,
         BAC: 20.0,
@@ -231,6 +233,7 @@ def test_the_table_is_the_decided_one():
 def test_a_pair_takes_the_widest_tolerance_of_its_groups():
     assert outlier_groups.pair_tolerance([CC, CC]) == 4.0
     assert outlier_groups.pair_tolerance([CC, G4]) == 8.0
+    assert outlier_groups.pair_tolerance([CC, CCS]) == 8.0
     assert outlier_groups.pair_tolerance([G4, QB3, CC]) == 13.0
     assert outlier_groups.pair_tolerance([BAC, CC]) == 20.0
     assert outlier_groups.pair_tolerance([DFT, CC]) == 25.0
@@ -245,6 +248,7 @@ def test_a_pair_takes_the_widest_tolerance_of_its_groups():
 _GROUPS = [
     (CC, 4.0, {"method": "W1U"}, {}),
     (G4, 8.0, {"method": "G4"}, {}),
+    (CCS, 8.0, {"method": "CCSD(T)", "basis": "cc-pVTZ"}, {}),
     (QB3, 13.0, {"method": "CBS-QB3"}, {}),
     (BAC, 20.0, {"method": "B3LYP", "basis": "6-31G(d)"}, {"bond": True}),
     (DFT, 25.0, {"method": "wB97XD", "basis": "def2-TZVP"}, {}),

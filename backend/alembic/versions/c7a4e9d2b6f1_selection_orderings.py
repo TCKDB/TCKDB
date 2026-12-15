@@ -29,17 +29,17 @@ depends_on: Union[str, Sequence[str], None] = None
 
 _SEED_NAME = "tckdb_default"
 _SEED_VERSION = 1
-_SEED_DIGEST = "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff"
-_SEED_REF = "ord_2vhbrrdl675e4b24ayvx23m4ni"
+_SEED_DIGEST = "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b"
+_SEED_REF = "ord_v4ubocvwhznhfhyepcdrb6ovt4"
 _SEED_RULES = [
     {"kind": "review_rank"},
     {
         "kind": "method_group",
         "tiers": [
-            ["cc_benchmark"],
+            ["cc_benchmark", "cc_standard"],
             ["multireference"],
-            ["cc_benchmark_high_t1"],
-            ["composite_or_cc"],
+            ["coupled_cluster_high_t1"],
+            ["composite"],
             ["composite_unvalidated"],
             ["dft_bac"],
             ["dft", "correlated_wavefunction"],

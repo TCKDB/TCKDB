@@ -11,7 +11,8 @@ from collections.abc import Iterable
 
 from app.services.method_groups import (
     CC_BENCHMARK,
-    COMPOSITE_OR_CC,
+    CC_STANDARD,
+    COMPOSITE,
     COMPOSITE_UNVALIDATED,
     CORRELATED_WAVEFUNCTION,
     DFT,
@@ -25,7 +26,8 @@ from app.services.method_groups import (
 TOLERANCE_KJ_MOL: dict[str, float] = {
     CC_BENCHMARK: 4.0,
     MULTIREFERENCE: 8.0,
-    COMPOSITE_OR_CC: 8.0,
+    CC_STANDARD: 8.0,
+    COMPOSITE: 8.0,
     COMPOSITE_UNVALIDATED: 13.0,
     DFT_BAC: 20.0,
     DFT: 25.0,

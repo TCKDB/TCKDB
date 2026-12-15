@@ -82,13 +82,13 @@ def test_the_seeded_default_applies_when_the_request_names_none_and_orders_a_ch3
     assert body["selection"]["thermo_ref"] == r["cc"].public_ref
     assert body["selection"]["basis"] == "first_under_ordering" and body["selection"]["administrative"] is False
     assert body["fronts"] == [[r[k].public_ref] for k in ("cc", "g4", "qb3", "b3lyp", "xtb")]
-    assert body["basis"] == "first under ordering tckdb_default v1: method group (cc_benchmark before composite_or_cc)"
+    assert body["basis"] == "first under ordering tckdb_default v1: method group (cc_benchmark before composite)"
     assert body["selection"]["explanation"] == body["basis"]
     assert body["ordering"]["name"] == "tckdb_default" and body["ordering"]["version"] == 1
     assert body["request"]["ordering"] == body["ordering"]["ordering_ref"]
     by_ref = {c["thermo_ref"]: c for c in body["candidates"]}
     assert [by_ref[r[k].public_ref]["ordering_values"]["method_group"] for k in ("cc", "g4", "qb3", "b3lyp", "xtb")] == [
-        "cc_benchmark", "composite_or_cc", "composite_unvalidated", "dft", "semiempirical"]
+        "cc_benchmark", "composite", "composite_unvalidated", "dft", "semiempirical"]
     assert [by_ref[r[k].public_ref]["ordering_tier"] for k in ("cc", "g4", "qb3", "b3lyp", "xtb")] == [1, 2, 3, 4, 5]
     assert all(set(c["ordering_values"]) == {"review_rank", "method_group", "deposited_at"} for c in by_ref.values())
 
@@ -130,9 +130,39 @@ def test_a_singlet_cc_record_with_a_high_t1_drops_below_multireference_and_above
     g4 = record(db_session, methane, "G4")
     body = select(client, methane).json()
     by_ref = {c["thermo_ref"]: c for c in body["candidates"]}
-    assert by_ref[cc.public_ref]["ordering_values"]["method_group"] == "cc_benchmark_high_t1"  # the flag is set first
+    assert by_ref[cc.public_ref]["ordering_values"]["method_group"] == "coupled_cluster_high_t1"  # the flag is set first
     assert body["fronts"] == [[mrci.public_ref], [cc.public_ref], [g4.public_ref]]
     assert body["selection"]["thermo_ref"] == mrci.public_ref
+
+
+def test_canonical_ccsdt_and_f12_ccsdt_tie_on_the_method_rule_and_the_next_rule_decides(client, db_session, methane):
+    standard = record(db_session, methane, "CCSD(T)", "aug-cc-pVQZ", age_days=1)
+    benchmark = record(db_session, methane, "CCSD(T)-F12", "cc-pVTZ-F12", age_days=5)
+    body = select(client, methane).json()
+    by_ref = {c["thermo_ref"]: c for c in body["candidates"]}
+    assert by_ref[standard.public_ref]["ordering_values"]["method_group"] == "cc_standard"
+    assert by_ref[benchmark.public_ref]["ordering_values"]["method_group"] == "cc_benchmark"
+    assert body["selection"]["thermo_ref"] == standard.public_ref  # newer, not "better basis"
+    assert body["basis"].startswith("first under ordering tckdb_default v1: deposited at (")
+
+
+def test_a_small_basis_ccsdt_record_ranks_above_g4_and_above_mrci(client, db_session, methane):
+    cc = record(db_session, methane, "CCSD(T)", "cc-pVDZ")
+    g4 = record(db_session, methane, "G4")
+    mrci = record(db_session, methane, "MRCI+Q", "cc-pVTZ")
+    body = select(client, methane).json()
+    assert body["fronts"] == [[cc.public_ref], [mrci.public_ref], [g4.public_ref]]
+    assert body["selection"]["thermo_ref"] == cc.public_ref
+
+
+def test_a_singlet_canonical_ccsdt_record_with_a_high_t1_drops_below_mrci(client, db_session, methane):
+    cc = record(db_session, methane, "CCSD(T)", "cc-pVTZ", t1=0.03)
+    mrci = record(db_session, methane, "MRCI+Q", "cc-pVTZ")
+    g4 = record(db_session, methane, "G4")
+    body = select(client, methane).json()
+    by_ref = {c["thermo_ref"]: c for c in body["candidates"]}
+    assert by_ref[cc.public_ref]["ordering_values"]["method_group"] == "coupled_cluster_high_t1"
+    assert body["fronts"] == [[mrci.public_ref], [cc.public_ref], [g4.public_ref]]
 
 
 def test_a_low_t1_cc_record_is_not_demoted(client, db_session, methane):
@@ -195,7 +225,7 @@ def test_the_manifest_records_the_ordering_and_replays_and_refuses_edited_rules(
     assert manifest["request"]["ordering_ref"] == ordering["ref"]
     assert ordering["name"] == "tckdb_default" and ordering["version"] == 1 and len(ordering["rules"]) == 3
     assert manifest["decision"]["decided_by"]["rule"] == "method_group"
-    assert {c["method_group"] for c in manifest["candidates"]} == {"cc_benchmark", "composite_or_cc"}
+    assert {c["method_group"] for c in manifest["candidates"]} == {"cc_benchmark", "composite"}
     assert replay_matches(manifest)
 
     edited = copy.deepcopy(manifest)

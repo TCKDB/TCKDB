@@ -768,11 +768,11 @@
     "g4",
     "ccsdt-f12"
    ],
-   "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite_or_cc)",
+   "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite)",
    "decided_by": {
     "first": "cc_benchmark",
     "rule": "method_group",
-    "second": "composite_or_cc"
+    "second": "composite"
    },
    "fronts": [
     [
@@ -803,16 +803,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -837,7 +838,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -852,11 +853,11 @@
     "g4",
     "ccsdt-f12"
    ],
-   "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite_or_cc)",
+   "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite)",
    "decided_by": {
     "first": "cc_benchmark",
     "rule": "method_group",
-    "second": "composite_or_cc"
+    "second": "composite"
    },
    "fronts": [
     [
@@ -887,16 +888,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -921,7 +923,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -936,11 +938,11 @@
     "g4",
     "ccsdt-f12"
    ],
-   "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite_or_cc)",
+   "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite)",
    "decided_by": {
     "first": "cc_benchmark",
     "rule": "method_group",
-    "second": "composite_or_cc"
+    "second": "composite"
    },
    "fronts": [
     [
@@ -971,16 +973,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1005,7 +1008,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -1029,16 +1032,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1063,7 +1067,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "no_applicable_candidate",
@@ -1087,16 +1091,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1121,7 +1126,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "no_applicable_candidate",
@@ -1145,16 +1150,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1179,7 +1185,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "no_applicable_candidate",
@@ -1214,16 +1220,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1248,7 +1255,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "incomparable_alternatives",
@@ -1283,16 +1290,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1317,7 +1325,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "incomparable_alternatives",
@@ -1352,16 +1360,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1386,7 +1395,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "incomparable_alternatives",
@@ -1399,11 +1408,11 @@
     "mrci",
     "cc"
    ],
-   "basis": "first under ordering tckdb_default v1: method group (multireference before cc_benchmark_high_t1)",
+   "basis": "first under ordering tckdb_default v1: method group (multireference before coupled_cluster_high_t1)",
    "decided_by": {
     "first": "multireference",
     "rule": "method_group",
-    "second": "cc_benchmark_high_t1"
+    "second": "coupled_cluster_high_t1"
    },
    "fronts": [
     [
@@ -1428,16 +1437,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1462,7 +1472,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -1475,11 +1485,11 @@
     "mrci",
     "cc"
    ],
-   "basis": "first under ordering tckdb_default v1: method group (multireference before cc_benchmark_high_t1)",
+   "basis": "first under ordering tckdb_default v1: method group (multireference before coupled_cluster_high_t1)",
    "decided_by": {
     "first": "multireference",
     "rule": "method_group",
-    "second": "cc_benchmark_high_t1"
+    "second": "coupled_cluster_high_t1"
    },
    "fronts": [
     [
@@ -1504,16 +1514,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1538,7 +1549,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -1551,11 +1562,11 @@
     "mrci",
     "cc"
    ],
-   "basis": "first under ordering tckdb_default v1: method group (multireference before cc_benchmark_high_t1)",
+   "basis": "first under ordering tckdb_default v1: method group (multireference before coupled_cluster_high_t1)",
    "decided_by": {
     "first": "multireference",
     "rule": "method_group",
-    "second": "cc_benchmark_high_t1"
+    "second": "coupled_cluster_high_t1"
    },
    "fronts": [
     [
@@ -1580,16 +1591,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1614,7 +1626,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -1652,16 +1664,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1686,7 +1699,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -1724,16 +1737,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1758,7 +1772,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -1796,16 +1810,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1830,7 +1845,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -1868,16 +1883,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1902,7 +1918,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -1940,16 +1956,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -1974,7 +1991,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -2012,16 +2029,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -2046,7 +2064,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "first_under_ordering",
@@ -2076,16 +2094,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -2110,7 +2129,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "sole_eligible_candidate",
@@ -2140,16 +2159,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -2174,7 +2194,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "sole_eligible_candidate",
@@ -2204,16 +2224,17 @@
       "kind": "method_group",
       "tiers": [
        [
-        "cc_benchmark"
+        "cc_benchmark",
+        "cc_standard"
        ],
        [
         "multireference"
        ],
        [
-        "cc_benchmark_high_t1"
+        "coupled_cluster_high_t1"
        ],
        [
-        "composite_or_cc"
+        "composite"
        ],
        [
         "composite_unvalidated"
@@ -2238,7 +2259,7 @@
       "kind": "deposited_at"
      }
     ],
-    "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+    "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
     "version": 1
    },
    "outcome": "sole_eligible_candidate",
@@ -6030,7 +6051,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 4,
       "linked_recipe_keys": [],
-      "method_group": "composite_or_cc",
+      "method_group": "composite",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -6116,11 +6137,11 @@
       "g4",
       "ccsdt-f12"
      ],
-     "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite_or_cc)",
+     "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite)",
      "decided_by": {
       "first": "cc_benchmark",
       "rule": "method_group",
-      "second": "composite_or_cc"
+      "second": "composite"
      },
      "fronts": [
       [
@@ -6151,16 +6172,17 @@
         "kind": "method_group",
         "tiers": [
          [
-          "cc_benchmark"
+          "cc_benchmark",
+          "cc_standard"
          ],
          [
           "multireference"
          ],
          [
-          "cc_benchmark_high_t1"
+          "coupled_cluster_high_t1"
          ],
          [
-          "composite_or_cc"
+          "composite"
          ],
          [
           "composite_unvalidated"
@@ -6185,7 +6207,7 @@
         "kind": "deposited_at"
        }
       ],
-      "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
       "version": 1
      },
      "outcome": "first_under_ordering",
@@ -6270,11 +6292,11 @@
      "g4",
      "ccsdt-f12"
     ],
-    "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite_or_cc)",
+    "basis": "first under ordering tckdb_default v1: method group (cc_benchmark before composite)",
     "decided_by": {
      "first": "cc_benchmark",
      "rule": "method_group",
-     "second": "composite_or_cc"
+     "second": "composite"
     },
     "fronts": [
      [
@@ -6305,16 +6327,17 @@
        "kind": "method_group",
        "tiers": [
         [
-         "cc_benchmark"
+         "cc_benchmark",
+         "cc_standard"
         ],
         [
          "multireference"
         ],
         [
-         "cc_benchmark_high_t1"
+         "coupled_cluster_high_t1"
         ],
         [
-         "composite_or_cc"
+         "composite"
         ],
         [
          "composite_unvalidated"
@@ -6339,7 +6362,7 @@
        "kind": "deposited_at"
       }
      ],
-     "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
      "version": 1
     },
     "outcome": "first_under_ordering",
@@ -6379,16 +6402,17 @@
         "kind": "method_group",
         "tiers": [
          [
-          "cc_benchmark"
+          "cc_benchmark",
+          "cc_standard"
          ],
          [
           "multireference"
          ],
          [
-          "cc_benchmark_high_t1"
+          "coupled_cluster_high_t1"
          ],
          [
-          "composite_or_cc"
+          "composite"
          ],
          [
           "composite_unvalidated"
@@ -6413,7 +6437,7 @@
         "kind": "deposited_at"
        }
       ],
-      "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
       "version": 1
      },
      "outcome": "no_applicable_candidate",
@@ -6507,16 +6531,17 @@
        "kind": "method_group",
        "tiers": [
         [
-         "cc_benchmark"
+         "cc_benchmark",
+         "cc_standard"
         ],
         [
          "multireference"
         ],
         [
-         "cc_benchmark_high_t1"
+         "coupled_cluster_high_t1"
         ],
         [
-         "composite_or_cc"
+         "composite"
         ],
         [
          "composite_unvalidated"
@@ -6541,7 +6566,7 @@
        "kind": "deposited_at"
       }
      ],
-     "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
      "version": 1
     },
     "outcome": "no_applicable_candidate",
@@ -6695,16 +6720,17 @@
         "kind": "method_group",
         "tiers": [
          [
-          "cc_benchmark"
+          "cc_benchmark",
+          "cc_standard"
          ],
          [
           "multireference"
          ],
          [
-          "cc_benchmark_high_t1"
+          "coupled_cluster_high_t1"
          ],
          [
-          "composite_or_cc"
+          "composite"
          ],
          [
           "composite_unvalidated"
@@ -6729,7 +6755,7 @@
         "kind": "deposited_at"
        }
       ],
-      "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
       "version": 1
      },
      "outcome": "incomparable_alternatives",
@@ -6834,16 +6860,17 @@
        "kind": "method_group",
        "tiers": [
         [
-         "cc_benchmark"
+         "cc_benchmark",
+         "cc_standard"
         ],
         [
          "multireference"
         ],
         [
-         "cc_benchmark_high_t1"
+         "coupled_cluster_high_t1"
         ],
         [
-         "composite_or_cc"
+         "composite"
         ],
         [
          "composite_unvalidated"
@@ -6868,7 +6895,7 @@
        "kind": "deposited_at"
       }
      ],
-     "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
      "version": 1
     },
     "outcome": "incomparable_alternatives",
@@ -7018,7 +7045,7 @@
       "enthalpy_reference_kind": "formation_298k",
       "id_rank": 3,
       "linked_recipe_keys": [],
-      "method_group": "composite_or_cc",
+      "method_group": "composite",
       "phase": "gas",
       "protocol": {
        "departures": [],
@@ -7051,11 +7078,11 @@
       "mrci",
       "cc"
      ],
-     "basis": "first under ordering tckdb_default v1: method group (multireference before cc_benchmark_high_t1)",
+     "basis": "first under ordering tckdb_default v1: method group (multireference before coupled_cluster_high_t1)",
      "decided_by": {
       "first": "multireference",
       "rule": "method_group",
-      "second": "cc_benchmark_high_t1"
+      "second": "coupled_cluster_high_t1"
      },
      "fronts": [
       [
@@ -7080,16 +7107,17 @@
         "kind": "method_group",
         "tiers": [
          [
-          "cc_benchmark"
+          "cc_benchmark",
+          "cc_standard"
          ],
          [
           "multireference"
          ],
          [
-          "cc_benchmark_high_t1"
+          "coupled_cluster_high_t1"
          ],
          [
-          "composite_or_cc"
+          "composite"
          ],
          [
           "composite_unvalidated"
@@ -7114,7 +7142,7 @@
         "kind": "deposited_at"
        }
       ],
-      "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
       "version": 1
      },
      "outcome": "first_under_ordering",
@@ -7197,11 +7225,11 @@
      "mrci",
      "cc"
     ],
-    "basis": "first under ordering tckdb_default v1: method group (multireference before cc_benchmark_high_t1)",
+    "basis": "first under ordering tckdb_default v1: method group (multireference before coupled_cluster_high_t1)",
     "decided_by": {
      "first": "multireference",
      "rule": "method_group",
-     "second": "cc_benchmark_high_t1"
+     "second": "coupled_cluster_high_t1"
     },
     "fronts": [
      [
@@ -7226,16 +7254,17 @@
        "kind": "method_group",
        "tiers": [
         [
-         "cc_benchmark"
+         "cc_benchmark",
+         "cc_standard"
         ],
         [
          "multireference"
         ],
         [
-         "cc_benchmark_high_t1"
+         "coupled_cluster_high_t1"
         ],
         [
-         "composite_or_cc"
+         "composite"
         ],
         [
          "composite_unvalidated"
@@ -7260,7 +7289,7 @@
        "kind": "deposited_at"
       }
      ],
-     "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
      "version": 1
     },
     "outcome": "first_under_ordering",
@@ -7417,16 +7446,17 @@
         "kind": "method_group",
         "tiers": [
          [
-          "cc_benchmark"
+          "cc_benchmark",
+          "cc_standard"
          ],
          [
           "multireference"
          ],
          [
-          "cc_benchmark_high_t1"
+          "coupled_cluster_high_t1"
          ],
          [
-          "composite_or_cc"
+          "composite"
          ],
          [
           "composite_unvalidated"
@@ -7451,7 +7481,7 @@
         "kind": "deposited_at"
        }
       ],
-      "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
       "version": 1
      },
      "outcome": "first_under_ordering",
@@ -7559,16 +7589,17 @@
        "kind": "method_group",
        "tiers": [
         [
-         "cc_benchmark"
+         "cc_benchmark",
+         "cc_standard"
         ],
         [
          "multireference"
         ],
         [
-         "cc_benchmark_high_t1"
+         "coupled_cluster_high_t1"
         ],
         [
-         "composite_or_cc"
+         "composite"
         ],
         [
          "composite_unvalidated"
@@ -7593,7 +7624,7 @@
        "kind": "deposited_at"
       }
      ],
-     "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
      "version": 1
     },
     "outcome": "first_under_ordering",
@@ -7750,16 +7781,17 @@
         "kind": "method_group",
         "tiers": [
          [
-          "cc_benchmark"
+          "cc_benchmark",
+          "cc_standard"
          ],
          [
           "multireference"
          ],
          [
-          "cc_benchmark_high_t1"
+          "coupled_cluster_high_t1"
          ],
          [
-          "composite_or_cc"
+          "composite"
          ],
          [
           "composite_unvalidated"
@@ -7784,7 +7816,7 @@
         "kind": "deposited_at"
        }
       ],
-      "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
       "version": 1
      },
      "outcome": "first_under_ordering",
@@ -7892,16 +7924,17 @@
        "kind": "method_group",
        "tiers": [
         [
-         "cc_benchmark"
+         "cc_benchmark",
+         "cc_standard"
         ],
         [
          "multireference"
         ],
         [
-         "cc_benchmark_high_t1"
+         "coupled_cluster_high_t1"
         ],
         [
-         "composite_or_cc"
+         "composite"
         ],
         [
          "composite_unvalidated"
@@ -7926,7 +7959,7 @@
        "kind": "deposited_at"
       }
      ],
-     "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
      "version": 1
     },
     "outcome": "first_under_ordering",
@@ -8024,16 +8057,17 @@
         "kind": "method_group",
         "tiers": [
          [
-          "cc_benchmark"
+          "cc_benchmark",
+          "cc_standard"
          ],
          [
           "multireference"
          ],
          [
-          "cc_benchmark_high_t1"
+          "coupled_cluster_high_t1"
          ],
          [
-          "composite_or_cc"
+          "composite"
          ],
          [
           "composite_unvalidated"
@@ -8058,7 +8092,7 @@
         "kind": "deposited_at"
        }
       ],
-      "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+      "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
       "version": 1
      },
      "outcome": "sole_eligible_candidate",
@@ -8158,16 +8192,17 @@
        "kind": "method_group",
        "tiers": [
         [
-         "cc_benchmark"
+         "cc_benchmark",
+         "cc_standard"
         ],
         [
          "multireference"
         ],
         [
-         "cc_benchmark_high_t1"
+         "coupled_cluster_high_t1"
         ],
         [
-         "composite_or_cc"
+         "composite"
         ],
         [
          "composite_unvalidated"
@@ -8192,7 +8227,7 @@
        "kind": "deposited_at"
       }
      ],
-     "rules_digest": "d17f211a18a85a29ea814f6fa64981678f7f1b55e02cbd5ae608fbe10ef6e6ff",
+     "rules_digest": "ec61409f95f0b1c44b86727eea555eb6dd554d0e53a9c669047165bafa24759b",
      "version": 1
     },
     "outcome": "sole_eligible_candidate",

@@ -150,7 +150,7 @@ class NormalizedCandidate:
     :param linked_recipe_keys: Catalogue keys of the named composite methods the record's own
         declared energy level and own source calculations carry. Empty when none does.
     :param method_group: The method group of the record's own energy level (``MethodGroup``).
-    :param t1_above_closed_shell_threshold: A ``cc_benchmark`` record whose energy calculation carries the closed-shell T1
+    :param t1_above_closed_shell_threshold: A ``cc_benchmark`` or ``cc_standard`` record whose energy calculation carries the closed-shell T1
         warning's condition; the one fact that moves it down inside a stored ordering.
     """
 

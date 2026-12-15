@@ -39,7 +39,8 @@ from app.services.wavefunction_reliability_warnings import t1_above_closed_shell
 
 CC_BENCHMARK = MethodGroup.cc_benchmark.value
 MULTIREFERENCE = MethodGroup.multireference.value
-COMPOSITE_OR_CC = MethodGroup.composite_or_cc.value
+CC_STANDARD = MethodGroup.cc_standard.value
+COMPOSITE = MethodGroup.composite.value
 COMPOSITE_UNVALIDATED = MethodGroup.composite_unvalidated.value
 DFT_BAC = MethodGroup.dft_bac.value
 DFT = MethodGroup.dft.value
@@ -116,15 +117,15 @@ def classify_level(facts: LevelFacts | None, *, bond_correction: bool) -> str:
         return CC_BENCHMARK
     family = classify_method(facts.method).family
     if family is MethodFamily.composite:
-        return COMPOSITE_OR_CC if key in _VALIDATED_COMPOSITES else COMPOSITE_UNVALIDATED
+        return COMPOSITE if key in _VALIDATED_COMPOSITES else COMPOSITE_UNVALIDATED
     if _CCSDT_QUALITY.match(key):
-        return COMPOSITE_OR_CC
+        return CC_STANDARD
     if _CCSDT_FAMILY.match(key):
         if "dlpno" in key:
-            return CC_BENCHMARK if facts.pno_truncation == "tight" and _large_basis(facts.basis) else COMPOSITE_OR_CC
+            return CC_BENCHMARK if facts.pno_truncation == "tight" and _large_basis(facts.basis) else CC_STANDARD
         if "f12" in key and _large_f12_basis(facts.basis):
             return CC_BENCHMARK
-        return COMPOSITE_OR_CC
+        return CC_STANDARD
     if family is MethodFamily.dft:
         return DFT_BAC if bond_correction else DFT
     if key in _REFERENCE_ONLY_MC:
@@ -264,7 +265,7 @@ def attributed_corrections(
 class RecordMethodGroup:
     """The method group of one thermo record's energy level.
 
-    ``high_t1`` is true only for a ``cc_benchmark`` record whose energy calculation carries a closed-shell T1 above the
+    ``high_t1`` is true only for a ``cc_benchmark`` or ``cc_standard`` record whose energy calculation carries a closed-shell T1 above the
     conventional threshold (see :func:`t1_above_closed_shell_threshold`).
     """
 
@@ -321,7 +322,7 @@ def thermo_method_groups(
             facts.get(lot_id) if lot_id is not None else None,
             bond_correction=any(c["role"] == "bond" for c in attributed),
         )
-        high_t1 = group == CC_BENCHMARK and any(
+        high_t1 = group in (CC_BENCHMARK, CC_STANDARD) and any(
             t1_above_closed_shell_threshold(methods.get(cid), multiplicity.get(thermo.species_entry_id), t1.get(cid))
             for cid in derived[thermo.id][1]
         )
@@ -356,7 +357,8 @@ def _methods_by_calculation(session: Session, calculation_ids: set[int]) -> dict
 
 __all__ = [
     "CC_BENCHMARK",
-    "COMPOSITE_OR_CC",
+    "CC_STANDARD",
+    "COMPOSITE",
     "COMPOSITE_UNVALIDATED",
     "CORRELATED_WAVEFUNCTION",
     "DFT",

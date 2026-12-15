@@ -17,10 +17,10 @@ from tckdb_schemas.selection_ordering import (
 )
 
 TIERS = [
-    ["cc_benchmark"],
+    ["cc_benchmark", "cc_standard"],
     ["multireference"],
-    ["cc_benchmark_high_t1"],
-    ["composite_or_cc"],
+    ["coupled_cluster_high_t1"],
+    ["composite"],
     ["composite_unvalidated"],
     ["dft_bac"],
     ["dft", "correlated_wavefunction"],
@@ -40,7 +40,7 @@ def test_a_complete_rule_list_validates_and_keeps_its_order():
 
 
 def test_the_group_keys_are_every_method_group_and_the_high_t1_key():
-    assert {k.value for k in OrderingGroupKey} == {g.value for g in MethodGroup} | {"cc_benchmark_high_t1"}
+    assert {k.value for k in OrderingGroupKey} == {g.value for g in MethodGroup} | {"coupled_cluster_high_t1"}
 
 
 @pytest.mark.parametrize(

@@ -13,8 +13,10 @@ later rule only separates candidates every earlier rule left equal.
 ``method_group``
     The method group of the record's energy level of theory (:class:`MethodGroup`), best tier first. ``tiers`` is an
     ordered list of tiers; the keys within one tier rank equal. Every key of :class:`OrderingGroupKey` appears in exactly
-    one tier. ``cc_benchmark_high_t1`` is a key of the ordering only: a ``cc_benchmark`` record whose energy calculation
-    carries the closed-shell T1 warning takes that key instead of ``cc_benchmark``.
+    one tier. The groups are a coarse family order: nothing inside a group is compared (basis set, PNO threshold), so
+    records in one tier tie and the next rule decides. ``coupled_cluster_high_t1`` is a key of the ordering only: a
+    ``cc_benchmark`` or ``cc_standard`` record whose energy calculation carries the closed-shell T1 warning takes that
+    key instead of its group.
 ``deposited_at``
     Newest or oldest deposition first.
 
@@ -48,8 +50,9 @@ class MethodGroup(str, Enum):
     """
 
     cc_benchmark = "cc_benchmark"
+    cc_standard = "cc_standard"
     multireference = "multireference"
-    composite_or_cc = "composite_or_cc"
+    composite = "composite"
     composite_unvalidated = "composite_unvalidated"
     dft_bac = "dft_bac"
     dft = "dft"
@@ -59,16 +62,17 @@ class MethodGroup(str, Enum):
 
 
 #: A coupled-cluster record that carries the closed-shell T1 warning; a key of the ordering, not a method group.
-CC_BENCHMARK_HIGH_T1 = "cc_benchmark_high_t1"
+COUPLED_CLUSTER_HIGH_T1 = "coupled_cluster_high_t1"
 
 
 class OrderingGroupKey(str, Enum):
     """A key a ``method_group`` rule places in a tier: every method group, and the high-T1 coupled-cluster key."""
 
     cc_benchmark = "cc_benchmark"
-    cc_benchmark_high_t1 = CC_BENCHMARK_HIGH_T1
+    cc_standard = "cc_standard"
+    coupled_cluster_high_t1 = COUPLED_CLUSTER_HIGH_T1
     multireference = "multireference"
-    composite_or_cc = "composite_or_cc"
+    composite = "composite"
     composite_unvalidated = "composite_unvalidated"
     dft_bac = "dft_bac"
     dft = "dft"
@@ -163,7 +167,7 @@ def _as_rules(rules: OrderingRules | list) -> OrderingRules:
 
 
 __all__ = [
-    "CC_BENCHMARK_HIGH_T1",
+    "COUPLED_CLUSTER_HIGH_T1",
     "MAX_RULES",
     "RULE_VOCABULARY_NAME",
     "RULE_VOCABULARY_VERSION",

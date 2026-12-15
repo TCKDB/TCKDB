@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from tckdb_schemas.selection_ordering import CC_BENCHMARK_HIGH_T1
+from tckdb_schemas.selection_ordering import COUPLED_CLUSTER_HIGH_T1
 
 from app.schemas.reads.scientific_common import SelectionPolicy
 from app.services.selection_kernel import (  # noqa: F401  (the BASIS_* sentences are re-exported unchanged)
@@ -33,14 +33,14 @@ from app.services.selection_kernel import (  # noqa: F401  (the BASIS_* sentence
 )
 from app.services.thermo_selection.models import Decision, NormalizedCandidate
 
-_CC_BENCHMARK = "cc_benchmark"
+_COUPLED_CLUSTER = frozenset({"cc_benchmark", "cc_standard"})
 
 
 def group_key(c: NormalizedCandidate) -> str:
     """The key a ``method_group`` rule places a candidate under: its method group, or the high-T1 key for a
     coupled-cluster record that carries the closed-shell T1 condition."""
-    if c.method_group == _CC_BENCHMARK and c.t1_above_closed_shell_threshold:
-        return CC_BENCHMARK_HIGH_T1
+    if c.method_group in _COUPLED_CLUSTER and c.t1_above_closed_shell_threshold:
+        return COUPLED_CLUSTER_HIGH_T1
     return c.method_group
 
 

@@ -37,10 +37,16 @@ CHECK_THERMO_OUTLIER_COMPARISON = ScientificCheck(
             rationale="The expected 1-sigma of a coupled-cluster class value is about 2 kJ/mol against ATcT.",
         ),
         ConstantThreshold(
-            name="thermo_outlier_tolerance_composite",
-            value=_TOLERANCES[method_groups.COMPOSITE_OR_CC],
+            name="thermo_outlier_tolerance_coupled_cluster_standard",
+            value=_TOLERANCES[method_groups.CC_STANDARD],
             unit="kJ/mol",
-            rationale="A composite method with a validated correction scheme, or a lower coupled-cluster level (including QCISD(T) and full CI), has an uncertainty of about 3 kJ/mol.",
+            rationale="A coupled-cluster method below the benchmark class (canonical CCSD(T) at a single basis, DLPNO-CCSD(T) other than TightPNO with a large basis, CCSDT, CCSDT(Q), QCISD(T), BD(T), full CI) has an uncertainty of about 3 kJ/mol.",
+        ),
+        ConstantThreshold(
+            name="thermo_outlier_tolerance_composite",
+            value=_TOLERANCES[method_groups.COMPOSITE],
+            unit="kJ/mol",
+            rationale="A composite method with a validated correction scheme (G3, G3X, G4, CBS-APNO) has an uncertainty of about 3 kJ/mol.",
         ),
         ConstantThreshold(
             name="thermo_outlier_tolerance_multireference",
