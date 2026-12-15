@@ -35,7 +35,6 @@ from app.db.models.common import (
     KineticsModelKind,
     RateTreatment,
     ReactionRole,
-    ScanCoordinateKind,
     ScientificOriginKind,
     StatmechCalculationRole,
     StatmechTreatmentKind,
@@ -50,6 +49,7 @@ from app.db.models.statmech import Statmech
 from app.db.models.thermo import Thermo
 from app.db.models.transition_state import TransitionStateEntry
 from app.db.models.transport import Transport
+from app.services.evidence_basis import MIN_PATH_POINTS
 from app.services.monatomic import natoms_are_all_one
 from app.services.trust.models import (
     EvidenceCheckKind,
@@ -703,14 +703,12 @@ def _check_path_search_evidence_present(kinetics: Kinetics) -> EvidenceOutcome:
     )
 
 
-def _is_reaction_path_scan(kinetics: Kinetics, link: object) -> bool:
-    """Whether a source link is a scan along a bond of the adduct: the one entry alone on its side of the reaction."""
+def _is_path_point(kinetics: Kinetics, link: object) -> bool:
+    """Whether a source link is a point of the path: a frequency calculation of the adduct, alone on its side."""
     calc = link.calculation
-    if link.role is not KineticsCalculationRole.reaction_path_scan or calc is None:
+    if link.role is not KineticsCalculationRole.reaction_path_point or calc is None:
         return False
-    if calc.type is not CalculationType.scan or calc.species_entry_id is None:
-        return False
-    if not any(coordinate.coordinate_kind is ScanCoordinateKind.bond for coordinate in calc.scan_coordinates):
+    if calc.type is not CalculationType.freq or calc.species_entry_id is None:
         return False
     participants = kinetics.reaction_entry.structure_participants
     for participant in participants:
@@ -732,14 +730,14 @@ def _barrierless_requirements_met(kinetics: Kinetics) -> bool:
             {"mess_input", "vrc_flux"} <= kinds
             and treatment.sampling_level_of_theory_id is not None
             and treatment.dynamical_correction_factor is not None
-            and (treatment.correction_level_of_theory_id is not None or treatment.correction_potential_used is False)
+            and (treatment.correction_level_of_theory_id is not None or treatment.correction_none is True)
         )
     if method is RateTreatment.variational_tst_scan:
-        return any(_is_reaction_path_scan(kinetics, link) for link in kinetics.source_calculations)
+        points = {link.path_ordinal for link in kinetics.source_calculations if _is_path_point(kinetics, link)}
+        return len(points) >= MIN_PATH_POINTS and treatment.path_coordinate_atom_1 is not None
     if method is RateTreatment.phase_space_theory:
         return (
-            treatment.pst_potential_prefactor_hartree_bohr_n is not None
-            and treatment.pst_potential_exponent is not None
+            treatment.pst_potential_prefactor_au is not None and treatment.pst_potential_exponent is not None
         )
     if method is RateTreatment.capture:
         return (

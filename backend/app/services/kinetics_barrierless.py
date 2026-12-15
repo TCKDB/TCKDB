@@ -11,10 +11,18 @@ from collections.abc import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from tckdb_schemas.barrierless_symmetry import barrierless_symmetry_warnings
 from tckdb_schemas.fragments.kinetics_barrierless import BarrierlessTreatmentIn
 
 from app.api.error_contract import CodedValueError
-from app.db.models.common import CaptureModel, PressureContext, RateTreatment, SubmissionRecordType
+from app.db.models.common import (
+    CaptureModel,
+    PressureContext,
+    PstPrefactorSource,
+    PstTstLevel,
+    RateTreatment,
+    SubmissionRecordType,
+)
 from app.db.models.kinetics import Kinetics, KineticsBarrierlessTreatment
 from app.schemas.upload_warning import UploadWarning
 from app.services.artifact_persistence import persist_kinetics_artifacts
@@ -128,20 +136,39 @@ def persist_barrierless_treatment(
         if treatment.sampling_level_of_theory is not None
         else None
     )
+    # ``correction_level`` is a level of theory or the explicit ``none``; a level resolves, ``none`` is a flag.
+    correction_level = treatment.correction_level
     correction = (
-        resolve_level_of_theory_ref(session, treatment.correction_level_of_theory)
-        if treatment.correction_level_of_theory is not None
+        resolve_level_of_theory_ref(session, correction_level)
+        if correction_level is not None and correction_level != "none"
         else None
+    )
+    symmetry_numbers = treatment.fragment_symmetry_numbers or (None, None)
+    path_atoms = (
+        treatment.path_coordinate.atom_indices if treatment.path_coordinate is not None else (None, None)
     )
     row = KineticsBarrierlessTreatment(
         kinetics_id=kinetics.id,
         method=RateTreatment(treatment.method.value),
         sampling_level_of_theory_id=None if sampling is None else sampling.id,
         correction_level_of_theory_id=None if correction is None else correction.id,
-        correction_potential_used=treatment.correction_potential_used,
+        correction_none=True if correction_level == "none" else None,
         dynamical_correction_factor=treatment.dynamical_correction_factor,
-        pst_potential_prefactor_hartree_bohr_n=treatment.potential_prefactor_hartree_bohr_n,
+        sampling_relative_error=treatment.sampling_relative_error,
+        fragment_symmetry_number_a=symmetry_numbers[0],
+        fragment_symmetry_number_b=symmetry_numbers[1],
+        identical_fragments=treatment.identical_fragments,
+        facets_sampled=treatment.facets_sampled,
+        facets_total=treatment.facets_total,
+        master_equation_symmetry_factor=treatment.master_equation_symmetry_factor,
+        pst_potential_prefactor_au=treatment.potential_prefactor_au,
         pst_potential_exponent=treatment.potential_exponent,
+        pst_tst_level=None if treatment.tst_level is None else PstTstLevel(treatment.tst_level.value),
+        pst_prefactor_source=(
+            None if treatment.prefactor_source is None else PstPrefactorSource(treatment.prefactor_source.value)
+        ),
+        path_coordinate_atom_1=path_atoms[0],
+        path_coordinate_atom_2=path_atoms[1],
         capture_model=None if treatment.capture_model is None else CaptureModel(treatment.capture_model.value),
         capture_polarizability_angstrom3=treatment.polarizability_angstrom3,
         capture_dipole_debye=treatment.dipole_debye,
@@ -175,7 +202,34 @@ def barrierless_warnings(session: Session, kinetics_ids: Sequence[tuple[int, str
             warnings.append(UploadWarning.from_code(field=field, code=gap.value))
         if _capture_without_charged_fragment(session, record_id):
             warnings.append(UploadWarning.from_code(field=field, code=W_KINETICS_BARRIERLESS_CAPTURE_NEUTRAL))
+        warnings.extend(_symmetry_warnings(session, record_id, field))
     return warnings
+
+
+def _symmetry_warnings(session: Session, kinetics_id: int, field: str) -> list[UploadWarning]:
+    """The symmetry warning of a record that states a master-equation factor with its parts, from the shared check."""
+    kinetics = session.get(Kinetics, kinetics_id)
+    treatment = None if kinetics is None else kinetics.barrierless_treatment
+    if (
+        treatment is None
+        or treatment.master_equation_symmetry_factor is None
+        or treatment.fragment_symmetry_number_a is None
+        or treatment.fragment_symmetry_number_b is None
+        or treatment.identical_fragments is None
+    ):
+        return []
+    return [
+        UploadWarning.from_code(field=f"{field}.master_equation_symmetry_factor", code=code, context=context)
+        for code, context in barrierless_symmetry_warnings(
+            method=treatment.method,
+            fragment_symmetry_numbers=(treatment.fragment_symmetry_number_a, treatment.fragment_symmetry_number_b),
+            identical_fragments=treatment.identical_fragments,
+            master_equation_symmetry_factor=treatment.master_equation_symmetry_factor,
+            facets_sampled=treatment.facets_sampled,
+            facets_total=treatment.facets_total,
+            dynamical_correction_factor=treatment.dynamical_correction_factor,
+        )
+    ]
 
 
 def _capture_without_charged_fragment(session: Session, kinetics_id: int) -> bool:

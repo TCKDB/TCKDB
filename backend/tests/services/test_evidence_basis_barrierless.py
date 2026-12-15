@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from app.db.models.calculation import CalculationScanCoordinate
 from app.db.models.common import (
     CalculationType,
     CaptureModel,
@@ -29,31 +28,40 @@ _ENERGIES = [("reactant_energy", "r1", LOG), ("reactant_energy", "r2", LOG), ("p
 
 def _file(session, kinetics, kind: KineticsArtifactKind) -> None:
     session.add(
-        KineticsArtifact(kinetics_id=kinetics.id, kind=kind, uri="s3://b/x", sha256="0" * 64, bytes=1, filename="f")
+        KineticsArtifact(
+            kinetics_id=kinetics.id,
+            kind=kind,
+            uri="s3://b/x",
+            sha256="0" * 64,
+            bytes=1,
+            filename="f",
+            mess_barrier_label="B1" if kind is KineticsArtifactKind.vrc_flux else None,
+        )
     )
 
 
-def _build(session, method: RateTreatment, *, files=(), scan=False, scan_kind="bond", high_pressure=None, **columns):
+def _point(session, world, kinetics, ordinal: int, *, on="p1", type=CalculationType.freq, value=None) -> None:
+    entry, _ = world.owners[on]
+    calc = _calc(session, logged=LOG, type=type, entry=entry)
+    session.add(
+        KineticsSourceCalculation(
+            kinetics_id=kinetics.id,
+            calculation_id=calc.id,
+            role=KineticsCalculationRole.reaction_path_point,
+            path_ordinal=ordinal,
+            path_coordinate_angstrom=1.0 + 0.5 * ordinal if value is None else value,
+        )
+    )
+
+
+def _build(session, method: RateTreatment, *, files=(), points=(), point_on="p1", point_type=CalculationType.freq, **columns):
     world = _Reaction(session)
     kinetics = world.kinetics(_ENERGIES)
     session.add(KineticsBarrierlessTreatment(kinetics_id=kinetics.id, method=method, **columns))
     for kind in files:
         _file(session, kinetics, kind)
-    if scan:
-        entry, _ = world.owners["p1"]
-        calc = _calc(session, logged=LOG, type=CalculationType.scan, entry=entry)
-        session.add(
-            CalculationScanCoordinate(
-                calculation_id=calc.id, coordinate_index=1, coordinate_kind=scan_kind, atom1_index=1, atom2_index=2,
-                atom3_index=3 if scan_kind in ("angle", "dihedral") else None,
-                atom4_index=4 if scan_kind == "dihedral" else None,
-            )
-        )
-        session.add(
-            KineticsSourceCalculation(
-                kinetics_id=kinetics.id, calculation_id=calc.id, role=KineticsCalculationRole.reaction_path_scan
-            )
-        )
+    for ordinal in points:
+        _point(session, world, kinetics, ordinal, on=point_on, type=point_type)
     session.flush()
     return world, kinetics
 
@@ -68,7 +76,6 @@ def _vrc(session, **overrides):
     columns = {
         "sampling_level_of_theory_id": lot.id,
         "correction_level_of_theory_id": lot.id,
-        "correction_potential_used": True,
         "dynamical_correction_factor": 0.85,
     }
     columns.update(overrides)
@@ -97,28 +104,76 @@ def test_each_item_vrc_tst_needs_is_its_own_gap(db_session, overrides, gap) -> N
     assert _evidence(db_session, kinetics) == (PARTIAL, [gap])
 
 
-def test_no_correction_potential_needs_no_correction_level(db_session) -> None:
-    _, kinetics = _vrc(db_session, correction_potential_used=False, correction_level_of_theory_id=None)
+def test_a_correction_stated_as_none_is_a_stated_level(db_session) -> None:
+    _, kinetics = _vrc(db_session, correction_none=True, correction_level_of_theory_id=None)
     assert _evidence(db_session, kinetics) == (WITH_OUTPUTS, [])
 
 
-def test_a_scanned_variational_rate_needs_its_scan(db_session) -> None:
-    _, with_scan = _build(db_session, RateTreatment.variational_tst_scan, scan=True)
-    _, without = _build(db_session, RateTreatment.variational_tst_scan)
-    assert _evidence(db_session, with_scan) == (WITH_OUTPUTS, [])
-    assert _evidence(db_session, without) == (PARTIAL, [G.kinetics_barrierless_scan_not_linked])
+def test_optional_files_never_stand_in_for_the_required_ones(db_session) -> None:
+    optional = tuple(
+        kind
+        for kind in KineticsArtifactKind
+        if kind not in (KineticsArtifactKind.mess_input, KineticsArtifactKind.vrc_flux)
+    )
+    _, kinetics = _vrc(db_session, files=optional)
+    assert _evidence(db_session, kinetics) == (
+        PARTIAL,
+        [G.kinetics_barrierless_mess_input_missing, G.kinetics_barrierless_flux_file_missing],
+    )
+    _, complete = _vrc(
+        db_session, files=(KineticsArtifactKind.mess_input, KineticsArtifactKind.vrc_flux, *optional)
+    )
+    assert _evidence(db_session, complete) == (WITH_OUTPUTS, [])
 
 
-def test_a_dihedral_scan_is_not_a_scan_along_a_bond(db_session) -> None:
-    _, kinetics = _build(db_session, RateTreatment.variational_tst_scan, scan=True, scan_kind="dihedral")
-    assert _evidence(db_session, kinetics) == (PARTIAL, [G.kinetics_barrierless_scan_not_linked])
+_COORDINATE = {"path_coordinate_atom_1": 1, "path_coordinate_atom_2": 5}
+
+
+def test_a_scanned_variational_rate_needs_two_points_and_its_coordinate(db_session) -> None:
+    _, two = _build(db_session, RateTreatment.variational_tst_scan, points=(1, 2), **_COORDINATE)
+    _, three = _build(db_session, RateTreatment.variational_tst_scan, points=(1, 2, 3), **_COORDINATE)
+    _, one = _build(db_session, RateTreatment.variational_tst_scan, points=(1,), **_COORDINATE)
+    _, none = _build(db_session, RateTreatment.variational_tst_scan, **_COORDINATE)
+    _, no_coordinate = _build(db_session, RateTreatment.variational_tst_scan, points=(1, 2))
+    assert _evidence(db_session, two) == (WITH_OUTPUTS, [])
+    assert _evidence(db_session, three) == (WITH_OUTPUTS, [])
+    assert _evidence(db_session, one) == (PARTIAL, [G.kinetics_barrierless_path_points_not_linked])
+    assert _evidence(db_session, none) == (PARTIAL, [G.kinetics_barrierless_path_points_not_linked])
+    assert _evidence(db_session, no_coordinate) == (PARTIAL, [G.kinetics_barrierless_path_coordinate_not_stated])
+
+
+def test_a_variational_rate_with_neither_has_both_gaps(db_session) -> None:
+    _, kinetics = _build(db_session, RateTreatment.variational_tst_scan)
+    assert _evidence(db_session, kinetics) == (
+        PARTIAL,
+        [G.kinetics_barrierless_path_points_not_linked, G.kinetics_barrierless_path_coordinate_not_stated],
+    )
+
+
+def test_points_of_a_separated_fragment_or_of_another_type_are_not_the_path(db_session) -> None:
+    _, fragment = _build(
+        db_session, RateTreatment.variational_tst_scan, points=(1, 2), point_on="r1", **_COORDINATE
+    )
+    _, not_freq = _build(
+        db_session, RateTreatment.variational_tst_scan, points=(1, 2), point_type=CalculationType.sp, **_COORDINATE
+    )
+    assert _evidence(db_session, fragment) == (PARTIAL, [G.kinetics_barrierless_path_points_not_linked])
+    assert _evidence(db_session, not_freq) == (PARTIAL, [G.kinetics_barrierless_path_points_not_linked])
+
+
+def test_one_ordinal_is_one_point(db_session) -> None:
+    world, kinetics = _build(db_session, RateTreatment.variational_tst_scan, points=(1,), **_COORDINATE)
+    # Two links with the same ordinal cannot both be stored (a database constraint), so a second ordinal is needed.
+    _point(db_session, world, kinetics, 2)
+    db_session.flush()
+    assert _evidence(db_session, kinetics) == (WITH_OUTPUTS, [])
 
 
 def test_phase_space_theory_needs_both_parameters(db_session) -> None:
     _, stated = _build(
         db_session,
         RateTreatment.phase_space_theory,
-        pst_potential_prefactor_hartree_bohr_n=12.5,
+        pst_potential_prefactor_au=12.5,
         pst_potential_exponent=6,
     )
     _, missing = _build(db_session, RateTreatment.phase_space_theory, pst_potential_exponent=6)

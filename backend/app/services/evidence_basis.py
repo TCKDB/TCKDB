@@ -26,12 +26,14 @@ kinetics
     takes the basis of that fit's solve when it is the stronger one.
     A record with a barrierless treatment (a rate with no saddle point) needs no transition state: it is complete
     when every reactant and product entry is covered and its method's requirements hold. ``vrc_tst``: a ``mess_input``
-    file, a ``vrc_flux`` file, a sampling level, the dynamical correction factor, and a correction level unless the
-    record states that no correction potential was used. ``variational_tst_scan``: a ``reaction_path_scan`` link to a
-    scan with a bond coordinate, owned by a species entry of the reaction entry. ``phase_space_theory``: the
-    prefactor and the exponent of the potential. ``capture``: the model and the properties it needs
-    (the polarizability, and the dipole moment for the ion-dipole models). ``inverse_laplace_transform``: a cited
-    high-pressure-limit rate that is itself approvable. The scan counts toward the output logs like any other link.
+    file, a ``vrc_flux`` file, a sampling level, the dynamical correction factor and a correction level (a level of
+    theory, or ``none``). The other file kinds are optional and never change the basis. ``variational_tst_scan``: the
+    coordinate the path is along and at least two ``reaction_path_point`` links, each a frequency calculation of the
+    adduct (the one species entry alone on its side of the reaction entry) with its own ordinal; a relaxed scan linked
+    in ``reaction_path_scan`` is an optional extra. ``phase_space_theory``: the prefactor and the exponent of the
+    potential. ``capture``: the model and the properties it needs (the polarizability, and the dipole moment for the
+    ion-dipole models). ``inverse_laplace_transform``: a cited high-pressure-limit rate that is itself approvable. The
+    path points count toward the output logs like any other link.
 transport
     At least one ``full_transport`` link owned by the record's species entry,
     of any calculation type.
@@ -113,6 +115,7 @@ from app.services.record_refs import resolve_record_public_refs
 __all__ = [
     "APPROVABLE_BASES",
     "BASIS_ARTIFACT_KINDS",
+    "MIN_PATH_POINTS",
     "PRODUCT_RECORD_TYPES",
     "SCIENTIFIC_RECORD_BASES",
     "ApprovedBasisLoss",
@@ -330,14 +333,13 @@ _ADDUCT_OWNED = """EXISTS (SELECT 1 FROM reaction_entry_structure_participant p
                       AND (SELECT count(*) FROM reaction_entry_structure_participant q
                            WHERE q.reaction_entry_id = p.reaction_entry_id AND q.role <> p.role) > 1)"""
 
-# Link ``l`` of the kinetics record ``{record}`` is a scan along a bond of the adduct species entry of its reaction entry.
-_REACTION_PATH_SCAN = (
-    """(l.role = 'reaction_path_scan' AND l.type = 'scan' AND l.species_entry_id IS NOT NULL
+# Link ``l`` of the kinetics record ``{record}`` is a point of the path: a frequency calculation of the adduct species
+# entry of its reaction entry.
+_REACTION_PATH_POINT = (
+    """(l.role = 'reaction_path_point' AND l.type = 'freq' AND l.species_entry_id IS NOT NULL
         AND """
     + _ADDUCT_OWNED.replace("{entry}", "l.species_entry_id")
-    + """
-        AND EXISTS (SELECT 1 FROM calc_scan_coordinate sc
-                    WHERE sc.calculation_id = l.calculation_id AND sc.coordinate_kind::text = 'bond'))"""
+    + ")"
 )
 
 # ``solve_id`` is the fit's solve only when the fit's channel has a micro-reaction of the record's reaction.
@@ -357,7 +359,6 @@ SELECT k.id AS id,
        count(DISTINCT l.species_entry_id) FILTER (WHERE q.reactant) AS reactants_covered,
        {products} AS products,
        count(DISTINCT l.species_entry_id) FILTER (WHERE q.product) AS products_covered,
-       count(DISTINCT l.calculation_id) FILTER (WHERE q.scan) AS scans,
        COALESCE(bool_and(lg.logged) FILTER (WHERE q.counted), true) AS logged
 FROM kinetics k
 JOIN reaction_entry re ON re.id = k.reaction_entry_id
@@ -375,11 +376,11 @@ LEFT JOIN LATERAL (
                     AND {reactant_owned} AND {has_energy}, false) AS reactant,
            COALESCE(l.role = 'product_energy' AND l.type IN ('sp', 'composite')
                     AND {product_owned} AND {has_energy}, false) AS product,
-           COALESCE({scan}, false) AS scan
+           COALESCE({path_point}, false) AS path_point
 ) r ON true
 LEFT JOIN LATERAL (
-    SELECT r.ts_energy, r.ts_freq, r.reactant, r.product, r.scan,
-           (r.ts_energy OR r.ts_freq OR r.reactant OR r.product OR r.scan) AS counted
+    SELECT r.ts_energy, r.ts_freq, r.reactant, r.product, r.path_point,
+           (r.ts_energy OR r.ts_freq OR r.reactant OR r.product OR r.path_point) AS counted
 ) q ON true
 LEFT JOIN LATERAL (SELECT CASE WHEN q.counted THEN {logged} END AS logged) lg ON true
 WHERE k.id IN :ids
@@ -394,11 +395,11 @@ GROUP BY k.id, k.reaction_entry_id, k.network_kinetics_id, re.reaction_id
     product_owned=_KINETICS_SIDE_OWNED.format(side="product"),
     logged=_logged("l.calculation_id"),
     has_energy=_has_energy("l.calculation_id", "l.type"),
-    scan=_REACTION_PATH_SCAN.format(record="k"),
+    path_point=_REACTION_PATH_POINT.format(record="k"),
 )
 
-# What a barrierless record states, one row per record with a treatment. ``scan_linked``: a link of the record is a
-# scan along a bond of the adduct of its reaction entry (as ``_REACTION_PATH_SCAN``, over the link tables).
+# What a barrierless record states, one row per record with a treatment. ``path_points``: the distinct ordinals of the
+# links of the record that are points of the path (as ``_REACTION_PATH_POINT``, over the link tables).
 _BARRIERLESS_SQL = """
 SELECT t.kinetics_id AS id,
        t.method::text AS method,
@@ -407,16 +408,14 @@ SELECT t.kinetics_id AS id,
        EXISTS (SELECT 1 FROM kinetics_artifact a
                WHERE a.kinetics_id = t.kinetics_id AND a.kind::text = 'vrc_flux') AS vrc_flux,
        t.sampling_level_of_theory_id IS NOT NULL AS sampling_level,
-       t.correction_level_of_theory_id IS NOT NULL AS correction_level,
-       t.correction_potential_used AS correction_potential_used,
+       (t.correction_level_of_theory_id IS NOT NULL OR t.correction_none IS TRUE) AS correction_level,
        t.dynamical_correction_factor IS NOT NULL AS correction_factor,
-       EXISTS (SELECT 1 FROM kinetics_source_calculation l
-               JOIN calculation c ON c.id = l.calculation_id
-               WHERE l.kinetics_id = t.kinetics_id AND l.role::text = 'reaction_path_scan' AND c.type::text = 'scan'
-                 AND {adduct_owned}
-                 AND EXISTS (SELECT 1 FROM calc_scan_coordinate sc
-                             WHERE sc.calculation_id = c.id AND sc.coordinate_kind::text = 'bond')) AS scan_linked,
-       (t.pst_potential_prefactor_hartree_bohr_n IS NOT NULL AND t.pst_potential_exponent IS NOT NULL) AS pst_parameters,
+       (SELECT count(DISTINCT l.path_ordinal) FROM kinetics_source_calculation l
+        JOIN calculation c ON c.id = l.calculation_id
+        WHERE l.kinetics_id = t.kinetics_id AND l.role::text = 'reaction_path_point' AND c.type::text = 'freq'
+          AND {adduct_owned}) AS path_points,
+       t.path_coordinate_atom_1 IS NOT NULL AS path_coordinate,
+       (t.pst_potential_prefactor_au IS NOT NULL AND t.pst_potential_exponent IS NOT NULL) AS pst_parameters,
        t.capture_model::text AS capture_model,
        t.capture_polarizability_angstrom3 IS NOT NULL AS polarizability,
        t.capture_dipole_debye IS NOT NULL AS dipole,
@@ -427,6 +426,9 @@ WHERE t.kinetics_id IN :ids
 """.format(
     adduct_owned=_ADDUCT_OWNED.format(record="k", entry="c.species_entry_id")
 )
+
+#: The path of a variational rate needs at least this many distinct points.
+MIN_PATH_POINTS = 2
 
 _TRANSPORT_SQL = """
 SELECT t.id AS id,
@@ -683,17 +685,16 @@ def _barrierless_gaps(
                 (EvidenceGap.kinetics_barrierless_mess_input_missing, row["mess_input"]),
                 (EvidenceGap.kinetics_barrierless_flux_file_missing, row["vrc_flux"]),
                 (EvidenceGap.kinetics_barrierless_sampling_level_not_stated, row["sampling_level"]),
-                (
-                    EvidenceGap.kinetics_barrierless_correction_level_not_stated,
-                    row["correction_level"] or row["correction_potential_used"] is False,
-                ),
+                (EvidenceGap.kinetics_barrierless_correction_level_not_stated, row["correction_level"]),
                 (EvidenceGap.kinetics_barrierless_correction_factor_not_stated, row["correction_factor"]),
             ):
                 if not present:
                     missing.add(gap)
         elif method == "variational_tst_scan":
-            if not row["scan_linked"]:
-                missing.add(EvidenceGap.kinetics_barrierless_scan_not_linked)
+            if row["path_points"] < MIN_PATH_POINTS:
+                missing.add(EvidenceGap.kinetics_barrierless_path_points_not_linked)
+            if not row["path_coordinate"]:
+                missing.add(EvidenceGap.kinetics_barrierless_path_coordinate_not_stated)
         elif method == "phase_space_theory":
             if not row["pst_parameters"]:
                 missing.add(EvidenceGap.kinetics_barrierless_model_parameters_not_stated)

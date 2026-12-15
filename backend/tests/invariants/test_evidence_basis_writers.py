@@ -87,7 +87,6 @@ DERIVATION_TABLES = frozenset(
         "calc_sp_result",
         "calculation",
         "calculation_artifact",
-        "calc_scan_coordinate",
         "composite_scheme_term",
         "composite_scheme_term_input",
         "conformer_observation",
@@ -268,11 +267,6 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         frozenset({"kinetics_barrierless_treatment"}),
         _DEPOSIT_SERVICE_REASON + "; the kinetics record is itself created in that request",
     ),
-    "app/services/calculation_scan_resolution.py": (
-        DEPOSIT_SERVICE,
-        frozenset({"calc_scan_coordinate"}),
-        "inserts the coordinates of a scan calculation created in the same request, before any record cites it",
-    ),
     "app/services/species_resolution.py": (
         DEPOSIT_SERVICE,
         frozenset({"species", "species_entry"}),
@@ -396,7 +390,6 @@ CALCULATION_COLUMNS_NOT_LINKS: dict[tuple[str, str], str] = {
     ("calculation_artifact", "calculation_id"): "the artifact's own calculation: the trigger of the recheck",
     ("calc_composite_result", "calculation_id"): "the composite's own result row, written with the calculation",
     ("calc_opt_result", "calculation_id"): "the optimisation's own result row, written with the calculation",
-    ("calc_scan_coordinate", "calculation_id"): "the scan's own coordinate rows, written with the calculation",
     ("calc_sp_result", "calculation_id"): (
         "the single point's own result row, written with the calculation; an energy filled from a log afterwards "
         "derives the records citing it again"
@@ -736,7 +729,7 @@ def test_every_calculation_foreign_key_on_a_read_table_is_followed_or_listed():
     followed = {(link.table, link.calculation_column) for link in CALCULATION_LINKS}
     followed |= {(COMPOSITE_INPUT[0], COMPOSITE_INPUT[1]), (COMPOSITE_INPUT[0], COMPOSITE_INPUT[2])}
 
-    assert len(found) == 16
+    assert len(found) == 15
     assert found - followed - set(CALCULATION_COLUMNS_NOT_LINKS) == set()
     assert followed <= found
     assert set(CALCULATION_COLUMNS_NOT_LINKS) <= found
@@ -1026,7 +1019,7 @@ def test_a_deposit_workflow_hands_its_records_to_the_review_policy():
 def test_a_deposit_service_only_inserts():
     modules = _modules()
     services = [module for module, (cover, _, _) in WRITERS.items() if cover == DEPOSIT_SERVICE]
-    assert len(services) == 12
+    assert len(services) == 11
     for module in services:
         assert module.startswith("app/services/"), module
         assert DYNAMIC not in WRITERS[module][1], module

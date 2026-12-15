@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from tests.db._migration_chain import script_directory
-from tests.db._resonance_seed import _alembic, scratch_database
+from tests.db._resonance_seed import _alembic, _entry, _species, scratch_database
 
 REVISION = "153b3e08e506"
 PREVIOUS = "b9e2c5a7d314"
@@ -57,6 +57,15 @@ def _a_kinetics_record(conn) -> int:
     )
 
 
+def _a_calculation(conn) -> int:
+    species = _species(conn, "CO", "OKKJLVBELUTLKV-UHFFFAOYSA-N", 1, identity_key=True)
+    entry = _entry(conn, species, "CO")
+    return conn.scalar(
+        text("INSERT INTO calculation (type, species_entry_id) VALUES (CAST('freq' AS calc_type), :e) RETURNING id"),
+        {"e": entry},
+    )
+
+
 def test_the_revision_sits_on_the_previous_revision():
     assert script_directory().get_revision(REVISION).down_revision == PREVIOUS
 
@@ -77,13 +86,25 @@ def test_upgrade_widens_the_vocabulary_and_downgrade_restores_it(scratch_db):
     assert _tables(engine) == _TABLES
     assert _labels(engine, "network_channel_rate_treatment") == []
     assert set(_NEW_TREATMENTS) <= set(_labels(engine, "rate_treatment"))
-    assert "reaction_path_scan" in _labels(engine, "kinetics_calc_role")
-    assert _labels(engine, "kinetics_artifact_kind") == ["mess_input", "vrc_flux"]
+    assert {"reaction_path_scan", "reaction_path_point"} <= set(_labels(engine, "kinetics_calc_role"))
+    assert _labels(engine, "kinetics_artifact_kind") == [
+        "mess_input",
+        "vrc_flux",
+        "vrc_sampling_template",
+        "vrc_tst_input",
+        "vrc_dividing_surfaces",
+        "vrc_structure_input",
+        "vrc_raw_flux",
+        "mess_output",
+    ]
+    assert _labels(engine, "pst_tst_level") == ["ej", "e", "t", "j0"]
+    assert _labels(engine, "pst_prefactor_source") == ["computed", "literature", "estimated"]
     assert _labels(engine, "capture_model") == ["langevin", "su_chesnavich", "average_dipole_orientation"]
 
     _alembic("downgrade", PREVIOUS, env)
     assert _tables(engine) == []
-    assert "reaction_path_scan" not in _labels(engine, "kinetics_calc_role")
+    assert not {"reaction_path_scan", "reaction_path_point"} & set(_labels(engine, "kinetics_calc_role"))
+    assert _labels(engine, "pst_tst_level") == []
     assert _labels(engine, "rate_treatment") == []
     assert not set(_NEW_TREATMENTS) & set(_labels(engine, "network_channel_rate_treatment"))
 
@@ -98,8 +119,25 @@ def test_upgrade_widens_the_vocabulary_and_downgrade_restores_it(scratch_db):
         ("dynamical_correction_factor", "1.2"),
         ("pst_potential_exponent", "6"),
         ("capture_model", "'langevin'"),
+        ("sampling_relative_error", "0"),
+        ("pst_potential_prefactor_au", "-1"),
+        ("fragment_symmetry_number_a", "6"),
+        ("facets_sampled", "1"),
+        ("path_coordinate_atom_1", "1"),
+        ("master_equation_symmetry_factor", "0"),
     ],
-    ids=["factor-zero", "factor-above-one", "pst-field-on-vrc", "capture-field-on-vrc"],
+    ids=[
+        "factor-zero",
+        "factor-above-one",
+        "pst-field-on-vrc",
+        "capture-field-on-vrc",
+        "sampling-error-zero",
+        "pst-prefactor-negative",
+        "one-symmetry-number",
+        "one-facet-count",
+        "one-coordinate-atom",
+        "symmetry-factor-zero",
+    ],
 )
 def test_a_treatment_row_holds_only_the_fields_of_its_method(scratch_db, columns, values):
     engine, env = scratch_db
@@ -147,3 +185,41 @@ def test_downgrade_is_refused_while_a_treatment_exists(scratch_db):
     assert refused.returncode != 0
     assert "barrierless treatment" in refused.stderr
     assert _tables(engine) == _TABLES
+
+
+def test_a_path_point_link_states_its_ordinal_and_value_and_no_other_link_does(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", REVISION, env)
+    with engine.connect() as conn:
+        transaction = conn.begin()
+        kinetics = _a_kinetics_record(conn)
+        calculation = _a_calculation(conn)
+        for role, ordinal in (("reaction_path_point", "NULL, NULL"), ("reactant_energy", "1, 1.5")):
+            with pytest.raises(DBAPIError), conn.begin_nested():
+                conn.execute(
+                    text(
+                        "INSERT INTO kinetics_source_calculation "
+                        "(kinetics_id, calculation_id, role, path_ordinal, path_coordinate_angstrom) "
+                        f"VALUES (:k, :c, CAST('{role}' AS kinetics_calc_role), {ordinal})"
+                    ),
+                    {"k": kinetics, "c": calculation},
+                )
+        transaction.rollback()
+
+
+def test_downgrade_is_refused_while_a_path_point_link_exists(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", REVISION, env)
+    with engine.begin() as conn:
+        kinetics = _a_kinetics_record(conn)
+        conn.execute(
+            text(
+                "INSERT INTO kinetics_source_calculation "
+                "(kinetics_id, calculation_id, role, path_ordinal, path_coordinate_angstrom) "
+                "VALUES (:k, :c, CAST('reaction_path_point' AS kinetics_calc_role), 1, 1.5)"
+            ),
+            {"k": kinetics, "c": _a_calculation(conn)},
+        )
+    refused = _alembic("downgrade", PREVIOUS, env, check=False)
+    assert refused.returncode != 0
+    assert "reaction_path_point" in refused.stderr

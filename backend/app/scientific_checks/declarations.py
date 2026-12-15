@@ -43,6 +43,7 @@ from tckdb_schemas.enthalpy_reference import (
     W_THERMO_ENTHALPY_REFERENCE_NOT_STATED,
     enthalpy_reference_error,
 )
+from tckdb_schemas import barrierless_symmetry as wire_barrierless_symmetry
 from tckdb_schemas.fragments import kinetics_barrierless as wire_barrierless
 from tckdb_schemas.fragments import reaction_atom_map as wire_atom_map
 from tckdb_schemas.fragments.calculation import (
@@ -1991,18 +1992,21 @@ CHECK_A_RATE_WITH_NO_SADDLE_POINT_STATES_NOTHING_OF_ONE = ScientificCheck(
         wire_barrierless.W_KINETICS_BARRIERLESS_NOT_COMPUTED,
         wire_barrierless.W_KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION,
         wire_barrierless.W_KINETICS_REACTION_PATH_SCAN_NEEDS_BARRIERLESS,
+        wire_barrierless.W_KINETICS_REACTION_PATH_POINT_INVALID,
     ),
     asserts=(
         "A rate that states a barrierless method has no saddle point and is computed: it links no transition-state "
         "energy, frequency or IRC calculation, states no tunneling, transition-state interpretation or "
-        "transition-state determination, is not declared a saddle-point rate, and a scan along the "
-        "reaction path is linked only to a rate that states the method."
+        "transition-state determination, is not declared a saddle-point rate, a scan or a point along the "
+        "reaction path is linked only to a rate that states the method, and a point states its own ordinal and "
+        "coordinate value."
     ),
     tier=CheckTier.block,
     channel=CodeChannel.error_envelope,
     enforced_by=(
         PythonCheck(wire_barrierless.check_fit_has_no_saddle_point),
         PythonCheck(wire_barrierless.check_bundle_has_no_barrierless_fit_beside_transition_state),
+        PythonCheck(wire_barrierless.check_path_point_link),
     ),
     escape_hatch=(
         "Remove the saddle-point evidence or the barrierless block, deposit the barrierless rate in a bundle of its "
@@ -2017,10 +2021,14 @@ CHECK_THE_FIELDS_OF_A_BARRIERLESS_METHOD_BELONG_TO_IT = ScientificCheck(
         wire_barrierless.W_KINETICS_BARRIERLESS_METHOD_NOT_BARRIERLESS,
         wire_barrierless.W_KINETICS_BARRIERLESS_FIELD_NOT_FOR_METHOD,
         wire_barrierless.W_KINETICS_BARRIERLESS_CORRECTION_FACTOR_OUT_OF_RANGE,
+        wire_barrierless.W_KINETICS_BARRIERLESS_FILE_LABEL_INVALID,
+        wire_barrierless.W_KINETICS_BARRIERLESS_SYMMETRY_INCOMPLETE,
     ),
     asserts=(
         "The method of a rate with no saddle point is one of the barrierless treatments, each field it states "
-        "belongs to that method, and the VRC-TST dynamical correction factor is greater than 0 and at most 1."
+        "belongs to that method, the VRC-TST dynamical correction factor is greater than 0 and at most 1, a flux "
+        "file states the barrier label it belongs to and no other file does, and a master-equation symmetry factor "
+        "is stated with the symmetry numbers and facet counts it is made of."
     ),
     tier=CheckTier.block,
     channel=CodeChannel.error_envelope,
@@ -2028,6 +2036,8 @@ CHECK_THE_FIELDS_OF_A_BARRIERLESS_METHOD_BELONG_TO_IT = ScientificCheck(
         PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_method_is_barrierless),
         PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_correction_factor),
         PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_fields_belong_to_the_method),
+        PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_symmetry_is_stated_with_its_parts),
+        PythonCheck(wire_barrierless.KineticsArtifactIn.validate_label_belongs_to_a_flux_file),
     ),
     escape_hatch="Correct the method, or remove the field that belongs to another method.",
 )
@@ -2060,7 +2070,8 @@ CHECK_A_RATE_WITH_NO_SADDLE_POINT_HAS_WHAT_ITS_METHOD_NEEDS = ScientificCheck(
         "kinetics_barrierless_sampling_level_not_stated",
         "kinetics_barrierless_correction_level_not_stated",
         "kinetics_barrierless_correction_factor_not_stated",
-        "kinetics_barrierless_scan_not_linked",
+        "kinetics_barrierless_path_points_not_linked",
+        "kinetics_barrierless_path_coordinate_not_stated",
         "kinetics_barrierless_model_parameters_not_stated",
         "kinetics_barrierless_high_pressure_rate_not_cited",
         "kinetics_barrierless_high_pressure_rate_not_backed",
@@ -2068,8 +2079,9 @@ CHECK_A_RATE_WITH_NO_SADDLE_POINT_HAS_WHAT_ITS_METHOD_NEEDS = ScientificCheck(
     ),
     asserts=(
         "A rate with no saddle point has what its method needs to be backed by calculations (for VRC-TST the MESS "
-        "input, the flux file, the sampling level, the correction level unless no correction potential was used and "
-        "the correction factor; for a scanned variational rate a scan along a bond of the adduct; for phase space theory and "
+        "input, the flux file, the sampling level, the correction level (a level of theory or none) and the "
+        "correction factor; for a variational rate the coordinate and at least two calculations of its points, "
+        "frequency calculations of the adduct; for phase space theory and "
         "capture the parameters of the model; for an inverse Laplace transform a cited high-pressure-limit rate that is itself "
         "backed), and a rate without them is accepted and is not backed by calculations; a capture rate of a reaction "
         "with no charged species is accepted and flagged."
@@ -2081,6 +2093,25 @@ CHECK_A_RATE_WITH_NO_SADDLE_POINT_HAS_WHAT_ITS_METHOD_NEEDS = ScientificCheck(
         PythonCheck(barrierless_service._capture_without_charged_fragment),
     ),
     escape_hatch="Deposit the rate again with the missing items.",
+)
+
+CHECK_THE_SYMMETRY_FACTOR_OF_A_BARRIERLESS_RATE_AGREES_WITH_ITS_PARTS = ScientificCheck(
+    group="A rate with no saddle point",
+    sort_key=5,
+    code=(wire_barrierless_symmetry.W_KINETICS_BARRIERLESS_SYMMETRY_FACTOR_MISMATCH,),
+    asserts=(
+        "The symmetry factor given to the master-equation program for a VRC-TST or phase-space-theory rate is the "
+        "product of the fragments' symmetry numbers (with the facet term for VRC-TST), or that product divided by "
+        "the dynamical correction factor, within a relative tolerance of 0.001; a rate whose factor is neither is "
+        "accepted and flagged."
+    ),
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
+    enforced_by=(PythonCheck(wire_barrierless_symmetry.barrierless_symmetry_warnings),),
+    escape_hatch=(
+        "Correct the factor or its parts and deposit the rate again; a sampler whose convention differs from the "
+        "rule stands as deposited."
+    ),
 )
 
 

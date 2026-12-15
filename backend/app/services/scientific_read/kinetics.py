@@ -91,6 +91,7 @@ from app.schemas.reads.scientific_common import (
 from app.schemas.reads.scientific_kinetics import (
     ArrheniusParameters,
     BarrierlessFileBlock,
+    BarrierlessPathPointBlock,
     BarrierlessTreatmentBlock,
     ChebyshevBlock,
     FalloffBlock,
@@ -791,7 +792,7 @@ def get_reaction_kinetics(
                 falloff=_falloff_block(k),
                 third_body_efficiencies=_third_body_blocks(k, collider_refs),
                 bath_gas=_bath_gas_blocks(k),
-                barrierless=_barrierless_block(k, declared_energy_summaries),
+                barrierless=_barrierless_block(k, declared_energy_summaries, withheld_source_calc_ids),
                 uncertainty=KineticsUncertainty(
                     A_uncertainty=k.a_uncertainty,
                     A_uncertainty_kind=k.a_uncertainty_kind,
@@ -1847,32 +1848,56 @@ _POTENTIAL_BASIS: dict[RateTreatment, str] = {
 
 
 def _barrierless_block(
-    kinetics: Kinetics, level_summaries: Mapping[int, LevelOfTheorySummary]
+    kinetics: Kinetics,
+    level_summaries: Mapping[int, LevelOfTheorySummary],
+    withheld_calc_ids: set[int] | frozenset[int] = frozenset(),
 ) -> BarrierlessTreatmentBlock | None:
     """The stated treatment of a rate with no saddle point and its stored files; ``None`` for any other rate.
 
     The potential basis is derived from the method. A level of theory stands for what the depositor stated, never for
-    one read off a linked calculation.
+    one read off a linked calculation. A path point whose calculation the read withholds is left out.
     """
     treatment = kinetics.barrierless_treatment
     if treatment is None:
         return None
     cited = treatment.high_pressure_kinetics
+    numbers = (treatment.fragment_symmetry_number_a, treatment.fragment_symmetry_number_b)
+    atoms = (treatment.path_coordinate_atom_1, treatment.path_coordinate_atom_2)
+    points = sorted(
+        (
+            BarrierlessPathPointBlock(ordinal=link.path_ordinal, coordinate_angstrom=link.path_coordinate_angstrom)
+            for link in kinetics.source_calculations
+            if link.role is KineticsCalculationRole.reaction_path_point and link.calculation_id not in withheld_calc_ids
+        ),
+        key=lambda point: point.ordinal,
+    )
     return BarrierlessTreatmentBlock(
         method=treatment.method,
         potential_basis=_POTENTIAL_BASIS[treatment.method],
         sampling_level_of_theory=level_summaries.get(treatment.sampling_level_of_theory_id),
         correction_level_of_theory=level_summaries.get(treatment.correction_level_of_theory_id),
-        correction_potential_used=treatment.correction_potential_used,
+        correction_none=treatment.correction_none,
         dynamical_correction_factor=treatment.dynamical_correction_factor,
-        potential_prefactor_hartree_bohr_n=treatment.pst_potential_prefactor_hartree_bohr_n,
+        sampling_relative_error=treatment.sampling_relative_error,
+        fragment_symmetry_numbers=None if None in numbers else list(numbers),
+        identical_fragments=treatment.identical_fragments,
+        facets_sampled=treatment.facets_sampled,
+        facets_total=treatment.facets_total,
+        master_equation_symmetry_factor=treatment.master_equation_symmetry_factor,
+        potential_prefactor_au=treatment.pst_potential_prefactor_au,
         potential_exponent=treatment.pst_potential_exponent,
+        tst_level=treatment.pst_tst_level,
+        prefactor_source=treatment.pst_prefactor_source,
+        path_coordinate_atom_indices=None if None in atoms else list(atoms),
+        path_points=points,
         capture_model=treatment.capture_model,
         polarizability_angstrom3=treatment.capture_polarizability_angstrom3,
         dipole_debye=treatment.capture_dipole_debye,
         high_pressure_kinetics_ref=None if cited is None else cited.public_ref,
         files=[
-            BarrierlessFileBlock(kind=a.kind, filename=a.filename, sha256=a.sha256, bytes=a.bytes)
+            BarrierlessFileBlock(
+                kind=a.kind, filename=a.filename, sha256=a.sha256, bytes=a.bytes, mess_barrier_label=a.mess_barrier_label
+            )
             for a in kinetics.artifacts
         ],
     )

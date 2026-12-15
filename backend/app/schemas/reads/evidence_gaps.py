@@ -33,7 +33,7 @@ EVIDENCE_GAPS: dict[EvidenceGap, EvidenceGapSpec] = {
     ),
     EvidenceGap.kinetics_barrierless_mess_input_missing: EvidenceGapSpec(
         field="mess_input",
-        message="No MESS input file is stored with this rate, which was obtained by VRC-TST.",
+        message="No MESS input file is stored with this rate, which was obtained by VRC-TST. A flux file alone is not a rate: the master-equation input is what turns it into one.",
     ),
     EvidenceGap.kinetics_barrierless_flux_file_missing: EvidenceGapSpec(
         field="vrc_flux",
@@ -44,19 +44,23 @@ EVIDENCE_GAPS: dict[EvidenceGap, EvidenceGapSpec] = {
         message="No sampling level of theory is stated for this VRC-TST rate.",
     ),
     EvidenceGap.kinetics_barrierless_correction_level_not_stated: EvidenceGapSpec(
-        field="correction_level_of_theory",
-        message="No correction level of theory is stated for this VRC-TST rate, which used a correction potential.",
+        field="correction_level",
+        message="No correction level is stated for this VRC-TST rate: a level of theory, or none when no correction potential was used.",
     ),
     EvidenceGap.kinetics_barrierless_correction_factor_not_stated: EvidenceGapSpec(
         field="dynamical_correction_factor",
-        message="No dynamical correction factor is stated for this VRC-TST rate.",
+        message="No dynamical correction factor is stated for this VRC-TST rate (1.0 when none was applied).",
     ),
-    EvidenceGap.kinetics_barrierless_scan_not_linked: EvidenceGapSpec(
-        field="source_calculations (reaction_path_scan)",
-        message="No scan along a bond of the adduct is linked to this variational rate.",
+    EvidenceGap.kinetics_barrierless_path_points_not_linked: EvidenceGapSpec(
+        field="source_calculations (reaction_path_point)",
+        message="Fewer than two calculations of the points of this variational rate are linked, each a frequency calculation of the adduct with its own ordinal.",
+    ),
+    EvidenceGap.kinetics_barrierless_path_coordinate_not_stated: EvidenceGapSpec(
+        field="path_coordinate",
+        message="The coordinate the points of this variational rate are along is not stated.",
     ),
     EvidenceGap.kinetics_barrierless_model_parameters_not_stated: EvidenceGapSpec(
-        field="potential_prefactor_hartree_bohr_n, potential_exponent, capture_model, polarizability_angstrom3, dipole_debye",
+        field="potential_prefactor_au, potential_exponent, capture_model, polarizability_angstrom3, dipole_debye",
         message="The parameters of the model potential behind this rate are not all stated.",
     ),
     EvidenceGap.kinetics_barrierless_high_pressure_rate_not_cited: EvidenceGapSpec(

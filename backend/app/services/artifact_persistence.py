@@ -324,6 +324,7 @@ def persist_kinetics_artifacts(
             sha256=sha256,
             bytes=len(content),
             filename=artifact_in.filename,
+            mess_barrier_label=artifact_in.mess_barrier_label,
             created_by=created_by,
         )
         session.add(row)

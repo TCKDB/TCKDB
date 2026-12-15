@@ -43,15 +43,24 @@ WITH_OUTPUTS = EvidenceBasis.calculations_with_outputs
 PARTIAL = EvidenceBasis.partial_calculations
 
 
-def _file(kind: str, filename: str, content: bytes) -> dict:
-    return {"kind": kind, "filename": filename, "content_base64": base64.b64encode(content).decode("ascii")}
+def _file(kind: str, filename: str, content: bytes, **extra) -> dict:
+    return {
+        "kind": kind,
+        "filename": filename,
+        "content_base64": base64.b64encode(content).decode("ascii"),
+        **extra,
+    }
+
+
+def _flux(filename: str = "flux.dat", label: str = "B1") -> dict:
+    return _file("vrc_flux", filename, _FLUX, mess_barrier_label=label)
 
 
 def _log() -> dict:
     return {"kind": "output_log", "filename": "run.log", "content_base64": base64.b64encode(_LOG).decode("ascii")}
 
 
-def _species(key: str, *, logged: bool = True, scan: bool = False) -> dict:
+def _species(key: str, *, logged: bool = True, scan: bool | str = False, points: int = 0) -> dict:
     smiles, multiplicity = _SMILES[key]
     calculations = [
         {
@@ -63,6 +72,17 @@ def _species(key: str, *, logged: bool = True, scan: bool = False) -> dict:
             "sp_electronic_energy_hartree": -40.5,
             "artifacts": [_log()] if logged else [],
         }
+    ]
+    calculations += [
+        {
+            "key": f"{key}-pt{ordinal}",
+            "type": "freq",
+            "geometry_key": f"{key}-geom",
+            "software_release": _SOFTWARE,
+            "level_of_theory": _LOT,
+            "artifacts": [_log()] if logged else [],
+        }
+        for ordinal in range(1, points + 1)
     ]
     if scan:
         calculations.append(
@@ -134,17 +154,44 @@ def _vrc(**patch) -> dict:
     block = {
         "method": "vrc_tst",
         "sampling_level_of_theory": _SAMPLING_LOT,
-        "correction_level_of_theory": _CORRECTION_LOT,
-        "correction_potential_used": True,
+        "correction_level": _CORRECTION_LOT,
         "dynamical_correction_factor": 0.85,
-        "files": [_file("mess_input", "mess.inp", _MESS_INPUT), _file("vrc_flux", "flux.dat", _FLUX)],
+        "files": [_file("mess_input", "mess.inp", _MESS_INPUT), _flux()],
     }
     block.update(patch)
     return {key: value for key, value in block.items() if value is not None}
 
 
+def _path(points_on: str = "ch4", count: int = 3, *, scan: bool = False) -> list[dict]:
+    """The links of a variational rate: the energies, and ``count`` path points of ``points_on`` (and its scan)."""
+    links = [
+        {"calculation_key": "ch3-sp", "role": "reactant_energy"},
+        {"calculation_key": "h-sp", "role": "reactant_energy"},
+        {"calculation_key": "ch4-sp", "role": "product_energy"},
+    ]
+    links += [
+        {
+            "calculation_key": f"{points_on}-pt{ordinal}",
+            "role": "reaction_path_point",
+            "path_ordinal": ordinal,
+            "path_coordinate_angstrom": 1.2 + 0.4 * ordinal,
+        }
+        for ordinal in range(1, count + 1)
+    ]
+    if scan:
+        links.append({"calculation_key": f"{points_on}-scan", "role": "reaction_path_scan"})
+    return links
+
+
 def _payload(
-    barrierless: dict | None, *, scan: bool | str = False, source_scan: bool = False, scan_on: str = "ch4", **kinetics
+    barrierless: dict | None,
+    *,
+    scan: bool | str = False,
+    source_scan: bool = False,
+    scan_on: str = "ch4",
+    points: int = 0,
+    points_on: str = "ch4",
+    **kinetics,
 ) -> dict:
     entry = {
         "scientific_origin": "computed",
@@ -158,19 +205,16 @@ def _payload(
     }
     if barrierless is not None:
         entry["barrierless"] = barrierless
-    if source_scan:
-        entry["source_calculations"] = [
-            {"calculation_key": "ch3-sp", "role": "reactant_energy"},
-            {"calculation_key": "h-sp", "role": "reactant_energy"},
-            {"calculation_key": "ch4-sp", "role": "product_energy"},
-            {"calculation_key": f"{scan_on}-scan", "role": "reaction_path_scan"},
-        ]
+    if source_scan or points:
+        entry["source_calculations"] = _path(points_on, points)
+        if source_scan:
+            entry["source_calculations"].append({"calculation_key": f"{scan_on}-scan", "role": "reaction_path_scan"})
     entry.update(kinetics)
     return {
         "species": [
-            _species("ch3", scan=scan if scan_on == "ch3" else False),
+            _species("ch3", scan=scan if scan_on == "ch3" else False, points=points if points_on == "ch3" else 0),
             _species("h"),
-            _species("ch4", scan=scan if scan_on == "ch4" else False),
+            _species("ch4", scan=scan if scan_on == "ch4" else False, points=points if points_on == "ch4" else 0),
         ],
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch4"],
@@ -260,8 +304,7 @@ def test_vrc_tst_missing_mess_input_warns_and_gaps(client, db_session, approve) 
 
 
 def test_vrc_tst_missing_flux_and_levels_name_each_gap(client, db_session) -> None:
-    block = _vrc(sampling_level_of_theory=None, dynamical_correction_factor=None, correction_level_of_theory=None)
-    block["correction_potential_used"] = True
+    block = _vrc(sampling_level_of_theory=None, dynamical_correction_factor=None, correction_level=None)
     block["files"] = [f for f in block["files"] if f["kind"] != "vrc_flux"]
     body = _post(client, _payload(block))
     basis, gaps = _stamp(db_session, body["kinetics_ids"][0])
@@ -275,9 +318,39 @@ def test_vrc_tst_missing_flux_and_levels_name_each_gap(client, db_session) -> No
     assert set(gaps) <= _codes(body)
 
 
-def test_vrc_tst_without_a_correction_potential_needs_no_correction_level(client, db_session) -> None:
-    body = _post(client, _payload(_vrc(correction_level_of_theory=None, correction_potential_used=False)))
-    assert _stamp(db_session, body["kinetics_ids"][0]) == (WITH_OUTPUTS, [])
+def test_vrc_tst_with_no_correction_stated_as_none_is_complete(client, db_session) -> None:
+    body = _post(client, _payload(_vrc(correction_level="none", dynamical_correction_factor=1.0)))
+    kinetics_id = body["kinetics_ids"][0]
+    assert _stamp(db_session, kinetics_id) == (WITH_OUTPUTS, [])
+    row = db_session.execute(
+        text(
+            "SELECT correction_none, correction_level_of_theory_id, dynamical_correction_factor "
+            "FROM kinetics_barrierless_treatment"
+        )
+    ).one()
+    assert tuple(row) == (True, None, 1.0)
+
+
+def test_vrc_tst_that_states_neither_a_correction_level_nor_none_has_the_gap(client, db_session) -> None:
+    body = _post(client, _payload(_vrc(correction_level=None)))
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (
+        PARTIAL,
+        ["kinetics_barrierless_correction_level_not_stated"],
+    )
+
+
+def test_an_unstated_correction_factor_is_a_gap_and_one_means_none_applied(client, db_session) -> None:
+    body = _post(client, _payload(_vrc(dynamical_correction_factor=None)))
+    assert "kinetics_barrierless_correction_factor_not_stated" in _codes(body)
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (
+        PARTIAL,
+        ["kinetics_barrierless_correction_factor_not_stated"],
+    )
+
+
+def test_a_correction_level_other_than_a_level_or_none_is_refused(client) -> None:
+    response = client.post(_BUNDLE, json=_payload(_vrc(correction_level="no")))
+    assert response.status_code == 422, response.text[:800]
 
 
 @pytest.mark.parametrize("with_transition_state", ["bundle", "ts_energy", "tunneling"])
@@ -326,14 +399,28 @@ def test_correction_factor_database_check(db_session, client) -> None:
 @pytest.mark.parametrize(
     "mutate",
     [
-        lambda block: block["files"].append(_file("vrc_flux", "other.dat", _FLUX)) or block.update(method="phase_space_theory"),
-        lambda block: block.update(potential_prefactor_hartree_bohr_n=1.0, potential_exponent=6),
+        lambda block: block["files"].append(_flux("other.dat")) or block.update(method="phase_space_theory"),
+        lambda block: block.update(potential_prefactor_au=1.0, potential_exponent=6),
         lambda block: block.update(high_pressure_kinetics_ref="kin-0123456789ab"),
-        lambda block: block.update(correction_potential_used=False),
+        lambda block: block.update(path_coordinate={"atom_indices": [1, 5]}),
+        lambda block: block["files"].append(_file("vrc_raw_flux", "raw.dat", _FLUX))
+        or block.update(method="capture", capture_model="langevin"),
+        lambda block: block.update(method="capture", fragment_symmetry_numbers=[1, 1]),
+        lambda block: block.update(method="phase_space_theory", facets_sampled=1, facets_total=2),
         lambda block: block.update(method="rrkm"),
         lambda block: block.update(method="variational_tst"),
     ],
-    ids=["flux-on-pst", "pst-fields-on-vrc", "hp-ref-on-vrc", "correction-level-with-no-correction", "rrkm", "variational-tst"],
+    ids=[
+        "flux-on-pst",
+        "pst-fields-on-vrc",
+        "hp-ref-on-vrc",
+        "path-coordinate-on-vrc",
+        "vrc-companion-on-capture",
+        "symmetry-on-capture",
+        "facets-on-pst",
+        "rrkm",
+        "variational-tst",
+    ],
 )
 def test_field_not_for_method_refused(client, mutate) -> None:
     block = _vrc()
@@ -360,55 +447,135 @@ def test_barrierless_with_a_non_computed_origin_is_refused(client) -> None:
     _refused(client, _payload(_vrc(), scientific_origin="experimental"), "kinetics_barrierless_not_computed")
 
 
-def test_scan_backed_vtst(client, db_session) -> None:
-    block = {"method": "variational_tst_scan"}
-    body = _post(client, _payload(block, scan=True, source_scan=True))
-    assert _stamp(db_session, body["kinetics_ids"][0]) == (WITH_OUTPUTS, [])
+def _vtst(**patch) -> dict:
+    block = {"method": "variational_tst_scan", "path_coordinate": {"atom_indices": [1, 5]}}
+    block.update(patch)
+    return block
 
 
-def test_vtst_without_a_scan_warns_and_gaps(client, db_session) -> None:
-    body = _post(client, _payload({"method": "variational_tst_scan"}))
-    assert "kinetics_barrierless_scan_not_linked" in _codes(body)
-    assert _stamp(db_session, body["kinetics_ids"][0]) == (PARTIAL, ["kinetics_barrierless_scan_not_linked"])
+def test_path_point_backed_vtst(client, db_session) -> None:
+    body = _post(client, _payload(_vtst(), points=3))
+    kinetics_id = body["kinetics_ids"][0]
+    assert _stamp(db_session, kinetics_id) == (WITH_OUTPUTS, [])
+    rows = db_session.execute(
+        text(
+            "SELECT path_ordinal, path_coordinate_angstrom FROM kinetics_source_calculation "
+            "WHERE role::text = 'reaction_path_point' ORDER BY path_ordinal"
+        )
+    ).all()
+    assert [(r.path_ordinal, round(r.path_coordinate_angstrom, 3)) for r in rows] == [(1, 1.6), (2, 2.0), (3, 2.4)]
+    atoms = db_session.execute(
+        text("SELECT path_coordinate_atom_1, path_coordinate_atom_2 FROM kinetics_barrierless_treatment")
+    ).one()
+    assert tuple(atoms) == (1, 5)
 
 
-def test_a_dihedral_scan_is_not_a_reaction_path_scan(client, db_session) -> None:
-    body = _post(client, _payload({"method": "variational_tst_scan"}, scan="dihedral", source_scan=True))
-    assert _stamp(db_session, body["kinetics_ids"][0]) == (PARTIAL, ["kinetics_barrierless_scan_not_linked"])
+def test_a_relaxed_scan_is_an_optional_extra_that_does_not_back_the_rate(client, db_session) -> None:
+    with_scan = _post(client, _payload(_vtst(), points=2, scan=True, source_scan=True))
+    assert _stamp(db_session, with_scan["kinetics_ids"][0]) == (WITH_OUTPUTS, [])
+    scan_only = _post(client, _payload(_vtst(), scan=True, source_scan=True))
+    assert _stamp(db_session, scan_only["kinetics_ids"][0]) == (
+        PARTIAL,
+        ["kinetics_barrierless_path_points_not_linked"],
+    )
 
 
-def test_a_scan_of_a_separated_fragment_is_not_a_reaction_path_scan(client, db_session) -> None:
-    body = _post(client, _payload({"method": "variational_tst_scan"}, scan=True, source_scan=True, scan_on="ch3"))
-    assert _stamp(db_session, body["kinetics_ids"][0]) == (PARTIAL, ["kinetics_barrierless_scan_not_linked"])
+def test_vtst_without_points_warns_and_gaps(client, db_session) -> None:
+    body = _post(client, _payload(_vtst()))
+    assert "kinetics_barrierless_path_points_not_linked" in _codes(body)
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (PARTIAL, ["kinetics_barrierless_path_points_not_linked"])
+
+
+def test_one_point_is_not_a_path(client, db_session) -> None:
+    body = _post(client, _payload(_vtst(), points=1))
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (PARTIAL, ["kinetics_barrierless_path_points_not_linked"])
+
+
+def test_vtst_without_its_coordinate_warns_and_gaps(client, db_session) -> None:
+    body = _post(client, _payload({"method": "variational_tst_scan"}, points=3))
+    assert "kinetics_barrierless_path_coordinate_not_stated" in _codes(body)
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (PARTIAL, ["kinetics_barrierless_path_coordinate_not_stated"])
+
+
+def test_points_of_a_separated_fragment_are_not_points_of_the_path(client, db_session) -> None:
+    body = _post(client, _payload(_vtst(), points=3, points_on="ch3"))
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (PARTIAL, ["kinetics_barrierless_path_points_not_linked"])
 
 
 @pytest.mark.parametrize(
-    ("scan", "scan_on", "met", "gaps"),
+    ("points", "points_on", "met", "gaps"),
     [
-        (True, "ch4", "passed", []),
-        ("dihedral", "ch4", "missing", ["kinetics_barrierless_scan_not_linked"]),
-        (True, "ch3", "missing", ["kinetics_barrierless_scan_not_linked"]),
+        (3, "ch4", "passed", []),
+        (1, "ch4", "missing", ["kinetics_barrierless_path_points_not_linked"]),
+        (3, "ch3", "missing", ["kinetics_barrierless_path_points_not_linked"]),
     ],
-    ids=["adduct-bond-scan", "adduct-dihedral-scan", "fragment-bond-scan"],
+    ids=["adduct-points", "one-point", "fragment-points"],
 )
-def test_the_scan_rule_of_the_trust_check_is_the_one_of_the_evidence_basis(
-    client, db_session, scan, scan_on, met, gaps
+def test_the_path_rule_of_the_trust_check_is_the_one_of_the_evidence_basis(
+    client, db_session, points, points_on, met, gaps
 ) -> None:
     from app.services.trust import evaluate_computed_kinetics
 
-    body = _post(client, _payload({"method": "variational_tst_scan"}, scan=scan, source_scan=True, scan_on=scan_on))
+    body = _post(client, _payload(_vtst(), points=points, points_on=points_on))
     kinetics_id = body["kinetics_ids"][0]
     assert _stamp(db_session, kinetics_id)[1] == gaps
     outcome = evaluate_computed_kinetics(db_session, kinetics_id)
     assert outcome.checks["barrierless_method_requirements_met"].value == met
 
 
-def test_a_scan_role_without_a_barrierless_block_is_refused(client) -> None:
+def test_a_trust_check_without_a_coordinate_is_not_met(client, db_session) -> None:
+    from app.services.trust import evaluate_computed_kinetics
+
+    body = _post(client, _payload({"method": "variational_tst_scan"}, points=3))
+    outcome = evaluate_computed_kinetics(db_session, body["kinetics_ids"][0])
+    assert outcome.checks["barrierless_method_requirements_met"].value == "missing"
+
+
+def test_a_scan_or_point_role_without_a_barrierless_block_is_refused(client) -> None:
     _refused(client, _payload(None, scan=True, source_scan=True), "kinetics_reaction_path_scan_needs_barrierless")
+    _refused(client, _payload(None, points=2), "kinetics_reaction_path_scan_needs_barrierless")
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda link: link.pop("path_ordinal"),
+        lambda link: link.pop("path_coordinate_angstrom"),
+        lambda link: link.update(role="reactant_energy"),
+        lambda link: link.update(path_ordinal=0),
+    ],
+    ids=["no-ordinal", "no-value", "ordinal-on-another-role", "ordinal-zero"],
+)
+def test_a_path_point_states_its_ordinal_and_value_and_no_other_link_does(client, mutate) -> None:
+    payload = _payload(_vtst(), points=2)
+    link = next(l for l in payload["kinetics"][0]["source_calculations"] if l["role"] == "reaction_path_point")
+    mutate(link)
+    response = client.post(_BUNDLE, json=payload)
+    assert response.status_code == 422, response.text[:800]
+    if link.get("path_ordinal") != 0:
+        assert response.json()["code"] == "kinetics_reaction_path_point_invalid", response.text[:800]
+
+
+def test_two_points_cannot_share_an_ordinal(client) -> None:
+    payload = _payload(_vtst(), points=2)
+    for link in payload["kinetics"][0]["source_calculations"]:
+        if link["role"] == "reaction_path_point":
+            link["path_ordinal"] = 1
+    _refused(client, payload, "kinetics_reaction_path_point_invalid")
+
+
+def test_a_path_point_is_a_frequency_calculation_of_a_species(client) -> None:
+    payload = _payload(_vtst(), points=2)
+    for link in payload["kinetics"][0]["source_calculations"]:
+        if link["role"] == "reaction_path_point":
+            link["calculation_key"] = "ch4-sp"
+            break
+    response = client.post(_BUNDLE, json=payload)
+    assert response.status_code == 422, response.text[:800]
 
 
 def _pst(**patch) -> dict:
-    block = {"method": "phase_space_theory", "potential_prefactor_hartree_bohr_n": 12.5, "potential_exponent": 6}
+    block = {"method": "phase_space_theory", "potential_prefactor_au": 12.5, "potential_exponent": 6}
     block.update(patch)
     return block
 
@@ -660,11 +827,14 @@ def test_a_complete_barrierless_entry_is_read_with_its_treatment_and_files(clien
     assert block["method"] == "vrc_tst"
     assert block["potential_basis"] == "sampled_surface"
     assert block["dynamical_correction_factor"] == 0.85
-    assert block["correction_potential_used"] is True
+    assert block["correction_none"] is None
     assert block["sampling_level_of_theory"]["method"] == "caspt2"
     assert block["correction_level_of_theory"]["method"] == "dlpno-ccsd(t)"
-    assert [(f["kind"], f["filename"]) for f in block["files"]] == [("mess_input", "mess.inp"), ("vrc_flux", "flux.dat")]
-    assert block["potential_prefactor_hartree_bohr_n"] is None
+    assert [(f["kind"], f["filename"], f["mess_barrier_label"]) for f in block["files"]] == [
+        ("mess_input", "mess.inp", None),
+        ("vrc_flux", "flux.dat", "B1"),
+    ]
+    assert block["potential_prefactor_au"] is None
     assert block["high_pressure_kinetics_ref"] is None
 
 
@@ -716,3 +886,217 @@ def test_a_status_never_moves_on_deposit(client, db_session) -> None:
     ).one()
     assert review.status is not RecordReviewStatus.approved
     assert copy.deepcopy(review.status) is review.status
+
+
+def test_a_variational_record_reads_its_points_and_coordinate(client, db_session) -> None:
+    body = _post(client, _payload(_vtst(), points=3))
+    block = _records(client, body["reaction_entry_id"])[0]["barrierless"]
+    assert block["potential_basis"] == "scanned_path"
+    assert block["path_coordinate_atom_indices"] == [1, 5]
+    assert [(p["ordinal"], round(p["coordinate_angstrom"], 3)) for p in block["path_points"]] == [
+        (1, 1.6),
+        (2, 2.0),
+        (3, 2.4),
+    ]
+
+
+# -- optional files, labels, uncertainty --------------------------------------------------------------------------
+
+_OPTIONAL_KINDS = (
+    ("vrc_sampling_template", "run.tml"),
+    ("vrc_tst_input", "tst.inp"),
+    ("vrc_dividing_surfaces", "divsur.inp"),
+    ("vrc_structure_input", "structure.inp"),
+    ("vrc_raw_flux", "mc_flux.out"),
+    ("mess_output", "mess_rotd.out"),
+)
+
+
+def test_optional_files_are_stored_and_never_change_what_backs_the_rate(client, db_session) -> None:
+    block = _vrc()
+    block["files"] += [_file(kind, name, b"text\n") for kind, name in _OPTIONAL_KINDS]
+    body = _post(client, _payload(block))
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (WITH_OUTPUTS, [])
+    kinds = db_session.execute(text("SELECT kind::text FROM kinetics_artifact")).scalars().all()
+    assert sorted(kinds) == sorted(["mess_input", "vrc_flux", *(kind for kind, _ in _OPTIONAL_KINDS)])
+
+
+def test_optional_files_cannot_stand_in_for_the_required_ones(client, db_session) -> None:
+    block = _vrc()
+    block["files"] = [_file(kind, name, b"text\n") for kind, name in _OPTIONAL_KINDS]
+    body = _post(client, _payload(block))
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (
+        PARTIAL,
+        ["kinetics_barrierless_mess_input_missing", "kinetics_barrierless_flux_file_missing"],
+    )
+
+
+def test_mess_output_goes_with_any_method(client, db_session) -> None:
+    block = _pst(files=[_file("mess_output", "mess_pst.out", b"rates\n")])
+    body = _post(client, _payload(block))
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (WITH_OUTPUTS, [])
+
+
+def test_a_flux_file_states_its_barrier_label_and_no_other_file_does(client) -> None:
+    unlabelled = _vrc()
+    unlabelled["files"] = [_file("mess_input", "mess.inp", _MESS_INPUT), _file("vrc_flux", "flux.dat", _FLUX)]
+    _refused(client, _payload(unlabelled), "kinetics_barrierless_file_label_invalid")
+    stray = _vrc()
+    stray["files"][0]["mess_barrier_label"] = "B1"
+    _refused(client, _payload(stray), "kinetics_barrierless_file_label_invalid")
+
+
+def test_the_barrier_label_is_stored_and_checked_in_the_database(db_session, client) -> None:
+    _post(client, _payload(_vrc(files=[_file("mess_input", "mess.inp", _MESS_INPUT), _flux(label="B7")])))
+    rows = db_session.execute(
+        text("SELECT kind::text, mess_barrier_label FROM kinetics_artifact ORDER BY kind")
+    ).all()
+    assert [tuple(r) for r in rows] == [("mess_input", None), ("vrc_flux", "B7")]
+    with pytest.raises(Exception, match="label_only_for_vrc_flux"):
+        with db_session.begin_nested():
+            db_session.execute(text("UPDATE kinetics_artifact SET mess_barrier_label = NULL WHERE kind::text = 'vrc_flux'"))
+
+
+def test_the_sampling_relative_error_is_stored_and_must_be_positive(client, db_session) -> None:
+    _post(client, _payload(_vrc(sampling_relative_error=0.03)))
+    assert db_session.scalar(text("SELECT sampling_relative_error FROM kinetics_barrierless_treatment")) == 0.03
+    for bad in (0, -0.1):
+        response = client.post(_BUNDLE, json=_payload(_vrc(sampling_relative_error=bad)))
+        assert response.status_code == 422, response.text[:500]
+
+
+# -- phase space theory ------------------------------------------------------------------------------------------
+
+
+def test_pst_states_its_level_and_where_the_prefactor_came_from(client, db_session) -> None:
+    body = _post(client, _payload(_pst(tst_level="j0", prefactor_source="estimated")))
+    row = db_session.execute(
+        text(
+            "SELECT pst_potential_prefactor_au, pst_potential_exponent, pst_tst_level::text, pst_prefactor_source::text "
+            "FROM kinetics_barrierless_treatment"
+        )
+    ).one()
+    assert tuple(row) == (12.5, 6, "j0", "estimated")
+    block = _records(client, body["reaction_entry_id"])[0]["barrierless"]
+    assert (block["tst_level"], block["prefactor_source"]) == ("j0", "estimated")
+    from app.services.trust import evaluate_computed_kinetics
+
+    outcome = evaluate_computed_kinetics(db_session, body["kinetics_ids"][0])
+    assert outcome.checks["barrierless_rate_rests_on_sampled_potential"].value == "warning"
+
+
+@pytest.mark.parametrize("exponent", [2, 1, 0])
+def test_a_pst_exponent_must_exceed_two(client, exponent) -> None:
+    response = client.post(_BUNDLE, json=_payload(_pst(potential_exponent=exponent)))
+    assert response.status_code == 422, response.text[:500]
+
+
+@pytest.mark.parametrize("field", ["tst_level", "prefactor_source"])
+def test_a_pst_level_or_source_outside_the_vocabulary_is_refused(client, field) -> None:
+    response = client.post(_BUNDLE, json=_payload(_pst(**{field: "guess"})))
+    assert response.status_code == 422, response.text[:500]
+
+
+# -- symmetry ---------------------------------------------------------------------------------------------------
+
+
+def _symmetry(**patch) -> dict:
+    parts = {
+        "fragment_symmetry_numbers": [6, 1],
+        "identical_fragments": False,
+        "facets_sampled": 1,
+        "facets_total": 2,
+        "master_equation_symmetry_factor": 3.0,
+    }
+    parts.update(patch)
+    return parts
+
+
+def test_a_vrc_symmetry_factor_that_matches_its_parts_is_stored_without_a_warning(client, db_session) -> None:
+    body = _post(client, _payload(_vrc(**_symmetry())))
+    assert "kinetics_barrierless_symmetry_factor_mismatch" not in _codes(body)
+    row = db_session.execute(
+        text(
+            "SELECT fragment_symmetry_number_a, fragment_symmetry_number_b, identical_fragments, facets_sampled, "
+            "facets_total, master_equation_symmetry_factor FROM kinetics_barrierless_treatment"
+        )
+    ).one()
+    assert tuple(row) == (6, 1, False, 1, 2, 3.0)
+
+
+def test_a_folded_symmetry_factor_is_accepted(client) -> None:
+    body = _post(client, _payload(_vrc(**_symmetry(master_equation_symmetry_factor=3 / 0.85))))
+    assert "kinetics_barrierless_symmetry_factor_mismatch" not in _codes(body)
+
+
+def test_a_vrc_symmetry_factor_that_disagrees_warns_with_its_context_and_is_not_held_back(client, db_session) -> None:
+    body = _post(client, _payload(_vrc(**_symmetry(master_equation_symmetry_factor=6.0, dynamical_correction_factor=1.0))))
+    (warning,) = [w for w in body["warnings"] if w["code"] == "kinetics_barrierless_symmetry_factor_mismatch"]
+    assert warning["field"].endswith("barrierless.master_equation_symmetry_factor")
+    assert warning["context"] == {
+        "method": "vrc_tst",
+        "stated": 6.0,
+        "product": 3.0,
+        "product_over_kappa": 3.0,
+        "tolerance": 0.001,
+    }
+    assert "6" in warning["message"] and "3" in warning["message"]
+    assert _stamp(db_session, body["kinetics_ids"][0]) == (WITH_OUTPUTS, [])
+
+
+def test_a_pst_symmetry_factor_is_judged_without_a_facet_term(client) -> None:
+    parts = {"fragment_symmetry_numbers": [6, 1], "identical_fragments": False}
+    ok = _post(client, _payload(_pst(**parts, master_equation_symmetry_factor=6.0)))
+    assert "kinetics_barrierless_symmetry_factor_mismatch" not in _codes(ok)
+    bad = _post(client, _payload(_pst(**parts, master_equation_symmetry_factor=3.0)))
+    assert "kinetics_barrierless_symmetry_factor_mismatch" in _codes(bad)
+
+
+def test_the_server_and_the_shared_function_agree(client, db_session) -> None:
+    from tckdb_schemas.barrierless_symmetry import barrierless_symmetry_warnings
+
+    for stated in (3.0, 6.0, 72.0):
+        body = _post(client, _payload(_vrc(**_symmetry(master_equation_symmetry_factor=stated, dynamical_correction_factor=None))))
+        expected = barrierless_symmetry_warnings(
+            method="vrc_tst",
+            fragment_symmetry_numbers=[6, 1],
+            identical_fragments=False,
+            facets_sampled=1,
+            facets_total=2,
+            master_equation_symmetry_factor=stated,
+        )
+        assert ("kinetics_barrierless_symmetry_factor_mismatch" in _codes(body)) is bool(expected)
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        _vrc(master_equation_symmetry_factor=3.0),
+        _vrc(master_equation_symmetry_factor=3.0, fragment_symmetry_numbers=[6, 1], identical_fragments=False),
+        _vrc(facets_sampled=1),
+        _vrc(facets_total=2),
+    ],
+    ids=["factor-alone", "factor-without-facets", "sampled-alone", "total-alone"],
+)
+def test_a_symmetry_factor_is_not_stated_alone(client, block) -> None:
+    _refused(client, _payload(block), "kinetics_barrierless_symmetry_incomplete")
+
+
+def test_a_pst_symmetry_factor_needs_no_facets_but_needs_its_numbers(client) -> None:
+    _post(client, _payload(_pst(fragment_symmetry_numbers=[6, 1], identical_fragments=False, master_equation_symmetry_factor=6.0)))
+    _refused(client, _payload(_pst(master_equation_symmetry_factor=6.0)), "kinetics_barrierless_symmetry_incomplete")
+
+
+def test_the_symmetry_check_refuses_nothing_the_fields_allow(client) -> None:
+    _post(client, _payload(_vrc(fragment_symmetry_numbers=[6, 1], identical_fragments=False, facets_sampled=1, facets_total=2)))
+
+
+# -- what the missing MESS input means --------------------------------------------------------------------------
+
+
+def test_a_flux_without_a_master_equation_input_is_said_not_to_be_a_rate(client) -> None:
+    block = _vrc()
+    block["files"] = [_flux()]
+    body = _post(client, _payload(block))
+    (warning,) = [w for w in body["warnings"] if w["code"] == "kinetics_barrierless_mess_input_missing"]
+    assert "not a rate" in warning["message"]

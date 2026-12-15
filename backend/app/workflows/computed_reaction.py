@@ -2241,6 +2241,8 @@ def persist_computed_reaction_upload(
                         kinetics_id=kinetics.id,
                         calculation_id=calc_id,
                         role=entry.role,
+                        path_ordinal=entry.path_ordinal,
+                        path_coordinate_angstrom=entry.path_coordinate_angstrom,
                     )
                 )
                 kin_energy_links.append(RoleLink(entry.role.value, source_calc))

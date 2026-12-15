@@ -1400,6 +1400,7 @@ class KineticsCalculationRole(str, Enum):
     master_equation = "master_equation"
     fit_source = "fit_source"
     reaction_path_scan = "reaction_path_scan"
+    reaction_path_point = "reaction_path_point"
 
 
 class NetworkSpeciesRole(str, Enum):
@@ -1653,10 +1654,32 @@ BARRIERLESS_RATE_TREATMENTS: frozenset[RateTreatment] = frozenset(
 )
 
 
-# What a file stored on a barrierless kinetics record is.
+# What a file stored on a barrierless kinetics record is. mess_input and vrc_flux back a VRC-TST rate; the other kinds
+# are optional attachments that never change what backs it.
 class KineticsArtifactKind(str, Enum):
     mess_input = "mess_input"
     vrc_flux = "vrc_flux"
+    vrc_sampling_template = "vrc_sampling_template"
+    vrc_tst_input = "vrc_tst_input"
+    vrc_dividing_surfaces = "vrc_dividing_surfaces"
+    vrc_structure_input = "vrc_structure_input"
+    vrc_raw_flux = "vrc_raw_flux"
+    mess_output = "mess_output"
+
+
+# The resolution of the number of states of a phase-space-theory rate (MESS ``TSTLevel``: EJ, E, T, J=0).
+class PstTstLevel(str, Enum):
+    ej = "ej"
+    e = "e"
+    t = "t"
+    j0 = "j0"
+
+
+# Where the potential prefactor of a phase-space-theory rate came from.
+class PstPrefactorSource(str, Enum):
+    computed = "computed"
+    literature = "literature"
+    estimated = "estimated"
 
 
 # The capture model of a capture rate: langevin needs the polarizability; su_chesnavich and
@@ -2208,9 +2231,10 @@ class EvidenceGap(str, Enum):
         A thermo record carries enthalpy values and states no enthalpy reference.
     ``kinetics_barrierless_*``
         A kinetics record with no saddle point leaves out an item its method needs: the MESS input or the flux file
-        (``vrc_tst``), the sampling level, the correction level or the correction factor (``vrc_tst``), the scan
-        (``variational_tst_scan``), the model parameters (``phase_space_theory``, ``capture``), or the high-pressure-limit
-        rate it starts from (``inverse_laplace_transform``): not cited, or cited and not backed.
+        (``vrc_tst``), the sampling level, the correction level or the correction factor (``vrc_tst``), the path
+        (``variational_tst_scan``: the per-point calculations or the coordinate they are along), the model parameters
+        (``phase_space_theory``, ``capture``), or the high-pressure-limit rate it starts from
+        (``inverse_laplace_transform``): not cited, or cited and not backed.
     """
 
     thermo_target_not_stated = "thermo_target_not_stated"
@@ -2220,7 +2244,8 @@ class EvidenceGap(str, Enum):
     kinetics_barrierless_sampling_level_not_stated = "kinetics_barrierless_sampling_level_not_stated"
     kinetics_barrierless_correction_level_not_stated = "kinetics_barrierless_correction_level_not_stated"
     kinetics_barrierless_correction_factor_not_stated = "kinetics_barrierless_correction_factor_not_stated"
-    kinetics_barrierless_scan_not_linked = "kinetics_barrierless_scan_not_linked"
+    kinetics_barrierless_path_points_not_linked = "kinetics_barrierless_path_points_not_linked"
+    kinetics_barrierless_path_coordinate_not_stated = "kinetics_barrierless_path_coordinate_not_stated"
     kinetics_barrierless_model_parameters_not_stated = "kinetics_barrierless_model_parameters_not_stated"
     kinetics_barrierless_high_pressure_rate_not_cited = "kinetics_barrierless_high_pressure_rate_not_cited"
     kinetics_barrierless_high_pressure_rate_not_backed = "kinetics_barrierless_high_pressure_rate_not_backed"

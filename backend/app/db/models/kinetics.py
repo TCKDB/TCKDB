@@ -9,12 +9,14 @@ from sqlalchemy import (
     CheckConstraint,
     Double,
     ForeignKey,
+    Index,
     Integer,
     PrimaryKeyConstraint,
     SmallInteger,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB
@@ -38,6 +40,8 @@ from app.db.models.common import (
     KineticsStandardStateConvention,
     KineticsUncertaintyKind,
     PressureContext,
+    PstPrefactorSource,
+    PstTstLevel,
     RateTreatment,
     ScientificOriginKind,
     TunnelingModel,
@@ -456,13 +460,18 @@ class KineticsBarrierlessTreatment(Base):
     """How a rate with no saddle point was obtained, and what that method states.
 
     One row per kinetics record at most; a record with no row is not a barrierless rate. ``method`` is one of the
-    barrierless treatments of ``rate_treatment``. Each other column belongs to one method and is NULL for the rest
-    (``ck_kinetics_barrierless_treatment_*``). Nothing is inferred: a column is what the depositor stated.
+    barrierless treatments of ``rate_treatment``. Each other column belongs to one method (or two, for the symmetry
+    columns) and is NULL for the rest (``ck_kinetics_barrierless_treatment_*``). Nothing is inferred: a column is what
+    the depositor stated.
 
-    ``vrc_tst``: the sampling and correction levels of theory, whether a correction potential was used, and the
-    dynamical correction factor ``0 < f <= 1``. ``phase_space_theory``: the potential ``V(r) = -C / r**n`` as its
-    prefactor ``C`` in hartree bohr**n and its exponent ``n``. ``capture``: the model, the polarizability and the
-    dipole moment. ``inverse_laplace_transform``: the high-pressure-limit rate it starts from.
+    ``vrc_tst``: the sampling level of theory, the correction level (a level of theory, or ``correction_none`` when no
+    correction potential was used), the dynamical correction factor ``0 < f <= 1`` and the Monte Carlo relative error.
+    ``vrc_tst`` and ``phase_space_theory``: the parts of the symmetry factor given to the master-equation program (the
+    fragments' symmetry numbers, whether they are identical, for VRC-TST the facet counts) and the factor itself.
+    ``phase_space_theory``: the potential ``V(r) = -C / r**n`` as its prefactor ``C`` in atomic units and its
+    exponent ``n``, the TST level and where the prefactor came from. ``variational_tst_scan``: the two atoms of the
+    coordinate its per-point calculations are along. ``capture``: the model, the polarizability and the dipole
+    moment. ``inverse_laplace_transform``: the high-pressure-limit rate it starts from.
     """
 
     __tablename__ = "kinetics_barrierless_treatment"
@@ -494,11 +503,29 @@ class KineticsBarrierlessTreatment(Base):
         ),
         nullable=True,
     )
-    correction_potential_used: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    # True when the depositor states no correction potential was used; NULL otherwise.
+    correction_none: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     dynamical_correction_factor: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
+    sampling_relative_error: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
 
-    pst_potential_prefactor_hartree_bohr_n: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
+    fragment_symmetry_number_a: Mapped[Optional[int]] = mapped_column(SmallInteger, nullable=True)
+    fragment_symmetry_number_b: Mapped[Optional[int]] = mapped_column(SmallInteger, nullable=True)
+    identical_fragments: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    facets_sampled: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    facets_total: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    master_equation_symmetry_factor: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
+
+    pst_potential_prefactor_au: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
     pst_potential_exponent: Mapped[Optional[int]] = mapped_column(SmallInteger, nullable=True)
+    pst_tst_level: Mapped[Optional[PstTstLevel]] = mapped_column(
+        SAEnum(PstTstLevel, name="pst_tst_level"), nullable=True
+    )
+    pst_prefactor_source: Mapped[Optional[PstPrefactorSource]] = mapped_column(
+        SAEnum(PstPrefactorSource, name="pst_prefactor_source"), nullable=True
+    )
+
+    path_coordinate_atom_1: Mapped[Optional[int]] = mapped_column(SmallInteger, nullable=True)
+    path_coordinate_atom_2: Mapped[Optional[int]] = mapped_column(SmallInteger, nullable=True)
 
     capture_model: Mapped[Optional[CaptureModel]] = mapped_column(
         SAEnum(CaptureModel, name="capture_model"), nullable=True
@@ -534,11 +561,41 @@ class KineticsBarrierlessTreatment(Base):
             name="dynamical_correction_factor_in_unit_interval",
         ),
         CheckConstraint(
-            "pst_potential_prefactor_hartree_bohr_n IS NULL OR pst_potential_prefactor_hartree_bohr_n > 0",
-            name="pst_prefactor_gt_0",
+            "sampling_relative_error IS NULL OR sampling_relative_error > 0", name="sampling_relative_error_gt_0"
         ),
         CheckConstraint(
-            "pst_potential_exponent IS NULL OR pst_potential_exponent >= 1", name="pst_exponent_ge_1"
+            "correction_none IS NULL OR (correction_none AND correction_level_of_theory_id IS NULL)",
+            name="correction_none_excludes_a_level",
+        ),
+        CheckConstraint(
+            "(fragment_symmetry_number_a IS NULL) = (fragment_symmetry_number_b IS NULL)",
+            name="fragment_symmetry_numbers_together",
+        ),
+        CheckConstraint(
+            "(fragment_symmetry_number_a IS NULL OR fragment_symmetry_number_a >= 1) "
+            "AND (fragment_symmetry_number_b IS NULL OR fragment_symmetry_number_b >= 1)",
+            name="fragment_symmetry_numbers_ge_1",
+        ),
+        CheckConstraint("(facets_sampled IS NULL) = (facets_total IS NULL)", name="facets_together"),
+        CheckConstraint(
+            "(facets_sampled IS NULL OR facets_sampled >= 1) AND (facets_total IS NULL OR facets_total >= 1)",
+            name="facets_ge_1",
+        ),
+        CheckConstraint(
+            "master_equation_symmetry_factor IS NULL OR master_equation_symmetry_factor > 0",
+            name="master_equation_symmetry_factor_gt_0",
+        ),
+        CheckConstraint(
+            "pst_potential_prefactor_au IS NULL OR pst_potential_prefactor_au > 0", name="pst_prefactor_gt_0"
+        ),
+        CheckConstraint("pst_potential_exponent IS NULL OR pst_potential_exponent > 2", name="pst_exponent_gt_2"),
+        CheckConstraint(
+            "(path_coordinate_atom_1 IS NULL) = (path_coordinate_atom_2 IS NULL)", name="path_coordinate_atoms_together"
+        ),
+        CheckConstraint(
+            "path_coordinate_atom_1 IS NULL OR (path_coordinate_atom_1 >= 1 AND path_coordinate_atom_2 >= 1 "
+            "AND path_coordinate_atom_1 <> path_coordinate_atom_2)",
+            name="path_coordinate_atoms_are_two_atoms",
         ),
         CheckConstraint(
             "capture_polarizability_angstrom3 IS NULL OR capture_polarizability_angstrom3 > 0",
@@ -551,13 +608,22 @@ class KineticsBarrierlessTreatment(Base):
         ),
         CheckConstraint(
             "method::text = 'vrc_tst' OR num_nonnulls(sampling_level_of_theory_id, correction_level_of_theory_id, "
-            "correction_potential_used, dynamical_correction_factor) = 0",
+            "correction_none, dynamical_correction_factor, sampling_relative_error, facets_sampled, facets_total) = 0",
             name="vrc_fields_only_for_vrc_tst",
         ),
         CheckConstraint(
-            "method::text = 'phase_space_theory' OR num_nonnulls(pst_potential_prefactor_hartree_bohr_n, "
-            "pst_potential_exponent) = 0",
+            "method::text IN ('vrc_tst', 'phase_space_theory') OR num_nonnulls(fragment_symmetry_number_a, "
+            "fragment_symmetry_number_b, identical_fragments, master_equation_symmetry_factor) = 0",
+            name="symmetry_fields_only_for_vrc_tst_and_phase_space_theory",
+        ),
+        CheckConstraint(
+            "method::text = 'phase_space_theory' OR num_nonnulls(pst_potential_prefactor_au, "
+            "pst_potential_exponent, pst_tst_level, pst_prefactor_source) = 0",
             name="pst_fields_only_for_phase_space_theory",
+        ),
+        CheckConstraint(
+            "method::text = 'variational_tst_scan' OR num_nonnulls(path_coordinate_atom_1, path_coordinate_atom_2) = 0",
+            name="path_coordinate_only_for_variational_tst_scan",
         ),
         CheckConstraint(
             "method::text = 'capture' OR num_nonnulls(capture_model, capture_polarizability_angstrom3, "
@@ -572,10 +638,12 @@ class KineticsBarrierlessTreatment(Base):
 
 
 class KineticsArtifact(Base, TimestampMixin, CreatedByMixin):
-    """A file stored on a barrierless kinetics record: a MESS input or a VRC-TST flux file.
+    """A file stored on a barrierless kinetics record: a MESS input, a VRC-TST flux file or one of their companions.
 
     Append-only and content-addressed like ``calculation_artifact``: ``sha256``, ``bytes`` and ``uri`` describe the
     stored object, kept as uploaded (never masked, never compressed). The file is stored, not parsed.
+    ``mess_barrier_label`` is the label of the master-equation barrier a ``vrc_flux`` file belongs to, and is set for
+    that kind only.
     """
 
     __tablename__ = "kinetics_artifact"
@@ -594,12 +662,14 @@ class KineticsArtifact(Base, TimestampMixin, CreatedByMixin):
     sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False, index=True)
     bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     filename: Mapped[str] = mapped_column(Text, nullable=False)
+    mess_barrier_label: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     kinetics: Mapped["Kinetics"] = relationship(back_populates="artifacts")
 
     __table_args__ = (
         CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="sha256_lower_hex"),
         CheckConstraint("bytes > 0", name="bytes_gt_0"),
+        CheckConstraint("(kind::text = 'vrc_flux') = (mess_barrier_label IS NOT NULL)", name="label_only_for_vrc_flux"),
     )
 
 
@@ -623,11 +693,34 @@ class KineticsSourceCalculation(Base):
         SAEnum(KineticsCalculationRole, name="kinetics_calc_role"),
         nullable=False,
     )
+    # ``reaction_path_point`` only: the position of the point along the path of a variational rate with no saddle
+    # point, from 1, and the value of the path coordinate there, in angstrom.
+    path_ordinal: Mapped[Optional[int]] = mapped_column(SmallInteger, nullable=True)
+    path_coordinate_angstrom: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
 
     kinetics: Mapped["Kinetics"] = relationship(back_populates="source_calculations")
     calculation: Mapped["Calculation"] = relationship()
 
-    __table_args__ = (PrimaryKeyConstraint("kinetics_id", "calculation_id", "role"),)
+    __table_args__ = (
+        PrimaryKeyConstraint("kinetics_id", "calculation_id", "role"),
+        CheckConstraint(
+            "(role::text = 'reaction_path_point' AND path_ordinal IS NOT NULL AND path_coordinate_angstrom IS NOT NULL) "
+            "OR (role::text <> 'reaction_path_point' AND path_ordinal IS NULL AND path_coordinate_angstrom IS NULL)",
+            name="path_point_fields_with_path_point_role",
+        ),
+        CheckConstraint(
+            "(path_ordinal IS NULL OR path_ordinal >= 1) AND "
+            "(path_coordinate_angstrom IS NULL OR path_coordinate_angstrom > 0)",
+            name="path_point_values_positive",
+        ),
+        Index(
+            "uq_kinetics_source_calculation_path_ordinal",
+            "kinetics_id",
+            "path_ordinal",
+            unique=True,
+            postgresql_where=text("path_ordinal IS NOT NULL"),
+        ),
+    )
 
 
 class KineticsInterpretationAssignment(Base):

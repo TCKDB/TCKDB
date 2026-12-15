@@ -139,6 +139,7 @@ KINETICS_REQUIRED_SOURCE_ROLES: frozenset[KineticsCalculationRole] = frozenset(
         KineticsCalculationRole.ts_energy,
         KineticsCalculationRole.freq,
         KineticsCalculationRole.reaction_path_scan,
+        KineticsCalculationRole.reaction_path_point,
     }
 )
 

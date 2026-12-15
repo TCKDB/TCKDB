@@ -125,11 +125,28 @@ What each method needs to count as backed by calculations:
 
 | `method` | What backs it |
 | --- | --- |
-| `vrc_tst` | the MESS input (`files[].kind = "mess_input"`) and the flux file (`"vrc_flux"`), `sampling_level_of_theory`, `dynamical_correction_factor` (greater than 0, at most 1) and `correction_level_of_theory`, which is left out when `correction_potential_used` is `false`. The sampled energies are not asked for. The files are stored as text and are not parsed. |
-| `variational_tst_scan` | a scan calculation along a bond of the adduct (the species alone on its side of the reaction; which bond is not checked), linked in the `reaction_path_scan` source role |
-| `phase_space_theory` | `potential_prefactor_hartree_bohr_n` and `potential_exponent` of `V(r) = -C / r**n` |
+| `vrc_tst` | the MESS input (`files[].kind = "mess_input"`) and the flux file (`"vrc_flux"`, the two-column N(E) file the MESS input names, as MESS read it), with `mess_barrier_label` naming the barrier it belongs to; `sampling_level_of_theory`; `correction_level` (a level of theory, or `"none"` when no correction potential was used); `dynamical_correction_factor` (greater than 0, at most 1; `1.0` means none applied). A flux file alone is not a rate: without the MESS input it is not backed. The sampled energies are not asked for. The files are stored as text and are not parsed. |
+| `variational_tst_scan` | `path_coordinate` (`atom_indices`, the two atoms of the adduct the points are along, stated once) and at least two calculations of the path points, each a `reaction_path_point` source link of the adduct with its own `path_ordinal` and `path_coordinate_angstrom`. A relaxed scan along the bond may be linked as `reaction_path_scan`; it is an optional extra and does not back the rate. |
+| `phase_space_theory` | `potential_prefactor_au` and `potential_exponent` (above 2) of `V(r) = -C / r**n`, in atomic units; optional `tst_level` (`ej`, `e`, `t`, `j0`) and `prefactor_source` (`computed`, `literature`, `estimated`) |
 | `capture` | `capture_model` and `polarizability_angstrom3`; with `su_chesnavich` or `average_dipole_orientation` also `dipole_debye` |
 | `inverse_laplace_transform` | `high_pressure_kinetics_ref`: the public ref of the high-pressure-limit rate of the same reaction it started from. That rate has to be backed itself, and has to be deposited first. |
+
+Optional files, stored and never required: `vrc_sampling_template`, `vrc_tst_input`, `vrc_dividing_surfaces`,
+`vrc_structure_input`, `vrc_raw_flux` and, for any method, `mess_output`. Only `vrc_flux` carries a `mess_barrier_label`.
+`sampling_relative_error` (greater than 0, one sigma as a fraction) states the Monte Carlo uncertainty of a VRC-TST rate.
+
+### The symmetry factor
+
+For `vrc_tst` and `phase_space_theory`, state the parts of the symmetry factor given to the master-equation program:
+`fragment_symmetry_numbers` (the external rotational symmetry number of each fragment, 1 for an atom),
+`identical_fragments`, for `vrc_tst` the facet counts `facets_sampled` and `facets_total` (both or neither), and
+`master_equation_symmetry_factor`, the value the MESS input holds. The product is `sigma_A * sigma_B * s *
+facets_sampled / facets_total` for `vrc_tst` and `sigma_A * sigma_B * s` for `phase_space_theory`, with `s` = 2 for identical
+fragments. A stated value equal to the product, or to the product divided by the correction factor, within a relative 0.001,
+is accepted as is; any other value is accepted with `kinetics_barrierless_symmetry_factor_mismatch`, and the record is not
+held back (the facet term holds only for facets equivalent by symmetry, and samplers differ). Producers call the same check
+before the POST: `tckdb_schemas.barrierless_symmetry.barrierless_symmetry_warnings`. A factor stated without its parts is
+refused (`kinetics_barrierless_symmetry_incomplete`).
 
 ```json
 {
@@ -139,12 +156,16 @@ What each method needs to count as backed by calculations:
   "barrierless": {
     "method": "vrc_tst",
     "sampling_level_of_theory": {"method": "caspt2", "basis": "cc-pvdz"},
-    "correction_potential_used": true,
-    "correction_level_of_theory": {"method": "dlpno-ccsd(t)", "basis": "cc-pvtz"},
+    "correction_level": {"method": "dlpno-ccsd(t)", "basis": "cc-pvtz"},
     "dynamical_correction_factor": 0.85,
+    "fragment_symmetry_numbers": [6, 1],
+    "identical_fragments": false,
+    "facets_sampled": 1,
+    "facets_total": 2,
+    "master_equation_symmetry_factor": 3.0,
     "files": [
       {"kind": "mess_input", "filename": "mess.inp", "content_base64": "..."},
-      {"kind": "vrc_flux", "filename": "flux.dat", "content_base64": "..."}
+      {"kind": "vrc_flux", "filename": "flux.dat", "mess_barrier_label": "B1", "content_base64": "..."}
     ]
   }
 }

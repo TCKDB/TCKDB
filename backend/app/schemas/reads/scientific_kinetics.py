@@ -32,6 +32,8 @@ from app.db.models.common import (
     KineticsStandardStateConvention,
     KineticsUncertaintyKind,
     PressureContext,
+    PstPrefactorSource,
+    PstTstLevel,
     RateTreatment,
     RecordReviewStatus,
     ScientificOriginKind,
@@ -310,25 +312,46 @@ class BarrierlessFileBlock(BaseModel):
     filename: str
     sha256: str
     bytes: int
+    mess_barrier_label: str | None = None
+
+
+class BarrierlessPathPointBlock(BaseModel):
+    """One point of the path of a variational rate: its place along the path and the value of the coordinate there."""
+
+    ordinal: int
+    coordinate_angstrom: float
 
 
 class BarrierlessTreatmentBlock(BaseModel):
     """How a rate with no saddle point was obtained, as stated, and the files stored with it.
 
     ``potential_basis`` is derived from ``method`` and states what the rate rests on: ``sampled_surface`` (VRC-TST),
-    ``scanned_path`` (a scan along the bond), ``model_potential`` (phase space theory or capture) or ``inherited``
-    (an inverse Laplace transform, which takes it from the rate it starts from). Only the fields of the stated method
-    are set. ``high_pressure_kinetics_ref`` is ``null`` for a transform whose rate the read profile withholds.
+    ``scanned_path`` (the per-point calculations along a bond), ``model_potential`` (phase space theory or capture) or
+    ``inherited`` (an inverse Laplace transform, which takes it from the rate it starts from). Only the fields of the
+    stated method are set. ``correction_none`` is ``true`` when the depositor states no correction potential was used.
+    ``path_points`` lists the points of a variational rate that the read shows (a curated read leaves out a point whose
+    calculation it withholds). ``high_pressure_kinetics_ref`` is ``null`` for a transform whose rate the read profile
+    withholds.
     """
 
     method: RateTreatment
     potential_basis: Literal["sampled_surface", "scanned_path", "model_potential", "inherited"]
     sampling_level_of_theory: LevelOfTheorySummary | None = None
     correction_level_of_theory: LevelOfTheorySummary | None = None
-    correction_potential_used: bool | None = None
+    correction_none: bool | None = None
     dynamical_correction_factor: float | None = None
-    potential_prefactor_hartree_bohr_n: float | None = None
+    sampling_relative_error: float | None = None
+    fragment_symmetry_numbers: list[int] | None = None
+    identical_fragments: bool | None = None
+    facets_sampled: int | None = None
+    facets_total: int | None = None
+    master_equation_symmetry_factor: float | None = None
+    potential_prefactor_au: float | None = None
     potential_exponent: int | None = None
+    tst_level: PstTstLevel | None = None
+    prefactor_source: PstPrefactorSource | None = None
+    path_coordinate_atom_indices: list[int] | None = None
+    path_points: list[BarrierlessPathPointBlock] = Field(default_factory=list)
     capture_model: CaptureModel | None = None
     polarizability_angstrom3: float | None = None
     dipole_debye: float | None = None

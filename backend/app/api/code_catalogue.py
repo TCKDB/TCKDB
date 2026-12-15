@@ -1761,7 +1761,13 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
             shape=Shape.relationship,
             note=(
-                "A barrierless block states a field or file that belongs to another method, or a correction level of theory beside correction_potential_used false. context carries method and fields."
+                "A barrierless block states a field or file that belongs to another method. context carries method and fields."
+            )),
+    ApiCode("kinetics_barrierless_file_label_invalid", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "A vrc_flux file states no mess_barrier_label, or another kind of file states one. context carries kind."
             )),
     ApiCode("kinetics_barrierless_ilt_cites_ilt", 422, Surface.coded_exception,
             "backend/app/services/kinetics_barrierless.py",
@@ -1805,17 +1811,29 @@ CATALOGUE: tuple[ApiCode, ...] = (
             note=(
                 "A fit states a barrierless method and a protocol method_kind of saddle_point_tst. context carries method_kind and method."
             )),
+    ApiCode("kinetics_barrierless_symmetry_incomplete", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "A barrierless block states master_equation_symmetry_factor without the fragment symmetry numbers, identical_fragments and (vrc_tst) the facet counts it is made of, or states only one of facets_sampled and facets_total. context carries method and fields."
+            )),
     ApiCode("kinetics_barrierless_with_transition_state", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
             shape=Shape.relationship,
             note=(
                 "A fit states a barrierless method beside a saddle point: a ts_energy, freq or irc link, tunneling, a transition_state interpretation or determination, or a bundle that carries a transition_state; also a network channel treatment of vrc_tst, variational_tst_scan or capture beside a transition_state_key. context carries method and fields or field."
             )),
+    ApiCode("kinetics_reaction_path_point_invalid", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
+            shape=Shape.relationship,
+            note=(
+                "A reaction_path_point link states no path_ordinal or path_coordinate_angstrom, another role states one, or two points of one fit share an ordinal. context carries fields."
+            )),
     ApiCode("kinetics_reaction_path_scan_needs_barrierless", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
             shape=Shape.relationship,
             note=(
-                "A calculation is linked as reaction_path_scan on a fit that states no barrierless method. context carries field."
+                "A calculation is linked as reaction_path_scan or reaction_path_point on a fit that states no barrierless method. context carries field."
             )),
     ApiCode("kinetics_arrhenius_a_not_positive", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_arrhenius.py",
