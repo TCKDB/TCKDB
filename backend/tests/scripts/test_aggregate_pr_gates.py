@@ -83,9 +83,14 @@ def run(path: str, *, status: str = "completed", conclusion: str | None = "succe
     return payload
 
 
-def own_run():
+def own_run(event: str = "pull_request"):
     """The repo-gate run this job is executing in, as the API reports it."""
-    return run(".github/workflows/repo-gate.yml", status="in_progress", conclusion=None, run_id=OWN_RUN_ID)
+    return run(".github/workflows/repo-gate.yml", status="in_progress", conclusion=None, run_id=OWN_RUN_ID, event=event)
+
+
+def queue_run(path: str, **kwargs):
+    """A run of ``path`` started by the merge queue."""
+    return run(path, event="merge_group", **kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -462,8 +467,10 @@ class FakeApi:
         self.reported = len(changed) if reported is None else reported
         self.files_hook = files_hook
         self.run_calls = 0
+        self.paths: list[str] = []
 
     def __call__(self, path: str):
+        self.paths.append(path)
         if "/files" in path:
             page = int(path.rsplit("page=", 1)[1])
             if self.files_hook is not None:
@@ -480,7 +487,7 @@ class FakeApi:
         return {"workflow_runs": self.run_sequence[index]}
 
 
-def drive(api: FakeApi, *, deadline_seconds: float = 600.0):
+def drive(api: FakeApi, *, deadline_seconds: float = 600.0, event: str = "pull_request", pr_number: int = 1):
     clock = {"t": 0.0}
 
     def now():
@@ -492,7 +499,7 @@ def drive(api: FakeApi, *, deadline_seconds: float = 600.0):
     return gates.aggregate(
         fetch=api,
         repo="o/r",
-        pr_number=1,
+        pr_number=pr_number,
         head_sha="deadbeef",
         own_run_id=OWN_RUN_ID,
         repo_root=REPO_ROOT,
@@ -501,6 +508,7 @@ def drive(api: FakeApi, *, deadline_seconds: float = 600.0):
         now=now,
         sleep=sleep,
         log=lambda _message: None,
+        **({} if event == "pull_request" else {"event": event}),
     )
 
 
@@ -933,3 +941,177 @@ def test_incomplete_input_is_refused_rather_than_passed():
         )
         == 2
     )
+
+
+# ---------------------------------------------------------------------------
+# The merge queue
+#
+# A queue commit has no pull request and no path filter: every required
+# workflow runs in full on it, so absence is never excused.
+# ---------------------------------------------------------------------------
+
+ALL_WORKFLOWS = (BACKEND_CI, FRONTEND_CI, CLIENT_CI)
+
+
+def all_queue_runs(**overrides):
+    runs = [own_run("merge_group")]
+    for index, workflow in enumerate(ALL_WORKFLOWS, start=2):
+        runs.append(queue_run(workflow, run_id=index, **overrides.get(workflow, {})))
+    return runs
+
+
+def test_a_queue_run_that_succeeded_passes():
+    state, _ = gates.classify_workflow(
+        BACKEND_CI,
+        runs=[own_run("merge_group"), queue_run(BACKEND_CI)],
+        path_expected=True,
+        listing_settled=True,
+        event="merge_group",
+    )
+    assert state == gates.PASSED
+
+
+def test_a_queue_run_that_failed_fails():
+    state, _ = gates.classify_workflow(
+        BACKEND_CI,
+        runs=[own_run("merge_group"), queue_run(BACKEND_CI, conclusion="failure")],
+        path_expected=True,
+        listing_settled=True,
+        event="merge_group",
+    )
+    assert state == gates.FAILED
+
+
+def test_an_absent_queue_run_is_pending_and_never_not_applicable():
+    state, reason = gates.classify_workflow(
+        CLIENT_CI,
+        runs=[own_run("merge_group")],
+        path_expected=True,
+        listing_settled=True,
+        event="merge_group",
+    )
+    assert state == gates.PENDING
+    assert "merge" in reason and "paths" not in reason
+
+
+def test_a_pull_request_run_does_not_stand_in_for_the_queue_run():
+    state, _ = gates.classify_workflow(
+        BACKEND_CI,
+        runs=[own_run("merge_group"), run(BACKEND_CI, conclusion="success")],
+        path_expected=True,
+        listing_settled=True,
+        event="merge_group",
+    )
+    assert state == gates.PENDING
+
+
+def test_a_queue_run_does_not_stand_in_for_the_pull_request_run():
+    state, _ = gates.classify_workflow(
+        BACKEND_CI,
+        runs=[own_run(), queue_run(BACKEND_CI, conclusion="success")],
+        path_expected=True,
+        listing_settled=True,
+    )
+    assert state == gates.PENDING
+
+
+def test_the_queue_driver_passes_when_every_gate_is_green():
+    ok, states = drive(FakeApi([], [all_queue_runs()]), event="merge_group", pr_number=0)
+    assert ok
+    assert {state for state, _ in states.values()} == {gates.PASSED}
+
+
+def test_the_queue_driver_makes_no_pull_request_call():
+    api = FakeApi([], [all_queue_runs()])
+    drive(api, event="merge_group", pr_number=0)
+    assert api.paths, "it must have read the run listing"
+    assert not any("/pulls/" in path for path in api.paths)
+
+
+def test_the_queue_driver_fails_when_one_gate_never_appears():
+    runs = [run for run in all_queue_runs() if run["path"] != CLIENT_CI]
+    ok, states = drive(FakeApi([], [runs]), deadline_seconds=60.0, event="merge_group", pr_number=0)
+    assert not ok
+    assert states[CLIENT_CI][0] == gates.PENDING
+    assert states[BACKEND_CI][0] == gates.PASSED
+
+
+def test_the_queue_driver_fails_on_a_red_gate():
+    runs = all_queue_runs(**{FRONTEND_CI: {"conclusion": "failure"}})
+    ok, states = drive(FakeApi([], [runs]), event="merge_group", pr_number=0)
+    assert not ok
+    assert states[FRONTEND_CI][0] == gates.FAILED
+
+
+def test_the_queue_driver_fails_when_the_listing_never_settles():
+    ok, _ = drive(FakeApi([], [[]]), deadline_seconds=60.0, event="merge_group", pr_number=0)
+    assert not ok
+
+
+def test_a_queue_entry_that_changes_only_documentation_still_waits_for_every_gate():
+    """No path filter applies in the queue, so a docs-only change is not excused."""
+    api = FakeApi(["docs/x.md"], [[own_run("merge_group")]])
+    ok, states = drive(api, deadline_seconds=60.0, event="merge_group", pr_number=0)
+    assert not ok
+    assert {state for state, _ in states.values()} == {gates.PENDING}
+
+
+def test_main_aggregates_a_queue_commit(monkeypatch):
+    seen: dict = {}
+
+    def fake_aggregate(**kwargs):
+        seen.update(kwargs)
+        return True, {BACKEND_CI: (gates.PASSED, "")}
+
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.setattr(gates, "aggregate", fake_aggregate)
+    argv = ["--event-name", "merge_group", "--repo", "o/r", "--head-sha", "abc", "--run-id", "9"]
+    assert gates.main(argv) == 0
+    assert seen["event"] == "merge_group"
+    assert seen["head_sha"] == "abc"
+
+
+def test_main_fails_a_queue_commit_whose_gates_did_not_pass(monkeypatch):
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.setattr(gates, "aggregate", lambda **_k: (False, {BACKEND_CI: (gates.FAILED, "")}))
+    argv = ["--event-name", "merge_group", "--repo", "o/r", "--head-sha", "abc", "--run-id", "9"]
+    assert gates.main(argv) == 1
+
+
+@pytest.mark.parametrize("missing", ["--repo", "--head-sha", "--run-id"])
+def test_main_refuses_a_queue_commit_with_incomplete_input(missing, monkeypatch):
+    # --repo and --run-id default to GITHUB_REPOSITORY and GITHUB_RUN_ID, which every Actions runner sets;
+    # clear them so the input is really missing.
+    for name in ("GITHUB_REPOSITORY", "GITHUB_RUN_ID"):
+        monkeypatch.delenv(name, raising=False)
+
+    def must_not_aggregate(**_kwargs):
+        raise AssertionError("incomplete input must be refused before any aggregation")
+
+    monkeypatch.setattr(gates, "aggregate", must_not_aggregate)
+    values = {"--repo": "o/r", "--head-sha": "abc", "--run-id": "9"}
+    del values[missing]
+    argv = ["--event-name", "merge_group"] + [part for item in values.items() for part in item]
+    assert gates.main(argv) == 2
+
+
+@pytest.mark.parametrize("event", ["schedule", "pull_request_target", "release", ""])
+def test_an_event_nobody_routed_fails_closed(event, monkeypatch):
+    def must_not_aggregate(**_kwargs):
+        raise AssertionError("an unrouted event must not reach the aggregation")
+
+    monkeypatch.setattr(gates, "aggregate", must_not_aggregate)
+    assert gates.main(["--event-name", event, "--repo", "o/r", "--head-sha", "abc", "--run-id", "9"]) == 2
+
+
+@pytest.mark.parametrize("event", ["push", "workflow_dispatch"])
+def test_events_with_nothing_to_aggregate_still_report_success(event):
+    assert gates.main(["--event-name", event, "--repo", "o/r"]) == 0
+
+
+def test_every_repo_gate_trigger_is_routed():
+    """A trigger added to repo-gate.yml without a route in main() would exit 2."""
+    triggers = set(gates.workflow_triggers(_real(".github/workflows/repo-gate.yml")))
+    routed = {"pull_request", "merge_group"} | set(gates.NOTHING_TO_AGGREGATE_EVENTS)
+    assert triggers <= routed, sorted(triggers - routed)
+    assert "merge_group" in triggers

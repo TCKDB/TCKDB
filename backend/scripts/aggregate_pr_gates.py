@@ -87,6 +87,17 @@ failure. The retry uses the same injected ``sleep`` as the poll loop
 below, so the whole thing stays deterministic under test and bounded by
 the same deadline.
 
+MERGE QUEUE
+-----------
+``main`` merges through a merge queue. A queue commit has no pull request
+and GitHub evaluates no ``paths:`` filter for it, so every aggregated
+workflow triggers on ``merge_group`` and runs in full there. With
+``--event-name merge_group`` this script reads the runs whose event is
+``merge_group`` at the queue head sha and requires all of them to succeed:
+no changed-file listing is fetched and no absence is ever excused, so a
+missing run ends as a failure at the deadline. Any event this script has no
+route for fails closed (exit 2).
+
 RE-RUNS
 -------
 Branch protection reads the latest check for a context. If you re-run a
@@ -134,6 +145,12 @@ AGGREGATED_WORKFLOWS = (
 #: the full listing decides exactly as GitHub does. A listing at the cap may
 #: lack the matching file, so every workflow is expected (wait, never excuse).
 CHANGED_FILES_API_CAP = 3000
+
+#: Events on which there is nothing to aggregate: a push to main fires every
+#: gate workflow under its own trigger, visible on the commit directly, and a
+#: manual dispatch is not a merge decision. Any other event that is not
+#: ``pull_request`` or ``merge_group`` fails closed.
+NOTHING_TO_AGGREGATE_EVENTS = frozenset({"push", "workflow_dispatch"})
 
 PENDING = "pending"
 PASSED = "passed"
@@ -251,14 +268,14 @@ def workflow_is_expected(workflow: dict, changed_files: list[str], *, files_trun
 # ---------------------------------------------------------------------------
 
 
-def _latest_run(runs: list[dict], workflow_rel: str) -> dict | None:
-    """The most recent pull_request run of ``workflow_rel`` in ``runs``.
+def _latest_run(runs: list[dict], workflow_rel: str, event: str = "pull_request") -> dict | None:
+    """The most recent ``event`` run of ``workflow_rel`` in ``runs``.
 
-    Restricted to ``event == "pull_request"`` so that a manual
-    ``workflow_dispatch`` re-run at the same commit cannot stand in for
-    the run this pull request actually produced.
+    Restricted to one event so that a manual ``workflow_dispatch`` re-run, or
+    a pull_request run at the same commit as a queue commit, cannot stand in
+    for the run this decision is about.
     """
-    mine = [run for run in runs if run.get("path") == workflow_rel and run.get("event") == "pull_request"]
+    mine = [run for run in runs if run.get("path") == workflow_rel and run.get("event") == event]
     if not mine:
         return None
     return max(mine, key=lambda run: (str(run.get("run_started_at") or ""), int(run.get("id") or 0)))
@@ -270,6 +287,7 @@ def classify_workflow(
     runs: list[dict],
     path_expected: bool,
     listing_settled: bool,
+    event: str = "pull_request",
 ) -> tuple[str, str]:
     """One workflow's state, as (state, human-readable reason).
 
@@ -278,7 +296,7 @@ def classify_workflow(
     listing. While it is False no absence means anything and everything
     unseen is pending.
     """
-    run = _latest_run(runs, workflow_rel)
+    run = _latest_run(runs, workflow_rel, event)
     if run is not None:
         status = run.get("status")
         if status != "completed":
@@ -295,6 +313,8 @@ def classify_workflow(
 
     if not listing_settled:
         return PENDING, "the run listing does not yet contain this job's own run"
+    if event == "merge_group":
+        return PENDING, "no merge_group run has appeared for the merge queue commit"
     if path_expected:
         return PENDING, "this pull request matches its paths: filter but no run has appeared"
     return NOT_APPLICABLE, "no file in this pull request matches its paths: filter"
@@ -538,8 +558,13 @@ def aggregate(
     now: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
     log: Callable[[str], None] = print,
+    event: str = "pull_request",
 ) -> tuple[bool, dict[str, tuple[str, str]]]:
-    """Poll until every aggregated workflow is decided. (ok, per-workflow states)."""
+    """Poll until every aggregated workflow is decided. (ok, per-workflow states).
+
+    ``event="merge_group"`` is the merge-queue mode: every workflow is
+    expected, no pull request is read, and only ``merge_group`` runs count.
+    """
     if not workflows:
         # An empty list folds to success over nothing, which is the purest
         # form of the defect this whole file is built against: a required
@@ -556,23 +581,28 @@ def aggregate(
     # backoff as well as the poll and nothing here ever really waits.
     fetch = retrying_fetch(fetch, sleep=sleep, attempts=api_attempts, log=log)
 
-    changed_files, files_truncated = fetch_changed_files(fetch, repo, pr_number)
-    log(f"pull request #{pr_number} changes {len(changed_files)} path(s) at head {head_sha}")
-    if files_truncated:
-        log(
-            f"the changed-file listing reached its {CHANGED_FILES_API_CAP}-file cap, so a "
-            "matching path may be missing from it; every gate is expected to run"
-        )
-    for path in sorted(set(changed_files))[:50]:
-        log(f"  changed: {path}")
+    if event == "merge_group":
+        log(f"merge queue commit {head_sha}: every gate must run and succeed on it")
+        expected = dict.fromkeys(workflows, True)
+    else:
+        changed_files, files_truncated = fetch_changed_files(fetch, repo, pr_number)
+        log(f"pull request #{pr_number} changes {len(changed_files)} path(s) at head {head_sha}")
+        if files_truncated:
+            log(
+                f"the changed-file listing reached its {CHANGED_FILES_API_CAP}-file cap, so a "
+                "matching path may be missing from it; every gate is expected to run"
+            )
+        for path in sorted(set(changed_files))[:50]:
+            log(f"  changed: {path}")
 
-    expected = {
-        rel: workflow_is_expected(parsed[rel], changed_files, files_truncated=files_truncated) for rel in workflows
-    }
-    for rel in workflows:
-        log(
-            f"paths: filter for {rel} -> {'expected to run' if expected[rel] else 'not triggered by this pull request'}"
-        )
+        expected = {
+            rel: workflow_is_expected(parsed[rel], changed_files, files_truncated=files_truncated) for rel in workflows
+        }
+        for rel in workflows:
+            log(
+                f"paths: filter for {rel} -> "
+                f"{'expected to run' if expected[rel] else 'not triggered by this pull request'}"
+            )
 
     started = now()
     states: dict[str, tuple[str, str]] = {}
@@ -587,6 +617,7 @@ def aggregate(
                 runs=runs,
                 path_expected=expected[rel],
                 listing_settled=listing_settled,
+                event=event,
             )
             for rel in workflows
         }
@@ -687,25 +718,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--poll-seconds", type=float, default=20.0)
     args = parser.parse_args(argv)
 
-    if args.event_name != "pull_request":
-        # Required status checks are evaluated on pull requests. On a push
-        # to main every gate workflow fires under its own push trigger and
-        # is visible on the commit directly, so there is nothing here to
-        # aggregate. This branch is unreachable on the event this check
-        # exists for.
-        print(f"event is {args.event_name!r}, not 'pull_request'; nothing to aggregate")
+    event = args.event_name
+    if event in NOTHING_TO_AGGREGATE_EVENTS:
+        # On a push to main every gate workflow fires under its own push
+        # trigger and is visible on the commit directly, so there is nothing
+        # here to aggregate.
+        print(f"event is {event!r}; nothing to aggregate")
         return 0
+    if event not in ("pull_request", "merge_group"):
+        # An event nobody routed must not read as "no gates to wait for".
+        print(f"refusing to report on event {event!r}: no route for it", file=sys.stderr)
+        return 2
 
-    missing = [
-        name
-        for name, value in (
-            ("--repo", args.repo),
-            ("--pr-number", args.pr_number),
-            ("--head-sha", args.head_sha),
-            ("--run-id", args.run_id),
-        )
-        if not value
-    ]
+    required = [("--repo", args.repo), ("--head-sha", args.head_sha), ("--run-id", args.run_id)]
+    if event == "pull_request":
+        required.insert(1, ("--pr-number", args.pr_number))
+    missing = [name for name, value in required if not value]
     if missing:
         print(f"refusing to report on incomplete input; missing {', '.join(missing)}", file=sys.stderr)
         return 2
@@ -720,6 +748,7 @@ def main(argv: list[str] | None = None) -> int:
             own_run_id=args.run_id,
             deadline_seconds=args.deadline_minutes * 60,
             poll_seconds=args.poll_seconds,
+            event=event,
         )
     except API_EXCEPTIONS as error:
         # Retries have already been exhausted inside aggregate(), or the
@@ -738,7 +767,10 @@ def main(argv: list[str] | None = None) -> int:
         failed = [rel for rel, (state, _) in states.items() if state != PASSED and state != NOT_APPLICABLE]
         print(f"required gates did not pass: {', '.join(sorted(failed))}", file=sys.stderr)
         return 1
-    print("all required gates passed or do not apply to this pull request")
+    if event == "merge_group":
+        print("all required gates passed on the merge queue commit")
+    else:
+        print("all required gates passed or do not apply to this pull request")
     return 0
 
 

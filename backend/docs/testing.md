@@ -58,6 +58,24 @@ days that way. Nothing in the scripts said so, which is the part worth
 remembering: `test-api.sh` read as "the API gate" while being "some of
 the API".
 
+### Required checks and the merge queue
+
+`main` merges through a merge queue. The required status checks are
+`CI gate coverage` and `Required gates`, both jobs of
+[`repo-gate.yml`](../../.github/workflows/repo-gate.yml).
+
+- The workflows behind them (`repo-gate.yml`, `backend-ci.yml`,
+  `frontend-ci.yml`, `python-client-ci.yml`) trigger on `merge_group`, because
+  a required check that does not report on the queue commit stalls the queue.
+- GitHub applies no `paths:` filter to a queue commit, so those workflows run
+  in full there.
+- On a pull request, `Required gates` waits only for the workflows whose
+  `paths:` filter matches the changed files. On a queue commit it waits for all
+  of them and an absent run is a failure.
+- The version and versioned-names checks compare a queue commit with its group
+  base, which carries every change queued ahead of it.
+- Re-running a gate workflow means re-running `Required gates` as well.
+
 ## Scripts
 
 All scripts live under [`backend/scripts/`](../scripts) and `cd` to the

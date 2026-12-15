@@ -285,5 +285,14 @@ def test_a_push_is_compared_with_the_commit_it_replaced() -> None:
     workflow = (Path(__file__).resolve().parents[3] / ".github" / "workflows" / "repo-gate.yml").read_text()
     step = workflow[workflow.index("check_versioned_debt_not_grown.py\n") :]
     step = step[: step.index("--head-ref")]
-    assert "github.event.pull_request.base.sha || github.event.before" in step
+    assert "github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before" in step
     assert "github.sha" not in step
+
+
+def test_a_queue_commit_is_compared_with_its_group_base() -> None:
+    workflow = (Path(__file__).resolve().parents[3] / ".github" / "workflows" / "repo-gate.yml").read_text()
+    step = workflow[workflow.index("check_versioned_debt_not_grown.py\n") :]
+    step = step[: step.index("\n\n")]
+    base, head = step.split("--head-ref", 1)
+    assert "github.event.merge_group.base_sha" in base
+    assert "github.event.merge_group.head_sha" in head

@@ -833,6 +833,49 @@ def test_required_workflows_run_on_pull_requests(workflow_rel: str) -> None:
     )
 
 
+@pytest.mark.parametrize("workflow_rel", REQUIRED_WORKFLOWS)
+def test_required_workflows_run_in_the_merge_queue(workflow_rel: str) -> None:
+    """GitHub evaluates no ``paths:`` filter for a queue commit, so these run in full there.
+
+    A required workflow without this trigger never reports on a queue commit
+    and the queue waits on it until its timeout removes the entry.
+    """
+    merge_group = _triggers(_workflow(workflow_rel)).get("merge_group", "absent")
+    assert merge_group != "absent", f"{workflow_rel} has no merge_group trigger, so it never reports in the queue."
+    assert isinstance(merge_group, dict), f"{workflow_rel}: merge_group needs an explicit types list"
+    assert merge_group.get("types") == ["checks_requested"]
+    assert "paths" not in merge_group and "paths-ignore" not in merge_group
+
+
+def _step_running(workflow_rel: str, script: str) -> dict:
+    steps = [
+        step
+        for job in _workflow(workflow_rel)["jobs"].values()
+        for step in job.get("steps", [])
+        if script in str(step.get("run", ""))
+    ]
+    assert len(steps) == 1, f"expected exactly one step running {script}, found {len(steps)}"
+    return steps[0]
+
+
+def test_required_gates_reports_on_the_queue_head() -> None:
+    """The gate runs are attached to the queue head, so the job names it rather than relying on a fallback."""
+    run = _step_running(DIRECTLY_REQUIRED_WORKFLOW, "python backend/scripts/aggregate_pr_gates.py")["run"]
+    head = run.split("--head-sha", 1)[1].split("--run-id", 1)[0]
+    assert "github.event.merge_group.head_sha" in head
+    assert "github.event.pull_request.head.sha" in head
+
+
+def test_the_queue_base_is_asserted_in_the_queue() -> None:
+    """The version and debt checks compare against ``merge_group.base_sha``; pin what it must be."""
+    steps = [step for job in _repo_gate_jobs().values() for step in job.get("steps", [])]
+    assertion = [step for step in steps if "merge_group.base_sha" in str(step.get("run", ""))]
+    guards = [step for step in assertion if step.get("if") == "github.event_name == 'merge_group'"]
+    assert len(guards) == 1, "exactly one step, run only in the queue, asserts the queue commit sits on its group base"
+    text = str(guards[0].get("run", ""))
+    assert "^1" in text and "exit 1" in text
+
+
 def test_repo_gate_is_not_path_filtered() -> None:
     """The guard itself must run on every pull request.
 
