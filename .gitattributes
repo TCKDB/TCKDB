@@ -8,3 +8,7 @@
 # Verbatim response bodies recorded from a real server (#545). Their
 # trailing whitespace is what the server sent; keep it, and do not flag it.
 backend/tests/fixtures/seaweedfs_4_47/* -whitespace
+
+# Verbatim TeraChem outputs: CRLF line endings and trailing whitespace are
+# what the program wrote; keep them, and do not flag them.
+backend/tests/fixtures/terachem/*.out -whitespace
