@@ -175,7 +175,7 @@ def test_filters_apply_before_eligibility_so_a_removed_record_is_not_counted_as_
 
 
 def test_a_filter_never_ranks_the_two_that_remain_are_incomparable(client, db_session, methane):
-    a = g4(db_session, methane, age_days=400)
+    a = g4(db_session, methane, age_days=1)
     b = g3(db_session, methane, age_days=1)
     for t in (a, b):
         source(db_session, methane, t, software="orca")
@@ -227,7 +227,7 @@ def test_include_rejected_admits_exactly_the_rejected_record_and_says_it_passed_
     assert candidate(lifted, rejected)["passed_only_by_override"] == ["rejected_review_status"]
     assert candidate(lifted, rejected)["eligible"] is True
     assert candidate(lifted, approved)["passed_only_by_override"] == []
-    assert lifted["outcome"] == "incomparable_alternatives"
+    assert lifted["outcome"] == "first_under_ordering" and lifted["selection"]["thermo_ref"] == approved.public_ref
 
     both = post(client, methane, {"eligibility": {"include_rejected": True, "include_deprecated": True}}).json()
     assert len(both["candidates"]) == 3
@@ -248,7 +248,7 @@ def test_include_hard_failed_evidence_admits_a_record_whose_rubric_hard_fails_an
     assert entry_of(default, "evidence_hard_fail")["excluded"] == 1
 
     lifted = post(client, methane, {"eligibility": {"include_hard_failed_evidence": True}}).json()
-    assert lifted["outcome"] == "incomparable_alternatives"
+    assert lifted["outcome"] == "first_under_ordering"  # ordering orders; an override that admits a record does not rank it
     c = candidate(lifted, failing)
     assert c["eligible"] is True and c["passed_only_by_override"] == ["evidence_hard_fail"] and c["blocked_by"] == []
     assert any(b.startswith("evidence_hard_failed:") for b in c["blocking"])  # the failure is still on the record
@@ -471,7 +471,7 @@ def test_a_decision_records_its_provenance_filters_and_an_earlier_manifest_forma
     request = {"filters": {"method_family": ["dft"], "software": "gaussian", "scientific_origin": "computed"}}
     manifest = post(client, methane, request, manifest=True).json()
     assert manifest["request"]["filters"] == {"method_family": ["dft"], "software": "gaussian", "scientific_origin": "computed"}
-    assert manifest["format"] == {"name": "thermo_selection_manifest", "version": 6}
+    assert manifest["format"] == {"name": "thermo_selection_manifest", "version": 7}
     assert replay_matches(manifest)
     earlier = copy.deepcopy(manifest)
     earlier["format"]["version"] = 4  # level and software were matched through any, independently

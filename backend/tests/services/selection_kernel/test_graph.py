@@ -35,12 +35,19 @@ def decide(nodes, *, policy=SelectionPolicy.default):
     return decide_alternatives(nodes, admin_policy=policy)
 
 
+def test_the_administrative_decision_never_reaches_first_under_ordering():
+    for nodes in ([], ABC[:1], ABC):
+        assert decide(nodes).outcome is not Outcome.first_under_ordering
+
+
 ABC = [node("a", 1), node("b", 2), node("c", 3)]
 
 
-def test_outcome_has_exactly_the_four_values_a_method_free_selection_can_reach():
+def test_outcome_has_exactly_the_five_values_a_selection_can_reach():
+    """``first_under_ordering`` is reached only through a stored ordering; ``decide_alternatives`` never returns it."""
     assert {o.value for o in Outcome} == {
-        "incomparable_alternatives", "sole_eligible_candidate", "no_applicable_candidate", "bounded_search_exceeded"}
+        "incomparable_alternatives", "first_under_ordering", "sole_eligible_candidate", "no_applicable_candidate",
+        "bounded_search_exceeded"}
 
 
 def test_several_nodes_are_one_front_of_incomparable_alternatives_and_the_first_is_administrative():

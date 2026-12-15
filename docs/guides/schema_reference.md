@@ -3376,6 +3376,50 @@ the gap.
 - `ck_scientific_record_supersession_reason_nonblank`: `length(btrim(reason)) > 0`
 - `ck_scientific_record_supersession_supported_type`: `record_type IN ('calculation', 'thermo', 'statmech', 'kinetics', 'transport', 'network', 'network_solve', 'applied_energy_correction', 'transition_state_entry', 'conformer_observation')`
 
+### `selection_ordering`
+
+**Role:** role not stated on the model
+
+**Purpose:** One published version of a named ordering. Append-only.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `id` | BIGINT | no | — | — | — | not documented |
+| `name` | VARCHAR(64) | no | — | — | — | not documented |
+| `version` | INTEGER | no | — | — | — | not documented |
+| `author_kind` | SelectionOrderingAuthorKind (enum) | no | — | — | `instance`, `user` | not documented |
+| `rule_vocabulary_version` | INTEGER | no | — | — | — | not documented |
+| `rules` | JSONB | no | — | — | — | not documented |
+| `rules_digest` | VARCHAR(64) | no | — | — | — | not documented |
+| `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+| `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
+| `public_ref` | VARCHAR(40) | no | — | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_selection_ordering_author_kind_matches_created_by`: `(author_kind = 'user') = (created_by IS NOT NULL)`
+- `ck_selection_ordering_name_token`: `name ~ '^[a-z][a-z0-9_]{0,63}$'`
+- `ck_selection_ordering_rule_vocabulary_version_positive`: `rule_vocabulary_version >= 1`
+- `ck_selection_ordering_rules_digest_hex`: `rules_digest ~ '^[0-9a-f]{64}$'`
+- `ck_selection_ordering_rules_nonempty_array`: `jsonb_typeof(rules) = 'array' AND jsonb_array_length(rules) >= 1`
+- `ck_selection_ordering_version_positive`: `version >= 1`
+
+### `selection_ordering_default`
+
+**Role:** role not stated on the model
+
+**Purpose:** The ordering a selection applies when its request names none.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `scope` | VARCHAR(16) | no | — | — | — | not documented |
+| `ordering_id` | BIGINT | no | — | selection_ordering.id | — | not documented |
+| `updated_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_selection_ordering_default_scope_instance`: `scope = 'instance'`
+
 ### `software_release`
 
 **Role:** role not stated on the model

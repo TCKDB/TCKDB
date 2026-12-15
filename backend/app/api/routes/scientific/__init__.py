@@ -58,6 +58,8 @@ Sub-routers:
                             → /scientific/methods (+ /{handle})
     method_catalogue.basis_sets_router
                             → /scientific/basis-sets (+ /{handle})
+    selection_orderings.router
+                            → /scientific/selection-orderings (+ /{ordering_ref})
     releases.router         → /scientific/releases (+ /{handle}/manifest,
                               /selections, /artifacts/{path})
     analytics.router        → /scientific/analytics/{kinetics,thermo,
@@ -97,6 +99,7 @@ from app.api.routes.scientific import (
     reactions_browse,
     relative_conformer_energy,
     releases,
+    selection_orderings,
     species,
     species_browse,
     species_calculations_search,
@@ -226,6 +229,7 @@ scientific_router.include_router(level_of_theory_browse.router)
 scientific_router.include_router(level_of_theory.router)
 scientific_router.include_router(method_catalogue.methods_router)
 scientific_router.include_router(method_catalogue.basis_sets_router)
+scientific_router.include_router(selection_orderings.router)
 scientific_router.include_router(artifacts.router)
 scientific_router.include_router(export.router)
 # Quantitative analytics reads. Their ``/analytics`` prefix collides with

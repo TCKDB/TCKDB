@@ -9,9 +9,9 @@ In plain terms: a species entry can hold many thermo records from different
 sources. Browsing lists them in a fixed display order (review rank, then newest
 deposited). Selection is a
 separate, opt-in question: "which of the records can answer this exact
-quantity, and what is the situation among them?" TCKDB carries no ranking of
-one method above another, so the answer never says one eligible record is
-better than another.
+quantity, and what is the situation among them?" Eligible records are then ordered by a stored, versioned
+ordering. The ordering only orders eligible records. It changes no value, and
+records it cannot separate stay a tie.
 
 ## What it is, and what it is not
 
@@ -23,7 +23,8 @@ better than another.
 - **One quantity.** Gas-phase formation enthalpy at 298.15 K. Heat capacity
   intervals, entropy, coherent H/S/Cp sets and export are not covered.
 - **Not a recommendation.** A curator or a dataset release recommends
-  records; this endpoint applies no method preference to what is stored.
+  records. An ordering says which eligible record comes first under its rules; it is not a claim that the record
+  is the best possible value.
 
 ## The request
 
@@ -35,6 +36,7 @@ The path takes a public `spe_...` ref. An integer id is refused. The body:
 {
   "target": { "kind": "equilibrium_ensemble" },
   "policy": "default",
+  "ordering": "ord_...",
   "result_mode": "all",
   "min_review_status": "approved"
 }
@@ -44,7 +46,8 @@ The path takes a public `spe_...` ref. An integer id is refused. The body:
 | --- | --- |
 | `target` (required) | `equilibrium_ensemble`, or `single_conformer` with `conformer_group_ref` (`cg_...`, a group of the same species entry). A record only competes when it declared the same target. |
 | `quantity`, `temperature_k`, `phase` | Optional. If given they must be `formation_enthalpy_298k`, `298.15` and `gas`. Anything else is refused with 422, never changed (`thermo_selection_condition_conflict`). |
-| `policy` | An administrative display order, never a method claim: `default` (default) and `most_reviewed` order by review rank then newest deposited; `latest` by newest deposited. `method_preferred` was retired and is refused. |
+| `policy` | An administrative display order, never a method claim: `default` (default) and `most_reviewed` order by review rank then newest deposited; `latest` by newest deposited. It orders the display and the records inside one tier of the ordering. `method_preferred` was retired and is refused. |
+| `ordering` | Optional. The `ord_...` ref of a stored ordering (see "Orderings"). Absent: the instance default. An unknown ref is a 404 and a ref of another kind is refused. |
 | `result_mode` | `all` (default) returns the whole assessment. `first` additionally names one record where the outcome supports one (see below). |
 | `min_review_status` | Optional review floor, applied on top of the read profile's floor. The stricter of the two wins. |
 
@@ -61,7 +64,8 @@ decision manifest instead of the typed response (see "Replaying a decision").
 
 | Outcome | Meaning | `selection` |
 | --- | --- | --- |
-| `incomparable_alternatives` | More than one record is eligible and TCKDB ranks none above another. They are listed in one front, in display order. | `null` for `result_mode=all`. For `first`, the first record in display order, with `basis: administrative_first` and `administrative: true`. |
+| `first_under_ordering` | More than one record is eligible and the applied ordering puts one first. `basis` names the first rule that separated it from the next tier. | That record, with `basis: first_under_ordering` and `administrative: false`. |
+| `incomparable_alternatives` | More than one record is eligible and the first tier of the ordering holds several that tie on every rule. They are listed in one front, in display order. | `null` for `result_mode=all`. For `first`, the first record in display order, with `basis: administrative_first` and `administrative: true`. |
 | `sole_eligible_candidate` | Exactly one record is eligible. | That record. It is the only one found, not a claim that it is the best possible value. |
 | `no_applicable_candidate` | No record is eligible for this request. | `null`. |
 
@@ -95,12 +99,34 @@ deprecated records never compete. Unresolved and unsupported records are
 listed under `disclosures`, because they might compete if their missing facts
 were recorded.
 
-## No method rule
+## Orderings
 
-TCKDB ships no method-preference rule, and does not rank one method above
-another. A record's declared protocol and linked levels are shown on each
-candidate as facts, so a reader can judge for themselves. They never change the
-outcome.
+An ordering is a named, versioned, append-only list of rules from a closed
+vocabulary. Rules apply in order, and a later rule only separates records every earlier rule
+left equal. There is no rule that reads a database id, so a tie stays a tie.
+
+| Rule | What it reads |
+| --- | --- |
+| `review_rank` | Approved before the rest; `not_reviewed` and `under_review` rank together. |
+| `method_group` | The method group of the record's energy level of theory, in tiers, best tier first. |
+| `deposited_at` | Newest or oldest deposited first. |
+
+`GET /scientific/selection-orderings` lists the published orderings and
+`GET /scientific/selection-orderings/{ordering_ref}` reads one, with its rules, its digest and a sentence per
+rule. There is no write route: a new version is a new row.
+
+The instance default is `tckdb_default` version 1: review rank, then method group, then newest deposited. Its method
+group tiers, best first, are `cc_benchmark`; `multireference`; `cc_benchmark_high_t1`; `composite_or_cc`;
+`composite_unvalidated`; `dft_bac`; `dft` with `correlated_wavefunction`; `semiempirical`; `unclassified`.
+
+- The method group comes from the energy level of theory the record's sources supply, by the same classification
+  the outlier check uses. A record with no readable energy level is `unclassified`.
+- `cc_benchmark_high_t1` is a key of the ordering only. A closed-shell `cc_benchmark` record whose energy
+  calculation carries the T1 warning (T1 above 0.02) takes it, so it ranks below a composite method. An open-shell record is never moved.
+- An ordering never makes a record eligible and never changes or hides a value. Each candidate shows what each
+  rule read on it (`ordering_values`) and its tier (`ordering_tier`).
+- A record's declared protocol and linked levels are shown on each candidate as facts. The protocol label never
+  ranks.
 
 ## Visibility
 
@@ -127,12 +153,11 @@ The same visibility rules as the other `/scientific/` reads apply.
 
 `POST .../thermo/select/manifest` downloads the decision manifest: the normalised
 request, the effective floor, every assessed candidate with its normalised
-inputs, the fronts and the administrative order.
+inputs, the applied ordering with its rules and digest, the fronts and the administrative order.
 It holds public refs only, and records the read profile it was made under. The decision can be recomputed from it with no
 database (`app.services.thermo_selection.replay_decision`). A manifest made
-under a format, policy or assessment version the running server does not carry
-is refused rather than
-replayed under another.
+under a format, policy, assessment or rule vocabulary version the running server does not carry, or whose
+recorded ordering no longer matches its digest, is refused rather than replayed under another.
 
 ## From the client and the MCP server
 
@@ -146,10 +171,13 @@ with TCKDBClient("https://example.org/api/v1") as client:
     print(result["outcome"], result["basis"])
     if result["selection"]:
         print(result["selection"]["thermo_ref"])
+
+    named = client.list_selection_orderings()["records"][0]["ordering_ref"]
+    result = client.select_species_thermo("spe_...", target={"kind": "equilibrium_ensemble"}, ordering=named)
 ```
 
 The MCP tool is `tckdb_select_species_entry_thermo`. It takes the same
-fields, accepts public refs only, and returns the server's response
+fields except `ordering`, accepts public refs only, and returns the server's response
 unchanged. An agent that reports a result should quote `outcome` and `basis`
 verbatim.
 
@@ -157,7 +185,8 @@ verbatim.
 
 A record can answer a selection only if it declares its target (see
 [`depositing_a_thermo_record.md`](depositing_a_thermo_record.md)). Declaring a
-protocol makes the record's method visible to readers; it does not rank it.
+protocol makes the record's method visible to readers; it does not rank it. The method group an ordering reads
+comes from the energy calculation linked to the record.
 Records deposited without a target remain valid and visible; they are reported
 as unresolved, never as lower quality. Declarations on an approved
 record cannot be edited, so correcting one goes through the usual

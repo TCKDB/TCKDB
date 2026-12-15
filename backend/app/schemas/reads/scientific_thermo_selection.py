@@ -2,9 +2,10 @@
 
 Selection of one species entry's thermo record for the formation enthalpy at
 298.15 K (gas phase): which records are eligible for the question, and, among
-those, the browse display order. TCKDB carries no
-ranking between methods, so a selection never says one eligible record is
-better than another. A read: nothing is stored, no curator endorsement is
+those, the order a stored, versioned ordering gives them (the seeded default unless
+the request names another). An ordering only orders eligible records: it never
+changes, averages, corrects or hides a value, and records that tie on every rule are
+returned as a tie, none chosen. A read: nothing is stored, no curator endorsement is
 created or changed, and the ordinary thermo browse order is untouched. See
 ``docs/guides/selecting_thermo_for_h298.md``.
 
@@ -46,10 +47,11 @@ W_TARGET_GROUP_NOT_ALLOWED = "thermo_target_group_not_allowed"
 
 
 class ThermoSelectionPolicy(str, Enum):
-    """Which administrative order the request asks for.
+    """Which administrative display order the request asks for.
 
     Every policy is administrative: an order over review status and deposition time, exactly as on the browse
-    endpoints. None is a claim about which method is better.
+    endpoints. It orders the display and the records inside one tier of the applied ordering; it never changes the
+    outcome and is no claim about which method is better.
     ``default``        review rank, then newest deposited.
     ``most_reviewed``  review rank, then newest deposited.
     ``latest``         newest deposited first.
@@ -72,6 +74,7 @@ class ThermoSelectionOutcome(str, Enum):
     reports as the 422 ``thermo_selection_population_too_large`` instead (a test holds the two in step)."""
 
     incomparable_alternatives = "incomparable_alternatives"
+    first_under_ordering = "first_under_ordering"
     sole_eligible_candidate = "sole_eligible_candidate"
     no_applicable_candidate = "no_applicable_candidate"
 
@@ -130,6 +133,12 @@ class ThermoSelectionRequest(BaseModel):
     phase: PhaseKind | None = Field(default=None, description="Normalised to gas. Any other phase is refused.")
     target: ThermoSelectionTargetIn
     policy: ThermoSelectionPolicy = ThermoSelectionPolicy.default
+    ordering: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Public ref (ord_...) of the stored ordering to apply, from GET /scientific/selection-orderings. "
+        "Absent: the instance's default ordering applies.",
+    )
     result_mode: ThermoSelectionMode = ThermoSelectionMode.all
     min_review_status: RecordReviewStatus | None = Field(
         default=None,
@@ -182,6 +191,9 @@ class ThermoSelectionRequestEcho(ProfiledRequestEcho):
     phase: Literal["gas"] = "gas"
     target: ThermoSelectionTargetEcho
     policy: ThermoSelectionPolicy
+    ordering: str | None = Field(
+        default=None, description="The ref of the ordering applied: the one the request named, else the instance default."
+    )
     result_mode: ThermoSelectionMode
     min_review_status: RecordReviewStatus | None = None
     filters: dict[str, Any] = Field(default_factory=dict, description="The filters as supplied, normalised.")
@@ -204,14 +216,23 @@ class ThermoSelectionPolicyInfo(BaseModel):
     version: int
 
 
+class ThermoSelectionOrderingInfo(BaseModel):
+    """The stored ordering a selection applied: the version of it that was used, and the digest of its rules."""
+
+    ordering_ref: str
+    name: str
+    version: int
+    rules_digest: str
+
+
 class ThermoSelectionPick(BaseModel):
     """The one record this response names, and exactly why it is named."""
 
     thermo_ref: str
-    basis: Literal["sole_eligible_candidate", "administrative_first"]
+    basis: Literal["sole_eligible_candidate", "first_under_ordering", "administrative_first"]
     administrative: bool = Field(
-        description="True when the record is first in display order among several eligible alternatives. "
-        "That is not a claim that it is better, preferred or method-superior."
+        description="True when the record is first in display order among several eligible alternatives that the "
+        "applied ordering did not separate. That is not a claim that it is better, preferred or method-superior."
     )
     explanation: str
 
@@ -238,6 +259,16 @@ class ThermoSelectionCandidate(CandidateEligibility):
     protocol_state: str = Field(description="absent, valid or unreadable. Absent is 'not stated', never 'standard'.")
     protocol: dict[str, Any] | None = None
     linked_recipe_keys: list[str] = Field(default_factory=list)
+    ordering_values: dict[str, str] = Field(
+        default_factory=dict,
+        description="What each rule of the applied ordering read on this record, by rule kind (review_rank, "
+        "method_group, deposited_at): the values that placed it. Present for every candidate, eligible or not.",
+    )
+    ordering_tier: int | None = Field(
+        default=None,
+        description="Its position among the tiers of eligible candidates, 1 first; records in one tier tie on every "
+        "rule. Null for a record that did not compete.",
+    )
     applicability: str = Field(description="applicable, incompatible, unsupported or unresolved.")
     reasons: list[ThermoSelectionReason] = Field(default_factory=list)
     answer_representation: str | None = None
@@ -282,13 +313,16 @@ class ThermoSelectionResponse(ProductSelectionAnswer):
     )
     review: ThermoSelectionReview
     policy: ThermoSelectionPolicyInfo
+    ordering: ThermoSelectionOrderingInfo | None = Field(
+        default=None, description="The stored ordering applied to the eligible candidates, by ref and version."
+    )
     outcome: ThermoSelectionOutcome
     basis: str = Field(description="One sentence saying why this outcome, in plain terms.")
     selection: ThermoSelectionPick | None = None
     fronts: list[list[str]] = Field(
         default_factory=list,
-        description="The eligible records that tie, in display order. With no ranking between methods there is "
-        "exactly one front (none when nothing is eligible); its order is not a preference.",
+        description="The eligible records in tiers, best first under the applied ordering; records in one tier tie "
+        "on every rule and are listed in display order, which is not a preference. Empty when nothing is eligible.",
     )
     administrative_order: list[str] = Field(default_factory=list)
     candidates: list[ThermoSelectionCandidate] = Field(default_factory=list)

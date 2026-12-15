@@ -47,8 +47,8 @@ def test_a_manifest_built_now_records_the_structured_block():
         "name": "thermo_selection_assessment", "version": 2, "evidence_rubric": {"name": "computed_thermo", "version": 2},
         "source_findings": {"name": "structure_source_findings", "version": 1},
     }
-    assert manifest["policy"]["version"] == POLICY_VERSION == 1
-    assert manifest["format"]["version"] == MANIFEST_FORMAT_VERSION == 6
+    assert manifest["policy"]["version"] == POLICY_VERSION == 2
+    assert manifest["format"]["version"] == MANIFEST_FORMAT_VERSION == 7
 
 
 @pytest.mark.parametrize("block", [{"version": 3}, {"version": "1"}, {"version": True}, "two", {}], ids=["future", "string", "bool", "not_a_block", "empty"])

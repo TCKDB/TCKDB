@@ -149,7 +149,7 @@ def select_h298(
         rows.append((loaded.candidates[thermo.id], assessment, verdict))
 
     eligible = [norm for norm, _, verdict in rows if verdict.competes]
-    decision = decide(eligible, admin_policy=request.admin_policy)
+    decision = decide(eligible, admin_policy=request.admin_policy, ordering=request.ordering)
     manifest = build_manifest(
         request=request, conformer_group_ref=group_ref, effective_statuses=scan.effective_statuses,
         subject=loaded.subject, total_rows=scan.total_rows,

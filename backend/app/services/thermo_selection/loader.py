@@ -37,6 +37,7 @@ from app.db.models.thermo import (
     ThermoSourceCalculation,
     ThermoWilhoit,
 )
+from app.services.method_groups import thermo_method_groups
 from app.services.scientific_read.common import fetch_review_badges, visible_statuses, withdrawn_under_profile
 from app.services.scientific_read.ref_guard import unavailable_refs
 from app.services.scientific_read.reference_tier import selection_reference_count, split_reference
@@ -336,6 +337,7 @@ def normalize_rows(
             select(LevelOfTheory.id, LevelOfTheory.method).where(LevelOfTheory.id.in_(lot_ids))
         ):
             declared[lot_id] = method
+    groups = thermo_method_groups(session, rows, unavailable=unavailable)
     candidates: dict[int, NormalizedCandidate] = {}
     for rank, thermo in enumerate(rows, start=1):
         state, protocol = _protocol(thermo, unavailable)
@@ -361,5 +363,7 @@ def normalize_rows(
             protocol_state=state,
             protocol=protocol,
             linked_recipe_keys=_linked_recipe_keys(thermo, declared, unavailable),
+            method_group=groups[thermo.id].group,
+            t1_above_closed_shell_threshold=groups[thermo.id].high_t1,
         )
     return candidates

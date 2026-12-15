@@ -2681,3 +2681,10 @@ class GroupMembershipEnd(str, Enum):
 
     removed = "removed"
     group_merged = "group_merged"
+
+
+class SelectionOrderingAuthorKind(str, Enum):
+    """Who authored a stored selection ordering: the instance (a seeded default) or a user."""
+
+    instance = "instance"
+    user = "user"

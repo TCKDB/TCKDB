@@ -1,13 +1,16 @@
 """The outcome over a set of eligible candidates. Pure: no database, no domain knowledge.
 
-TCKDB does not rank one method against another: there is no rule, edge or preference between candidates. What a
-selection can honestly say about the candidates that are eligible for the request is therefore only:
+Without a stored ordering TCKDB does not rank one method against another: there is no rule, edge or preference between
+candidates. What a selection can honestly say about the candidates that are eligible for the request is therefore only:
 
 * none is eligible: ``no_applicable_candidate``;
 * exactly one is: ``sole_eligible_candidate``, which says it is the only one, not that it is best;
 * several are: ``incomparable_alternatives``. They form one front, listed in the administrative order the request
   names (review rank, then deposition time, then a unique tie-breaker). The first
   record is display order, never a scientific preference.
+
+A selector that applies a stored ordering uses :mod:`app.services.selection_kernel.ordering` instead of
+:func:`decide_alternatives`; kinetics, network and statmech selection use this one.
 """
 
 from __future__ import annotations

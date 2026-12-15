@@ -15,7 +15,7 @@ from typing import Any
 from app.db.models.common import RecordReviewStatus, ThermoTargetKind
 from app.schemas.reads.scientific_common import SelectionPolicy
 from app.services.manifest_formats import new_current_only_registry, new_format_registry
-from app.services.selection_kernel import Applicability, Outcome
+from app.services.selection_kernel import Applicability, OrderingSpec, Outcome
 from app.services.selection_kernel.requested import Eligibility
 from app.services.selection_kernel.source_filters import SourceFilters
 
@@ -34,8 +34,8 @@ MAX_CANDIDATES = 500
 #: A decision manifest records both versions. The procedure carries no method-versus-method rule.
 POLICY_NAME = "h298_selection"
 #: A manifest made under another name or version is refused by ``replay_decision`` rather than silently re-answered.
-#: The name changed with the removal of the method-preference rules (it was ``h298_method_preferred``).
-POLICY_VERSION = 1
+#: Version 2: the decision applies a stored ordering to the eligible candidates and records it.
+POLICY_VERSION = 2
 #: Version of how eligibility is assessed: an automated geometry-validation fail is advisory and a live confirmed
 #: finding about a source calculation excludes the record (``structure_selection.source_findings``). Version 2: each of
 #: those exclusions, and the rejected and deprecated review statuses, is a named default the request may lift, and the
@@ -58,7 +58,9 @@ ASSESSMENT_SEMANTICS = new_current_only_registry(
 #: calculation (version 4 matched level of theory and software through any, independently). A decision recorded
 #: under version 4 means something else and is not replayable.
 #: Version 6: the population records ``reference_tier`` (the reference-tier records left out) and its counts exclude them.
-MANIFEST_FORMAT_VERSION = 6
+#: Version 7: the request names the ordering applied, each candidate records its method group and the T1 flag the ordering
+#: read, and the decision records the ordering with its rules and the rule that decided.
+MANIFEST_FORMAT_VERSION = 7
 MANIFEST_FORMAT_NAME = "thermo_selection_manifest"
 MANIFEST_FORMATS = new_format_registry(
     "thermo_selection_manifest_formats", MANIFEST_FORMAT_NAME, MANIFEST_FORMAT_VERSION
@@ -83,6 +85,8 @@ class H298Request:
         refused for an equilibrium target.
     :param min_review_status: Optional caller floor; the read-profile floor is applied on top.
     :param admin_policy: Administrative order of the eligible candidates. Display order, never a method preference.
+    :param ordering: The stored ordering applied to the eligible candidates; ``None`` applies none, and several eligible
+        candidates are then incomparable alternatives in display order.
     :param max_candidates: Population cap; the endpoint contract is 500.
     :param filters: The caller's filters, applied before eligibility.
     :param eligibility: The eligibility defaults the caller lifted.
@@ -94,6 +98,7 @@ class H298Request:
     conformer_group_id: int | None = None
     min_review_status: RecordReviewStatus | None = None
     admin_policy: SelectionPolicy = SelectionPolicy.default
+    ordering: OrderingSpec | None = None
     max_candidates: int = MAX_CANDIDATES
     filters: ThermoFilters = field(default_factory=ThermoFilters)
     eligibility: Eligibility = field(default_factory=Eligibility)
@@ -144,6 +149,9 @@ class NormalizedCandidate:
         ``None`` when no target is declared.
     :param linked_recipe_keys: Catalogue keys of the named composite methods the record's own
         declared energy level and own source calculations carry. Empty when none does.
+    :param method_group: The method group of the record's own energy level (``MethodGroup``).
+    :param t1_above_closed_shell_threshold: A ``cc_benchmark`` record whose energy calculation carries the closed-shell T1
+        warning's condition; the one fact that moves it down inside a stored ordering.
     """
 
     thermo_ref: str
@@ -159,6 +167,8 @@ class NormalizedCandidate:
     protocol: dict[str, Any] | None
     linked_recipe_keys: tuple[str, ...] = ()
     target_declared_by: str | None = None
+    method_group: str = "unclassified"
+    t1_above_closed_shell_threshold: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -174,6 +184,8 @@ class NormalizedCandidate:
             "protocol_state": self.protocol_state,
             "protocol": self.protocol,
             "linked_recipe_keys": list(self.linked_recipe_keys),
+            "method_group": self.method_group,
+            "t1_above_closed_shell_threshold": self.t1_above_closed_shell_threshold,
             # Added only when a target is declared, so a record with none keeps the manifest it had.
             **({"target_declared_by": self.target_declared_by} if self.target_declared_by is not None else {}),
         }
@@ -194,6 +206,8 @@ class NormalizedCandidate:
             protocol=raw["protocol"],
             linked_recipe_keys=tuple(raw["linked_recipe_keys"]),
             target_declared_by=raw.get("target_declared_by"),
+            method_group=raw["method_group"],
+            t1_above_closed_shell_threshold=bool(raw["t1_above_closed_shell_threshold"]),
         )
 
 
@@ -250,7 +264,11 @@ class CandidateAssessment:
 
 @dataclass(frozen=True)
 class Decision:
-    """The ordering engine's verdict over a set of eligible candidates (public refs only)."""
+    """The ordering engine's verdict over a set of eligible candidates (public refs only).
+
+    ``ordering`` is the stored ordering that was applied (``None`` when none was) and ``decided_by`` the rule that put
+    the selected candidate ahead of the next tier (``None`` unless the outcome is ``first_under_ordering``).
+    """
 
     outcome: Outcome
     selected_ref: str | None
@@ -258,6 +276,8 @@ class Decision:
     fronts: tuple[tuple[str, ...], ...]
     administrative_order: tuple[str, ...]
     administrative_first: dict[str, str] | None
+    ordering: OrderingSpec | None = None
+    decided_by: dict[str, str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -267,6 +287,8 @@ class Decision:
             "fronts": [list(f) for f in self.fronts],
             "administrative_order": list(self.administrative_order),
             "administrative_first": self.administrative_first,
+            "ordering": self.ordering.to_record() if self.ordering is not None else None,
+            "decided_by": dict(self.decided_by) if self.decided_by is not None else None,
         }
 
 

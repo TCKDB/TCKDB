@@ -48,6 +48,7 @@ from app.schemas.reads.scientific_thermo_selection import (
     ThermoSelectionDisclosures,
     ThermoSelectionExcluded,
     ThermoSelectionMode,
+    ThermoSelectionOrderingInfo,
     ThermoSelectionOutcome,
     ThermoSelectionPick,
     ThermoSelectionPolicy,
@@ -68,8 +69,19 @@ from app.services.scientific_read.handles import (
     resolve_species_entry_handle,
 )
 from app.services.scientific_read.profile import current_read_profile
+from app.services.selection_kernel import OrderingSpec
+from app.services.selection_kernel.ordering import rule_values
 from app.services.selection_kernel.requested import Eligibility, answer_steps
-from app.services.thermo_selection.models import MAX_CANDIDATES, H298Request, H298Selection, Outcome, ThermoFilters
+from app.services.selection_orderings import resolve_ordering
+from app.services.thermo_selection.engine import ordered_node
+from app.services.thermo_selection.models import (
+    MAX_CANDIDATES,
+    H298Request,
+    H298Selection,
+    NormalizedCandidate,
+    Outcome,
+    ThermoFilters,
+)
 from app.services.thermo_selection.service import select_h298
 
 #: The eligibility defaults a thermo selection applies, in the order the answer lists them.
@@ -129,7 +141,9 @@ def run_selection(
     group that took its members, the ref that was asked for (otherwise ``None``).
 
     Every policy is administrative: it orders by review status and deposition time exactly as the browse
-    endpoints do. The population cap is the service's fixed 500; it is not a request field.
+    endpoints do, and decides nothing but the display order. The ordering the request names (the instance default when
+    it names none) is what orders the eligible candidates. The population cap is the service's fixed 500; it is not a
+    request field.
 
     The session must be a read-only snapshot (see ``get_snapshot_db``), and this insists on it: a session that is
     not one (``get_db``'s, say, if a route were wired to it by mistake) raises ``SnapshotNotConsistentError`` instead
@@ -146,12 +160,14 @@ def run_selection(
         survivor = forwarded_group_id(session, group_id)
         if survivor != group_id:
             group_id, forwarded_from = survivor, requested_ref
+    ordering = resolve_ordering(session, body.ordering)
     request = H298Request(
         target_kind=body.target.kind,
         conformer_group_id=group_id,
         forwarded_from_conformer_group_ref=forwarded_from,
         min_review_status=body.min_review_status,
         admin_policy=_admin_policy(body.policy),
+        ordering=ordering,
         filters=ThermoFilters(
             model_kind=body.filters.model_kind.value if body.filters.model_kind is not None else None,
             **body.filters.source_filter_values(),
@@ -217,6 +233,10 @@ def _pick(manifest: dict[str, Any], mode: ThermoSelectionMode) -> ThermoSelectio
         return ThermoSelectionPick(
             thermo_ref=decision["selected_ref"], basis=outcome, administrative=False, explanation=decision["basis"]
         )
+    if outcome == Outcome.first_under_ordering.value:
+        return ThermoSelectionPick(
+            thermo_ref=decision["selected_ref"], basis=outcome, administrative=False, explanation=decision["basis"]
+        )
     first = decision["administrative_first"]
     if outcome == Outcome.incomparable_alternatives.value and mode is ThermoSelectionMode.first and first:
         return ThermoSelectionPick(
@@ -238,6 +258,10 @@ def build_response(
     floor, statuses = _effective_floor(manifest, body.min_review_status)
     population = manifest["population"]
     disclosures = manifest.get("disclosures", {})
+    ordering = OrderingSpec.from_record(decision["ordering"]) if decision and decision.get("ordering") else None
+    tier_of = (
+        {ref: position for position, tier in enumerate(decision["fronts"], start=1) for ref in tier} if decision else {}
+    )
     candidates = [
         ThermoSelectionCandidate(
             thermo_ref=c["thermo_ref"],
@@ -252,6 +276,10 @@ def build_response(
             protocol_state=c["protocol_state"],
             protocol=c["protocol"],
             linked_recipe_keys=c["linked_recipe_keys"],
+            ordering_values=(
+                rule_values(ordered_node(NormalizedCandidate.from_dict(c)), ordering.rules) if ordering is not None else {}
+            ),
+            ordering_tier=tier_of.get(c["thermo_ref"]),
             applicability=c["assessment"]["applicability"],
             blocked_by=c["eligibility"]["blocked_by"],
             passed_only_by_override=c["eligibility"]["passed_only_by_override"],
@@ -276,6 +304,7 @@ def build_response(
                 kind=ThermoTargetKind(target["kind"]), conformer_group_ref=target["conformer_group_ref"]
             ),
             policy=body.policy,
+            ordering=ordering.ref if ordering is not None else None,
             result_mode=body.result_mode,
             min_review_status=body.min_review_status,
             filters=manifest["request"]["filters"],
@@ -285,6 +314,13 @@ def build_response(
         policy=ThermoSelectionPolicyInfo(
             name=manifest["policy"]["name"],
             version=manifest["policy"]["version"],
+        ),
+        ordering=(
+            ThermoSelectionOrderingInfo(
+                ordering_ref=ordering.ref, name=ordering.name, version=ordering.version, rules_digest=ordering.rules_digest
+            )
+            if ordering is not None
+            else None
         ),
         outcome=ThermoSelectionOutcome(manifest["outcome"]),
         basis=_basis(selection, decision),

@@ -96,8 +96,8 @@ def test_an_older_g4_and_a_newer_g3_are_the_same_answer_through_all_three(client
     g4, g3 = _seed(db_session, methane)
     api, via_sdk, via_mcp = _three_ways(client, sdk, mcp, methane, target=EQ)
     assert api == via_sdk == via_mcp
-    assert api["outcome"] == "incomparable_alternatives" and api["selection"] is None
-    assert api["fronts"] == [[g3.public_ref, g4.public_ref]]
+    assert api["outcome"] == "first_under_ordering" and api["selection"]["thermo_ref"] == g3.public_ref
+    assert api["fronts"] == [[g3.public_ref], [g4.public_ref]]
     # Provenance rides along unchanged: each candidate's declared protocol.
     assert {c["thermo_ref"]: c["protocol"]["recipe"]["name"] for c in api["candidates"]} == {
         g4.public_ref: "g4", g3.public_ref: "g3",
@@ -106,10 +106,11 @@ def test_an_older_g4_and_a_newer_g3_are_the_same_answer_through_all_three(client
 
 def test_an_administrative_first_pick_is_labelled_the_same_way_through_all_three(client, sdk, mcp, db_session, methane):
     make_thermo(db_session, methane, proto=protocol("g3"), age_days=3)
-    newer = make_thermo(db_session, methane, proto=protocol("g3"), age_days=1)
+    make_thermo(db_session, methane, proto=protocol("g3"), age_days=3)
     api, via_sdk, via_mcp = _three_ways(client, sdk, mcp, methane, target=EQ, result_mode="first")
     assert api == via_sdk == via_mcp
-    assert api["selection"]["thermo_ref"] == newer.public_ref and api["selection"]["administrative"] is True
+    assert api["outcome"] == "incomparable_alternatives"
+    assert api["selection"]["thermo_ref"] == api["administrative_order"][0] and api["selection"]["administrative"] is True
 
 
 def test_the_curated_profile_and_policy_choices_agree_through_all_three(client, sdk, mcp, db_session, methane):

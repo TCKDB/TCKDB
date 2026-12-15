@@ -23,7 +23,7 @@ from app.schemas.reads.scientific_common import REVIEW_FLOOR_ORDER, SelectionPol
 from app.services.manifest_formats import manifest_header, read_manifest_format
 from app.services.scientific_read.common import check_read_profile_block, read_profile_block
 from app.services.scientific_read.reference_tier import selection_reference_block
-from app.services.selection_kernel import Applicability
+from app.services.selection_kernel import Applicability, OrderingRecordError, OrderingSpec
 from app.services.selection_kernel.assessment_semantics import (
     UnsupportedAssessmentSemantics,
     check_supported,
@@ -97,6 +97,7 @@ def build_manifest(
             "min_review_status": request.min_review_status.value if request.min_review_status else None,
             "effective_review_statuses": sorted((s.value for s in effective_statuses), key=lambda v: _rank(v)),
             "administrative_policy": request.admin_policy.value,
+            "ordering_ref": request.ordering.ref if request.ordering is not None else None,
             "filters": request.filters.to_record(),
             "eligibility": request.eligibility.to_record(),
             "max_candidates": cap,
@@ -176,8 +177,30 @@ def replay_decision(manifest: dict[str, Any]) -> dict[str, Any]:
             )
     _check_funnel(manifest)
     eligible = [NormalizedCandidate.from_dict(c) for c in manifest["candidates"] if c["eligible"]]
-    decision = decide(eligible, admin_policy=SelectionPolicy(manifest["request"]["administrative_policy"]))
+    ordering = _recorded_ordering(manifest)
+    decision = decide(
+        eligible, admin_policy=SelectionPolicy(manifest["request"]["administrative_policy"]), ordering=ordering
+    )
     return decision.to_dict()
+
+
+def _recorded_ordering(manifest: dict[str, Any]) -> OrderingSpec | None:
+    """The ordering the decision recorded, read back under this registry's rule vocabulary; refused when it cannot be
+    honoured (an unknown vocabulary version, rules the vocabulary refuses, rules that do not match their digest) or when
+    the request names a different ordering than the decision records."""
+    recorded = manifest["decision"].get("ordering")
+    named = manifest["request"].get("ordering_ref")
+    if recorded is None:
+        if named is not None:
+            raise ReplayError("the request names an ordering the decision does not record")
+        return None
+    try:
+        spec = OrderingSpec.from_record(recorded)
+    except OrderingRecordError as exc:
+        raise ReplayError(str(exc)) from exc
+    if named != spec.ref:
+        raise ReplayError("the request names a different ordering than the decision records")
+    return spec
 
 
 def _check_funnel(manifest: dict[str, Any]) -> None:

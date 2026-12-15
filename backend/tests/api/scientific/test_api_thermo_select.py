@@ -68,27 +68,40 @@ def code(response) -> str:
 # -- the headline: no method outranks another, end to end -------------------------------------------------
 
 
-def test_an_older_g4_and_a_newer_g3_are_incomparable_and_listed_in_display_order_like_browse(
+def test_a_g4_and_a_g3_deposited_together_tie_and_are_listed_in_display_order_like_browse(
     client, db_session, methane
 ):
-    old_g4 = g4(db_session, methane, age_days=500, status=S.approved)
-    new_g3 = g3(db_session, methane, age_days=1, status=S.approved)
+    first = g4(db_session, methane, age_days=1, status=S.approved)
+    second = g3(db_session, methane, age_days=1, status=S.approved)
 
     browse = client.get(f"/api/v1/scientific/species-entries/{methane.public_ref}/thermo")
     assert browse.status_code == 200
-    assert browse.json()["records"][0]["thermo_ref"] == new_g3.public_ref
+    browse_order = [r["thermo_ref"] for r in browse.json()["records"]]
 
     response = post(client, methane)
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["outcome"] == "incomparable_alternatives"
     assert body["selection"] is None
-    assert body["fronts"] == [[new_g3.public_ref, old_g4.public_ref]]  # one front, newest deposited first
-    assert body["administrative_order"] == [new_g3.public_ref, old_g4.public_ref]
-    assert body["policy"] == {"name": "h298_selection", "version": 1}
+    assert len(body["fronts"]) == 1 and set(body["fronts"][0]) == {first.public_ref, second.public_ref}
+    assert body["administrative_order"] == browse_order
+    assert body["policy"] == {"name": "h298_selection", "version": 2}
     for dead in ("relations", "rule_matches"):
         assert dead not in body
     assert "rules" not in body["policy"]
+
+
+def test_the_protocol_label_never_ranks_so_the_default_ordering_separates_g4_and_g3_only_by_deposition(
+    client, db_session, methane
+):
+    old_g4 = g4(db_session, methane, age_days=500, status=S.approved)
+    new_g3 = g3(db_session, methane, age_days=1, status=S.approved)
+    body = post(client, methane).json()
+    assert body["outcome"] == "first_under_ordering"
+    assert body["fronts"] == [[new_g3.public_ref], [old_g4.public_ref]]
+    assert body["ordering"]["name"] == "tckdb_default" and body["ordering"]["version"] == 1
+    assert [c["ordering_values"]["method_group"] for c in body["candidates"]] == ["unclassified", "unclassified"]
+    assert body["selection"]["thermo_ref"] == new_g3.public_ref and body["selection"]["administrative"] is False
 
 
 def test_the_response_echoes_the_normalised_request_and_the_effective_floor(client, db_session, methane):
@@ -109,7 +122,7 @@ def test_the_response_echoes_the_normalised_request_and_the_effective_floor(clie
 
 def test_incomparable_alternatives(client, db_session, methane):
     a = g3(db_session, methane, age_days=3)
-    b = g3(db_session, methane, age_days=1)
+    b = g3(db_session, methane, age_days=3)
     body = post(client, methane).json()
     assert body["outcome"] == "incomparable_alternatives"
     assert body["selection"] is None
@@ -204,15 +217,15 @@ def test_the_outcome_vocabulary_is_the_services_vocabulary_without_the_refusal()
 # -- result mode: an administrative pick says so ---------------------------------------------------------
 
 
-def test_first_picks_administratively_among_unranked_alternatives_and_says_so(client, db_session, methane):
-    older = g3(db_session, methane, age_days=3, status=S.approved)
-    newer = g3(db_session, methane, age_days=1, status=S.approved)
+def test_first_picks_administratively_among_tied_alternatives_and_says_so(client, db_session, methane):
+    a = g3(db_session, methane, age_days=3, status=S.approved)
+    b = g3(db_session, methane, age_days=3, status=S.approved)
     first = post(client, methane, {**EQUILIBRIUM, "result_mode": "first"}).json()
     assert first["outcome"] == "incomparable_alternatives"
-    assert first["selection"]["thermo_ref"] == newer.public_ref
+    assert first["selection"]["thermo_ref"] == first["administrative_order"][0]
     assert first["selection"]["basis"] == "administrative_first" and first["selection"]["administrative"] is True
     assert "not a claim" in first["selection"]["explanation"]
-    assert older.public_ref in first["fronts"][0]
+    assert set(first["fronts"][0]) == {a.public_ref, b.public_ref}
 
     every = post(client, methane).json()  # mode "all" never makes the administrative pick for the caller
     assert every["selection"] is None
@@ -225,19 +238,19 @@ def test_first_on_a_sole_candidate_is_not_administrative(client, db_session, met
     assert body["selection"]["basis"] == "sole_eligible_candidate" and body["selection"]["administrative"] is False
 
 
-def test_first_among_alternatives_is_labelled_administrative_and_not_a_method_claim(client, db_session, methane):
+def test_first_under_an_ordering_names_the_rule_and_is_not_administrative(client, db_session, methane):
     g4(db_session, methane, age_days=500)
     newer = g3(db_session, methane, age_days=1)
     body = post(client, methane, {**EQUILIBRIUM, "result_mode": "first"}).json()
-    assert body["outcome"] == "incomparable_alternatives"
+    assert body["outcome"] == "first_under_ordering"
     assert body["selection"]["thermo_ref"] == newer.public_ref
-    assert body["selection"]["basis"] == "administrative_first" and body["selection"]["administrative"] is True
-    assert "not a claim" in body["selection"]["explanation"]
+    assert body["selection"]["basis"] == "first_under_ordering" and body["selection"]["administrative"] is False
+    assert "tckdb_default v1" in body["selection"]["explanation"] and "deposited at" in body["selection"]["explanation"]
 
 
 @pytest.mark.parametrize("policy", ["default", "most_reviewed", "latest"])
 def test_every_policy_is_administrative_and_ranks_no_method(client, db_session, methane, policy):
-    g4(db_session, methane, age_days=500)
+    g4(db_session, methane, age_days=1)
     g3(db_session, methane, age_days=1)
     body = post(client, methane, {**EQUILIBRIUM, "policy": policy}).json()
     assert body["outcome"] == "incomparable_alternatives" and len(body["fronts"]) == 1
@@ -248,13 +261,17 @@ def test_the_method_preferred_policy_is_retired(client, methane):
     assert response.status_code == 422
 
 
-def test_latest_and_most_reviewed_order_differently(client, db_session, methane):
+def test_latest_and_most_reviewed_set_the_display_order_and_the_ordering_still_picks_the_approved_record(
+    client, db_session, methane
+):
     approved_old = g3(db_session, methane, age_days=9, status=S.approved)
     fresh = g3(db_session, methane, age_days=1, status=S.not_reviewed)
     latest = post(client, methane, {**EQUILIBRIUM, "policy": "latest", "result_mode": "first"}).json()
     reviewed = post(client, methane, {**EQUILIBRIUM, "policy": "most_reviewed", "result_mode": "first"}).json()
-    assert latest["selection"]["thermo_ref"] == fresh.public_ref
-    assert reviewed["selection"]["thermo_ref"] == approved_old.public_ref
+    assert latest["administrative_order"] == [fresh.public_ref, approved_old.public_ref]
+    assert reviewed["administrative_order"] == [approved_old.public_ref, fresh.public_ref]
+    for body in (latest, reviewed):  # review rank is a rule of the ordering, so the display policy cannot change the pick
+        assert body["outcome"] == "first_under_ordering" and body["selection"]["thermo_ref"] == approved_old.public_ref
 
 
 # -- refusals ---------------------------------------------------------------------------------------------
@@ -392,8 +409,8 @@ def test_the_callers_floor_changes_eligibility_and_lists_what_it_excluded(client
         {"thermo_ref": pending.public_ref, "review_status": "under_review", "reason": "below_review_floor"}
     ]
     assert body["disclosures"]["excluded_by_review_withheld"] is False
-    # Without the floor both compete: the floor, not the timestamp, decided the result above.
-    assert post(client, methane).json()["outcome"] == "incomparable_alternatives"
+    # Without the floor both compete: the floor, not the ordering, decided the result above.
+    assert post(client, methane).json()["outcome"] == "first_under_ordering"
 
 
 def test_rejected_and_deprecated_never_compete_and_are_listed_when_the_profile_has_no_floor(
@@ -453,8 +470,8 @@ def test_the_manifest_download_replays_to_the_decision_it_records(client, db_ses
     assert response.status_code == 200
     assert response.headers["content-disposition"].startswith("attachment;")
     manifest = response.json()
-    assert manifest["outcome"] == "incomparable_alternatives"
-    assert manifest["format"] == {"name": "thermo_selection_manifest", "version": 6}
+    assert manifest["outcome"] == "first_under_ordering"
+    assert manifest["format"] == {"name": "thermo_selection_manifest", "version": 7}
     assert replay_matches(manifest)
     assert replay_decision(manifest)["fronts"] == manifest["decision"]["fronts"]
     # The response and the download are one decision.
@@ -483,7 +500,7 @@ def test_a_curated_manifest_still_replays(client, db_session, methane):
 _ALLOWED_ID_SHAPED_KEYS: set[str] = set()
 
 
-_ALLOWED_REF_PREFIXES = {"thm", "spe", "cg", "calc"}
+_ALLOWED_REF_PREFIXES = {"thm", "spe", "cg", "calc", "ord"}
 
 
 def _keys(value):
@@ -522,7 +539,8 @@ def _assert_integers_are_pinned(doc, *, is_manifest, curated):
     """
     candidates = doc["candidates"]
     one = lambda values: set(values) == {1}  # noqa: E731  (a TCKDB-owned version is 1 unless pinned below)
-    pinned = {"candidates[].protocol.version": one}
+    pinned = {"candidates[].protocol.version": one, "ordering.version": one}
+    pinned["candidates[].ordering_tier"] = lambda v: all(n >= 1 for n in v)  # a tier number, from 1
     for path in (
         "policy.version", "policy.rules[].version", "relations.edges[].rule_version",
         "relations.overridden_edges[].rule_version", "relations.overridden_edges[].overridden_by_rule_version",
@@ -534,6 +552,7 @@ def _assert_integers_are_pinned(doc, *, is_manifest, curated):
         "decision.overridden_edges[].overridden_by_rule_version",
     ):
         pinned[path] = one
+    pinned["policy.version"] = lambda v: set(v) == {2}
     pinned["assessment_semantics.version"] = lambda v: set(v) == {2}
     pinned["assessment_semantics.evidence_rubric.version"] = lambda v: set(v) == {2}
     # Counts of candidates, never ids: the funnel says how many each step removed, and nothing says which.
@@ -552,7 +571,9 @@ def _assert_integers_are_pinned(doc, *, is_manifest, curated):
     if is_manifest:
         population = doc["population"]
         pinned.update({
-            "format.version": lambda v: v == [6],
+            "format.version": lambda v: v == [7],
+            "decision.ordering.version": one,
+            "decision.ordering.rule_vocabulary_version": one,
             "candidates[].id_rank": lambda v: sorted(v) == list(range(1, len(candidates) + 1)),
             "population.visible_candidates": lambda v: v == [len(candidates)],
             "population.assessed": lambda v: v == [len(candidates)],

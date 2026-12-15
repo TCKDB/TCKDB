@@ -30,7 +30,7 @@ from app.services.thermo_selection.models import (
     Outcome,
     Subject,
 )
-from tests.services.thermo_selection._support import cand, protocol
+from tests.services.thermo_selection._support import cand, protocol, seeded_ordering
 
 GOLDEN = Path(__file__).parent / "golden" / "h298_decisions.json"
 METHANE = Subject(
@@ -88,13 +88,45 @@ def _scenarios():
     ]
 
 
+def _ordered_scenarios():
+    """Populations decided under the seeded default ordering: each carries the method group of its energy level."""
+    ch3 = [
+        cand("xtb", group="semiempirical", age_days=0, id_rank=1),
+        cand("b3lyp", group="dft", age_days=1, id_rank=2),
+        cand("cbs-qb3", group="composite_unvalidated", age_days=2, id_rank=3),
+        cand("g4", group="composite_or_cc", age_days=3, id_rank=4),
+        cand("ccsdt-f12", group="cc_benchmark", age_days=4, id_rank=5),
+    ]
+    yield "ordered_ch3_style", ch3
+    yield "ordered_high_t1_below_multireference", [
+        cand("cc", group="cc_benchmark", t1=True, id_rank=1),
+        cand("mrci", group="multireference", id_rank=2),
+        cand("g4", group="composite_or_cc", id_rank=3),
+    ]
+    yield "ordered_review_rank_first", [
+        cand("approved-dft", group="dft", status=S.approved, id_rank=1),
+        cand("unreviewed-cc", group="cc_benchmark", status=S.not_reviewed, id_rank=2),
+    ]
+    yield "ordered_newest_inside_a_group", [
+        cand("old", group="dft", age_days=30, id_rank=1), cand("new", group="dft", age_days=1, id_rank=2)
+    ]
+    yield "ordered_full_tie", [cand("a", group="dft", id_rank=1), cand("b", group="dft", id_rank=2)]
+    yield "ordered_single", [cand("only", group="dft", id_rank=1)]
+    yield "ordered_empty", []
+
+
+def _decide(candidates, policy, *, ordered):
+    return engine.decide(candidates, admin_policy=policy, ordering=seeded_ordering() if ordered else None)
+
+
 def _generate():
     out = {"decisions": {}, "manifests": {}}
-    for name, candidates in _scenarios():
+    everything = [(n, c, False) for n, c in _scenarios()] + [(n, c, True) for n, c in _ordered_scenarios()]
+    for name, candidates, ordered in everything:
         for policy in SelectionPolicy:
-            out["decisions"][f"{name}/{policy.value}"] = engine.decide(candidates, admin_policy=policy).to_dict()
-    for name, candidates in _scenarios():
-        decision = engine.decide(candidates, admin_policy=SelectionPolicy.default)
+            out["decisions"][f"{name}/{policy.value}"] = _decide(candidates, policy, ordered=ordered).to_dict()
+    for name, candidates, ordered in everything:
+        decision = _decide(candidates, SelectionPolicy.default, ordered=ordered)
         rows = [
             (
                 c,
@@ -111,7 +143,9 @@ def _generate():
             for c in candidates
         ]
         manifest = build_manifest(
-            request=H298Request(target_kind=ThermoTargetKind.equilibrium_ensemble),
+            request=H298Request(
+                target_kind=ThermoTargetKind.equilibrium_ensemble, ordering=seeded_ordering() if ordered else None
+            ),
             conformer_group_ref=None,
             effective_statuses=[S.approved, S.not_reviewed],
             subject=METHANE,
@@ -152,13 +186,16 @@ def test_h298_decisions_and_manifests_match_the_golden():
 def test_the_golden_matrix_reaches_every_outcome_the_engine_can_give():
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
     seen = {d["outcome"] for d in golden["decisions"].values()}
-    assert len(golden["decisions"]) == 63  # 21 scenarios, three administrative policies each
+    assert len(golden["decisions"]) == 84  # 21 + 7 scenarios, three administrative policies each
     assert seen == {
         Outcome.incomparable_alternatives.value,
+        Outcome.first_under_ordering.value,
         Outcome.sole_eligible_candidate.value,
         Outcome.no_applicable_candidate.value,
     }
-    assert all(len(d["fronts"]) <= 1 for d in golden["decisions"].values())
+    # With no ordering the eligible candidates are one front; under the seeded default they are tiers.
+    assert all(len(d["fronts"]) <= 1 for k, d in golden["decisions"].items() if d["ordering"] is None)
+    assert any(len(d["fronts"]) > 1 for d in golden["decisions"].values() if d["ordering"] is not None)
     assert any(d["administrative_first"] for d in golden["decisions"].values())
     assert all(m.get("replay") == m["manifest"]["decision"] for m in golden["manifests"].values())
 
@@ -168,13 +205,13 @@ def test_a_manifest_made_under_the_old_format_or_policy_is_refused_not_re_answer
 
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
     manifest = golden["manifests"]["e1_g4_over_g3"]["manifest"]
-    assert manifest["format"] == {"name": "thermo_selection_manifest", "version": 6}
+    assert manifest["format"] == {"name": "thermo_selection_manifest", "version": 7}
     assert manifest["policy"] == {"name": POLICY_NAME, "version": POLICY_VERSION}
     old_format = json.loads(json.dumps(manifest))
     old_format["format"]["version"] = 1
     with pytest.raises(ReplayError, match="unknown manifest format"):
         replay_decision(old_format)
     old_policy = json.loads(json.dumps(manifest))
-    old_policy["policy"] = {"name": "h298_method_preferred", "version": 1}
-    with pytest.raises(ReplayError, match="this registry replays h298_selection version 1"):
+    old_policy["policy"] = {"name": "h298_selection", "version": 1}
+    with pytest.raises(ReplayError, match="this registry replays h298_selection version 2"):
         replay_decision(old_policy)
