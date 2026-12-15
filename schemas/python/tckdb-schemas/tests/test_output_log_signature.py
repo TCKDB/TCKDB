@@ -20,6 +20,14 @@ PYSCF_BANNER = (
     b"PySCF path  <pyscf_env>/lib/python3.11/site-packages/pyscf\n"
 )
 
+TERACHEM_BANNER = (
+    b"Startfile from command line: input.in\n\n"
+    b"       ***********************************************************\n"
+    b"       *                    TeraChem v1.9-2018.07-dev            *\n"
+    b"       *                 Hg Version: 83b657a651d5                *\n"
+    b"       ***********************************************************\n"
+)
+
 TRACEBACK = (
     b"Traceback (most recent call last):\n"
     b'  File "<pyscf_env>/lib/python3.11/site-packages/pyscf/gto/mole.py", line 2557, in build\n'
@@ -31,7 +39,7 @@ def test_the_window_is_four_kilobytes() -> None:
     assert OUTPUT_LOG_SIGNATURE_WINDOW == 4096
 
 
-def test_the_table_keeps_its_order_with_pyscf_last() -> None:
+def test_the_table_keeps_its_order_with_terachem_last() -> None:
     assert list(OUTPUT_LOG_SIGNATURES) == [
         "gaussian",
         "orca",
@@ -43,8 +51,10 @@ def test_the_table_keeps_its_order_with_pyscf_last() -> None:
         "cfour",
         "xtb",
         "pyscf",
+        "terachem",
     ]
     assert OUTPUT_LOG_SIGNATURES["pyscf"] == b"PySCF version"
+    assert OUTPUT_LOG_SIGNATURES["terachem"] == b"TeraChem v"
 
 
 @pytest.mark.parametrize("program", sorted(set(OUTPUT_LOG_SIGNATURES) - {"pyscf"}))
@@ -54,6 +64,14 @@ def test_each_program_is_recognised_by_its_signature(program) -> None:
 
 def test_a_pyscf_banner_is_recognised() -> None:
     assert output_log_program(PYSCF_BANNER) == "pyscf"
+
+
+def test_a_terachem_banner_is_recognised() -> None:
+    assert output_log_program(TERACHEM_BANNER) == "terachem"
+
+
+def test_the_terachem_match_is_case_sensitive() -> None:
+    assert output_log_program(b"terachem v1.9-2018.07-dev\n") is None
 
 
 def test_a_traceback_that_names_pyscf_files_is_not_a_log() -> None:
@@ -90,4 +108,10 @@ def test_every_accepted_program_has_a_display_name() -> None:
 def test_a_pyscf_log_without_a_reader_has_a_sentence_naming_pyscf() -> None:
     message = render_message("output_log_not_fully_read", {"program": "pyscf", "not_read": ["settings"]})
     assert "PySCF" in message
+    assert "calculation settings" in message
+
+
+def test_a_terachem_log_without_a_reader_has_a_sentence_naming_terachem() -> None:
+    message = render_message("output_log_not_fully_read", {"program": "terachem", "not_read": ["settings"]})
+    assert "TeraChem" in message
     assert "calculation settings" in message

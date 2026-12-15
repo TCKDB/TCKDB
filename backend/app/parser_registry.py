@@ -82,4 +82,5 @@ OUTPUT_LOG_READ_BY_PROGRAM: dict[str, frozenset[str]] = {
     "turbomole": frozenset(),
     "cfour": frozenset(),
     "pyscf": frozenset(),
+    "terachem": frozenset(),
 }

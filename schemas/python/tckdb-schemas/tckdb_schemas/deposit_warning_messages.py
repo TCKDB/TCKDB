@@ -1852,7 +1852,7 @@ def _basin_wide(context: Mapping[str, Any]) -> str | None:
 #: Display names of the programs whose output logs are accepted, keyed by the detector's code.
 OUTPUT_LOG_PROGRAMS: dict[str, str] = {
     code: CANONICAL_PROGRAM_NAMES[code]
-    for code in ("gaussian", "orca", "molpro", "psi4", "xtb", "qchem", "nwchem", "turbomole", "cfour", "pyscf")
+    for code in ("gaussian", "orca", "molpro", "psi4", "xtb", "qchem", "nwchem", "turbomole", "cfour", "pyscf", "terachem")
 }
 
 #: What an output log can leave unread, in the order a sentence lists it.

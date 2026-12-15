@@ -20,6 +20,8 @@ OUTPUT_LOG_SIGNATURES: dict[str, bytes] = {
     # PySCF prints its version in the system-info banner of ``dump_input`` (verbose 4 or above). ``dump_input`` writes
     # the running script first, so a log that opens with a script longer than the window is not recognised.
     "pyscf": b"PySCF version",
+    # TeraChem prints ``TeraChem v<version>`` in its boxed start-up banner.
+    "terachem": b"TeraChem v",
 }
 
 
