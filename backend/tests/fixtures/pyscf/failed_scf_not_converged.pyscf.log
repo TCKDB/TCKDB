@@ -1,0 +1,66 @@
+System: uname_result(system='Linux', node='<host>', release='<kernel>', version='<kernel build>', machine='x86_64')  Threads 2
+Python 3.11.15 | packaged by conda-forge | (main, Jun 11 2026, 03:34:02) [GCC 14.3.0]
+numpy 2.4.6  scipy 1.17.1  h5py 3.16.0
+Date: Tue Dec 15 16:39:45 2026
+PySCF version 2.13.1
+PySCF path  <pyscf_env>/lib/python3.11/site-packages/pyscf
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 3
+[INPUT] num. electrons = 10
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.130000000000 AA    0.000000000000   0.000000000000   0.245664396193 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.770000000000  -0.470000000000 AA    0.000000000000   1.455089115915  -0.888171278546 Bohr   0.0
+[INPUT]  3 H      0.000000000000  -0.770000000000  -0.470000000000 AA    0.000000000000  -1.455089115915  -0.888171278546 Bohr   0.0
+
+nuclear repulsion = 9.01718286484784
+number of shells = 5
+number of NR pGTOs = 21
+number of NR cGTOs = 7
+basis = sto-3g
+ecp = {}
+CPU time:         0.34
+
+
+******** <class 'pyscf.dft.rks.RKS'> ********
+method = RKS
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 1
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = <tmp>
+max_memory 2000 MB (current use 102 MB)
+XC library pyscf.dft.libxc version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018)
+XC functionals = b3lyp
+    P. J. Stephens, F. J. Devlin, C. F. Chabalowski, and M. J. Frisch.,  J. Phys. Chem. 98, 11623 (1994)
+radial grids: 
+    Treutler-Ahlrichs [JCP 102, 346 (1995); DOI:10.1063/1.469408] (M4) radial grids
+    
+becke partition: Becke, JCP 88, 2547 (1988); DOI:10.1063/1.454033
+pruning grids: <function nwchem_prune at 0x7f18fed0bf60>
+grids dens level: 3
+symmetrized grids: False
+atomic radii adjust function: <function treutler_atomic_radii_adjust at 0x7f18fed0bec0>
+small_rho_cutoff = 0
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+tot grids = 33704
+init E= -75.3032985385859
+  HOMO = -0.339302641913706  LUMO = 0.244856529871674
+cycle= 1 E= -75.2426281634758  delta_E= 0.0607  |g|= 0.454  |ddm|= 1.68
+SCF not converged.
+SCF energy = -75.2426281634758

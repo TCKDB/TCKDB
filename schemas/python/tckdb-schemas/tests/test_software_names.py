@@ -26,6 +26,8 @@ def test_every_spelling_of_qchem_is_stored_as_q_chem(spelling):
         ("molpro", "Molpro"),
         ("MOLPRO", "Molpro"),
         ("psi4", "Psi4"),
+        ("pyscf", "PySCF"),
+        ("PYSCF", "PySCF"),
         ("PSI4", "Psi4"),
         ("xtb", "xtb"),
         ("XTB", "xtb"),

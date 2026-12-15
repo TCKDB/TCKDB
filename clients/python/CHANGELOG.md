@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.280.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.216,<0.217`, which carries `output_log_program` for a producer to check an output log before sending it. No migration and no new environment variable.
+
 ## 0.279.0
 
 No client behaviour changed. Depends on `tckdb-schemas>=0.215,<0.216`, which carries `identity_key_of_smiles` and the SMILES reading for a producer to compute a species key. No migration and no new environment variable.

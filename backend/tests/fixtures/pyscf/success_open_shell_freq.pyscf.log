@@ -1,0 +1,103 @@
+System: uname_result(system='Linux', node='<host>', release='<kernel>', version='<kernel build>', machine='x86_64')  Threads 2
+Python 3.11.15 | packaged by conda-forge | (main, Jun 11 2026, 03:34:02) [GCC 14.3.0]
+numpy 2.4.6  scipy 1.17.1  h5py 3.16.0
+Date: Tue Dec 15 16:39:43 2026
+PySCF version 2.13.1
+PySCF path  <pyscf_env>/lib/python3.11/site-packages/pyscf
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 2
+[INPUT] num. electrons = 9
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 1
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.973800000000 AA    0.000000000000   0.000000000000   1.840215300101 Bohr   0.0
+
+nuclear repulsion = 4.34731740332717
+number of shells = 4
+number of NR pGTOs = 18
+number of NR cGTOs = 6
+basis = sto-3g
+ecp = {}
+CPU time:         0.33
+
+
+******** <class 'pyscf.dft.uks.UKS'> ********
+method = UKS
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = <tmp>
+max_memory 2000 MB (current use 102 MB)
+number electrons alpha = 5  beta = 4
+XC library pyscf.dft.libxc version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018)
+XC functionals = b3lyp
+    P. J. Stephens, F. J. Devlin, C. F. Chabalowski, and M. J. Frisch.,  J. Phys. Chem. 98, 11623 (1994)
+radial grids: 
+    Treutler-Ahlrichs [JCP 102, 346 (1995); DOI:10.1063/1.469408] (M4) radial grids
+    
+becke partition: Becke, JCP 88, 2547 (1988); DOI:10.1063/1.454033
+pruning grids: <function nwchem_prune at 0x7f81ef9380e0>
+grids dens level: 3
+symmetrized grids: False
+atomic radii adjust function: <function treutler_atomic_radii_adjust at 0x7f81ef938040>
+small_rho_cutoff = 0
+Set gradient conv threshold to 3.16228e-05
+tot grids = 23896
+init E= -74.5569302313015
+  alpha nocc = 5  HOMO = -0.292007026329768  LUMO = 0.30516615216725
+
+WARN: beta  nocc = 4  HOMO -0.292007026329768 >= LUMO -0.292007026329768
+
+
+WARN: system HOMO -0.292007026329768 >= system LUMO -0.292007026329768
+
+cycle= 1 E= -74.6347741780532  delta_E= -0.0778  |g|= 0.161  |ddm|= 1.18
+  alpha nocc = 5  HOMO = -0.104440132675415  LUMO = 0.377691843355465
+  beta  nocc = 4  HOMO = -0.074315138400372  LUMO = 0.0888256062481214
+cycle= 2 E= -74.6534329287332  delta_E= -0.0187  |g|= 0.0803  |ddm|= 0.46
+  alpha nocc = 5  HOMO = -0.170771292698448  LUMO = 0.36787910086623
+  beta  nocc = 4  HOMO = -0.14011427011871  LUMO = 0.0238404087236725
+cycle= 3 E= -74.6588927092674  delta_E= -0.00546  |g|= 0.00288  |ddm|= 0.146
+  alpha nocc = 5  HOMO = -0.171138554334081  LUMO = 0.368125086847823
+  beta  nocc = 4  HOMO = -0.13986348216287  LUMO = 0.0241440541221998
+cycle= 4 E= -74.6589057113212  delta_E= -1.3e-05  |g|= 0.000649  |ddm|= 0.00735
+  alpha nocc = 5  HOMO = -0.171135117249998  LUMO = 0.368281387803821
+  beta  nocc = 4  HOMO = -0.139756225754822  LUMO = 0.0242692653253751
+cycle= 5 E= -74.6589066085019  delta_E= -8.97e-07  |g|= 7.68e-05  |ddm|= 0.0026
+  alpha nocc = 5  HOMO = -0.171137464683854  LUMO = 0.368309241636413
+  beta  nocc = 4  HOMO = -0.139756939601522  LUMO = 0.0242663900772295
+cycle= 6 E= -74.6589066218184  delta_E= -1.33e-08  |g|= 1.33e-06  |ddm|= 0.00039
+  alpha nocc = 5  HOMO = -0.17113876318679  LUMO = 0.368308613017309
+  beta  nocc = 4  HOMO = -0.139758233799139  LUMO = 0.0242650520444958
+cycle= 7 E= -74.658906621822  delta_E= -3.65e-12  |g|= 4.11e-07  |ddm|= 4.75e-06
+  alpha nocc = 5  HOMO = -0.171138756601741  LUMO = 0.368308646443739
+  beta  nocc = 4  HOMO = -0.139758228499672  LUMO = 0.02426505595541
+Extra cycle  E= -74.6589066218241  delta_E= -2.06e-12  |g|= 4.09e-07  |ddm|= 3.52e-06
+converged SCF energy = -74.6589066218241  <S^2> = 0.75101195  2S+1 = 2.0010117
+Numerical Hessian: atom 1 axis x displaced by +0.0050 Angstrom, E = -74.658907802515 Eh, SCF converged = True, cycles = 7
+Numerical Hessian: atom 1 axis x displaced by -0.0050 Angstrom, E = -74.658907802515 Eh, SCF converged = True, cycles = 7
+Numerical Hessian: atom 1 axis y displaced by +0.0050 Angstrom, E = -74.658907802515 Eh, SCF converged = True, cycles = 7
+Numerical Hessian: atom 1 axis y displaced by -0.0050 Angstrom, E = -74.658907802515 Eh, SCF converged = True, cycles = 7
+Numerical Hessian: atom 1 axis z displaced by +0.0050 Angstrom, E = -74.658082831811 Eh, SCF converged = True, cycles = 7
+Numerical Hessian: atom 1 axis z displaced by -0.0050 Angstrom, E = -74.659666621287 Eh, SCF converged = True, cycles = 7
+Numerical Hessian: atom 2 axis x displaced by +0.0050 Angstrom, E = -74.658907802515 Eh, SCF converged = True, cycles = 7
+Numerical Hessian: atom 2 axis x displaced by -0.0050 Angstrom, E = -74.658907802515 Eh, SCF converged = True, cycles = 7
+Numerical Hessian: atom 2 axis y displaced by +0.0050 Angstrom, E = -74.658907802515 Eh, SCF converged = True, cycles = 7
+Numerical Hessian: atom 2 axis y displaced by -0.0050 Angstrom, E = -74.658907802515 Eh, SCF converged = True, cycles = 7
+Numerical Hessian: atom 2 axis z displaced by +0.0050 Angstrom, E = -74.659666608938 Eh, SCF converged = True, cycles = 7
+Numerical Hessian: atom 2 axis z displaced by -0.0050 Angstrom, E = -74.658082079741 Eh, SCF converged = True, cycles = 7

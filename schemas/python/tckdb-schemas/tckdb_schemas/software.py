@@ -14,6 +14,7 @@ CANONICAL_PROGRAM_NAMES: dict[str, str] = {
     "molpro": "Molpro",
     "qchem": "Q-Chem",
     "psi4": "Psi4",
+    "pyscf": "PySCF",
     "xtb": "xtb",
     "nwchem": "NWChem",
     "turbomole": "TURBOMOLE",
