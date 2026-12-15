@@ -126,13 +126,13 @@ What each method needs to count as backed by calculations:
 | `method` | What backs it |
 | --- | --- |
 | `vrc_tst` | the MESS input (`files[].kind = "mess_input"`) and the flux file (`"vrc_flux"`, the two-column N(E) file the MESS input names, as MESS read it), with `mess_barrier_label` naming the barrier it belongs to; `sampling_level_of_theory`; `correction_level` (a level of theory, or `"none"` when no correction potential was used); `dynamical_correction_factor` (greater than 0, at most 1; `1.0` means none applied). A flux file alone is not a rate: without the MESS input it is not backed. The sampled energies are not asked for. The files are stored as text and are not parsed. |
-| `variational_tst_scan` | `path_coordinate` (`atom_indices`, the two atoms of the adduct the points are along, stated once) and at least two calculations of the path points, each a `reaction_path_point` source link of the adduct with its own `path_ordinal` and `path_coordinate_angstrom`. A relaxed scan along the bond may be linked as `reaction_path_scan`; it is an optional extra and does not back the rate. |
-| `phase_space_theory` | `potential_prefactor_au` and `potential_exponent` (above 2) of `V(r) = -C / r**n`, in atomic units; optional `tst_level` (`ej`, `e`, `t`, `j0`) and `prefactor_source` (`computed`, `literature`, `estimated`) |
+| `variational_tst_scan` | `path_coordinate` (`atom_indices`, the two atoms of the adduct the points are along, stated once; an atom the adduct does not have is refused) and at least two calculations of the path points, each a `reaction_path_point` source link of the adduct with its own `path_ordinal` and `path_coordinate_angstrom`. A relaxed scan along the bond may be linked as `reaction_path_scan`; it is an optional extra and does not back the rate. |
+| `phase_space_theory` | `potential_prefactor_au` and `potential_exponent` (above 2) of `V(r) = -C / r**n`, in atomic units; optional `tst_level` (`ej`, `e`, `t`, `j0`) and `prefactor_source` (`computed`, `literature`, `estimated`). An `estimated` prefactor is accepted and does not block approval; it is flagged with `kinetics_barrierless_prefactor_estimated` and the record's evidence carries `barrierless_rate_rests_on_estimated_potential`. |
 | `capture` | `capture_model` and `polarizability_angstrom3`; with `su_chesnavich` or `average_dipole_orientation` also `dipole_debye` |
 | `inverse_laplace_transform` | `high_pressure_kinetics_ref`: the public ref of the high-pressure-limit rate of the same reaction it started from. That rate has to be backed itself, and has to be deposited first. |
 
 Optional files, stored and never required: `vrc_sampling_template`, `vrc_tst_input`, `vrc_dividing_surfaces`,
-`vrc_structure_input`, `vrc_raw_flux` and, for any method, `mess_output`. Only `vrc_flux` carries a `mess_barrier_label`.
+`vrc_structure_input`, `vrc_raw_flux` and, for any method, `mess_output`. Only `vrc_flux` carries a `mess_barrier_label`, and the flux files of one rate name one label: one rate is one barrierless channel.
 `sampling_relative_error` (greater than 0, one sigma as a fraction) states the Monte Carlo uncertainty of a VRC-TST rate.
 
 ### The symmetry factor
@@ -146,7 +146,8 @@ fragments. A stated value equal to the product, or to the product divided by the
 is accepted as is; any other value is accepted with `kinetics_barrierless_symmetry_factor_mismatch`, and the record is not
 held back (the facet term holds only for facets equivalent by symmetry, and samplers differ). Producers call the same check
 before the POST: `tckdb_schemas.barrierless_symmetry.barrierless_symmetry_warnings`. A factor stated without its parts is
-refused (`kinetics_barrierless_symmetry_incomplete`).
+refused (`kinetics_barrierless_symmetry_incomplete`), and so are parts that contradict each other: more `facets_sampled` than
+`facets_total`, or `identical_fragments` with different symmetry numbers (`kinetics_barrierless_symmetry_contradiction`).
 
 ```json
 {

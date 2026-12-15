@@ -486,7 +486,7 @@ RENDERED: dict[str, str] = {
     ),
     "kinetics_barrierless_symmetry_factor_mismatch": (
         "The symmetry factor given to the master-equation program for this rate with no saddle point is neither the "
-        "product of the fragments' symmetry numbers (with the facet term for VRC-TST) nor that product divided by the "
+        "product of the symmetry numbers of the fragments (with the facet term for VRC-TST) nor that product divided by the "
         "dynamical correction factor. The rate was stored as deposited and is not held back for this: the facet term "
         "holds only for symmetry-equivalent facets, and samplers differ in their conventions."
     ),
@@ -494,6 +494,11 @@ RENDERED: dict[str, str] = {
         "This rate with no saddle point is stated as capture, and no species of its reaction is charged. The capture "
         "models (Langevin, Su-Chesnavich, average dipole orientation) describe an ion and a neutral molecule. The rate "
         "was stored as deposited and is not held back for this."
+    ),
+    "kinetics_barrierless_prefactor_estimated": (
+        "The potential prefactor of this phase-space-theory rate is stated as estimated, not computed or taken from "
+        "the literature. The rate rests on an estimated model potential. The rate was stored as deposited and is not "
+        "held back for this."
     ),
     # -- provenance gaps ----------------------------------------------------------------------------------------
     "missing_literature_provenance": (
@@ -1863,7 +1868,7 @@ def _barrierless_symmetry_mismatch(context: Mapping[str, Any]) -> str | None:
     against = f"{product:.6g}" if folded is None else f"{product:.6g}, or {folded:.6g} with the dynamical correction factor folded in"
     within = "" if tolerance is None else f" (relative tolerance {tolerance:g})"
     return (
-        f"The symmetry factor given to the master-equation program is {stated:.6g}; the fragments' symmetry numbers "
+        f"The symmetry factor given to the master-equation program is {stated:.6g}; the symmetry numbers of the fragments "
         f"imply {against}{within}. The rate was stored as deposited and is not held back for this: the facet term "
         "holds only for symmetry-equivalent facets, and samplers differ in their conventions."
     )

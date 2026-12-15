@@ -558,23 +558,23 @@ class KineticsBarrierlessTreatment(Base):
         ),
         CheckConstraint(
             "dynamical_correction_factor IS NULL OR (dynamical_correction_factor > 0 AND dynamical_correction_factor <= 1)",
-            name="dynamical_correction_factor_in_unit_interval",
+            name="correction_factor_in_range",
         ),
         CheckConstraint(
             "sampling_relative_error IS NULL OR sampling_relative_error > 0", name="sampling_relative_error_gt_0"
         ),
         CheckConstraint(
             "correction_none IS NULL OR (correction_none AND correction_level_of_theory_id IS NULL)",
-            name="correction_none_excludes_a_level",
+            name="correction_none_no_level",
         ),
         CheckConstraint(
             "(fragment_symmetry_number_a IS NULL) = (fragment_symmetry_number_b IS NULL)",
-            name="fragment_symmetry_numbers_together",
+            name="sigma_numbers_together",
         ),
         CheckConstraint(
             "(fragment_symmetry_number_a IS NULL OR fragment_symmetry_number_a >= 1) "
             "AND (fragment_symmetry_number_b IS NULL OR fragment_symmetry_number_b >= 1)",
-            name="fragment_symmetry_numbers_ge_1",
+            name="sigma_numbers_ge_1",
         ),
         CheckConstraint("(facets_sampled IS NULL) = (facets_total IS NULL)", name="facets_together"),
         CheckConstraint(
@@ -583,19 +583,19 @@ class KineticsBarrierlessTreatment(Base):
         ),
         CheckConstraint(
             "master_equation_symmetry_factor IS NULL OR master_equation_symmetry_factor > 0",
-            name="master_equation_symmetry_factor_gt_0",
+            name="me_symmetry_factor_gt_0",
         ),
         CheckConstraint(
             "pst_potential_prefactor_au IS NULL OR pst_potential_prefactor_au > 0", name="pst_prefactor_gt_0"
         ),
         CheckConstraint("pst_potential_exponent IS NULL OR pst_potential_exponent > 2", name="pst_exponent_gt_2"),
         CheckConstraint(
-            "(path_coordinate_atom_1 IS NULL) = (path_coordinate_atom_2 IS NULL)", name="path_coordinate_atoms_together"
+            "(path_coordinate_atom_1 IS NULL) = (path_coordinate_atom_2 IS NULL)", name="path_atoms_together"
         ),
         CheckConstraint(
             "path_coordinate_atom_1 IS NULL OR (path_coordinate_atom_1 >= 1 AND path_coordinate_atom_2 >= 1 "
             "AND path_coordinate_atom_1 <> path_coordinate_atom_2)",
-            name="path_coordinate_atoms_are_two_atoms",
+            name="path_atoms_are_two_atoms",
         ),
         CheckConstraint(
             "capture_polarizability_angstrom3 IS NULL OR capture_polarizability_angstrom3 > 0",
@@ -604,7 +604,7 @@ class KineticsBarrierlessTreatment(Base):
         CheckConstraint("capture_dipole_debye IS NULL OR capture_dipole_debye >= 0", name="capture_dipole_ge_0"),
         CheckConstraint(
             "high_pressure_kinetics_id IS NULL OR high_pressure_kinetics_id <> kinetics_id",
-            name="high_pressure_kinetics_is_another_record",
+            name="hp_kinetics_not_self",
         ),
         CheckConstraint(
             "method::text = 'vrc_tst' OR num_nonnulls(sampling_level_of_theory_id, correction_level_of_theory_id, "
@@ -614,25 +614,25 @@ class KineticsBarrierlessTreatment(Base):
         CheckConstraint(
             "method::text IN ('vrc_tst', 'phase_space_theory') OR num_nonnulls(fragment_symmetry_number_a, "
             "fragment_symmetry_number_b, identical_fragments, master_equation_symmetry_factor) = 0",
-            name="symmetry_fields_only_for_vrc_tst_and_phase_space_theory",
+            name="symmetry_only_vrc_and_pst",
         ),
         CheckConstraint(
             "method::text = 'phase_space_theory' OR num_nonnulls(pst_potential_prefactor_au, "
             "pst_potential_exponent, pst_tst_level, pst_prefactor_source) = 0",
-            name="pst_fields_only_for_phase_space_theory",
+            name="pst_fields_only_for_pst",
         ),
         CheckConstraint(
             "method::text = 'variational_tst_scan' OR num_nonnulls(path_coordinate_atom_1, path_coordinate_atom_2) = 0",
-            name="path_coordinate_only_for_variational_tst_scan",
+            name="path_only_for_vtst_scan",
         ),
         CheckConstraint(
             "method::text = 'capture' OR num_nonnulls(capture_model, capture_polarizability_angstrom3, "
             "capture_dipole_debye) = 0",
-            name="capture_fields_only_for_capture",
+            name="capture_only_for_capture",
         ),
         CheckConstraint(
             "method::text = 'inverse_laplace_transform' OR high_pressure_kinetics_id IS NULL",
-            name="high_pressure_kinetics_only_for_ilt",
+            name="hp_kinetics_only_for_ilt",
         ),
     )
 
@@ -706,7 +706,7 @@ class KineticsSourceCalculation(Base):
         CheckConstraint(
             "(role::text = 'reaction_path_point' AND path_ordinal IS NOT NULL AND path_coordinate_angstrom IS NOT NULL) "
             "OR (role::text <> 'reaction_path_point' AND path_ordinal IS NULL AND path_coordinate_angstrom IS NULL)",
-            name="path_point_fields_with_path_point_role",
+            name="path_fields_with_point_role",
         ),
         CheckConstraint(
             "(path_ordinal IS NULL OR path_ordinal >= 1) AND "

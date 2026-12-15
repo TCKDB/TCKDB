@@ -177,6 +177,7 @@ REGISTER_ENTRY: dict[str, int] = {
     "kinetics_barrierless_path_coordinate_not_stated": 108,
     "kinetics_barrierless_symmetry_factor_mismatch": 109,
     "kinetics_barrierless_capture_without_charged_fragment": 108,
+    "kinetics_barrierless_prefactor_estimated": 108,
     "thermo_target_not_stated": 93,
     "thermo_enthalpy_reference_not_stated": 94,
 }

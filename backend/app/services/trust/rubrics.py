@@ -33,6 +33,7 @@ from app.db.models.common import (
     EnergyCorrectionSchemeKind,
     KineticsCalculationRole,
     KineticsModelKind,
+    PstPrefactorSource,
     RateTreatment,
     ReactionRole,
     ScientificOriginKind,
@@ -773,6 +774,23 @@ def _check_barrierless_rate_rests_on_sampled_potential(kinetics: Kinetics) -> Ev
     if method in (RateTreatment.phase_space_theory, RateTreatment.capture):
         return EvidenceOutcome.warning
     return EvidenceOutcome.passed
+
+
+def _check_barrierless_potential_prefactor_estimated(kinetics: Kinetics) -> EvidenceOutcome:
+    """Return warning when a phase-space-theory rate states its potential prefactor as estimated.
+
+    A computed or literature prefactor passes; a rate of another method has none.
+    """
+    if not _is_barrierless(kinetics):
+        return EvidenceOutcome.not_applicable
+    treatment = kinetics.barrierless_treatment
+    if treatment.method is not RateTreatment.phase_space_theory:
+        return EvidenceOutcome.not_applicable
+    return (
+        EvidenceOutcome.warning
+        if treatment.pst_prefactor_source is PstPrefactorSource.estimated
+        else EvidenceOutcome.passed
+    )
 
 
 def _check_uncertainty_present(kinetics: Kinetics) -> EvidenceOutcome:
@@ -2100,6 +2118,16 @@ COMPUTED_KINETICS: EvidenceRubric = EvidenceRubric(
                 "rate through a saddle point."
             ),
             runner=_check_barrierless_rate_rests_on_sampled_potential,
+        ),
+        EvidenceCheckSpec(
+            name="barrierless_rate_rests_on_estimated_potential",
+            kind=EvidenceCheckKind.warning,
+            explain=(
+                "A phase-space-theory rate whose potential prefactor is stated as estimated (not computed or taken "
+                "from the literature) rests on an estimated model potential. Advisory: it does not hold the record "
+                "back. Not applicable to another method or a rate through a saddle point."
+            ),
+            runner=_check_barrierless_potential_prefactor_estimated,
         ),
         EvidenceCheckSpec(
             name="irc_evidence_present",

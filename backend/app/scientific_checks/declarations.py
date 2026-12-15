@@ -17,6 +17,7 @@ from __future__ import annotations
 import sys
 from types import ModuleType
 
+from tckdb_schemas import barrierless_symmetry as wire_barrierless_symmetry
 from tckdb_schemas.bundle_source_rules import (
     W_CALCULATION_GEOMETRY_CONFORMER_MISMATCH,
     W_SCF_STABILITY_SOURCE_CALCULATION_OWNER_MISMATCH,
@@ -43,7 +44,6 @@ from tckdb_schemas.enthalpy_reference import (
     W_THERMO_ENTHALPY_REFERENCE_NOT_STATED,
     enthalpy_reference_error,
 )
-from tckdb_schemas import barrierless_symmetry as wire_barrierless_symmetry
 from tckdb_schemas.fragments import kinetics_barrierless as wire_barrierless
 from tckdb_schemas.fragments import reaction_atom_map as wire_atom_map
 from tckdb_schemas.fragments.calculation import (
@@ -2023,12 +2023,14 @@ CHECK_THE_FIELDS_OF_A_BARRIERLESS_METHOD_BELONG_TO_IT = ScientificCheck(
         wire_barrierless.W_KINETICS_BARRIERLESS_CORRECTION_FACTOR_OUT_OF_RANGE,
         wire_barrierless.W_KINETICS_BARRIERLESS_FILE_LABEL_INVALID,
         wire_barrierless.W_KINETICS_BARRIERLESS_SYMMETRY_INCOMPLETE,
+        wire_barrierless.W_KINETICS_BARRIERLESS_SYMMETRY_CONTRADICTION,
     ),
     asserts=(
         "The method of a rate with no saddle point is one of the barrierless treatments, each field it states "
         "belongs to that method, the VRC-TST dynamical correction factor is greater than 0 and at most 1, a flux "
-        "file states the barrier label it belongs to and no other file does, and a master-equation symmetry factor "
-        "is stated with the symmetry numbers and facet counts it is made of."
+        "file states the barrier label it belongs to and no other file does (one barrier per rate), a "
+        "master-equation symmetry factor is stated with the symmetry numbers and facet counts it is made of, no "
+        "more facets are sampled than the surface has, and identical fragments have equal symmetry numbers."
     ),
     tier=CheckTier.block,
     channel=CodeChannel.error_envelope,
@@ -2037,6 +2039,8 @@ CHECK_THE_FIELDS_OF_A_BARRIERLESS_METHOD_BELONG_TO_IT = ScientificCheck(
         PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_correction_factor),
         PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_fields_belong_to_the_method),
         PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_symmetry_is_stated_with_its_parts),
+        PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_symmetry_parts_agree),
+        PythonCheck(wire_barrierless.BarrierlessTreatmentIn.validate_one_barrier_label),
         PythonCheck(wire_barrierless.KineticsArtifactIn.validate_label_belongs_to_a_flux_file),
     ),
     escape_hatch="Correct the method, or remove the field that belongs to another method.",
@@ -2076,6 +2080,7 @@ CHECK_A_RATE_WITH_NO_SADDLE_POINT_HAS_WHAT_ITS_METHOD_NEEDS = ScientificCheck(
         "kinetics_barrierless_high_pressure_rate_not_cited",
         "kinetics_barrierless_high_pressure_rate_not_backed",
         "kinetics_barrierless_capture_without_charged_fragment",
+        "kinetics_barrierless_prefactor_estimated",
     ),
     asserts=(
         "A rate with no saddle point has what its method needs to be backed by calculations (for VRC-TST the MESS "
@@ -2084,15 +2089,28 @@ CHECK_A_RATE_WITH_NO_SADDLE_POINT_HAS_WHAT_ITS_METHOD_NEEDS = ScientificCheck(
         "frequency calculations of the adduct; for phase space theory and "
         "capture the parameters of the model; for an inverse Laplace transform a cited high-pressure-limit rate that is itself "
         "backed), and a rate without them is accepted and is not backed by calculations; a capture rate of a reaction "
-        "with no charged species is accepted and flagged."
+        "with no charged species, and a phase-space-theory rate whose prefactor is estimated, are accepted and "
+        "flagged."
     ),
     tier=CheckTier.warn,
     channel=CodeChannel.upload_warning,
     enforced_by=(
         PythonCheck(evidence_basis._barrierless_gaps),
         PythonCheck(barrierless_service._capture_without_charged_fragment),
+        PythonCheck(barrierless_service._prefactor_is_estimated),
     ),
     escape_hatch="Deposit the rate again with the missing items.",
+)
+
+CHECK_THE_PATH_COORDINATE_OF_A_VARIATIONAL_RATE_NAMES_ATOMS_OF_THE_ADDUCT = ScientificCheck(
+    group="A rate with no saddle point",
+    sort_key=6,
+    code=(barrierless_service.W_KINETICS_BARRIERLESS_PATH_COORDINATE_INVALID,),
+    asserts="The two atoms a variational rate's path points are along are atoms of the adduct.",
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(PythonCheck(barrierless_service._check_path_coordinate),),
+    escape_hatch="Number the atoms as the geometries of the adduct's points do.",
 )
 
 CHECK_THE_SYMMETRY_FACTOR_OF_A_BARRIERLESS_RATE_AGREES_WITH_ITS_PARTS = ScientificCheck(
@@ -2101,7 +2119,7 @@ CHECK_THE_SYMMETRY_FACTOR_OF_A_BARRIERLESS_RATE_AGREES_WITH_ITS_PARTS = Scientif
     code=(wire_barrierless_symmetry.W_KINETICS_BARRIERLESS_SYMMETRY_FACTOR_MISMATCH,),
     asserts=(
         "The symmetry factor given to the master-equation program for a VRC-TST or phase-space-theory rate is the "
-        "product of the fragments' symmetry numbers (with the facet term for VRC-TST), or that product divided by "
+        "product of the symmetry numbers of the fragments (with the facet term for VRC-TST), or that product divided by "
         "the dynamical correction factor, within a relative tolerance of 0.001; a rate whose factor is neither is "
         "accepted and flagged."
     ),

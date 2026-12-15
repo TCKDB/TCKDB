@@ -36,23 +36,23 @@ time, and anchors name the function rather than a line.
 
 | Tier | Entries | Meaning |
 | --- | --- | --- |
-| `block` | 55 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
+| `block` | 56 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
 | `warn` | 35 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 11 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **109** | |
+| **total** | **110** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
-| `error_envelope` | 56 | the `code` field of the 422 error body — a client can branch on it |
+| `error_envelope` | 57 | the `code` field of the 422 error body — a client can branch on it |
 | `upload_warning` | 36 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 14 | *nothing carries a code* |
-| **total** | **109** | |
+| **total** | **110** | |
 
 ## Recorded divergences
 
@@ -1899,12 +1899,12 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Escape hatch.** Remove the saddle-point evidence or the barrierless block, deposit the barrierless rate in a bundle of its own, or state barrierless.method for a rate whose path is a scan.
 
-### 106. The method of a rate with no saddle point is one of the barrierless treatments, each field it states belongs to that method, the VRC-TST dynamical correction factor is greater than 0 and at most 1, a flux file states the barrier label it belongs to and no other file does, and a master-equation symmetry factor is stated with the symmetry numbers and facet counts it is made of.
+### 106. The method of a rate with no saddle point is one of the barrierless treatments, each field it states belongs to that method, the VRC-TST dynamical correction factor is greater than 0 and at most 1, a flux file states the barrier label it belongs to and no other file does (one barrier per rate), a master-equation symmetry factor is stated with the symmetry numbers and facet counts it is made of, no more facets are sampled than the surface has, and identical fragments have equal symmetry numbers.
 
 | Field | Value |
 | --- | --- |
 | **Tier** | `block` |
-| **Code** | `kinetics_barrierless_method_not_barrierless`, `kinetics_barrierless_field_not_for_method`, `kinetics_barrierless_correction_factor_out_of_range`, `kinetics_barrierless_file_label_invalid`, `kinetics_barrierless_symmetry_incomplete` |
+| **Code** | `kinetics_barrierless_method_not_barrierless`, `kinetics_barrierless_field_not_for_method`, `kinetics_barrierless_correction_factor_out_of_range`, `kinetics_barrierless_file_label_invalid`, `kinetics_barrierless_symmetry_incomplete`, `kinetics_barrierless_symmetry_contradiction` |
 | **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
 
 **Enforced at.**
@@ -1913,6 +1913,8 @@ Checks whose guarantee is narrower than their name suggests.
 - `BarrierlessTreatmentIn.validate_correction_factor` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py::BarrierlessTreatmentIn.validate_correction_factor`
 - `BarrierlessTreatmentIn.validate_fields_belong_to_the_method` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py::BarrierlessTreatmentIn.validate_fields_belong_to_the_method`
 - `BarrierlessTreatmentIn.validate_symmetry_is_stated_with_its_parts` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py::BarrierlessTreatmentIn.validate_symmetry_is_stated_with_its_parts`
+- `BarrierlessTreatmentIn.validate_symmetry_parts_agree` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py::BarrierlessTreatmentIn.validate_symmetry_parts_agree`
+- `BarrierlessTreatmentIn.validate_one_barrier_label` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py::BarrierlessTreatmentIn.validate_one_barrier_label`
 - `KineticsArtifactIn.validate_label_belongs_to_a_flux_file` — `schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py::KineticsArtifactIn.validate_label_belongs_to_a_flux_file`
 
 **Escape hatch.** Correct the method, or remove the field that belongs to another method.
@@ -1931,22 +1933,23 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Escape hatch.** Cite the high-pressure-limit rate it was computed from, or the rate that was computed directly.
 
-### 108. A rate with no saddle point has what its method needs to be backed by calculations (for VRC-TST the MESS input, the flux file, the sampling level, the correction level (a level of theory or none) and the correction factor; for a variational rate the coordinate and at least two calculations of its points, frequency calculations of the adduct; for phase space theory and capture the parameters of the model; for an inverse Laplace transform a cited high-pressure-limit rate that is itself backed), and a rate without them is accepted and is not backed by calculations; a capture rate of a reaction with no charged species is accepted and flagged.
+### 108. A rate with no saddle point has what its method needs to be backed by calculations (for VRC-TST the MESS input, the flux file, the sampling level, the correction level (a level of theory or none) and the correction factor; for a variational rate the coordinate and at least two calculations of its points, frequency calculations of the adduct; for phase space theory and capture the parameters of the model; for an inverse Laplace transform a cited high-pressure-limit rate that is itself backed), and a rate without them is accepted and is not backed by calculations; a capture rate of a reaction with no charged species, and a phase-space-theory rate whose prefactor is estimated, are accepted and flagged.
 
 | Field | Value |
 | --- | --- |
 | **Tier** | `warn` |
-| **Code** | `kinetics_barrierless_mess_input_missing`, `kinetics_barrierless_flux_file_missing`, `kinetics_barrierless_sampling_level_not_stated`, `kinetics_barrierless_correction_level_not_stated`, `kinetics_barrierless_correction_factor_not_stated`, `kinetics_barrierless_path_points_not_linked`, `kinetics_barrierless_path_coordinate_not_stated`, `kinetics_barrierless_model_parameters_not_stated`, `kinetics_barrierless_high_pressure_rate_not_cited`, `kinetics_barrierless_high_pressure_rate_not_backed`, `kinetics_barrierless_capture_without_charged_fragment` |
+| **Code** | `kinetics_barrierless_mess_input_missing`, `kinetics_barrierless_flux_file_missing`, `kinetics_barrierless_sampling_level_not_stated`, `kinetics_barrierless_correction_level_not_stated`, `kinetics_barrierless_correction_factor_not_stated`, `kinetics_barrierless_path_points_not_linked`, `kinetics_barrierless_path_coordinate_not_stated`, `kinetics_barrierless_model_parameters_not_stated`, `kinetics_barrierless_high_pressure_rate_not_cited`, `kinetics_barrierless_high_pressure_rate_not_backed`, `kinetics_barrierless_capture_without_charged_fragment`, `kinetics_barrierless_prefactor_estimated` |
 | **Code reaches a client via** | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 
 **Enforced at.**
 
 - `_barrierless_gaps` — `backend/app/services/evidence_basis.py::_barrierless_gaps`
 - `_capture_without_charged_fragment` — `backend/app/services/kinetics_barrierless.py::_capture_without_charged_fragment`
+- `_prefactor_is_estimated` — `backend/app/services/kinetics_barrierless.py::_prefactor_is_estimated`
 
 **Escape hatch.** Deposit the rate again with the missing items.
 
-### 109. The symmetry factor given to the master-equation program for a VRC-TST or phase-space-theory rate is the product of the fragments' symmetry numbers (with the facet term for VRC-TST), or that product divided by the dynamical correction factor, within a relative tolerance of 0.001; a rate whose factor is neither is accepted and flagged.
+### 109. The symmetry factor given to the master-equation program for a VRC-TST or phase-space-theory rate is the product of the symmetry numbers of the fragments (with the facet term for VRC-TST), or that product divided by the dynamical correction factor, within a relative tolerance of 0.001; a rate whose factor is neither is accepted and flagged.
 
 | Field | Value |
 | --- | --- |
@@ -1959,6 +1962,20 @@ Checks whose guarantee is narrower than their name suggests.
 - `barrierless_symmetry_warnings` — `schemas/python/tckdb-schemas/tckdb_schemas/barrierless_symmetry.py::barrierless_symmetry_warnings`
 
 **Escape hatch.** Correct the factor or its parts and deposit the rate again; a sampler whose convention differs from the rule stands as deposited.
+
+### 110. The two atoms a variational rate's path points are along are atoms of the adduct.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `block` |
+| **Code** | `kinetics_barrierless_path_coordinate_invalid` |
+| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+
+**Enforced at.**
+
+- `_check_path_coordinate` — `backend/app/services/kinetics_barrierless.py::_check_path_coordinate`
+
+**Escape hatch.** Number the atoms as the geometries of the adduct's points do.
 
 ---
 

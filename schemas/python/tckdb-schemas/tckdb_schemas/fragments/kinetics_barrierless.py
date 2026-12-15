@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 from enum import Enum
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 
@@ -62,8 +62,16 @@ W_KINETICS_BARRIERLESS_FILE_LABEL_INVALID = "kinetics_barrierless_file_label_inv
 #: A symmetry factor is stated without the parts it is made of, or the facet counts are not stated together.
 W_KINETICS_BARRIERLESS_SYMMETRY_INCOMPLETE = "kinetics_barrierless_symmetry_incomplete"
 
+#: A symmetry factor or its parts contradict each other (more facets sampled than exist, identical fragments with
+#: different symmetry numbers).
+W_KINETICS_BARRIERLESS_SYMMETRY_CONTRADICTION = "kinetics_barrierless_symmetry_contradiction"
+
 #: The most files one record carries.
 MAX_FILES = 16
+
+#: The widest value of a ``smallint`` and of an ``integer`` column: an out-of-range number is a 422, not a database error.
+MAX_SMALLINT = 32767
+MAX_INTEGER = 2147483647
 
 #: What each method states, by family; a family used under another method is refused.
 _VRC_FIELDS = (
@@ -102,6 +110,7 @@ __all__ = [
     "W_KINETICS_BARRIERLESS_METHOD_NOT_BARRIERLESS",
     "W_KINETICS_BARRIERLESS_NOT_COMPUTED",
     "W_KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION",
+    "W_KINETICS_BARRIERLESS_SYMMETRY_CONTRADICTION",
     "W_KINETICS_BARRIERLESS_SYMMETRY_INCOMPLETE",
     "W_KINETICS_BARRIERLESS_WITH_TRANSITION_STATE",
     "W_KINETICS_REACTION_PATH_POINT_INVALID",
@@ -164,7 +173,7 @@ class PathCoordinateIn(SchemaBase):
         coordinate value of each point is the distance between them, in angstrom.
     """
 
-    atom_indices: list[int] = Field(min_length=2, max_length=2)
+    atom_indices: list[Annotated[int, Field(le=MAX_SMALLINT)]] = Field(min_length=2, max_length=2)
 
     @field_validator("atom_indices")
     @classmethod
@@ -202,7 +211,8 @@ class BarrierlessTreatmentIn(SchemaBase):
     :param tst_level: ``phase_space_theory``: the resolution of the number of states (``ej``, ``e``, ``t`` or ``j0``;
         MESS ``TSTLevel`` ``EJ``, ``E``, ``T``, ``J=0``).
     :param prefactor_source: ``phase_space_theory``: ``computed``, ``literature`` or ``estimated``. An estimated
-        prefactor marks the rate as resting on a model potential.
+        prefactor does not hold the record back; it is accepted with ``kinetics_barrierless_prefactor_estimated``
+        and the rate reads as resting on an estimated model potential.
     :param path_coordinate: ``variational_tst_scan``: the bond the per-point calculations are along.
     :param capture_model: ``capture``: the model. ``langevin`` needs the polarizability; ``su_chesnavich`` and
         ``average_dipole_orientation`` need the polarizability and the dipole moment.
@@ -220,10 +230,12 @@ class BarrierlessTreatmentIn(SchemaBase):
     correction_level: LevelOfTheoryRef | Literal["none"] | None = None
     dynamical_correction_factor: float | None = Field(default=None, allow_inf_nan=False)
     sampling_relative_error: float | None = Field(default=None, gt=0, allow_inf_nan=False)
-    fragment_symmetry_numbers: list[int] | None = Field(default=None, min_length=2, max_length=2)
+    fragment_symmetry_numbers: list[Annotated[int, Field(ge=1, le=MAX_SMALLINT)]] | None = Field(
+        default=None, min_length=2, max_length=2
+    )
     identical_fragments: bool | None = None
-    facets_sampled: int | None = Field(default=None, ge=1)
-    facets_total: int | None = Field(default=None, ge=1)
+    facets_sampled: int | None = Field(default=None, ge=1, le=MAX_INTEGER)
+    facets_total: int | None = Field(default=None, ge=1, le=MAX_INTEGER)
     master_equation_symmetry_factor: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     potential_prefactor_au: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     potential_exponent: int | None = Field(default=None, gt=2, le=32)
@@ -263,14 +275,6 @@ class BarrierlessTreatmentIn(SchemaBase):
             )
         return value
 
-    @field_validator("fragment_symmetry_numbers")
-    @classmethod
-    def validate_symmetry_numbers_are_positive(cls, value: list[int] | None) -> list[int] | None:
-        """Each fragment's symmetry number is a positive integer."""
-        if value is not None and min(value) < 1:
-            raise ValueError("fragment_symmetry_numbers are positive integers")
-        return value
-
     @model_validator(mode="after")
     def validate_fields_belong_to_the_method(self) -> Self:
         """Each field and file stated belongs to the stated method."""
@@ -306,6 +310,20 @@ class BarrierlessTreatmentIn(SchemaBase):
         return self
 
     @model_validator(mode="after")
+    def validate_one_barrier_label(self) -> Self:
+        """One record is one barrierless channel: its flux files name one barrier of the master-equation input."""
+        labels = sorted({f.mess_barrier_label for f in self.files if f.mess_barrier_label is not None})
+        if len(labels) > 1:
+            raise _barrierless_refusal(
+                W_KINETICS_BARRIERLESS_FILE_LABEL_INVALID,
+                "The flux files of one rate name more than one barrier of the master-equation input "
+                f"({', '.join(labels)}). One rate is one barrierless channel; deposit each channel as its own rate.",
+                kind=KineticsArtifactKind.vrc_flux.value,
+                labels=labels,
+            )
+        return self
+
+    @model_validator(mode="after")
     def validate_symmetry_is_stated_with_its_parts(self) -> Self:
         """A master-equation symmetry factor comes with the parts it is made of; the facet counts come together."""
         incomplete: list[str] = []
@@ -325,6 +343,25 @@ class BarrierlessTreatmentIn(SchemaBase):
                 "symmetry numbers and facet counts it is made of, not alone.",
                 method=self.method.value,
                 fields=incomplete,
+            )
+        return self
+
+    @model_validator(mode="after")
+    def validate_symmetry_parts_agree(self) -> Self:
+        """No more facets are sampled than the surface has, and identical fragments share a symmetry number."""
+        contradictions: list[str] = []
+        if self.facets_sampled is not None and self.facets_total is not None and self.facets_sampled > self.facets_total:
+            contradictions.append("facets_sampled is greater than facets_total")
+        numbers = self.fragment_symmetry_numbers
+        if self.identical_fragments is True and numbers is not None and numbers[0] != numbers[1]:
+            contradictions.append("identical_fragments is true and fragment_symmetry_numbers differ")
+        if contradictions:
+            raise _barrierless_refusal(
+                W_KINETICS_BARRIERLESS_SYMMETRY_CONTRADICTION,
+                "; ".join(contradictions) + ". Identical fragments have equal symmetry numbers, and a dividing "
+                "surface cannot have sampled more faces than it has.",
+                method=self.method.value,
+                fields=contradictions,
             )
         return self
 

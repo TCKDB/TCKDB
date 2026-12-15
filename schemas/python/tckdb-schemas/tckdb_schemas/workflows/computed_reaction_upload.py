@@ -1288,7 +1288,7 @@ class KineticsSourceCalculationIn(SchemaBase):
 
     calculation_key: str = Field(min_length=1)
     role: KineticsCalculationRole
-    path_ordinal: int | None = Field(default=None, ge=1)
+    path_ordinal: int | None = Field(default=None, ge=1, le=32767)
     path_coordinate_angstrom: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 
     @model_validator(mode="after")

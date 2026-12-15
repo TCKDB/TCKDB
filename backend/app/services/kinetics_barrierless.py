@@ -15,6 +15,7 @@ from tckdb_schemas.barrierless_symmetry import barrierless_symmetry_warnings
 from tckdb_schemas.fragments.kinetics_barrierless import BarrierlessTreatmentIn
 
 from app.api.error_contract import CodedValueError
+from app.chemistry.species import element_counts_from_smiles
 from app.db.models.common import (
     CaptureModel,
     PressureContext,
@@ -24,6 +25,7 @@ from app.db.models.common import (
     SubmissionRecordType,
 )
 from app.db.models.kinetics import Kinetics, KineticsBarrierlessTreatment
+from app.db.models.reaction import ReactionEntryStructureParticipant
 from app.schemas.upload_warning import UploadWarning
 from app.services.artifact_persistence import persist_kinetics_artifacts
 from app.services.calculation_resolution import resolve_level_of_theory_ref
@@ -40,8 +42,13 @@ W_KINETICS_BARRIERLESS_ILT_RATE_NOT_CITABLE = "kinetics_barrierless_ilt_rate_not
 #: The rate an inverse Laplace transform cites is itself an inverse Laplace transform.
 W_KINETICS_BARRIERLESS_ILT_CITES_ILT = "kinetics_barrierless_ilt_cites_ilt"
 
+#: The path coordinate of a variational rate names an atom the adduct does not have.
+W_KINETICS_BARRIERLESS_PATH_COORDINATE_INVALID = "kinetics_barrierless_path_coordinate_invalid"
+
 #: A capture rate is stated of a reaction with no charged species entry.
 W_KINETICS_BARRIERLESS_CAPTURE_NEUTRAL = "kinetics_barrierless_capture_without_charged_fragment"
+#: A phase-space-theory prefactor is stated as estimated.
+W_KINETICS_BARRIERLESS_PREFACTOR_ESTIMATED = "kinetics_barrierless_prefactor_estimated"
 
 __all__ = [
     "W_KINETICS_BARRIERLESS_CAPTURE_NEUTRAL",
@@ -49,6 +56,9 @@ __all__ = [
     "W_KINETICS_BARRIERLESS_ILT_RATE_NOT_CITABLE",
     "W_KINETICS_BARRIERLESS_ILT_RATE_NOT_HIGH_PRESSURE_LIMIT",
     "W_KINETICS_BARRIERLESS_ILT_RATE_OF_OTHER_REACTION",
+    "W_KINETICS_BARRIERLESS_PATH_COORDINATE_INVALID",
+    "W_KINETICS_BARRIERLESS_PREFACTOR_ESTIMATED",
+    "adduct_atom_count",
     "barrierless_warnings",
     "persist_barrierless_treatment",
 ]
@@ -105,6 +115,42 @@ def _cited_rate(session: Session, ref: str, *, reaction_id: int, field: str) -> 
     return cited
 
 
+def adduct_atom_count(session: Session, reaction_entry_id: int) -> int | None:
+    """The number of atoms (hydrogens counted) of the species alone on its side of the reaction entry.
+
+    ``None`` when no species is alone against a separated pair, or its SMILES cannot be read.
+    """
+    participants = session.scalars(
+        select(ReactionEntryStructureParticipant).where(
+            ReactionEntryStructureParticipant.reaction_entry_id == reaction_entry_id
+        )
+    ).all()
+    for participant in participants:
+        side = [p for p in participants if p.role == participant.role]
+        other = [p for p in participants if p.role != participant.role]
+        if len(side) == 1 and len(other) > 1:
+            try:
+                return sum(element_counts_from_smiles(participant.species_entry.species.smiles).values())
+            except ValueError:
+                return None
+    return None
+
+
+def _check_path_coordinate(session: Session, kinetics: Kinetics, treatment: BarrierlessTreatmentIn, field: str) -> None:
+    """The two atoms of the path coordinate are atoms of the adduct."""
+    if treatment.path_coordinate is None:
+        return
+    count = adduct_atom_count(session, kinetics.reaction_entry_id)
+    atoms = treatment.path_coordinate.atom_indices
+    if count is not None and max(atoms) > count:
+        raise _refuse(
+            W_KINETICS_BARRIERLESS_PATH_COORDINATE_INVALID,
+            f"{field}.path_coordinate: atom {max(atoms)} is not an atom of the adduct, which has {count} atoms.",
+            field=f"{field}.path_coordinate.atom_indices",
+            atom_count=count,
+        )
+
+
 def persist_barrierless_treatment(
     session: Session,
     kinetics: Kinetics,
@@ -121,6 +167,7 @@ def persist_barrierless_treatment(
     :raises CodedValueError: the cited rate is of another reaction, not a high-pressure-limit rate, withdrawn, or
         itself an inverse Laplace transform.
     """
+    _check_path_coordinate(session, kinetics, treatment, field)
     cited = (
         _cited_rate(
             session,
@@ -203,6 +250,10 @@ def barrierless_warnings(session: Session, kinetics_ids: Sequence[tuple[int, str
         if _capture_without_charged_fragment(session, record_id):
             warnings.append(UploadWarning.from_code(field=field, code=W_KINETICS_BARRIERLESS_CAPTURE_NEUTRAL))
         warnings.extend(_symmetry_warnings(session, record_id, field))
+        if _prefactor_is_estimated(session, record_id):
+            warnings.append(
+                UploadWarning.from_code(field=f"{field}.prefactor_source", code=W_KINETICS_BARRIERLESS_PREFACTOR_ESTIMATED)
+            )
     return warnings
 
 
@@ -230,6 +281,13 @@ def _symmetry_warnings(session: Session, kinetics_id: int, field: str) -> list[U
             dynamical_correction_factor=treatment.dynamical_correction_factor,
         )
     ]
+
+
+def _prefactor_is_estimated(session: Session, kinetics_id: int) -> bool:
+    """Whether the record states its phase-space-theory prefactor as estimated."""
+    kinetics = session.get(Kinetics, kinetics_id)
+    treatment = None if kinetics is None else kinetics.barrierless_treatment
+    return treatment is not None and treatment.pst_prefactor_source is PstPrefactorSource.estimated
 
 
 def _capture_without_charged_fragment(session: Session, kinetics_id: int) -> bool:

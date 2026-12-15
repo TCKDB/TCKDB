@@ -4366,7 +4366,7 @@
       },
       "BarrierlessTreatmentIn": {
         "additionalProperties": false,
-        "description": "The method of a rate with no saddle point, and what that method states.\n\n:param method: ``vrc_tst``, ``variational_tst_scan``, ``phase_space_theory``, ``capture`` or\n    ``inverse_laplace_transform``.\n:param sampling_level_of_theory: ``vrc_tst``: the level of theory the dividing surfaces were sampled at.\n:param correction_level: ``vrc_tst``: the level of theory of the correction potential, or ``none`` when no\n    correction potential was applied to the sampled one. Left out: not stated.\n:param dynamical_correction_factor: ``vrc_tst``: the dynamical correction factor ``f``, ``0 < f <= 1``; ``1.0``\n    means none was applied. Left out: not stated.\n:param sampling_relative_error: ``vrc_tst``: the Monte Carlo uncertainty of the flux (1 sigma), as a fraction,\n    greater than 0.\n:param fragment_symmetry_numbers: ``vrc_tst``, ``phase_space_theory``: the external rotational symmetry numbers\n    of the two fragments (an atom is 1).\n:param identical_fragments: ``vrc_tst``, ``phase_space_theory``: whether the two fragments are the same species.\n:param facets_sampled: ``vrc_tst``: the sum of the sampler's face weights over the faces it sampled (the\n    ``face_symm`` values of the sampled faces in VaReCoF).\n:param facets_total: ``vrc_tst``: the number of faces of the dividing surface (the product of the fragments'\n    pivot-point counts in VaReCoF).\n:param master_equation_symmetry_factor: ``vrc_tst``, ``phase_space_theory``: the ``SymmetryFactor`` the\n    master-equation input gives the barrier. It is judged against the parts above; a mismatch is a warning.\n:param potential_prefactor_au: ``phase_space_theory``: ``Cn`` of ``V(r) = -Cn / r**n``, in atomic units with ``r``\n    in bohr.\n:param potential_exponent: ``phase_space_theory``: ``n`` of ``V(r) = -Cn / r**n``, greater than 2.\n:param tst_level: ``phase_space_theory``: the resolution of the number of states (``ej``, ``e``, ``t`` or ``j0``;\n    MESS ``TSTLevel`` ``EJ``, ``E``, ``T``, ``J=0``).\n:param prefactor_source: ``phase_space_theory``: ``computed``, ``literature`` or ``estimated``. An estimated\n    prefactor marks the rate as resting on a model potential.\n:param path_coordinate: ``variational_tst_scan``: the bond the per-point calculations are along.\n:param capture_model: ``capture``: the model. ``langevin`` needs the polarizability; ``su_chesnavich`` and\n    ``average_dipole_orientation`` need the polarizability and the dipole moment.\n:param polarizability_angstrom3: ``capture``: the polarizability of the neutral fragment, in cubic angstrom.\n:param dipole_debye: ``capture``: the dipole moment of the neutral fragment, in debye.\n:param high_pressure_kinetics_ref: ``inverse_laplace_transform``: public ref of the high-pressure-limit rate of\n    the same reaction that the transform started from. Deposit that rate first.\n:param files: The MESS input (``mess_input``, any method), the flux file (``vrc_flux``, ``vrc_tst`` only) and the\n    optional attachments (``vrc_sampling_template``, ``vrc_tst_input``, ``vrc_dividing_surfaces``,\n    ``vrc_structure_input``, ``vrc_raw_flux``, ``mess_output``), stored with the record and not parsed.",
+        "description": "The method of a rate with no saddle point, and what that method states.\n\n:param method: ``vrc_tst``, ``variational_tst_scan``, ``phase_space_theory``, ``capture`` or\n    ``inverse_laplace_transform``.\n:param sampling_level_of_theory: ``vrc_tst``: the level of theory the dividing surfaces were sampled at.\n:param correction_level: ``vrc_tst``: the level of theory of the correction potential, or ``none`` when no\n    correction potential was applied to the sampled one. Left out: not stated.\n:param dynamical_correction_factor: ``vrc_tst``: the dynamical correction factor ``f``, ``0 < f <= 1``; ``1.0``\n    means none was applied. Left out: not stated.\n:param sampling_relative_error: ``vrc_tst``: the Monte Carlo uncertainty of the flux (1 sigma), as a fraction,\n    greater than 0.\n:param fragment_symmetry_numbers: ``vrc_tst``, ``phase_space_theory``: the external rotational symmetry numbers\n    of the two fragments (an atom is 1).\n:param identical_fragments: ``vrc_tst``, ``phase_space_theory``: whether the two fragments are the same species.\n:param facets_sampled: ``vrc_tst``: the sum of the sampler's face weights over the faces it sampled (the\n    ``face_symm`` values of the sampled faces in VaReCoF).\n:param facets_total: ``vrc_tst``: the number of faces of the dividing surface (the product of the fragments'\n    pivot-point counts in VaReCoF).\n:param master_equation_symmetry_factor: ``vrc_tst``, ``phase_space_theory``: the ``SymmetryFactor`` the\n    master-equation input gives the barrier. It is judged against the parts above; a mismatch is a warning.\n:param potential_prefactor_au: ``phase_space_theory``: ``Cn`` of ``V(r) = -Cn / r**n``, in atomic units with ``r``\n    in bohr.\n:param potential_exponent: ``phase_space_theory``: ``n`` of ``V(r) = -Cn / r**n``, greater than 2.\n:param tst_level: ``phase_space_theory``: the resolution of the number of states (``ej``, ``e``, ``t`` or ``j0``;\n    MESS ``TSTLevel`` ``EJ``, ``E``, ``T``, ``J=0``).\n:param prefactor_source: ``phase_space_theory``: ``computed``, ``literature`` or ``estimated``. An estimated\n    prefactor does not hold the record back; it is accepted with ``kinetics_barrierless_prefactor_estimated``\n    and the rate reads as resting on an estimated model potential.\n:param path_coordinate: ``variational_tst_scan``: the bond the per-point calculations are along.\n:param capture_model: ``capture``: the model. ``langevin`` needs the polarizability; ``su_chesnavich`` and\n    ``average_dipole_orientation`` need the polarizability and the dipole moment.\n:param polarizability_angstrom3: ``capture``: the polarizability of the neutral fragment, in cubic angstrom.\n:param dipole_debye: ``capture``: the dipole moment of the neutral fragment, in debye.\n:param high_pressure_kinetics_ref: ``inverse_laplace_transform``: public ref of the high-pressure-limit rate of\n    the same reaction that the transform started from. Deposit that rate first.\n:param files: The MESS input (``mess_input``, any method), the flux file (``vrc_flux``, ``vrc_tst`` only) and the\n    optional attachments (``vrc_sampling_template``, ``vrc_tst_input``, ``vrc_dividing_surfaces``,\n    ``vrc_structure_input``, ``vrc_raw_flux``, ``mess_output``), stored with the record and not parsed.",
         "properties": {
           "capture_model": {
             "anyOf": [
@@ -4419,6 +4419,7 @@
           "facets_sampled": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -4431,6 +4432,7 @@
           "facets_total": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -4452,6 +4454,8 @@
             "anyOf": [
               {
                 "items": {
+                  "maximum": 32767.0,
+                  "minimum": 1.0,
                   "type": "integer"
                 },
                 "maxItems": 2,
@@ -31925,6 +31929,7 @@
           "path_ordinal": {
             "anyOf": [
               {
+                "maximum": 32767.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -48252,6 +48257,7 @@
         "properties": {
           "atom_indices": {
             "items": {
+              "maximum": 32767.0,
               "type": "integer"
             },
             "maxItems": 2,

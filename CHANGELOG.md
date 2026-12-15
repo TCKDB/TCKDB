@@ -36,17 +36,18 @@ dataset must never require a code release.
   and `potential_exponent` (above 2), with an optional `tst_level` and `prefactor_source`. Capture: the model parameters. An inverse
   Laplace transform: the high-pressure-limit rate it starts from, cited by public ref and itself backed.
 - Optional stored files: `vrc_sampling_template`, `vrc_tst_input`, `vrc_dividing_surfaces`, `vrc_structure_input`, `vrc_raw_flux`
-  and `mess_output`. Optional `sampling_relative_error`. A flux file without a master-equation input is not a rate.
+  and `mess_output`. Optional `sampling_relative_error`. A flux file without a master-equation input is not a rate. One rate is one barrier: its flux files name one `mess_barrier_label`.
 - The symmetry factor given to the master-equation program is stated with its parts (`fragment_symmetry_numbers`,
   `identical_fragments`, `facets_sampled`, `facets_total`, `master_equation_symmetry_factor`). A value that is neither the product
   of the parts nor that product divided by the correction factor is accepted with `kinetics_barrierless_symmetry_factor_mismatch`.
+  Identical fragments have equal symmetry numbers and no more facets are sampled than the surface has.
   The check is `tckdb_schemas.barrierless_symmetry.barrierless_symmetry_warnings`, shared with producers.
 - A record that leaves out an item its method needs is accepted with a coded warning and an evidence gap. It stays reference
   tier and cannot be approved, selected or released until it is deposited complete. A complete record is calculation-backed
   without a transition state. Only contradictions are refused: a saddle point, tunneling or a non-computed origin beside a
   barrierless method, a method of a saddle-point path, a field of another method, a correction factor outside `(0, 1]`, a flux
-  file without its label or another file with one, a symmetry factor without its parts, or a path point without its ordinal
-  and value.
+  file without its label or another file with one or with two labels, a symmetry factor without its parts or contradicting them, a
+  path coordinate outside the adduct's atoms, or a path point without its ordinal and value.
 - The files are listed on the kinetics read as `barrierless.files` and served by digest at
   `/scientific/artifacts/{sha256}/download` to signed-in callers. The read gives `barrierless.potential_basis`
   (`sampled_surface`, `scanned_path`, `model_potential` or `inherited`), the path points and the coordinate.
@@ -59,7 +60,9 @@ dataset must never require a code release.
   of a barrierless path. A network path states `vrc_tst`, `variational_tst_scan` or `capture` only without a `transition_state_key`
   (`kinetics_barrierless_with_transition_state`).
 - A capture rate of a reaction with no charged species is accepted with the warning
-  `kinetics_barrierless_capture_without_charged_fragment`, which does not hold the record back.
+  `kinetics_barrierless_capture_without_charged_fragment`, and a phase-space-theory rate whose prefactor is `estimated` with
+  `kinetics_barrierless_prefactor_estimated`; neither holds the record back. The rubric `computed_kinetics` adds the warning check
+  `barrierless_rate_rests_on_estimated_potential`.
 - The data licence of an inverse-Laplace-transform record follows the rate it cites, so a restricted program that only the cited
   rate's calculations ran in is carried onto it.
 - Migration `153b3e08e506`: tables `kinetics_barrierless_treatment` and `kinetics_artifact`; path point columns on

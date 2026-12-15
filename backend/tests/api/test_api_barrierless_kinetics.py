@@ -43,6 +43,21 @@ WITH_OUTPUTS = EvidenceBasis.calculations_with_outputs
 PARTIAL = EvidenceBasis.partial_calculations
 
 
+def _coordinate(ordinal: int) -> float:
+    """The value of the path coordinate at point ``ordinal``, in angstrom."""
+    return 1.2 + 0.4 * ordinal
+
+
+def _stretched(key: str, distance: float) -> str:
+    """``_XYZ[key]`` with its last atom moved along its bond to the first, to ``distance`` from it."""
+    header, comment, *atoms = _XYZ[key].splitlines()
+    symbol, *position = atoms[-1].split()
+    x, y, z = (float(value) for value in position)
+    scale = distance / (x * x + y * y + z * z) ** 0.5
+    atoms[-1] = f"{symbol} {x * scale:.6f} {y * scale:.6f} {z * scale:.6f}"
+    return "\n".join([header, comment, *atoms])
+
+
 def _file(kind: str, filename: str, content: bytes, **extra) -> dict:
     return {
         "kind": kind,
@@ -77,7 +92,7 @@ def _species(key: str, *, logged: bool = True, scan: bool | str = False, points:
         {
             "key": f"{key}-pt{ordinal}",
             "type": "freq",
-            "geometry_key": f"{key}-geom",
+            "geometry_key": f"{key}-pt{ordinal}-geom",
             "software_release": _SOFTWARE,
             "level_of_theory": _LOT,
             "artifacts": [_log()] if logged else [],
@@ -144,7 +159,23 @@ def _species(key: str, *, logged: bool = True, scan: bool | str = False, points:
                     "opt_converged": True,
                     "artifacts": [_log()] if logged else [],
                 },
-            }
+            },
+            # Each point of the path runs on its own structure, stretched along the coordinate.
+            *(
+                {
+                    "key": f"{key}-conf-pt{ordinal}",
+                    "geometry": {"key": f"{key}-pt{ordinal}-geom", "xyz_text": _stretched(key, _coordinate(ordinal))},
+                    "calculation": {
+                        "key": f"{key}-opt-pt{ordinal}",
+                        "type": "opt",
+                        "software_release": _SOFTWARE,
+                        "level_of_theory": _LOT,
+                        "opt_converged": True,
+                        "artifacts": [_log()] if logged else [],
+                    },
+                }
+                for ordinal in range(1, points + 1)
+            ),
         ],
         "calculations": calculations,
     }
@@ -174,7 +205,7 @@ def _path(points_on: str = "ch4", count: int = 3, *, scan: bool = False) -> list
             "calculation_key": f"{points_on}-pt{ordinal}",
             "role": "reaction_path_point",
             "path_ordinal": ordinal,
-            "path_coordinate_angstrom": 1.2 + 0.4 * ordinal,
+            "path_coordinate_angstrom": _coordinate(ordinal),
         }
         for ordinal in range(1, count + 1)
     ]
@@ -252,6 +283,11 @@ def _stamp(db_session, kinetics_id: int) -> tuple[EvidenceBasis, list[str]]:
 
 def _codes(body: dict) -> set[str]:
     return {warning["code"] for warning in body.get("warnings", [])}
+
+
+def _invalid(client, payload: dict, code: str = "request_validation_error") -> None:
+    """A field-level refusal: 422 with the envelope's own code."""
+    _refused(client, payload, code)
 
 
 def _refused(client, payload: dict, code: str, status: int = 422) -> None:
@@ -349,8 +385,7 @@ def test_an_unstated_correction_factor_is_a_gap_and_one_means_none_applied(clien
 
 
 def test_a_correction_level_other_than_a_level_or_none_is_refused(client) -> None:
-    response = client.post(_BUNDLE, json=_payload(_vrc(correction_level="no")))
-    assert response.status_code == 422, response.text[:800]
+    _invalid(client, _payload(_vrc(correction_level="no")))
 
 
 @pytest.mark.parametrize("with_transition_state", ["bundle", "ts_energy", "tunneling"])
@@ -391,7 +426,7 @@ def test_correction_factor_bounds_accepted(client, factor) -> None:
 def test_correction_factor_database_check(db_session, client) -> None:
     _post(client, _payload(_vrc()))
     for bad in (0, -0.1, 1.2):
-        with pytest.raises(Exception, match="dynamical_correction_factor"):
+        with pytest.raises(Exception, match="correction_factor_in_range"):
             with db_session.begin_nested():
                 db_session.execute(text("UPDATE kinetics_barrierless_treatment SET dynamical_correction_factor = :f"), {"f": bad})
 
@@ -407,8 +442,6 @@ def test_correction_factor_database_check(db_session, client) -> None:
         or block.update(method="capture", capture_model="langevin"),
         lambda block: block.update(method="capture", fragment_symmetry_numbers=[1, 1]),
         lambda block: block.update(method="phase_space_theory", facets_sampled=1, facets_total=2),
-        lambda block: block.update(method="rrkm"),
-        lambda block: block.update(method="variational_tst"),
     ],
     ids=[
         "flux-on-pst",
@@ -418,19 +451,19 @@ def test_correction_factor_database_check(db_session, client) -> None:
         "vrc-companion-on-capture",
         "symmetry-on-capture",
         "facets-on-pst",
-        "rrkm",
-        "variational-tst",
     ],
 )
 def test_field_not_for_method_refused(client, mutate) -> None:
     block = _vrc()
     mutate(block)
-    response = client.post(_BUNDLE, json=_payload(block))
-    assert response.status_code == 422, response.text[:1500]
-    assert response.json()["code"] in {
-        "kinetics_barrierless_field_not_for_method",
-        "kinetics_barrierless_method_not_barrierless",
-    }
+    _refused(client, _payload(block), "kinetics_barrierless_field_not_for_method")
+
+
+@pytest.mark.parametrize("method", ["rrkm", "variational_tst"])
+def test_a_method_that_is_not_barrierless_is_refused(client, method) -> None:
+    block = _vrc()
+    block.update(method=method)
+    _refused(client, _payload(block), "kinetics_barrierless_method_not_barrierless")
 
 
 def test_a_protocol_of_a_saddle_point_contradicts_the_block(client) -> None:
@@ -537,23 +570,24 @@ def test_a_scan_or_point_role_without_a_barrierless_block_is_refused(client) -> 
 
 
 @pytest.mark.parametrize(
-    "mutate",
+    ("mutate", "code"),
     [
-        lambda link: link.pop("path_ordinal"),
-        lambda link: link.pop("path_coordinate_angstrom"),
-        lambda link: link.update(role="reactant_energy"),
-        lambda link: link.update(path_ordinal=0),
+        (lambda link: link.pop("path_ordinal"), "kinetics_reaction_path_point_invalid"),
+        (lambda link: link.pop("path_coordinate_angstrom"), "kinetics_reaction_path_point_invalid"),
+        (lambda link: link.update(role="reactant_energy"), "kinetics_reaction_path_point_invalid"),
+        (lambda link: link.update(path_ordinal=0), "request_validation_error"),
+        (lambda link: link.update(path_ordinal=40000), "request_validation_error"),
+        (lambda link: link.update(path_coordinate_angstrom=0), "request_validation_error"),
     ],
-    ids=["no-ordinal", "no-value", "ordinal-on-another-role", "ordinal-zero"],
+    ids=["no-ordinal", "no-value", "ordinal-on-another-role", "ordinal-zero", "ordinal-too-large", "value-zero"],
 )
-def test_a_path_point_states_its_ordinal_and_value_and_no_other_link_does(client, mutate) -> None:
+def test_a_path_point_states_its_ordinal_and_value_and_no_other_link_does(client, mutate, code) -> None:
     payload = _payload(_vtst(), points=2)
-    link = next(l for l in payload["kinetics"][0]["source_calculations"] if l["role"] == "reaction_path_point")
+    link = next(
+        item for item in payload["kinetics"][0]["source_calculations"] if item["role"] == "reaction_path_point"
+    )
     mutate(link)
-    response = client.post(_BUNDLE, json=payload)
-    assert response.status_code == 422, response.text[:800]
-    if link.get("path_ordinal") != 0:
-        assert response.json()["code"] == "kinetics_reaction_path_point_invalid", response.text[:800]
+    _refused(client, payload, code)
 
 
 def test_two_points_cannot_share_an_ordinal(client) -> None:
@@ -570,8 +604,21 @@ def test_a_path_point_is_a_frequency_calculation_of_a_species(client) -> None:
         if link["role"] == "reaction_path_point":
             link["calculation_key"] = "ch4-sp"
             break
-    response = client.post(_BUNDLE, json=payload)
-    assert response.status_code == 422, response.text[:800]
+    _refused(client, payload, "validation_error")
+
+
+def test_the_path_coordinate_names_atoms_of_the_adduct(client) -> None:
+    _post(client, _payload(_vtst(path_coordinate={"atom_indices": [1, 5]}), points=2))
+    _refused(
+        client,
+        _payload(_vtst(path_coordinate={"atom_indices": [1, 6]}), points=2),
+        "kinetics_barrierless_path_coordinate_invalid",
+    )
+
+
+@pytest.mark.parametrize("atoms", [[1, 40000], [0, 2], [3, 3]], ids=["too-large", "zero", "one-atom-twice"])
+def test_the_path_coordinate_atoms_are_two_valid_atom_numbers(client, atoms) -> None:
+    _invalid(client, _payload(_vtst(path_coordinate={"atom_indices": atoms}), points=2))
 
 
 def _pst(**patch) -> dict:
@@ -961,8 +1008,7 @@ def test_the_sampling_relative_error_is_stored_and_must_be_positive(client, db_s
     _post(client, _payload(_vrc(sampling_relative_error=0.03)))
     assert db_session.scalar(text("SELECT sampling_relative_error FROM kinetics_barrierless_treatment")) == 0.03
     for bad in (0, -0.1):
-        response = client.post(_BUNDLE, json=_payload(_vrc(sampling_relative_error=bad)))
-        assert response.status_code == 422, response.text[:500]
+        _invalid(client, _payload(_vrc(sampling_relative_error=bad)))
 
 
 # -- phase space theory ------------------------------------------------------------------------------------------
@@ -987,14 +1033,12 @@ def test_pst_states_its_level_and_where_the_prefactor_came_from(client, db_sessi
 
 @pytest.mark.parametrize("exponent", [2, 1, 0])
 def test_a_pst_exponent_must_exceed_two(client, exponent) -> None:
-    response = client.post(_BUNDLE, json=_payload(_pst(potential_exponent=exponent)))
-    assert response.status_code == 422, response.text[:500]
+    _invalid(client, _payload(_pst(potential_exponent=exponent)))
 
 
 @pytest.mark.parametrize("field", ["tst_level", "prefactor_source"])
 def test_a_pst_level_or_source_outside_the_vocabulary_is_refused(client, field) -> None:
-    response = client.post(_BUNDLE, json=_payload(_pst(**{field: "guess"})))
-    assert response.status_code == 422, response.text[:500]
+    _invalid(client, _payload(_pst(**{field: "guess"})))
 
 
 # -- symmetry ---------------------------------------------------------------------------------------------------
@@ -1100,3 +1144,90 @@ def test_a_flux_without_a_master_equation_input_is_said_not_to_be_a_rate(client)
     body = _post(client, _payload(block))
     (warning,) = [w for w in body["warnings"] if w["code"] == "kinetics_barrierless_mess_input_missing"]
     assert "not a rate" in warning["message"]
+
+
+# -- an estimated prefactor -------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("source", ["computed", "literature", None])
+def test_a_prefactor_that_is_not_estimated_carries_no_estimate_label(client, db_session, source) -> None:
+    from app.services.trust import evaluate_computed_kinetics
+
+    block = _pst(prefactor_source=source) if source else _pst()
+    body = _post(client, _payload(block))
+    assert "kinetics_barrierless_prefactor_estimated" not in _codes(body)
+    outcome = evaluate_computed_kinetics(db_session, body["kinetics_ids"][0])
+    # A warning-kind check is recorded only when it fires.
+    assert "barrierless_rate_rests_on_estimated_potential" not in outcome.checks
+
+
+def test_an_estimated_prefactor_is_visible_and_never_blocks(client, db_session, approve) -> None:
+    from app.services.trust import evaluate_computed_kinetics
+
+    body = _post(client, _payload(_pst(prefactor_source="estimated")))
+    kinetics_id = body["kinetics_ids"][0]
+    (warning,) = [w for w in body["warnings"] if w["code"] == "kinetics_barrierless_prefactor_estimated"]
+    assert warning["field"].endswith("barrierless.prefactor_source")
+    assert "estimated" in warning["message"] and "not held back" in warning["message"]
+    assert _stamp(db_session, kinetics_id) == (WITH_OUTPUTS, [])
+    outcome = evaluate_computed_kinetics(db_session, kinetics_id)
+    assert outcome.checks["barrierless_rate_rests_on_estimated_potential"].value == "warning"
+    assert approve(kinetics_id).status_code == 200
+
+
+def test_the_estimate_label_belongs_to_phase_space_theory_only(client, db_session) -> None:
+    from app.services.trust import evaluate_computed_kinetics
+
+    body = _post(client, _payload(_vrc()))
+    outcome = evaluate_computed_kinetics(db_session, body["kinetics_ids"][0])
+    assert outcome.checks["barrierless_rate_rests_on_estimated_potential"].value == "not_applicable"
+
+
+# -- out-of-range numbers are refused, not stored ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"fragment_symmetry_numbers": [40000, 1], "identical_fragments": False},
+        {"fragment_symmetry_numbers": [0, 1], "identical_fragments": False},
+        {"facets_sampled": 1, "facets_total": 3_000_000_000},
+        {"facets_sampled": 3_000_000_000, "facets_total": 3_000_000_001},
+        {"facets_sampled": 0, "facets_total": 2},
+    ],
+    ids=["number-above-smallint", "number-zero", "total-above-integer", "sampled-above-integer", "sampled-zero"],
+)
+def test_a_symmetry_number_or_facet_count_out_of_range_is_refused(client, patch) -> None:
+    _invalid(client, _payload(_vrc(**patch)))
+
+
+# -- contradictions among the parts of the symmetry factor -------------------------------------------------------
+
+
+def test_more_facets_sampled_than_the_surface_has_is_refused(client) -> None:
+    _refused(
+        client,
+        _payload(_vrc(**_symmetry(facets_sampled=3, facets_total=2))),
+        "kinetics_barrierless_symmetry_contradiction",
+    )
+    _post(client, _payload(_vrc(**_symmetry(facets_sampled=2, facets_total=2, master_equation_symmetry_factor=6.0))))
+
+
+def test_identical_fragments_have_equal_symmetry_numbers(client) -> None:
+    unequal = _symmetry(fragment_symmetry_numbers=[6, 3], identical_fragments=True, master_equation_symmetry_factor=18)
+    _refused(client, _payload(_vrc(**unequal)), "kinetics_barrierless_symmetry_contradiction")
+    equal = _symmetry(fragment_symmetry_numbers=[6, 6], identical_fragments=True, master_equation_symmetry_factor=36)
+    _post(client, _payload(_vrc(**equal)))
+    _post(client, _payload(_vrc(**_symmetry(fragment_symmetry_numbers=[6, 3], identical_fragments=False))))
+
+
+# -- one record is one barrierless channel ------------------------------------------------------------------------
+
+
+def test_the_flux_files_of_one_rate_name_one_barrier(client) -> None:
+    block = _vrc()
+    block["files"] = [_file("mess_input", "mess.inp", _MESS_INPUT), _flux("a.dat", "B1"), _flux("b.dat", "B2")]
+    _refused(client, _payload(block), "kinetics_barrierless_file_label_invalid")
+    same = _vrc()
+    same["files"] = [_file("mess_input", "mess.inp", _MESS_INPUT), _flux("a.dat", "B1"), _flux("b.dat", "B1")]
+    _post(client, _payload(same))

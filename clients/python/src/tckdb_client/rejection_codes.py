@@ -243,7 +243,9 @@ class RejectionCode(str, Enum):
     KINETICS_BARRIERLESS_ILT_RATE_OF_OTHER_REACTION = "kinetics_barrierless_ilt_rate_of_other_reaction"
     KINETICS_BARRIERLESS_METHOD_NOT_BARRIERLESS = "kinetics_barrierless_method_not_barrierless"
     KINETICS_BARRIERLESS_NOT_COMPUTED = "kinetics_barrierless_not_computed"
+    KINETICS_BARRIERLESS_PATH_COORDINATE_INVALID = "kinetics_barrierless_path_coordinate_invalid"
     KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION = "kinetics_barrierless_protocol_contradiction"
+    KINETICS_BARRIERLESS_SYMMETRY_CONTRADICTION = "kinetics_barrierless_symmetry_contradiction"
     KINETICS_BARRIERLESS_SYMMETRY_INCOMPLETE = "kinetics_barrierless_symmetry_incomplete"
     KINETICS_BARRIERLESS_WITH_TRANSITION_STATE = "kinetics_barrierless_with_transition_state"
     KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT = "kinetics_bath_gas_at_high_pressure_limit"
@@ -706,7 +708,9 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.KINETICS_BARRIERLESS_ILT_RATE_OF_OTHER_REACTION,
         RejectionCode.KINETICS_BARRIERLESS_METHOD_NOT_BARRIERLESS,
         RejectionCode.KINETICS_BARRIERLESS_NOT_COMPUTED,
+        RejectionCode.KINETICS_BARRIERLESS_PATH_COORDINATE_INVALID,
         RejectionCode.KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION,
+        RejectionCode.KINETICS_BARRIERLESS_SYMMETRY_CONTRADICTION,
         RejectionCode.KINETICS_BARRIERLESS_SYMMETRY_INCOMPLETE,
         RejectionCode.KINETICS_BARRIERLESS_WITH_TRANSITION_STATE,
         RejectionCode.KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT,
@@ -1200,7 +1204,9 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.KINETICS_BARRIERLESS_ILT_RATE_OF_OTHER_REACTION: frozenset({422}),
     RejectionCode.KINETICS_BARRIERLESS_METHOD_NOT_BARRIERLESS: frozenset({422}),
     RejectionCode.KINETICS_BARRIERLESS_NOT_COMPUTED: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_PATH_COORDINATE_INVALID: frozenset({422}),
     RejectionCode.KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION: frozenset({422}),
+    RejectionCode.KINETICS_BARRIERLESS_SYMMETRY_CONTRADICTION: frozenset({422}),
     RejectionCode.KINETICS_BARRIERLESS_SYMMETRY_INCOMPLETE: frozenset({422}),
     RejectionCode.KINETICS_BARRIERLESS_WITH_TRANSITION_STATE: frozenset({422}),
     RejectionCode.KINETICS_BATH_GAS_AT_HIGH_PRESSURE_LIMIT: frozenset({422}),

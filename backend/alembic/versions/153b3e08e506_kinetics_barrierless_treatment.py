@@ -247,20 +247,20 @@ def upgrade() -> None:
             "'inverse_laplace_transform')",
         ),
         (
-            "dynamical_correction_factor_in_unit_interval",
+            "correction_factor_in_range",
             "dynamical_correction_factor IS NULL OR (dynamical_correction_factor > 0 AND dynamical_correction_factor <= 1)",
         ),
         ("sampling_relative_error_gt_0", "sampling_relative_error IS NULL OR sampling_relative_error > 0"),
         (
-            "correction_none_excludes_a_level",
+            "correction_none_no_level",
             "correction_none IS NULL OR (correction_none AND correction_level_of_theory_id IS NULL)",
         ),
         (
-            "fragment_symmetry_numbers_together",
+            "sigma_numbers_together",
             "(fragment_symmetry_number_a IS NULL) = (fragment_symmetry_number_b IS NULL)",
         ),
         (
-            "fragment_symmetry_numbers_ge_1",
+            "sigma_numbers_ge_1",
             "(fragment_symmetry_number_a IS NULL OR fragment_symmetry_number_a >= 1) "
             "AND (fragment_symmetry_number_b IS NULL OR fragment_symmetry_number_b >= 1)",
         ),
@@ -270,17 +270,17 @@ def upgrade() -> None:
             "(facets_sampled IS NULL OR facets_sampled >= 1) AND (facets_total IS NULL OR facets_total >= 1)",
         ),
         (
-            "master_equation_symmetry_factor_gt_0",
+            "me_symmetry_factor_gt_0",
             "master_equation_symmetry_factor IS NULL OR master_equation_symmetry_factor > 0",
         ),
         ("pst_prefactor_gt_0", "pst_potential_prefactor_au IS NULL OR pst_potential_prefactor_au > 0"),
         ("pst_exponent_gt_2", "pst_potential_exponent IS NULL OR pst_potential_exponent > 2"),
         (
-            "path_coordinate_atoms_together",
+            "path_atoms_together",
             "(path_coordinate_atom_1 IS NULL) = (path_coordinate_atom_2 IS NULL)",
         ),
         (
-            "path_coordinate_atoms_are_two_atoms",
+            "path_atoms_are_two_atoms",
             "path_coordinate_atom_1 IS NULL OR (path_coordinate_atom_1 >= 1 AND path_coordinate_atom_2 >= 1 "
             "AND path_coordinate_atom_1 <> path_coordinate_atom_2)",
         ),
@@ -290,7 +290,7 @@ def upgrade() -> None:
         ),
         ("capture_dipole_ge_0", "capture_dipole_debye IS NULL OR capture_dipole_debye >= 0"),
         (
-            "high_pressure_kinetics_is_another_record",
+            "hp_kinetics_not_self",
             "high_pressure_kinetics_id IS NULL OR high_pressure_kinetics_id <> kinetics_id",
         ),
         (
@@ -299,26 +299,26 @@ def upgrade() -> None:
             "correction_none, dynamical_correction_factor, sampling_relative_error, facets_sampled, facets_total) = 0",
         ),
         (
-            "symmetry_fields_only_for_vrc_tst_and_phase_space_theory",
+            "symmetry_only_vrc_and_pst",
             "method::text IN ('vrc_tst', 'phase_space_theory') OR num_nonnulls(fragment_symmetry_number_a, "
             "fragment_symmetry_number_b, identical_fragments, master_equation_symmetry_factor) = 0",
         ),
         (
-            "pst_fields_only_for_phase_space_theory",
+            "pst_fields_only_for_pst",
             "method::text = 'phase_space_theory' OR num_nonnulls(pst_potential_prefactor_au, "
             "pst_potential_exponent, pst_tst_level, pst_prefactor_source) = 0",
         ),
         (
-            "path_coordinate_only_for_variational_tst_scan",
+            "path_only_for_vtst_scan",
             "method::text = 'variational_tst_scan' OR num_nonnulls(path_coordinate_atom_1, path_coordinate_atom_2) = 0",
         ),
         (
-            "capture_fields_only_for_capture",
+            "capture_only_for_capture",
             "method::text = 'capture' OR num_nonnulls(capture_model, capture_polarizability_angstrom3, "
             "capture_dipole_debye) = 0",
         ),
         (
-            "high_pressure_kinetics_only_for_ilt",
+            "hp_kinetics_only_for_ilt",
             "method::text = 'inverse_laplace_transform' OR high_pressure_kinetics_id IS NULL",
         ),
     ):
@@ -363,10 +363,20 @@ def upgrade() -> None:
         "(kind::text = 'vrc_flux') = (mess_barrier_label IS NOT NULL)",
     )
 
+    for table in ("kinetics_barrierless_treatment", "kinetics_artifact"):
+        op.execute(
+            f"CREATE TRIGGER trg_as_child_{table} BEFORE INSERT OR DELETE OR UPDATE ON public.{table} "
+            "FOR EACH ROW EXECUTE FUNCTION public.tckdb_guard_accepted_child('kinetics', 'kinetics_id')"
+        )
+        op.execute(
+            f"CREATE TRIGGER trg_as_truncate_{table} BEFORE TRUNCATE ON public.{table} "
+            "FOR EACH STATEMENT EXECUTE FUNCTION public.tckdb_reject_truncate()"
+        )
+
     op.add_column("kinetics_source_calculation", sa.Column("path_ordinal", sa.SmallInteger(), nullable=True))
     op.add_column("kinetics_source_calculation", sa.Column("path_coordinate_angstrom", sa.Double(), nullable=True))
     op.create_check_constraint(
-        op.f("ck_kinetics_source_calculation_path_point_fields_with_path_point_role"),
+        op.f("ck_kinetics_source_calculation_path_fields_with_point_role"),
         "kinetics_source_calculation",
         "(role::text = 'reaction_path_point' AND path_ordinal IS NOT NULL AND path_coordinate_angstrom IS NOT NULL) "
         "OR (role::text <> 'reaction_path_point' AND path_ordinal IS NULL AND path_coordinate_angstrom IS NULL)",
@@ -421,7 +431,7 @@ def downgrade() -> None:
         op.f("ck_kinetics_source_calculation_path_point_values_positive"), "kinetics_source_calculation", type_="check"
     )
     op.drop_constraint(
-        op.f("ck_kinetics_source_calculation_path_point_fields_with_path_point_role"),
+        op.f("ck_kinetics_source_calculation_path_fields_with_point_role"),
         "kinetics_source_calculation",
         type_="check",
     )
