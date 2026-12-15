@@ -10,7 +10,7 @@ from tests.db._migration_chain import script_directory
 from tests.db._resonance_seed import _alembic, _entry, _species, scratch_database
 
 REVISION = "153b3e08e506"
-PREVIOUS = "b9e2c5a7d314"
+PREVIOUS = "c7a4e9d2b6f1"
 
 _TABLES = ["kinetics_artifact", "kinetics_barrierless_treatment"]
 _NEW_TREATMENTS = ["vrc_tst", "variational_tst_scan", "capture"]

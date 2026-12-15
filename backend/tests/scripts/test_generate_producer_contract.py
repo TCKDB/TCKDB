@@ -436,7 +436,7 @@ def test_a_code_dropped_from_the_contract_is_reported_missing(committed_codes: s
 #: About 730_500 at 0.208.0 (artifact content encoding: one request validator and three refusal codes on four surfaces).
 #: 731_326 at 0.209.0 crossed it. The worked composite payloads moved to ``WORKED_PAYLOADS.md`` beside the contract
 #: and the excluded-routes table lists each reason once: 731_326 to 716_184 bytes, with the ceiling left where it was.
-#: About 746_500 at 0.216.0 (the barrierless block: one model, nine refusal codes and ten warning codes on the upload surfaces).
+#: About 746_000 at 0.219.0 (the barrierless block: one model, nine refusal codes and ten warning codes on the upload surfaces).
 MARKDOWN_BYTE_CEILING = 752_000
 
 
