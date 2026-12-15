@@ -1205,17 +1205,21 @@ def test_a_symmetry_number_or_facet_count_out_of_range_is_refused(client, patch)
 
 
 def test_more_facets_sampled_than_the_surface_has_is_refused(client) -> None:
-    _refused(
-        client,
-        _payload(_vrc(**_symmetry(facets_sampled=3, facets_total=2))),
-        "kinetics_barrierless_symmetry_contradiction",
-    )
+    response = client.post(_BUNDLE, json=_payload(_vrc(**_symmetry(facets_sampled=3, facets_total=2))))
+    assert response.status_code == 422, response.text[:800]
+    body = response.json()
+    assert body["code"] == "kinetics_barrierless_symmetry_contradiction"
+    assert body["context"]["fields"] == ["facets_sampled", "facets_total"]
     _post(client, _payload(_vrc(**_symmetry(facets_sampled=2, facets_total=2, master_equation_symmetry_factor=6.0))))
 
 
 def test_identical_fragments_have_equal_symmetry_numbers(client) -> None:
     unequal = _symmetry(fragment_symmetry_numbers=[6, 3], identical_fragments=True, master_equation_symmetry_factor=18)
-    _refused(client, _payload(_vrc(**unequal)), "kinetics_barrierless_symmetry_contradiction")
+    response = client.post(_BUNDLE, json=_payload(_vrc(**unequal)))
+    assert response.status_code == 422, response.text[:800]
+    body = response.json()
+    assert body["code"] == "kinetics_barrierless_symmetry_contradiction"
+    assert body["context"]["fields"] == ["fragment_symmetry_numbers", "identical_fragments"]
     equal = _symmetry(fragment_symmetry_numbers=[6, 6], identical_fragments=True, master_equation_symmetry_factor=36)
     _post(client, _payload(_vrc(**equal)))
     _post(client, _payload(_vrc(**_symmetry(fragment_symmetry_numbers=[6, 3], identical_fragments=False))))

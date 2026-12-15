@@ -64,7 +64,7 @@ __all__ = [
 ]
 
 
-def _refuse(code: str, detail: str, **context: object) -> CodedValueError:
+def _refusal_error(code: str, detail: str, **context: object) -> CodedValueError:
     return CodedValueError(code, detail, context=context, message_prefix=False)
 
 
@@ -87,7 +87,7 @@ def _cited_rate(session: Session, ref: str, *, reaction_id: int, field: str) -> 
         kinetics_ref=ref,
     )
     if cited.reaction_entry.reaction_id != reaction_id:
-        raise _refuse(
+        raise _refusal_error(
             W_KINETICS_BARRIERLESS_ILT_RATE_OF_OTHER_REACTION,
             f"{field}: the cited rate is a rate of another reaction. Cite the high-pressure-limit rate of this "
             "reaction.",
@@ -95,7 +95,7 @@ def _cited_rate(session: Session, ref: str, *, reaction_id: int, field: str) -> 
             kinetics_ref=ref,
         )
     if cited.pressure_context is not PressureContext.high_p_limit:
-        raise _refuse(
+        raise _refusal_error(
             W_KINETICS_BARRIERLESS_ILT_RATE_NOT_HIGH_PRESSURE_LIMIT,
             f"{field}: the cited rate does not declare pressure_context 'high_p_limit', and an inverse Laplace "
             "transform starts from a high-pressure-limit rate.",
@@ -105,7 +105,7 @@ def _cited_rate(session: Session, ref: str, *, reaction_id: int, field: str) -> 
         )
     treatment = cited.barrierless_treatment
     if treatment is not None and treatment.method is RateTreatment.inverse_laplace_transform:
-        raise _refuse(
+        raise _refusal_error(
             W_KINETICS_BARRIERLESS_ILT_CITES_ILT,
             f"{field}: the cited rate is itself an inverse Laplace transform. Cite the high-pressure-limit rate it "
             "started from, or the rate that was computed directly.",
@@ -143,7 +143,7 @@ def _check_path_coordinate(session: Session, kinetics: Kinetics, treatment: Barr
     count = adduct_atom_count(session, kinetics.reaction_entry_id)
     atoms = treatment.path_coordinate.atom_indices
     if count is not None and max(atoms) > count:
-        raise _refuse(
+        raise _refusal_error(
             W_KINETICS_BARRIERLESS_PATH_COORDINATE_INVALID,
             f"{field}.path_coordinate: atom {max(atoms)} is not an atom of the adduct, which has {count} atoms.",
             field=f"{field}.path_coordinate.atom_indices",

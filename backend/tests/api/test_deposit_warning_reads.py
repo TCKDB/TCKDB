@@ -454,6 +454,7 @@ def test_the_dynamic_code_list_is_exactly_what_the_code_tables_hold():
     from tckdb_schemas import barrierless_symmetry, stationary_point
     from tckdb_schemas.fragments import kinetics_arrhenius, refs
 
+    from app.api.code_catalogue import catalogued_codes
     from app.db.models.common import EvidenceGap
     from app.services import hessian_extraction, kinetics_barrierless, upload_reconciliation
     from app.services.composite_result_resolution import _DEPOSITED_AS_WARNING_CODE
@@ -471,11 +472,12 @@ def test_the_dynamic_code_list_is_exactly_what_the_code_tables_hold():
     defined |= set(upload_reconciliation._DEDUCTION_WARNING_CODES.values())
     defined |= set(_DEPOSITED_AS_WARNING_CODE.values())
     defined |= {gap.value for gap in EvidenceGap if gap.value.startswith("kinetics_barrierless_")}
-    # The other W_ constants of the service module are refusals, so only its two warning codes are taken.
+    # Every W_ constant of the service module is a warning code unless the API catalogue lists it as a refusal.
     defined |= {
-        kinetics_barrierless.W_KINETICS_BARRIERLESS_CAPTURE_NEUTRAL,
-        kinetics_barrierless.W_KINETICS_BARRIERLESS_PREFACTOR_ESTIMATED,
-    }
+        value
+        for name, value in vars(kinetics_barrierless).items()
+        if name.startswith("W_") and isinstance(value, str)
+    } - catalogued_codes()
 
     unreached = (defined - _swept_codes()) - _BLOCK_ONLY
     assert unreached <= _DYNAMIC, f"a code chosen at run time is missing from _DYNAMIC: {sorted(unreached - _DYNAMIC)}"

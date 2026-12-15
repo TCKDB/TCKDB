@@ -125,7 +125,7 @@ __all__ = [
 ]
 
 
-def _barrierless_refusal(code: str, detail: str, **context: object) -> CodedValidationError:
+def _barrierless_refusal_error(code: str, detail: str, **context: object) -> CodedValidationError:
     return CodedValidationError(code, detail, context=dict(context), message_prefix=False)
 
 
@@ -154,7 +154,7 @@ class KineticsArtifactIn(ArtifactIn):
         is_flux = self.kind is KineticsArtifactKind.vrc_flux
         if is_flux == (self.mess_barrier_label is not None):
             return self
-        raise _barrierless_refusal(
+        raise _barrierless_refusal_error(
             W_KINETICS_BARRIERLESS_FILE_LABEL_INVALID,
             (
                 "A vrc_flux file states mess_barrier_label, the label of the barrier of the master-equation input it "
@@ -253,7 +253,7 @@ class BarrierlessTreatmentIn(SchemaBase):
     def validate_method_is_barrierless(cls, value: RateTreatment) -> RateTreatment:
         """``method`` is the treatment of a rate with no saddle point, not of a path through one."""
         if value not in BARRIERLESS_RATE_TREATMENTS:
-            raise _barrierless_refusal(
+            raise _barrierless_refusal_error(
                 W_KINETICS_BARRIERLESS_METHOD_NOT_BARRIERLESS,
                 f"'{value.value}' is the treatment of a path through a saddle point. A rate with no saddle point "
                 "states one of "
@@ -268,7 +268,7 @@ class BarrierlessTreatmentIn(SchemaBase):
     def validate_correction_factor(cls, value: float | None) -> float | None:
         """``dynamical_correction_factor`` is greater than 0 and at most 1."""
         if value is not None and not (math.isfinite(value) and 0 < value <= 1):
-            raise _barrierless_refusal(
+            raise _barrierless_refusal_error(
                 W_KINETICS_BARRIERLESS_CORRECTION_FACTOR_OUT_OF_RANGE,
                 f"dynamical_correction_factor must be greater than 0 and at most 1; got {value:g}.",
                 field="dynamical_correction_factor",
@@ -300,7 +300,7 @@ class BarrierlessTreatmentIn(SchemaBase):
             kinds = sorted({f.kind.value for f in self.files if f.kind in _VRC_FILE_KINDS})
             misplaced += [f"files ({kind})" for kind in kinds]
         if misplaced:
-            raise _barrierless_refusal(
+            raise _barrierless_refusal_error(
                 W_KINETICS_BARRIERLESS_FIELD_NOT_FOR_METHOD,
                 f"{', '.join(misplaced)} does not belong to a rate of method '{method.value}'. Remove it or correct "
                 "the method.",
@@ -314,7 +314,7 @@ class BarrierlessTreatmentIn(SchemaBase):
         """One record is one barrierless channel: its flux files name one barrier of the master-equation input."""
         labels = sorted({f.mess_barrier_label for f in self.files if f.mess_barrier_label is not None})
         if len(labels) > 1:
-            raise _barrierless_refusal(
+            raise _barrierless_refusal_error(
                 W_KINETICS_BARRIERLESS_FILE_LABEL_INVALID,
                 "The flux files of one rate name more than one barrier of the master-equation input "
                 f"({', '.join(labels)}). One rate is one barrierless channel; deposit each channel as its own rate.",
@@ -337,7 +337,7 @@ class BarrierlessTreatmentIn(SchemaBase):
             if absent:
                 incomplete.append("master_equation_symmetry_factor needs " + ", ".join(absent))
         if incomplete:
-            raise _barrierless_refusal(
+            raise _barrierless_refusal_error(
                 W_KINETICS_BARRIERLESS_SYMMETRY_INCOMPLETE,
                 "; ".join(incomplete) + ". The factor given to the master-equation program is stated with the "
                 "symmetry numbers and facet counts it is made of, not alone.",
@@ -349,19 +349,22 @@ class BarrierlessTreatmentIn(SchemaBase):
     @model_validator(mode="after")
     def validate_symmetry_parts_agree(self) -> Self:
         """No more facets are sampled than the surface has, and identical fragments share a symmetry number."""
-        contradictions: list[str] = []
+        sentences: list[str] = []
+        fields: list[str] = []
         if self.facets_sampled is not None and self.facets_total is not None and self.facets_sampled > self.facets_total:
-            contradictions.append("facets_sampled is greater than facets_total")
+            sentences.append("facets_sampled is greater than facets_total")
+            fields += ["facets_sampled", "facets_total"]
         numbers = self.fragment_symmetry_numbers
         if self.identical_fragments is True and numbers is not None and numbers[0] != numbers[1]:
-            contradictions.append("identical_fragments is true and fragment_symmetry_numbers differ")
-        if contradictions:
-            raise _barrierless_refusal(
+            sentences.append("identical_fragments is true and fragment_symmetry_numbers differ")
+            fields += ["fragment_symmetry_numbers", "identical_fragments"]
+        if sentences:
+            raise _barrierless_refusal_error(
                 W_KINETICS_BARRIERLESS_SYMMETRY_CONTRADICTION,
-                "; ".join(contradictions) + ". Identical fragments have equal symmetry numbers, and a dividing "
+                "; ".join(sentences) + ". Identical fragments have equal symmetry numbers, and a dividing "
                 "surface cannot have sampled more faces than it has.",
                 method=self.method.value,
-                fields=contradictions,
+                fields=fields,
             )
         return self
 
@@ -379,13 +382,13 @@ def check_path_point_link(role: object, path_ordinal: int | None, path_coordinat
     is_point = getattr(role, "value", role) == "reaction_path_point"
     stated = path_ordinal is not None and path_coordinate_angstrom is not None
     if is_point and not stated:
-        raise _barrierless_refusal(
+        raise _barrierless_refusal_error(
             W_KINETICS_REACTION_PATH_POINT_INVALID,
             "A calculation linked as reaction_path_point states path_ordinal and path_coordinate_angstrom.",
             fields=["path_ordinal", "path_coordinate_angstrom"],
         )
     if not is_point and (path_ordinal is not None or path_coordinate_angstrom is not None):
-        raise _barrierless_refusal(
+        raise _barrierless_refusal_error(
             W_KINETICS_REACTION_PATH_POINT_INVALID,
             "path_ordinal and path_coordinate_angstrom belong to a reaction_path_point link; "
             f"a '{getattr(role, 'value', role)}' link states neither.",
@@ -405,7 +408,7 @@ def check_fit_has_no_saddle_point(fit: Any) -> None:
     path_roles = roles & {"reaction_path_scan", "reaction_path_point"}
     if fit.barrierless is None:
         if path_roles:
-            raise _barrierless_refusal(
+            raise _barrierless_refusal_error(
                 W_KINETICS_REACTION_PATH_SCAN_NEEDS_BARRIERLESS,
                 f"A calculation linked as {' or '.join(sorted(path_roles))} backs the rate of a path with no saddle "
                 "point; state barrierless.method (variational_tst_scan) or remove the link.",
@@ -414,7 +417,7 @@ def check_fit_has_no_saddle_point(fit: Any) -> None:
         return
     ordinals = [entry.path_ordinal for entry in fit.source_calculations if entry.path_ordinal is not None]
     if len(ordinals) != len(set(ordinals)):
-        raise _barrierless_refusal(
+        raise _barrierless_refusal_error(
             W_KINETICS_REACTION_PATH_POINT_INVALID,
             "Two reaction_path_point links state the same path_ordinal; each point of the path has its own.",
             fields=["path_ordinal"],
@@ -431,7 +434,7 @@ def check_fit_has_no_saddle_point(fit: Any) -> None:
     if getattr(fit.determination, "transition_state_entry_ref", None) is not None:
         stated.append("determination.transition_state_entry_ref")
     if stated:
-        raise _barrierless_refusal(
+        raise _barrierless_refusal_error(
             W_KINETICS_BARRIERLESS_WITH_TRANSITION_STATE,
             f"A rate with barrierless.method '{method}' has no saddle point, and this fit states one in "
             f"{', '.join(stated)}. Remove it, or remove the barrierless block.",
@@ -439,7 +442,7 @@ def check_fit_has_no_saddle_point(fit: Any) -> None:
             method=method,
         )
     if fit.scientific_origin.value != "computed":
-        raise _barrierless_refusal(
+        raise _barrierless_refusal_error(
             W_KINETICS_BARRIERLESS_NOT_COMPUTED,
             f"barrierless states how a computed rate was obtained; this fit's scientific_origin is "
             f"'{fit.scientific_origin.value}'.",
@@ -447,7 +450,7 @@ def check_fit_has_no_saddle_point(fit: Any) -> None:
         )
     declared = None if fit.protocol is None else fit.protocol.method_kind
     if declared is not None and declared.value == "saddle_point_tst":
-        raise _barrierless_refusal(
+        raise _barrierless_refusal_error(
             W_KINETICS_BARRIERLESS_PROTOCOL_CONTRADICTION,
             f"protocol.method_kind '{declared.value}' contradicts a rate with no saddle point "
             f"(barrierless.method '{method}').",
@@ -466,7 +469,7 @@ def check_bundle_has_no_barrierless_fit_beside_transition_state(bundle: Any) -> 
         return
     for index, fit in enumerate(bundle.kinetics):
         if fit.barrierless is not None:
-            raise _barrierless_refusal(
+            raise _barrierless_refusal_error(
                 W_KINETICS_BARRIERLESS_WITH_TRANSITION_STATE,
                 f"kinetics[{index}] states barrierless.method '{fit.barrierless.method.value}', a rate with no "
                 "saddle point, in a bundle that carries a transition_state. Deposit the barrierless rate in a "
@@ -487,7 +490,7 @@ def check_channel_treatment_has_no_saddle_point(treatment: Enum, transition_stat
     """
     if transition_state_key is None or treatment.value not in _NO_SADDLE_POINT_TREATMENTS:
         return
-    raise _barrierless_refusal(
+    raise _barrierless_refusal_error(
         W_KINETICS_BARRIERLESS_WITH_TRANSITION_STATE,
         f"A path with a transition_state_key has a saddle point, and treatment '{treatment.value}' has none. "
         "Correct the treatment or leave out the transition_state_key.",

@@ -1761,7 +1761,7 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
             shape=Shape.relationship,
             note=(
-                "A barrierless block states a field or file that belongs to another method. context carries method and fields."
+                "A barrierless block states a field or file that belongs to another method. context carries method and fields, the names of the contradicting fields."
             )),
     ApiCode("kinetics_barrierless_file_label_invalid", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
@@ -1812,7 +1812,7 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "A fit states a barrierless method and a protocol method_kind of saddle_point_tst. context carries method_kind and method."
             )),
     ApiCode("kinetics_barrierless_path_coordinate_invalid", 422, Surface.coded_exception,
-            "schemas/python/tckdb-schemas/tckdb_schemas/fragments/kinetics_barrierless.py",
+            "backend/app/services/kinetics_barrierless.py",
             shape=Shape.relationship,
             note=(
                 "The path coordinate of a variational rate names an atom the adduct does not have. context carries field and atom_count."
