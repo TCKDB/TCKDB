@@ -1707,12 +1707,18 @@ Checks whose guarantee is narrower than their name suggests.
   The expected 1-sigma of a coupled-cluster class value is about 2 kJ/mol against ATcT.
 - `thermo_outlier_tolerance_composite` = **8 kJ/mol** — a constant fixed in code.
   A composite method with a validated correction scheme or a lower coupled-cluster level has an uncertainty of about 3 kJ/mol.
+- `thermo_outlier_tolerance_multireference` = **8 kJ/mol** — a constant fixed in code.
+  A multireference method (MRCI, CASPT2, NEVPT2 and kin) is held to the tolerance of a composite method.
 - `thermo_outlier_tolerance_composite_unvalidated` = **13 kJ/mol** — a constant fixed in code.
   A composite method without a validated correction scheme has an uncertainty of about 6 kJ/mol.
 - `thermo_outlier_tolerance_dft_with_bond_corrections` = **20 kJ/mol** — a constant fixed in code.
   A density functional with bond-additivity corrections has an uncertainty of about 10 kJ/mol.
 - `thermo_outlier_tolerance_dft` = **25 kJ/mol** — a constant fixed in code.
-  A density functional without bond corrections, or a method in no group, has an uncertainty of at least 15 kJ/mol.
+  A density functional without bond corrections has an uncertainty of at least 15 kJ/mol.
+- `thermo_outlier_tolerance_correlated_wavefunction` = **25 kJ/mol** — a constant fixed in code.
+  A correlated wavefunction method other than coupled cluster (MP2 and kin) is held to the tolerance of a density functional without corrections.
+- `thermo_outlier_tolerance_semiempirical` = **25 kJ/mol** — a constant fixed in code.
+  A semi-empirical, tight-binding, force-field or Hartree-Fock method has an uncertainty well above that of a density functional; a method in no group is held to the same tolerance.
 
 **Escape hatch.** None.
 
