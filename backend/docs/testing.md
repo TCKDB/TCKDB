@@ -19,6 +19,12 @@ narrowest tier that proves the change you're making.
 | 3    | Everything the other two gates exclude        | several minutes   | `test-rest.sh`                |
 | 4    | Full backend suite — pre-push / release       | ~6 min (`-n 8`)   | `test-full.sh`                |
 
+Before any of the gates, `precheck.sh` (`make precheck`) runs every fast check CI runs in about 90 seconds: ruff, the
+runtime-ASCII lint, mypy, whitespace, every generator's `--check`, the OpenAPI snapshot, the MCP gate, gate coverage, the
+narrative check, the package-version and versioned-names checks against `--base` (default `origin/main`), and the alembic
+checks when models or migrations changed. It reports all failures together and points `PYTHONPATH` at the checkout's own
+`tckdb-schemas`.
+
 Tier 0 and Tier 1 use the same script with different arguments — the
 distinction is intent (single failure debug vs. validating a focused
 change), not a different command.
