@@ -2,7 +2,7 @@
 
 ## 0.283.0
 
-Depends on `tckdb-schemas>=0.216,<0.217`, which adds the `barrierless` block of a computed-reaction kinetics fit (a rate with no saddle point, its method and the files and parameters that back it) and the `reaction_path_scan` kinetics source role. The client's rejection-code enum gains the new refusal codes. No migration and no new environment variable.
+Depends on `tckdb-schemas>=0.219,<0.220`, which adds the `barrierless` block of a computed-reaction kinetics fit (a rate with no saddle point, its method and the files and parameters that back it) and the `reaction_path_point` and `reaction_path_scan` kinetics source roles. The client's rejection-code enum gains the new refusal codes. No migration and no new environment variable.
 
 ## 0.282.0
 
