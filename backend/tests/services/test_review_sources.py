@@ -41,7 +41,9 @@ from tests.services.scientific_read._factories import (
     make_transport,
 )
 
-_KINETICS_ROLES = frozenset({"reactant_energy", "product_energy", "ts_energy", "freq"})
+_KINETICS_ROLES = frozenset(
+    {"reactant_energy", "product_energy", "ts_energy", "freq", "reaction_path_point", "reaction_path_scan"}
+)
 _NETWORK_ROLES = frozenset({"well_energy", "barrier_energy", "well_freq", "barrier_freq"})
 
 #: ``(product, source, name, role label or None, gating roles or None, class)``.
@@ -116,6 +118,14 @@ EXPECTED = {
         T.network_solve,
         T.kinetics,
         "network_solve_channel_treatment.high_pressure_kinetics_id",
+        "high_pressure_kinetics",
+        None,
+        "required",
+    ),
+    (
+        T.kinetics,
+        T.kinetics,
+        "kinetics_barrierless_treatment.high_pressure_kinetics_id",
         "high_pressure_kinetics",
         None,
         "required",

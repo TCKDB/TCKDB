@@ -266,7 +266,7 @@ def test_include_trust_returns_fragment(client, db_session):
     evidence = trust["evidence"]
     assert evidence["record_type"] == "kinetics"
     assert evidence["rubric"] == "computed_kinetics"
-    assert evidence["rubric_version"] == 2
+    assert evidence["rubric_version"] == 3
     assert "record_id" not in evidence
     assert evidence["checks"], "the kinetics rubric ran, so checks cannot be empty"
     assert set(evidence["checks"].values()) <= LEGAL_OUTCOMES
