@@ -139,6 +139,10 @@ program of `OUTPUT_LOG_SIGNATURES` that matches. `None` means the server refuses
 `output_log_signature_unrecognized`. Such a file, for example a Python traceback written before PySCF printed its
 banner, can be sent as `ancillary` under one of that kind's extensions (`.txt`, not `.log`).
 
+The check is reliable for a log that opens with the program's banner, as the logs ARC writes do. A PySCF log that
+begins with a dumped input script longer than the window is not recognised, and a script that names another program
+in its text can be recognised as that program.
+
 ## Chemistry rules (optional)
 
 The rule that decides a species' thermodynamic target from its structure is

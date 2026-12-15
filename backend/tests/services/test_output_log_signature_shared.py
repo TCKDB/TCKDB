@@ -14,14 +14,13 @@ from app.services.output_log_coverage import program_of
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 PYSCF_DIR = FIXTURES / "pyscf"
-BANNERED = sorted(p.name for p in PYSCF_DIR.glob("*.pyscf.log") if p.name != "failed_exception.pyscf.log")
+BANNERED = [
+    "success_closed_shell_opt.pyscf.log",
+    "success_open_shell_freq.pyscf.log",
+    "failed_opt_not_converged.pyscf.log",
+    "failed_scf_not_converged.pyscf.log",
+]
 ALL_FIXTURES = sorted(p for p in FIXTURES.rglob("*") if p.is_file())
-
-
-def _old_first_match(content: bytes) -> str | None:
-    """The detection loop the backend ran before the table moved, over the same table."""
-    head = content[:4096]
-    return next((name for name, signature in shared.OUTPUT_LOG_SIGNATURES.items() if signature in head), None)
 
 
 def test_the_backend_holds_no_second_copy_of_the_table() -> None:
@@ -73,18 +72,11 @@ def test_no_pyscf_fixture_matches_another_programs_signature() -> None:
         assert [n for n, s in others.items() if s in path.read_bytes()] == [], path.name
 
 
-def test_every_fixture_is_detected_as_before() -> None:
-    assert {str(p): shared.output_log_program(p.read_bytes()) for p in ALL_FIXTURES} == {
-        str(p): _old_first_match(p.read_bytes()) for p in ALL_FIXTURES
-    }
-    assert {p.name for p in ALL_FIXTURES if shared.output_log_program(p.read_bytes()) is not None}
-
-
 def test_every_non_pyscf_fixture_keeps_the_program_it_had() -> None:
     without_pyscf = {n: s for n, s in shared.OUTPUT_LOG_SIGNATURES.items() if n != "pyscf"}
-    for path in ALL_FIXTURES:
-        if path.parent == PYSCF_DIR:
-            continue
+    others = [p for p in ALL_FIXTURES if p.parent != PYSCF_DIR]
+    assert any(shared.output_log_program(p.read_bytes()) is not None for p in others)
+    for path in others:
         head = path.read_bytes()[:4096]
         expected = next((n for n, s in without_pyscf.items() if s in head), None)
         assert shared.output_log_program(path.read_bytes()) == expected, path

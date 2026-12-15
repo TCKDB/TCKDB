@@ -17,7 +17,12 @@ from tests.api.artifact_urls import artifacts_url
 from tests.api.test_api_artifact_sp_energy_hook import stub_store_artifact  # noqa: F401  (a fixture)
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "pyscf"
-BANNERED = sorted(p.name for p in FIXTURES.glob("*.pyscf.log") if p.name != "failed_exception.pyscf.log")
+BANNERED = [
+    "success_closed_shell_opt.pyscf.log",
+    "success_open_shell_freq.pyscf.log",
+    "failed_opt_not_converged.pyscf.log",
+    "failed_scf_not_converged.pyscf.log",
+]
 TRACEBACK = "failed_exception.pyscf.log"
 CODE = "output_log_not_fully_read"
 REFUSAL = "output_log_signature_unrecognized"
@@ -137,10 +142,15 @@ def test_a_bundle_with_an_inline_pyscf_freq_log_is_accepted(client) -> None:
     calc_id = resp.json()["conformers"][0]["additional_calculations"][0]["calculation_id"]
     (row,) = client._db_session.scalars(select(CalculationArtifact).where(CalculationArtifact.calculation_id == calc_id))
     assert row.kind.value == "output_log"
-    codes = [w["code"] for w in resp.json().get("warnings", [])]
-    assert CODE in codes or client._db_session.scalar(
-        select(func.count()).select_from(DepositWarning).where(DepositWarning.code == CODE, DepositWarning.record_id == calc_id)
-    )
+    stored = client._db_session.scalars(
+        select(DepositWarning).where(
+            DepositWarning.code == CODE,
+            DepositWarning.record_type == SubmissionRecordType.calculation,
+            DepositWarning.record_id == calc_id,
+        )
+    ).all()
+    assert len(stored) == 1
+    assert stored[0].context["program"] == "pyscf"
 
 
 def test_a_bundle_with_an_inline_traceback_log_is_refused_whole(client, stub_store_artifact) -> None:  # noqa: F811

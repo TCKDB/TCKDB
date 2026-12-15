@@ -1,0 +1,26 @@
+Traceback (most recent call last):
+  File "<arc>/arc/job/adapters/scripts/pyscf_script.py", line 697, in main
+    run_job(input_dict, work_dir, log_stream=log_stream, output=output)
+  File "<arc>/arc/job/adapters/scripts/pyscf_script.py", line 606, in run_job
+    run_job_steps(input_dict, work_dir, log_stream, output)
+  File "<arc>/arc/job/adapters/scripts/pyscf_script.py", line 643, in run_job_steps
+    mol = build_mol(xyz, charge, multiplicity, basis, memory_mb=memory_mb, stdout=log_stream,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<arc>/arc/job/adapters/scripts/pyscf_script.py", line 217, in build_mol
+    mol.build(dump_input=False)
+  File "<pyscf_env>/lib/python3.11/site-packages/pyscf/gto/mole.py", line 2557, in build
+    self._basis = self.format_basis(_basis)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<pyscf_env>/lib/python3.11/site-packages/pyscf/gto/mole.py", line 456, in format_basis
+    _basis = basis_converter(symb, atom_basis)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<pyscf_env>/lib/python3.11/site-packages/pyscf/gto/mole.py", line 491, in converter
+    _basis = load(raw_basis, _std_symbol_without_ghost(symb))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<pyscf_env>/lib/python3.11/site-packages/pyscf/gto/mole.py", line 484, in load
+    _basis = basis.load(basis_name, symb)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<pyscf_env>/lib/python3.11/site-packages/pyscf/gto/basis/__init__.py", line 698, in load
+    raise BasisNotFoundError(f'Unknown basis format or basis name\n{filename_or_basisname}')
+pyscf.lib.exceptions.BasisNotFoundError: Unknown basis format or basis name
+no-such-basis

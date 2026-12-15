@@ -17,7 +17,8 @@ OUTPUT_LOG_SIGNATURES: dict[str, bytes] = {
     "cfour": b"CFOUR",
     # xtb prints ``* xtb version 6.7.1 (...)`` under a boxed ``x T B`` banner.
     "xtb": b"xtb version",
-    # PySCF prints its version in the banner ``dump_input`` writes at verbose 4 or above.
+    # PySCF prints its version in the system-info banner of ``dump_input`` (verbose 4 or above). ``dump_input`` writes
+    # the running script first, so a log that opens with a script longer than the window is not recognised.
     "pyscf": b"PySCF version",
 }
 

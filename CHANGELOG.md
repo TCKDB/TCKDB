@@ -39,7 +39,7 @@ dataset must never require a code release.
 
 ## Backend: PySCF output logs are accepted (Unreleased)
 
-- A PySCF output log (banner `PySCF version`, within the first 4 KB) is accepted as `output_log` on every upload route, including inline in a computed-species bundle. Nothing is read from it, so a stored one earns `output_log_not_fully_read` with `program` `pyscf`. A file that is only a Python traceback, with no PySCF banner, is still refused as `output_log` and can be sent as `ancillary` under a `.txt` name.
+- A PySCF output log (banner `PySCF version`, within the first 4 KB) is accepted as `output_log` on every upload route, including inline in a computed-species bundle. Nothing is read from it, so a stored one earns `output_log_not_fully_read` with `program` `pyscf`. A file that is only a Python traceback, with no PySCF banner, is still refused as `output_log` and can be sent as `ancillary` under a `.txt` name. A PySCF log that begins with a dumped input script longer than 4 KB is not recognised.
 - `tckdb-schemas` 0.216.0 adds `output_log_signature` (`OUTPUT_LOG_SIGNATURES`, `OUTPUT_LOG_SIGNATURE_WINDOW`, `output_log_program`): the banner table and check the backend uses, for a producer to run before sending. `pyscf` is added to `CANONICAL_PROGRAM_NAMES` as `PySCF`; the refusal code, status and context keys are unchanged, and `context.supported` gains `pyscf`.
 - `tckdb-client` 0.280.0 widens its `tckdb-schemas` window to `>=0.216,<0.217`; no client behaviour changed. No migration and no new environment variable.
 
