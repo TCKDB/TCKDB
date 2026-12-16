@@ -15,9 +15,10 @@ The rule, applied to a name's identity key and repeated so that the forms combin
   in :data:`NOT_SPIN_PREFIXED`, the names that merely start that way or are another method: ``UB3LYP`` -> ``B3LYP``, ``ROHF`` -> ``HF``,
   but ``RPBE`` is not ``PBE``, ``R2SCAN`` is not ``2SCAN`` and ``ROCBS-QB3`` is not ``CBS-QB3``.
 - A dispersion suffix (``-D2``, ``-D3``, ``-D3BJ``, ``-D3ZERO``, ``-D4``) is dropped only when the same dispersion is
-  also stated apart (``B3LYP-D3BJ`` against a deck that has ``B3LYP`` and ``D3BJ``) and what is left is a known method.
-  With nothing stated apart ``B3LYP-D3BJ`` keeps only its own key. When a dispersion is stated apart, a name whose
-  stem is itself a known method gives that stem too, so ``wB97X-D3`` with ``D3`` stated apart also gives ``wB97X``.
+  also stated apart (``B3LYP-D3BJ`` against a deck that has ``B3LYP`` and ``D3BJ``), what is left is a known method and
+  that method is not in :data:`REFITTED_DISPERSION_FUNCTIONALS`. With nothing stated apart ``B3LYP-D3BJ`` keeps only
+  its own key. A refitted functional is not its base plus a dispersion, so ``wB97X-D3`` and ``B97-D3`` keep only their
+  own keys whatever is stated apart, and are not ``wB97X`` and ``B97``.
 - ``PBE1PBE`` is ``PBE0``.
 
 The name itself always stays a key, so a name is never compared as less than it was written.
@@ -38,6 +39,7 @@ __all__ = [
     "DISPERSION_SUFFIX_STATED",
     "METHOD_ALIASES",
     "NOT_SPIN_PREFIXED",
+    "REFITTED_DISPERSION_FUNCTIONALS",
     "method_comparison_keys",
     "strip_core_option",
 ]
@@ -56,6 +58,27 @@ DISPERSION_SUFFIX_STATED: Mapping[str, frozenset[str]] = MappingProxyType(
         "d3bj": frozenset({"d3_bj"}),
         "d3zero": frozenset({"d3_zero"}),
         "d4": frozenset({"d4"}),
+    }
+)
+
+#: Functionals whose dispersion-suffixed forms are refits of the functional with the dispersion, not the base functional
+#: plus a dispersion term, so the suffix is never dropped from them (``wB97X-D3`` is not ``wB97X``, ``B97-D3`` is not
+#: ``B97``). The set holds the base name; ``method_families`` cannot tell them apart from ``B3LYP-D3BJ`` (it lists
+#: ``b97-d3`` but not ``wb97x-d3``), so the table is stated here with the reason for each:
+#:
+#: - ``wb97x``, ``ωb97x``: ωB97X-D3 refits ωB97X (Lin et al., J. Chem. Theory Comput. 9, 263 (2013)) and ωB97X-D3BJ
+#:   refits it with the BJ-damped term (Najibi and Goerigk, J. Chem. Theory Comput. 14, 5725 (2018)).
+#: - ``wb97m``: ωB97M-D3BJ is the same kind of refit (Najibi and Goerigk, 2018).
+#: - ``b97``: B97-D is Grimme's refit of B97 with a dispersion term (J. Comput. Chem. 27, 1787 (2006)); the method-family
+#:   table already keys ``b97-<dispersion>`` apart from ``b97``.
+#: - ``dsd-blyp``, ``dsd-pbep86``, ``dsd-pbeb95``, ``revdsd-pbep86``, ``revdsd-pbepbe``: the double-hybrid parameters
+#:   are fitted together with the dispersion term (Kozuch and Martin, Phys. Chem. Chem. Phys. 13, 20104 (2011) and
+#:   J. Comput. Chem. 34, 2327 (2013); Santra, Sylvetsky and Martin, J. Phys. Chem. A 123, 5129 (2019)).
+#: - ``pwpb95``: PWPB95-D3 is fitted with the D3 term (Goerigk and Grimme, J. Chem. Theory Comput. 7, 291 (2011)).
+REFITTED_DISPERSION_FUNCTIONALS: frozenset[str] = frozenset(
+    {
+        "wb97x", "ωb97x", "wb97m", "b97", "dsd-blyp", "dsd-pbep86", "dsd-pbeb95", "revdsd-pbep86", "revdsd-pbepbe",
+        "pwpb95",
     }
 )
 
@@ -95,8 +118,10 @@ def method_comparison_keys(name: str, dispersions: frozenset[str] = frozenset())
             if key.startswith("ri-") and _is_known_method(key[3:]):
                 keys.add(key[3:])
             suffix = _DISPERSION_SUFFIX.match(key)
-            if suffix and DISPERSION_SUFFIX_STATED[suffix.group(2)] & dispersions and _is_known_method(suffix.group(1)):
-                keys.add(method_identity_key(suffix.group(1)))
+            if suffix and DISPERSION_SUFFIX_STATED[suffix.group(2)] & dispersions:
+                stem = method_identity_key(suffix.group(1))
+                if stem in CLASSIFICATION and stem not in REFITTED_DISPERSION_FUNCTIONALS:
+                    keys.add(stem)
             if key not in NOT_SPIN_PREFIXED:
                 for prefix in SPIN_PREFIXES:
                     if key.startswith(prefix) and _is_known_method(key[len(prefix):]):

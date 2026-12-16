@@ -8,9 +8,11 @@ from tckdb_schemas.method_keys import (
     DISPERSION_SUFFIX_STATED,
     METHOD_ALIASES,
     NOT_SPIN_PREFIXED,
+    REFITTED_DISPERSION_FUNCTIONALS,
     method_comparison_keys,
     strip_core_option,
 )
+from tckdb_schemas.method_families import CLASSIFICATION
 from tckdb_schemas.method_names import method_identity_key
 
 NONE: frozenset[str] = frozenset()
@@ -47,9 +49,17 @@ NONE: frozenset[str] = frozenset()
         # With no dispersion stated apart, a dispersion-named functional is not its undamped base.
         ("wB97X-D3", NONE, {"wb97x-d3"}),
         ("B97-D3", NONE, {"b97-d3"}),
-        # With one stated apart, the base is a key as well (wb97x and b97 are themselves known methods).
-        ("wB97X-D3", frozenset({"d3_zero"}), {"wb97x", "wb97x-d3"}),
-        ("B97-D3", frozenset({"d3_bj"}), {"b97", "b97-d3"}),
+        # A refitted functional is not its base plus a dispersion, so a dispersion stated apart does not strip it.
+        ("wB97X-D3", frozenset({"d3_zero"}), {"wb97x-d3"}),
+        ("wB97X-D3BJ", frozenset({"d3_bj"}), {"wb97x-d3bj"}),
+        ("wB97M-D3BJ", frozenset({"d3_bj"}), {"wb97m-d3bj"}),
+        ("B97-D3", frozenset({"d3_bj"}), {"b97-d3"}),
+        ("B97-D", frozenset({"d2"}), {"b97-d"}),
+        ("UB97-D3", frozenset({"d3_bj"}), {"b97-d3", "ub97-d3"}),
+        # A base plus a dispersion term is the base once the dispersion is stated apart.
+        ("PBE0-D3BJ", frozenset({"d3_bj"}), {"pbe0", "pbe0-d3bj"}),
+        ("TPSS-D3BJ", frozenset({"d3_bj"}), {"tpss", "tpss-d3bj"}),
+        ("B3LYP-D4", frozenset({"d4"}), {"b3lyp", "b3lyp-d4"}),
         # An alias.
         ("PBE1PBE", NONE, {"pbe0", "pbe1pbe"}),
         # Case and surrounding space do not matter.
@@ -72,6 +82,32 @@ def test_a_prefix_or_suffix_is_dropped_only_when_the_rest_is_a_known_method() ->
     assert method_comparison_keys("NOTAMETHOD-D3BJ", every) == {"notamethod-d3bj"}
     assert method_comparison_keys("RI-NOTAMETHOD", every) == {"ri-notamethod"}
     assert method_comparison_keys("UNOTAMETHOD", every) == {"unotamethod"}
+
+
+@pytest.mark.parametrize(
+    ("refit", "base", "dispersion"),
+    [
+        ("wB97X-D3", "wB97X", "d3_zero"),
+        ("wB97X-D3", "wB97X", "d3_bj"),
+        ("wB97X-D3BJ", "wB97X", "d3_bj"),
+        ("wB97M-D3BJ", "wB97M", "d3_bj"),
+        ("B97-D3", "B97", "d3_bj"),
+        ("B97-D3BJ", "B97", "d3_bj"),
+        ("B97-D2", "B97", "d2"),
+        ("DSD-BLYP-D3BJ", "DSD-BLYP", "d3_bj"),
+        ("PWPB95-D3", "PWPB95", "d3_zero"),
+    ],
+)
+def test_a_refitted_dispersion_functional_is_not_its_base(refit: str, base: str, dispersion: str) -> None:
+    stated = frozenset({dispersion})
+    assert method_comparison_keys(refit, stated).isdisjoint(method_comparison_keys(base, stated))
+    assert method_comparison_keys(refit, stated).isdisjoint(method_comparison_keys(base))
+
+
+def test_refitted_dispersion_functionals_are_known_methods() -> None:
+    assert isinstance(REFITTED_DISPERSION_FUNCTIONALS, frozenset)
+    for stem in REFITTED_DISPERSION_FUNCTIONALS:
+        assert stem in CLASSIFICATION
 
 
 def test_default_dispersions_is_empty() -> None:
