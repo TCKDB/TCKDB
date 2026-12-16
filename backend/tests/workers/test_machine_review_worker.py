@@ -766,6 +766,16 @@ def _agent_job(db_session, local_stub, script, **settings_extra):
     return server, submission, job, settings_obj
 
 
+class _FakeClock:
+    """A monotonic clock the test moves by hand."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
 def test_a_lookup_of_an_unoffered_ref_is_refused_and_the_offered_twin_is_not(db_session, factory, local_stub):
     results = {}
     for label, ref in (("unoffered", "999"), ("offered", "777")):
@@ -902,16 +912,6 @@ def test_a_known_tool_keeps_its_name_on_the_events(db_session, factory, local_st
     _local_cycle(factory, settings_obj)
     names = [e.tool_name for e in _events(db_session, _reload(db_session, job)) if e.kind in (K.tool_call, K.tool_result)]
     assert names == ["get_record", "get_record"]
-
-
-class _FakeClock:
-    """A monotonic clock the test moves by hand."""
-
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
 
 
 def test_a_budget_exhausted_job_keeps_the_tokens_it_spent_and_the_event_agrees(
