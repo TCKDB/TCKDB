@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import math
 import random
-import time
 from collections import Counter
 
 import numpy as np
@@ -187,19 +186,29 @@ def test_distinct_large_geometries_cost_no_kabsch_and_no_budget(monkeypatch) -> 
 
     kabsch_calls = []
     real_kabsch = levels.kabsch_rmsd
+    relabelling_searches = []
+    real_match = levels.match_prepared
+    pairs_compared = []
+    real_compare = levels._same_polyatomic_structure
     monkeypatch.setattr(levels, "SearchBudget", spying_budget)
     monkeypatch.setattr(levels, "kabsch_rmsd", lambda *a, **k: kabsch_calls.append(1) or real_kabsch(*a, **k))
+    monkeypatch.setattr(levels, "match_prepared", lambda *a, **k: relabelling_searches.append(1) or real_match(*a, **k))
+    monkeypatch.setattr(levels, "_same_polyatomic_structure", lambda *a, **k: pairs_compared.append(1) or real_compare(*a, **k))
 
     rng = np.random.default_rng(0)
     geometries = [_fake_geometry(g, _random_atoms(rng, 200)) for g in range(300)]
-    started = time.perf_counter()
     roots = levels._merge_rigidly_equal_geometries(geometries)
-    elapsed = time.perf_counter() - started
 
     assert roots == {g.id: g.id for g in geometries}
+    # Not vacuous: every one of the 300 * 299 / 2 pairs was put to the rule.
+    assert len(pairs_compared) == 300 * 299 // 2
+    # None of them reached either expensive step, so no allowance was spent.
     assert kabsch_calls == [], f"{len(kabsch_calls)} Kabsch comparisons for 300 distinct shapes"
-    assert spent[0].same_order_work_left == prm.MAX_SAME_ORDER_WORK_PER_RECORD and spent[0].work_left == prm.MAX_WORK_PER_RECORD and spent[0].fits_left == prm.MAX_FITS_PER_RECORD
-    assert elapsed < 2.0, f"{elapsed:.2f} s (4.7 s before the change)"
+    assert relabelling_searches == [], f"{len(relabelling_searches)} relabelling searches for 300 distinct shapes"
+    assert len(spent) == 1
+    assert spent[0].same_order_work_left == prm.MAX_SAME_ORDER_WORK_PER_RECORD
+    assert spent[0].work_left == prm.MAX_WORK_PER_RECORD
+    assert spent[0].fits_left == prm.MAX_FITS_PER_RECORD
 
 
 def _same_radius_distinct_shapes(n: int, count: int):
