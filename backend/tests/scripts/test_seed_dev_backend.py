@@ -99,6 +99,25 @@ def test_guard_refuses_a_remote_host_without_the_flag(seed, monkeypatch, tmp_pat
     assert "10.0.0.5" in capsys.readouterr().err
 
 
+def test_an_unreachable_postgres_is_reported_by_the_script_not_a_traceback(seed, monkeypatch, tmp_path, capsys) -> None:
+    import psycopg
+
+    def unreachable(*args, **kwargs):
+        raise psycopg.OperationalError("connection failed: Connection refused (password=hunter2)")
+
+    monkeypatch.setattr(seed, "ensure_database", unreachable)
+    monkeypatch.setenv("DB_HOST", "127.0.0.1")
+    monkeypatch.setenv("DB_PASSWORD", "hunter2")
+
+    code = seed.main(["--db-name", "tckdb_dev_seed", "--api-key-file", str(tmp_path / "key")])
+
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "Postgres is not reachable" in err
+    assert "docker compose up -d db" in err and "ensure_test_db_port.py --apply" in err
+    assert "hunter2" not in err and "Traceback" not in err
+
+
 def test_the_script_never_drops_anything() -> None:
     source = SCRIPT.read_text(encoding="utf-8").upper()
     assert "DROP " not in source
@@ -108,9 +127,9 @@ def test_the_script_never_drops_anything() -> None:
 # One run, then a second that is a no-op
 # ---------------------------------------------------------------------------
 
-#: Rows one run leaves in an empty database, by table. Species are shared across the payloads; thermo is the
-#: species that carry one in the four ARC payloads plus the network deposit; transport and the network come only
-#: from the hydrazine deposit, which holds one Chebyshev and one PLOG fit.
+#: Rows one run leaves in an empty database, by table. Species are shared across the payloads. Thermo comes only
+#: from the four ARC payloads (14). The hydrazine network deposit adds 4 species, 1 reaction, 3 statmech and 3
+#: transport rows and the network itself, with one Chebyshev and one PLOG fit.
 EXPECTED_ROWS = {
     "species": 13,
     "species_entry": 13,
@@ -131,16 +150,16 @@ def _subprocess_env(db_name: str) -> dict[str, str]:
     schemas = REPO_ROOT / "schemas" / "python" / "tckdb-schemas"
     rest = [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
     env["PYTHONPATH"] = os.pathsep.join([str(BACKEND_ROOT), str(schemas), *rest])
-    # The repo-root .env must not decide which database the script talks to.
+    # A password in the caller's environment must not leak into the run; a test that wants one sets it itself.
     env.pop("TCKDB_BOOTSTRAP_PASSWORD", None)
     return env
 
 
-def _run(db_name: str, key_file: Path, *extra: str) -> subprocess.CompletedProcess:
+def _run(db_name: str, key_file: Path, *extra: str, env_extra: dict[str, str] | None = None):
     return subprocess.run(
         [sys.executable, str(SCRIPT), "--db-name", db_name, "--api-key-file", str(key_file), *extra],
         cwd=BACKEND_ROOT,
-        env=_subprocess_env(db_name),
+        env={**_subprocess_env(db_name), **(env_extra or {})},
         capture_output=True,
         text=True,
         timeout=900,
@@ -184,6 +203,9 @@ def test_a_run_loads_the_curated_set_and_a_second_run_adds_nothing(scratch_name,
     assert key
     assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
     assert key not in first.stdout and key not in first.stderr
+    assert "TCKDB_BOOTSTRAP_PASSWORD" not in first.stdout
+    # RDKit's per-molecule warnings are silenced, so the summary is not buried.
+    assert first.stderr.strip() == "", first.stderr[-500:]
 
     before = _table_counts(scratch_name)
     assert sum(before.values()) > 0, "the snapshot is empty, so equality below would prove nothing"
@@ -194,27 +216,40 @@ def test_a_run_loads_the_curated_set_and_a_second_run_adds_nothing(scratch_name,
         with engine.connect() as connection:
             thermo_by_entry = connection.execute(
                 text(
-                    "SELECT s.smiles, count(t.id), count(DISTINCT t.h298_kj_mol) "
+                    "SELECT s.smiles, count(t.id), count(DISTINCT t.h298_kj_mol), count(DISTINCT t.s298_j_mol_k) "
                     "FROM species s JOIN species_entry e ON e.species_id = s.id "
                     "JOIN thermo t ON t.species_entry_id = e.id "
                     "GROUP BY s.smiles, e.id"
                 )
             ).all()
             by_smiles = {}
-            for smiles, n, distinct in thermo_by_entry:
-                by_smiles.setdefault(smiles, []).append((n, distinct))
+            for smiles, n, distinct_h, distinct_s in thermo_by_entry:
+                by_smiles.setdefault(smiles, []).append((n, distinct_h, distinct_s))
+            network_models = set(
+                connection.execute(text("SELECT model_kind::text FROM network_kinetics")).scalars().all()
+            )
     finally:
         engine.dispose()
 
     # C[CH]C: two different thermo records on one entry (one per deposit).
-    assert any(n >= 2 and distinct >= 2 for n, distinct in by_smiles["C[CH]C"]), by_smiles["C[CH]C"]
-    # [O]: two byte-identical records, from the same project deposited twice.
-    assert any(n >= 2 and distinct == 1 for n, distinct in by_smiles["[O]"]), by_smiles["[O]"]
+    assert any(n >= 2 and h >= 2 for n, h, _s in by_smiles["C[CH]C"]), by_smiles["C[CH]C"]
+    # [O] and [OH]: two identical records (enthalpy and entropy), from the same project deposited twice.
+    for smiles in ("[O]", "[OH]"):
+        assert any(n >= 2 and h == 1 and s == 1 for n, h, s in by_smiles[smiles]), (smiles, by_smiles[smiles])
+    # The network carries both pressure-dependent forms.
+    assert network_models == {"chebyshev", "plog"}, network_models
 
-    second = _run(scratch_name, key_file)
+    # TCKDB_BOOTSTRAP_PASSWORD only matters on the run that creates the admin; here it is ignored, and the
+    # script says so without printing it.
+    password = "seed-test-password-1190"
+    second = _run(scratch_name, key_file, env_extra={"TCKDB_BOOTSTRAP_PASSWORD": password})
     assert second.returncode == 0, f"--- stdout ---\n{second.stdout}\n--- stderr ---\n{second.stderr}"
-    assert "already loaded" in second.stdout
+    # Every upload (four ARC payloads and the network) is reported as already loaded, none as created.
+    assert second.stdout.count("already loaded") == 5, second.stdout
+    assert ": created" not in second.stdout
+    assert "TCKDB_BOOTSTRAP_PASSWORD was ignored" in second.stdout
     assert key not in second.stdout and key not in second.stderr
+    assert password not in second.stdout and password not in second.stderr
     assert _table_counts(scratch_name) == before
 
     # --print-api-key shows the key already in the file, and does not mint another.

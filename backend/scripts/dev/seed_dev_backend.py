@@ -25,7 +25,8 @@ The artifact store (S3 or SeaweedFS, ``S3_ENDPOINT_URL``) must be reachable: the
 A second run on the same database sends nothing. An upload is skipped when an idempotency receipt for its key
 already exists, expired or not, so the data is not written again after the receipt's retention window.
 
-Exit codes: 0 done, 1 a step failed, 2 refused or unusable arguments, 3 the artifact store is unreachable.
+Exit codes: 0 done, 1 a step failed (including Postgres being unreachable), 2 refused or unusable arguments,
+3 the artifact store is unreachable. A failure prints one message from this script, never a traceback.
 """
 
 from __future__ import annotations
@@ -44,7 +45,9 @@ from pathlib import Path
 from typing import Any, Optional, Sequence
 
 import psycopg
+from botocore.exceptions import BotoCoreError, ClientError
 from psycopg import sql
+from sqlalchemy.exc import OperationalError as SqlAlchemyOperationalError
 
 SCRIPT_PATH = Path(__file__).resolve()
 BACKEND_ROOT = SCRIPT_PATH.parents[2]
@@ -60,7 +63,7 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 #: The ARC scenarios loaded by default, and why each is there.
 CURATED_ARC = (
-    "neb_1",  # i-C3H7 / n-C3H7 with an ORCA NEB transition state and kinetics
+    "neb_1",  # i-C3H7 / n-C3H7 with a transition state found from an ORCA NEB path search, and kinetics
     "rotor_scan_9",  # propene, propane, allyl and a second C[CH]C thermo record
     "scan_1",  # [O] + butane = [OH] + butyl, with rotor scans
     "rotor_scan_10",  # the same project again: byte-identical [O] and [OH] thermo
@@ -276,15 +279,29 @@ def _import_application(name: str):
 
 
 def ensure_admin_and_key(session, key_file: Path) -> tuple[Any, str, bool]:
-    """Return ``(user, key, minted)``; reuse the key in ``key_file`` when it belongs to the admin and is active."""
+    """Return ``(user, key, minted)``; reuse the key in ``key_file`` when it belongs to the admin and is active.
+
+    ``TCKDB_BOOTSTRAP_PASSWORD`` is the admin's password only on the run that creates the admin; an admin that
+    already exists keeps the password it has.
+    """
     from sqlalchemy import select
 
     from app.db.models.api_key import ApiKey
     from app.db.models.common import AppUserRole
-    from app.services.auth import bootstrap_user, create_api_key
+    from app.services.auth import BootstrapResult, RoleChangeRefused, bootstrap_user, create_api_key
 
-    password = os.environ.get("TCKDB_BOOTSTRAP_PASSWORD") or secrets.token_urlsafe(24)
-    user, _outcome = bootstrap_user(session, username=SEED_USERNAME, role=AppUserRole.admin, password=password)
+    chosen = os.environ.get("TCKDB_BOOTSTRAP_PASSWORD")
+    try:
+        user, outcome = bootstrap_user(
+            session, username=SEED_USERNAME, role=AppUserRole.admin, password=chosen or secrets.token_urlsafe(24)
+        )
+    except RoleChangeRefused as exc:
+        raise StepFailed(
+            f"the user {SEED_USERNAME!r} already exists in this database with another role; "
+            "use a different database or remove that user"
+        ) from exc
+    if chosen and outcome != BootstrapResult.CREATED:
+        print(f"note: {SEED_USERNAME} already exists, so TCKDB_BOOTSTRAP_PASSWORD was ignored and its password kept")
 
     if key_file.is_file():
         existing = key_file.read_text(encoding="utf-8").strip()
@@ -321,7 +338,7 @@ def _check_artifact_store() -> None:
     except BotoCoreError as exc:
         raise ArtifactStoreUnavailable(
             f"the artifact store at {artifact_storage.S3_ENDPOINT_URL} is not reachable "
-            f"({type(exc).__name__}); start it with: docker compose up -d seaweedfs"
+            f"({type(exc).__name__}); check S3_ENDPOINT_URL and start it with: docker compose up -d seaweedfs"
         ) from exc
 
 
@@ -473,6 +490,22 @@ def _parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _quiet_rdkit() -> None:
+    """Stop RDKit writing a warning per molecule to stderr, which buries the summary. The application is unchanged."""
+    from rdkit import RDLogger
+
+    RDLogger.DisableLog("rdApp.*")
+
+
+def _scrub(message: str, *secrets_: Optional[str]) -> str:
+    """First line of ``message`` with any secret value removed."""
+    line = message.strip().splitlines()[0] if message.strip() else ""
+    for secret in secrets_:
+        if secret:
+            line = line.replace(secret, "***")
+    return line
+
+
 def _all_arc_scenarios() -> list[str]:
     return sorted(p.name for p in ARC_RUNS.iterdir() if (p / "tckdb_payloads").is_dir())
 
@@ -495,6 +528,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"database {name}: {'created' if created else 'exists'}")
         migrate(name)
         app_settings = _import_application(name)
+        _quiet_rdkit()
 
         from sqlalchemy.orm import Session, sessionmaker
 
@@ -521,6 +555,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except StepFailed as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    except (psycopg.OperationalError, SqlAlchemyOperationalError) as exc:
+        print(
+            f"error: Postgres is not reachable at {settings['host']}:{settings['port']} as {settings['user']!r} "
+            f"({_scrub(str(exc), settings['password'])}).\n"
+            "Start it with: docker compose up -d db\n"
+            "If the port is taken or differs, run: "
+            "conda run -n tckdb_env python backend/scripts/dev/ensure_test_db_port.py --apply",
+            file=sys.stderr,
+        )
+        return 1
+    except (BotoCoreError, ClientError) as exc:
+        print(
+            f"error: the artifact store is not reachable ({type(exc).__name__}); "
+            "check S3_ENDPOINT_URL and start it with: docker compose up -d seaweedfs",
+            file=sys.stderr,
+        )
+        return 3
     return 0
 
 
