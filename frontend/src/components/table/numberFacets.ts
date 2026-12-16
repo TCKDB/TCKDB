@@ -1,7 +1,6 @@
-import type { LevelOfTheory } from "../../api/scientificSchemas"
 import type { NumberRow } from "../../domain/entryNumbers"
-import { displayLevel, versionOptionLabel, versionToken, type Program } from "../../domain/methodSummary"
-import { baseLabel, inlineQualifiers, levelKey, levelLine, qualifierSignature, type LevelFields } from "../../domain/levelLabel"
+import { familyToken, levelFamily, versionOptionLabel, versionToken, type Program } from "../../domain/methodSummary"
+import { inlineQualifiers, levelKey, levelLine } from "../../domain/levelLabel"
 import { reviewWord } from "../../domain/reviewWords"
 import { NONE_VALUE, type FacetDef } from "./columns"
 import { listOptions } from "./facetOptions"
@@ -15,15 +14,6 @@ const LEGACY_PROGRAM_STEPS: Readonly<Record<string, readonly string[]>> = {
 }
 
 const programKey = (program: Program): string => program.ref ?? (program.version ? `${program.name}:${program.version}` : program.name)
-
-/** A level as every step and spin treatment shares it: the catalogue spelling and its qualifiers, with no spin and no ref. */
-const levelFamily = (level: LevelOfTheory): LevelFields => ({ ...displayLevel(level), spin_treatment: null, level_of_theory_ref: undefined })
-
-/** The URL token of a level's family; the level filter lists one option per token. */
-export const familyToken = (level: LevelOfTheory): string => {
-    const family = levelFamily(level)
-    return [baseLabel(family), qualifierSignature(family)].filter(Boolean).join("|")
-}
 
 /** A link written when options named a step carried the value and the step joined by a dot. */
 const oldPairToken = (value: string, step: string): string => `${value}.${step}`

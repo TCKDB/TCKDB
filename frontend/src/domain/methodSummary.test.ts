@@ -4,7 +4,7 @@ import type { StatmechRecord } from "../api/statmechApi"
 import type { ThermoRecord } from "../api/thermoApi"
 import type { TransportRecord } from "../api/transportApi"
 import { statmechRow, thermoRow, transportRow } from "./entryNumbers"
-import { methodFingerprint, programLabeler, programLine, shortLine, versionOptionLabel, versionToken, type MethodSummary } from "./methodSummary"
+import { familyToken, levelFamily, methodFingerprint, programLabeler, programLine, shortLine, versionOptionLabel, versionToken, type MethodSummary } from "./methodSummary"
 
 const lot = (ref: string, method: string, basis: string, extra: Record<string, unknown> = {}): LevelOfTheory => ({
     method, basis, display: `${method}/${basis}`, level_of_theory_ref: ref, ...extra,
@@ -297,5 +297,21 @@ describe("the version helpers", () => {
         expect(versionOptionLabel(program("Gaussian", "Gaussian 16"))).toBe("Gaussian 16")
         expect(versionOptionLabel(program("Gaussian", null))).toBe("Gaussian (version not recorded)")
         expect(versionOptionLabel(program("Gaussian", "Gaussian"))).toBe("Gaussian (version not recorded)")
+    })
+})
+
+describe("the level family", () => {
+    const lot = (extra: Record<string, unknown> = {}) => ({ method: "wb97x-d3", basis: "def2tzvp", level_of_theory_ref: "lot_1", method_name: "ωB97X-D3", basis_name: "def2-TZVP", ...extra }) as unknown as LevelOfTheory
+
+    it("keeps the catalogue names and drops the spin treatment and the ref", () => {
+        const family = levelFamily(lot({ spin_treatment: "unrestricted" }))
+        expect(family).toMatchObject({ method: "ωB97X-D3", basis: "def2-TZVP", spin_treatment: null })
+        expect(family.level_of_theory_ref).toBeUndefined()
+    })
+
+    it("gives spin variants one token and a different dispersion another", () => {
+        expect(familyToken(lot({ spin_treatment: "restricted" }))).toBe(familyToken(lot({ spin_treatment: "unrestricted", level_of_theory_ref: "lot_2" })))
+        expect(familyToken(lot({ dispersion: "d3bj" }))).not.toBe(familyToken(lot()))
+        expect(familyToken(lot())).toContain("ωB97X-D3/def2-TZVP")
     })
 })
