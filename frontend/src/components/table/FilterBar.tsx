@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { FacetMenu, type FacetOption } from "./FacetMenu"
+import { usePinnedOptions } from "./facetListing"
 
 /** One facet as the toolbar needs it: what to call it, what it offers and what is ticked. */
 export type FacetView = {
@@ -30,7 +31,7 @@ export function FilterBar({ facets, onToggle, more, moreCount = 0 }: {
     moreCount?: number
 }) {
     const [open, setOpen] = useState<string | null>(null)
-    const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set())
+    const { listed, pin } = usePinnedOptions()
     const base = useId()
     const focusPanel = useRef(false)
     // The panel sits after the whole row of buttons; opened with the keyboard, focus goes into it rather than past the other buttons.
@@ -39,10 +40,6 @@ export function FilterBar({ facets, onToggle, more, moreCount = 0 }: {
         focusPanel.current = false
         document.getElementById(`${base}-${open}-panel`)?.querySelector<HTMLElement>("input")?.focus()
     }, [open, base])
-    const listed = (facet: FacetView): FacetOption[] => facet.options.filter((option) => option.count > 0 || option.ticked || pinned.has(`${facet.id}:${option.id}`))
-    // What a panel lists when it opens is what it keeps listing while it is open.
-    const pin = (shown: readonly FacetView[]) => setPinned(new Set(shown.flatMap((facet) => facet.options
-        .filter((option) => option.count > 0 || option.ticked).map((option) => `${facet.id}:${option.id}`))))
     const close = () => {
         const trigger = open === null ? null : document.getElementById(`${base}-${open}`)
         setOpen(null)
