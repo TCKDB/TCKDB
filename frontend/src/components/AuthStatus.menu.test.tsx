@@ -116,12 +116,12 @@ describe("what the menu offers each role", () => {
         )
         expect(screen.getByRole("menuitem", { name: "Withdrawn sources" })).toHaveAttribute("href", "/admin/curator-queue")
         // Curators and admins read reviews and request them; the machine-findings queue and administration are admin-only.
-        for (const hidden of ["Machine findings", "Administration"]) {
+        for (const hidden of ["Machine findings", "Account requests", "Administration"]) {
             expect(screen.queryByRole("menuitem", { name: hidden })).not.toBeInTheDocument()
         }
     })
 
-    it("an admin is offered all four pages, at their real paths", async () => {
+    it("an admin is offered every admin page, at their real paths", async () => {
         meIs("admin")
         renderStatus()
         await openMenu()
@@ -130,6 +130,7 @@ describe("what the menu offers each role", () => {
             ["Record review", "/review-queue"],
             ["Machine findings", "/admin/curator-queue"],
             ["Machine review inspection", "/admin/machine-review-inspection"],
+            ["Account requests", "/admin/account-requests"],
             ["Administration", "/admin"],
         ]
         for (const [label, href] of expected) {
@@ -150,6 +151,7 @@ describe("what the menu offers each role", () => {
             "Record review",
             "Machine findings",
             "Machine review inspection",
+            "Account requests",
             "Administration",
         ]) {
             expect(screen.queryByRole("menuitem", { name: hidden })).not.toBeInTheDocument()
