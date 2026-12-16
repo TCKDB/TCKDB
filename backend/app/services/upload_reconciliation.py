@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from tckdb_schemas.bundle_source_rules import is_constrained_geometry_search
 from tckdb_schemas.deposit_warning_messages import EXCITED_STATE_METHODS
 from tckdb_schemas.electronic_state import canonical_term_symbol, is_valid_term_symbol
 from tckdb_schemas.stationary_point import (
@@ -598,7 +599,10 @@ def reconcile_species_entry_full(
     # Every frequency calculation is judged, each under its own location:
     # a soft mode on a second frequency job must not be accepted unseen
     # because an earlier one reported none.
-    if primary_calc is not None:
+    #
+    # A conformer whose primary optimisation states constraints sits at a constrained point, not at a stationary
+    # point of the molecule, so the minimum rule does not judge any of its frequencies.
+    if primary_calc is not None and not is_constrained_geometry_search(primary_calc):
         for index, calc in enumerate((primary_calc, *additional)):
             if calc.freq_result is not None and calc.freq_result.n_imag is not None:
                 warnings.extend(

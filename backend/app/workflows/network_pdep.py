@@ -714,6 +714,7 @@ def persist_network_pdep_upload(
                 smiles=sp.species_entry.smiles,
                 xyz_atoms=parsed.atoms,
                 defining=structure.defining,
+                constrained=structure.constrained,
             )
             observation = ConformerObservation(
                 conformer_group_id=conformer_group.id,

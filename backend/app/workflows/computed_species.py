@@ -406,6 +406,7 @@ def persist_computed_species_upload(
             smiles=request.species_entry.smiles,
             xyz_atoms=parsed.atoms,
             defining=structure.defining,
+            constrained=structure.constrained,
         )
         observation = ConformerObservation(
             conformer_group_id=conformer_group.id,
@@ -489,6 +490,8 @@ def persist_computed_species_upload(
                 _to_calc_with_results_payload(additional_in),
                 species_entry_id=species_entry.id,
                 created_by=created_by,
+                # a conformer whose primary optimisation states constraints is not at a minimum
+                minimum_rule_applies=not structure.constrained,
             )
             child_calc.conformer_observation_id = observation.id
 

@@ -23,6 +23,9 @@ A live upload (:func:`resolve_conformer_group`)
   representative it matches best (ties: the older group). It never links two basins. If none matches it starts a
   *provisional* basin that has no defining member and is matched by its own geometry until an optimised deposit
   arrives.
+* An *isolated* structure (its primary optimisation states constraints, so it ends at a constrained point and not at
+  a stationary one) is neither: it always starts a group of its own and is never compared with anything. No structure
+  is filed into that group later, it joins no basin's pool, and it earns no wide-basin warning.
 * A merge that would write a row the database refuses to edit cannot be made by the API role: the accepted-science
   roots once approved (an observation, a thermo target), EVERY statmech basin declaration or ensemble member (approved
   or not), and a selection an accepted kinetics record cites. Only a declared repair may move them, and only an owner
@@ -46,6 +49,7 @@ from typing import TypeVar
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
+from tckdb_schemas.bundle_source_rules import is_constrained_geometry_search
 
 from app.chemistry.basin_linkage import BasinShape
 from app.chemistry.basin_matching import (
@@ -77,6 +81,7 @@ from app.services.conformer_basin_store import (
     StoredObservation,
     defining_observation_ids,
     is_defining_calculation,
+    isolated_group_ids,
     load_entry_observations,
     merge_needs_declared_repair,
     observation_geometry_atoms,
@@ -143,8 +148,8 @@ TORSION_BASIN_PARAMS: dict = {
     "linkage": "connected_components",
     # The stored representative is the member with the smallest summed best-mapping torsion distance to the others.
     "reference": "medoid",
-    # Only converged optimised structures (opt or composite with a final geometry, not stated as unconverged)
-    # define or link basins.
+    # Only converged optimised structures (opt or composite with a final geometry, not stated as unconverged, and
+    # an opt without constraints) define or link basins.
     "defining_members": "converged_opt",
 }
 
@@ -261,6 +266,8 @@ class BasinPlacement:
     #: Younger groups a defining structure linked to the group it joined, whose merge an approved record forbids
     #: this role to make: recorded as pending once the observation exists.
     pending_absorbed: tuple[int, ...] = ()
+    #: The structure's primary optimisation states constraints: it is filed in a group of its own and nowhere else.
+    constrained: bool = False
 
 
 @dataclass(frozen=True)
@@ -269,6 +276,8 @@ class PrimaryStructure:
 
     xyz_text: str
     defining: bool
+    #: The primary calculation is an optimisation that states constraints (never ``defining``).
+    constrained: bool = False
 
 
 def primary_structure(calculation_payload: object, conformer_xyz_text: str) -> PrimaryStructure:
@@ -285,8 +294,10 @@ def primary_structure(calculation_payload: object, conformer_xyz_text: str) -> P
     * inputs: the declared ones, in order; when none are declared a ``freq`` or ``sp`` gets the conformer geometry;
     * the structure is the first ``final`` output, else the first input, else (nothing attached: the recompute cannot
       read it back) the conformer geometry, as a best guess for a structure that then defines nothing;
-    * it defines a basin when the calculation is an optimisation or composite, has a ``final`` output and is not
-      stated unconverged (:func:`app.services.conformer_basin_store.is_defining_calculation`).
+    * it defines a basin when the calculation is an optimisation or composite, has a ``final`` output, is not
+      stated unconverged and, for an optimisation, states no constraints
+      (:func:`app.services.conformer_basin_store.is_defining_calculation`);
+    * it is ``constrained`` when the calculation is an optimisation that states constraints.
     """
     from app.services.calculation_resolution import _INPUT_GEOMETRY_TYPES, _OUTPUT_GEOMETRY_TYPES
 
@@ -312,11 +323,16 @@ def primary_structure(calculation_payload: object, conformer_xyz_text: str) -> P
         inputs = []
     chosen = finals[0] if finals else (inputs[0] if inputs else conformer_xyz_text)
     opt_result = getattr(calculation_payload, "opt_result", None)
+    constrained = is_constrained_geometry_search(calculation_payload)
     return PrimaryStructure(
         xyz_text=chosen,
         defining=is_defining_calculation(
-            str(calc_type), has_final_geometry=bool(finals), converged=getattr(opt_result, "converged", None)
+            str(calc_type),
+            has_final_geometry=bool(finals),
+            converged=getattr(opt_result, "converged", None),
+            constrained=constrained,
         ),
+        constrained=constrained,
     )
 
 
@@ -367,6 +383,7 @@ def resolve_conformer_group(
     smiles: str | None = None,
     xyz_atoms: tuple[tuple[str, float, float, float], ...] | None = None,
     defining: bool,
+    constrained: bool = False,
 ) -> tuple[ConformerGroup, TorsionFingerprint | None, ConformerAssignmentScheme | None]:
     """Resolve or create a conformer group for an uploaded observation.
 
@@ -385,6 +402,9 @@ def resolve_conformer_group(
     :param xyz_atoms: Parsed XYZ atoms (needed for torsion extraction).
     :param defining: Whether this structure is a defining member (see :func:`is_defining_primary`). A structure
         that is not (a single point, a scan point, a partial optimisation) is filed into a basin but never links two.
+    :param constrained: Whether the structure's primary optimisation states constraints. Such a structure is
+        isolated: it always starts a group of its own, and no structure is ever filed into a group that holds only
+        isolated structures.
     :returns: (conformer_group, fingerprint_or_none, scheme_or_none).
     """
     lock_basin_resolution(session, species_entry.id)
@@ -402,8 +422,11 @@ def resolve_conformer_group(
     if smiles is not None and xyz_atoms is not None:
         new_fp, new_coords = compute_fingerprint_for_observation(smiles, xyz_atoms, params)
 
-    # Try matching against existing groups
-    if new_fp is not None and new_coords is not None and smiles is not None:
+    # Groups holding only isolated structures are nobody's basin: nothing is matched to them or filed into them.
+    isolated_groups = isolated_group_ids(session, species_entry.id)
+
+    # Try matching against existing groups; an isolated structure is compared with nothing
+    if not constrained and new_fp is not None and new_coords is not None and smiles is not None:
         match_params = BasinMatchParams.from_scheme_params(params)
         # Ordered, so a tie between two equally close groups resolves the same way every time.
         existing_groups = list(
@@ -441,7 +464,11 @@ def resolve_conformer_group(
         if target is None:
             # A defining structure may join a provisional basin (one with no defining member) it matches by its own
             # geometry; a structure that does not define anything is filed into whichever basin represents it best.
-            pool = [g for g in existing_groups if not defining or g.id not in groups_with_defining]
+            pool = [
+                g
+                for g in existing_groups
+                if g.id not in isolated_groups and (not defining or g.id not in groups_with_defining)
+            ]
             target = find_matching_basin(
                 smiles,
                 new_coords,
@@ -462,10 +489,11 @@ def resolve_conformer_group(
     # If we have no fingerprint, join the first existing group that also has no
     # fingerprint. This prevents single-atom species from spawning a new group
     # on every upload.
-    if new_fp is None:
+    if new_fp is None and not constrained:
         existing_no_fp = session.scalar(
             select(ConformerGroup).where(
                 ConformerGroup.species_entry_id == species_entry.id,
+                ConformerGroup.id.not_in(isolated_groups),
                 ConformerGroup.representative_fingerprint_json.is_(None),
                 # a group a merge emptied has no fingerprint either, and nothing may join it
                 ConformerGroup.merged_into_conformer_group_id.is_(None),
@@ -492,6 +520,7 @@ def resolve_conformer_group(
             defining=defining,
             params=params,
             species_entry_id=species_entry.id,
+            constrained=constrained,
         )
 
     return new_group, new_fp, scheme
@@ -590,6 +619,7 @@ def settle_conformer_basin(
         params=match_params,
         compute_missing=compute_missing,
         defining_overrides={observation.id: placement.defining},
+        isolated_overrides=(observation.id,) if placement.constrained else (),
     )
 
 

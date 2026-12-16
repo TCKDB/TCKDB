@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.chemistry.basin_matching import BasinMatchParams, compare_basins
@@ -59,6 +59,8 @@ class Structure:
     output_role: str | None = None
     #: When set, the declared output geometry is THIS structure rather than the conformer geometry itself.
     output_atoms: tuple | None = None
+    #: The optimisation states a frozen coordinate (a bond between atoms 1 and 5): it stops at a constrained point.
+    constrained: bool = False
 
 
 def butane(
@@ -85,6 +87,8 @@ def upload_request(smiles: str, structure: Structure) -> ConformerUploadRequest:
     }
     if structure.converged is not None:
         calculation["opt_result"] = {"converged": structure.converged}
+    if structure.constrained:
+        calculation["constraints"] = [{"constraint_index": 1, "constraint_kind": "bond", "atom1_index": 1, "atom2_index": 5}]
     if structure.output_role is not None:
         out = structure.output_atoms or atoms
         out_lines = [str(len(out)), structure.name] + [f"{s} {x:.6f} {y:.6f} {z:.6f}" for s, x, y, z in out]
@@ -426,6 +430,9 @@ def test_a_composite_primary_with_a_geometry_defines_a_basin_like_an_opt(db_conn
     assert not is_defining_calculation("opt", has_final_geometry=False, converged=None)
     for kind in ("sp", "freq", "scan", "irc"):
         assert not is_defining_calculation(kind, has_final_geometry=True, converged=True), kind
+    # an optimisation that states constraints ends at a constrained point, never at a stationary one
+    assert not is_defining_calculation("opt", has_final_geometry=True, converged=None, constrained=True)
+    assert not is_defining_calculation("opt", has_final_geometry=True, converged=True, constrained=True)
 
 
 def test_a_provisional_basin_has_no_defining_member_until_an_optimised_deposit_joins_it(db_conn) -> None:
@@ -809,3 +816,147 @@ def test_the_basin_is_decided_on_the_declared_final_output_not_on_the_conformer_
                 assert _is_a_no_op(report), report.summary()
             finally:
                 session.rollback()
+
+
+# ---------------------------------------------------------------------------
+# An optimisation that states constraints is not a stationary point: it defines no basin and joins none
+# ---------------------------------------------------------------------------
+
+_CH4 = "C"
+_CH4_ATOMS = (
+    ("C", 0.0, 0.0, 0.0),
+    ("H", 0.629, 0.629, 0.629),
+    ("H", -0.629, -0.629, 0.629),
+    ("H", -0.629, 0.629, -0.629),
+    ("H", 0.629, -0.629, -0.629),
+)
+_PATH_DISTANCES = (1.6, 2.0, 2.4, 2.8, 3.2, 3.6, 4.0)
+
+
+def ch4_minimum(name: str = "min", calc_type: str = "opt") -> Structure:
+    return Structure(name, _CH4_ATOMS, calc_type)
+
+
+def ch4_stretched(name: str, distance: float, *, constrained: bool = True, calc_type: str = "opt") -> Structure:
+    """CH4 with its last hydrogen moved along its bond to ``distance`` from the carbon."""
+    *rest, (symbol, x, y, z) = _CH4_ATOMS
+    scale = distance / (x * x + y * y + z * z) ** 0.5
+    atoms = (*rest, (symbol, x * scale, y * scale, z * scale))
+    return Structure(name, atoms, calc_type, constrained=constrained)
+
+
+def _path_points() -> list[Structure]:
+    return [ch4_stretched(f"pt{d}", d) for d in _PATH_DISTANCES]
+
+
+def _groups_of_ch4(session: Session) -> dict[int, list[int]]:
+    """``{group id: [observation ids]}`` of the entry."""
+    session.expire_all()
+    out: dict[int, list[int]] = {}
+    for obs in session.scalars(select(ConformerObservation).order_by(ConformerObservation.id)):
+        out.setdefault(obs.conformer_group_id, []).append(obs.id)
+    return out
+
+
+@pytest.mark.parametrize("order", ["minimum_first", "minimum_last", "minimum_in_the_middle"])
+def test_a_constrained_optimisation_defines_no_basin_and_joins_none(db_conn, order: str) -> None:
+    """The path points of a bond-forming scan lie between CH4 and its fragments: none is the CH4 minimum."""
+    points = _path_points()
+    minimum = ch4_minimum()
+    sequence = {
+        "minimum_first": [minimum, *points],
+        "minimum_last": [*points, minimum],
+        "minimum_in_the_middle": [*points[:3], minimum, *points[3:]],
+    }[order]
+    with Session(db_conn) as session:
+        session.begin()
+        try:
+            observation_of = deposit_observations(session, _CH4, sequence)
+            groups = _groups_of_ch4(session)
+            # every structure sits alone: the minimum is not chained to a path point, and no point to another
+            assert sorted(len(members) for members in groups.values()) == [1] * (len(points) + 1), groups
+            minimum_group = session.get(ConformerObservation, observation_of["min"]).conformer_group_id
+            group = session.get(ConformerGroup, minimum_group)
+            assert group.representative_observation_id == observation_of["min"]
+            assert group.basin_is_clique is True
+        finally:
+            session.rollback()
+
+
+def test_a_minimum_deposited_after_path_points_does_not_join_a_path_point_group(db_conn) -> None:
+    sequence = [ch4_stretched("pt1.6", 1.6), ch4_stretched("pt2.0", 2.0), ch4_minimum()]
+    with Session(db_conn) as session:
+        session.begin()
+        try:
+            group_of = deposit(session, _CH4, sequence)
+            assert len(set(group_of.values())) == 3, group_of
+            observation = session.scalars(select(ConformerObservation).order_by(ConformerObservation.id.desc())).first()
+            assert session.get(ConformerGroup, observation.conformer_group_id).representative_observation_id == observation.id
+        finally:
+            session.rollback()
+
+
+def test_a_single_point_is_never_filed_into_a_constrained_group(db_conn) -> None:
+    """An sp at a path point's own geometry matches it exactly, and still must not be filed into its group."""
+    point = ch4_stretched("pt", 1.6)
+    single_point = ch4_stretched("sp", 1.6, constrained=False, calc_type="sp")
+    with Session(db_conn) as session:
+        session.begin()
+        try:
+            group_of = deposit(session, _CH4, [point, single_point])
+            assert group_of["pt"] != group_of["sp"]
+            # a minimum arriving later is not filed into the path point's group either
+            deposit(session, _CH4, [ch4_minimum()])
+            assert _groups_of_ch4(session)[group_of["pt"]] == [min(_groups_of_ch4(session)[group_of["pt"]])]
+        finally:
+            session.rollback()
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_the_recompute_is_a_no_op_after_every_deposit_that_includes_constrained_optimisations(db_conn, seed: int) -> None:
+    rng = random.Random(seed)
+    structures = [
+        ch4_minimum("min"),
+        ch4_stretched("sp-min", 1.09, constrained=False, calc_type="sp"),
+        ch4_stretched("sp-2.0", 2.0, constrained=False, calc_type="sp"),
+        *_path_points(),
+    ]
+    rng.shuffle(structures)
+    with Session(db_conn) as session:
+        session.begin()
+        try:
+            for structure in structures:
+                deposit_observations(session, _CH4, [structure])
+                entry_id = session.scalar(select(ConformerGroup.species_entry_id))
+                report = reassign_conformer_groups(
+                    session, repair_revision="test-constrained", species_entry_ids=[entry_id]
+                )
+                assert _is_a_no_op(report), (seed, structure.name, report.summary())
+        finally:
+            session.rollback()
+
+
+def test_the_recompute_takes_a_constrained_optimisation_out_of_a_basin_it_was_chained_into(db_conn) -> None:
+    """Data deposited before the rule: a path point sitting in the group of the minimum is moved out, the minimum stays."""
+    with Session(db_conn) as session:
+        session.begin()
+        try:
+            observation_of = deposit_observations(session, _CH4, [ch4_minimum(), ch4_stretched("pt", 2.0)])
+            minimum_group = session.get(ConformerObservation, observation_of["min"]).conformer_group_id
+            assert minimum_group != session.get(ConformerObservation, observation_of["pt"]).conformer_group_id
+            session.execute(
+                text("UPDATE conformer_observation SET conformer_group_id = :g WHERE id = :o"),
+                {"g": minimum_group, "o": observation_of["pt"]},
+            )
+            session.expire_all()
+            entry_id = session.get(ConformerGroup, minimum_group).species_entry_id
+            report = reassign_conformer_groups(session, repair_revision="test-constrained", species_entry_ids=[entry_id])
+            assert report.observations_moved == 1, report.summary()
+            session.expire_all()
+            assert session.get(ConformerObservation, observation_of["min"]).conformer_group_id == minimum_group
+            point_now = session.get(ConformerObservation, observation_of["pt"]).conformer_group_id
+            assert point_now != minimum_group
+            assert _groups_of_ch4(session)[point_now] == [observation_of["pt"]]
+            assert session.get(ConformerGroup, minimum_group).representative_observation_id == observation_of["min"]
+        finally:
+            session.rollback()
