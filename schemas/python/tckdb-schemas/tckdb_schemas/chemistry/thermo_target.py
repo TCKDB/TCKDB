@@ -58,7 +58,9 @@ class RotorFacts:
     :param rotor_scans: Succeeded rotor scans the deposit carries for the species. A failed or skipped scan does not
         count: the target must follow from what is deposited, and whether a rotor exists is the structure's call.
     :param delocalised_scans: Of those counted scans, the ones on a bond that is double in one of its resonance
-        structures (the CH2 torsions of allyl). They do not decide the second branch; the structure does.
+        structures (the CH2 torsions of allyl). They do not decide the second branch; the structure does. A producer
+        that knows a scan by the atoms of a geometry counts them with
+        :func:`tckdb_schemas.chemistry.delocalised_pivots`.
     :raises ValueError: A count is negative or not an integer, or ``delocalised_scans`` exceeds ``rotor_scans``.
     """
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.289.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.225,<0.226`, which adds `structural_rotor_bonds`, `resonance_multiple_bonds`, `geometry_atom_map` and `delocalised_pivots` to `tckdb_schemas.chemistry`, so a producer can count the scans that turn a delocalised bond. No migration and no new environment variable.
+
 ## 0.285.0
 
 No client behaviour changed. Depends on `tckdb-schemas>=0.221,<0.222`, which adds `tckdb_schemas.method_keys`, the keys a method name is compared under. No migration and no new environment variable.
