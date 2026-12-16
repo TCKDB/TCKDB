@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { LevelOfTheory } from "../../api/scientificSchemas"
 import type { ShapeCalculation, ShapeEnergy, ShapeRow } from "../../domain/conformerGallery"
+import { familyToken } from "../../domain/methodSummary"
 import { shapeItems } from "../../domain/shapeTable"
 import { RESERVED_KEYS } from "./useTableUrlState"
 import { applyShapeFilters, offeredNames, optionNameKey, SHAPE_FACETS, shapeFacetViews } from "./shapeFacets"
@@ -42,19 +43,74 @@ describe("the shape facets", () => {
         expect(options.map((option) => [option.id, option.label])).toEqual([["opt", "Optimisation"], ["freq", "Frequency"], ["sp", "Single-point energy"]])
     })
 
-    it("offers a level by its ref and names it by method and basis", () => {
+    it("offers a level by the token of its family and names it by method and basis", () => {
         const options = facet("level").options(items)
-        expect(options.map((option) => option.id).sort()).toEqual(["lot_a", "lot_b"])
+        expect(options.map((option) => option.id).sort()).toEqual(["b3lyp/cc-pvtz", "b3lyp/def2tzvp"])
         expect(options.map((option) => option.label).sort()).toEqual(["b3lyp/cc-pvtz", "b3lyp/def2tzvp"])
     })
 
     it("adds the qualifier that tells two levels apart when they would read alike", () => {
         const alike = shapeItems([{ observationRef: "co_1", foundBy: [], energies: [
-            energy("c1", -1, { levelRef: "lot_x", level: level("lot_x", "def2tzvp", { spin_treatment: "restricted" }) }),
-            energy("c2", -1, { levelRef: "lot_y", level: level("lot_y", "def2tzvp", { spin_treatment: "unrestricted" }) }),
+            energy("c1", -1, { levelRef: "lot_x", level: level("lot_x", "def2tzvp", { dispersion: "d3bj" }) }),
+            energy("c2", -1, { levelRef: "lot_y", level: level("lot_y", "def2tzvp") }),
         ] }])
         const labels = facet("level").options(alike).map((option) => option.label)
+        expect(labels).toHaveLength(2)
         expect(new Set(labels).size).toBe(2)
+    })
+
+    describe("names levels the way the entry tables do", () => {
+        const named = (ref: string, method: string, basis: string, extra: Record<string, unknown> = {}) =>
+            energy(ref, -1, { levelRef: `lot_${ref}`, level: level(`lot_${ref}`, basis, { method, method_name: "ωB97X-D3", basis_name: "def2-TZVP", ...extra }), levelLabel: `${method}/${basis}` })
+
+        it("offers one option for two spellings the catalogue names alike", () => {
+            const alike = shapeItems([{ observationRef: "co_1", foundBy: [], energies: [
+                named("p", "wb97x-d3", "def2tzvp"),
+                named("q", "wB97X-D3", "def2-TZVP"),
+            ] }])
+            const options = facet("level").options(alike)
+            expect(options).toHaveLength(1)
+            expect(options[0].label).toBe("ωB97X-D3/def2-TZVP")
+            expect(applyShapeFilters(alike, { level: { values: options[0].tokens } }).map((item) => item.ref)).toEqual(["p", "q"])
+            const view = shapeFacetViews(alike, {}).find((candidate) => candidate.id === "level")!
+            expect(view.options.map((option) => [option.label, option.count])).toEqual([["ωB97X-D3/def2-TZVP", 2]])
+        })
+
+        it("lists the spin treatments of one level under one option", () => {
+            const spins = shapeItems([{ observationRef: "co_1", foundBy: [], energies: [
+                energy("s1", -1, { levelRef: "lot_s1", level: level("lot_s1", "def2tzvp", { spin_treatment: "restricted" }) }),
+                energy("s2", -1, { levelRef: "lot_s2", level: level("lot_s2", "def2tzvp", { spin_treatment: "unrestricted" }) }),
+                energy("s3", -1, { levelRef: "lot_s3", level: level("lot_s3", "def2tzvp") }),
+            ] }])
+            const options = facet("level").options(spins)
+            expect(options).toHaveLength(1)
+            expect(options[0].label).toBe("b3lyp/def2tzvp")
+            expect(applyShapeFilters(spins, { level: { values: options[0].tokens } }).map((item) => item.ref)).toEqual(["s1", "s2", "s3"])
+        })
+
+        it("keeps a method spelled with a spin prefix apart from the catalogue method", () => {
+            const apart = shapeItems([{ observationRef: "co_1", foundBy: [], energies: [
+                energy("u", -1, { levelRef: "lot_u", level: level("lot_u", "def2tzvp", { method: "UB3LYP" }) }),
+                energy("r", -1, { levelRef: "lot_r", level: level("lot_r", "def2tzvp", { method_name: "B3LYP", basis_name: "def2-TZVP" }) }),
+            ] }])
+            expect(facet("level").options(apart).map((option) => option.label).sort()).toEqual(["B3LYP/def2-TZVP", "UB3LYP/def2tzvp"])
+        })
+
+        it("keeps levels that differ in a dispersion correction apart", () => {
+            const apart = shapeItems([{ observationRef: "co_1", foundBy: [], energies: [
+                named("d", "wb97x-d3", "def2tzvp", { dispersion: "d3bj" }),
+                named("n", "wb97x-d3", "def2tzvp"),
+            ] }])
+            expect(new Set(facet("level").options(apart).map((option) => option.label)).size).toBe(2)
+        })
+
+        it("reads an older link's level ref or label as the token of that level's family", () => {
+            const legacy = facet("level").legacy!
+            const token = (ref: string) => familyToken(items.find((item) => item.levelRef === ref)!.level!)
+            expect(legacy(items, "lot_b", null)).toEqual([token("lot_b")])
+            expect(legacy(items, "b3lyp/cc-pvtz", null)).toEqual([token("lot_b")])
+            expect(legacy(items, "lot_gone", null)).toEqual([])
+        })
     })
 
     it("lists two releases of one program as one program and tells them apart by version", () => {
@@ -92,8 +148,8 @@ describe("applyShapeFilters", () => {
     })
 
     it("keeps an item that has a value of every facet that has a filter", () => {
-        expect(refs({ kind: { values: ["sp"] }, level: { values: ["lot_b"] }, status: { values: ["approved"] } })).toEqual(["c_sp1"])
-        expect(refs({ kind: { values: ["opt"] }, level: { values: ["lot_b"] } })).toEqual([])
+        expect(refs({ kind: { values: ["sp"] }, level: { values: ["b3lyp/cc-pvtz"] }, status: { values: ["approved"] } })).toEqual(["c_sp1"])
+        expect(refs({ kind: { values: ["opt"] }, level: { values: ["b3lyp/cc-pvtz"] } })).toEqual([])
     })
 
     it("gives a calculation with no program no version token, so a version filter never matches it", () => {
@@ -107,7 +163,7 @@ describe("applyShapeFilters", () => {
     })
 
     it("leaves one facet out when asked, so its counts follow the other filters only", () => {
-        expect(applyShapeFilters(items, { kind: { values: ["opt"] }, level: { values: ["lot_a"] } }, "kind").map((item) => item.ref)).toEqual(["c_opt", "c_freq"])
+        expect(applyShapeFilters(items, { kind: { values: ["opt"] }, level: { values: ["b3lyp/def2tzvp"] } }, "kind").map((item) => item.ref)).toEqual(["c_opt", "c_freq"])
     })
 })
 
@@ -118,7 +174,7 @@ describe("shapeFacetViews", () => {
         expect(kind.options.map((option) => [option.id, option.count, option.ticked])).toEqual([["opt", 1, false], ["freq", 1, false], ["sp", 2, true]])
         expect(kind.selected).toBe(1)
         const levels = views.find((view) => view.id === "level")!
-        expect(levels.options.map((option) => [option.id, option.count]).sort()).toEqual([["lot_a", 0], ["lot_b", 2]])
+        expect(levels.options.map((option) => [option.id, option.count]).sort()).toEqual([["b3lyp/cc-pvtz", 2], ["b3lyp/def2tzvp", 0]])
     })
 
     it("names a ticked value no calculation has by the words it was last offered with", () => {

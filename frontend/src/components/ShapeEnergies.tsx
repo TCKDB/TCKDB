@@ -3,6 +3,8 @@ import { Link } from "react-router-dom"
 import { spreadText, type ShapeCalculation, type ShapeRow, type SpreadLine } from "../domain/conformerGallery"
 import { calculationOrder } from "../domain/shapeGrouping"
 import { calculationLinkNames, energyText, groupShape, groupSpreads, kindWords, memberDates, shapeItems, shapeRowsOf, USUAL_ENERGY_KIND, type ShapeItem, type ShapeTableRow } from "../domain/shapeTable"
+import { baseLabel, qualifierSignature } from "../domain/levelLabel"
+import { depositedAs, displayLevel, storedSpelling } from "../domain/methodSummary"
 import { words } from "../domain/provenanceFormat"
 import { useAnnounce } from "../hooks/useAnnounce"
 import type { SinglePointsState } from "../hooks/useSpeciesSinglePoints"
@@ -24,15 +26,28 @@ const COLUMNS = 4
 const NO_ROWS: readonly ShapeRow[] = []
 
 /** Level and program as one run of text; a missing part is said, never filled in. A workflow tool is named when there is one. */
-function Where({ calculation }: { calculation: ShapeCalculation }) {
+function Where({ calculation, tellApart }: { calculation: ShapeCalculation; tellApart: boolean }) {
     return (
         <>
             {calculation.level
-                ? <><LevelLabel levelOfTheory={calculation.level} program={calculation.program} />{!calculation.program && ", program not recorded"}</>
+                ? <><LevelLabel levelOfTheory={displayLevel(calculation.level)} program={calculation.program} storedAs={tellApart ? storedSpelling(calculation.level) : null} />{!calculation.program && ", program not recorded"}</>
                 : <>level not recorded, {calculation.program ? <span className="t-preserve-case">{calculation.program}</span> : "program not recorded"}</>}
             {calculation.workflowTool && <>, run by <span className="t-preserve-case">{calculation.workflowTool}</span></>}
         </>
     )
+}
+
+/** What a header prints of a level: the catalogue spelling, its qualifiers and the program. */
+const headerReading = (calculation: ShapeCalculation): string | null => {
+    if (!calculation.level) return null
+    const shown = displayLevel(calculation.level)
+    return [baseLabel(shown), qualifierSignature(shown), calculation.program ?? ""].join("\n")
+}
+
+/** The spelling a level is stored under, when the catalogue prints it otherwise. */
+function DepositedAs({ calculation }: { calculation: ShapeCalculation }) {
+    const stored = calculation.level ? depositedAs(calculation.level) : null
+    return stored ? <span className="shape-group-stored">(deposited as <code className="t-preserve-case">{stored}</code>)</span> : null
 }
 
 /** The kind of calculation; for an energy, the archive's own kind is added when it is not the usual one for the calculation's type. */
@@ -118,6 +133,15 @@ export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimis
     const linkNames = useMemo(() => {
         const tableRows = shownGroups.flatMap((entry) => entry.tableRows)
         return calculationLinkNames(tableRows, tableRows.flatMap((row) => (row.first.level ? [row.first.level] : [])))
+    }, [shownGroups])
+    // Two headers that print the same level and program, whatever their spelling or ref, are told apart by the deposited spelling in the name of their details button.
+    const readAlike = useMemo(() => {
+        const seen = new Map<string, number>()
+        for (const entry of shownGroups) {
+            const reading = headerReading(entry.group.first)
+            if (reading) seen.set(reading, (seen.get(reading) ?? 0) + 1)
+        }
+        return new Set([...seen].filter(([, count]) => count > 1).map(([reading]) => reading))
     }, [shownGroups])
     // Which rows are open is page state, not part of the URL; a row that is no longer shown comes back closed.
     const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
@@ -219,7 +243,8 @@ export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimis
                                 <tr className="shape-group-header">
                                     <th scope="rowgroup" colSpan={COLUMNS}>
                                         <div className="shape-group-label">
-                                            <span className="shape-group-where"><Where calculation={group.first} /></span>
+                                            <span className="shape-group-where"><Where calculation={group.first} tellApart={readAlike.has(headerReading(group.first) ?? "")} /></span>
+                                            <DepositedAs calculation={group.first} />
                                             <span className="shape-group-count">· {countOf(inGroup)}</span>
                                             {groupSpreads(inGroup).map((line) => <Spread key={`${line.kind}-${line.energyKind}`} line={line} />)}
                                         </div>

@@ -2,7 +2,7 @@ import type { LevelOfTheory } from "../api/scientificSchemas"
 import type { StatmechRecord } from "../api/statmechApi"
 import type { ThermoRecord } from "../api/thermoApi"
 import type { TransportRecord } from "../api/transportApi"
-import { baseLabel, inlineQualifiers, levelKey, levelLine, type LevelFields, type LevelKey, type Qualifier } from "./levelLabel"
+import { baseLabel, inlineQualifiers, levelKey, levelLine, qualifierSignature, type LevelFields, type LevelKey, type Qualifier } from "./levelLabel"
 import type { ProductLevels } from "./productLevels"
 import { words } from "./provenanceFormat"
 
@@ -154,11 +154,24 @@ export function displayLevel(level: LevelOfTheory): LevelFields {
     return { ...level, method: methodName ?? level.method, basis: basisName ?? level.basis }
 }
 
-/** The name the level is stored under, shown in the details when it differs from the printed one. */
+const sameSpelling = (a: string, b: string): boolean => a.replace(/\s+/g, "").toLowerCase() === b.replace(/\s+/g, "").toLowerCase()
+
+/** The spelling the level is stored under, as it was deposited. */
+export const storedSpelling = (level: LevelOfTheory): string => (level.basis ? `${level.method}/${level.basis}` : level.method)
+
+/** The name the level is stored under, shown when it differs from the printed one by more than letter case and spacing. */
 export function depositedAs(level: LevelOfTheory): string | null {
-    const shown = baseLabel(displayLevel(level))
-    const stored = level.basis ? `${level.method}/${level.basis}` : level.method
-    return shown === stored ? null : stored
+    const stored = storedSpelling(level)
+    return sameSpelling(baseLabel(displayLevel(level)), stored) ? null : stored
+}
+
+/** A level as every step and spin treatment shares it: the catalogue spelling and its qualifiers, with no spin and no ref. */
+export const levelFamily = (level: LevelOfTheory): LevelFields => ({ ...displayLevel(level), spin_treatment: null, level_of_theory_ref: undefined })
+
+/** The URL token of a level's family; a level filter lists one option per token. */
+export const familyToken = (level: LevelOfTheory): string => {
+    const family = levelFamily(level)
+    return [baseLabel(family), qualifierSignature(family)].filter(Boolean).join("|")
 }
 
 export type LinePart =

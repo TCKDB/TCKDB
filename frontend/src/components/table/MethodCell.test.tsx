@@ -123,7 +123,7 @@ describe("the method details", () => {
         const energy = within(table).getByRole("row", { name: /^Energy/ })
         expect(energy).toHaveTextContent("ORCA 6.0.0")
         expect(energy).toHaveTextContent("aux aug-cc-pVTZ/C")
-        expect(energy).toHaveTextContent("deposited as dlpno-ccsd(t)-f12/cc-pvtz-f12")
+        expect(energy).not.toHaveTextContent("deposited as")
         expect(within(energy).getByRole("link", { name: "Single-point calculation" })).toHaveAttribute("href", "/calculations/calc_sp")
         expect(within(energy).getByRole("link", { name: /DLPNO-CCSD\(T\)-F12\/cc-pVTZ-F12/ })).toHaveAttribute("href", "/methods/lot_dlpno")
         const geometry = within(table).getByRole("row", { name: /^Geometry/ })
@@ -131,6 +131,13 @@ describe("the method details", () => {
         expect(geometry).toHaveTextContent("none stated")
         expect(within(geometry).getByRole("link", { name: "Optimisation calculation" })).toHaveAttribute("href", "/calculations/calc_opt")
         expect(screen.getByText(/Fitted with/)).toHaveTextContent("Fitted with Arkane 4.0.0. Workflow tool ARC 1.1.0.")
+    })
+
+    it("shows the deposited spelling only where it differs from the catalogue spelling by more than letter case", () => {
+        const renamed = lot("lot_ren", "wb97x-d3", "def2tzvp", { method_name: "ωB97X-D3", basis_name: "def2-TZVP" })
+        details(thermo({ levels: { geometry: wb97, frequency: wb97, energy: renamed, energy_source: "sp" }, calculation_settings: null }))
+        expect(screen.getByRole("row", { name: /^Energy/ })).toHaveTextContent("deposited as wb97x-d3/def2tzvp")
+        expect(screen.getByRole("row", { name: /^Geometry/ })).not.toHaveTextContent("deposited as")
     })
 
     it("never shows ORCA against the geometry or frequency role, nor Arkane or ARC against a level", () => {

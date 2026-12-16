@@ -10,7 +10,7 @@ import {
 } from "../domain/entryNumbers"
 import { inlineQualifiers, levelKey, levelLine } from "../domain/levelLabel"
 import {
-    displayLevel, fullProgram, inlineForSummaries, methodLineParts, NO_LEVEL_TEXT, programLabeler, programLine, shortLine,
+    displayLevel, familyToken, fullProgram, inlineForSummaries, methodLineParts, NO_LEVEL_TEXT, programLabeler, programLine, shortLine,
     type MethodSummary,
 } from "../domain/methodSummary"
 import { formatQuantity } from "../domain/quantityFormat"
@@ -19,7 +19,7 @@ import { legendStatuses, reviewWord } from "../domain/reviewWords"
 import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
 import { methodColumn, recordColumn, valueColumn, type CellContext, type FacetDef, type GroupingDef, type RecordColumn, type Shown } from "./table/columns"
-import { FACETS_BY_KIND, familyToken } from "./table/numberFacets"
+import { FACETS_BY_KIND } from "./table/numberFacets"
 import { RecordTable, type TableView } from "./table/RecordTable"
 import { hiddenByDefaultNote } from "../domain/paging"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
