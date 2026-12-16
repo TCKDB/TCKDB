@@ -91,7 +91,8 @@ _REFERENCE_ENTHALPY_DESCRIPTION = (
     "the difference from the reference in kJ/mol and in units of u, all computed by TCKDB. A record that cannot be "
     "compared is listed with the reason. Records are named by public_ref; a record that carries no record_ref was "
     "not offered, so its public_ref cannot be cited as a finding's record_ref. Returns not_available when no "
-    "reference table is configured or the species has no single matching row."
+    "reference table is configured or the species cannot be compared with one row (no row, several rows, a charged "
+    "species, or a stereo-specific row)."
 )
 
 #: Looks up one pair: ``(record_type, record_ref)`` to ``(status, payload)``, status ``ok`` or ``not_available``.

@@ -18,9 +18,14 @@ Which rows are usable:
 * its SMILES is present and reads.
 
 The SMILES of a row carry no spin state, so the multiplicity comes from a spin word in the qualifier (``singlet`` to
-``quintet``), else from the radical count of the drawing. Where a drawing has any spin-qualified row, an unqualified row
-of that drawing has no known spin state and is never matched. Any other qualifier (``cis``, ``gauche``) is kept, and two
-rows left for one species are reported as ambiguous by the caller.
+``quintet``), else from the radical count of the drawing; the row records which (``multiplicity_source``). A drawing
+that reads as more than a triplet is not trusted without a spin word, since the drawn radical count is a high-spin
+count that is not the ground state of every atom or small radical. Where a drawing has any spin-qualified row, an
+unqualified row of that drawing has no known spin state and is never matched. Any other qualifier is kept. A row is
+flagged ``stereo`` when its SMILES carries stereo marks or its qualifier names a stereo form or conformer (``cis``,
+``trans``, ``E``, ``Z``, ``gauche``, ...), and ``nuclear_spin`` when its qualifier names an ortho or para form; the
+caller compares an entry with a flagged row only when no plain row of the key exists and the entry agrees, which for
+these flags means it does not compare. Two plain rows left for one species are reported as ambiguous by the caller.
 """
 
 from __future__ import annotations
@@ -60,6 +65,12 @@ GAS_MARKER = re.compile(r"\(g(?:\s*,\s*([^)]*))?\)\s*$")
 _ANY_MARKER = re.compile(r"\([^)]*\)\s*$")
 _SPIN_WORDS = {"singlet": 1, "doublet": 2, "triplet": 3, "quartet": 4, "quintet": 5}
 _SPIN_WORD = re.compile(r"\b(" + "|".join(_SPIN_WORDS) + r")\b")
+_STEREO_WORD = re.compile(r"\b(cis|trans|syn|anti|gauche|eclipsed|staggered|meso|rac|e|z|r|s)\b")
+_NUCLEAR_SPIN_WORD = re.compile(r"\b(ortho|para)\b")
+_STEREO_SMILES_MARKS = ("@", "/", "\\")
+
+#: Largest multiplicity a drawing alone may give a row.
+MAX_DRAWN_MULTIPLICITY = 3
 
 #: ``(identity key, charge, multiplicity, isotope key)``: what a species entry resolves to.
 ReferenceKey = tuple[str, int, int, str | None]
@@ -72,6 +83,9 @@ class ReferenceRow:
     dfh_298k_kj_mol: float
     uncertainty_kj_mol: float | None
     qualifier: str | None
+    multiplicity_source: str = "drawing"  # "qualifier" when a spin word set it, else "drawing"
+    stereo: bool = False
+    nuclear_spin: bool = False
 
 
 class ReferenceTable:
@@ -158,11 +172,20 @@ def _parse(handle) -> ReferenceTable | None:
         except (ValueError, RuntimeError, TypeError):
             continue
         multiplicity = spin if spin is not None else drawn
+        if spin is None and drawn > MAX_DRAWN_MULTIPLICITY:
+            continue
         if not multiplicity_parity_allowed(electrons, multiplicity):
             continue
-        groups.setdefault((identity, charge, isotope_key), []).append(
-            (spin, multiplicity, ReferenceRow(value, uncertainty, qualifier))
+        words = qualifier or ""
+        reference = ReferenceRow(
+            value,
+            uncertainty,
+            qualifier,
+            multiplicity_source="qualifier" if spin is not None else "drawing",
+            stereo=any(mark in smiles for mark in _STEREO_SMILES_MARKS) or _STEREO_WORD.search(words) is not None,
+            nuclear_spin=_NUCLEAR_SPIN_WORD.search(words) is not None,
         )
+        groups.setdefault((identity, charge, isotope_key), []).append((spin, multiplicity, reference))
     index: dict[ReferenceKey, list[ReferenceRow]] = {}
     for (identity, charge, isotope_key), members in groups.items():
         spin_stated = any(spin is not None for spin, _, _ in members)

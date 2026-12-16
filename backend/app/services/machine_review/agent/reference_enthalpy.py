@@ -6,13 +6,20 @@ configured source label, and one line per thermo record of the species entry: th
 the reference in kJ/mol and in units of the reference's stated uncertainty ``u``. A record that cannot be compared is
 listed with the reason. The model reads these numbers; it never computes them.
 
+Which reference rows are compared: only a neutral species, since a table of ion enthalpies states an electron
+convention (the two conventions differ by 5/2 RT per unit charge) that a TCKDB record does not; and only a row without
+stereo or ortho/para qualifier, for an entry that states no stereo. A row or entry that carries stereo is not compared,
+because the species identity does not distinguish stereoisomers and the table's stereo is not checked against the
+entry's. The reference object names how the row's multiplicity was set (``row_multiplicity_source``).
+
 A record is compared only like with like: a recorded gas phase, a declared formation enthalpy at 298.15 K, and a value
 :func:`app.services.thermo_selection.assessment.evaluate_representations` reads at exactly 298.15 K (the stored scalar, an
 enthalpy point, or a NASA fit; never interpolated).
 
 Which records are shown follows the scientific read default (:func:`app.services.thermo_selection.loader.scan_population`):
 rejected and deprecated rows, reference-tier rows and rows withdrawn under the profile are left out entirely, with no
-reference and no count. The record under review is always listed first. A record other than the reviewed one is named only
+reference and no count. The record under review is always listed first. Rows withdrawn under the profile are left out the same way; a worker
+reads under the exploratory profile, which has no review floor, so that filter changes nothing there. A record other than the reviewed one is named only
 by its ``public_ref``; it carries ``record_type`` and ``record_ref`` only when that pair was offered to the review.
 """
 
@@ -93,6 +100,12 @@ def _representations(thermo: Thermo) -> list[dict[str, Any]] | None:
         return [{"representation": "h298", "value_kj_mol": value, "reason": reason}]
 
 
+def _states_stereo(entry: SpeciesEntry) -> bool:
+    """Whether the entry names at least one stereo element's configuration (a token other than ``?`` and ``-``)."""
+    descriptor = entry.stereo_descriptor
+    return descriptor is not None and any(token not in ("?", "-") for token in descriptor.split(","))
+
+
 def _not_comparable(public_ref: str, reason: str) -> dict[str, Any]:
     return {"public_ref": public_ref, "comparable": False, "reason": reason}
 
@@ -144,6 +157,7 @@ def _reference_object(row: ReferenceRow) -> dict[str, Any]:
         "uncertainty_exact": row.uncertainty_kj_mol is None,
         "temperature_k": REFERENCE_TEMPERATURE_K,
         "phase": "gas",
+        "row_multiplicity_source": row.multiplicity_source,
     }
     if row.qualifier:
         reference["row_qualifier"] = row.qualifier
@@ -173,12 +187,19 @@ def reference_enthalpy_payload(
         return _unavailable("species_not_comparable")
     if entry.electronic_state_kind is not SpeciesEntryStateKind.ground:
         return _unavailable("excited_state_not_compared")
+    if species.charge != 0:
+        return _unavailable("charged_species_convention_not_stated")
     rows = table.lookup((species.identity_inchi_fixedh, species.charge, species.multiplicity, entry.isotope_key))
     if not rows:
         return _unavailable("no_reference_row")
-    if len(rows) > 1:
-        return _unavailable("ambiguous_reference_rows", row_count=len(rows))
-    reference = rows[0]
+    plain = [row for row in rows if not row.stereo and not row.nuclear_spin]
+    if _states_stereo(entry):
+        return _unavailable("stereo_not_compared")
+    if not plain:
+        return _unavailable("stereo_not_compared" if any(row.stereo for row in rows) else "nuclear_spin_row_not_compared")
+    if len(plain) > 1:
+        return _unavailable("ambiguous_reference_rows", row_count=len(plain))
+    reference = plain[0]
 
     shown = _visible_sibling_ids(session, entry.id, exclude=reviewed.id if reviewed is not None else None)
     kept, omitted = shown[:MAX_SIBLINGS], max(0, len(shown) - MAX_SIBLINGS)

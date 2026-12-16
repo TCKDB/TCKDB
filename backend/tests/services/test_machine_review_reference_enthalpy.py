@@ -43,6 +43,14 @@ ROWS = [
     ("dioxygen test", "O2 (g)", "O=O", "33.75", "0.5"),
     ("twin test", "C2H6 (g)", "CC", "111.5", "1.0"),
     ("twin test", "C2H6 (g, gauche)", "CC", "222.5", "1.0"),
+    ("hydrogen test", "H2 (g, ortho)", "[H][H]", "3.5", "0.1"),
+    ("hydrogen test", "H2 (g, para)", "[H][H]", "4.5", "0.1"),
+    ("cis test", "C4H8 (g, cis)", "C/C=C\\C", "77.5", "1.0"),
+    ("ion test", "OH- (g)", "[OH-]", "-140.5", "0.2"),
+    ("carbon atom test", "C (g)", "[C]", "716.5", "0.1"),
+    ("nuclear spin test", "C3H8 (g, ortho)", "CCC", "88.5", "0.1"),
+    ("repeat test", "C4H10 (g)", "CCCC", "31.5", "1.0"),
+    ("repeat test", "C4H10 (g)", "CCCC", "32.5", "1.0"),
     ("bad smiles test", "X (g)", "not_a_smiles((", "444.5", "1.0"),
     ("no smiles test", "Y (g)", "", "555.5", "1.0"),
     ("cyclopropane", "H2O (g)", "O", "666.5", "1.0"),
@@ -133,7 +141,7 @@ def test_a_table_is_cached_until_the_file_changes(tmp_path):
 
 
 def test_only_gas_rows_in_kj_per_mol_with_a_readable_number_are_indexed(table):
-    assert table.row_count == 10
+    assert table.row_count == 17
     assert reference_table.GAS_MARKER.search("O2 (g, triplet)")
     assert not reference_table.GAS_MARKER.search("C3H6 (cr)")
 
@@ -216,13 +224,79 @@ def test_an_isotopologue_row_is_not_used_for_the_natural_species_and_the_reverse
     assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 1.75)
 
 
-def test_two_rows_for_one_species_are_not_available_and_show_no_value(db_session, table):
-    entry = entry_for(db_session, "CC")
+def test_two_plain_rows_for_one_species_are_not_available_and_show_no_value(db_session, table):
+    entry = entry_for(db_session, "CCCC")
     status, payload = run(db_session, thermo_for(db_session, entry, 100.0), table)
     assert status == "not_available"
     assert payload["reason"] == "ambiguous_reference_rows"
+    assert payload["row_count"] == 2
     text = json.dumps(payload)
-    assert "111.5" not in text and "222.5" not in text
+    assert "31.5" not in text and "32.5" not in text
+
+
+def test_a_qualified_row_beside_a_plain_row_is_never_the_one_compared(db_session, table):
+    entry = entry_for(db_session, "CC")
+    status, payload = run(db_session, thermo_for(db_session, entry, 100.0), table)
+    assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 111.5)
+    assert "222.5" not in json.dumps(payload)
+
+
+def test_ortho_and_para_rows_beside_the_plain_row_do_not_make_hydrogen_ambiguous(db_session, table):
+    entry = entry_for(db_session, "[H][H]")
+    status, payload = run(db_session, thermo_for(db_session, entry, 0.5), table)
+    assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 0.0)
+    text = json.dumps(payload)
+    assert "3.5" not in text and "4.5" not in text
+
+
+def test_a_species_with_only_an_ortho_or_para_row_is_not_compared(db_session, table):
+    entry = entry_for(db_session, "CCC")
+    status, payload = run(db_session, thermo_for(db_session, entry, 90.0), table)
+    assert (status, payload["reason"]) == ("not_available", "nuclear_spin_row_not_compared")
+    assert "88.5" not in json.dumps(payload)
+
+
+def test_a_stereo_row_is_not_compared_with_any_entry_of_its_species(db_session, table):
+    # The identity key does not tell cis from trans, so the one cis row must not serve a trans, a cis or an unstated entry.
+    for label in ("E", "Z", None):
+        entry = entry_for(db_session, "C/C=C\\C") if label is None else make_species_entry(
+            db_session, make_species(db_session, smiles="C/C=C\\C"), stereo_label=label
+        )
+        status, payload = run(db_session, thermo_for(db_session, entry, 80.0), table)
+        assert (status, payload["reason"]) == ("not_available", "stereo_not_compared"), label
+        assert "77.5" not in json.dumps(payload)
+
+
+def test_an_entry_that_states_a_configuration_is_not_compared_with_a_plain_row(db_session, table):
+    stated = make_species_entry(db_session, make_species(db_session, smiles="CC"), stereo_label="E")
+    status, payload = run(db_session, thermo_for(db_session, stated, 100.0), table)
+    assert (status, payload["reason"]) == ("not_available", "stereo_not_compared")
+    unknown = make_species_entry(db_session, make_species(db_session, smiles="CC"), stereo_label="?")
+    status, payload = run(db_session, thermo_for(db_session, unknown, 100.0), table)
+    assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 111.5)
+
+
+def test_a_charged_species_is_not_compared_because_no_electron_convention_is_stated(db_session, table):
+    entry = make_species_entry(db_session, make_species(db_session, smiles="[OH-]", charge=-1))
+    status, payload = run(db_session, thermo_for(db_session, entry, -141.0), table)
+    assert (status, payload["reason"]) == ("not_available", "charged_species_convention_not_stated")
+    assert "-140.5" not in json.dumps(payload)
+
+
+def test_a_drawing_that_reads_above_a_triplet_gives_no_row_without_a_spin_word(db_session, table):
+    for multiplicity in (3, 5):
+        entry = entry_for(db_session, "[C]", multiplicity=multiplicity)
+        status, payload = run(db_session, thermo_for(db_session, entry, 717.0), table)
+        assert (status, payload["reason"]) == ("not_available", "no_reference_row"), multiplicity
+
+
+def test_the_reference_says_whether_a_spin_word_or_the_drawing_set_the_multiplicity(db_session, table):
+    triplet = entry_for(db_session, "O=O", multiplicity=3)
+    _, payload = run(db_session, thermo_for(db_session, triplet, 12.0), table)
+    assert payload["reference"]["row_multiplicity_source"] == "qualifier"
+    radical = entry_for(db_session, "[CH]1CC1", multiplicity=2)
+    _, payload = run(db_session, thermo_for(db_session, radical, 21.0), table)
+    assert payload["reference"]["row_multiplicity_source"] == "drawing"
 
 
 def test_rows_that_cannot_be_read_are_skipped(db_session, table):
