@@ -303,8 +303,8 @@ def test_a_constrained_pre_optimisation_refined_by_a_full_one_is_judged_as_the_f
 
 
 def test_a_refined_point_is_not_isolated_and_the_recompute_after_the_deposit_changes_nothing(client, db_session) -> None:
-    from tests.services.test_conformer_basin_linkage import _is_a_no_op
     from app.services.conformer_reassignment import reassign_conformer_groups
+    from tests.services.test_conformer_basin_linkage import _is_a_no_op
 
     _post(client, _path_bundle(imaginary_on=(), refined=(1,)))
     from app.services.conformer_basin_store import isolated_observation_ids
@@ -322,7 +322,8 @@ def test_a_refined_point_is_not_isolated_and_the_recompute_after_the_deposit_cha
 def test_the_hessian_refinement_note_survives_the_exemption(client, db_session) -> None:
     """The exemption drops the verdict on the modes, not the note that explains the stored tau."""
     from tests.api.test_api_input_deck_tau import _recorded
-    from tests.api.test_api_orca_cc_numfreq_refinement import _CC_NUMFREQ, _payload as orca_payload
+    from tests.api.test_api_orca_cc_numfreq_refinement import _CC_NUMFREQ
+    from tests.api.test_api_orca_cc_numfreq_refinement import _payload as orca_payload
 
     payload = orca_payload(_CC_NUMFREQ, 0.31, parameters=_recorded("finite_difference_gradient"), n_imag=1)
     payload["conformers"][0]["primary_calculation"]["constraints"] = [dict(_BOND)]
