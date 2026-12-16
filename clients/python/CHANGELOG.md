@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.290.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.226,<0.227`, whose producer contract prints repeated table text once; no schema changed. No migration and no new environment variable.
+
 ## 0.287.0
 
 No client behaviour changed. Depends on `tckdb-schemas>=0.223,<0.224`, which recognises PySCF output logs. No migration and no new environment variable.

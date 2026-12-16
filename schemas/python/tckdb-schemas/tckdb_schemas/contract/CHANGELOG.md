@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.226.0 - The producer contract prints repeated table text once
+
+No schema changed. `PRODUCER_CONTRACT.md` says the same things in fewer bytes; every model, field, type, requiredness, default, unit, constraint, description, rule and code it listed is still listed for the same surface.
+
+- A field table no longer opens with "Unknown keys are refused."; that is the default, stated once in "Reading a surface section". A table still opens with a line when its model ignores or keeps unknown keys, or refuses non-finite numbers.
+- A Default or Values / constraints column that is blank in every row of a table is left off that table, as the Unit column already was. A table with no Default column has no field with a default other than `null`.
+- A validator header names the validator alone (`validate_unique_keys`, not `Model.validate_unique_keys`), since it is printed under its model.
+- In the model reference, a validator whose header and text are exactly those of one printed earlier keeps its header and links to that text instead of repeating it.
+- A link to a code or model group no longer repeats how many surfaces share the group; the group entry lists them.
+
 ## 0.223.0 - Read PySCF output logs
 
 The program detector recognises a PySCF output log: `detect_software_from_text` returns `pyscf` for a log whose own line is `PySCF version X.Y.Z`, and `SoftwareName` gains `pyscf`. The line must start the line, and the check runs before the loose ORCA and xtb markers, so a script dumped into the log that names another program does not take it. A traceback written before PySCF printed its banner is still not recognised.
