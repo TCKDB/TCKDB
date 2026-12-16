@@ -336,6 +336,14 @@ describe("identical records and groups on the list", () => {
         expect(toggle.getAttribute("aria-controls")).toBe("thermo-d1 thermo-d2 thermo-d3")
     })
 
+    it("names the More button of each collapsed row by its records, so two rows of the same size are told apart", () => {
+        show([{ ref: "a1", h: 10 }, { ref: "a2", h: 10 }, { ref: "b1", h: 20 }, { ref: "b2", h: 20 }])
+        expect(screen.getAllByRole("button", { name: /^\d+ identical records$/ })).toHaveLength(2)
+        const names = screen.getAllByRole("button", { name: /^More about/ }).map((more) => more.getAttribute("aria-label"))
+        expect(names).toEqual(["More about Thermo records 1 and 2", "More about Thermo records 3 and 4"])
+        expect(new Set(names).size).toBe(2)
+    })
+
     it("opens the collapsed article that holds the record a link points at", () => {
         matchWidth(true)
         render(

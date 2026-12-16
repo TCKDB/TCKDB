@@ -1044,6 +1044,17 @@
     min-width: 0;
 }
 
+/* Done stays in reach: it sticks to the bottom of the screen, above the tab bar, and rests at the panel's end. */
+.record-table-sheet-done {
+    position: sticky;
+    bottom: var(--tab-bar-height, 0px);
+    z-index: 1;
+    margin: 0 calc(-1 * var(--s-3)) calc(-1 * var(--s-3));
+    padding: var(--s-2) var(--s-3) var(--s-3);
+    border-top: 1px solid var(--line-2);
+    background: var(--surface);
+}
+
 .record-table-sheet-more {
     display: grid;
     gap: var(--s-3);

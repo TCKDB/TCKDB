@@ -327,14 +327,14 @@ describe("a link and the reader's own filters", () => {
     it("counts an old link whose pair does not exist in the note, and leaves no filter", () => {
         show("/?thermo.program=ORCA&thermo.program.role=fitting")
         expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
-        expect(screen.getByText("1 filter from the link no longer applies.")).toBeVisible()
+        expect(screen.getByText("1 setting from the link no longer applies.")).toBeVisible()
         expect(search()).toBe("")
     })
 
     it("reads an old program value that carried a step as the program, drops a value no record has, and keeps the others", () => {
         show("/?thermo.program=s_orca.energy&thermo.program=s_orca.fitting&thermo.status=gone")
         expect(ids()).toEqual(["t1", "t3"])
-        expect(screen.getByText("2 filters from the link no longer apply.")).toBeVisible()
+        expect(screen.getByText("2 settings from the link no longer apply.")).toBeVisible()
         expect(search()).toBe("?thermo.program=ORCA")
     })
 
@@ -351,7 +351,7 @@ describe("a link and the reader's own filters", () => {
         forgetCheckedLinks()
         show("/?thermo.program=Arkane&thermo.program.role=fitting&thermo.program=s_orca.fitting")
         expect(search()).toBe("?thermo.fitting=Arkane")
-        expect(screen.getByText("1 filter from the link no longer applies.")).toBeVisible()
+        expect(screen.getByText("1 setting from the link no longer applies.")).toBeVisible()
         cleanup()
         forgetCheckedLinks()
         show("/?thermo.program=s_ark.fitting&thermo.program=Gaussian")

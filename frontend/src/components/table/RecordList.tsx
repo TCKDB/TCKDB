@@ -26,7 +26,7 @@ export function RecordList<R>({
     /** The record's name, for the name of its More button. */
     nameOf: (row: R) => string
     detail?: (row: R, members: readonly R[], context: { compact: boolean }) => ReactNode
-    collapsedRecord?: (rows: readonly R[], context: { compact: boolean }) => { names: ReactNode; shared: ReactNode }
+    collapsedRecord?: (rows: readonly R[], context: { compact: boolean }) => { names: string; shared: ReactNode }
     domId: string
     /** The level of a record's heading; a group's heading takes this level and its records the next. */
     headingLevel: 3 | 4 | 5
@@ -149,7 +149,7 @@ export function RecordList<R>({
             </>
         )
         return [
-            article(sameKey, undefined, "record-list-item record-list-same", title, body(sameKey, first, members, `the ${members.length} identical records`), sameKey),
+            article(sameKey, undefined, "record-list-item record-list-same", title, body(sameKey, first, members, text?.names ?? `the ${members.length} identical records`), sameKey),
             ...(isOpen ? members.map((member) => record(member, true)) : []),
         ]
     }

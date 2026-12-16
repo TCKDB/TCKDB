@@ -17,7 +17,8 @@ const sortValue = (sort: SortState): string => (sort ? `${sort.id}.${sort.desc ?
  * The toolbar of a list of records: a `Filter` button that opens every facet, range and layout control in one panel,
  * and a `Sort` select. It holds no filter or sort of its own; ticks and choices go through the same callbacks the
  * table's toolbar uses, so the URL and the rows are those of the table. The panel is a plain disclosure in the flow of
- * the page, which stays open until Done, Escape or the button again; the last two return focus to the button.
+ * the page, which stays open until Done, Escape or the button again; the last two return focus to the button. The Done
+ * row sticks to the bottom of the screen above the tab bar, so it is in reach however far the panel runs.
  */
 export function FilterSheet({ facets, onToggle, more, moreCount = 0, views, count, sortChoices, sort, onSort, sortId }: {
     facets: readonly FacetView[]
@@ -129,7 +130,9 @@ export function FilterSheet({ facets, onToggle, more, moreCount = 0, views, coun
                         </div>
                     )}
                     {views}
-                    <button type="button" className="record-table-done" aria-label="Done with filters" onClick={close}>Done</button>
+                    <div className="record-table-sheet-done">
+                        <button type="button" className="record-table-done" aria-label="Done with filters" onClick={close}>Done</button>
+                    </div>
                 </div>
             )}
         </div>

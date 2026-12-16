@@ -78,7 +78,7 @@ export function RecordTable<R>({
     /** What a row's detail row holds; the row's method cell opens it. `members` is every row of a collapsed row, else empty. */
     detail?: (row: R, members: readonly R[], context: { compact: boolean }) => ReactNode
     /** What a collapsed row's record cell says: its members' names, and what is shared by them (status, version). */
-    collapsedRecord?: (rows: readonly R[], context: { compact: boolean }) => { names: ReactNode; shared: ReactNode }
+    collapsedRecord?: (rows: readonly R[], context: { compact: boolean }) => { names: string; shared: ReactNode }
     /** A line shown above the table while the rows are compact; `shown` is every row passing the filters. */
     legend?: (shown: readonly R[]) => ReactNode
     /** A line under the table that depends on what it shows: the rows left after the filters and the ids of the columns shown. */
