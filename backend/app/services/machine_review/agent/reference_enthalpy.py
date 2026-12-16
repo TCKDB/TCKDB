@@ -8,19 +8,25 @@ listed with the reason. The model reads these numbers; it never computes them.
 
 Which reference rows are compared: only a neutral species, since a table of ion enthalpies states an electron
 convention (the two conventions differ by 5/2 RT per unit charge) that a TCKDB record does not; and only a row without
-stereo or ortho/para qualifier, for an entry that states no stereo. A row or entry that carries stereo is not compared,
-because the species identity does not distinguish stereoisomers and the table's stereo is not checked against the
-entry's. The reference object names how the row's multiplicity was set (``row_multiplicity_source``).
+a stereo qualifier or an ortho/para nuclear-spin marker, for an entry that states no stereo. A row or entry that
+carries stereo is not compared, because the species identity does not distinguish stereoisomers and the table's stereo
+is not checked against the entry's. The reference object names how the row's multiplicity was set
+(``row_multiplicity_source``).
 
 A record is compared only like with like: a recorded gas phase, a declared formation enthalpy at 298.15 K, and a value
-:func:`app.services.thermo_selection.assessment.evaluate_representations` reads at exactly 298.15 K (the stored scalar, an
-enthalpy point, or a NASA fit; never interpolated).
+:func:`app.services.thermo_selection.assessment.evaluate_representations` reads at exactly 298.15 K (the stored
+scalar, an enthalpy point, or a NASA fit; never interpolated).
 
-Which records are shown follows the scientific read default (:func:`app.services.thermo_selection.loader.scan_population`):
-rejected and deprecated rows, reference-tier rows and rows withdrawn under the profile are left out entirely, with no
-reference and no count. The record under review is always listed first. Rows withdrawn under the profile are left out the same way; a worker
-reads under the exploratory profile, which has no review floor, so that filter changes nothing there. A record other than the reviewed one is named only
-by its ``public_ref``; it carries ``record_type`` and ``record_ref`` only when that pair was offered to the review.
+Which records are shown follows the scientific read default
+(:func:`app.services.thermo_selection.loader.scan_population`): rejected and deprecated rows, reference-tier rows and
+rows withdrawn under the profile are left out entirely, with no reference and no count. A worker reads under the
+exploratory profile, which has no review floor, so the withdrawn filter changes nothing there. The record under review
+is always listed first. A record other than the reviewed one is named only by its ``public_ref``; it carries
+``record_type`` and ``record_ref`` only when that pair was offered to the review.
+
+The uncertainty ``u`` is the one the table's source states. The operator may name its kind in
+``REFERENCE_ENTHALPY_UNCERTAINTY_KIND`` (ATcT states 95% confidence limits), and the reference object then carries it
+as ``uncertainty_kind``; ``difference_in_u`` is a difference in units of that interval, not in standard deviations.
 """
 
 from __future__ import annotations
@@ -84,13 +90,18 @@ def _load(session: Session, ids: list[int]) -> dict[int, Thermo]:
     rows = session.scalars(
         select(Thermo)
         .where(Thermo.id.in_(ids))
-        .options(selectinload(Thermo.points), selectinload(Thermo.nasa), selectinload(Thermo.nasa9_intervals), selectinload(Thermo.wilhoit))
+        .options(
+            selectinload(Thermo.points),
+            selectinload(Thermo.nasa),
+            selectinload(Thermo.nasa9_intervals),
+            selectinload(Thermo.wilhoit),
+        )
     )
     return {row.id: row for row in rows}
 
 
 def _representations(thermo: Thermo) -> list[dict[str, Any]] | None:
-    """Every representation read at 298.15 K, or ``None`` when the numerical engine is missing and nothing else answers."""
+    """Every representation read at 298.15 K, or ``None`` when the engine is missing and nothing else answers."""
     try:
         return evaluate_representations(thermo)
     except engine.ConfigurationError:
@@ -136,7 +147,9 @@ def _compare(thermo: Thermo, reference: ReferenceRow) -> dict[str, Any]:
         "representation": chosen,
         "h298_kj_mol": value,
         "scientific_origin": thermo.scientific_origin.value,
-        "thermodynamic_target_kind": thermo.thermodynamic_target_kind.value if thermo.thermodynamic_target_kind else None,
+        "thermodynamic_target_kind": (
+            thermo.thermodynamic_target_kind.value if thermo.thermodynamic_target_kind else None
+        ),
         "difference_kj_mol": round(difference, _DIGITS),
     }
     if chosen == "h298" and thermo.h298_uncertainty_kj_mol is not None:
@@ -150,7 +163,7 @@ def _compare(thermo: Thermo, reference: ReferenceRow) -> dict[str, Any]:
     return line
 
 
-def _reference_object(row: ReferenceRow) -> dict[str, Any]:
+def _reference_object(row: ReferenceRow, uncertainty_kind: str | None) -> dict[str, Any]:
     reference: dict[str, Any] = {
         "dfh_298k_kj_mol": row.dfh_298k_kj_mol,
         "uncertainty_kj_mol": row.uncertainty_kj_mol,
@@ -161,6 +174,8 @@ def _reference_object(row: ReferenceRow) -> dict[str, Any]:
     }
     if row.qualifier:
         reference["row_qualifier"] = row.qualifier
+    if uncertainty_kind:
+        reference["uncertainty_kind"] = uncertainty_kind
     return reference
 
 
@@ -172,6 +187,7 @@ def reference_enthalpy_payload(
     offered: frozenset[tuple[str, str]],
     table: ReferenceTable,
     source_label: str,
+    uncertainty_kind: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """``(status, payload)`` for the species entry of the named record.
 
@@ -196,7 +212,8 @@ def reference_enthalpy_payload(
     if _states_stereo(entry):
         return _unavailable("stereo_not_compared")
     if not plain:
-        return _unavailable("stereo_not_compared" if any(row.stereo for row in rows) else "nuclear_spin_row_not_compared")
+        stereo = any(row.stereo for row in rows)
+        return _unavailable("stereo_not_compared" if stereo else "nuclear_spin_row_not_compared")
     if len(plain) > 1:
         return _unavailable("ambiguous_reference_rows", row_count=len(plain))
     reference = plain[0]
@@ -214,7 +231,11 @@ def reference_enthalpy_payload(
         if pair in offered:
             line["record_type"], line["record_ref"] = pair
         records.append(line)
-    payload: dict[str, Any] = {"source": source_label, "reference": _reference_object(reference), "records": records}
+    payload: dict[str, Any] = {
+        "source": source_label,
+        "reference": _reference_object(reference, uncertainty_kind),
+        "records": records,
+    }
     if omitted:
         payload["truncated"] = True
         payload["records_omitted"] = omitted
@@ -235,6 +256,7 @@ def make_reference_enthalpy_provider(
 
     def provide(record_type: str, record_ref: str) -> tuple[str, dict[str, Any]]:
         source = (getattr(settings_obj, "reference_enthalpy_table_source", None) or "").strip()
+        uncertainty_kind = (getattr(settings_obj, "reference_enthalpy_uncertainty_kind", None) or "").strip() or None
         table, reason = load_reference_table(getattr(settings_obj, "reference_enthalpy_table_path", None))
         if table is None:
             return _unavailable(reason or REASON_NOT_CONFIGURED)
@@ -253,6 +275,7 @@ def make_reference_enthalpy_provider(
                     offered=offered,
                     table=table,
                     source_label=source,
+                    uncertainty_kind=uncertainty_kind,
                 )
             finally:
                 session.rollback()
@@ -260,4 +283,10 @@ def make_reference_enthalpy_provider(
     return provide
 
 
-__all__ = ["MAX_SIBLINGS", "STATUS_NOT_AVAILABLE", "STATUS_OK", "make_reference_enthalpy_provider", "reference_enthalpy_payload"]
+__all__ = [
+    "MAX_SIBLINGS",
+    "STATUS_NOT_AVAILABLE",
+    "STATUS_OK",
+    "make_reference_enthalpy_provider",
+    "reference_enthalpy_payload",
+]

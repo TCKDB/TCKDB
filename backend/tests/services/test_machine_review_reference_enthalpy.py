@@ -48,7 +48,18 @@ ROWS = [
     ("cis test", "C4H8 (g, cis)", "C/C=C\\C", "77.5", "1.0"),
     ("ion test", "OH- (g)", "[OH-]", "-140.5", "0.2"),
     ("carbon atom test", "C (g)", "[C]", "716.5", "0.1"),
-    ("nuclear spin test", "C3H8 (g, ortho)", "CCC", "88.5", "0.1"),
+    ("ortho xylene test", "C8H10 (g, ortho)", "Cc1ccccc1C", "88.5", "0.1"),
+    ("para xylene test", "C8H10 (g, para)", "Cc1ccc(C)cc1", "99.5", "0.1"),
+    ("nuclear spin test", "CH4 (g)", "C", "5.5", "0.1"),
+    ("nuclear spin test", "CH4 (g, ortho)", "C", "6.5", "0.1"),
+    ("nuclear spin test", "CH4 (g, para)", "C", "7.5", "0.1"),
+    ("only spin forms test", "C2H2 (g, ortho)", "C#C", "8.5", "0.1"),
+    ("only spin forms test", "C2H2 (g, para)", "C#C", "9.5", "0.1"),
+    ("ring ether test", "C4H8O (g)", "C1CCOC1", "12.5", "1.0"),
+    ("ring ether test", "C4H8O (g, TS)", "C1CCOC1", "133.5", "1.0"),
+    ("ring ether test", "C4H8O (g, VdW complex)", "C1CCOC1", "144.5", "1.0"),
+    ("complex only test", "C2H6O (g, vdW)", "CCO", "155.5", "1.0"),
+    ("bare marks test", "C2H2F2 (g)", "F/C=C/F", "66.5", "1.0"),
     ("repeat test", "C4H10 (g)", "CCCC", "31.5", "1.0"),
     ("repeat test", "C4H10 (g)", "CCCC", "32.5", "1.0"),
     ("bad smiles test", "X (g)", "not_a_smiles((", "444.5", "1.0"),
@@ -141,7 +152,7 @@ def test_a_table_is_cached_until_the_file_changes(tmp_path):
 
 
 def test_only_gas_rows_in_kj_per_mol_with_a_readable_number_are_indexed(table):
-    assert table.row_count == 17
+    assert table.row_count == 25
     assert reference_table.GAS_MARKER.search("O2 (g, triplet)")
     assert not reference_table.GAS_MARKER.search("C3H6 (cr)")
 
@@ -249,11 +260,44 @@ def test_ortho_and_para_rows_beside_the_plain_row_do_not_make_hydrogen_ambiguous
     assert "3.5" not in text and "4.5" not in text
 
 
-def test_a_species_with_only_an_ortho_or_para_row_is_not_compared(db_session, table):
-    entry = entry_for(db_session, "CCC")
-    status, payload = run(db_session, thermo_for(db_session, entry, 90.0), table)
+def test_an_ortho_or_para_row_with_no_sibling_is_a_positional_isomer_and_is_compared(db_session, table):
+    # o- and p- forms are distinct molecules with distinct drawings: the word names the isomer, not a spin state.
+    ortho = entry_for(db_session, "Cc1ccccc1C")
+    status, payload = run(db_session, thermo_for(db_session, ortho, 90.0), table)
+    assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 88.5)
+    assert payload["reference"]["row_qualifier"] == "ortho"
+    assert "99.5" not in json.dumps(payload)
+    para = entry_for(db_session, "Cc1ccc(C)cc1")
+    status, payload = run(db_session, thermo_for(db_session, para, 100.0), table)
+    assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 99.5)
+
+
+def test_the_unqualified_row_is_the_value_when_ortho_and_para_rows_share_its_key(db_session, table):
+    entry = entry_for(db_session, "C")
+    status, payload = run(db_session, thermo_for(db_session, entry, 6.0), table)
+    assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 5.5)
+    text = json.dumps(payload)
+    assert "6.5" not in text and "7.5" not in text
+
+
+def test_ortho_and_para_rows_with_no_unqualified_row_are_not_compared(db_session, table):
+    entry = entry_for(db_session, "C#C")
+    status, payload = run(db_session, thermo_for(db_session, entry, 9.0), table)
     assert (status, payload["reason"]) == ("not_available", "nuclear_spin_row_not_compared")
-    assert "88.5" not in json.dumps(payload)
+    text = json.dumps(payload)
+    assert "8.5" not in text and "9.5" not in text
+
+
+def test_transition_structure_and_van_der_waals_rows_are_never_rows_of_the_species(db_session, table):
+    # The plain row would be ambiguous with a kept TS row; a species with only a complex row has no row at all.
+    ether = entry_for(db_session, "C1CCOC1")
+    status, payload = run(db_session, thermo_for(db_session, ether, 13.0), table)
+    assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 12.5)
+    text = json.dumps(payload)
+    assert "133.5" not in text and "144.5" not in text
+    alone = entry_for(db_session, "CCO")
+    status, payload = run(db_session, thermo_for(db_session, alone, 1.0), table)
+    assert (status, payload["reason"]) == ("not_available", "no_reference_row")
 
 
 def test_a_stereo_row_is_not_compared_with_any_entry_of_its_species(db_session, table):
@@ -265,6 +309,14 @@ def test_a_stereo_row_is_not_compared_with_any_entry_of_its_species(db_session, 
         status, payload = run(db_session, thermo_for(db_session, entry, 80.0), table)
         assert (status, payload["reason"]) == ("not_available", "stereo_not_compared"), label
         assert "77.5" not in json.dumps(payload)
+
+
+def test_stereo_marks_in_the_drawing_alone_exclude_a_row(db_session, table):
+    # The row's qualifier says nothing about stereo; only its SMILES carries the double-bond marks.
+    entry = entry_for(db_session, "F/C=C/F")
+    status, payload = run(db_session, thermo_for(db_session, entry, 70.0), table)
+    assert (status, payload["reason"]) == ("not_available", "stereo_not_compared")
+    assert "66.5" not in json.dumps(payload)
 
 
 def test_an_entry_that_states_a_configuration_is_not_compared_with_a_plain_row(db_session, table):
@@ -347,6 +399,32 @@ def test_the_difference_is_in_kj_per_mol_and_in_units_of_the_reference_uncertain
     assert records[high.public_ref]["representation"] == "h298"
 
 
+def test_the_reference_names_the_kind_of_its_uncertainty_only_when_the_operator_set_it(db_session, table):
+    entry = entry_for(db_session, "C1CC1")
+    thermo = thermo_for(db_session, entry, 13.5)
+    _, plain = run(db_session, thermo, table)
+    assert "uncertainty_kind" not in plain["reference"]
+    _, named = reference_enthalpy_payload(
+        db_session,
+        record_type="thermo",
+        record_id=thermo.id,
+        offered=frozenset(),
+        table=table,
+        source_label=SOURCE,
+        uncertainty_kind="95% confidence limit",
+    )
+    assert named["reference"]["uncertainty_kind"] == "95% confidence limit"
+    assert named["reference"]["uncertainty_kj_mol"] == 2.0
+
+
+def test_the_tool_description_says_u_is_the_sources_interval_and_not_a_standard_deviation():
+    registry = _registry(lambda record_type, record_ref: ("ok", {}))
+    description = registry.schemas()[-1]["function"]["description"]
+    assert "95% confidence limit" in description
+    assert "not a number of standard deviations" in description
+    assert "z-score" not in description
+
+
 def test_an_exact_reference_has_no_difference_in_u_and_says_why(db_session, table):
     entry = entry_for(db_session, "[H][H]")
     thermo = thermo_for(db_session, entry, 0.5)
@@ -426,6 +504,29 @@ def test_hidden_siblings_never_appear_and_are_not_counted(db_session, table):
     text = json.dumps(payload)
     for thermo in hidden:
         assert thermo.public_ref not in refs and thermo.public_ref not in text
+    assert "records_omitted" not in payload and "truncated" not in payload
+
+
+def test_siblings_withdrawn_under_the_profile_are_left_out_and_not_counted(db_session, table, monkeypatch):
+    # The predicate itself is covered with the scientific read; here the withdrawn ids it returns must be dropped.
+    from app.services.machine_review.agent import reference_enthalpy
+
+    entry = entry_for(db_session, "C1CC1")
+    reviewed = thermo_for(db_session, entry, 13.5)
+    shown = thermo_for(db_session, entry, 11.0)
+    withdrawn = thermo_for(db_session, entry, 99.0)
+    seen = []
+
+    def stub(session, record_type, ids, **_kw):
+        seen.append((record_type, sorted(ids)))
+        return {withdrawn.id}
+
+    monkeypatch.setattr(reference_enthalpy, "withdrawn_under_profile", stub)
+    _, payload = run(db_session, reviewed, table)
+    refs = {record["public_ref"] for record in payload["records"]}
+    assert seen and withdrawn.id in seen[0][1]
+    assert {reviewed.public_ref, shown.public_ref} <= refs
+    assert withdrawn.public_ref not in refs and withdrawn.public_ref not in json.dumps(payload)
     assert "records_omitted" not in payload and "truncated" not in payload
 
 

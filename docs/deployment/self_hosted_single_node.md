@@ -118,21 +118,26 @@ returns the single value that matches the species.
 |---|---|---|
 | `REFERENCE_ENTHALPY_TABLE_PATH` | Absolute path of a CSV on the host, readable by the process that runs the machine-review worker | Unset, or a missing or unreadable file, makes the tool answer `not_available`. Nothing else changes. |
 | `REFERENCE_ENTHALPY_TABLE_SOURCE` | The label the tool cites, for example `ATcT ver. 1.228` | The file carries no version, so the label comes from here. Unset makes the tool answer `not_available`. |
+| `REFERENCE_ENTHALPY_UNCERTAINTY_KIND` | Optional. What the table's uncertainty is, for example `95% confidence limit` (ATcT states its uncertainties this way) | Shown on the reference as `uncertainty_kind`, so a difference in units of `u` reads as a fraction of that interval and not as a number of standard deviations. Unset shows nothing extra. |
 
 The CSV header is exactly `atct_id,name,formula,smiles,dfh_0k,dfh_298k,uncertainty,units,molar_mass`. A row is used when
 its `units` is `kJ/mol`, its `formula` ends in `(g)` or `(g, <qualifier>)`, its `smiles` reads, `dfh_298k` is a number and
 `uncertainty` is a number or `exact`. Rows are matched to a species by its structure, charge, spin multiplicity and
 isotopes, never by name or formula. A spin word in the qualifier (`singlet`, `triplet`, ...) sets a row's multiplicity.
+Rows whose qualifier names a transition structure (`TS`) or a van der Waals complex (`vdW`) are skipped. An `ortho` or
+`para` row counts as a nuclear-spin form only when it shares its structure with other rows, as the ortho, para and
+unqualified rows of dihydrogen do; the unqualified row is then the value compared. Where the word marks a positional
+isomer with a structure of its own, it is ignored and the row is compared like any other.
 A species with several plain matching rows, or none, gets `not_available`; so does a charged species (the table's ion
-convention is not stated on a TCKDB record), and so does a species whose only row is stereo-specific (`cis`, `E`, ...) or
-an ortho or para form, or whose entry states a stereo configuration. A drawing that reads as more than a triplet needs a
+convention is not stated on a TCKDB record), and so does a species whose only row is stereo-specific (`cis`, `E`, ...)
+or whose entry states a stereo configuration. A drawing that reads as more than a triplet needs a
 spin word. The tool shows whether a row's multiplicity came from a spin word or the drawing (`row_multiplicity_source`).
 
 Keep the file outside the repository checkout and out of any image; mount it read-only into the
-container that runs the machine-review worker and point `REFERENCE_ENTHALPY_TABLE_PATH` at the mounted path. The worker,
-not a request handler, loads the table, so the mount belongs on the API container only when the worker runs inside it,
-and otherwise on the worker's own container. The worker reads the file again when its modification time changes. Both
-variables must be set in the worker's environment.
+container that runs the machine-review worker and point `REFERENCE_ENTHALPY_TABLE_PATH` at the mounted path. Only the
+machine-review worker loads the table (`make_reference_enthalpy_provider`); the API process never reads it, so it needs
+no mount unless the worker runs inside the API container. The worker reads the file again when its modification time
+changes. The settings must be set in the worker's environment.
 
 ## Trusted proxy header
 

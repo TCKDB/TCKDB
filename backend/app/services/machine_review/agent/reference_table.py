@@ -11,11 +11,13 @@ and formula text are never used to identify anything.
 
 Which rows are usable:
 
-* ``units`` is ``kJ/mol``, ``dfh_298k`` is a finite number and ``uncertainty`` is a finite number of at least zero or the
-  word ``exact``;
+* ``units`` is ``kJ/mol``, ``dfh_298k`` is a finite number and ``uncertainty`` is a finite number of at least zero
+  or the word ``exact``;
 * the row is a gas-phase row: its ``formula`` (or, when the formula carries no phase marker, its ``name``) ends in
   ``(g)`` or ``(g, <qualifier>)``;
-* its SMILES is present and reads.
+* its SMILES is present and reads;
+* its qualifier does not name a transition structure (``TS``) or a van der Waals complex (``vdW``), whose enthalpy is
+  not that of the species.
 
 The SMILES of a row carry no spin state, so the multiplicity comes from a spin word in the qualifier (``singlet`` to
 ``quintet``), else from the radical count of the drawing; the row records which (``multiplicity_source``). A drawing
@@ -23,9 +25,13 @@ that reads as more than a triplet is not trusted without a spin word, since the 
 count that is not the ground state of every atom or small radical. Where a drawing has any spin-qualified row, an
 unqualified row of that drawing has no known spin state and is never matched. Any other qualifier is kept. A row is
 flagged ``stereo`` when its SMILES carries stereo marks or its qualifier names a stereo form or conformer (``cis``,
-``trans``, ``E``, ``Z``, ``gauche``, ...), and ``nuclear_spin`` when its qualifier names an ortho or para form; the
-caller compares an entry with a flagged row only when no plain row of the key exists and the entry agrees, which for
-these flags means it does not compare. Two plain rows left for one species are reported as ambiguous by the caller.
+``trans``, ``E``, ``Z``, ``gauche``, ...). An ortho or para word marks a nuclear-spin form only when the row shares its
+whole key (identity, charge, multiplicity and isotope key) with another row, as the ortho, para and unqualified rows of
+dihydrogen do; the row is then flagged ``nuclear_spin`` and the unqualified row is the value compared. Where the word
+collides with no sibling it tells two different molecules apart (``o-`` and ``p-`` forms have distinct drawings), and
+the row is read like any other. The caller compares an entry with a flagged row only when no plain row of the key
+exists and the entry agrees, which for these flags means it does not compare. Two plain rows left for one species are
+reported as ambiguous by the caller.
 """
 
 from __future__ import annotations
@@ -35,7 +41,7 @@ import math
 import os
 import re
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from rdkit import rdBase
 
@@ -67,6 +73,8 @@ _SPIN_WORDS = {"singlet": 1, "doublet": 2, "triplet": 3, "quartet": 4, "quintet"
 _SPIN_WORD = re.compile(r"\b(" + "|".join(_SPIN_WORDS) + r")\b")
 _STEREO_WORD = re.compile(r"\b(cis|trans|syn|anti|gauche|eclipsed|staggered|meso|rac|e|z|r|s)\b")
 _NUCLEAR_SPIN_WORD = re.compile(r"\b(ortho|para)\b")
+#: A transition structure or a van der Waals complex: a row of one is not a row of the species.
+_NOT_A_SPECIES_WORD = re.compile(r"\b(ts|vdw)\b")
 _STEREO_SMILES_MARKS = ("@", "/", "\\")
 
 #: Largest multiplicity a drawing alone may give a row.
@@ -149,7 +157,7 @@ def _parse(handle) -> ReferenceTable | None:
     if tuple(reader.fieldnames or ()) != HEADER:
         return None
     # (identity, charge, isotope key) -> rows, each with the multiplicity a spin word gave it (or None).
-    groups: dict[tuple[str, int, str | None], list[tuple[int | None, int, ReferenceRow]]] = {}
+    groups: dict[tuple[str, int, str | None], list[tuple[int | None, int, ReferenceRow, bool]]] = {}
     for row in reader:
         if (row.get("units") or "").strip() != "kJ/mol":
             continue
@@ -159,6 +167,8 @@ def _parse(handle) -> ReferenceTable | None:
         usable, uncertainty = _uncertainty(row.get("uncertainty") or "")
         readable, spin = _spin_from_qualifier(qualifier)
         if not (gas and smiles and value is not None and usable and readable):
+            continue
+        if qualifier and _NOT_A_SPECIES_WORD.search(qualifier):
             continue
         try:
             identity = identity_key_of_smiles(smiles)
@@ -183,17 +193,24 @@ def _parse(handle) -> ReferenceTable | None:
             qualifier,
             multiplicity_source="qualifier" if spin is not None else "drawing",
             stereo=any(mark in smiles for mark in _STEREO_SMILES_MARKS) or _STEREO_WORD.search(words) is not None,
-            nuclear_spin=_NUCLEAR_SPIN_WORD.search(words) is not None,
         )
-        groups.setdefault((identity, charge, isotope_key), []).append((spin, multiplicity, reference))
-    index: dict[ReferenceKey, list[ReferenceRow]] = {}
+        ortho_para = _NUCLEAR_SPIN_WORD.search(words) is not None
+        groups.setdefault((identity, charge, isotope_key), []).append((spin, multiplicity, reference, ortho_para))
+    index: dict[ReferenceKey, list[tuple[ReferenceRow, bool]]] = {}
     for (identity, charge, isotope_key), members in groups.items():
-        spin_stated = any(spin is not None for spin, _, _ in members)
-        for spin, multiplicity, reference in members:
+        spin_stated = any(spin is not None for spin, _, _, _ in members)
+        for spin, multiplicity, reference, ortho_para in members:
             if spin_stated and spin is None:
                 continue  # beside a spin-qualified row, an unqualified one has no known spin state
-            index.setdefault((identity, charge, multiplicity, isotope_key), []).append(reference)
-    return ReferenceTable({key: tuple(rows) for key, rows in index.items()})
+            index.setdefault((identity, charge, multiplicity, isotope_key), []).append((reference, ortho_para))
+    return ReferenceTable({key: _flag_nuclear_spin(rows) for key, rows in index.items()})
+
+
+def _flag_nuclear_spin(rows: list[tuple[ReferenceRow, bool]]) -> tuple[ReferenceRow, ...]:
+    """The rows of one key; an ortho or para row is flagged only when another row shares the key."""
+    if len(rows) < 2:
+        return tuple(row for row, _ in rows)  # alone, the word tells apart positional isomers, which have own keys
+    return tuple(replace(row, nuclear_spin=True) if ortho_para else row for row, ortho_para in rows)
 
 
 _lock = threading.Lock()

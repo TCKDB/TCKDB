@@ -321,6 +321,8 @@ class Settings(BaseSettings):
     reference_enthalpy_table_path: str | None = None
     # Label the tool cites for that table, e.g. "ATcT ver. 1.228".
     reference_enthalpy_table_source: str | None = None
+    # Optional kind of the table's uncertainty, e.g. "95% confidence limit"; shown on the reference when set.
+    reference_enthalpy_uncertainty_kind: str | None = None
 
     # Observability: log output format and minimum level. ``text`` is
     # the developer-friendly default; hosted deployments set
