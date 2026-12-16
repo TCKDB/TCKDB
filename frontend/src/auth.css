@@ -510,3 +510,11 @@
     text-decoration: underline;
     text-decoration-color: var(--accent-underline);
 }
+
+/* The few plain facts above a form (who a link is for, when it expires), kept clear of the first field. */
+.auth-facts {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+    margin: 0 0 1.5rem;
+}

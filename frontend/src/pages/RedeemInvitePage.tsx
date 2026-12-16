@@ -164,10 +164,12 @@ export default function RedeemInvitePage() {
                     <p className="auth-page-intro">
                         This link sets the password for <strong>{phase.invite.username}</strong>.
                     </p>
-                    {phase.invite.full_name && (
-                        <p className="auth-field-hint">Name as the requester typed it: <span>{phase.invite.full_name}</span></p>
-                    )}
-                    <p className="auth-field-hint">Expires {isoDate(phase.invite.expires_at)}.</p>
+                    <div className="auth-facts">
+                        {phase.invite.full_name && (
+                            <p className="auth-field-hint">Name as the requester typed it: <span>{phase.invite.full_name}</span></p>
+                        )}
+                        <p className="auth-field-hint">Expires {isoDate(phase.invite.expires_at)}.</p>
+                    </div>
                     {state.status === "signed-in" && state.user.username !== phase.invite.username && (
                         <p className="auth-notice">
                             {`You are signed in as ${state.user.username}. Setting this password signs you out of ${state.user.username} and signs you in as ${phase.invite.username}.`}
