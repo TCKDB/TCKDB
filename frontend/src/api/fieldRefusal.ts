@@ -63,3 +63,17 @@ export function retryAdvice(error: AuthApiError): string | null {
     const minutes = Math.max(1, Math.ceil(seconds / 60))
     return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`
 }
+
+/**
+ * Words TCKDB uses for refusals whose own sentence quotes the ref that was asked for, e.g.
+ * `group not found (group_ref='...')`. The page says the same thing without echoing the ref.
+ */
+const OWN_WORDS: Record<string, string> = {
+    group_not_found: "That group is not on the list any more.",
+    account_request_not_found: "That request no longer exists.",
+}
+
+/** The sentence to show for a refusal: the archive's own, except where it would repeat a ref back. */
+export function refusalMessage(error: AuthApiError): string {
+    return (error.code !== undefined ? OWN_WORDS[error.code] : undefined) ?? error.message
+}

@@ -7,7 +7,7 @@ import { MemoryRouter } from "react-router-dom"
 import RequestAccountPage from "./RequestAccountPage"
 import { AuthProvider } from "../components/AuthProvider"
 import { expectNoAxeViolations } from "../test/axe"
-import { invalid, page, publicGroup, rateLimited, refusal } from "../test/accountRequestFixtures"
+import { invalid, notFound, page, publicGroup, rateLimited, refusal } from "../test/accountRequestFixtures"
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
@@ -210,7 +210,7 @@ describe("refusals shown field by field", () => {
 
     it("404 group_not_found goes on the group control and fetches the list again", async () => {
         const counts = backend()
-        capturePost(() => refusal(404, "group_not_found", "That group is not on the list."))
+        capturePost(() => notFound("group_not_found", "group not found (group_ref='grp_green')"))
         const user = userEvent.setup()
         renderPage()
         await fillRequired(user)
@@ -219,7 +219,9 @@ describe("refusals shown field by field", () => {
 
         const select = await screen.findByLabelText("Group from the list")
         await waitFor(() => expect(select).toHaveAttribute("aria-invalid", "true"))
-        expect(select).toHaveAccessibleDescription(/That group is not on the list/)
+        expect(select).toHaveAccessibleDescription(/not on the list any more/)
+        // The refusal quotes the ref it was given; the page does not repeat it.
+        expect(document.body.textContent).not.toContain("grp_green'")
         await waitFor(() => expect(counts.groups).toBe(2))
     })
 

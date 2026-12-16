@@ -2,7 +2,7 @@ import { useState } from "react"
 import type { FormEvent } from "react"
 import { approveAccountRequest } from "../api/adminAccountsApi"
 import { AuthApiError } from "../api/authApi"
-import { FieldRefusalError } from "../api/fieldRefusal"
+import { FieldRefusalError, refusalMessage } from "../api/fieldRefusal"
 import { FieldError } from "./FieldError"
 import type { AdminAccountRequest, AdminGroup, ApproveBody, ApproveResponse, GroupAction } from "../types/accountRequests"
 
@@ -13,7 +13,7 @@ type Errors = { username?: string; accepted?: string; group?: string; groupActio
 /** The sentence and the control a refusal belongs to. A refusal with no control of its own is a form-level message. */
 function placeRefusal(error: unknown, action: GroupAction | null): { errors: Errors; stale: boolean } {
     if (!(error instanceof AuthApiError)) return { errors: { form: "Could not reach the archive. Try again." }, stale: false }
-    const message = error.message
+    const message = refusalMessage(error)
     const fields = error instanceof FieldRefusalError ? error.fields : {}
     switch (error.code) {
         case "username_taken":

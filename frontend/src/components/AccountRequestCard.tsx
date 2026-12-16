@@ -2,6 +2,7 @@ import { useState } from "react"
 import type { FormEvent, ReactNode } from "react"
 import { declineAccountRequest, reissueInvite, revokeInvite } from "../api/adminAccountsApi"
 import { AuthApiError } from "../api/authApi"
+import { refusalMessage } from "../api/fieldRefusal"
 import { ApproveRequestForm } from "./ApproveRequestForm"
 import type {
     AdminAccountRequest, AdminGroup, ApproveResponse, GroupOutcome, InviteIssued, InviteStatus,
@@ -79,7 +80,7 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
             await work()
             if (refresh) onChanged()
         } catch (caught) {
-            setError(caught instanceof AuthApiError ? caught.message : "Could not reach the archive. Try again.")
+            setError(caught instanceof AuthApiError ? refusalMessage(caught) : "Could not reach the archive. Try again.")
             if (caught instanceof AuthApiError && (caught.code === "account_request_not_pending" || caught.code === "account_request_not_found")) onChanged()
         } finally {
             setBusy(false)

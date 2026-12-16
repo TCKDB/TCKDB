@@ -98,6 +98,11 @@ export function invalid(...entries: [string[], string][]) {
     )
 }
 
+/** A 404 as the routes raise it: the sentence quotes the ref that was asked for, with no `"<code>: "` prefix. */
+export function notFound(code: string, detail: string) {
+    return HttpResponse.json({ code, detail, context: {} }, { status: 404 })
+}
+
 export function rateLimited(retryAfterSeconds = 1800) {
     return HttpResponse.json(
         {

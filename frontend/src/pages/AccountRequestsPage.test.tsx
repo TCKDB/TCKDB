@@ -11,7 +11,7 @@ import { recordWebStorage } from "../test/recordingStorage"
 import { expectPlanted, plantSentinels } from "../test/depositorSentinel"
 import {
     TOKEN, adminGroup, adminMe, adminRequest, approveResponse, curatorMe, inviteIssued, page, proposalRequest,
-    refusal, userMe,
+    notFound, refusal, userMe,
 } from "../test/accountRequestFixtures"
 
 const server = setupServer()
@@ -374,7 +374,7 @@ describe("approving", () => {
 
         it.each([
             ["409 group_not_active", () => refusal(409, "group_not_active", "The group is retired, not active.")],
-            ["404 group_not_found", () => refusal(404, "group_not_found", "No such group.")],
+            ["404 group_not_found", () => notFound("group_not_found", "group not found (group_ref='grp_blue')")],
         ])("%s goes on the group choice", async (_name, answer) => {
             const { user } = await approveWith(answer, proposalRequest())
             await user.click(screen.getByRole("radio", { name: "Merge into an existing group" }))
@@ -382,7 +382,7 @@ describe("approving", () => {
             await submit(user)
             const select = await screen.findByLabelText("Merge into")
             await waitFor(() => expect(select).toHaveAttribute("aria-invalid", "true"))
-            expect(select).toHaveAccessibleDescription(/retired|No such group/)
+            expect(select).toHaveAccessibleDescription(/retired|not on the list any more/)
         })
 
         it.each([
@@ -399,9 +399,11 @@ describe("approving", () => {
 
         it.each([
             [409, "account_request_not_pending", "This request has already been decided."],
-            [404, "account_request_not_found", "No such account request."],
+            [404, "account_request_not_found", "That request no longer exists."],
         ])("%i %s shows the message and reads the queue again", async (status, code, sentence) => {
-            const { user, calls } = await approveWith(() => refusal(status, code, sentence))
+            const { user, calls } = await approveWith(() => status === 404
+                ? notFound(code, "account request not found (account request_ref='areq_one')")
+                : refusal(status, code, "This request has already been decided."))
             const readsBefore = calls.queueReads.length
             await submit(user)
             expect(await screen.findByRole("alert")).toHaveTextContent(sentence)

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom"
 import "../auth.css"
 import { listPublicGroups, submitAccountRequest } from "../api/accountRequestsApi"
 import { AuthApiError } from "../api/authApi"
-import { FieldRefusalError, FORM_LEVEL, retryAdvice } from "../api/fieldRefusal"
+import { FieldRefusalError, FORM_LEVEL, refusalMessage, retryAdvice } from "../api/fieldRefusal"
 import { fetchAccountRegistration } from "../api/metaApi"
 import { FieldError } from "../components/FieldError"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
@@ -129,7 +129,7 @@ export default function RequestAccountPage() {
                 setGroupError(group)
                 if (other !== null || (Object.keys(own).length === 0 && group === null)) setFormError(other ?? caught.message)
             } else if (caught instanceof AuthApiError && caught.code === "group_not_found") {
-                setGroupError(caught.message)
+                setGroupError(refusalMessage(caught))
                 void loadGroups()
             } else {
                 setFormError(formMessage(caught))

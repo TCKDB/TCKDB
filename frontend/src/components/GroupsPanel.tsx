@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import type { FormEvent } from "react"
 import { createGroup, listGroups, mergeGroup, retireGroup, updateGroup } from "../api/adminAccountsApi"
 import { AuthApiError } from "../api/authApi"
+import { refusalMessage } from "../api/fieldRefusal"
 import { FieldError } from "./FieldError"
 import type { AdminGroup, GroupStatus } from "../types/accountRequests"
 
@@ -13,7 +14,7 @@ const FILTERS: { value: "" | GroupStatus; label: string }[] = [
     { value: "retired", label: "Retired" },
 ]
 
-const messageOf = (caught: unknown) => (caught instanceof AuthApiError ? caught.message : "Could not reach the archive. Try again.")
+const messageOf = (caught: unknown) => (caught instanceof AuthApiError ? refusalMessage(caught) : "Could not reach the archive. Try again.")
 
 /** One group: its facts and, while it is active, the three things a maintainer can do to it. */
 function GroupCard({ group, groups, onChanged }: { group: AdminGroup; groups: AdminGroup[]; onChanged: () => void }) {

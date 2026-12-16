@@ -5,7 +5,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event"
 import { GroupsPanel } from "./GroupsPanel"
 import { expectNoAxeViolations } from "../test/axe"
-import { adminGroup, page, refusal } from "../test/accountRequestFixtures"
+import { adminGroup, notFound, page, refusal } from "../test/accountRequestFixtures"
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
@@ -208,9 +208,9 @@ describe("retiring and merging", () => {
     it.each([
         ["group_merge_into_self", "A group cannot be merged into itself."],
         ["group_not_active", "The group is retired, not active."],
-        ["group_not_found", "No such group."],
+        ["group_not_found", "That group is not on the list any more."],
     ])("409/404 %s is shown on the merge choice", async (code, sentence) => {
-        backend(GROUPS, { merge: () => refusal(code === "group_not_found" ? 404 : 409, code, sentence) })
+        backend(GROUPS, { merge: () => code === "group_not_found" ? notFound(code, "group not found (group_ref='grp_blue')") : refusal(409, code, sentence) })
         const user = userEvent.setup()
         render(<GroupsPanel />)
         const green = await groupCard("Green group")
