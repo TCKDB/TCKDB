@@ -15,7 +15,7 @@ from app.db.models.calculation import Calculation
 from app.db.models.common import SubmissionRecordType as RT
 from app.db.models.deposit_warning import DepositWarning
 from app.db.models.statmech import Statmech
-from app.services import statmech_resolution
+from app.services import artifact_warning_recheck, statmech_resolution
 from app.services.trust.evaluator import evaluate_computed_statmech
 from tests.api.artifact_urls import artifacts_url
 
@@ -305,6 +305,21 @@ def test_a_second_attach_of_the_same_finding_adds_no_row(client, db_session):
         attached = client.post(artifacts_url(client, freq_id), json={"artifacts": _log(METHANE_TD, name)})
         assert attached.status_code == 201, attached.text
     assert len(_rows(db_session)) == 1
+
+
+def test_a_warning_whose_row_failed_to_store_is_not_returned(client, db_session, monkeypatch):
+    """Kills: the response reporting a warning that no row holds because the insert failed."""
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("insert failed")
+
+    monkeypatch.setattr(artifact_warning_recheck, "insert_record_warning", _boom)
+    resp = _deposit(client, sigma=1, freq_log=None)
+    freq_id = _freq_calculation_id(resp)
+    attached = client.post(artifacts_url(client, freq_id), json={"artifacts": _log(METHANE_TD)})
+    assert attached.status_code == 201, attached.text
+    assert _warnings(attached) == []
+    assert _rows(db_session) == []
 
 
 def test_a_log_attached_later_that_agrees_adds_nothing(client, db_session):

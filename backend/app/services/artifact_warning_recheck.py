@@ -256,12 +256,13 @@ def store_statmech_external_symmetry(
     """Store each finding on its statmech record, under the live submission that record belongs to.
 
     A statmech with no live submission carries the row alone. The warnings are stored on the statmech and not on the
-    calculation whose log was attached, because they are about the statmech. Returns the warnings, for the response.
+    calculation whose log was attached, because they are about the statmech. Returns the warnings that were stored,
+    for the response; a finding whose store failed is left out, so the response never reports a warning no row holds.
     """
     stored: list[UploadWarning] = []
     for statmech_id, warning in findings:
 
-        def _store(statmech_id: int = statmech_id, warning: UploadWarning = warning) -> None:
+        def _store(statmech_id: int = statmech_id, warning: UploadWarning = warning) -> bool:
             submission_id = session.scalar(
                 select(Submission.id)
                 .join(SubmissionRecordLink, SubmissionRecordLink.submission_id == Submission.id)
@@ -281,7 +282,8 @@ def store_statmech_external_symmetry(
                 warning=warning,
                 written_by=written_by,
             )
+            return True
 
-        isolated_best_effort(session, _store, what="statmech external symmetry warning store")
-        stored.append(warning)
+        if isolated_best_effort(session, _store, what="statmech external symmetry warning store"):
+            stored.append(warning)
     return stored

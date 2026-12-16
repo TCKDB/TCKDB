@@ -2139,21 +2139,16 @@ CHECK_THE_STATED_EXTERNAL_SYMMETRY_NUMBER_AGREES_WITH_THE_OUTPUT_LOG = Scientifi
     sort_key=1,
     code=(wire_symmetry_number.W_STATMECH_EXTERNAL_SYMMETRY_DISAGREES_WITH_OUTPUT_LOG,),
     asserts=(
-        "The external symmetry number a statmech record states is the rotational symmetry number implied by the full "
-        "point group that a Gaussian or Q-Chem output log prints for the frequency calculation the record cites (the "
-        "optimisation calculation when it cites no frequency calculation), and a record that disagrees is accepted and "
-        "flagged, while a log that prints no full point group, a single atom and a record with no stated number are "
-        "not judged."
+        "A statmech record's external symmetry number is compared with the rotational symmetry number implied by the "
+        "full point group a Gaussian or Q-Chem log prints for the frequency calculation it cites (the optimisation "
+        "calculation when it cites none); a record that disagrees is accepted and flagged, and a log with no full "
+        "point group, a single atom or an unstated number is not judged."
     ),
     tier=CheckTier.warn,
     channel=CodeChannel.upload_warning,
-    enforced_by=(
-        PythonCheck(wire_symmetry_number.external_symmetry_warnings),
-        PythonCheck(statmech_resolution.collect_statmech_external_symmetry_findings),
-    ),
+    enforced_by=(PythonCheck(wire_symmetry_number.external_symmetry_warnings),),
     escape_hatch=(
-        "The deposit is accepted; correct the symmetry number, or confirm it where the program found a lower "
-        "symmetry than the ideal geometry has."
+        "The deposit is accepted; correct the symmetry number, or confirm it where the program found lower symmetry."
     ),
 )
 

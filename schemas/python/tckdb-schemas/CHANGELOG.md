@@ -2,15 +2,7 @@
 
 ## 0.224.0 - The external symmetry number is checked against the output log
 
-No schema shape changed. New module `tckdb_schemas.symmetry_number` holds the rule for comparing the external symmetry number a statmech states with the rotational symmetry number the full point group printed in an output log implies, so a producer computes what the server compares.
-
-- `normalise_point_group(label)`: the canonical spelling of a point-group label a program printed (`D3D` is `D3d`; `C*V`, `Cinfv` and `C∞v` are `C*v`), or `None` for `Kh`, an odd `Sn`, `C*h`, `D*v` and anything else.
-- `rotational_symmetry_number(point_group)`: `C1`, `Ci`, `Cs` and `C*v` give 1; `Cn`, `Cnv` and `Cnh` give `n`; `Dn`, `Dnd` and `Dnh` give `2n` and `D*h` gives 2; `S2n` gives `n`; `T`, `Td` and `Th` give 12; `O` and `Oh` give 24; `I` and `Ih` give 60; a label outside the table gives `None`.
-- `external_symmetry_warnings(stated=, point_group=, program=, calculation_ref=, source_role=, natoms=None)`: at most one `ExternalSymmetryWarning` with the new code `statmech_external_symmetry_disagrees_with_output_log`, whose context holds `stated`, `point_group`, `implied`, `program`, `calculation_ref` and `source_role` (`freq` or `opt`). Nothing is judged for a single atom (`natoms == 1`), a label outside the table, or a statmech that states no number.
-- The warning is advisory: no trust tier, rubric verdict, review status, approval or selection reads it. Pass only a line that prints the full point group (Gaussian `Full point group`, Q-Chem `Molecular Point Group`), never an Abelian subgroup line.
-- `OUTPUT_LOG_NOT_READ` gains `point_group`, which never appears in the `not_read` of an `output_log_not_fully_read` warning.
-
-No migration and no new environment variable.
+New module `tckdb_schemas.symmetry_number`: `external_symmetry_warnings` returns the advisory warning `statmech_external_symmetry_disagrees_with_output_log` when a statmech's external symmetry number differs from the one its output log's full point group implies. `OUTPUT_LOG_NOT_READ` gains `point_group`. No schema shape changed, no migration and no new environment variable.
 
 ## 0.221.0 - The method comparison keys ship in tckdb-schemas
 

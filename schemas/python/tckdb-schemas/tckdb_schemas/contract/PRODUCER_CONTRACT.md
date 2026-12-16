@@ -236,15 +236,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.224.0 - The external symmetry number is checked against the output log
 
-No schema shape changed. New module `tckdb_schemas.symmetry_number` holds the rule for comparing the external symmetry number a statmech states with the rotational symmetry number the full point group printed in an output log implies, so a producer computes what the server compares.
-
-- `normalise_point_group(label)`: the canonical spelling of a point-group label a program printed (`D3D` is `D3d`; `C*V`, `Cinfv` and `C∞v` are `C*v`), or `None` for `Kh`, an odd `Sn`, `C*h`, `D*v` and anything else.
-- `rotational_symmetry_number(point_group)`: `C1`, `Ci`, `Cs` and `C*v` give 1; `Cn`, `Cnv` and `Cnh` give `n`; `Dn`, `Dnd` and `Dnh` give `2n` and `D*h` gives 2; `S2n` gives `n`; `T`, `Td` and `Th` give 12; `O` and `Oh` give 24; `I` and `Ih` give 60; a label outside the table gives `None`.
-- `external_symmetry_warnings(stated=, point_group=, program=, calculation_ref=, source_role=, natoms=None)`: at most one `ExternalSymmetryWarning` with the new code `statmech_external_symmetry_disagrees_with_output_log`, whose context holds `stated`, `point_group`, `implied`, `program`, `calculation_ref` and `source_role` (`freq` or `opt`). Nothing is judged for a single atom (`natoms == 1`), a label outside the table, or a statmech that states no number.
-- The warning is advisory: no trust tier, rubric verdict, review status, approval or selection reads it. Pass only a line that prints the full point group (Gaussian `Full point group`, Q-Chem `Molecular Point Group`), never an Abelian subgroup line.
-- `OUTPUT_LOG_NOT_READ` gains `point_group`, which never appears in the `not_read` of an `output_log_not_fully_read` warning.
-
-No migration and no new environment variable.
+New module `tckdb_schemas.symmetry_number`: `external_symmetry_warnings` returns the advisory warning `statmech_external_symmetry_disagrees_with_output_log` when a statmech's external symmetry number differs from the one its output log's full point group implies. `OUTPUT_LOG_NOT_READ` gains `point_group`. No schema shape changed, no migration and no new environment variable.
 
 ### 0.221.0 - The method comparison keys ship in tckdb-schemas
 
@@ -851,16 +843,6 @@ The frequency scale factor a statmech record applies was derived for the program
 
 If your chemistry is legitimate: The deposit is accepted; confirm the choice, or attach a factor derived for that program.
 
-<a id="k-collect-statmech-external-symmetry-findings"></a>
-
-### `collect_statmech_external_symmetry_findings`
-
-`app.services.statmech_resolution:collect_statmech_external_symmetry_findings`. warn; codes `statmech_external_symmetry_disagrees_with_output_log` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
-
-The external symmetry number a statmech record states is the rotational symmetry number implied by the full point group that a Gaussian or Q-Chem output log prints for the frequency calculation the record cites (the optimisation calculation when it cites no frequency calculation), and a record that disagrees is accepted and flagged, while a log that prints no full point group, a single atom and a record with no stated number are not judged.
-
-If your chemistry is legitimate: The deposit is accepted; correct the symmetry number, or confirm it where the program found a lower symmetry than the ideal geometry has.
-
 <a id="k-app-services-structure-determination-resolution-mismatch"></a>
 
 ### `_mismatch`
@@ -987,7 +969,9 @@ If your chemistry is legitimate: The deposit is accepted; record finite_differen
 
 `tckdb_schemas.symmetry_number:external_symmetry_warnings`. warn; codes `statmech_external_symmetry_disagrees_with_output_log` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
-Same check as [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings).
+A statmech record's external symmetry number is compared with the rotational symmetry number implied by the full point group a Gaussian or Q-Chem log prints for the frequency calculation it cites (the optimisation calculation when it cites none); a record that disagrees is accepted and flagged, and a log with no full point group, a single atom or an unstated number is not judged.
+
+If your chemistry is legitimate: The deposit is accepted; correct the symmetry number, or confirm it where the program found lower symmetry.
 
 <a id="k-declared-by-record-error"></a>
 
@@ -2067,7 +2051,6 @@ Nested models (113; fields and rules in the [model reference](#model-reference))
 - [`_mismatch`](#k-app-services-statmech-declaration-resolution-mismatch) (block)
 - [`assert_statmech_role_compatible`](#k-assert-statmech-role-compatible) (block)
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
-- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
 - [`_mismatch`](#k-app-services-structure-determination-resolution-mismatch) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
 - [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
@@ -2331,7 +2314,6 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [`_mismatch`](#k-app-services-statmech-declaration-resolution-mismatch) (block)
 - [`assert_statmech_role_compatible`](#k-assert-statmech-role-compatible) (block)
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
-- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
 - [`_mismatch`](#k-app-services-structure-determination-resolution-mismatch) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
 - [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
@@ -3193,7 +3175,6 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 - [`_mismatch`](#k-app-services-statmech-declaration-resolution-mismatch) (block)
 - [`assert_statmech_role_compatible`](#k-assert-statmech-role-compatible) (block)
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
-- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
 - [`_assert_energy_sources_are_comparable`](#k-assert-energy-sources-are-comparable) (block)
 - [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence) (warn/block)
 - [`collect_wavefunction_reliability_warnings`](#k-collect-wavefunction-reliability-warnings) (warn)
@@ -4730,7 +4711,6 @@ Nested models (1; fields and rules in the [model reference](#model-reference)):
 - [`merge_artifact_observations`](#k-merge-artifact-observations) (warn)
 - [`reported_setting_warnings`](#k-reported-setting-warnings) (warn)
 - [`reconcile_sp_energy`](#k-reconcile-sp-energy) (warn)
-- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
 - [`external_symmetry_warnings`](#k-external-symmetry-warnings) (warn)
 
 ### Refusal codes this surface can return

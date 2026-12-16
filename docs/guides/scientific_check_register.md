@@ -1979,7 +1979,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 ## Symmetry number against the output log
 
-### 111. The external symmetry number a statmech record states is the rotational symmetry number implied by the full point group that a Gaussian or Q-Chem output log prints for the frequency calculation the record cites (the optimisation calculation when it cites no frequency calculation), and a record that disagrees is accepted and flagged, while a log that prints no full point group, a single atom and a record with no stated number are not judged.
+### 111. A statmech record's external symmetry number is compared with the rotational symmetry number implied by the full point group a Gaussian or Q-Chem log prints for the frequency calculation it cites (the optimisation calculation when it cites none); a record that disagrees is accepted and flagged, and a log with no full point group, a single atom or an unstated number is not judged.
 
 | Field | Value |
 | --- | --- |
@@ -1990,9 +1990,8 @@ Checks whose guarantee is narrower than their name suggests.
 **Enforced at.**
 
 - `external_symmetry_warnings` — `schemas/python/tckdb-schemas/tckdb_schemas/symmetry_number.py::external_symmetry_warnings`
-- `collect_statmech_external_symmetry_findings` — `backend/app/services/statmech_resolution.py::collect_statmech_external_symmetry_findings`
 
-**Escape hatch.** The deposit is accepted; correct the symmetry number, or confirm it where the program found a lower symmetry than the ideal geometry has.
+**Escape hatch.** The deposit is accepted; correct the symmetry number, or confirm it where the program found lower symmetry.
 
 ---
 
