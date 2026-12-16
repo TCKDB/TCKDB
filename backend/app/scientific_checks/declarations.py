@@ -18,6 +18,7 @@ import sys
 from types import ModuleType
 
 from tckdb_schemas import barrierless_symmetry as wire_barrierless_symmetry
+from tckdb_schemas import symmetry_number as wire_symmetry_number
 from tckdb_schemas.bundle_source_rules import (
     W_CALCULATION_GEOMETRY_CONFORMER_MISMATCH,
     W_SCF_STABILITY_SOURCE_CALCULATION_OWNER_MISMATCH,
@@ -2129,6 +2130,28 @@ CHECK_THE_SYMMETRY_FACTOR_OF_A_BARRIERLESS_RATE_AGREES_WITH_ITS_PARTS = Scientif
     escape_hatch=(
         "Correct the factor or its parts and deposit the rate again; a sampler whose convention differs from the "
         "rule stands as deposited."
+    ),
+)
+
+
+CHECK_THE_STATED_EXTERNAL_SYMMETRY_NUMBER_AGREES_WITH_THE_OUTPUT_LOG = ScientificCheck(
+    group="Symmetry number against the output log",
+    sort_key=1,
+    code=(wire_symmetry_number.W_STATMECH_EXTERNAL_SYMMETRY_DISAGREES_WITH_OUTPUT_LOG,),
+    asserts=(
+        "A statmech record's external symmetry number is compared with the rotational symmetry number implied by the "
+        "full point group a Gaussian or Q-Chem log prints for the frequency calculation it cites (the optimisation "
+        "calculation when it cites none); a record that disagrees is accepted and flagged, and a log with no full "
+        "point group, a single atom or an unstated number is not judged."
+    ),
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
+    enforced_by=(
+        PythonCheck(wire_symmetry_number.external_symmetry_warnings),
+        PythonCheck(statmech_resolution.collect_statmech_external_symmetry_findings),
+    ),
+    escape_hatch=(
+        "The deposit is accepted; correct the symmetry number, or confirm it where the program found lower symmetry."
     ),
 )
 

@@ -65,24 +65,28 @@ OUTPUT_LOG_READS: tuple[str, ...] = (
     "level_of_theory_check",
     "input_geometry",
     "hessian",
+    "point_group",
 )
 
 _ALL_READS = frozenset(OUTPUT_LOG_READS)
+#: ORCA prints the point group of its thermochemistry in the D2h-reduced form, and Molpro an Abelian group, so
+#: neither says what the rotational symmetry number is; only the programs that print the full group read it.
+_WITHOUT_POINT_GROUP = _ALL_READS - {"point_group"}
 
 #: What is read from each accepted program's output log. Every reader dispatches on this program name, and
 #: ``tests/services/test_output_log_coverage.py`` holds each of them to its row.
 OUTPUT_LOG_READ_BY_PROGRAM: dict[str, frozenset[str]] = {
     "gaussian": _ALL_READS,
     # The Hessian of an ORCA job is read from its ``.hess`` file; the log does not hold the matrix.
-    "orca": _ALL_READS,
-    "molpro": _ALL_READS,
+    "orca": _WITHOUT_POINT_GROUP,
+    "molpro": _WITHOUT_POINT_GROUP,
     "psi4": frozenset({"charge_multiplicity"}),
     "xtb": frozenset({"program_version"}),
     "qchem": _ALL_READS,
     "nwchem": frozenset(),
     "turbomole": frozenset(),
     "cfour": frozenset(),
-    # No PySCF log prints a Hessian matrix, so the Hessian is the one thing not read.
-    "pyscf": _ALL_READS - {"hessian"},
+    # No PySCF log prints a Hessian matrix, and none read so far runs with symmetry on, so neither is read.
+    "pyscf": _WITHOUT_POINT_GROUP - {"hessian"},
     "terachem": frozenset(),
 }

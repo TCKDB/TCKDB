@@ -560,5 +560,5 @@ def test_no_hessian_is_read_from_any_pyscf_log(name):
     assert parse_hessian_from_artifact(_text(name), from_hess_file=False) is None
 
 
-def test_the_coverage_row_reads_everything_but_the_hessian():
-    assert OUTPUT_LOG_READ_BY_PROGRAM["pyscf"] == set(OUTPUT_LOG_READS) - {"hessian"}
+def test_the_coverage_row_reads_everything_but_the_hessian_and_the_point_group():
+    assert OUTPUT_LOG_READ_BY_PROGRAM["pyscf"] == set(OUTPUT_LOG_READS) - {"hessian", "point_group"}

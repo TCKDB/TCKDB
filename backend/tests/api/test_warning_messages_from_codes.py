@@ -624,6 +624,7 @@ _KEPT = {
     ),
     "composite_delta_prefer_scheme_terms": (None, ["composite-scheme terms"]),
     "missing_frequency_scale_factor_provenance": (None, ["value=1.0"]),
+    "statmech_external_symmetry_disagrees_with_output_log": (None, ["stored as deposited", "within its own tolerance"]),
 }
 
 
@@ -800,6 +801,43 @@ def test_an_allowlisted_key_holds_only_its_closed_values(code, context):
     assert context_problems(code, context), (code, context)
 
 
+_SYMMETRY_CONTEXT = {
+    "stated": 1,
+    "point_group": "Td",
+    "implied": 12,
+    "program": "gaussian",
+    "calculation_ref": "calc_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source_role": "freq",
+}
+
+
+def test_the_symmetry_sentence_names_both_numbers_the_group_and_the_program():
+    text = render_message("statmech_external_symmetry_disagrees_with_output_log", _SYMMETRY_CONTEXT)
+    for phrase in ("states an external symmetry number of 1", "Gaussian", "frequency calculation", "Td", "implies 12"):
+        assert phrase in text, (phrase, text)
+    assert "calc_aaaaaaaaaaaaaaaaaaaaaaaaaa" in text
+    linear = render_message(
+        "statmech_external_symmetry_disagrees_with_output_log",
+        {**_SYMMETRY_CONTEXT, "stated": 1, "point_group": "D*h", "implied": 2, "program": "qchem", "source_role": "opt"},
+    )
+    assert "Q-Chem" in linear and "optimisation calculation" in linear and "D\u221eh" in linear and "implies 2" in linear
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        {**_SYMMETRY_CONTEXT, "point_group": "Td, my own label"},
+        {**_SYMMETRY_CONTEXT, "source_role": "sp"},
+        {**_SYMMETRY_CONTEXT, "program": "molpro and friends"},
+        {**_SYMMETRY_CONTEXT, "calculation_ref": "the freq job"},
+    ],
+)
+def test_the_symmetry_context_holds_only_closed_values(context):
+    from tckdb_schemas.deposit_warning_messages import context_problems
+
+    assert context_problems("statmech_external_symmetry_disagrees_with_output_log", context)
+
+
 def test_every_value_a_producer_states_passes_its_key_s_closed_set():
     from tckdb_schemas.deposit_warning_messages import context_problems
 
@@ -820,6 +858,10 @@ def test_every_value_a_producer_states_passes_its_key_s_closed_set():
         ("transition_state_extra_imaginary_modes_below_tau", {"tau_cm1": 30.0, "tau_basis": "analytic_default", "tau_grid": "not_recorded", "tau_opt": "tight", "extra_imaginary_modes": [{"mode_index": 2, "magnitude_cm1": 20.0, "disposition": "torsion"}]}),
         ("level_of_theory_method_names_correction_table", {"method_stem": "cbs-qb3", "depositor_supplied": {"method": "x"}}),
         ("literature_title_mismatch", {"fetched_title": "Any Title Crossref Returned", "depositor_supplied": {"supplied_title": "x"}}),
+        ("statmech_external_symmetry_disagrees_with_output_log", _SYMMETRY_CONTEXT),
+        ("statmech_external_symmetry_disagrees_with_output_log", {**_SYMMETRY_CONTEXT, "point_group": "D10h", "implied": 20}),
+        ("statmech_external_symmetry_disagrees_with_output_log", {**_SYMMETRY_CONTEXT, "point_group": "C12v", "implied": 12}),
+        ("statmech_external_symmetry_disagrees_with_output_log", {**_SYMMETRY_CONTEXT, "point_group": "D*h", "program": "qchem", "source_role": "opt"}),
     ]
     for code, context in fine:
         assert context_problems(code, context) == [], (code, context_problems(code, context))

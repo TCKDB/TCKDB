@@ -66,6 +66,7 @@ READING_ORDER: tuple[str, ...] = (
     "Sign of an Arrhenius expression",
     "A term of a summed rate",
     "A rate with no saddle point",
+    "Symmetry number against the output log",
 )
 
 
