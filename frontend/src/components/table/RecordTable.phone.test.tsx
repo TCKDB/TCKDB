@@ -43,7 +43,7 @@ const arc = { workflow_tool_release_ref: "w_arc", workflow_tool: "ARC", version:
 
 type Spec = {
     ref: string; h: number | null; s?: number; review?: string; energy?: LevelOfTheory; geometry?: LevelOfTheory; energyProgram?: unknown
-    kind?: string | null; phase?: string; pressure?: number
+    kind?: string | null; phase?: string; pressure?: number; h0?: number
 }
 
 function record(spec: Spec): ThermoRecord {
@@ -51,7 +51,7 @@ function record(spec: Spec): ThermoRecord {
     const geometry = spec.geometry ?? G1
     return {
         thermo_ref: spec.ref, scientific_origin: "computed", model_kind: "nasa", review: { status: spec.review ?? "not_reviewed" },
-        h298_kj_mol: spec.h, s298_j_mol_k: spec.s ?? 200,
+        h298_kj_mol: spec.h, s298_j_mol_k: spec.s ?? 200, enthalpy_formation_0k_kj_mol: spec.h0,
         enthalpy_reference_kind: spec.kind === undefined ? "formation_298k" : spec.kind,
         phase: spec.phase ?? "gas", reference_pressure_bar: spec.pressure ?? 1,
         temperature_coverage: { record_min_k: 300, record_max_k: 2000 },
@@ -127,7 +127,6 @@ describe("the list under the phone width", () => {
         expect(values.some((text) => text?.startsWith("Entropy, 298 K"))).toBe(true)
         expect(first).toHaveTextContent("10.00")
         expect(first).toHaveTextContent("200.00")
-        expect(within(first).getByRole("button", { name: /^Method of Thermo record 1/ })).toBeVisible()
         expect(first).toHaveTextContent("ccsdt/ccpvtz")
         expect(values.some((text) => text?.startsWith("Phase"))).toBe(false)
         expect(values.some((text) => text?.startsWith("Reference pressure"))).toBe(false)
@@ -164,11 +163,28 @@ describe("the list under the phone width", () => {
         expect(document.getElementById(panel.id)).toBeNull()
     })
 
-    it("opens the same details from the method line", async () => {
-        const user = userEvent.setup()
+    it("draws the method as text with its programs line, so More is the one control of the record", () => {
         show()
-        await user.click(within(articles()[1]).getByRole("button", { name: /^Method of Thermo record 2/ }))
-        expect(within(articles()[1]).getByRole("button", { name: "More about Thermo record 2" })).toHaveAttribute("aria-expanded", "true")
+        const first = articles()[0]
+        const method = first.querySelector(".record-list-method") as HTMLElement
+        expect(method.querySelector(".method-cell-levels")).toHaveTextContent("ccsdt/ccpvtz")
+        expect(method.querySelector(".method-cell-programs")).toHaveTextContent("ORCA 6")
+        expect(method.querySelector(".method-cell-programs")).toHaveTextContent("Arkane 4")
+        expect(method.querySelector("button")).toBeNull()
+        expect(within(first).getAllByRole("button").map((control) => control.textContent?.trim())).toEqual(["▸ More"])
+    })
+
+    it("leaves the unit off an enthalpy the record does not state, in a table of both kinds", () => {
+        show([{ ref: "f1", h: 12 }, { ref: "k1", h: 7, kind: null }])
+        const pairs = (article: HTMLElement) => Array.from(article.querySelectorAll(".record-list-values > div")).map((div) => div.textContent ?? "")
+        const formation = pairs(articles()[0]).find((text) => text.startsWith("Enthalpy of formation, 298 K")) ?? ""
+        expect(formation).toContain("12.00")
+        expect(formation).toContain("kJ/mol")
+        const unstated = pairs(articles()[0]).find((text) => text.startsWith("Enthalpy, 298 K")) ?? ""
+        expect(unstated).toContain("–")
+        expect(unstated).not.toContain("kJ/mol")
+        const other = pairs(articles()[1]).find((text) => text.startsWith("Enthalpy of formation, 298 K")) ?? ""
+        expect(other).not.toContain("kJ/mol")
     })
 })
 
@@ -233,6 +249,26 @@ describe("filters and sort on the list", () => {
         expect(search()).toBe("")
         expect(listIds()).toEqual(["t1", "t2", "t3", "t4"])
         expect(screen.queryByText(/Sorted by you/)).toBeNull()
+    })
+
+    it("lists only the columns the list shows in the select, and the one a link sorted by", () => {
+        show([{ ref: "z1", h: 10, h0: 8 }, { ref: "z2", h: 20, h0: 9 }])
+        const labels = () => within(screen.getByLabelText("Sort")).getAllByRole("option").map((option) => option.textContent ?? "")
+        expect(labels().some((text) => text.startsWith("Enthalpy of formation, 298 K"))).toBe(true)
+        expect(labels().some((text) => text.startsWith("Enthalpy of formation, 0 K"))).toBe(false)
+        cleanup()
+        show([{ ref: "z1", h: 10, h0: 8 }, { ref: "z2", h: 20, h0: 9 }], "/?thermo.sort=hf0k.asc")
+        expect(labels().some((text) => text.startsWith("Enthalpy of formation, 0 K"))).toBe(true)
+    })
+
+    it("moves focus into the panel when Filter is opened with the keyboard, not on to the Sort select", async () => {
+        const user = userEvent.setup()
+        show()
+        button("Filter").focus()
+        await user.keyboard("{Enter}")
+        const panel = screen.getByRole("group", { name: "Filters" })
+        expect(panel.contains(document.activeElement)).toBe(true)
+        expect(document.activeElement?.tagName).toBe("INPUT")
     })
 
     it("sorts by the method line too, and Back to the archive's order returns focus to the select", async () => {

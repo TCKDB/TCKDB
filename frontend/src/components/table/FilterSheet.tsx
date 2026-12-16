@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { usePinnedOptions } from "./facetListing"
 import { FacetMenu, type FacetOption } from "./FacetMenu"
 import type { FacetView } from "./FilterBar"
@@ -41,6 +41,13 @@ export function FilterSheet({ facets, onToggle, more, moreCount = 0, views, coun
     const base = useId()
     const buttonId = `${base}-button`
     const hasPanel = facets.length > 0 || more !== undefined || views !== undefined
+    const focusPanel = useRef(false)
+    // Opened with the keyboard, focus goes into the panel rather than on to the Sort select that sits before it.
+    useEffect(() => {
+        if (!open || !focusPanel.current) return
+        focusPanel.current = false
+        document.getElementById(`${base}-panel`)?.querySelector<HTMLElement>("input")?.focus()
+    }, [open, base])
     const close = () => {
         setOpen(false)
         document.getElementById(buttonId)?.focus()
@@ -62,7 +69,8 @@ export function FilterSheet({ facets, onToggle, more, moreCount = 0, views, coun
                         className="record-table-facet-button record-table-sheet-button"
                         aria-expanded={open}
                         aria-controls={open ? `${base}-panel` : undefined}
-                        onClick={() => {
+                        onClick={(event) => {
+                            focusPanel.current = event.detail === 0 && !open
                             if (!open) pin(facets)
                             setOpen(!open)
                         }}

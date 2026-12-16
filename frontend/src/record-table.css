@@ -898,8 +898,8 @@
     font: var(--type-note-font);
 }
 
-/* The method on at most two lines; the whole text is in the method button's title and in More. */
-.record-list-method .method-cell {
+/* The method as text: the levels on at most two lines, the programs under them; the whole method is in More. */
+.record-list-method .method-cell-levels {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -1008,12 +1008,14 @@
 /* The toolbar of the list: a Filter button and a Sort select side by side, the panel under them. */
 .record-table-sheet {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--s-2);
     min-width: 0;
 }
 
 .record-table-sheet-row {
     display: flex;
+    min-width: 0;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s-2) var(--s-3);
@@ -1021,14 +1023,17 @@
 
 .record-table-sheet-sort {
     display: flex;
+    flex: 1 1 auto;
     align-items: center;
     gap: var(--s-2);
     min-width: 0;
+    max-inline-size: 100%;
     color: var(--ink-2);
     font: var(--type-ui-font);
 }
 
 .record-table-sheet-sort .record-table-select {
+    flex: 0 1 auto;
     min-width: 0;
     max-inline-size: 100%;
 }

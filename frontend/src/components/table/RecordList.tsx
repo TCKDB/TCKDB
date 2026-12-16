@@ -10,7 +10,7 @@ type Heading = ElementType<{ id?: string; className?: string; children?: ReactNo
 
 /**
  * The records of a table as a list, for a screen too narrow for columns. Each record is an article: its name and
- * status, the values its table always shows, its method on one line, and a More button that opens every other
+ * status, the values its table always shows, its method (the levels cut to two lines, the programs under them), and a More button that opens every other
  * shown column and the same details the table's detail row holds. It draws what the table is given (the rows after
  * the filters, the sort, the grouping and the collapse of identical records) and keeps no filter or sort of its own.
  */
@@ -46,17 +46,17 @@ export function RecordList<R>({
     const Title = `h${recordLevel}` as Heading
     const GroupTitle = `h${headingLevel}` as Heading
 
-    const contextFor = (key: string, compact: boolean): CellContext => ({
-        detailOpen: openRow === key, detailId: `${domId}-${key}`, toggleDetail: () => onOpenRow(openRow === key ? null : key), compact,
+    const contextFor = (key: string): CellContext => ({
+        detailOpen: openRow === key, detailId: `${domId}-${key}`, toggleDetail: () => onOpenRow(openRow === key ? null : key), compact: false, list: true,
     })
 
-    /** A value as a header and value pair; the unit follows the number, as the table's header would give it. */
+    /** A value as a header and value pair; the unit follows the number, as the table's header would give it, and is left off a dash. */
     const pair = (column: RecordColumn<R>, row: R, key: string) => (
         <div key={column.id}>
             <dt>{column.header}</dt>
             <dd>
-                {column.cell(row, contextFor(key, false))}
-                {column.unit && !column.unitInCell && <span className="record-list-unit t-preserve-case"> {column.unit}</span>}
+                {column.cell(row, contextFor(key))}
+                {column.unit && !column.unitInCell && (column.value ? column.value(row) != null : true) && <span className="record-list-unit t-preserve-case"> {column.unit}</span>}
             </dd>
         </div>
     )
@@ -91,7 +91,7 @@ export function RecordList<R>({
     const body = (key: string, row: R, members: readonly R[], name: string) => (
         <>
             {lead.length > 0 && <dl className="record-list-values">{lead.map((column) => pair(column, row, key))}</dl>}
-            {method && <div className="record-list-method">{method.cell(row, contextFor(key, true))}</div>}
+            {method && <div className="record-list-method">{method.cell(row, contextFor(key))}</div>}
             {more(key, row, members, name)}
         </>
     )
@@ -122,7 +122,7 @@ export function RecordList<R>({
         const key = rowId(row)
         return article(
             key, key, member ? "record-list-item record-list-member" : "record-list-item",
-            rowHeader?.cell(row, contextFor(key, false)), body(key, row, [], nameOf(row)), key,
+            rowHeader?.cell(row, contextFor(key)), body(key, row, [], nameOf(row)), key,
         )
     }
 

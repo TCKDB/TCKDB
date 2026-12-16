@@ -247,7 +247,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                 priority: 1,
                 value: (row) => `${shortLine(row.method, inline)}\u0000${row.ref}`,
                 cell: (row, context) => (
-                    <MethodCell summary={row.method} recordName={nameOf(row)} label={labelOf} open={context.detailOpen} detailId={context.detailId} onToggle={context.toggleDetail} compact={context.compact} />
+                    <MethodCell summary={row.method} recordName={nameOf(row)} label={labelOf} open={context.detailOpen} detailId={context.detailId} onToggle={context.toggleDetail} compact={context.compact} plain={context.list} />
                 ),
             }),
         ]

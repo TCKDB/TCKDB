@@ -529,7 +529,11 @@ export function RecordTable<R>({
     const hasMore = moreContent !== undefined || facetViews.some((facet) => facet.more)
     const bounded = chips.some((chip) => chip.key.startsWith("range:") || chip.key === "covers")
 
-    const sortChoices = useMemo(() => (interactive ? resolved.filter((column) => column.value).map((column) => ({ id: column.id, header: column.header })) : []), [interactive, resolved])
+    // The select lists the sortable columns the list shows, and the one it is sorted by even when a link hid that column.
+    const sortChoices = useMemo(
+        () => (interactive ? resolved.filter((column) => column.value && (visible.includes(column) || column.id === state.sort?.id)).map((column) => ({ id: column.id, header: column.header })) : []),
+        [interactive, resolved, visible, state.sort?.id],
+    )
     const viewControls = (phone: boolean) => (
         <ViewControls
             groupings={groupingChoices}
