@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.287.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.223,<0.224`, which recognises PySCF output logs. No migration and no new environment variable.
+
 ## 0.284.0
 
 A calculation builder can state that its program wrote no output log: `Calculation(output_log_absence="not_produced")` is sent as `output_log_absence` on a conformer, transition-state, computed-species and computed-reaction calculation. The builder refuses (`TCKDBBuilderValidationError`) a calculation that states it and also attaches an `output_log` artifact, since the server would refuse the attachment with `calculation_output_log_contradiction`. Depends on `tckdb-schemas>=0.220,<0.221`, which adds the field, the `OutputLogAbsence` enum and that refusal. The client's rejection-code enum gains `calculation_output_log_contradiction`. No migration and no new environment variable.
