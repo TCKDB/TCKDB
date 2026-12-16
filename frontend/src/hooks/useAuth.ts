@@ -40,6 +40,8 @@ export type AuthContextValue = {
     signOutIncomplete: boolean
     login: (username: string, password: string) => Promise<MeResponse>
     register: (input: { username: string; password: string; email?: string; full_name?: string }) => Promise<MeResponse>
+    /** Sets the password an invite link names and signs in as that account; throws the archive's refusal. */
+    redeemInvite: (token: string, password: string) => Promise<MeResponse>
     logout: () => Promise<void>
 }
 
