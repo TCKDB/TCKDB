@@ -107,6 +107,27 @@ the enforced settings is unsafe; the
 The rate-limit budgets live in [`.env.selfhosted.example`](../../.env.selfhosted.example)
 and the [Production checklist](production_checklist.md#recommended-settings).
 
+### Optional: a reference enthalpy table for the machine reviewer
+
+The machine reviewer has a `reference_enthalpy` tool. It compares the thermo records of one species with a reference
+standard enthalpy of formation at 298.15 K and its stated uncertainty, from a table you supply on the server. TCKDB
+ships no such table and never copies, exports or serves one: the file is used for comparison only, and each call
+returns the single value that matches the species.
+
+| Variable | Value | Why |
+|---|---|---|
+| `REFERENCE_ENTHALPY_TABLE_PATH` | Absolute path of a CSV on the host, readable by the API process | Unset, or a missing or unreadable file, makes the tool answer `not_available`. Nothing else changes. |
+| `REFERENCE_ENTHALPY_TABLE_SOURCE` | The label the tool cites, for example `ATcT ver. 1.228` | The file carries no version, so the label comes from here. Unset makes the tool answer `not_available`. |
+
+The CSV header is exactly `atct_id,name,formula,smiles,dfh_0k,dfh_298k,uncertainty,units,molar_mass`. A row is used when
+its `units` is `kJ/mol`, its `formula` ends in `(g)` or `(g, <qualifier>)`, its `smiles` reads, `dfh_298k` is a number and
+`uncertainty` is a number or `exact`. Rows are matched to a species by its structure, charge, spin multiplicity and
+isotopes, never by name or formula. A spin word in the qualifier (`singlet`, `triplet`, ...) sets a row's multiplicity.
+A species with several matching rows, or none, gets `not_available`.
+
+Keep the file outside the repository checkout and out of any image; mount it into the container read-only and point
+`REFERENCE_ENTHALPY_TABLE_PATH` at the mounted path. The API reads it again when its modification time changes.
+
 ## Trusted proxy header
 
 The rate limiter keys on the client's IP address. Behind a tunnel or proxy,
