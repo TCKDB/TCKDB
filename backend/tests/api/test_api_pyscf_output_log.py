@@ -1,4 +1,4 @@
-"""A PySCF output log, end to end through the upload routes: stored on its banner, nothing read from it."""
+"""A PySCF output log, end to end through the upload routes: stored on its banner and read for what its lines state."""
 
 from __future__ import annotations
 
@@ -9,9 +9,16 @@ import pytest
 from sqlalchemy import func, select
 from tckdb_schemas.deposit_warning_messages import render_message
 
-from app.db.models.calculation import Calculation, CalculationArtifact
-from app.db.models.common import SubmissionRecordType
+from app.db.models.calculation import (
+    Calculation,
+    CalculationArtifact,
+    CalculationInputGeometry,
+    CalculationParameter,
+    CalculationSPResult,
+)
+from app.db.models.common import ArtifactKind, ParameterSource, ParameterStatementKind, SubmissionRecordType
 from app.db.models.deposit_warning import DepositWarning
+from app.db.models.geometry import GeometryAtom
 from app.db.models.species import SpeciesEntry
 from tests.api.artifact_urls import artifacts_url
 from tests.api.test_api_artifact_sp_energy_hook import stub_store_artifact  # noqa: F401  (a fixture)
@@ -66,26 +73,6 @@ def test_a_bannered_log_is_accepted_through_the_standalone_route(client, name) -
     assert row.kind.value == "output_log"
 
 
-@pytest.mark.parametrize("name", BANNERED)
-def test_a_stored_pyscf_log_earns_the_not_fully_read_warning_naming_pyscf(client, name) -> None:
-    calc_id = _create(client)
-    resp = client.post(artifacts_url(client, calc_id), json={"artifacts": [_artifact(name)]})
-    assert resp.status_code == 201, resp.text
-    (warning,) = [w for w in resp.json()["warnings"] if w["code"] == CODE]
-    assert warning["context"]["program"] == "pyscf"
-    assert warning["message"] == render_message(CODE, warning["context"])
-    assert "PySCF" in warning["message"]
-
-    (stored,) = client._db_session.scalars(
-        select(DepositWarning).where(
-            DepositWarning.code == CODE,
-            DepositWarning.record_type == SubmissionRecordType.calculation,
-            DepositWarning.record_id == calc_id,
-        )
-    )
-    assert stored.context["program"] == "pyscf" and stored.message == warning["message"]
-
-
 def test_a_traceback_is_refused_as_an_output_log_and_nothing_is_stored(client, stub_store_artifact) -> None:  # noqa: F811
     calc_id = _create(client)
     resp = client.post(artifacts_url(client, calc_id), json={"artifacts": [_artifact(TRACEBACK)]})
@@ -136,21 +123,22 @@ def _bundle(log: dict) -> dict:
     }
 
 
-def test_a_bundle_with_an_inline_pyscf_freq_log_is_accepted(client) -> None:
+def test_a_bundle_with_an_inline_pyscf_freq_log_is_accepted_and_names_only_the_hessian_as_unread(client) -> None:
     resp = client.post("/api/v1/uploads/computed-species", json=_bundle(_artifact("success_open_shell_freq.pyscf.log")))
     assert resp.status_code == 201, resp.text
     calc_id = resp.json()["conformers"][0]["additional_calculations"][0]["calculation_id"]
     (row,) = client._db_session.scalars(select(CalculationArtifact).where(CalculationArtifact.calculation_id == calc_id))
     assert row.kind.value == "output_log"
-    stored = client._db_session.scalars(
+    (stored,) = client._db_session.scalars(
         select(DepositWarning).where(
             DepositWarning.code == CODE,
             DepositWarning.record_type == SubmissionRecordType.calculation,
             DepositWarning.record_id == calc_id,
         )
-    ).all()
-    assert len(stored) == 1
-    assert stored[0].context["program"] == "pyscf"
+    )
+    assert stored.context["program"] == "pyscf"
+    assert stored.context["not_read"] == ["hessian"]
+    assert "PySCF" in stored.message
 
 
 def test_a_bundle_with_an_inline_traceback_log_is_refused_whole(client, stub_store_artifact) -> None:  # noqa: F811
@@ -162,3 +150,306 @@ def test_a_bundle_with_an_inline_traceback_log_is_refused_whole(client, stub_sto
     assert _count(client, Calculation) == 0
     assert _count(client, SpeciesEntry) == 0
     assert stub_store_artifact == []
+
+
+# ---------------------------------------------------------------------------
+# What is read from each log
+# ---------------------------------------------------------------------------
+
+LEVEL_CODE = "level_of_theory_disagrees_with_artifact"
+UNSTATED_RELEASE = {"name": "PySCF"}
+OH_ENERGY = -74.6589066218241
+
+
+def _make(
+    client,
+    *,
+    calc_type: str = "opt",
+    xyz: str = WATER_XYZ,
+    smiles: str = "O",
+    multiplicity: int = 1,
+    release: dict | None = None,
+    level: dict | None = None,
+    extra: dict | None = None,
+) -> int:
+    calculation = {
+        "type": calc_type,
+        "software_release": release or UNSTATED_RELEASE,
+        "level_of_theory": level or LEVEL,
+        **({"opt_result": {"converged": True}} if calc_type == "opt" else {}),
+        **(extra or {}),
+    }
+    resp = client.post(
+        "/api/v1/uploads/conformers",
+        json={
+            "species_entry": {"smiles": smiles, "charge": 0, "multiplicity": multiplicity},
+            "geometry": {"xyz_text": xyz},
+            "calculation": calculation,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()["primary_calculation"]["calculation_id"]
+
+
+def _attach(client, calc_id: int, name: str):
+    resp = client.post(artifacts_url(client, calc_id), json={"artifacts": [_artifact(name)]})
+    assert resp.status_code == 201, resp.text
+    return resp
+
+
+def _codes(resp) -> list[str]:
+    return [w["code"] for w in resp.json()["warnings"]]
+
+
+def _warning(resp, code: str) -> dict:
+    (found,) = [w for w in resp.json()["warnings"] if w["code"] == code]
+    return found
+
+
+def _rows(client, calc_id: int) -> dict[str, CalculationParameter]:
+    client._db_session.expire_all()
+    return {
+        row.raw_key: row
+        for row in client._db_session.scalars(
+            select(CalculationParameter).where(
+                CalculationParameter.calculation_id == calc_id, CalculationParameter.source == ParameterSource.parser
+            )
+        )
+    }
+
+
+def _links(client, calc_id: int) -> list[CalculationInputGeometry]:
+    client._db_session.expire_all()
+    return list(
+        client._db_session.scalars(
+            select(CalculationInputGeometry).where(CalculationInputGeometry.calculation_id == calc_id)
+        )
+    )
+
+
+def _energy(client, calc_id: int) -> float | None:
+    client._db_session.expire_all()
+    row = client._db_session.get(CalculationSPResult, calc_id)
+    return None if row is None else row.electronic_energy_hartree
+
+
+@pytest.mark.parametrize(
+    "name", ["success_closed_shell_opt.pyscf.log", "failed_opt_not_converged.pyscf.log", "failed_scf_not_converged.pyscf.log"]
+)
+def test_a_water_log_read_in_full_earns_no_coverage_or_level_warning(client, name) -> None:
+    calc_id = _make(client)
+    resp = _attach(client, calc_id, name)
+    codes = _codes(resp)
+    assert CODE not in codes
+    assert not {LEVEL_CODE, "charge_mismatch", "multiplicity_mismatch"} & set(codes)
+    assert not [
+        w
+        for w in client._db_session.scalars(
+            select(DepositWarning).where(DepositWarning.code == CODE, DepositWarning.record_id == calc_id)
+        )
+    ]
+
+
+def test_the_closed_shell_opt_log_gives_its_version_settings_and_starting_geometry(client) -> None:
+    calc_id = _make(client)
+    resp = _attach(client, calc_id, "success_closed_shell_opt.pyscf.log")
+    session = client._db_session
+    session.expire_all()
+    assert session.get(Calculation, calc_id).software_release.version == "2.13.1"
+    assert "software_release_version_filled_from_artifact" in _codes(resp)
+
+    rows = _rows(client, calc_id)
+    tol, cycles, guess, symmetry = rows["SCF conv_tol"], rows["SCF max_cycles"], rows["initial guess"], rows["symmetry"]
+    assert (tol.canonical_key, tol.canonical_value, tol.unit) == ("scf.tol_energy_eh", "1e-09", "Eh")
+    assert (cycles.canonical_key, cycles.canonical_value) == ("scf.max_cycles", "50")
+    assert (guess.canonical_key, guess.canonical_value) == ("guess.strategy", "minao")
+    assert (symmetry.canonical_key, symmetry.canonical_value) == ("symmetry.disabled", "true")
+    assert all(row.statement_kind is ParameterStatementKind.reported for row in rows.values())
+    assert all(row.artifact_kind is ArtifactKind.output_log for row in rows.values())
+    assert rows["damping factor"].canonical_key is None
+    stored = " ".join(row.raw_value for row in rows.values())
+    assert "0x" not in stored and "<tmp>" not in stored
+
+    (link,) = _links(client, calc_id)
+    atoms = session.scalars(
+        select(GeometryAtom).where(GeometryAtom.geometry_id == link.geometry_id).order_by(GeometryAtom.atom_index)
+    ).all()
+    assert [(a.element.strip(), a.x, a.y, a.z) for a in atoms] == [
+        ("O", 0.0, 0.0, 0.13),
+        ("H", 0.0, 0.77, -0.47),
+        ("H", 0.0, -0.77, -0.47),
+    ]
+
+
+def test_the_scf_that_did_not_converge_reports_its_one_cycle_limit(client) -> None:
+    calc_id = _make(client)
+    _attach(client, calc_id, "failed_scf_not_converged.pyscf.log")
+    assert _rows(client, calc_id)["SCF max_cycles"].canonical_value == "1"
+
+
+# ---- single-point energy ---------------------------------------------------
+
+
+def _sp_of_oh(client, energy: float | None) -> int:
+    extra = {} if energy is None else {"sp_result": {"electronic_energy_hartree": energy}}
+    return _make(client, calc_type="sp", xyz=OH_XYZ, smiles="[OH]", multiplicity=2, extra=extra)
+
+
+def test_the_energy_of_a_one_scf_log_fills_a_single_point_that_has_none(client) -> None:
+    calc_id = _sp_of_oh(client, None)
+    resp = _attach(client, calc_id, "success_open_shell_freq.pyscf.log")
+    assert _energy(client, calc_id) == OH_ENERGY
+    assert "sp_energy_filled_from_log" in _codes(resp)
+    assert CODE not in _codes(resp)
+
+
+def test_a_deposited_energy_the_log_confirms_earns_no_energy_warning(client) -> None:
+    calc_id = _sp_of_oh(client, OH_ENERGY)
+    resp = _attach(client, calc_id, "success_open_shell_freq.pyscf.log")
+    assert not [c for c in _codes(resp) if c.startswith("sp_energy")]
+    assert CODE not in _codes(resp)
+
+
+def test_a_deposited_energy_the_log_contradicts_is_warned(client) -> None:
+    calc_id = _sp_of_oh(client, -74.0)
+    resp = _attach(client, calc_id, "success_open_shell_freq.pyscf.log")
+    assert "sp_energy_payload_log_mismatch" in _codes(resp)
+
+
+def test_an_scf_that_did_not_converge_fills_and_confirms_nothing(client) -> None:
+    calc_id = _make(client, calc_type="sp", extra={"sp_result": {"electronic_energy_hartree": -75.0}})
+    resp = _attach(client, calc_id, "failed_scf_not_converged.pyscf.log")
+    assert not [c for c in _codes(resp) if c.startswith("sp_energy")]
+    assert _energy(client, calc_id) == -75.0
+    assert _warning(resp, CODE)["context"]["not_read"] == ["single_point_energy"]
+
+
+def test_the_energy_of_an_optimisation_log_is_not_read(client) -> None:
+    calc_id = _make(client, calc_type="sp", extra={"sp_result": {"electronic_energy_hartree": -75.0}})
+    resp = _attach(client, calc_id, "success_closed_shell_opt.pyscf.log")
+    assert not [c for c in _codes(resp) if c.startswith("sp_energy")]
+    assert _energy(client, calc_id) == -75.0
+    assert _warning(resp, CODE)["context"]["not_read"] == ["single_point_energy"]
+
+
+# ---- charge, multiplicity and level of theory ------------------------------
+
+
+def test_a_log_whose_spin_the_calculation_contradicts_is_warned_naming_pyscf(client) -> None:
+    calc_id = _make(client, calc_type="sp", xyz=OH_XYZ, smiles="[OH]", multiplicity=1)
+    resp = _attach(client, calc_id, "success_open_shell_freq.pyscf.log")
+    warning = _warning(resp, "multiplicity_mismatch")
+    assert warning["context"]["software"] == "pyscf"
+    assert warning["message"] == render_message("multiplicity_mismatch", warning["context"])
+    assert "charge_mismatch" not in _codes(resp)
+
+
+def test_the_printed_spin_is_not_taken_for_the_multiplicity(client) -> None:
+    # OH prints ``spin = 1``; a doublet is declared. Reading 1 as the multiplicity would contradict it.
+    calc_id = _make(client, calc_type="sp", xyz=OH_XYZ, smiles="[OH]", multiplicity=2)
+    resp = _attach(client, calc_id, "success_open_shell_freq.pyscf.log")
+    assert "multiplicity_mismatch" not in _codes(resp)
+
+
+@pytest.mark.parametrize(("declared", "expected"), [("restricted", True), ("unrestricted", False)])
+def test_the_scf_reference_is_compared_with_the_declared_spin_treatment(client, declared, expected) -> None:
+    calc_id = _make(
+        client,
+        calc_type="sp",
+        xyz=OH_XYZ,
+        smiles="[OH]",
+        multiplicity=2,
+        level={**LEVEL, "spin_treatment": declared},
+    )
+    resp = _attach(client, calc_id, "success_open_shell_freq.pyscf.log")
+    found = [w for w in resp.json()["warnings"] if w["code"] == LEVEL_CODE]
+    assert bool(found) is expected
+    if expected:
+        assert found[0]["context"]["component"] == "spin_treatment"
+
+
+def test_a_declared_basis_the_log_contradicts_is_warned(client) -> None:
+    calc_id = _make(client, level={"method": "B3LYP", "basis": "6-31G*"})
+    resp = _attach(client, calc_id, "success_closed_shell_opt.pyscf.log")
+    assert "basis" in {w["context"]["component"] for w in resp.json()["warnings"] if w["code"] == LEVEL_CODE}
+
+
+def test_a_declared_method_the_log_contradicts_is_warned(client) -> None:
+    calc_id = _make(client, level={"method": "PBE0", "basis": "STO-3G"})
+    resp = _attach(client, calc_id, "success_closed_shell_opt.pyscf.log")
+    assert "method" in {w["context"]["component"] for w in resp.json()["warnings"] if w["code"] == LEVEL_CODE}
+
+
+# ---- the read side ----------------------------------------------------------
+
+QCHEM_FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "qchem"
+
+
+def _qchem_opt(client) -> int:
+    text = (QCHEM_FIXTURES / "H2_opt.out").read_text()
+    from app.services import qchem_parameter_parser as q
+    import re
+
+    block = re.search(r"\$molecule\n\s*\d+\s+\d+\n(.*?)\$end", q.qchem_jobs(text)[0], re.S)
+    rows = [line.split() for line in block.group(1).splitlines() if line.strip()]
+    xyz = "\n".join([str(len(rows)), "q-chem", *(" ".join(row) for row in rows)])
+    return _make(
+        client,
+        xyz=xyz,
+        smiles="[H][H]",
+        release={"name": "Q-Chem", "version": "5.1"},
+        level={"method": "B3LYP", "basis": "6-31G*"},
+    )
+
+
+def _shape_of_keys(value):
+    if isinstance(value, dict):
+        return {key: _shape_of_keys(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_shape_of_keys(value[0])] if value else []
+    return None
+
+
+def test_a_pyscf_log_reads_back_in_the_shape_a_qchem_log_does(client) -> None:
+    qchem_id = _qchem_opt(client)
+    qchem_resp = client.post(
+        artifacts_url(client, qchem_id),
+        json={
+            "artifacts": [
+                {
+                    "kind": "output_log",
+                    "filename": "H2_opt.out",
+                    "content_base64": base64.b64encode((QCHEM_FIXTURES / "H2_opt.out").read_bytes()).decode("ascii"),
+                }
+            ]
+        },
+    )
+    assert qchem_resp.status_code == 201, qchem_resp.text
+    pyscf_id = _make(client)
+    _attach(client, pyscf_id, "success_closed_shell_opt.pyscf.log")
+
+    for path in ("parameters", "input-geometries"):
+        left = client.get(f"/api/v1/calculations/{qchem_id}/{path}")
+        right = client.get(f"/api/v1/calculations/{pyscf_id}/{path}")
+        assert left.status_code == right.status_code == 200, (left.text, right.text)
+        assert left.json() and right.json(), path
+        assert _shape_of_keys(left.json()) == _shape_of_keys(right.json()), path
+        assert {tuple(sorted(row)) for row in left.json()} == {tuple(sorted(row)) for row in right.json()}, path
+
+    rows = client.get(f"/api/v1/calculations/{pyscf_id}/parameters").json()
+    assert {row["source"] for row in rows} == {"parser"}
+    assert {row["artifact_kind"] for row in rows} == {"output_log"}
+    assert {row["statement_kind"] for row in rows} == {"reported"}
+
+    left = client.get(f"/api/v1/scientific/calculations/{qchem_id}")
+    right = client.get(f"/api/v1/scientific/calculations/{pyscf_id}")
+    assert left.status_code == right.status_code == 200, (left.text, right.text)
+    assert set(left.json()) == set(right.json())
+
+
+def test_a_pyscf_single_point_reads_back_like_a_qchem_one(client) -> None:
+    calc_id = _sp_of_oh(client, None)
+    _attach(client, calc_id, "success_open_shell_freq.pyscf.log")
+    resp = client.get(f"/api/v1/calculations/{calc_id}/sp-result")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["electronic_energy_hartree"] == OH_ENERGY

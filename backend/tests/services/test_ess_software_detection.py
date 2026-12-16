@@ -183,3 +183,42 @@ class TestOrcaMarkerIsAnchoredOnTheName:
         """
         text = "Psi4: An Open-Source Ab Initio Electronic Structure Package\nProgram Version 1.9.1"
         assert detect_software_from_text(text) == "psi4"
+
+
+_PYSCF = os.path.join(_FIX, "pyscf")
+_PYSCF_BANNERED = [
+    "success_closed_shell_opt.pyscf.log",
+    "success_open_shell_freq.pyscf.log",
+    "failed_opt_not_converged.pyscf.log",
+    "failed_scf_not_converged.pyscf.log",
+]
+
+
+@pytest.mark.parametrize("name", _PYSCF_BANNERED)
+def test_detects_pyscf(name: str) -> None:
+    assert detect_software_from_text(_read("pyscf", name)) == "pyscf"
+
+
+def test_a_pyscf_traceback_without_a_banner_names_no_program() -> None:
+    assert detect_software_from_text(_read("pyscf", "failed_exception.pyscf.log")) is None
+
+
+def test_a_dumped_script_naming_other_programs_does_not_take_a_pyscf_log() -> None:
+    text = "# runs ORCA later\n* xtb version 6.7.1 (edcfbbe)\n" + _read("pyscf", "success_open_shell_freq.pyscf.log")
+    assert detect_software_from_text(text) == "pyscf"
+
+
+def test_no_other_fixture_is_classified_as_pyscf() -> None:
+    claimed = []
+    for root, _, files in os.walk(_FIX):
+        if os.path.abspath(root).startswith(os.path.abspath(_PYSCF)):
+            continue
+        for name in files:
+            try:
+                with open(os.path.join(root, name), errors="replace") as handle:
+                    text = handle.read(8000)
+            except OSError:
+                continue
+            if detect_software_from_text(text) == "pyscf":
+                claimed.append(os.path.join(root, name))
+    assert claimed == []
