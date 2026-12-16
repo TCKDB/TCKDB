@@ -252,10 +252,10 @@ def test_a_run_loads_the_curated_set_and_a_second_run_adds_nothing(scratch_name,
     assert password not in second.stdout and password not in second.stderr
     assert _table_counts(scratch_name) == before
 
-    # --print-api-key shows the key already in the file, and does not mint another.
-    third = _run(scratch_name, key_file, "--print-api-key")
+    # A third run reuses the key in the file, never prints it, and mints no other.
+    third = _run(scratch_name, key_file)
     assert third.returncode == 0, f"--- stdout ---\n{third.stdout}\n--- stderr ---\n{third.stderr}"
-    assert key in third.stdout
+    assert key not in third.stdout and key not in third.stderr
     assert key_file.read_text(encoding="utf-8").strip() == key
     assert _table_counts(scratch_name) == before
 

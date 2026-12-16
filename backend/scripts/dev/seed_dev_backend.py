@@ -13,8 +13,8 @@ What it does, in order
 1. Refuses any database name that is not ``tckdb_test`` / ``tckdb_dev`` (optionally followed by ``_suffix``), and any
    host that is not this machine, before it opens a connection. Nothing is ever dropped.
 2. Creates the database when it is absent (UTF8, from ``template0``) and runs ``alembic upgrade head``.
-3. Creates an admin user and an API key. The key is written to ``--api-key-file`` (mode 0600) and printed only with
-   ``--print-api-key``. A later run reuses the key found there.
+3. Creates an admin user and an API key. The key is written to ``--api-key-file`` (mode 0600) and never printed. A
+   later run reuses the key found there.
 4. Uploads the recorded ARC payloads under ``tests/fixtures/arc_runs`` and the hydrazine pressure-dependent network
    built from ``tests/fixtures/pdep``, each once.
 5. Prints row counts and the refs and page URLs worth opening.
@@ -483,7 +483,6 @@ def _parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--db-name", required=True, help="tckdb_test[_x] or tckdb_dev[_x]; never read from DB_NAME")
     parser.add_argument("--api-key-file", required=True, type=Path, help="file the API key is written to (mode 0600)")
-    parser.add_argument("--print-api-key", action="store_true", help="also print the API key to stdout")
     parser.add_argument("--web-base-url", default="http://localhost:4173", help="frontend origin used in the page URLs")
     parser.add_argument("--all-arc", action="store_true", help="load every recorded ARC scenario, not the curated four")
     parser.add_argument("--allow-remote-host", action="store_true", help="accept a DB_HOST that is not this machine")
@@ -543,8 +542,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         outcomes = send_uploads(user_id, key, uploads, factory)
         with factory() as session:
             summarise(session, outcomes, args.web_base_url.rstrip("/"), name, key_file)
-        if args.print_api_key:
-            print(f"API key: {key}")
         engine.dispose()
     except Refused as exc:
         print(f"refused: {exc}", file=sys.stderr)
