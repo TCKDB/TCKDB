@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import RedeemInvitePage from "./RedeemInvitePage"
@@ -25,18 +25,24 @@ type Seen = { url: string | null; body: unknown; redeemBody: unknown; redeemUrl:
 /** `me` is the visitor before redeeming; null means signed out. */
 function backend(options: {
     me?: Record<string, unknown> | null
-    inspect?: () => Response
+    inspect?: (token: string) => Response
     redeem?: () => Response
+    registration?: "open" | "by_request" | "closed"
 } = {}): Seen {
     const seen: Seen = { url: null, body: null, redeemBody: null, redeemUrl: null, inspectCalls: 0 }
     server.use(
         http.get("/api/v1/auth/me", () =>
             options.me ? HttpResponse.json(options.me) : new HttpResponse(null, { status: 401 })),
+        http.get("/api/v1/meta", () => HttpResponse.json({
+            server: "tckdb", minimum_supported_tckdb_client_version: "0.1.0",
+            enforce_tckdb_client_version_on_writes: false, account_registration: options.registration ?? "by_request",
+        })),
         http.post("/api/v1/auth/invites/inspect", async ({ request }) => {
             seen.inspectCalls += 1
             seen.url = request.url
             seen.body = await request.json()
-            return options.inspect ? options.inspect() : HttpResponse.json(inspected)
+            const { token } = seen.body as { token: string }
+            return options.inspect ? options.inspect(token) : HttpResponse.json(inspected)
         }),
         http.post("/api/v1/auth/invites/redeem", async ({ request }) => {
             seen.redeemUrl = request.url
@@ -135,6 +141,63 @@ describe("refusals", () => {
         expect(screen.queryByLabelText("New password")).not.toBeInTheDocument()
     })
 
+    it("a link already used leads on to sign-in, and offers no new request", async () => {
+        backend({ inspect: () => refusal(410, "invite_already_used", "This invite link has already been used.") })
+        renderPage()
+        await screen.findByRole("alert")
+        expect(screen.getByRole("link", { name: "Sign in with your password" })).toHaveAttribute("href", "/login")
+        expect(screen.queryByRole("link", { name: "Request an account" })).not.toBeInTheDocument()
+    })
+
+    it("an expired link says to ask the maintainer and offers no new request", async () => {
+        backend({ inspect: () => refusal(410, "invite_expired", "This invite link has expired.") })
+        renderPage()
+        expect(await screen.findByRole("alert")).toHaveTextContent(/ask the maintainer/i)
+        expect(screen.queryByRole("link", { name: "Request an account" })).not.toBeInTheDocument()
+        expect(screen.queryByRole("link", { name: "Sign in with your password" })).not.toBeInTheDocument()
+    })
+
+    it("a link nobody issued offers to request an account", async () => {
+        backend({ inspect: () => refusal(404, "invite_invalid", "This invite link is not valid.") })
+        renderPage()
+        await screen.findByRole("alert")
+        expect(await screen.findByRole("link", { name: "Request an account" })).toHaveAttribute("href", "/request-account")
+    })
+
+    it.each(["closed", "open"] as const)("a link nobody issued offers no request where registration is %s", async (registration) => {
+        const seen = backend({ registration, inspect: () => refusal(404, "invite_invalid", "This invite link is not valid.") })
+        renderPage()
+        await screen.findByRole("alert")
+        // Let the registration answer arrive before looking for the link that must not appear.
+        await waitFor(() => expect(screen.queryByRole("link", { name: "Request an account" })).not.toBeInTheDocument())
+        expect(seen.inspectCalls).toBe(1)
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        expect(screen.queryByRole("link", { name: "Request an account" })).not.toBeInTheDocument()
+    })
+
+    it("a used-up pasted link can be swapped for another without reloading", async () => {
+        const seen = backend({ inspect: (token) => token === "tckinv_dead"
+            ? refusal(404, "invite_invalid", "This invite link is not valid.")
+            : HttpResponse.json(inspected) })
+        const user = userEvent.setup()
+        renderPage("")
+        await user.type(await screen.findByLabelText("Invite link or token"), "https://tckdb.example/invite#tckinv_dead")
+        await user.click(screen.getByRole("button", { name: "Continue" }))
+        await screen.findByRole("alert")
+        await user.click(screen.getByRole("button", { name: "Paste a different link" }))
+        await user.type(await screen.findByLabelText("Invite link or token"), "tckinv_alive")
+        await user.click(screen.getByRole("button", { name: "Continue" }))
+        await screen.findByText(/sets the password for/i)
+        expect(seen.body).toEqual({ token: "tckinv_alive" })
+    })
+
+    it("the alert and what follows it are separate blocks, so the control does not touch the alert", async () => {
+        backend({ inspect: () => rateLimited(60) })
+        renderPage()
+        const alert = await screen.findByRole("alert")
+        expect(alert.nextElementSibling).toHaveClass("auth-actions", "auth-followup")
+    })
+
     it("a used link leads on to sign-in when the account already has a password", async () => {
         backend({ inspect: () => refusal(409, "account_has_credential", "This account already has a password.") })
         renderPage()
@@ -161,6 +224,8 @@ describe("refusals", () => {
         await waitFor(() => expect(field).toHaveAttribute("aria-invalid", "true"))
         expect(field).toHaveAccessibleDescription(/at least 8 characters/)
         expect(screen.getByRole("button", { name: "Set password and sign in" })).toBeEnabled()
+        // The submit button never took focus away from the form, and the refused field has it back.
+        expect(field).toHaveFocus()
     })
 
     it.each([["inspect"], ["redeem"]])("%s: a 429 says when to retry and keeps the form usable where it can", async (stage) => {
@@ -170,6 +235,58 @@ describe("refusals", () => {
         if (stage === "redeem") await setPassword(user)
         expect(await screen.findByRole("alert")).toHaveTextContent(/too many requests/i)
         expect(screen.getByRole("alert")).toHaveTextContent(/2 minutes/)
+    })
+})
+
+describe("a link opened in a tab that is already on the page", () => {
+    const openInThisTab = async (hash: string) => {
+        await act(async () => { window.location.hash = hash })
+    }
+
+    it("replaces a refused link with the new one, and removes the new token from the address", async () => {
+        const seen = backend({ inspect: (token) => token === "tckinv_expired"
+            ? refusal(410, "invite_expired", "This invite link has expired.")
+            : HttpResponse.json(inspected) })
+        renderPage("#tckinv_expired")
+        expect(await screen.findByRole("alert")).toHaveTextContent(/has expired/)
+        expect(window.location.hash).toBe("")
+
+        await openInThisTab("#tckinv_valid")
+
+        await screen.findByText(/sets the password for/i)
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+        expect(seen.body).toEqual({ token: "tckinv_valid" })
+        expect(window.location.hash).toBe("")
+        expect(String(JSON.stringify(window.history.state))).not.toContain("tckinv_valid")
+    })
+
+    it("takes up a link when the page was showing the paste form", async () => {
+        const seen = backend()
+        renderPage("")
+        await screen.findByLabelText("Invite link or token")
+        await openInThisTab("#tckinv_valid")
+        await screen.findByText(/sets the password for/i)
+        expect(seen.body).toEqual({ token: "tckinv_valid" })
+        expect(window.location.hash).toBe("")
+    })
+
+    it("sets the password with the new token, not the one the page opened with", async () => {
+        const seen = backend()
+        const user = userEvent.setup()
+        renderPage("#tckinv_first")
+        await screen.findByLabelText("New password")
+        await openInThisTab("#tckinv_second")
+        await waitFor(() => expect(seen.body).toEqual({ token: "tckinv_second" }))
+        await setPassword(user)
+        expect(await screen.findByText("Account landing")).toBeInTheDocument()
+        expect(seen.redeemBody).toEqual({ token: "tckinv_second", password: "correct-horse" })
+    })
+
+    it("checks the link once when it is first opened", async () => {
+        const seen = backend()
+        renderPage()
+        await screen.findByLabelText("New password")
+        expect(seen.inspectCalls).toBe(1)
     })
 })
 

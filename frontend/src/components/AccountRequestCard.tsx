@@ -40,7 +40,7 @@ function warnings(request: AdminAccountRequest): string[] {
     if (request.orcid_matches_other_request) found.push("Another request carries the same ORCID iD.")
     for (const earlier of request.prior_requests) {
         const when = earlier.decided_at ? ` on ${day(earlier.decided_at)}` : ""
-        found.push(`An earlier request from the same address or ORCID iD (${earlier.request_ref}) was ${earlier.status}${when}.`)
+        found.push(`An earlier request from the same address or ORCID iD was ${earlier.status}${when}.`)
     }
     if (request.submit_count > 1) found.push(`Submitted ${request.submit_count} times. The details above are from the first submission.`)
     if (request.personal_data_purged) found.push("Personal fields cleared after the retention period.")
@@ -53,13 +53,15 @@ function warnings(request: AdminAccountRequest): string[] {
  * Everything the requester typed is under a label that says so; the sentences around it are the archive's own.
  * The ORCID iD is shown as a claim and never as a link or a badge: nothing here has checked it.
  */
-export function AccountRequestCard({ request, activeGroups, onApproved, onIssued, onChanged }: {
+export function AccountRequestCard({ request, activeGroups, onApproved, onIssued, onReload, onChanged }: {
     request: AdminAccountRequest
     activeGroups: AdminGroup[]
     onApproved: (response: ApproveResponse) => void
     onIssued: (invite: InviteIssued) => void
-    /** The queue should be read again. */
-    onChanged: () => void
+    /** The queue should be read again; nothing the page is showing is withdrawn. */
+    onReload: () => void
+    /** This request was declined or its invite link revoked: the queue should be read again, and `message` said. */
+    onChanged: (message: string) => void
 }) {
     const [open, setOpen] = useState<"approve" | "decline" | null>(null)
     const [note, setNote] = useState("")
@@ -73,15 +75,16 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
         setOpen((current) => (current === next ? null : next))
     }
 
-    async function guarded(work: () => Promise<void>, refresh: boolean) {
+    async function guarded(work: () => Promise<void>, done: () => void) {
+        if (busy) return
         setError(null)
         setBusy(true)
         try {
             await work()
-            if (refresh) onChanged()
+            done()
         } catch (caught) {
             setError(caught instanceof AuthApiError ? refusalMessage(caught) : "Could not reach the archive. Try again.")
-            if (caught instanceof AuthApiError && (caught.code === "account_request_not_pending" || caught.code === "account_request_not_found")) onChanged()
+            if (caught instanceof AuthApiError && (caught.code === "account_request_not_pending" || caught.code === "account_request_not_found")) onReload()
         } finally {
             setBusy(false)
         }
@@ -89,12 +92,13 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
 
     function handleDecline(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
-        void guarded(() => declineAccountRequest(request.request_ref, note.trim() === "" ? undefined : note.trim()), true)
+        void guarded(() => declineAccountRequest(request.request_ref, note.trim() === "" ? undefined : note.trim()), () => onChanged("Request declined."))
     }
 
     return (
         <article className="queue-card" aria-labelledby={headingId}>
-            <h3 id={headingId}>Request {request.request_ref}</h3>
+            <h3 id={headingId}>Request submitted {day(request.created_at)}</h3>
+            <p className="queue-ref">Reference <code>{request.request_ref}</code></p>
             <dl className="admin-facts">
                 <Fact term="Username requested (as typed)">{request.requested_username}</Fact>
                 <Fact term="Name (as typed)">{request.full_name}</Fact>
@@ -105,6 +109,7 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
                 <Fact term="Group chosen from the list">{request.requested_group?.name}</Fact>
                 <Fact term="Proposed group (as typed)">{request.proposed_group_name}</Fact>
                 <Fact term="Submitted">{day(request.created_at)}</Fact>
+                <Fact term="Last submitted">{request.submit_count > 1 && request.last_submitted_at ? day(request.last_submitted_at) : null}</Fact>
                 <Fact term="Decided">{request.decided_at ? day(request.decided_at) : null}</Fact>
                 <Fact term="Decided by">{request.decided_by_username}</Fact>
                 <Fact term="Note on the decision (as typed by a maintainer)">{request.decision_note}</Fact>
@@ -114,8 +119,8 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
             </dl>
 
             {checks.length > 0 && (
-                <ul className="queue-flags" aria-label={`Checks on request ${request.request_ref}`}>
-                    {checks.map((text) => <li key={text}>{text}</li>)}
+                <ul className="queue-flags" aria-label="Checks on this request">
+                    {checks.map((text, index) => <li key={index}>{text}</li>)}
                 </ul>
             )}
 
@@ -132,16 +137,16 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
                             request={request}
                             activeGroups={activeGroups}
                             onApproved={onApproved}
-                            onStale={onChanged}
+                            onStale={onReload}
                         />
                     )}
                     {open === "decline" && (
-                        <form className="auth-form queue-form" aria-label={`Decline request ${request.request_ref}`} onSubmit={handleDecline}>
+                        <form className="auth-form queue-form" aria-label="Decline this request" onSubmit={handleDecline}>
                             <div className="auth-field">
                                 <label htmlFor={`${headingId}-note`}>Note for maintainers (not sent to the requester)</label>
                                 <textarea id={`${headingId}-note`} rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
                             </div>
-                            <button type="submit" className="auth-submit" aria-busy={busy} disabled={busy}>Confirm decline</button>
+                            <button type="submit" className="auth-submit" aria-busy={busy} aria-disabled={busy || undefined}>Confirm decline</button>
                         </form>
                     )}
                 </>
@@ -150,15 +155,15 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
             {request.status === "approved" && request.created_username && request.invite_status !== "redeemed" && (
                 <div className="queue-actions">
                     <button
-                        type="button" className="api-key-revoke" disabled={busy}
-                        onClick={() => void guarded(async () => onIssued(await reissueInvite(request.created_username!)), true)}
+                        type="button" className="api-key-revoke" aria-disabled={busy || undefined}
+                        onClick={() => void guarded(async () => onIssued(await reissueInvite(request.created_username!)), onReload)}
                     >
                         Issue a new invite link
                     </button>
                     {request.invite_status === "live" && (
                         <button
-                            type="button" className="api-key-revoke" disabled={busy}
-                            onClick={() => void guarded(() => revokeInvite(request.created_username!), true)}
+                            type="button" className="api-key-revoke" aria-disabled={busy || undefined}
+                            onClick={() => void guarded(() => revokeInvite(request.created_username!), () => onChanged("Invite link revoked."))}
                         >
                             Revoke link
                         </button>

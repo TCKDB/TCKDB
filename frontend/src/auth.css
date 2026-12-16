@@ -518,3 +518,43 @@
     gap: .25rem;
     margin: 0 0 1.5rem;
 }
+
+/* What to do next, under the alert that says a link or a request was refused. */
+.auth-followup {
+    margin-top: var(--s-4);
+}
+
+/* A button that does a small thing in the page and reads like the links beside it. */
+.auth-link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--accent-underline);
+    cursor: pointer;
+}
+
+.auth-link-button:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+/* The shown-once warning sits clear of the link box above it. */
+.api-key-reveal-value + p {
+    margin-top: .75rem;
+}
+
+.api-key-reveal:focus {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.api-key-reveal h2 {
+    margin: 0 0 .5rem;
+    color: var(--ink);
+    font: var(--type-heading-3-font);
+    letter-spacing: var(--type-heading-3-tracking);
+    overflow-wrap: anywhere;
+}

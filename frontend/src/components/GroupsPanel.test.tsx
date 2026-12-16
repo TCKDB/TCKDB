@@ -3,6 +3,7 @@ import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { MemoryRouter, useLocation } from "react-router-dom"
 import { GroupsPanel } from "./GroupsPanel"
 import { expectNoAxeViolations } from "../test/axe"
 import { adminGroup, notFound, page, refusal } from "../test/accountRequestFixtures"
@@ -49,18 +50,32 @@ const GROUPS = [
     adminGroup({ group_ref: "grp_old", name: "Old group", status: "merged", merged_into_ref: "grp_blue", member_count: 0 }),
 ]
 
+function Where() {
+    const location = useLocation()
+    return <span data-testid="where">{location.pathname + location.search}</span>
+}
+
+function renderPanel(search = "") {
+    return render(
+        <MemoryRouter initialEntries={[`/admin/account-requests?view=groups${search}`]}>
+            <GroupsPanel />
+            <Where />
+        </MemoryRouter>,
+    )
+}
+
 const groupCard = (name: string) => screen.findByRole("article", { name })
 
 describe("the group list", () => {
     it("lists each group with its status, members, what it was merged into and who made it", async () => {
         backend(GROUPS)
-        render(<GroupsPanel />)
+        renderPanel()
         const green = await groupCard("Green group")
         expect(within(green).getByText("3")).toBeInTheDocument()
         expect(within(green).getByText("boss")).toBeInTheDocument()
         expect(within(green).getByText("Combustion modelling")).toBeInTheDocument()
         const old = await groupCard("Old group")
-        expect(within(old).getByText(/merged into/i)).toBeInTheDocument()
+        expect(within(old).getByText("Merged into", { selector: "dt" })).toBeInTheDocument()
         expect(within(old).getByText("Blue group")).toBeInTheDocument()
         // A merged group is closed: nothing to edit.
         expect(within(old).queryByRole("button")).not.toBeInTheDocument()
@@ -69,12 +84,31 @@ describe("the group list", () => {
     it("narrows by status through the archive's filter", async () => {
         const { reads } = backend(GROUPS)
         const user = userEvent.setup()
-        render(<GroupsPanel />)
+        renderPanel()
         await groupCard("Green group")
-        await user.selectOptions(screen.getByLabelText("Show"), "Retired")
+        await user.selectOptions(screen.getByLabelText("Show groups"), "Retired")
         await waitFor(() => expect(reads).toContain("retired"))
         await waitFor(() => expect(screen.queryByRole("article", { name: "Green group" })).not.toBeInTheDocument())
         expect(screen.getByText(/no groups/i)).toBeInTheDocument()
+        // The filter is in the address, so a reload or a shared link keeps it.
+        expect(screen.getByTestId("where")).toHaveTextContent("/admin/account-requests?view=groups&group_status=retired")
+    })
+
+    it("opens already narrowed when the address carries the filter, and reads the status as a word", async () => {
+        const { reads } = backend(GROUPS)
+        renderPanel("&group_status=merged")
+        const old = await groupCard("Old group")
+        expect(screen.getByLabelText("Show groups")).toHaveValue("merged")
+        expect(within(old).getByText("Merged into another group", { selector: "dd" })).toBeInTheDocument()
+        expect(screen.queryByRole("article", { name: "Green group" })).not.toBeInTheDocument()
+        expect(reads[0]).toBe("merged")
+    })
+
+    it("ignores a filter value it does not know", async () => {
+        backend(GROUPS)
+        renderPanel("&group_status=bogus")
+        await groupCard("Green group")
+        expect(screen.getByLabelText("Show groups")).toHaveValue("")
     })
 })
 
@@ -82,7 +116,7 @@ describe("adding a group", () => {
     it("sends the name, and the description only when given, then lists the group again", async () => {
         const { sent, reads } = backend(GROUPS)
         const user = userEvent.setup()
-        render(<GroupsPanel />)
+        renderPanel()
         await groupCard("Green group")
         const before = reads.length
         await user.type(screen.getByLabelText("Group name"), "New group")
@@ -100,7 +134,7 @@ describe("adding a group", () => {
     it("409 group_name_taken is shown on the name field and what was typed stays", async () => {
         backend(GROUPS, { create: () => refusal(409, "group_name_taken", "A group with this name exists; names are compared ignoring case.") })
         const user = userEvent.setup()
-        render(<GroupsPanel />)
+        renderPanel()
         await groupCard("Green group")
         await user.type(screen.getByLabelText("Group name"), "green group")
         await user.click(screen.getByRole("button", { name: "Add group" }))
@@ -108,6 +142,17 @@ describe("adding a group", () => {
         await waitFor(() => expect(field).toHaveAttribute("aria-invalid", "true"))
         expect(field).toHaveAccessibleDescription(/A group with this name exists/)
         expect(field).toHaveValue("green group")
+        expect(field).toHaveFocus()
+    })
+
+    it("says the group was added", async () => {
+        backend(GROUPS)
+        const user = userEvent.setup()
+        renderPanel()
+        await groupCard("Green group")
+        await user.type(screen.getByLabelText("Group name"), "New group")
+        await user.click(screen.getByRole("button", { name: "Add group" }))
+        await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Group added."))
     })
 })
 
@@ -121,7 +166,7 @@ describe("editing a group", () => {
     it("PATCHes only what changed: a new name alone", async () => {
         const { sent } = backend(GROUPS)
         const user = userEvent.setup()
-        render(<GroupsPanel />)
+        renderPanel()
         const green = await openEdit(user)
         const name = within(green).getByLabelText("Name")
         expect(name).toHaveValue("Green group")
@@ -134,19 +179,36 @@ describe("editing a group", () => {
     it("clears the description with null, and sends no name when the name is unchanged", async () => {
         const { sent } = backend(GROUPS)
         const user = userEvent.setup()
-        render(<GroupsPanel />)
+        renderPanel()
         const green = await openEdit(user)
         await user.clear(within(green).getByLabelText("Description (optional)"))
         await user.click(within(green).getByRole("button", { name: "Save changes" }))
         await waitFor(() => expect(sent).toEqual([{ method: "PATCH", path: "/groups/grp_green", body: { description: null } }]))
     })
 
-    it("cannot be saved while nothing has changed", async () => {
+    it("says what is missing when saved with nothing changed, sends nothing and focuses the name", async () => {
+        const { sent } = backend(GROUPS)
+        const user = userEvent.setup()
+        renderPanel()
+        const green = await openEdit(user)
+        const save = within(green).getByRole("button", { name: "Save changes" })
+        expect(save).toBeEnabled()
+        await user.click(save)
+        const name = within(green).getByLabelText("Name")
+        expect(name).toHaveAccessibleDescription("Change the name or the description first.")
+        expect(name).toHaveFocus()
+        expect(sent).toEqual([])
+    })
+
+    it("says the group was saved, and puts focus on the group", async () => {
         backend(GROUPS)
         const user = userEvent.setup()
-        render(<GroupsPanel />)
+        renderPanel()
         const green = await openEdit(user)
-        expect(within(green).getByRole("button", { name: "Save changes" })).toBeDisabled()
+        await user.type(within(green).getByLabelText("Name"), " two")
+        await user.click(within(green).getByRole("button", { name: "Save changes" }))
+        await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Group saved."))
+        expect(within(green).getByRole("heading", { name: /Green group/ })).toHaveFocus()
     })
 
     it.each([
@@ -155,7 +217,7 @@ describe("editing a group", () => {
     ])("409 %s is shown on the form", async (code, sentence) => {
         backend(GROUPS, { patch: () => refusal(409, code, sentence) })
         const user = userEvent.setup()
-        render(<GroupsPanel />)
+        renderPanel()
         const green = await openEdit(user)
         await user.type(within(green).getByLabelText("Name"), " two")
         await user.click(within(green).getByRole("button", { name: "Save changes" }))
@@ -169,7 +231,7 @@ describe("retiring and merging", () => {
     it("retire asks first, then posts, and lists again", async () => {
         const { sent, reads } = backend(GROUPS)
         const user = userEvent.setup()
-        render(<GroupsPanel />)
+        renderPanel()
         const blue = await groupCard("Blue group")
         const before = reads.length
         await user.click(within(blue).getByRole("button", { name: "Retire" }))
@@ -182,7 +244,7 @@ describe("retiring and merging", () => {
     it("409 group_has_members is shown on the group", async () => {
         backend(GROUPS, { retire: () => refusal(409, "group_has_members", "The group still has members; move or remove them first.") })
         const user = userEvent.setup()
-        render(<GroupsPanel />)
+        renderPanel()
         const green = await groupCard("Green group")
         await user.click(within(green).getByRole("button", { name: "Retire" }))
         await user.click(within(green).getByRole("button", { name: "Confirm retire" }))
@@ -192,12 +254,17 @@ describe("retiring and merging", () => {
     it("merge needs a target, offers only other active groups, and sends into_group_ref", async () => {
         const { sent } = backend(GROUPS)
         const user = userEvent.setup()
-        render(<GroupsPanel />)
+        renderPanel()
         const green = await groupCard("Green group")
         await user.click(within(green).getByRole("button", { name: "Merge into another group" }))
         const submit = within(green).getByRole("button", { name: "Merge group" })
-        expect(submit).toBeDisabled()
         const select = within(green).getByLabelText("Merge into")
+        // Nothing chosen yet: the button still answers, and says what is needed.
+        expect(submit).toBeEnabled()
+        await user.click(submit)
+        expect(select).toHaveAccessibleDescription("Choose a group to merge into.")
+        expect(select).toHaveFocus()
+        expect(sent).toEqual([])
         expect(within(select).queryByRole("option", { name: "Green group" })).not.toBeInTheDocument()
         expect(within(select).queryByRole("option", { name: "Old group" })).not.toBeInTheDocument()
         await user.selectOptions(select, "Blue group")
@@ -212,7 +279,7 @@ describe("retiring and merging", () => {
     ])("409/404 %s is shown on the merge choice", async (code, sentence) => {
         backend(GROUPS, { merge: () => code === "group_not_found" ? notFound(code, "group not found (group_ref='grp_blue')") : refusal(409, code, sentence) })
         const user = userEvent.setup()
-        render(<GroupsPanel />)
+        renderPanel()
         const green = await groupCard("Green group")
         await user.click(within(green).getByRole("button", { name: "Merge into another group" }))
         await user.selectOptions(within(green).getByLabelText("Merge into"), "Blue group")
@@ -227,7 +294,7 @@ describe("accessibility", () => {
     it("has no axe violations in the list, the edit form and the merge form", async () => {
         backend(GROUPS)
         const user = userEvent.setup()
-        const { container } = render(<GroupsPanel />)
+        const { container } = renderPanel()
         const green = await groupCard("Green group")
         await expectNoAxeViolations(container)
         await user.click(within(green).getByRole("button", { name: "Rename or edit" }))

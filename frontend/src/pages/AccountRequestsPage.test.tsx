@@ -30,6 +30,8 @@ function backend(options: {
     declined?: Row[]
     groups?: Row[]
     approve?: (ref: string) => Response | undefined
+    /** The link each approval hands back, when a test needs them told apart. */
+    approvedAs?: (ref: string) => Record<string, unknown>
     decline?: (ref: string) => Response | undefined
     reissue?: (username: string) => Response | undefined
     revoke?: (username: string) => Response | undefined
@@ -64,7 +66,7 @@ function backend(options: {
             const moved = rows.pending.find((r) => r.request_ref === ref)
             rows.pending = rows.pending.filter((r) => r.request_ref !== ref)
             if (moved) rows.approved.push({ ...moved, status: "approved", created_username: String(moved.requested_username), invite_status: "live" })
-            return HttpResponse.json(approveResponse({ request_ref: ref }), { status: 201, headers: { "Cache-Control": "no-store" } })
+            return HttpResponse.json(approveResponse({ request_ref: ref, ...options.approvedAs?.(ref) }), { status: 201, headers: { "Cache-Control": "no-store" } })
         }),
         http.post("/api/v1/admin/account-requests/:ref/decline", async ({ params, request }) => {
             const ref = String(params.ref)
@@ -101,7 +103,13 @@ function renderPage(search = "") {
     )
 }
 
-const card = (ref: string) => screen.findByRole("article", { name: `Request ${ref}` })
+// A card is found by the reference it prints under its heading; the heading itself says when it was submitted.
+const cardOf = (ref: string) => screen.queryByText(ref, { selector: ".queue-ref code" })?.closest("article") ?? null
+const card = (ref: string) => waitFor(() => {
+    const found = cardOf(ref)
+    if (found === null) throw new Error(`no card for ${ref}`)
+    return found
+})
 
 describe("who can open the queue", () => {
     it("sends a signed-out visitor to sign-in, and asks the archive for nothing", async () => {
@@ -148,7 +156,7 @@ describe("the pending list", () => {
         }
         expect(within(article).getByText(planted.byKey.orcid[0]).closest("dd")?.previousElementSibling).toHaveTextContent(/not verified/i)
         expect(within(article).queryByRole("link")).not.toBeInTheDocument()
-        expect(within(article).getByText(/2026-02-01/)).toBeInTheDocument()
+        expect(within(article).getByText("2026-02-01", { selector: "dd" })).toBeInTheDocument()
     })
 
     it("names the group a request chose from the list, in the list's own wording", async () => {
@@ -175,7 +183,8 @@ describe("the pending list", () => {
         expect(within(article).getByText(/account already records this ORCID iD/i)).toBeInTheDocument()
         expect(within(article).getByText(/another request carries the same ORCID iD/i)).toBeInTheDocument()
         expect(within(article).getByText(/account already has the requested username/i)).toBeInTheDocument()
-        expect(within(article).getByText(/areq_old/)).toHaveTextContent(/declined/)
+        expect(within(article).getByText(/earlier request from the same address or ORCID iD was declined on 2026-01-02/i)).toBeInTheDocument()
+        expect(within(article).queryByText(/areq_old/)).not.toBeInTheDocument()
         expect(within(article).getByText(/submitted 3 times/i)).toBeInTheDocument()
     })
 
@@ -215,7 +224,7 @@ describe("approving", () => {
         expect(reveal).toHaveTextContent(/does not send email/i)
         expect(reveal).toHaveTextContent(/do not open it yourself/i)
         // The approved request has left the pending list.
-        await waitFor(() => expect(screen.queryByRole("article", { name: "Request areq_one" })).not.toBeInTheDocument())
+        await waitFor(() => expect(cardOf("areq_one")).not.toBeInTheDocument())
     })
 
     it("forgets the token on dismiss, on a tab change and on unmount, and never stores it", async () => {
@@ -287,9 +296,14 @@ describe("approving", () => {
             await openApprove(user)
             await user.click(screen.getByRole("radio", { name: "Merge into an existing group" }))
             const submit = screen.getByRole("button", { name: "Approve and create account" })
-            expect(submit).toBeDisabled()
-            await user.selectOptions(screen.getByLabelText("Merge into"), "Blue group")
-            expect(submit).toBeEnabled()
+            // The button stays live; asking with no group chosen says what is missing and sends nothing.
+            await user.click(submit)
+            const select = screen.getByLabelText("Merge into")
+            expect(select).toHaveAccessibleDescription("Choose a group to merge into.")
+            expect(select).toHaveFocus()
+            expect(calls.approve).toEqual([])
+            await user.selectOptions(select, "Blue group")
+            expect(select).not.toHaveAttribute("aria-invalid")
             await user.click(submit)
             await screen.findByRole("region", { name: /invite link/i })
             expect(calls.approve[0].body).toEqual({ group_action: "merge_proposed", group_ref: "grp_blue" })
@@ -344,7 +358,9 @@ describe("approving", () => {
             const field = await screen.findByLabelText(/^Username/)
             await waitFor(() => expect(field).toHaveAttribute("aria-invalid", "true"))
             expect(field).toHaveAccessibleDescription(/That username is already in use/)
-            expect(screen.getByRole("article", { name: "Request areq_one" })).toBeInTheDocument()
+            // Focus is on the control the refusal named, so the sentence is read to someone who cannot see it.
+            expect(field).toHaveFocus()
+            expect(cardOf("areq_one")).toBeInTheDocument()
             expect(screen.queryByRole("region", { name: /invite link/i })).not.toBeInTheDocument()
         })
 
@@ -357,7 +373,7 @@ describe("approving", () => {
             await submit(user)
             const alert = await screen.findByRole("alert")
             expect(alert).toHaveTextContent(sentence)
-            expect(screen.getByRole("article", { name: "Request areq_one" })).toBeInTheDocument()
+            expect(cardOf("areq_one")).toBeInTheDocument()
         })
 
         it("409 group_name_taken goes on the accepted name", async () => {
@@ -425,6 +441,170 @@ describe("approving", () => {
     })
 })
 
+describe("answering the proposal", () => {
+    it("asks for an answer rather than leaving the button dead, and focuses the choice", async () => {
+        const { calls } = backend({ pending: [proposalRequest()] })
+        const user = userEvent.setup()
+        renderPage()
+        await user.click(within(await card("areq_two")).getByRole("button", { name: "Approve" }))
+        const submit = screen.getByRole("button", { name: "Approve and create account" })
+        expect(submit).toBeEnabled()
+        await user.click(submit)
+        const group = screen.getByRole("radiogroup", { name: "Answer to the proposed group" })
+        expect(group).toHaveAccessibleDescription("Choose how to answer the proposed group.")
+        expect(within(group).getAllByRole("radio")[0]).toHaveFocus()
+        expect(calls.approve).toEqual([])
+    })
+})
+
+describe("the card", () => {
+    it("is headed by when the request was submitted, with the reference as a quiet line below", async () => {
+        backend()
+        renderPage()
+        const article = await card("areq_one")
+        expect(within(article).getByRole("heading", { name: "Request submitted 2026-02-01" })).toBeInTheDocument()
+        expect(article).toHaveAccessibleName("Request submitted 2026-02-01")
+        expect(within(article).getByText("areq_one").closest("p")).toHaveClass("queue-ref")
+    })
+
+    it("shows when a repeated request was last submitted", async () => {
+        backend({ pending: [adminRequest({ submit_count: 3, last_submitted_at: "2026-03-09T08:00:00" })] })
+        renderPage()
+        const article = await card("areq_one")
+        expect(within(article).getByText("Last submitted").nextElementSibling).toHaveTextContent("2026-03-09")
+    })
+
+    it("does not show a last-submitted date for a request sent once", async () => {
+        backend({ pending: [adminRequest({ submit_count: 1, last_submitted_at: "2026-02-01T10:30:00" })] })
+        renderPage()
+        const article = await card("areq_one")
+        expect(within(article).queryByText("Last submitted")).not.toBeInTheDocument()
+    })
+})
+
+describe("the invite links on screen", () => {
+    const two = () => [
+        adminRequest({ request_ref: "areq_a", requested_username: "ada.l", created_at: "2026-02-01T10:30:00" }),
+        adminRequest({ request_ref: "areq_b", requested_username: "grace", created_at: "2026-02-02T10:30:00" }),
+    ]
+    const linkAs = (ref: string) => ({ username: ref === "areq_a" ? "ada.l" : "grace", invite: { token: `tckinv_${ref}`, expires_at: "2026-02-15T10:30:00" } })
+
+    async function approve(user: ReturnType<typeof userEvent.setup>, ref: string) {
+        const article = await card(ref)
+        await user.click(within(article).getByRole("button", { name: "Approve" }))
+        await user.click(within(article).getByRole("button", { name: "Approve and create account" }))
+    }
+
+    it("takes focus when it appears, so it is read out and found", async () => {
+        backend({ pending: two(), approvedAs: linkAs })
+        const user = userEvent.setup()
+        renderPage()
+        await approve(user, "areq_a")
+        const reveal = await screen.findByRole("region", { name: "Invite link for ada.l" })
+        await waitFor(() => expect(reveal).toHaveFocus())
+    })
+
+    it("keeps the first link when a second request is approved, and focuses the new one", async () => {
+        backend({ pending: two(), approvedAs: linkAs })
+        const user = userEvent.setup()
+        renderPage()
+        await approve(user, "areq_a")
+        await screen.findByRole("region", { name: "Invite link for ada.l" })
+        await approve(user, "areq_b")
+        const second = await screen.findByRole("region", { name: "Invite link for grace" })
+        await waitFor(() => expect(second).toHaveFocus())
+        const first = screen.getByRole("region", { name: "Invite link for ada.l" })
+        expect(within(first).getByText(`${window.location.origin}/invite#tckinv_areq_a`)).toBeInTheDocument()
+        expect(within(second).getByText(`${window.location.origin}/invite#tckinv_areq_b`)).toBeInTheDocument()
+    })
+
+    it("hides one link without hiding the other, and puts focus back on the list heading", async () => {
+        backend({ pending: two(), approvedAs: linkAs })
+        const user = userEvent.setup()
+        renderPage()
+        await approve(user, "areq_a")
+        await screen.findByRole("region", { name: "Invite link for ada.l" })
+        await approve(user, "areq_b")
+        const second = await screen.findByRole("region", { name: "Invite link for grace" })
+        await user.click(within(second).getByRole("button", { name: "Hide this link" }))
+        expect(screen.queryByRole("region", { name: "Invite link for grace" })).not.toBeInTheDocument()
+        expect(screen.getByRole("region", { name: "Invite link for ada.l" })).toBeInTheDocument()
+        expect(screen.getByRole("heading", { name: "Pending requests" })).toHaveFocus()
+    })
+
+    it("goes when another request is declined, whether or not the queue is read again", async () => {
+        backend({ pending: two(), approvedAs: linkAs })
+        const user = userEvent.setup()
+        renderPage()
+        await approve(user, "areq_a")
+        await screen.findByRole("region", { name: "Invite link for ada.l" })
+        await user.click(within(await card("areq_b")).getByRole("button", { name: "Decline" }))
+        await user.click(screen.getByRole("button", { name: "Confirm decline" }))
+        await waitFor(() => expect(cardOf("areq_b")).not.toBeInTheDocument())
+        expect(screen.queryByRole("region", { name: /invite link/i })).not.toBeInTheDocument()
+        expect(document.body.textContent).not.toContain("tckinv_areq_a")
+    })
+
+    it("stays when the queue is read again after the approval that produced it", async () => {
+        const { calls } = backend({ pending: two(), approvedAs: linkAs })
+        const user = userEvent.setup()
+        renderPage()
+        await card("areq_a")
+        const before = calls.queueReads.length
+        await approve(user, "areq_a")
+        await waitFor(() => expect(calls.queueReads.length).toBeGreaterThan(before))
+        await waitFor(() => expect(cardOf("areq_a")).not.toBeInTheDocument())
+        expect(screen.getByRole("region", { name: "Invite link for ada.l" })).toBeInTheDocument()
+    })
+
+    it("replaces an earlier link for the same account when a new one is issued", async () => {
+        backend({ approved: [adminRequest({ status: "approved", created_username: "newperson", invite_status: "live" })] })
+        const user = userEvent.setup()
+        renderPage("?status=approved")
+        const article = await card("areq_one")
+        await user.click(within(article).getByRole("button", { name: "Issue a new invite link" }))
+        await screen.findByRole("region", { name: "Invite link for newperson" })
+        await user.click(within(article).getByRole("button", { name: "Issue a new invite link" }))
+        await waitFor(() => expect(screen.getAllByRole("region", { name: "Invite link for newperson" })).toHaveLength(1))
+    })
+
+    it("reads the groups again after an approval, so a group it created is offered on the other cards", async () => {
+        const groups = [adminGroup()]
+        backend({ pending: [proposalRequest(), adminRequest({ request_ref: "areq_b", requested_username: "other" })], groups, approvedAs: linkAs })
+        const user = userEvent.setup()
+        renderPage()
+        await user.click(within(await card("areq_b")).getByRole("button", { name: "Approve" }))
+        expect(screen.queryByRole("checkbox", { name: "Fresh group" })).not.toBeInTheDocument()
+        groups.push(adminGroup({ group_ref: "grp_fresh", name: "Fresh group", member_count: 1 }))
+        await user.click(within(await card("areq_two")).getByRole("button", { name: "Approve" }))
+        await user.click(screen.getByRole("radio", { name: "Accept the proposal as a new group" }))
+        await user.click(within(await card("areq_two")).getByRole("button", { name: "Approve and create account" }))
+        await waitFor(() => expect(screen.getByRole("checkbox", { name: "Fresh group" })).toBeInTheDocument())
+    })
+})
+
+describe("saying what an action did", () => {
+    it("announces a decline in a polite status region and puts focus on the list heading", async () => {
+        backend()
+        const user = userEvent.setup()
+        renderPage()
+        await user.click(within(await card("areq_one")).getByRole("button", { name: "Decline" }))
+        await user.click(screen.getByRole("button", { name: "Confirm decline" }))
+        await waitFor(() => expect(screen.getByText("Request declined.")).toBeInTheDocument())
+        expect(screen.getByText("Request declined.")).toHaveAttribute("role", "status")
+        expect(screen.getByRole("heading", { name: "Pending requests" })).toHaveFocus()
+    })
+
+    it("announces a revoked link", async () => {
+        backend({ approved: [adminRequest({ status: "approved", created_username: "newperson", invite_status: "live" })] })
+        const user = userEvent.setup()
+        renderPage("?status=approved")
+        await card("areq_one")
+        await user.click(screen.getByRole("button", { name: "Revoke link" }))
+        await waitFor(() => expect(screen.getByText("Invite link revoked.")).toHaveAttribute("role", "status"))
+    })
+})
+
 describe("declining", () => {
     it("sends the note, says it is not sent to the requester, and the row leaves the list", async () => {
         const { calls } = backend()
@@ -436,7 +616,7 @@ describe("declining", () => {
         await user.type(note, "Not a TCKDB group")
         await user.click(screen.getByRole("button", { name: "Confirm decline" }))
 
-        await waitFor(() => expect(screen.queryByRole("article", { name: "Request areq_one" })).not.toBeInTheDocument())
+        await waitFor(() => expect(cardOf("areq_one")).not.toBeInTheDocument())
         expect(calls.decline).toEqual([{ ref: "areq_one", body: { note: "Not a TCKDB group" } }])
     })
 
@@ -514,7 +694,7 @@ describe("the approved tab", () => {
         const user = userEvent.setup()
         renderPage("?status=approved")
         const readsBefore = () => calls.queueReads.length
-        await screen.findByRole("article", { name: "Request areq_one" })
+        await card("areq_one")
         const before = readsBefore()
         await user.click(screen.getByRole("button", { name: "Revoke link" }))
         await waitFor(() => expect(calls.revoke).toEqual(["newperson"]))

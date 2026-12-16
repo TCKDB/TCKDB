@@ -1,8 +1,9 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { approveAccountRequest } from "../api/adminAccountsApi"
 import { AuthApiError } from "../api/authApi"
 import { FieldRefusalError, refusalMessage } from "../api/fieldRefusal"
+import { useFocusInvalid } from "../hooks/useFocusInvalid"
 import { FieldError } from "./FieldError"
 import type { AdminAccountRequest, AdminGroup, ApproveBody, ApproveResponse, GroupAction } from "../types/accountRequests"
 
@@ -70,12 +71,24 @@ export function ApproveRequestForm({ request, activeGroups, onApproved, onStale 
 
     const id = `approve-${request.request_ref}`
     const action: GroupAction | null = proposes ? choice : "use_requested"
-    const incomplete = action === null || (action === "merge_proposed" && mergeInto === "")
+    const formRef = useRef<HTMLFormElement>(null)
+    const focusInvalid = useFocusInvalid(formRef)
     const extraChoices = activeGroups.filter((g) => g.group_ref !== request.requested_group?.group_ref)
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
-        if (action === null || incomplete) return
+        if (submitting) return
+        // Say what is missing rather than leaving the button dead.
+        if (action === null) {
+            setErrors({ groupAction: "Choose how to answer the proposed group." })
+            focusInvalid()
+            return
+        }
+        if (action === "merge_proposed" && mergeInto === "") {
+            setErrors({ group: "Choose a group to merge into." })
+            focusInvalid()
+            return
+        }
         const body: ApproveBody = { group_action: action }
         if (username.trim() !== "") body.username = username.trim()
         if (action === "accept_proposed" && acceptedName.trim() !== "") body.accepted_name = acceptedName.trim()
@@ -88,6 +101,7 @@ export function ApproveRequestForm({ request, activeGroups, onApproved, onStale 
         } catch (caught) {
             const placed = placeRefusal(caught, action)
             setErrors(placed.errors)
+            focusInvalid()
             if (placed.stale) onStale()
         } finally {
             setSubmitting(false)
@@ -95,7 +109,7 @@ export function ApproveRequestForm({ request, activeGroups, onApproved, onStale 
     }
 
     return (
-        <form className="auth-form queue-form" aria-label={`Approve request ${request.request_ref}`} onSubmit={handleSubmit} noValidate>
+        <form ref={formRef} className="auth-form queue-form" aria-label="Approve this request" onSubmit={handleSubmit} noValidate>
             {errors.form && <p className="auth-error" role="alert">{errors.form}</p>}
 
             <div className="auth-field">
@@ -155,7 +169,7 @@ export function ApproveRequestForm({ request, activeGroups, onApproved, onStale 
                                 id={`${id}-merge`} value={mergeInto}
                                 aria-invalid={errors.group ? true : undefined}
                                 aria-describedby={errors.group ? `${id}-merge-error` : undefined}
-                                onChange={(event) => setMergeInto(event.target.value)}
+                                onChange={(event) => { setMergeInto(event.target.value); setErrors((previous) => ({ ...previous, group: undefined })) }}
                             >
                                 <option value="">Choose a group</option>
                                 {activeGroups.map((g) => <option key={g.group_ref} value={g.group_ref}>{g.name}</option>)}
@@ -183,7 +197,7 @@ export function ApproveRequestForm({ request, activeGroups, onApproved, onStale 
                 </fieldset>
             )}
 
-            <button type="submit" className="auth-submit" aria-busy={submitting} disabled={submitting || incomplete}>
+            <button type="submit" className="auth-submit" aria-busy={submitting} aria-disabled={submitting || undefined}>
                 Approve and create account
             </button>
         </form>

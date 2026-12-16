@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { Link } from "react-router-dom"
 import "../auth.css"
@@ -8,6 +8,7 @@ import { FieldRefusalError, FORM_LEVEL, refusalMessage, retryAdvice } from "../a
 import { fetchAccountRegistration } from "../api/metaApi"
 import { FieldError } from "../components/FieldError"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { useFocusInvalid } from "../hooks/useFocusInvalid"
 import type { AccountRegistration, AccountRequestBody, PublicGroup } from "../types/accountRequests"
 
 type GroupMode = "pick" | "propose"
@@ -55,6 +56,9 @@ export default function RequestAccountPage() {
     const [formError, setFormError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
     const [received, setReceived] = useState(false)
+    const formRef = useRef<HTMLFormElement>(null)
+    const receivedRef = useRef<HTMLHeadingElement>(null)
+    const focusInvalid = useFocusInvalid(formRef)
 
     const loadGroups = useCallback(async () => {
         try {
@@ -70,6 +74,9 @@ export default function RequestAccountPage() {
             setMode("propose")
         }
     }, [])
+
+    // The form is replaced by the confirmation; focus follows it, so a keyboard user does not restart at the top.
+    useEffect(() => { if (received) receivedRef.current?.focus() }, [received])
 
     useEffect(() => {
         let cancelled = false
@@ -91,6 +98,7 @@ export default function RequestAccountPage() {
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
+        if (submitting) return
         setFormError(null)
         setFieldErrors({})
         setGroupError(null)
@@ -98,6 +106,7 @@ export default function RequestAccountPage() {
         const choice = mode === "pick" ? groupRef : proposed.trim()
         if (choice === "") {
             setGroupError("Choose a group from the list, or propose a new one.")
+            focusInvalid()
             return
         }
         const body: AccountRequestBody = {
@@ -134,6 +143,7 @@ export default function RequestAccountPage() {
             } else {
                 setFormError(formMessage(caught))
             }
+            focusInvalid()
         } finally {
             setSubmitting(false)
         }
@@ -182,7 +192,7 @@ export default function RequestAccountPage() {
                 {breadcrumb}
                 <h1>Request an account</h1>
                 <div className="auth-notice" role="status">
-                    <h2>Request received</h2>
+                    <h2 ref={receivedRef} tabIndex={-1}>Request received</h2>
                     <p>
                         A maintainer will review it. If it is approved, a maintainer will send you an invite link
                         to set your password. TCKDB does not send email, so the link comes from the maintainer.
@@ -235,7 +245,7 @@ export default function RequestAccountPage() {
                 An account lets you upload and mint API keys. A maintainer reads each request. Public reads never need an account.
             </p>
 
-            <form className="auth-form" onSubmit={handleSubmit} noValidate>
+            <form ref={formRef} className="auth-form" onSubmit={handleSubmit} noValidate>
                 {formError && <p className="auth-error" role="alert">{formError}</p>}
 
                 {textField("requested_username", "Username", {
@@ -324,7 +334,7 @@ export default function RequestAccountPage() {
                 </div>
 
                 <div className="auth-actions">
-                    <button type="submit" className="auth-submit" aria-busy={submitting} disabled={submitting}>
+                    <button type="submit" className="auth-submit" aria-busy={submitting} aria-disabled={submitting || undefined}>
                         Request an account
                     </button>
                     <Link className="auth-link" to="/login">Already have an account? Sign in</Link>

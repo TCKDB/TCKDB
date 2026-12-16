@@ -968,3 +968,28 @@
         margin-bottom: var(--s-2);
     }
 }
+
+/* What the last action did, read out politely. Kept in the page when empty so the reader hears it fill. */
+.queue-notice {
+    margin: 0 0 var(--s-3);
+    color: var(--ink-2);
+    font: var(--type-note-font);
+}
+
+.queue-notice:empty { margin: 0; }
+
+/* The request's reference is for cross-checking with the person who sent it; the heading says what the card is. */
+.queue-ref {
+    margin: var(--s-1) 0 var(--s-3);
+    color: var(--muted);
+    font: var(--type-note-font);
+}
+
+.queue-filter {
+    max-width: 22rem;
+}
+
+.api-key-revoke[aria-disabled="true"] {
+    opacity: .7;
+    cursor: wait;
+}

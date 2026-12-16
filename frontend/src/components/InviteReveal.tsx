@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react"
 import { inviteLinkFor } from "../domain/inviteLink"
 import { CopyButton } from "./RefsDisclosure"
 
@@ -7,6 +8,9 @@ import { CopyButton } from "./RefsDisclosure"
  * The token comes from the archive's answer and lives only in the state of the page that holds this: it is not
  * stored, not logged and not part of any query key. Hiding the link, leaving the tab or the page, or reloading
  * discards it, and the archive cannot show it again; a lost link is replaced with a new one.
+ *
+ * It takes focus when it appears and scrolls into view, because the button that produced it is usually further
+ * down the page, and the card holding that button is about to go.
  */
 export function InviteReveal({ username, token, expiresAt, onDismiss }: {
     username: string
@@ -15,11 +19,17 @@ export function InviteReveal({ username, token, expiresAt, onDismiss }: {
     onDismiss: () => void
 }) {
     const link = inviteLinkFor(token)
+    const region = useRef<HTMLElement>(null)
+    useEffect(() => {
+        const element = region.current
+        if (!element) return
+        element.focus({ preventScroll: true })
+        element.scrollIntoView?.({ block: "center" })
+    }, [])
     return (
-        <section className="api-key-reveal" aria-label={`Invite link for ${username}`}>
-            <p>
-                Invite link for <strong>{username}</strong>. It expires {expiresAt.slice(0, 10)}.
-            </p>
+        <section ref={region} tabIndex={-1} className="api-key-reveal" aria-labelledby={`invite-reveal-${username}`}>
+            <h2 id={`invite-reveal-${username}`}>Invite link for {username}</h2>
+            <p>It expires {expiresAt.slice(0, 10)}.</p>
             <div className="api-key-reveal-value">
                 <code>{link}</code>
                 <CopyButton value={link} label="invite link" srLabel="to the clipboard" />

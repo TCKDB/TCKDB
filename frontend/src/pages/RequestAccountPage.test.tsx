@@ -143,6 +143,40 @@ describe("the request form", () => {
         await fillRequired(user)
         await submit(user)
         expect(await screen.findByText(/choose a group from the list, or propose a new one/i)).toBeInTheDocument()
+        // Keyboard and screen-reader users land on the control that is missing.
+        expect(await screen.findByLabelText("Group from the list")).toHaveFocus()
+    })
+
+    it("puts focus on the first refused field after a refused submit, and the submit button never drops it", async () => {
+        backend()
+        capturePost(() => invalid(
+            [["body", "email"], "not a valid email address"],
+            [["body", "orcid"], "not a valid ORCID iD"],
+        ))
+        const user = userEvent.setup()
+        renderPage()
+        await fillRequired(user)
+        await pickGroup(user)
+        const button = screen.getByRole("button", { name: "Request an account" })
+        button.focus()
+        await user.keyboard("{Enter}")
+
+        const email = await screen.findByLabelText(/^Email/)
+        await waitFor(() => expect(email).toHaveFocus())
+        expect(email).toHaveAccessibleDescription(/not a valid email address/)
+        expect(screen.getByRole("button", { name: "Request an account" })).not.toBeDisabled()
+    })
+
+    it("moves focus to the confirmation when the request is received", async () => {
+        backend()
+        capturePost()
+        const user = userEvent.setup()
+        renderPage()
+        await fillRequired(user)
+        await pickGroup(user)
+        await submit(user)
+        const heading = await screen.findByRole("heading", { name: "Request received" })
+        await waitFor(() => expect(heading).toHaveFocus())
     })
 
     it("offers only the proposal when the list is empty", async () => {

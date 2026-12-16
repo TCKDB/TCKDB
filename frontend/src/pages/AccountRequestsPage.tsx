@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, Navigate, useSearchParams } from "react-router-dom"
 import "../auth.css"
 import "../admin.css"
@@ -46,7 +46,10 @@ export default function AccountRequestsPage() {
     const [loadError, setLoadError] = useState<string | null>(null)
     const [activeGroups, setActiveGroups] = useState<AdminGroup[]>([])
     const [groupsError, setGroupsError] = useState(false)
-    const [reveal, setReveal] = useState<Reveal | null>(null)
+    // Every invite link shown and not yet hidden, newest first. A second approval does not replace the first.
+    const [reveals, setReveals] = useState<Reveal[]>([])
+    const [notice, setNotice] = useState("")
+    const queueHeading = useRef<HTMLHeadingElement>(null)
 
     // Bumped to read the queue again after something changed; the list on screen stays until the new one arrives.
     const [reads, setReads] = useState(0)
@@ -57,7 +60,8 @@ export default function AccountRequestsPage() {
     const [shownFor, setShownFor] = useState(current)
     if (shownFor !== current) {
         setShownFor(current)
-        setReveal(null)
+        setReveals([])
+        setNotice("")
         setOffset(0)
         setRequests(null)
     }
@@ -80,7 +84,7 @@ export default function AccountRequestsPage() {
             .then((groups) => { if (!cancelled) { setActiveGroups(groups); setGroupsError(false) } })
             .catch(() => { if (!cancelled) setGroupsError(true) })
         return () => { cancelled = true }
-    }, [isAdmin, view])
+    }, [isAdmin, view, reads])
 
     if (state.status === "loading") return null
     if (state.status === "unreachable") {
@@ -101,12 +105,30 @@ export default function AccountRequestsPage() {
         )
     }
 
-    const showReveal = (username: string, token: string, expiresAt: string) => setReveal({ username, token, expiresAt })
+    // A link for the same account replaces the earlier one: the archive has already withdrawn that one.
+    const showReveal = (username: string, token: string, expiresAt: string) =>
+        setReveals((previous) => [{ username, token, expiresAt }, ...previous.filter((r) => r.username !== username)])
     const onApproved = (response: ApproveResponse) => {
+        setNotice("")
         showReveal(response.username, response.invite.token, response.invite.expires_at)
         load()
     }
-    const onIssued = (invite: InviteIssued) => showReveal(invite.username, invite.token, invite.expires_at)
+    const onIssued = (invite: InviteIssued) => {
+        setNotice("")
+        showReveal(invite.username, invite.token, invite.expires_at)
+    }
+    // Declining, revoking or finding a request already settled: whatever link was on screen belongs to an earlier
+    // answer, so it goes, and the result is said where a screen reader will hear it.
+    const onChanged = (message: string) => {
+        setReveals([])
+        setNotice(message)
+        load()
+        queueHeading.current?.focus()
+    }
+    const hideReveal = (token: string) => {
+        setReveals((previous) => previous.filter((r) => r.token !== token))
+        queueHeading.current?.focus()
+    }
 
     return (
         <section className="admin-page">
@@ -128,15 +150,21 @@ export default function AccountRequestsPage() {
                 ))}
             </nav>
 
-            {reveal && (
-                <InviteReveal username={reveal.username} token={reveal.token} expiresAt={reveal.expiresAt} onDismiss={() => setReveal(null)} />
-            )}
+            {reveals.map((reveal) => (
+                <InviteReveal
+                    key={reveal.token}
+                    username={reveal.username} token={reveal.token} expiresAt={reveal.expiresAt}
+                    onDismiss={() => hideReveal(reveal.token)}
+                />
+            ))}
+
+            <p className="queue-notice" role="status">{notice}</p>
 
             {view === "groups" && <GroupsPanel />}
 
             {view === null && (
                 <>
-                    <h2>{VIEWS.find((v) => v.key === status)?.label} requests</h2>
+                    <h2 ref={queueHeading} tabIndex={-1}>{VIEWS.find((v) => v.key === status)?.label} requests</h2>
                     {loadError && <p className="auth-error" role="alert">{loadError}</p>}
                     {groupsError && <p className="auth-notice">The list of groups could not be loaded, so the approval forms offer none.</p>}
                     {requests === null && !loadError && <p>Loading requests&hellip;</p>}
@@ -153,7 +181,8 @@ export default function AccountRequestsPage() {
                                     activeGroups={activeGroups}
                                     onApproved={onApproved}
                                     onIssued={onIssued}
-                                    onChanged={load}
+                                    onReload={load}
+                                    onChanged={onChanged}
                                 />
                             ))}
                             {requests.total > PAGE_SIZE && (
