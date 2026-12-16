@@ -1,0 +1,9 @@
+## Export: Name a stored ordering for thermo in a mechanism export
+
+- `POST /scientific/export/chemkin` and `/cantera` take an optional `ordering`, the `ord_...` ref of a stored selection ordering (from `GET /scientific/selection-orderings`). It applies to thermo only: a species with several thermo candidates and none named in `thermo_refs` takes the candidate the ordering ranks first, ranked with the engine and normalisation `POST .../thermo/select` uses. Without `ordering`, behaviour is unchanged: the export picks nothing and refuses with `export_selection_ambiguous`.
+- The ordering is resolved before the record set is read, with no fallback to the instance default: an unknown `ord_...` ref is 404 `handle_not_found`, another kind of ref 422 `handle_type_mismatch`, and a string that is not a ref 422 `invalid_handle`.
+- A tie in the first tier is still refused with `export_selection_ambiguous`; the entry in `context.ambiguous` then also carries `tied_refs` and `ordering` (`ordering_ref`, `name`, `version`). A ref named in `thermo_refs` always wins. Kinetics and transport are never ordered.
+- The ranked candidates are the ones the export holds (review floor and mechanism filters applied). The select endpoint's own eligibility defaults are not applied to them.
+- The manifest gains `thermo_ordering` only when an ordering was named: the ordering's `ordering_ref`, `name`, `version`, `rules_digest`, and one `decisions` entry per species it decided, with the rule that decided it.
+- tckdb-client 0.286.0: `export_chemkin` and `export_cantera` take `ordering`. tckdb-mcp 0.25.0: `tckdb_select_species_entry_thermo` takes `ordering` and its description now says the eligible records are ordered by a stored ordering. tckdb-schemas is unchanged.
+- No migration and no new environment variable.

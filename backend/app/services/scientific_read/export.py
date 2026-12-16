@@ -16,9 +16,12 @@ Responsibilities:
 3. **No silent pick** — for each record kind (thermo, transport,
    kinetics) every qualifying record is exported, in display order (review
    status, newest deposition, id). A format that holds exactly one record per
-   species or reaction (CHEMKIN) never picks: :func:`resolve_single_records`
+   species or reaction (CHEMKIN) never picks on its own: :func:`resolve_single_records`
    takes the records the request names, and refuses with a structured 422 when
-   more than one candidate remains.
+   more than one candidate remains. A request may name a stored ordering for
+   thermo; it then orders the thermo candidates of each species that has several
+   and none named (a tie in the first tier is still refused). Kinetics and
+   transport are only ever named.
 4. **Trust filter + gaps** — drop records below ``min_review_status``
    (default: approved-class). A species/reaction left with no qualifying
    value is recorded as a *gap*, never silently dropped, so a consumer
@@ -109,6 +112,8 @@ from app.services.scientific_read.reference_tier import (
     scientific_exists,
     selection_reference_block,
 )
+from app.services.selection_kernel import OrderingSpec
+from app.services.thermo_selection.models import Decision
 
 logger = logging.getLogger(__name__)
 
@@ -784,6 +789,10 @@ class ExportRecordSet:
     #: The reference-tier records left out, and what ``include_reference`` means to this export.
     reference_tally: ReferenceTally = field(default_factory=ReferenceTally)
     include_reference: str = NOT_APPLICABLE
+    #: The stored ordering the request named for thermo (a mechanism format only); ``None`` when it named none.
+    thermo_ordering: OrderingSpec | None = None
+    #: One entry per species whose thermo the named ordering decided, in the order the species are written.
+    thermo_ordering_decisions: list[dict] = field(default_factory=list)
 
     def manifest(self) -> dict:
         # The resolved read profile is captured eagerly at build time rather
@@ -792,7 +801,7 @@ class ExportRecordSet:
         # profile lives in.
         resolved = self.read_profile or current_read_profile()
         tally = tally_licenses(self.species_records, self.reaction_records)
-        return {
+        manifest = {
             "record_type": "manifest",
             "format": EXPORT_FORMAT,
             "license_counts": tally.counts,
@@ -820,6 +829,16 @@ class ExportRecordSet:
             },
             "gaps": [g.to_dict() for g in self.gaps],
         }
+        if self.thermo_ordering is not None:
+            # A list of dicts, not a dict keyed by ref: the curated document withhold cannot place a ref used as a key.
+            manifest["thermo_ordering"] = {
+                "ordering_ref": self.thermo_ordering.ref,
+                "name": self.thermo_ordering.name,
+                "version": self.thermo_ordering.version,
+                "rules_digest": self.thermo_ordering.rules_digest,
+                "decisions": list(self.thermo_ordering_decisions),
+            }
+        return manifest
 
     def iter_ndjson_lines(self) -> Iterator[str]:
         """Yield JSON strings (no trailing newline) for a materialized set.
@@ -1688,6 +1707,7 @@ def resolve_single_records(
     include_transport: bool = True,
     left_out_thermo_refs: Collection[str] = (),
     reference_subjects: Mapping[str, tuple[str, int]] | None = None,
+    thermo_decisions: Mapping[str, Decision] | None = None,
 ) -> None:
     """Reduce a record set to at most one thermo, transport and kinetics record per subject, WITHOUT picking.
 
@@ -1707,6 +1727,12 @@ def resolve_single_records(
     subject is in the set and that is still not a candidate fell below the review floor, which applies to it like any
     record; the refusal says so.
 
+    ``thermo_decisions`` maps a species entry's ref to the decision a stored ordering reached over its thermo
+    candidates (see :func:`app.services.scientific_read.export_thermo_ordering.decide_unnamed_thermo`); it holds only
+    species whose request named none of the candidates. A decision that selects a record keeps that record and is
+    recorded on the set for the manifest; one that ties leaves the species ambiguous, and its refusal names the
+    ordering and the tied records. Kinetics and transport have no decisions: they are only ever named.
+
     ``include_transport=False`` leaves transport out entirely: the transport file is not written, so transport
     candidates are neither resolved nor can they make the export refuse (and named transport refs are not checked).
 
@@ -1720,6 +1746,9 @@ def resolve_single_records(
     }
     used: dict[str, set[str]] = {"thermo": set(left_out_thermo_refs), "transport": set(), "kinetics": set()}
     ambiguous: list[dict] = []
+    ordering = record_set.thermo_ordering
+    decisions = thermo_decisions or {}
+    record_set.thermo_ordering_decisions = []
 
     def reduce(kind: str, subject_ref: str, subject_kind: str, items: list, ref_of) -> list:
         if not items:
@@ -1731,16 +1760,30 @@ def resolve_single_records(
             return items
         if len(picked) == 1:
             return picked
-        ambiguous.append(
-            {
-                "subject_kind": subject_kind,
-                "subject_ref": subject_ref,
-                "record_kind": kind,
-                "candidate_refs": refs,
-                "named_refs": [r for r in refs if r in named[kind]],
-                "select_endpoint": _SELECT_ENDPOINTS[kind],
-            }
-        )
+        entry: dict = {
+            "subject_kind": subject_kind,
+            "subject_ref": subject_ref,
+            "record_kind": kind,
+            "candidate_refs": refs,
+            "named_refs": [r for r in refs if r in named[kind]],
+            "select_endpoint": _SELECT_ENDPOINTS[kind],
+        }
+        decision = decisions.get(subject_ref) if kind == "thermo" and not picked else None
+        if decision is not None and ordering is not None:
+            if decision.selected_ref is not None:
+                record_set.thermo_ordering_decisions.append(
+                    {
+                        "species_entry_ref": subject_ref,
+                        "thermo_ref": decision.selected_ref,
+                        "outcome": decision.outcome.value,
+                        "decided_by": dict(decision.decided_by) if decision.decided_by is not None else None,
+                        "basis": decision.basis,
+                    }
+                )
+                return [i for i, r in zip(items, refs, strict=True) if r == decision.selected_ref]
+            entry["ordering"] = {"ordering_ref": ordering.ref, "name": ordering.name, "version": ordering.version}
+            entry["tied_refs"] = list(decision.fronts[0])
+        ambiguous.append(entry)
         return items
 
     for sr in record_set.species_records:
@@ -1779,6 +1822,13 @@ def resolve_single_records(
             f"A named reference-tier record is a candidate only if its status passes min_review_status "
             f"'{floor.value}', and a reference-tier record is never approved: lower min_review_status to include it. "
         )
+    tied = [a for a in ambiguous if "tied_refs" in a]
+    tie_sentence = (
+        f"Under ordering {ordering.name} v{ordering.version}, {len(tied)} species tie on every rule; name the "
+        "record in thermo_refs for each. "
+        if tied and ordering is not None
+        else ""
+    )
     if ambiguous:
         raise CodedValueError(
             "export_selection_ambiguous",
@@ -1786,6 +1836,7 @@ def resolve_single_records(
             "one. Resolve each by calling its select endpoint (thermo and kinetics have one; the context names it "
             "per subject) or by naming the record in thermo_refs / transport_refs / kinetics_refs. Transport has no "
             "select endpoint: name transport records in transport_refs. The exporter does not pick one. "
+            + tie_sentence
             + unmatched_sentence.strip(),
             context={
                 "ambiguous": ambiguous,
