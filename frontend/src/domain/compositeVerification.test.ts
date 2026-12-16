@@ -30,6 +30,14 @@ describe("verificationView state mapping", () => {
         expect(view.detail).toContain("could not confirm")
     })
 
+    it("a program that wrote no log says so, neutrally, and is not a contradiction", () => {
+        expect(reasonText("output_log_not_produced")).toBe("the program wrote no output log")
+        const view = verificationView(v("program_reported", { reason: "output_log_not_produced" }))
+        expect(view.tone).toBe("neutral")
+        expect(view.headline).toBe("Reported by the program")
+        expect(view.detail).toBe("Not confirmed: the program wrote no output log.")
+    })
+
     it("a mismatch says which side the stated total is on and carries the figures", () => {
         const view = verificationView(v("recompute_mismatch", { difference_hartree: -0.001, tolerance_hartree: 4.5e-6 }))
         expect(view.detail).toContain("below")

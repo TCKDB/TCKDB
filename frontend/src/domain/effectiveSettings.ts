@@ -9,6 +9,7 @@ export type EffectiveSettingState =
     | "requested"
     | "assumed_default"
     | "assumed_default_no_output_log"
+    | "assumed_default_output_log_not_produced"
     | "not_stated"
 
 const SETTING_LABELS: Record<EffectiveSettingName, string> = {
@@ -26,6 +27,7 @@ const STATE_LABELS: Record<EffectiveSettingState, string> = {
     requested: "Requested",
     assumed_default: "Assumed default",
     assumed_default_no_output_log: "Assumed default (no log)",
+    assumed_default_output_log_not_produced: "Assumed default (program wrote no log)",
     not_stated: "Not stated",
 }
 
@@ -35,6 +37,8 @@ const STATE_MEANINGS: Record<EffectiveSettingState, string> = {
     assumed_default: "Assumed program default: the log neither reports nor echoes it, so the program's documented default is shown.",
     assumed_default_no_output_log:
         "Assumed program default (no output log): no output log was deposited, so the program's documented default is shown.",
+    assumed_default_output_log_not_produced:
+        "Assumed program default (program wrote no output log): the depositor states the program wrote no output log, so its documented default is shown.",
     not_stated: "Not stated: nothing states it, and no program default can be assumed.",
 }
 
@@ -48,9 +52,13 @@ export function settingStateMeaning(state: string): string {
     return STATE_MEANINGS[state as EffectiveSettingState] ?? STATE_MEANINGS.not_stated
 }
 
-/** `true` for the two states whose value is the program's documented default, not something observed. */
+/** `true` for the states whose value is the program's documented default, not something observed. */
 export function isAssumedState(state: string): boolean {
-    return state === "assumed_default" || state === "assumed_default_no_output_log"
+    return (
+        state === "assumed_default" ||
+        state === "assumed_default_no_output_log" ||
+        state === "assumed_default_output_log_not_produced"
+    )
 }
 
 const REQUESTED_FROM_LABELS: Record<string, string> = {

@@ -149,6 +149,8 @@ const provenanceSchema = z.object({
     geometry_validation_status: z.string(),
     geometry_validation_applicable: z.boolean().default(true),
     scf_stability_status: z.string(),
+    // The depositor's statement that the program wrote no output log; absent or null when nothing was stated.
+    output_log_absence: z.string().nullable().optional(),
     submission_ref: z.string().nullable().optional(),
 }).passthrough()
 

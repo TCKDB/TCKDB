@@ -500,6 +500,9 @@ function CalculationDetail({ calculation }: { calculation: CalculationRecord }) 
                                 <dt>Workflow tool</dt>
                                 <dd>{toolReleaseLabel(workflow) ?? "not recorded"}</dd>
                             </div>
+                            {provenance.output_log_absence === "not_produced" && (
+                                <div><dt>Output log</dt><dd>Not produced by the program</dd></div>
+                            )}
                             {lot?.dispersion && <div><dt>Dispersion</dt><dd>{lot.dispersion}</dd></div>}
                             {lot?.solvent && <div><dt>Solvent</dt><dd>{lot.solvent}</dd></div>}
                             {literature && (
