@@ -489,15 +489,37 @@ def test_one_delocalised_scan_among_three_leaves_two_localised_scans_that_decide
 
 def test_a_multi_dimensional_scan_is_delocalised_only_when_every_pivot_is():
     species = _recorded("rotor_scan_5", "C[C](C)C=O")
-    delocalised = next(c for c in species["calculations"] if c.get("type") == "scan" and
-                       [(k["atom2_index"], k["atom3_index"]) for k in c["scan_result"]["coordinates"]] == [(2, 4)])
-    localised = next(c for c in species["calculations"] if c.get("type") == "scan" and c is not delocalised)
-    mixed = {**species, "calculations": [{**delocalised, "scan_result": {"coordinates": [
-        delocalised["scan_result"]["coordinates"][0], localised["scan_result"]["coordinates"][0]]}}]}
+    scans = [c for c in species["calculations"] if c.get("type") == "scan"]
+    delocalised = next(c for c in scans if _pivots_of(c) == [(2, 4)])
+    localised = next(c for c in scans if c is not delocalised)
+    delocalised_coordinate = delocalised["scan_result"]["coordinates"][0]
+    localised_coordinate = localised["scan_result"]["coordinates"][0]
+    mixed_coordinates = [delocalised_coordinate, localised_coordinate]
+    both_coordinates = [delocalised_coordinate, delocalised_coordinate]
+    mixed = {**species, "calculations": [{**delocalised, "scan_result": {"coordinates": mixed_coordinates}}]}
+    both = {**species, "calculations": [{**delocalised, "scan_result": {"coordinates": both_coordinates}}]}
     assert delocalised_scan_count(mixed) == 0
-    both = {**species, "calculations": [{**delocalised, "scan_result": {"coordinates": [
-        delocalised["scan_result"]["coordinates"][0], delocalised["scan_result"]["coordinates"][0]]}}]}
     assert delocalised_scan_count(both) == 1
+
+
+def _pivots_of(scan: dict) -> list[tuple[int, int]]:
+    return [(k["atom2_index"], k["atom3_index"]) for k in scan["scan_result"]["coordinates"]]
+
+
+@pytest.mark.parametrize(
+    "scenario,smiles,pivots,expected",
+    [
+        ("rotor_scan_9", "[CH2]C=C", [(1, 2)], (True,)),
+        ("rotor_scan_9", "[CH2]C=C", [(2, 3)], (True,)),
+        ("rotor_scan_5", "C[C](C)C=O", [(1, 2), (2, 3), (2, 4)], (False, False, True)),
+    ],
+)
+def test_the_recorded_geometries_say_which_scanned_bonds_are_delocalised(scenario, smiles, pivots, expected):
+    from tckdb_schemas.chemistry import delocalised_pivots
+
+    species = _recorded(scenario, smiles)
+    (conformer,) = species["conformers"]
+    assert delocalised_pivots(smiles, conformer["geometry"]["xyz_text"], pivots) == expected
 
 
 def test_a_scan_naming_no_geometry_of_the_species_is_not_delocalised():

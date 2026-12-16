@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+
 import pytest
 
 pytest.importorskip("rdkit")
@@ -121,6 +123,93 @@ def test_the_geometry_maps_to_the_species_atoms_by_graph():
     mol = _mol("C[CH]C=C")
     # The geometry was written in the species' own atom order, so heavy atoms map onto themselves up to symmetry.
     assert [mol.GetAtomWithIdx(i).GetSymbol() for i in mapped] == [a.GetSymbol() for a in mol.GetAtoms()]
+
+
+#: The geometry ARC records for allyl, atoms in the order ARC wrote them (heavy atoms first, then the hydrogens).
+_ALLYL_XYZ = """8
+allyl
+C       1.22032300   -0.19603700   -0.00000000
+C       0.00000000    0.44328800   -0.00000000
+C      -1.22032300   -0.19603600    0.00000000
+H       2.14795100    0.35923400   -0.00000000
+H       1.28193100   -1.27768600   -0.00000000
+H       0.00000000    1.52961400   -0.00000000
+H      -1.28193000   -1.27768600    0.00000000
+H      -2.14795100    0.35923400    0.00000000
+"""
+
+
+def _reordered(xyz_text: str, order: list[int]) -> str:
+    """The geometry with its atoms rewritten in a new order: new atom ``i`` is old atom ``order[i]``."""
+    _count, comment, *atoms = xyz_text.strip().splitlines()
+    assert sorted(order) == list(range(len(atoms)))
+    return "\n".join([str(len(atoms)), comment, *(atoms[old] for old in order)]) + "\n"
+
+
+def _reversed(n: int) -> list[int]:
+    return list(range(n))[::-1]
+
+
+def _shuffled(n: int) -> list[int]:
+    order = list(range(n))
+    random.Random(11).shuffle(order)
+    assert order != sorted(order)
+    return order
+
+
+@pytest.mark.parametrize("make_order", [_reversed, _shuffled], ids=["reversed", "shuffled"])
+def test_a_geometry_written_in_another_atom_order_maps_to_the_species_atoms_it_is(make_order):
+    smiles = "C[CH]C=C"
+    species = _mol(smiles)
+    order = make_order(species.GetNumAtoms())
+    shuffled = _reordered(_xyz(smiles), order)
+    mapped = geometry_atom_map(smiles, shuffled)
+    assert mapped is not None
+    assert mapped != tuple(range(len(mapped))), "the geometry is not in the species' atom order"
+    # The four heavy atoms each sit in a different place in the graph, so each maps to exactly one species atom.
+    for new, old in enumerate(order):
+        if species.GetAtomWithIdx(old).GetAtomicNum() == 6:
+            assert mapped[new] == old, (new, old)
+    # Every atom is an atom of its own element, and every bond of the geometry is a bond of the species.
+    assert sorted(mapped) == list(range(len(mapped)))
+    assert [species.GetAtomWithIdx(i).GetAtomicNum() for i in mapped] == [
+        species.GetAtomWithIdx(old).GetAtomicNum() for old in order
+    ]
+    for new, old in enumerate(order):
+        for neighbour in species.GetAtomWithIdx(old).GetNeighbors():
+            assert species.GetBondBetweenAtoms(mapped[new], mapped[order.index(neighbour.GetIdx())]) is not None
+
+
+@pytest.mark.parametrize("make_order", [_reversed, _shuffled], ids=["reversed", "shuffled"])
+def test_pivots_given_in_the_numbering_of_a_reordered_geometry_are_read_on_the_atoms_they_name(make_order):
+    smiles = "C[CH]C=C"
+    order = make_order(_mol(smiles).GetNumAtoms())
+    shuffled = _reordered(_xyz(smiles), order)
+
+    def number(old: int) -> int:
+        """The 1-based number in the reordered geometry of the atom the SMILES numbers ``old`` (0-based)."""
+        return order.index(old) + 1
+
+    radical_to_vinyl = (number(1), number(2))
+    methyl_to_radical = (number(0), number(1))
+    assert delocalised_pivots(smiles, shuffled, [radical_to_vinyl]) == (True,)
+    assert delocalised_pivots(smiles, shuffled, [methyl_to_radical]) == (False,)
+    assert delocalised_pivots(smiles, shuffled, [radical_to_vinyl, methyl_to_radical]) == (True, False)
+    assert delocalised_pivots(smiles, shuffled, [methyl_to_radical, radical_to_vinyl]) == (False, True)
+
+
+def test_the_atoms_of_allyl_written_hydrogens_first_still_map_to_the_carbons_they_are():
+    order = [3, 4, 5, 6, 7, 0, 1, 2]
+    shuffled = _reordered(_ALLYL_XYZ, order)
+    mapped = geometry_atom_map("[CH2]C=C", shuffled)
+    assert mapped is not None
+    assert mapped != tuple(range(8))
+    assert mapped[6] == 1, "the central carbon is atom 7 of the reordered geometry"
+    assert {mapped[5], mapped[7]} == {0, 2}, "the two ends of allyl map to the two ends, either way round"
+    assert all(index >= 3 for index in mapped[:5]), "the first five atoms are hydrogens"
+    # The carbons are now atoms 6, 7 and 8: both bonds are delocalised, and atoms 1 and 2 are not bonded.
+    assert delocalised_pivots("[CH2]C=C", shuffled, [(6, 7), (7, 8)]) == (True, True)
+    assert delocalised_pivots("[CH2]C=C", shuffled, [(1, 2)]) is None
 
 
 def test_the_geometry_of_a_different_species_does_not_map():
