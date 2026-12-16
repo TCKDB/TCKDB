@@ -854,31 +854,55 @@ def field_rows(model: type[BaseModel], names: ModelNames) -> list[FieldRow]:
     return rows
 
 
-def render_field_table(model: type[BaseModel], names: ModelNames) -> list[str]:
-    rows = field_rows(model, names)
-    extra = model.model_config.get("extra")
-    unknown = {
-        "forbid": "Unknown keys are refused.",
-        "allow": "Unknown keys are accepted and kept.",
-    }.get(str(extra), "Unknown keys are silently ignored.")
+#: What a field table says about unknown keys when it says nothing: the default, stated once in the
+#: reading guide and the model reference instead of above each of the ~200 tables that have it.
+UNKNOWN_KEYS_DEFAULT = "Unknown keys are refused"
+
+
+def table_note(model: type[BaseModel]) -> str:
+    """The line above a model's field table: only what differs from :data:`UNKNOWN_KEYS_DEFAULT`."""
+    notes = {
+        "forbid": [],
+        "allow": ["Unknown keys are accepted and kept."],
+    }.get(str(model.model_config.get("extra")), ["Unknown keys are silently ignored."])
     if model.model_config.get("allow_inf_nan") is False:
-        unknown += " Non-finite numbers (NaN, Infinity) are refused."
-    # The Unit column is left off a table in which no field has a unit.
-    with_unit = any(row.unit for row in rows)
-    header = ["Field", "Type", "Req", "Default"] + (["Unit"] if with_unit else []) + ["Values / constraints", "Description"]
+        notes.append("Non-finite numbers (NaN, Infinity) are refused.")
+    return " ".join(notes)
+
+
+def render_field_table(
+    model: type[BaseModel],
+    names: ModelNames,
+    description: Callable[[FieldRow], str] | None = None,
+) -> list[str]:
+    """The model's field table.
+
+    ``description`` renders the Description cell of a row (the row's own text by default); the model
+    reference passes one that names an earlier, identical description instead of printing it again.
+    """
+    rows = field_rows(model, names)
+    note = table_note(model)
+    # A Default, Unit or Values column is left off a table in which every row has it blank; the
+    # reading guide says what the absence means.
+    defaults = [_cell(f"`{row.default}`" if row.default and row.default != "null" else "") for row in rows]
+    columns = {
+        "Default": defaults,
+        "Unit": [_cell(row.unit) for row in rows],
+        "Values / constraints": [_cell(row.values) for row in rows],
+    }
+    kept = [name for name, cells in columns.items() if any(cells)]
+    header = ["Field", "Type", "Req", *kept, "Description"]
     # No closing pipe on any line of a field table: Markdown does not need one, and it is the largest
     # repeated byte cost in the document.
-    lines = [unknown, "", "| " + " | ".join(header), "|" + "---|" * (len(header) - 1) + "---"]
-    for row in rows:
+    lines = ([note, ""] if note else []) + ["| " + " | ".join(header), "|" + "---|" * (len(header) - 1) + "---"]
+    for index, row in enumerate(rows):
         cells = [
             f"`{row.wire_name}`",
             _cell(row.type_text),
             "yes" if row.required else "no",
-            _cell(f"`{row.default}`" if row.default and row.default != "null" else ""),
+            *[columns[name][index] for name in kept],
+            _cell(description(row) if description else row.description),
         ]
-        if with_unit:
-            cells.append(_cell(row.unit))
-        cells += [_cell(row.values), _cell(row.description)]
         # Trailing empty cells are left off (a Markdown table may end a row early); only the
         # always-present first three are kept.
         while len(cells) > 3 and not cells[-1]:
@@ -1140,12 +1164,14 @@ def _indent_block(text: str, prefix: str = "  ") -> list[str]:
     return [prefix + line if line.strip() else "" for line in text.splitlines()]
 
 
-def render_validator(rule: ValidatorRule, names: ModelNames) -> list[str]:
-    """One rule: a bold header, then its text.
+def validator_head(rule: ValidatorRule) -> str:
+    """A rule's bold header, without its text.
 
     The header says whether a refusal was *found* on a call path from the
     validator (:func:`refusal_site`). When none was found it says nothing:
     absence of a found raise is not evidence that the check cannot refuse.
+    It names the validator alone: it is printed under its model's heading,
+    so the model's name in front of it would only repeat that heading.
     """
     target = f" on `{', '.join(rule.fields)}`" if rule.fields else ""
     if rule.refusal_site is None:
@@ -1154,7 +1180,14 @@ def render_validator(rule: ValidatorRule, names: ModelNames) -> list[str]:
         effect = "; can refuse"
     else:
         effect = f"; can refuse via `{rule.refusal_site.split(':', 1)[1]}`"
-    head = f"- **{names.display(rule.model)}.{rule.name}** ({rule.kind}{target}{effect}):"
+    return f"- **{rule.name}** ({rule.kind}{target}{effect}):"
+
+
+def render_validator(rule: ValidatorRule, same_as: str | None = None) -> list[str]:
+    """One rule: a bold header, then its text, or ``same_as`` (a pointer to where that text is printed)."""
+    head = validator_head(rule)
+    if same_as is not None:
+        return [f"{head} {same_as}"]
     lines = rule.text.splitlines()
     if len(lines) == 1:
         single = lines[0][2:] if lines[0].startswith("- ") else lines[0]
@@ -2269,9 +2302,21 @@ class ContractBuilder:
             " raised through dynamic dispatch can be missing. Codes every request can receive are listed"
             " [once](#every-producer-route). The table is the codes only this surface can return; every code of each"
             " code group linked after it is also returned here, and the group lists it once in"
-            " [refusal codes several surfaces share](#refusal-codes-several-surfaces-share).",
+            " [refusal codes several surfaces share](#refusal-codes-several-surfaces-share), with the surfaces"
+            " that return it. A link to a group names the group's only code, or counts its codes.",
             "- **Nested models.** The models only this surface nests, then the model groups it shares; a group is"
-            " listed once in [nested models several surfaces share](#nested-models-several-surfaces-share).",
+            " listed once in [nested models several surfaces share](#nested-models-several-surfaces-share), with"
+            " the surfaces that nest it. A link to a group names the group's only model, or counts its models.",
+            "",
+            "A field table, here and in the [model reference](#model-reference):",
+            "",
+            f"- {UNKNOWN_KEYS_DEFAULT} unless the line above the table says otherwise; that line is printed only"
+            " for a model that ignores or keeps unknown keys, or refuses non-finite numbers.",
+            "- A blank Default is `null` for an optional field. A table without a Default column has no field with"
+            " another default: each optional field in it defaults to `null`.",
+            "- A table without a Unit or a Values / constraints column has no field with a unit, or with listed"
+            " values or constraints.",
+            "- A row may end early: the cells left off are blank.",
             "",
         ]
 
@@ -2470,8 +2515,7 @@ class ContractBuilder:
                 "",
                 *[f"- {names.link(sub)}" for sub in model_alone[surface.title]],
                 *[
-                    f"- [Model group {group.key}](#{_anchor('mg', group.key)}):"
-                    f" {self._group_what(group, 'model')}, nested on {len(group.titles)} surfaces"
+                    f"- [Model group {group.key}](#{_anchor('mg', group.key)}): {self._group_what(group, 'model')}"
                     for group in model_groups
                     if surface.title in group.titles
                 ],
@@ -2482,7 +2526,7 @@ class ContractBuilder:
         root_rules = validator_rules(model)
         if root_rules:
             for rule in root_rules:
-                out += render_validator(rule, names)
+                out += render_validator(rule)
         else:
             out += ["The root model declares no validators.", ""]
 
@@ -2546,8 +2590,7 @@ class ContractBuilder:
         if belongs:
             out += [
                 *[
-                    f"- [Code group {group.key}](#{_anchor('cg', group.key)}):"
-                    f" {self._group_what(group, 'code')}, returned on {len(group.titles)} surfaces"
+                    f"- [Code group {group.key}](#{_anchor('cg', group.key)}): {self._group_what(group, 'code')}"
                     for group in belongs
                 ],
                 "",
@@ -2581,9 +2624,20 @@ class ContractBuilder:
             "Every model a producer payload can contain, alphabetically. A payload's root model is"
             " specified in its surface section. Field descriptions come from the field's"
             " `description=` or the model's `:param name:` docstring entry; a blank description"
-            " means the source has neither. A blank Default is `null` for an optional field.",
+            " means the source has neither. How to read a field table (the unknown-keys default, a"
+            " missing Default column) is in [reading a surface section](#reading-a-surface-section).",
+            "",
+            "A validator whose header and text are exactly those of one printed earlier in this file (an"
+            " inherited or shared validator) keeps its header, and its text is replaced by a link to where"
+            " that text is printed.",
             "",
         ]
+        # Where each validator's text is first printed: the surfaces' root models come first in the
+        # file, then this section in order.
+        printed: dict[tuple[str, ...], str] = {}
+        for surface in self.surfaces:
+            for rule in validator_rules(surface.model):
+                printed.setdefault(tuple(render_validator(rule)), f"[surface `{surface.title}`](#{surface.anchor})")
         for model in self.models:
             out += [f'<a id="{names.anchor(model)}"></a>', "", f"### `{names.display(model)}`", ""]
             if model in roots:
@@ -2597,7 +2651,13 @@ class ContractBuilder:
             out += render_field_table(model, names)
             out.append("")
             for rule in validator_rules(model):
-                out += render_validator(rule, names)
+                full = render_validator(rule)
+                first = printed.setdefault(tuple(full), names.link(model))
+                pointer = render_validator(rule, same_as=f"same text as on {first}.")
+                if first != names.link(model) and len("\n".join(pointer)) < len("\n".join(full)):
+                    out += pointer
+                else:
+                    out += full
             out.append("")
         return out
 

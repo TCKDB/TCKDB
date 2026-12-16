@@ -4,6 +4,10 @@
 
 `export_chemkin` and `export_cantera` take `ordering`, the `ord_...` ref of a stored selection ordering. It orders the thermo of a species that has several candidates and none named in `thermo_refs`; it is sent only when given; omitted, the server picks nothing on its own, as before. Depends on `tckdb-schemas>=0.221,<0.222`, unchanged. No migration and no new environment variable.
 
+## 0.290.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.226,<0.227`, whose producer contract prints repeated table text once; no schema changed. No migration and no new environment variable.
+
 ## 0.287.0
 
 No client behaviour changed. Depends on `tckdb-schemas>=0.223,<0.224`, which recognises PySCF output logs. No migration and no new environment variable.

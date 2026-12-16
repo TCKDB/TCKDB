@@ -336,6 +336,30 @@ TCKDB_API_KEY=... python backend/scripts/dev/example_gallery.py \
 The CHEMKIN and NDJSON exports need a curator or admin key; with a weaker key their 401 or 403 is recorded and
 `coverage.md` says so. Tests: `backend/tests/scripts/test_example_gallery.py`.
 
+## Seeded local backend
+
+`scripts/dev/seed_dev_backend.py` gives a developer or a UI reviewer a current local backend loaded with real data, so a UI or accessibility review runs against the API instead of hand-written mocks. Unlike `seed_scientific_demo_data.py` (illustrative values written straight into the ORM), it writes no scientific row itself: every record is created by a request to the application, with a real `X-API-Key` and an `Idempotency-Key`, so the data is what a producer would have created.
+
+```bash
+docker compose up -d db seaweedfs
+make seed-dev ARGS='--db-name tckdb_dev_seed --api-key-file ~/.tckdb_dev_key'
+```
+
+- **Name guard.** `--db-name` must be `tckdb_test[_suffix]` or `tckdb_dev[_suffix]`, and `DB_HOST` must be this machine (`--allow-remote-host` overrides the host check only). Anything else exits 2 before a connection is opened. The script contains no `DROP`: it creates the database if it is absent (UTF8, from `template0`), runs `alembic upgrade head`, and never removes anything. `DB_NAME` and `backend/.env` do not choose the database; `DB_USER`, `DB_PASSWORD`, `DB_HOST` and `DB_PORT` do.
+- **Admin and key.** It creates the admin `seed-admin` and an API key, written to `--api-key-file` with mode 0600. The key is never printed; read it from that file. A later run reuses the key in that file. The admin has no known password unless `TCKDB_BOOTSTRAP_PASSWORD` is set on the run that creates it, so the account is for API-key use; set the variable on that first run to log in to the web app. On a later run the variable is ignored (the existing password is kept) and the script prints one line saying so.
+- **What is loaded.** Four recorded ARC runs (`neb_1`, `rotor_scan_9`, `scan_1`, `rotor_scan_10` under `tests/fixtures/arc_runs`, each with the Idempotency-Key its producer recorded) and the hydrazine pressure-dependent network built from `tests/fixtures/pdep`. `--all-arc` loads all thirteen ARC runs. Between them: `C[CH]C` with two different thermo records, `[O]` and `[OH]` with identical ones, statmech, a transition state found from an ORCA NEB path search, with kinetics, one reaction with two kinetics records to compare, transport for N2H4, H2NN and nitrogen (no ARC fixture carries transport), and one network with Chebyshev and PLOG fits. Everything is `not_reviewed`, as a producer leaves it.
+- **Object store.** The ARC payloads carry their ESS logs, so the artifact store (`S3_ENDPOINT_URL`) must be reachable; the script says so and exits 3 before the first upload when it is not. An unreachable Postgres, or a `seed-admin` that exists with another role, is also reported by the script itself (exit 1), not as a traceback.
+- **Idempotent.** A second run sends nothing: an upload whose key already has a receipt is reported as `already loaded`, including a receipt past its retention window, which the server would no longer replay. It prints row counts and the refs and page URLs to review (`--web-base-url`, default `http://localhost:4173`).
+
+To run the API on that database and open it from the frontend (see `frontend/README.md`):
+
+```bash
+DB_NAME=tckdb_dev_seed RATE_LIMIT_ENABLED=false SESSION_COOKIE_SECURE=false \
+    CORS_ALLOW_ORIGINS='["http://localhost:4173"]' CORS_ALLOW_CREDENTIALS=true make api
+```
+
+`example_gallery.py` can then be pointed at `http://127.0.0.1:8010` with the key from the key file. Tests: `backend/tests/scripts/test_seed_dev_backend.py` runs the script against a scratch `tckdb_test_*` database and checks the counts, the key file, and that a second run, a run after the receipts expire and a third run reusing the key file add no rows.
+
 ## Profiling slow tests
 
 `test-profile.sh` runs the requested subset with `--durations=50` so

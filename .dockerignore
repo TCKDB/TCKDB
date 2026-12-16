@@ -24,3 +24,6 @@ backend/y/
 docs/
 **/*.ipynb
 node_modules/
+
+# Operator-supplied reference tables.
+**/atct*.csv
