@@ -1774,6 +1774,7 @@ the gap.
 | `observed_software_banner` | TEXT | yes | — | — | — | not documented |
 | `declared_software_banner` | TEXT | yes | — | — | — | not documented |
 | `actual_protocol_declaration` | JSONB | yes | — | — | — | not documented |
+| `output_log_absence` | OutputLogAbsence (enum) | yes | — | — | `not_produced` | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
 | `public_ref` | VARCHAR(40) | no | — | — | — | not documented |

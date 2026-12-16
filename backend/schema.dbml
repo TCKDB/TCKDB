@@ -682,6 +682,10 @@ enum ObservedUncertaintyKind {
   combined_expanded
 }
 
+enum OutputLogAbsence {
+  not_produced
+}
+
 enum ParameterSource {
   parser
   upload
@@ -2033,6 +2037,7 @@ Table calculation {
   observed_software_banner text
   declared_software_banner text
   actual_protocol_declaration jsonb
+  output_log_absence OutputLogAbsence
   created_at timestamp [not null, default: 'now']
   created_by bigint [ref: > app_user.id]
   public_ref string [not null]

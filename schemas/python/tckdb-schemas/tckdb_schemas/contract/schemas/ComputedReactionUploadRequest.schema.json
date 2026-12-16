@@ -3131,6 +3131,18 @@
           "title": "Output Geometries",
           "type": "array"
         },
+        "output_log_absence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutputLogAbsence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
+        },
         "parameters": {
           "anyOf": [
             {
@@ -6856,6 +6868,13 @@
       ],
       "title": "OutputGeometryEntry",
       "type": "object"
+    },
+    "OutputLogAbsence": {
+      "enum": [
+        "not_produced"
+      ],
+      "title": "OutputLogAbsence",
+      "type": "string"
     },
     "ParserStamp": {
       "additionalProperties": false,

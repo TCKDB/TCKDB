@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.220.0
+
+A calculation can state that its program wrote no native output log, as distinct from a log that exists and was not attached. New optional field `output_log_absence` on every calculation shape (`CalculationPayload` and so the conformer, transition-state and primitive payloads, `CalculationIn` of the computed-reaction and network bundles, and `CalculationInBundle`), typed by the new closed enum `OutputLogAbsence` with the one value `not_produced`. Omitted means no statement, which is today's behaviour and is not read as "a log exists".
+
+New refusal `calculation_output_log_contradiction` (422): a calculation that states `not_produced` and also carries an `output_log` artifact. It is raised by the bundle shapes that carry inline artifacts (`CalculationIn`, `CalculationInBundle`) and by `POST /calculations/{calculation_ref}/artifacts` for a log attached later; its context holds `artifact_index` (and `calculation_ref` on the attach route). New module `tckdb_schemas.output_log_absence`: `check_output_log_absence(statement, artifact_kinds, *, location, context=None)`, the shared check a producer can call before sending.
+
+The statement is provenance only. It changes no trust tier, check, approval gate, review status or selection; a record resting on such a calculation keeps the evidence basis it had. It changes what a reader is told about a missing log: the effective-settings state `assumed_default_output_log_not_produced` replaces `assumed_default_no_output_log`, and a program-run composite energy with no log check reads the reason `output_log_not_produced`. The calculation read carries `output_log_absence`. A migration adds one nullable column; no new environment variable.
+
 ## 0.219.0 - 2026-12-15
 
 A computed rate with no saddle point states how it was obtained and what backs it. New optional `barrierless` block on a computed-reaction kinetics fit (`BarrierlessTreatmentIn`, new module `tckdb_schemas.fragments.kinetics_barrierless`).

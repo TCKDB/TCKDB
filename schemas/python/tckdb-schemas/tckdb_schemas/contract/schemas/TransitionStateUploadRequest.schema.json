@@ -3156,6 +3156,13 @@
       "title": "OutputGeometryEntry",
       "type": "object"
     },
+    "OutputLogAbsence": {
+      "enum": [
+        "not_produced"
+      ],
+      "title": "OutputLogAbsence",
+      "type": "string"
+    },
     "ParserStamp": {
       "additionalProperties": false,
       "description": "The parser that produced a recorded value: its ``name`` beside its ``version``, as text.\n\nThis is the stamp for a parser the *producer* owns (a client's own log reader, say): its version is somebody\nelse's and is recorded as given, never renumbered, which is why it is text where a :class:`VersionRef` is an\ninteger. A parser TCKDB owns writes the same stamp with its integer version spelled as text. The name never\ncontains the version.",
@@ -4781,6 +4788,18 @@
           },
           "title": "Output Geometries",
           "type": "array"
+        },
+        "output_log_absence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutputLogAbsence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
         },
         "parameters": {
           "anyOf": [
