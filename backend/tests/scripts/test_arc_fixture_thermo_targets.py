@@ -27,7 +27,7 @@ from tckdb_schemas.chemistry import (
     thermo_target_from_structure,
 )
 
-from scripts.arc_ingestion.thermo_target import species_thermo_target
+from scripts.arc_ingestion.thermo_target import delocalised_scan_count, species_thermo_target
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "arc_runs"
 
@@ -253,3 +253,26 @@ def test_a_changed_rotor_count_is_named():
 def test_a_species_missing_from_the_table_is_named():
     problems = mismatches(_payloads(), [p for p in _TABLE if p.key != "r1_CH4"])
     assert any("r1_CH4: not in the table" in p for p in problems)
+
+
+def test_the_in_tree_delocalised_count_agrees_with_the_producer_on_every_scanned_species():
+    """The scans on a delocalised bond the in-tree rule counts are the ones the producer declared, species by species."""
+    compared = 0
+    nonzero: dict[tuple[str, str], int] = {}
+    metas = _metas()
+    for scenario, payload in _payloads().items():
+        declared = {
+            re.fullmatch(r"species\[(.+)\]\.thermo\.thermodynamic_target", w["field"]).group(1): w["context"]
+            for w in metas[scenario]["warnings"]
+            if w["code"] == "thermo_target_declared"
+        }
+        for species in _thermo_species(payload):
+            if not _rotor_counts(species)[1]:
+                continue
+            counted = delocalised_scan_count(species)
+            assert counted == declared[species["key"]]["rotor_facts"]["delocalised_scans"], f"{scenario} {species['key']}"
+            compared += 1
+            if counted:
+                nonzero[(scenario, species["species_entry"]["smiles"])] = counted
+    assert compared == 21
+    assert nonzero == {("rotor_scan_9", "[CH2]C=C"): 1, ("rotor_scan_5", "C[C](C)C=O"): 1}

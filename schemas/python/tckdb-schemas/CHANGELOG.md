@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.229.0 - A producer can count the scans that turn a delocalised bond
+
+No schema shape changed, no rotor count changed and the server's thermo-target rule and verdicts are the same. `tckdb_schemas.chemistry` exports four functions so a producer works out `RotorFacts.delocalised_scans` the way TCKDB reads a bond, instead of reimplementing the rotor rule.
+
+- `structural_rotor_bonds(mol) -> frozenset[frozenset[int]]`: the rotatable single bonds outside any ring, as atom-index pairs. `structural_rotor_count(mol)` is its length.
+- `resonance_multiple_bonds(mol) -> frozenset[frozenset[int]]`: the non-ring bonds the rotor rule reads as double or triple, or as an ylide bond (allyl's two C-C bonds, propargyl's CH2-C bond). It shares no bond with `structural_rotor_bonds`.
+- `geometry_atom_map(mol_or_smiles, xyz_text) -> tuple[int, ...] | None`: which species atom each atom of a geometry is, by matching the geometry's connectivity to the SMILES graph.
+- `delocalised_pivots(mol_or_smiles, xyz_text, pivots) -> tuple[bool, ...] | None`: whether the bond between each 1-based pivot pair is delocalised, or `None` when the geometry does not match the species or a pair is not bonded.
+
 ## 0.226.0 - The producer contract prints repeated table text once
 
 No schema changed. `PRODUCER_CONTRACT.md` says the same things in fewer bytes; every model, field, type, requiredness, default, unit, constraint, description, rule and code it listed is still listed for the same surface.

@@ -159,6 +159,22 @@ target = thermo_target_from_structure("CCCC", rotor_facts=RotorFacts(rotors_used
 target.kind, target.source  # ("equilibrium_ensemble", "producer_facts")
 ```
 
+A rotor scan on a delocalised bond (a CH2 torsion of allyl) does not make the species' target a single conformer. A
+producer that knows a scan only by the atoms of a geometry maps its pivot atoms onto the molecular graph with
+`delocalised_pivots`, then passes the count as `delocalised_scans`:
+
+```python
+from tckdb_schemas.chemistry import RotorFacts, delocalised_pivots, thermo_target_from_structure
+
+xyz = "8\nallyl\nC 1.220 -0.196 0.000\nC 0.000 0.443 0.000\nC -1.220 -0.196 0.000\nH 2.148 0.359 0.000\nH 1.282 -1.278 0.000\nH 0.000 1.530 0.000\nH -1.282 -1.278 0.000\nH -2.148 0.359 0.000"
+flags = delocalised_pivots("[CH2]C=C", xyz, [(1, 2)])  # (True,); None when the geometry is not the species
+facts = RotorFacts(rotors_used=0, rotor_scans=1, delocalised_scans=int(bool(flags and all(flags))))
+thermo_target_from_structure("[CH2]C=C", rotor_facts=facts).kind  # "equilibrium_ensemble"
+```
+
+`structural_rotor_bonds` and `resonance_multiple_bonds` give the rotor bonds and the delocalised bonds of a molecule as
+atom-index pairs.
+
 The species key the server resolves a structure to, and the SMILES reading before it, are shared the same way:
 
 ```python

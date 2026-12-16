@@ -16,6 +16,7 @@ from scripts.arc_ingestion.species_yaml import NASAPolynomial, SpeciesThermo
 from scripts.arc_ingestion.thermo_target import (
     Undecided,
     arc_thermo_target,
+    delocalised_scan_count,
     species_thermo_target,
     structural_rotor_count,
 )
@@ -113,6 +114,20 @@ def test_the_rotor_count_is_the_same_for_every_way_a_species_is_written(name, sm
     from rdkit import Chem
 
     assert structural_rotor_count(Chem.AddHs(Chem.MolFromSmiles(smiles))) == rotors, f"{name}: {smiles}"
+
+
+@pytest.mark.parametrize(
+    "name,smiles,rotors",
+    [(name, smiles, rotors) for name, rotors, written in _ROTORS for smiles in written],
+)
+def test_the_rotor_bonds_are_as_many_as_the_rotor_count_and_leave_the_delocalised_bonds_out(name, smiles, rotors):
+    from rdkit import Chem
+    from tckdb_schemas.chemistry import resonance_multiple_bonds, structural_rotor_bonds
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    bonds = structural_rotor_bonds(mol)
+    assert len(bonds) == rotors, f"{name}: {smiles}"
+    assert bonds.isdisjoint(resonance_multiple_bonds(mol)), f"{name}: {smiles}"
 
 
 @pytest.mark.parametrize("name,rotors,written", _ROTORS)
@@ -406,8 +421,8 @@ def test_a_torsion_the_statmech_treats_as_a_rotor_gives_the_equilibrium_ensemble
     assert species_thermo_target(species)[1] == {"kind": "single_conformer", "conformer_key": "s_conf"}
 
 
-def test_the_builder_reports_no_delocalised_scans_so_an_allyl_radicals_unused_scans_decide():
-    """The package rule gives the ensemble when the scans are on delocalised bonds; the builder cannot say they are."""
+def test_scans_with_no_readable_pivots_count_as_not_delocalised_so_an_allyl_radicals_unused_scans_decide():
+    """A scan that records no pivots, or whose geometry the species does not match, is a localised scan."""
     from tckdb_schemas.chemistry import RotorFacts, thermo_target_from_structure
 
     scans = [{"key": "s_scan_1", "type": "scan"}, {"key": "s_scan_2", "type": "scan"}]
@@ -418,6 +433,112 @@ def test_the_builder_reports_no_delocalised_scans_so_an_allyl_radicals_unused_sc
     )
     reported = thermo_target_from_structure("[CH2]C=C", rotor_facts=RotorFacts(0, 2, delocalised_scans=2))
     assert reported.kind == "equilibrium_ensemble"
+
+
+def _recorded(scenario: str, smiles: str) -> dict:
+    """The species block with this SMILES in a recorded run's payload, torsions and all."""
+    (path,) = sorted((FIXTURES / scenario / "tckdb_payloads" / "computed_reaction").glob("*.payload.json"))
+    found = [s for s in json.loads(path.read_text(encoding="utf-8"))["species"] if s["species_entry"]["smiles"] == smiles]
+    assert len(found) == 1, f"{scenario}: {len(found)} species with SMILES {smiles}"
+    return found[0]
+
+
+def _with_torsions_unused(species: dict, treatment: str = "harmonic") -> dict:
+    """The recorded species with every torsion treated as ``treatment`` (a vibration by default), nothing else changed."""
+    changed = json.loads(json.dumps(species))
+    for torsion in changed["statmech"]["torsions"]:
+        torsion["treatment_kind"] = treatment
+    return changed
+
+
+def test_an_allyl_radicals_recorded_scan_is_delocalised_so_its_unused_torsion_leaves_the_structure_to_decide():
+    allyl = _with_torsions_unused(_recorded("rotor_scan_9", "[CH2]C=C"))
+    assert [c["type"] for c in allyl["calculations"]].count("scan") == 1
+    assert delocalised_scan_count(allyl) == 1
+    assert species_thermo_target(allyl) == ("no rotor and no ring", {"kind": "equilibrium_ensemble"})
+
+
+@pytest.mark.parametrize(
+    "scenario,smiles,scans",
+    [
+        ("rotor_scan_3", "CC", 1),
+        ("rotor_scan_9", "CCC", 2),
+        ("rotor_scan_9", "C[CH]C", 2),
+        ("rotor_scan_9", "C=CC", 1),
+        ("rotor_scan_4", "CC(C)C", 3),
+    ],
+)
+def test_a_localised_species_recorded_scans_are_not_delocalised_and_still_give_the_single_conformer(
+    scenario, smiles, scans
+):
+    species = _with_torsions_unused(_recorded(scenario, smiles))
+    assert [c["type"] for c in species["calculations"]].count("scan") == scans
+    assert delocalised_scan_count(species) == 0
+    assert species_thermo_target(species) == (
+        "rotors, none used by the statmech",
+        {"kind": "single_conformer", "conformer_key": species["conformers"][0]["key"]},
+    )
+
+
+def test_one_delocalised_scan_among_three_leaves_two_localised_scans_that_decide():
+    """An alpha-carbonyl radical: the C-C(=O) bond is delocalised, the two methyl torsions are not."""
+    species = _with_torsions_unused(_recorded("rotor_scan_5", "C[C](C)C=O"))
+    assert delocalised_scan_count(species) == 1
+    assert species_thermo_target(species)[1]["kind"] == "single_conformer"
+
+
+def test_a_multi_dimensional_scan_is_delocalised_only_when_every_pivot_is():
+    species = _recorded("rotor_scan_5", "C[C](C)C=O")
+    scans = [c for c in species["calculations"] if c.get("type") == "scan"]
+    delocalised = next(c for c in scans if _pivots_of(c) == [(2, 4)])
+    localised = next(c for c in scans if c is not delocalised)
+    delocalised_coordinate = delocalised["scan_result"]["coordinates"][0]
+    localised_coordinate = localised["scan_result"]["coordinates"][0]
+    mixed_coordinates = [delocalised_coordinate, localised_coordinate]
+    both_coordinates = [delocalised_coordinate, delocalised_coordinate]
+    mixed = {**species, "calculations": [{**delocalised, "scan_result": {"coordinates": mixed_coordinates}}]}
+    both = {**species, "calculations": [{**delocalised, "scan_result": {"coordinates": both_coordinates}}]}
+    assert delocalised_scan_count(mixed) == 0
+    assert delocalised_scan_count(both) == 1
+
+
+def _pivots_of(scan: dict) -> list[tuple[int, int]]:
+    return [(k["atom2_index"], k["atom3_index"]) for k in scan["scan_result"]["coordinates"]]
+
+
+@pytest.mark.parametrize(
+    "scenario,smiles,pivots,expected",
+    [
+        ("rotor_scan_9", "[CH2]C=C", [(1, 2)], (True,)),
+        ("rotor_scan_9", "[CH2]C=C", [(2, 3)], (True,)),
+        ("rotor_scan_5", "C[C](C)C=O", [(1, 2), (2, 3), (2, 4)], (False, False, True)),
+    ],
+)
+def test_the_recorded_geometries_say_which_scanned_bonds_are_delocalised(scenario, smiles, pivots, expected):
+    from tckdb_schemas.chemistry import delocalised_pivots
+
+    species = _recorded(scenario, smiles)
+    (conformer,) = species["conformers"]
+    assert delocalised_pivots(smiles, conformer["geometry"]["xyz_text"], pivots) == expected
+
+
+def test_a_scan_naming_no_geometry_of_the_species_is_not_delocalised():
+    allyl = _recorded("rotor_scan_9", "[CH2]C=C")
+    assert delocalised_scan_count(allyl) == 1
+    for change in ({"geometry_key": "elsewhere"}, {"geometry_key": None}):
+        calculations = [{**c, **change} if c.get("type") == "scan" else c for c in allyl["calculations"]]
+        assert delocalised_scan_count({**allyl, "calculations": calculations}) == 0
+
+
+def test_arc_thermo_target_takes_the_delocalised_scans_of_the_run():
+    assert arc_thermo_target("[CH2]C=C", rotors_used=0, rotor_scans=2, delocalised_scans=2) == (
+        "no rotor and no ring",
+        "equilibrium_ensemble",
+    )
+    assert arc_thermo_target("[CH2]C=C", rotors_used=0, rotor_scans=2) == (
+        "rotors, none used by the statmech",
+        "single_conformer",
+    )
 
 
 def test_a_torsion_treated_by_density_of_states_is_a_rotor_the_statmech_used():
