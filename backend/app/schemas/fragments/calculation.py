@@ -31,6 +31,7 @@ from tckdb_schemas.structure_declarations import ActualProtocolDeclaration
 
 from app.db.models.common import (
     CalculationType,
+    OutputLogAbsence,
 )
 from app.schemas.common import SchemaBase
 from app.schemas.fragments.execution_environment import ExecutionEnvironmentManifestPayload
@@ -93,6 +94,8 @@ class CalculationCreateRequest(CalculationOwnerRequiredMixin, SchemaBase):
     execution_environment: ExecutionEnvironmentManifestPayload | None = None
     #: The recipe the calculation actually ran, as the depositor declared it; stored as made.
     actual_protocol_declaration: ActualProtocolDeclaration | None = None
+    #: The depositor's statement that the program wrote no native output log; stored as made.
+    output_log_absence: OutputLogAbsence | None = None
 
     @model_validator(mode="after")
     def validate_software_present_unless_optional(self) -> Self:

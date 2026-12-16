@@ -234,7 +234,7 @@ enforces), `docs/guides/api_vocabulary.md` (every code and token).
 
 The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verbatim. Every entry ships beside this file as `CHANGELOG.md`; `python -m tckdb_schemas.contract --since <version>` prints the ones newer than the version your adapter targets.
 
-### 0.221.0 - 2026-12-16
+### 0.221.0 - The method comparison keys ship in tckdb-schemas
 
 No schema shape changed. New module `tckdb_schemas.method_keys`: the rule that says which spellings of a method name are the same method, so a producer reading a route, a keyword line or an input deck computes the keys the server compares under.
 
@@ -247,6 +247,14 @@ No schema shape changed. New module `tckdb_schemas.method_keys`: the rule that s
 - `REFITTED_DISPERSION_FUNCTIONALS`: the functionals whose dispersion-suffixed forms are refits, not the base plus a dispersion term (`wB97X`, `wB97M`, `B97`, the DSD and revDSD double hybrids). `wB97X-D3` and `B97-D3` are no longer compared as `wB97X` and `B97` when a dispersion is stated apart, so a level declared `wB97X` with `D3` and a log run as `wB97X-D3` now differ in the method warning and job binding. `B3LYP-D3BJ` with `D3BJ` stated apart is still `B3LYP`.
 
 The server calls the same function. No migration and no new environment variable.
+
+### 0.220.0 - A calculation can state its program wrote no output log
+
+A calculation can state that its program wrote no native output log, as distinct from a log that exists and was not attached. New optional field `output_log_absence` on every calculation shape (`CalculationPayload` and so the conformer, transition-state and primitive payloads, `CalculationIn` of the computed-reaction and network bundles, and `CalculationInBundle`), typed by the new closed enum `OutputLogAbsence` with the one value `not_produced`. Omitted means no statement, which is today's behaviour and is not read as "a log exists".
+
+New refusal `calculation_output_log_contradiction` (422): a calculation that states `not_produced` and also carries an `output_log` artifact. It is raised by the bundle shapes that carry inline artifacts (`CalculationIn`, `CalculationInBundle`) and by `POST /calculations/{calculation_ref}/artifacts` for a log attached later; its context holds `artifact_index` (and `calculation_ref` on the attach route). The same refusal is raised for the statement on an assembled composite, which no program ran (context `field` and `composite_assembly`); `assert_composite_calculation_shape` takes an optional `output_log_absence` for it. New module `tckdb_schemas.output_log_absence`: `check_output_log_absence(statement, artifact_kinds, *, location, context=None)`, the shared check a producer can call before sending, and `check_output_log_absence_needs_a_program(statement, *, assembled, context=None)`.
+
+The statement is provenance only. It changes no trust tier, check, approval gate, review status or selection; a record resting on such a calculation keeps the evidence basis it had. It changes what a reader is told about a missing log: the effective-settings state `assumed_default_output_log_not_produced` replaces `assumed_default_no_output_log`, and a program-run composite energy with no log check reads the reason `output_log_not_produced`. The calculation read carries `output_log_absence`. A migration adds one nullable column; no new environment variable.
 
 ### 0.219.0 - 2026-12-15
 
@@ -276,10 +284,6 @@ No schema shape changed. TeraChem output logs (banner `TeraChem v`, as in `TeraC
 ### 0.217.0 - 2026-12-15
 
 New module `tckdb_schemas.selection_ordering`: the closed rule vocabulary of a stored selection ordering (`RULE_VOCABULARY_NAME`, `RULE_VOCABULARY_VERSION`), `OrderingRules` with the rules `ReviewRankRule`, `MethodGroupRule` and `DepositedAtRule`, the `MethodGroup` and `OrderingGroupKey` enums, and `canonical_json` and `rules_digest`. A rule list holds one to eight rules, each kind at most once, and a `method_group` rule places every key in exactly one tier; there is no rule that reads an id. No wire schema of an upload changed. No migration and no new environment variable.
-
-### 0.216.0 - 2026-12-15
-
-No schema shape changed. New module `output_log_signature` with `OUTPUT_LOG_SIGNATURES`, `OUTPUT_LOG_SIGNATURE_WINDOW` and `output_log_program(content)`: the program banner the server requires in the first 4096 bytes of an `output_log` artifact, so a producer checks a file before sending it. `None` means the server refuses the file as `output_log` with `output_log_signature_unrecognized`; a file of that kind, such as a Python traceback written before PySCF printed its banner, can be sent as `ancillary` under a `.txt` name. The check is reliable for a log that opens with the banner; a PySCF log that begins with a dumped input script longer than the window is not recognised. PySCF output logs (banner `PySCF version`) are accepted as `output_log`; nothing is read from them, so a stored one earns `output_log_not_fully_read` with `program` `pyscf`. `CANONICAL_PROGRAM_NAMES` and `OUTPUT_LOG_PROGRAMS` gain `pyscf` as `PySCF`, and `context.supported` of `output_log_signature_unrecognized` lists `pyscf`. The backend reads the same table. No migration and no new environment variable.
 
 ## Every producer route
 
@@ -1107,12 +1111,13 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 
 ### Code group 691678
 
-2 codes on 10 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest), [`TransportUploadRequest`](#s-transportuploadrequest), [`ContributionBundle`](#s-contributionbundle), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+3 codes on 10 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest), [`TransportUploadRequest`](#s-transportuploadrequest), [`ContributionBundle`](#s-contributionbundle), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 | Code | Status | Traced via |
 |---|---|---|
 | [`calculation_geometry_composition_mismatch`](REFUSAL_CODES.md#c-calculation-geometry-composition-mismatch) | 422 | route handler |
 | [`calculation_geometry_isotope_mismatch`](REFUSAL_CODES.md#c-calculation-geometry-isotope-mismatch) | 422 | route handler |
+| [`calculation_output_log_contradiction`](REFUSAL_CODES.md#c-calculation-output-log-contradiction) | 422 | payload validation (only on: ComputedReactionUploadRequest, ComputedSpeciesUploadRequest, ConformerUploadRequest, NetworkPDepUploadRequest, StatmechUploadRequest, ThermoUploadRequest, TransitionStateUploadRequest, TransportUploadRequest, ContributionBundle); route handler |
 
 <a id="cg-a9912f"></a>
 
@@ -2078,7 +2083,7 @@ Nested models (113; fields and rules in the [model reference](#model-reference))
 - [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
-- [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
+- [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
@@ -2322,7 +2327,7 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
-- [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
+- [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
@@ -2518,7 +2523,7 @@ Nested models (79; fields and rules in the [model reference](#model-reference)):
 - [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
-- [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
+- [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 9c3187](#cg-9c3187): [`calculation_input_geometry_mismatch`](REFUSAL_CODES.md#c-calculation-input-geometry-mismatch), returned on 7 surfaces
@@ -3221,7 +3226,7 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 - [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
-- [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
+- [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
@@ -3559,7 +3564,7 @@ Nested models (68; fields and rules in the [model reference](#model-reference)):
 - [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
-- [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
+- [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
@@ -3797,7 +3802,7 @@ Nested models (80; fields and rules in the [model reference](#model-reference)):
 - [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
-- [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
+- [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
@@ -4124,7 +4129,7 @@ Nested models (75; fields and rules in the [model reference](#model-reference)):
 - [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
-- [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
+- [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 9c3187](#cg-9c3187): [`calculation_input_geometry_mismatch`](REFUSAL_CODES.md#c-calculation-input-geometry-mismatch), returned on 7 surfaces
@@ -4331,7 +4336,7 @@ Nested models (59; fields and rules in the [model reference](#model-reference)):
 - [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
-- [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
+- [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 2ac41f](#cg-2ac41f): [`transport_source_calculation_owner_mismatch`](REFUSAL_CODES.md#c-transport-source-calculation-owner-mismatch), returned on 3 surfaces
@@ -4546,7 +4551,7 @@ Nested models (105; fields and rules in the [model reference](#model-reference))
 - [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
-- [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
+- [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
@@ -4700,7 +4705,7 @@ Nested models (1; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
-- [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
+- [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group f180df](#cg-f180df): 11 codes, returned on 4 surfaces
 - [Code group 6dda4a](#cg-6dda4a): 2 codes, returned on 3 surfaces
 - [Code group 4513ab](#cg-4513ab): 3 codes, returned on 2 surfaces
@@ -5679,6 +5684,7 @@ Unknown keys are refused.
 | `literature` | [`LiteratureUploadRequest`](#m-literatureuploadrequest) \| null | no
 | `execution_environment` | [`ExecutionEnvironmentManifestPayload`](#m-executionenvironmentmanifestpayload) \| null | no
 | `actual_protocol_declaration` | [`ActualProtocolDeclaration`](#m-actualprotocoldeclaration) \| null | no
+| `output_log_absence` | `OutputLogAbsence` \| null | no |  | `not_produced` | Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome.
 | `parameters_json` | object \| null | no
 | `parameters` | array of [`CalculationParameterObservation`](#m-calculationparameterobservation) \| null | no
 | `parameters_parser` | [`ParserStamp`](#m-parserstamp) \| null | no
@@ -5701,6 +5707,7 @@ Unknown keys are refused.
 | `artifacts` | array of [`ArtifactIn`](#m-artifactin) | no | `[]`
 | `constraints` | array of [`CalculationConstraintCreate`](#m-calculationconstraintcreate) | no | `[]` |  | Coordinate constraints held fixed during this calculation. Generic across opt, freq, sp, irc, path_search, scan — input/provenance metadata that does not require a result block. For scan calcs, frozen coordinates may be declared here while the stepped coordinate is declared on scan_result.coordinates. The two lists must not duplicate the same constraint_index.
 
+- **CalculationInBundle.validate_output_log_absence_agrees_with_artifacts** (model, after; can refuse via `check_output_log_absence`): A calculation that states no output log was produced does not carry one.
 - **CalculationInBundle.validate_result_matches_type** (model, after; can refuse):
 
   One result block, matching ``type`` (mirrors
@@ -5858,6 +5865,7 @@ Unknown keys are refused.
 | `level_of_theory` | [`LevelOfTheoryRef`](#m-leveloftheoryref) | yes |  |  | Required level-of-theory reference.
 | `literature` | [`LiteratureUploadRequest`](#m-literatureuploadrequest) \| null | no |  |  | Optional inline literature provenance, resolved (or created) by the workflow.
 | `actual_protocol_declaration` | [`ActualProtocolDeclaration`](#m-actualprotocoldeclaration) \| null | no
+| `output_log_absence` | `OutputLogAbsence` \| null | no |  | `not_produced` | Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome.
 | `opt_result` | [`OptResultPayload`](#m-optresultpayload) \| null | no |  |  | Inline optimisation result (type must be ``opt``).
 | `freq_result` | [`FreqResultPayload`](#m-freqresultpayload) \| null | no |  |  | Inline frequency result (type must be ``freq``).
 | `sp_result` | [`SPResultPayload`](#m-spresultpayload) \| null | no |  |  | Inline single-point result (type must be ``sp``).
@@ -6169,6 +6177,7 @@ Unknown keys are refused.
 | `literature` | [`LiteratureUploadRequest`](#m-literatureuploadrequest) \| null | no |  |  |  | Optional inline literature provenance, resolved (or created) by the workflow. A database primary key is never accepted here. Matches ``CalculationInBundle.literature`` on the species bundle.
 | `execution_environment` | [`ExecutionEnvironmentManifestPayload`](#m-executionenvironmentmanifestpayload) \| null | no
 | `actual_protocol_declaration` | [`ActualProtocolDeclaration`](#m-actualprotocoldeclaration) \| null | no
+| `output_log_absence` | `OutputLogAbsence` \| null | no |  |  | `not_produced` | Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome.
 | `sp_electronic_energy_hartree` | number \| null | no |  | hartree |  | SP result (if type=sp).
 | `sp_energy_components` | array of [`SPEnergyComponentPayload`](#m-spenergycomponentpayload) | no | `[]` |  |  | The parts of this single point's electronic energy, as the program printed them. Single points only, and only together with the energy: sp_result.electronic_energy_hartree (or sp_electronic_energy_hartree) must be stated, else sp_energy_components_require_energy. One value per component. reference + correlation must equal the energy within 1e-6 Eh; when a triples component is also sent, reference + correlation + triples may match instead. ORCA's correlation energy already includes (T) (use reference + correlation); Molpro prints CCSD and (T) separately (send correlation = CCSD and triples = (T)). On F12 methods, reference must include the CABS-singles correction if the program's total does. A total component must equal the energy. TCKDB compares and never stores a value it computed.
 | `composite_result` | [`CompositeResultPayload`](#m-compositeresultpayload) \| null | no |  |  |  | Composite energy (type must be ``composite``, and a ``composite`` calculation must carry it). See
@@ -6206,6 +6215,7 @@ Unknown keys are refused.
   assembled-composite rules: its scheme is inline and its inputs fill every slot.
 
 - **ComputedReactionCalculationIn.validate_recorded_hessian_method_matches_input_deck** (model, after; can refuse via `check_recorded_method_agrees_with_deck`): A recorded ``freq.hessian_method`` must not contradict the attached deck.
+- **ComputedReactionCalculationIn.validate_output_log_absence_agrees_with_artifacts** (model, after; can refuse via `check_output_log_absence`): A calculation that states no output log was produced does not carry one.
 - **ComputedReactionCalculationIn.validate_sp_energy_components** (model, after; can refuse via `check_sp_energy_components`): Components sit on a single point and agree with its energy.
 - **ComputedReactionCalculationIn.validate_result_matches_type** (model, after; can refuse):
 
@@ -6274,6 +6284,7 @@ Unknown keys are refused.
 | `level_of_theory` | [`LevelOfTheoryRef`](#m-leveloftheoryref) | yes |  |  | Required level-of-theory reference.
 | `literature` | [`LiteratureUploadRequest`](#m-literatureuploadrequest) \| null | no |  |  | Optional inline literature provenance, resolved (or created) by the workflow.
 | `actual_protocol_declaration` | [`ActualProtocolDeclaration`](#m-actualprotocoldeclaration) \| null | no
+| `output_log_absence` | `OutputLogAbsence` \| null | no |  | `not_produced` | Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome.
 | `opt_result` | [`OptResultPayload`](#m-optresultpayload) \| null | no |  |  | Inline optimisation result (type must be ``opt``).
 | `freq_result` | [`FreqResultPayload`](#m-freqresultpayload) \| null | no |  |  | Inline frequency result (type must be ``freq``).
 | `sp_result` | [`SPResultPayload`](#m-spresultpayload) \| null | no |  |  | Inline single-point result (type must be ``sp``).
@@ -7688,6 +7699,7 @@ Unknown keys are refused.
 | `literature` | [`LiteratureUploadRequest`](#m-literatureuploadrequest) \| null | no |  |  |  | Optional inline literature provenance, resolved (or created) by the workflow. A database primary key is never accepted here. Matches ``CalculationInBundle.literature`` on the species bundle.
 | `execution_environment` | [`ExecutionEnvironmentManifestPayload`](#m-executionenvironmentmanifestpayload) \| null | no
 | `actual_protocol_declaration` | [`ActualProtocolDeclaration`](#m-actualprotocoldeclaration) \| null | no
+| `output_log_absence` | `OutputLogAbsence` \| null | no |  |  | `not_produced` | Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome.
 | `sp_electronic_energy_hartree` | number \| null | no |  | hartree |  | SP result (if type=sp).
 | `sp_energy_components` | array of [`SPEnergyComponentPayload`](#m-spenergycomponentpayload) | no | `[]` |  |  | The parts of this single point's electronic energy, as the program printed them. Single points only, and only together with the energy: sp_result.electronic_energy_hartree (or sp_electronic_energy_hartree) must be stated, else sp_energy_components_require_energy. One value per component. reference + correlation must equal the energy within 1e-6 Eh; when a triples component is also sent, reference + correlation + triples may match instead. ORCA's correlation energy already includes (T) (use reference + correlation); Molpro prints CCSD and (T) separately (send correlation = CCSD and triples = (T)). On F12 methods, reference must include the CABS-singles correction if the program's total does. A total component must equal the energy. TCKDB compares and never stores a value it computed.
 | `composite_result` | [`CompositeResultPayload`](#m-compositeresultpayload) \| null | no |  |  |  | Composite energy (type must be ``composite``, and a ``composite`` calculation must carry it). See
@@ -7718,6 +7730,7 @@ Unknown keys are refused.
   assembled-composite rules: its scheme is inline and its inputs fill every slot.
 
 - **NetworkCalculationIn.validate_recorded_hessian_method_matches_input_deck** (model, after; can refuse via `check_recorded_method_agrees_with_deck`): A recorded ``freq.hessian_method`` must not contradict the attached deck.
+- **NetworkCalculationIn.validate_output_log_absence_agrees_with_artifacts** (model, after; can refuse via `check_output_log_absence`): A calculation that states no output log was produced does not carry one.
 - **NetworkCalculationIn.validate_sp_energy_components** (model, after; can refuse via `check_sp_energy_components`): Components sit on a single point and agree with its energy.
 
 <a id="m-networkchannelin"></a>
@@ -9827,6 +9840,7 @@ Unknown keys are refused.
 | `level_of_theory` | [`LevelOfTheoryRef`](#m-leveloftheoryref) | yes |  |  | Required level-of-theory reference.
 | `literature` | [`LiteratureUploadRequest`](#m-literatureuploadrequest) \| null | no |  |  | Optional inline literature provenance, resolved (or created) by the workflow.
 | `actual_protocol_declaration` | [`ActualProtocolDeclaration`](#m-actualprotocoldeclaration) \| null | no
+| `output_log_absence` | `OutputLogAbsence` \| null | no |  | `not_produced` | Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome.
 | `opt_result` | [`OptResultPayload`](#m-optresultpayload) \| null | no |  |  | Inline optimisation result (type must be ``opt``).
 | `freq_result` | [`FreqResultPayload`](#m-freqresultpayload) \| null | no |  |  | Inline frequency result (type must be ``freq``).
 | `sp_result` | [`SPResultPayload`](#m-spresultpayload) \| null | no |  |  | Inline single-point result (type must be ``sp``).
@@ -10202,7 +10216,7 @@ Enums with more than 8 values, linked from the fields that take them.
 
 ## Refusal code reference
 
-The per-code reference (285 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
+The per-code reference (286 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
 
 ## Write routes that are not producer surfaces
 

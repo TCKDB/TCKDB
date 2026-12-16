@@ -378,6 +378,15 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Message: "Transition state '{ts.key}' validation evidence references undefined calculation_key '{evidence.source_calculation_key}'."
 - Note: One code for every bundle field that names a calculation by local key -- thermo and statmech source links, a torsion's rotor scan, a dependency's parent, IRC evidence, a PDep solve's energies, barriers and source calculations -- because they resolve against one namespace and are repaired one way: declare the calculation, or fix the spelling against the list the refusal prints. context['field'] says which one asked.
 
+<a id="c-calculation-output-log-contradiction"></a>
+
+#### `calculation_output_log_contradiction`
+
+- Status: 422; client-facing; arrives as: coded_exception; defined in `schemas/python/tckdb-schemas/tckdb_schemas/output_log_absence.py`.
+- The body's `context` names the things involved.
+- Message: 'The calculation states that its program wrote no output log (output_log_absence: not_produced), but an assembled composite is arithmetic over other calculations and no program ran it. Drop the statement; state it on the calculations that were run.'
+- Note: A calculation states output_log_absence: not_produced and also carries an output_log artifact.
+
 <a id="c-calculation-software-is-workflow-tool"></a>
 
 #### `calculation_software_is_workflow_tool`

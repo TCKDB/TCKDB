@@ -17,6 +17,7 @@ from tckdb_schemas.fragments.version import ParserStamp
 from tckdb_schemas.enums import (
     CalculationType,
     ImaginaryModeDisposition,
+    OutputLogAbsence,
     StationaryPointKind,
 )
 from tckdb_schemas.fragments.artifact import ArtifactIn
@@ -45,6 +46,7 @@ from tckdb_schemas.fragments.refs import (
 )
 from tckdb_schemas.frequency_completeness import evaluate_deposited_frequency_list
 from tckdb_schemas.literature import LiteratureUploadRequest
+from tckdb_schemas.output_log_absence import OUTPUT_LOG_ABSENCE_DESCRIPTION, check_output_log_absence
 from tckdb_schemas.structure_declarations import ActualProtocolDeclaration
 from tckdb_schemas.sp_energy_components import SP_ENERGY_COMPONENTS_DESCRIPTION, check_sp_energy_components
 from tckdb_schemas.stationary_point import (
@@ -126,6 +128,8 @@ class CalculationIn(SchemaBase):
         diagnostic, forwarded to the shared calculation persistence seam.
     :param spin_diagnostic: Optional inline spin-contamination ``<S^2>``
         diagnostic, forwarded to the shared calculation persistence seam.
+    :param output_log_absence: Optional statement that the program wrote no output log
+        (``not_produced``). Refused beside an ``output_log`` artifact. Omitted: nothing is stated.
     :param artifacts: Optional list of file artifacts (logs, inputs, etc.).
     """
 
@@ -144,6 +148,8 @@ class CalculationIn(SchemaBase):
     #: depositor declares it. Omitted: not stated. See
     #: :class:`tckdb_schemas.structure_declarations.ActualProtocolDeclaration`.
     actual_protocol_declaration: ActualProtocolDeclaration | None = None
+    #: Whether the program wrote no native output log. See :mod:`tckdb_schemas.output_log_absence`.
+    output_log_absence: OutputLogAbsence | None = Field(default=None, description=OUTPUT_LOG_ABSENCE_DESCRIPTION)
 
     # Optional inline results (avoids separate result upload)
     sp_electronic_energy_hartree: float | None = None
@@ -206,6 +212,7 @@ class CalculationIn(SchemaBase):
             self.composite_result,
             level_of_theory=self.level_of_theory,
             software_release=self.software_release,
+            output_log_absence=self.output_log_absence,
         )
         return self
 
@@ -213,6 +220,12 @@ class CalculationIn(SchemaBase):
     def validate_recorded_hessian_method_matches_input_deck(self) -> Self:
         """A recorded ``freq.hessian_method`` must not contradict the attached deck."""
         check_calculation_deck_agrees(self)
+        return self
+
+    @model_validator(mode="after")
+    def validate_output_log_absence_agrees_with_artifacts(self) -> Self:
+        """A calculation that states no output log was produced does not carry one."""
+        check_output_log_absence(self.output_log_absence, [a.kind for a in self.artifacts], location=self.key)
         return self
 
     @model_validator(mode="after")
@@ -441,6 +454,7 @@ def calculation_in_to_with_results_payload(
         literature=calc_in.literature,
         execution_environment=calc_in.execution_environment,
         actual_protocol_declaration=calc_in.actual_protocol_declaration,
+        output_log_absence=calc_in.output_log_absence,
         opt_result=opt_result,
         freq_result=freq_result,
         sp_result=sp_result,

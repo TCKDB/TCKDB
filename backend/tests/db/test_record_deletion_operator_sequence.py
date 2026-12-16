@@ -123,8 +123,10 @@ def _stopped_world(engine, *, cited: bool = False) -> dict:
     # Stands in for the release before the evidence-gaps revision, which wrote this world: the application now reads
     # ``record_review.evidence_gaps``, ``gaps_changed_at``, ``record_review_event.submission_audit_event_id`` and
     # ``network_solve_energy_transfer.scientific_origin`` / ``literature_id``, columns only later revisions add, so
-    # they are added here and dropped again below.
+    # they are added here and dropped again below. ``calculation.output_log_absence`` and its type are the same case.
     with engine.begin() as conn:
+        conn.execute(text("CREATE TYPE output_log_absence AS ENUM ('not_produced')"))
+        conn.execute(text("ALTER TABLE calculation ADD COLUMN output_log_absence output_log_absence"))
         conn.execute(text("ALTER TABLE record_review ADD COLUMN evidence_gaps text[]"))
         conn.execute(text("ALTER TABLE record_review ADD COLUMN gaps_changed_at timestamp"))
         conn.execute(text("ALTER TABLE record_review_event ADD COLUMN submission_audit_event_id bigint"))
@@ -165,6 +167,8 @@ def _stopped_world(engine, *, cited: bool = False) -> dict:
             kinetics_ref = kinetics.public_ref
     # The stored state the revision stops on: the method as free text, and no software release.
     with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE calculation DROP COLUMN output_log_absence"))
+        conn.execute(text("DROP TYPE output_log_absence"))
         conn.execute(text("ALTER TABLE record_review DROP COLUMN evidence_gaps"))
         conn.execute(text("ALTER TABLE record_review DROP COLUMN gaps_changed_at"))
         conn.execute(text("ALTER TABLE record_review_event DROP COLUMN submission_audit_event_id"))

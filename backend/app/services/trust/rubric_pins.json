@@ -4,31 +4,31 @@
   "algorithm": 6,
   "pins": {
     "computed_calculation": {
-      "2": "e287a760b585e6625d09f123ab7b9351b2eada598641a37d2126f656bc4a0162"
+      "2": "dd144588080c0539b93cbe365dc14b97492bdc6f0242c3c1ec4e1ed953dd0055"
     },
     "computed_kinetics": {
-      "3": "6bed85728cb5804d1c1fcf8c1dc6e8198439ac96ad6e3453b0e2d47ab819e527"
+      "3": "0d3fa001fd6a6ef61f1319fcbc6a7dffc5b3571644130c3d77b8f44ebb34c16e"
     },
     "computed_statmech": {
-      "2": "32560891cc9db0a83d4f74e5a1e2475b66cfb4ddf8be6c3666ffa7cf3eaf4df7"
+      "2": "96a9b1a1449f910229ee039bc01e16da57805997a51328c46731ab19d2c4b75d"
     },
     "computed_thermo": {
-      "2": "9d9250fcbf2b2fe95030e0ca5bde3c5c47046842c4c4f92d01c0d70736a06891"
+      "2": "44a302253f1e6feafb815df4bcc75d96eebeabf906c336140e5819890bd415c5"
     },
     "computed_transition_state": {
-      "3": "18b750efe173622bdeb4c716e84bde8a792bc2afdbed67a0059c4e3ea83f2ac9"
+      "3": "41b64ea42b359198d2ce607f4d3a4c96665cca6a0d08df27f3c660009cbf49b3"
     },
     "computed_transport": {
-      "2": "a7f0133c323fc4d5667c56e8ab480a1d70fa5bcbf76655cc4e00015d0c1cfc2d"
+      "2": "7972ce92bb9231aef30e6719579538580add188a52929b2f39016efd53ab0449"
     },
     "computed_ts_statmech": {
-      "2": "465bb1230ba781f42feb67fd93e84d375802461e4447b8215f90258c5c6ca154"
+      "2": "6ba64cc262c67886d54f2a867e1a4907e6c158287e6cc34d4951a8bb247e6ba3"
     },
     "tckdb_reproducibility": {
-      "1": "815dcfc36b3437b9324efd8484b3440151376aed3bb7d459e6bee2de35f0f7cd"
+      "1": "aa23478bcef2673e3b2bde192b603a174e2cec8515df8c8cdbd5095a3c684727"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "0a84ddf4fc85740342d6c033a53562e86a72831b46a4a56932267271a99254d7"
+      "1": "57d5e9f97ea00c75de22649463faeca09539047d3a1cf5ca95e06eae3fa30b63"
     }
   },
   "unbumped_overrides": [
@@ -1132,6 +1132,51 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "gained the enum classes KineticsArtifactKind, KineticsCalculationRole, PstTstLevel, PstPrefactorSource, RateTreatment and CaptureModel, which the fingerprint walk reaches whole (new members and new classes); no check or grading rule of this rubric reads them, so its verdicts are unchanged"
+    },
+    {
+      "name": "computed_calculation",
+      "version": 2,
+      "reason": "calculation gains the nullable output_log_absence enum column, a depositor's provenance statement that no output log was written, which joins the model graph the fingerprint walks; the reproducibility rubrics also read it through snapshot_defaults (listed as NULL, so a calculation that states nothing keeps its digest) and composite verification gains a wording reason. No check or grade changes and no verdict reads the statement."
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 3,
+      "reason": "calculation gains the nullable output_log_absence enum column, a depositor's provenance statement that no output log was written, which joins the model graph the fingerprint walks; the reproducibility rubrics also read it through snapshot_defaults (listed as NULL, so a calculation that states nothing keeps its digest) and composite verification gains a wording reason. No check or grade changes and no verdict reads the statement."
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "calculation gains the nullable output_log_absence enum column, a depositor's provenance statement that no output log was written, which joins the model graph the fingerprint walks; the reproducibility rubrics also read it through snapshot_defaults (listed as NULL, so a calculation that states nothing keeps its digest) and composite verification gains a wording reason. No check or grade changes and no verdict reads the statement."
+    },
+    {
+      "name": "computed_thermo",
+      "version": 2,
+      "reason": "calculation gains the nullable output_log_absence enum column, a depositor's provenance statement that no output log was written, which joins the model graph the fingerprint walks; the reproducibility rubrics also read it through snapshot_defaults (listed as NULL, so a calculation that states nothing keeps its digest) and composite verification gains a wording reason. No check or grade changes and no verdict reads the statement."
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "calculation gains the nullable output_log_absence enum column, a depositor's provenance statement that no output log was written, which joins the model graph the fingerprint walks; the reproducibility rubrics also read it through snapshot_defaults (listed as NULL, so a calculation that states nothing keeps its digest) and composite verification gains a wording reason. No check or grade changes and no verdict reads the statement."
+    },
+    {
+      "name": "computed_transport",
+      "version": 2,
+      "reason": "calculation gains the nullable output_log_absence enum column, a depositor's provenance statement that no output log was written, which joins the model graph the fingerprint walks; the reproducibility rubrics also read it through snapshot_defaults (listed as NULL, so a calculation that states nothing keeps its digest) and composite verification gains a wording reason. No check or grade changes and no verdict reads the statement."
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "calculation gains the nullable output_log_absence enum column, a depositor's provenance statement that no output log was written, which joins the model graph the fingerprint walks; the reproducibility rubrics also read it through snapshot_defaults (listed as NULL, so a calculation that states nothing keeps its digest) and composite verification gains a wording reason. No check or grade changes and no verdict reads the statement."
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "calculation gains the nullable output_log_absence enum column, a depositor's provenance statement that no output log was written, which joins the model graph the fingerprint walks; the reproducibility rubrics also read it through snapshot_defaults (listed as NULL, so a calculation that states nothing keeps its digest) and composite verification gains a wording reason. No check or grade changes and no verdict reads the statement."
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "calculation gains the nullable output_log_absence enum column, a depositor's provenance statement that no output log was written, which joins the model graph the fingerprint walks; the reproducibility rubrics also read it through snapshot_defaults (listed as NULL, so a calculation that states nothing keeps its digest) and composite verification gains a wording reason. No check or grade changes and no verdict reads the statement."
     }
   ]
 }

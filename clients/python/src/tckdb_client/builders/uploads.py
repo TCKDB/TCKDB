@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Iterator
 
+from tckdb_schemas.enums import OutputLogAbsence
+
 from tckdb_client.builders.artifact import (
     Artifact,
     PlannedArtifactUpload,
@@ -559,6 +561,8 @@ class ComputedSpeciesUpload:
             out["actual_protocol_declaration"] = calc.actual_protocol_declaration.model_dump(
                 mode="json", exclude_none=True
             )
+        if calc.output_log_absence is not None:
+            out["output_log_absence"] = OutputLogAbsence(calc.output_log_absence).value
 
         result = calc.result_block()
         if result is not None:
@@ -2037,6 +2041,8 @@ class ComputedReactionUpload:
             out["actual_protocol_declaration"] = calc.actual_protocol_declaration.model_dump(
                 mode="json", exclude_none=True
             )
+        if calc.output_log_absence is not None:
+            out["output_log_absence"] = OutputLogAbsence(calc.output_log_absence).value
         out.update(calc.result_fields_flat())
         _put_inline_artifacts(out, calc, self._inlined)
         if calc.depends_on:

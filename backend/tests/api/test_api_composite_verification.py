@@ -26,7 +26,7 @@ from app.db.models.calculation import (
     CalculationSPEnergyComponent,
     CalculationSPResult,
 )
-from app.db.models.common import CompositeLogOutcome
+from app.db.models.common import CompositeLogOutcome, OutputLogAbsence
 from tests import composite_p5_fixtures as f
 from tests.api.artifact_urls import artifacts_url
 from tests.api.test_api_composite_assembled import _calc_by_label, _ok
@@ -231,6 +231,27 @@ def test_a_program_run_with_no_log_is_program_reported(client, db_session):
     calc = _program_run(client, db_session)
     verification = _verification(client, calc)
     assert verification == {"state": "program_reported", "assembly": "program_run"}
+
+
+def test_a_program_run_that_states_no_log_was_produced_says_so_and_ranks_the_same(client, db_session):
+    silent = _program_run(client, db_session)
+    stated = db_session.get(Calculation, _deposit(client, {**_composite(), "output_log_absence": "not_produced"}))
+
+    assert _verification(client, silent) == {"state": "program_reported", "assembly": "program_run"}
+    assert _verification(client, stated) == {
+        "state": "program_reported",
+        "assembly": "program_run",
+        "reason": "output_log_not_produced",
+    }
+
+
+def test_a_recorded_log_check_outranks_the_statement_that_no_log_was_produced(client, db_session):
+    # A confirming check can only exist beside a log, so the statement cannot apply: the state follows the check.
+    calc = _program_run(client, db_session)
+    _attach_log(client, calc)
+    calc.output_log_absence = OutputLogAbsence.not_produced
+    db_session.flush()
+    assert _verification(client, calc) == {"state": "log_reconciled", "assembly": "program_run"}
 
 
 def test_a_program_run_with_a_confirming_log_is_log_reconciled(client, db_session):

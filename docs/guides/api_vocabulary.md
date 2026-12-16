@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 49 | `backend/app/services/public_refs.py` |
 | Trust check names | 176 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 495 | `backend/app/api/code_catalogue.py` |
-| **total** | **842** | |
+| Refusal codes a caller can receive | 496 | `backend/app/api/code_catalogue.py` |
+| **total** | **843** | |
 
 ## How a record is named
 
@@ -872,7 +872,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (377 codes)
+### HTTP 422 (378 codes)
 
 | Code | Names |
 | --- | --- |
@@ -914,6 +914,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `calculation_handle_conflict` | a relationship — read `context` |
 | `calculation_input_geometry_mismatch` | a relationship — read `context` |
 | `calculation_key_undeclared` | a thing |
+| `calculation_output_log_contradiction` | a relationship — read `context` |
 | `calculation_software_is_workflow_tool` | a thing |
 | `calculation_software_release_required` | a thing |
 | `candidate_rights_basis_incompatible` | a relationship — read `context` |

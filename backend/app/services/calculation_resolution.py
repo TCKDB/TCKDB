@@ -568,6 +568,7 @@ def resolve_calculation_create_request(
         literature_id=request.literature_id,
         execution_environment_manifest_id=environment.id if environment else None,
         actual_protocol_declaration=stored_actual_protocol_declaration(request.actual_protocol_declaration),
+        output_log_absence=request.output_log_absence,
     )
 
 
@@ -595,6 +596,7 @@ def persist_calculation(
         literature_id=resolved.literature_id,
         execution_environment_manifest_id=resolved.execution_environment_manifest_id,
         actual_protocol_declaration=resolved.actual_protocol_declaration,
+        output_log_absence=resolved.output_log_absence,
         created_by=created_by,
     )
     session.add(calculation)
@@ -2343,6 +2345,7 @@ def resolve_and_persist_calculation_with_results(
         calc_upload.composite_result,
         level_of_theory=calc_upload.level_of_theory,
         software_release=calc_upload.software_release,
+        output_log_absence=calc_upload.output_log_absence,
     )
     # The citation arrives as an inline fragment, never as a row id: a
     # depositor knows their paper's DOI, not our ``literature.id`` (the
@@ -2370,6 +2373,7 @@ def resolve_and_persist_calculation_with_results(
         literature_id=literature_id,
         execution_environment=calc_upload.execution_environment,
         actual_protocol_declaration=calc_upload.actual_protocol_declaration,
+        output_log_absence=calc_upload.output_log_absence,
     )
     resolved = resolve_calculation_create_request(session, request)
     calculation = persist_calculation(session, resolved, created_by=created_by)

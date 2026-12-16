@@ -7422,6 +7422,16 @@
             "title": "Has Result",
             "type": "boolean"
           },
+          "output_log_absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputLogAbsence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "result_applicable": {
             "default": true,
             "title": "Result Applicable",
@@ -8897,6 +8907,17 @@
             "title": "Output Geometries",
             "type": "array"
           },
+          "output_log_absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputLogAbsence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
+          },
           "parameters": {
             "anyOf": [
               {
@@ -10233,6 +10254,16 @@
               }
             ],
             "title": "Lot Id"
+          },
+          "output_log_absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputLogAbsence"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "software_release_id": {
             "anyOf": [
@@ -12154,6 +12185,17 @@
             },
             "title": "Output Geometries",
             "type": "array"
+          },
+          "output_log_absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputLogAbsence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
           },
           "parameters": {
             "anyOf": [
@@ -14659,6 +14701,17 @@
             "title": "Output Geometries",
             "type": "array"
           },
+          "output_log_absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputLogAbsence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
+          },
           "parameters": {
             "anyOf": [
               {
@@ -15656,6 +15709,17 @@
             },
             "title": "Output Geometries",
             "type": "array"
+          },
+          "output_log_absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputLogAbsence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
           },
           "parameters": {
             "anyOf": [
@@ -20095,12 +20159,13 @@
         "type": "string"
       },
       "EffectiveSettingState": {
-        "description": "Where the value shown for a setting comes from, best evidence first.\n\n``reported``: the output log prints the value the program used. ``requested``: the log's echoed input, else the\nuploaded deck, else a value the depositor typed, asked for it (``requested_from`` says which).\n``assumed_default``: the log neither reports nor echoes it, so the program's documented default is shown, labelled as\nassumed. It depends on the declared program, version and method and, for ORCA, the calculation type.\n``assumed_default_no_output_log``: the same, with no output log at all. ``not_stated``: nothing says, and no\ndefault is documented or the program or version is not declared.",
+        "description": "Where the value shown for a setting comes from, best evidence first.\n\n``reported``: the output log prints the value the program used. ``requested``: the log's echoed input, else the\nuploaded deck, else a value the depositor typed, asked for it (``requested_from`` says which).\n``assumed_default``: the log neither reports nor echoes it, so the program's documented default is shown, labelled as\nassumed. It depends on the declared program, version and method and, for ORCA, the calculation type.\n``assumed_default_no_output_log``: the same, with no output log at all. ``assumed_default_output_log_not_produced``:\nthe same, where the calculation states its program wrote no output log. ``not_stated``: nothing says, and no\ndefault is documented or the program or version is not declared.",
         "enum": [
           "reported",
           "requested",
           "assumed_default",
           "assumed_default_no_output_log",
+          "assumed_default_output_log_not_produced",
           "not_stated"
         ],
         "title": "EffectiveSettingState",
@@ -38264,6 +38329,17 @@
             ],
             "title": "Opt N Steps"
           },
+          "output_log_absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputLogAbsence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
+          },
           "parameters": {
             "anyOf": [
               {
@@ -47812,6 +47888,13 @@
         ],
         "title": "OutputGeometryEntry",
         "type": "object"
+      },
+      "OutputLogAbsence": {
+        "enum": [
+          "not_produced"
+        ],
+        "title": "OutputLogAbsence",
+        "type": "string"
       },
       "PaginatedResponse_AdminAccountRequest_": {
         "properties": {
@@ -84541,6 +84624,17 @@
             },
             "title": "Output Geometries",
             "type": "array"
+          },
+          "output_log_absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputLogAbsence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run: an assembled composite ran no program and cannot state it. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
           },
           "parameters": {
             "anyOf": [
