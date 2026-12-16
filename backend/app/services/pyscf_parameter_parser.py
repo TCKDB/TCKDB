@@ -17,9 +17,12 @@ import math
 import re
 from pathlib import Path
 
+from tckdb_schemas.method_keys import REFITTED_DISPERSION_FUNCTIONALS
+
 from app.chemistry.basis_set_names import basis_identity_key
 from app.chemistry.method_families import UNCLASSIFIED, classify_method
 from app.parser_registry import PARSERS
+from app.services.parameter_closed_values import canonical_or_none
 
 PARSER = PARSERS.get("pyscf_parameters")
 
@@ -110,6 +113,81 @@ def parse_charge_multiplicity(text: str) -> tuple[int, int] | None:
 
 
 # ---------------------------------------------------------------------------
+# Dispersion correction
+# ---------------------------------------------------------------------------
+
+#: PySCF prints these two lines through ``logger.info`` (``pyscf/scf/dispersion.py``, ``get_dispersion``), so only a log
+#: written at ``verbose`` 4 or more has them. ``get_dispersion`` runs when an SCF object first evaluates its total
+#: energy (the line sits just before ``init E=``), and again for each gradient and Hessian, which print the same pair
+#: in their own blocks.
+_DISPERSION_VERBOSITY = 4
+_DISPERSION_ENGINE = re.compile(r"^Calc dispersion correction with (DFTD[34])\.[ \t]*\n(?:Parameters: (.*?)[ \t]*$)?", re.MULTILINE)
+_DISPERSION_VERSION = re.compile(r"\bversion=(\w+)")
+_VERBOSE = re.compile(r"^\[INPUT\] verbose = (\d+)[ \t]*$", re.MULTILINE)
+_INIT_ENERGY = re.compile(r"^init E= ", re.MULTILINE)
+#: The token the ``version=`` of a DFTD3 line names, in the vocabulary the other programs' readers fill for
+#: ``dispersion.correction``. A version outside the closed set (``d3bjm``, ``d3zerom``, ``d3op``) is read as raw only.
+_VERSION_DISPERSION = {"d3bj": "d3_bj", "d3zero": "d3_zero", "d4": "d4"}
+_DISPERSION_SUFFIX = re.compile(r"^(.+)-(d3bj|d3zero|d4)$")
+
+
+def _block_dispersion(block: str) -> tuple[str, str | None] | bool | None:
+    """``(raw, canonical)`` a block's dispersion lines state; ``False`` when they contradict each other, else ``None``.
+
+    The ``version=`` token is preferred. A DFTD4 line carries none, so the engine word names it; a DFTD3 line without a
+    ``version=`` says only that some D3 ran, so it is raw (``d3``) with no canonical value and is never guessed.
+    """
+    found: set[tuple[str, str | None]] = set()
+    for engine, parameters in _DISPERSION_ENGINE.findall(block):
+        version = _DISPERSION_VERSION.search(parameters)
+        if version is not None:
+            raw = version.group(1).lower()
+        else:
+            raw = "d4" if engine == "DFTD4" else "d3"
+        found.add((raw, canonical_or_none("dispersion.correction", _VERSION_DISPERSION.get(raw))[1]))
+    if len(found) > 1:
+        return False
+    return found.pop() if found else None
+
+
+def _could_have_shown_dispersion(text: str, block: str) -> bool:
+    """Whether this SCF block would have printed the dispersion lines had a correction run.
+
+    The ``[INPUT] verbose`` of every molecule block is at the level the lines are printed at, the block printed another
+    line of that level (``init E=``, which follows the energy evaluation the dispersion is added in), and the block
+    completed an energy evaluation (a ``converged SCF energy`` line).
+    """
+    levels = {int(level) for level in _VERBOSE.findall(text)}
+    return (
+        bool(levels)
+        and min(levels) >= _DISPERSION_VERBOSITY
+        and _INIT_ENERGY.search(block) is not None
+        and _CONVERGED_ENERGY.search(block) is not None
+    )
+
+
+def parse_dispersion(text: str) -> tuple[str | None, str | None] | None:
+    """``(raw, canonical)`` the log states, ``("none", "none")`` when it could have shown a correction and shows none.
+
+    ``canonical`` is a ``dispersion.correction`` token (``d3_bj``, ``d3_zero``, ``d4``) or ``None`` for a correction the
+    closed set does not name; ``None`` is returned when the log says nothing the reader can use: the blocks disagree, a
+    log written below the level the lines are printed at, or one with no completed energy evaluation. Unknown is not
+    absent.
+    """
+    text = _normalised(text)
+    states: set[tuple[str | None, str | None]] = set()
+    for _, block in _Blocks(text).scf:
+        stated = _block_dispersion(block)
+        if stated is False:
+            return None
+        if stated is not None:
+            states.add(stated)
+        elif _could_have_shown_dispersion(text, block):
+            states.add(("none", "none"))
+    return states.pop() if len(states) == 1 else None
+
+
+# ---------------------------------------------------------------------------
 # Level of theory
 # ---------------------------------------------------------------------------
 
@@ -176,6 +254,23 @@ def _catalogue_functional(token: str) -> str | None:
     return name if classify_method(name) != UNCLASSIFIED else None
 
 
+def _functional_without_dispersion(printed: str, text: str) -> str | None:
+    """The catalogue functional of the printed name; a ``-d3bj`` or ``-d4`` suffix the dispersion lines confirm is dropped.
+
+    ``XC functionals = b3lyp-d3bj`` is the functional ``b3lyp`` and, from the ``Calc dispersion correction`` lines, the
+    dispersion ``d3_bj``. A suffix the lines do not state, a functional refitted with its dispersion (``wb97x-d3bj``) and
+    a stem the catalogue does not know keep the whole name.
+    """
+    suffix = _DISPERSION_SUFFIX.match(printed.strip().lower())
+    if suffix is not None and suffix.group(1) not in REFITTED_DISPERSION_FUNCTIONALS:
+        stated = parse_dispersion(text)
+        if stated is not None and stated[1] == _VERSION_DISPERSION[suffix.group(2)]:
+            stem = _catalogue_functional(suffix.group(1))
+            if stem is not None:
+                return stem
+    return _catalogue_functional(printed)
+
+
 def _catalogue_basis(token: str) -> str | None:
     """The basis as the catalogue spells it (``ccpvdz`` is ``cc-pvdz``, ``631g*`` is ``6-31g*``); ``None`` when unknown.
 
@@ -206,7 +301,7 @@ def parse_method_basis(text: str) -> dict | None:
     printed_functional, printed_basis = _functional(blocks), _basis(text)
     if printed_functional is None or printed_basis is None:
         return None
-    functional, basis = _catalogue_functional(printed_functional), _catalogue_basis(printed_basis)
+    functional, basis = _functional_without_dispersion(printed_functional, text), _catalogue_basis(printed_basis)
     if functional is None and basis is None:
         return None
     return {
@@ -298,7 +393,9 @@ def parse_reported_parameters(text: str) -> list[dict]:
     """The settings the log reports as used: the ``[INPUT]`` symmetry and the lines each SCF block prints.
 
     A setting is kept only when every SCF block prints it and all print the same value; one that the blocks do not all
-    state alike is not reported at all. ``symmetry False`` is the one symmetry statement read.
+    state alike is not reported at all. ``symmetry False`` is the one symmetry statement read. A dispersion correction
+    the ``Calc dispersion correction`` lines name is reported as ``dispersion.correction`` (:func:`parse_dispersion`); a
+    log without one reports no row, since no line says "none".
     """
     text = _normalised(text)
     blocks = _Blocks(text)
@@ -311,6 +408,10 @@ def parse_reported_parameters(text: str) -> list[dict]:
         rows.append(_reported_row("symmetry", "False", "symmetry.disabled", "true", "symmetry", "bool"))
     first = per_block[0]
     rows.extend(row for key, row in first.items() if all(block.get(key) == row for block in per_block))
+    dispersion = parse_dispersion(text)
+    if dispersion is not None and dispersion[0] != "none":
+        raw, canonical = dispersion
+        rows.append(_reported_row("dispersion", raw, "dispersion.correction" if canonical else None, canonical, "dispersion", "string"))
     return rows
 
 

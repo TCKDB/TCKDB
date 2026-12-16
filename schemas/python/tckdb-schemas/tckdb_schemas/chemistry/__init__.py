@@ -10,7 +10,8 @@ except ImportError as error:
 from tckdb_schemas.chemistry.constitution import constitution_mol
 from tckdb_schemas.chemistry.isotopes import normalize_isotope, validate_isotope
 from tckdb_schemas.chemistry.resonance import resonance_forms
-from tckdb_schemas.chemistry.rotors import structural_rotor_count
+from tckdb_schemas.chemistry.rotors import resonance_multiple_bonds, structural_rotor_bonds, structural_rotor_count
+from tckdb_schemas.chemistry.scan_bonds import delocalised_pivots, geometry_atom_map
 from tckdb_schemas.chemistry.smiles_reading import (
     acceptor_hydrogen_loss,
     hydrogen_donor_charges,
@@ -51,7 +52,9 @@ __all__ = [
     "ThermoTarget",
     "acceptor_hydrogen_loss",
     "constitution_mol",
+    "delocalised_pivots",
     "drawn_identity_mol_from_smiles",
+    "geometry_atom_map",
     "hydrogen_donor_charges",
     "identity_constitution",
     "identity_key_of_smiles",
@@ -59,8 +62,10 @@ __all__ = [
     "normalize_isotope",
     "refuse_dative_acceptor_hydrogen_change",
     "resonance_forms",
+    "resonance_multiple_bonds",
     "skeleton_identity_key",
     "strip_isotopes",
+    "structural_rotor_bonds",
     "structural_rotor_count",
     "thermo_target_from_structure",
     "validate_isotope",

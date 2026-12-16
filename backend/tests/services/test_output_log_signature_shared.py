@@ -26,6 +26,10 @@ BANNERED = [
     "success_open_shell_freq.pyscf.log",
     "failed_opt_not_converged.pyscf.log",
     "failed_scf_not_converged.pyscf.log",
+    "disp_d3bj.pyscf.log",
+    "xc_suffix_d3bj.pyscf.log",
+    "disp_d4.pyscf.log",
+    "no_disp.pyscf.log",
 ]
 ALL_FIXTURES = sorted(p for p in FIXTURES.rglob("*") if p.is_file())
 

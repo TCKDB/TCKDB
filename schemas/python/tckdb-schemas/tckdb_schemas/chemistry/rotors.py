@@ -31,7 +31,7 @@ from rdkit import Chem
 
 from tckdb_schemas.chemistry.resonance import resonance_forms
 
-__all__ = ["structural_rotor_count"]
+__all__ = ["resonance_multiple_bonds", "structural_rotor_bonds", "structural_rotor_count"]
 
 
 def _is_linear_centre(atom: Chem.Atom) -> bool:
@@ -155,6 +155,81 @@ def _bonding(mol: Chem.Mol) -> tuple[frozenset[frozenset[int]], frozenset[int]] 
     return multiple | _ylide_bonds(moved), linear
 
 
+def _bond_pair(bond: Chem.Bond) -> frozenset[int]:
+    return frozenset((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()))
+
+
+def structural_rotor_bonds(mol: Chem.Mol) -> frozenset[frozenset[int]]:
+    """The rotatable single bonds outside any ring, each as the pair of atom indices it joins.
+
+    The bonds :func:`structural_rotor_count` counts; see it for the rule.
+
+    :param mol: A molecule with explicit hydrogens.
+    """
+    bonding = _bonding(mol)
+    guard = _is_delocalising(mol)
+    own = _zwitterion_atoms(mol)
+    rotors: set[frozenset[int]] = set()
+    for bond in mol.GetBonds():
+        if bond.IsInRing():
+            continue
+        begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
+        if bonding is None:
+            if bond.GetBondType() != Chem.BondType.SINGLE or (guard and _centre_beside_pi(bond, own)):
+                continue
+            if _is_ylide_bond(bond):
+                continue
+            centre = _is_linear_centre
+        else:
+            multiple, linear = bonding
+            if _bond_pair(bond) in multiple:
+                continue
+
+            def centre(atom: Chem.Atom, linear: frozenset[int] = linear) -> bool:
+                return atom.GetIdx() in linear
+
+        if all(atom.GetDegree() >= 2 and not centre(atom) for atom in (begin, end)):
+            rotors.add(_bond_pair(bond))
+    return frozenset(rotors)
+
+
+def resonance_multiple_bonds(mol: Chem.Mol) -> frozenset[frozenset[int]]:
+    """The bonds outside any ring that the rotor rule reads as double or triple, or as an ylide bond.
+
+    A bond is in the set when it is double or triple in some resonance form the rule reads (allyl's two C-C bonds, the
+    CH2-C bond of propargyl, the C-C bond beside the carbonyl of an alpha-carbonyl radical), when it is written double
+    or triple, or when it joins a cation to an anion. These are the bonds a torsion scan does not make a rotor of.
+    For a molecule too large to enumerate, the set is read as written: the bonds that are not single, the bonds a
+    radical centre, an anion or a carbon cation shares with an atom of a double bond or an aromatic ring, and the
+    ylide bonds.
+
+    The set does not depend on how the molecule is drawn, so no renumbering of its atoms changes it; the one exception
+    is the read-as-written fallback, which :mod:`tckdb_schemas.chemistry.rotors` documents as depending on the drawing.
+    It shares no bond with :func:`structural_rotor_bonds`.
+
+    :param mol: A molecule with explicit hydrogens.
+    :returns: The atom-index pairs of those bonds.
+    """
+    bonding = _bonding(mol)
+    guard = _is_delocalising(mol)
+    own = _zwitterion_atoms(mol)
+    bonds: set[frozenset[int]] = set()
+    for bond in mol.GetBonds():
+        if bond.IsInRing():
+            continue
+        pair = _bond_pair(bond)
+        if bonding is None:
+            if (
+                bond.GetBondType() != Chem.BondType.SINGLE
+                or (guard and _centre_beside_pi(bond, own))
+                or _is_ylide_bond(bond)
+            ):
+                bonds.add(pair)
+        elif pair in bonding[0]:
+            bonds.add(pair)
+    return frozenset(bonds)
+
+
 def structural_rotor_count(mol: Chem.Mol) -> int:
     """Rotatable single bonds outside any ring.
 
@@ -175,28 +250,4 @@ def structural_rotor_count(mol: Chem.Mol) -> int:
 
     :param mol: A molecule with explicit hydrogens.
     """
-    bonding = _bonding(mol)
-    guard = _is_delocalising(mol)
-    own = _zwitterion_atoms(mol)
-    count = 0
-    for bond in mol.GetBonds():
-        if bond.IsInRing():
-            continue
-        begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
-        if bonding is None:
-            if bond.GetBondType() != Chem.BondType.SINGLE or (guard and _centre_beside_pi(bond, own)):
-                continue
-            if _is_ylide_bond(bond):
-                continue
-            centre = _is_linear_centre
-        else:
-            multiple, linear = bonding
-            if frozenset((begin.GetIdx(), end.GetIdx())) in multiple:
-                continue
-
-            def centre(atom: Chem.Atom, linear: frozenset[int] = linear) -> bool:
-                return atom.GetIdx() in linear
-
-        if all(atom.GetDegree() >= 2 and not centre(atom) for atom in (begin, end)):
-            count += 1
-    return count
+    return len(structural_rotor_bonds(mol))
