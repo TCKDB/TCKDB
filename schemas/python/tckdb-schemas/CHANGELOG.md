@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.221.0 - The method comparison keys ship in tckdb-schemas
+
+No schema shape changed. New module `tckdb_schemas.method_keys` holds the rule for when two spellings of a method name are the same method, so a producer reading a route, keyword line or input deck computes the keys the server compares under (the module docstring states the rule).
+
+- `method_comparison_keys(name, dispersions=frozenset()) -> set[str]`: every key a method name is compared under; two names are the same method when their key sets intersect.
+- `strip_core_option(name)`: drops a trailing core-correlation option (`(FC)` or `(Full)`).
+- `NOT_SPIN_PREFIXED`, `REFITTED_DISPERSION_FUNCTIONALS`, and the read-only `METHOD_ALIASES` and `DISPERSION_SUFFIX_STATED`.
+- `ROCBS-QB3` is no longer compared as `CBS-QB3`: it is a different recipe.
+- Refitted dispersion functionals (`wB97X-D3`, `wB97M-D3BJ`, `B97-D3`, the DSD and revDSD double hybrids) are no longer compared as their base functional when the dispersion is stated apart; `B3LYP-D3BJ` with `D3BJ` stated apart is still `B3LYP`.
+
+The server's method warning and job binding use the same function. No migration and no new environment variable.
+
 ## 0.220.0 - A calculation can state its program wrote no output log
 
 A calculation can state that its program wrote no native output log, as distinct from a log that exists and was not attached. New optional field `output_log_absence` on every calculation shape (`CalculationPayload` and so the conformer, transition-state and primitive payloads, `CalculationIn` of the computed-reaction and network bundles, and `CalculationInBundle`), typed by the new closed enum `OutputLogAbsence` with the one value `not_produced`. Omitted means no statement, which is today's behaviour and is not read as "a log exists".

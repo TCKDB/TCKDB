@@ -909,15 +909,14 @@ def split_spin_prefix(method: str) -> tuple[str, str | None]:
     """``("ub2plypd3")`` -> ``("b2plypd3", "unrestricted")``; a bare or not-prefixed method is returned as it is.
 
     A ``ro`` / ``r`` / ``u`` prefix is a spin treatment only when what is left is a known method and the whole is not
-    one that merely starts that way (``RPBE``), as :func:`app.services.parameter_reconciliation._method_keys` reads it.
+    one that merely starts that way (``RPBE``), as :func:`tckdb_schemas.method_keys.method_comparison_keys` reads it.
     """
     from tckdb_schemas.method_families import CLASSIFICATION, SPIN_PREFIXES
+    from tckdb_schemas.method_keys import NOT_SPIN_PREFIXED
     from tckdb_schemas.method_names import method_identity_key
 
-    from app.services.parameter_reconciliation import _NOT_SPIN_PREFIXED
-
     key = method_identity_key(method)
-    if key in _NOT_SPIN_PREFIXED:
+    if key in NOT_SPIN_PREFIXED:
         return method, None
     spin = {"ro": "restricted_open", "r": "restricted", "u": "unrestricted"}
     for prefix in SPIN_PREFIXES:
