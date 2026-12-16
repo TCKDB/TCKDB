@@ -659,7 +659,7 @@ describe("molecule page: filters, sort and the method cell", () => {
     it("counts an older link whose program and role pair does not exist in the note", async () => {
         const region = await open({ thermoRecords: [tied("thm_o")], statmechRecords: [] }, "?thermo.program=ORCA&thermo.program.role=fitting")
         await waitFor(() => expect(rowRefs(region)).toEqual(["thermo-thm_o"]))
-        expect(await within(region).findByText("1 filter from the link no longer applies.")).toBeVisible()
+        expect(await within(region).findByText("1 setting from the link no longer applies.")).toBeVisible()
         expect(search()).toBe("?conformer=cg_1&selection=default")
     })
 
@@ -706,7 +706,7 @@ describe("molecule page: filters, sort and the method cell", () => {
     it("drops a value from the link that matches no record, and says so", async () => {
         const region = await open({}, "?thermo.level=lot_gone&conformer=cg_1")
         await waitFor(() => expect(rowRefs(region)).toHaveLength(4))
-        expect(await within(region).findByText("1 filter from the link no longer applies.")).toBeVisible()
+        expect(await within(region).findByText("1 setting from the link no longer applies.")).toBeVisible()
         expect(search()).not.toContain("thermo.level")
         expect(search()).toContain("conformer=cg_1")
     })
