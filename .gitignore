@@ -346,3 +346,6 @@ frontend/public/site-config.json
 
 # Local code-graph tool cache
 .axiomcode/
+
+# Operator-supplied reference tables; never committed or built into an image.
+atct*.csv

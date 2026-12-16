@@ -15,8 +15,9 @@ a ring and no rotor                         ``single_conformer``
 The rule is ``scripts.arc_ingestion.thermo_target.species_thermo_target``, the
 one the ARC builder applies to the payload it builds. A rotor
 scan the statmech uses is a ``statmech.torsions`` entry treated as a hindered
-or free rotor; a rotor scan is a scan calculation in the payload. A
-``single_conformer`` target names the species' conformer;
+or free rotor; a rotor scan is a scan calculation in the payload, and a scan on a
+delocalised bond (a CH2 torsion of allyl) does not count toward the second branch.
+A ``single_conformer`` target names the species' conformer;
 a species with several conformers and no way to tell which one the thermo uses
 is reported and left unchanged.
 

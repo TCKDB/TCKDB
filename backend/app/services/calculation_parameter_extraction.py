@@ -227,6 +227,18 @@ def _reported_qualifiers(
     ]
 
 
+def _logged_dispersions(software: SoftwareName, text: str, artifact_kind: ArtifactKind) -> set[str]:
+    """The dispersion a PySCF log states, as the level-of-theory check takes it; empty when the log does not settle it.
+
+    A PySCF log echoes no request, so what it ran is read from its own lines (a stated correction, or ``none`` when the
+    log could have shown one and shows none, :func:`pyscf_parameter_parser.parse_dispersion`).
+    """
+    if software != "pyscf" or artifact_kind is not ArtifactKind.output_log:
+        return set()
+    read = pyscf_parameter_parser.parse_dispersion(text)
+    return {read[1]} if read is not None and read[1] is not None else set()
+
+
 def _run_parser(software: SoftwareName, artifact_text: str) -> dict:
     """Invoke the matching parser and return its result dict.
 
@@ -514,7 +526,8 @@ def extract_and_store_calculation_parameters(
                         parsed.get("method_basis_jobs"),
                         parsed_software=software,
                         artifact_kind=artifact_kind,
-                        dispersions={v for k, v in observed if k == "dispersion.correction" and v},
+                        dispersions={v for k, v in observed if k == "dispersion.correction" and v}
+                        | _logged_dispersions(software, artifact_text, artifact_kind),
                     )
                 )
                 warnings.extend(

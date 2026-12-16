@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.293.0
+## 0.297.0
 
-No client behaviour changed. Depends on `tckdb-schemas>=0.228,<0.229`, under which a frequency on a conformer whose primary optimisation states `constraints` is no longer refused as contradicting a minimum. No migration and no new environment variable.
+No client behaviour changed. Depends on `tckdb-schemas>=0.231,<0.232`, under which a frequency on a conformer whose primary optimisation states `constraints` is no longer refused as contradicting a minimum. No migration and no new environment variable.
+
+## 0.294.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.229,<0.230`, which adds `structural_rotor_bonds`, `resonance_multiple_bonds`, `geometry_atom_map` and `delocalised_pivots` to `tckdb_schemas.chemistry`, so a producer can count the scans that turn a delocalised bond. No migration and no new environment variable.
 
 ## 0.290.0
 

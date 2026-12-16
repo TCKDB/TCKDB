@@ -55,7 +55,8 @@ def test_the_chemistry_subpackage_imports_in_a_clean_interpreter() -> None:
     result = _run(
         "import tckdb_schemas.chemistry as chem\n"
         "names = ('RotorFacts', 'ThermoTarget', 'resonance_forms', 'structural_rotor_count',\n"
-        "         'thermo_target_from_structure', 'identity_key_of_smiles', 'skeleton_identity_key',\n"
+        "         'thermo_target_from_structure', 'structural_rotor_bonds', 'resonance_multiple_bonds',\n"
+        "         'geometry_atom_map', 'delocalised_pivots', 'identity_key_of_smiles', 'skeleton_identity_key',\n"
         "         'drawn_identity_mol_from_smiles', 'strip_isotopes', 'mol_from_smiles',\n"
         "         'acceptor_hydrogen_loss', 'hydrogen_donor_charges', 'validate_isotope')\n"
         "missing = [n for n in names if not hasattr(chem, n)]\n"

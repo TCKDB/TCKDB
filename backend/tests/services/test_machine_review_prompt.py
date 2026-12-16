@@ -185,7 +185,7 @@ def test_user_message_carries_records_warnings_and_the_omission_note():
 
 
 #: SHA-256 of the tool schemas, the guidance preamble and the final-turn instruction, the words the agent loop adds to a review.
-_AGENT_WORDS_SHA256 = "262dadd3e52d65ea96db347e17cdf4b3e075e2b5a7589b5c59d53299d49e6153"
+_AGENT_WORDS_SHA256 = "90713caaf743829e756966640ab5c972253e1a3315c289b8e92b2d35b0a31a96"
 
 
 def test_the_agent_words_are_pinned_and_ascii():
@@ -194,7 +194,9 @@ def test_the_agent_words_are_pinned_and_ascii():
     from app.services.machine_review.agent.tools import GUIDANCE_PREAMBLE, ToolRegistry
 
     guidance = GuidanceIndex([GuidanceEntry(source_key="k", kind="check", title="t", text="x")])
-    schemas = ToolRegistry(frozenset(), {}, guidance=guidance).schemas()
+    schemas = ToolRegistry(
+        frozenset(), {}, guidance=guidance, reference_enthalpy=lambda record_type, record_ref: ("ok", {})
+    ).schemas()
     words = json.dumps(schemas, sort_keys=True) + GUIDANCE_PREAMBLE + FINAL_TURN_INSTRUCTION
     assert words.isascii()
     assert hashlib.sha256(words.encode("utf-8")).hexdigest() == _AGENT_WORDS_SHA256
