@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.224.0 - The external symmetry number is checked against the output log
+
+No schema shape changed. New module `tckdb_schemas.symmetry_number` holds the rule for comparing the external symmetry number a statmech states with the rotational symmetry number the full point group printed in an output log implies, so a producer computes what the server compares.
+
+- `normalise_point_group(label)`: the canonical spelling of a point-group label a program printed (`D3D` and `D3d` are `D3d`; `C*V`, `Cinfv` and `C∞v` are `C*v`), or `None` for `Kh`, an odd `Sn`, a zero order and anything else.
+- `rotational_symmetry_number(point_group)`: `C1`, `Ci` and `Cs` give 1; `Cn`, `Cnv` and `Cnh` give `n`; `Dn`, `Dnd` and `Dnh` give `2n`; `S2n` gives `n`; `T`, `Td` and `Th` give 12; `O` and `Oh` give 24; `I` and `Ih` give 60; `C*v` gives 1 and `D*h` gives 2; a label outside the table gives `None`.
+- `external_symmetry_warnings(stated=, point_group=, program=, calculation_ref=, source_role=, natoms=None)`: at most one `ExternalSymmetryWarning` with the new code `statmech_external_symmetry_disagrees_with_output_log`. Its context holds `stated`, `point_group`, `implied`, `program`, `calculation_ref` and `source_role` (`freq` or `opt`). Nothing is judged for a single atom (`natoms == 1`), a label outside the table, or a statmech that states no number.
+- The warning is advisory: the record is stored as deposited, and no trust tier, rubric verdict, review status, approval or selection reads it. Only a line that prints the full point group is meant to be passed in (a Gaussian `Full point group` or a Q-Chem `Molecular Point Group` line); an Abelian subgroup line says nothing about the symmetry number.
+- `OUTPUT_LOG_NOT_READ` gains `point_group`. It never appears in the `not_read` of an `output_log_not_fully_read` warning, because the point group is read only to cross-check a statmech.
+
+No migration and no new environment variable.
+
 ## 0.221.0 - The method comparison keys ship in tckdb-schemas
 
 No schema shape changed. New module `tckdb_schemas.method_keys` holds the rule for when two spellings of a method name are the same method, so a producer reading a route, keyword line or input deck computes the keys the server compares under (the module docstring states the rule).

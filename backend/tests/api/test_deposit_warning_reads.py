@@ -395,6 +395,8 @@ _DYNAMIC = {
     # kinetics_barrierless.barrierless_warnings, from the constants of the service module
     "kinetics_barrierless_capture_without_charged_fragment",
     "kinetics_barrierless_prefactor_estimated",
+    # statmech_resolution.collect_statmech_external_symmetry_warnings, whose code comes from tckdb_schemas.symmetry_number
+    "statmech_external_symmetry_disagrees_with_output_log",
 }
 
 #: Block-tier findings share the producer: they refuse the payload and never reach a read.
@@ -451,7 +453,7 @@ def test_the_dynamic_code_list_is_exactly_what_the_code_tables_hold():
     Every ``W_*`` string constant of the modules that choose a code at run time, and every value of the code
     tables, that the literal sweep did not reach must be listed; and nothing may be listed that no module defines.
     """
-    from tckdb_schemas import barrierless_symmetry, stationary_point
+    from tckdb_schemas import barrierless_symmetry, stationary_point, symmetry_number
     from tckdb_schemas.fragments import kinetics_arrhenius, refs
 
     from app.api.code_catalogue import catalogued_codes
@@ -467,6 +469,7 @@ def test_the_dynamic_code_list_is_exactly_what_the_code_tables_hold():
         upload_reconciliation,
         kinetics_arrhenius,
         barrierless_symmetry,
+        symmetry_number,
     ):
         defined |= {value for name, value in vars(module).items() if name.startswith("W_") and isinstance(value, str)}
     defined |= set(upload_reconciliation._DEDUCTION_WARNING_CODES.values())

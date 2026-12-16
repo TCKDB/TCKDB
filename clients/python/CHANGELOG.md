@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.288.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.224,<0.225`, which adds `tckdb_schemas.symmetry_number`: the rule that compares the external symmetry number a statmech states with the full point group an output log prints, and the warning code `statmech_external_symmetry_disagrees_with_output_log`. No migration and no new environment variable.
+
 ## 0.285.0
 
 No client behaviour changed. Depends on `tckdb-schemas>=0.221,<0.222`, which adds `tckdb_schemas.method_keys`, the keys a method name is compared under. No migration and no new environment variable.

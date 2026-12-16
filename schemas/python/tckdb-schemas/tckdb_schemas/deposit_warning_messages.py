@@ -360,6 +360,12 @@ RENDERED: dict[str, str] = {
         "intentional and documented, or attach a scale factor derived for the program that ran the "
         "frequencies."
     ),
+    "statmech_external_symmetry_disagrees_with_output_log": (
+        "The external symmetry number of this statmech record differs from the rotational symmetry number implied "
+        "by the full point group printed in the output log of the calculation it cites. The record was stored as "
+        "deposited. A program finds symmetry within its own tolerance, so check which number is right for the "
+        "geometry the frequencies were computed at."
+    ),
     "missing_statmech_source_calculations": (
         "A computed statmech record was deposited without source calculations, so the partition-function "
         "interpretation cannot be traced back to the calculations it was derived from."
@@ -1874,6 +1880,32 @@ def _barrierless_symmetry_mismatch(context: Mapping[str, Any]) -> str | None:
     )
 
 
+_INFINITY_LABELS = {"C*v": "C\u221ev", "D*h": "D\u221eh"}
+_SYMMETRY_SOURCE_ROLES = {"freq": "frequency", "opt": "optimisation"}
+_SYMMETRY_POINT_GROUP = re.compile(r"C1|Ci|Cs|C[2-9][0-9]*[vh]?|D[2-9][0-9]*[dh]?|S[0-9]*[02468]|T[dh]?|Oh?|Ih?|C\*v|D\*h")
+
+
+def _external_symmetry_disagrees(context: Mapping[str, Any]) -> str | None:
+    stated, implied = _int(context.get("stated")), _int(context.get("implied"))
+    group = context.get("point_group")
+    program = context.get("program")
+    role = context.get("source_role")
+    ref = context.get("calculation_ref")
+    if stated is None or implied is None or not isinstance(group, str) or _SYMMETRY_POINT_GROUP.fullmatch(group) is None:
+        return None
+    if not isinstance(program, str) or program not in OUTPUT_LOG_PROGRAMS or role not in _SYMMETRY_SOURCE_ROLES:
+        return None
+    if not isinstance(ref, str) or _PUBLIC_REF.fullmatch(ref) is None:
+        return None
+    return (
+        f"The statmech record states an external symmetry number of {stated}. The {OUTPUT_LOG_PROGRAMS[program]} output "
+        f"log of the {_SYMMETRY_SOURCE_ROLES[role]} calculation it cites ({ref}) prints the full point group "
+        f"{_INFINITY_LABELS.get(group, group)}, which implies {implied}. The record was stored as deposited. A program "
+        "finds symmetry within its own tolerance, so check which number is right for the geometry the calculation "
+        "used."
+    )
+
+
 def _fit_error_disagrees(context: Mapping[str, Any]) -> str | None:
     metric = _token(context.get("metric"), frozenset(_FIT_ERROR_METRICS))
     stated, computed = _num(context.get("stated")), _num(context.get("computed"))
@@ -1925,6 +1957,7 @@ OUTPUT_LOG_NOT_READ: dict[str, str] = {
     "level_of_theory_check": "the level of theory",
     "input_geometry": "the starting geometry",
     "hessian": "the Hessian",
+    "point_group": "the point group",
 }
 
 _ONE_PROGRAM = "|".join(OUTPUT_LOG_PROGRAMS)
@@ -2514,6 +2547,7 @@ _WITH_CONTEXT: dict[str, Any] = {
     "kinetics_arrhenius_sum_not_positive_in_window": _sum_not_positive_in_window,
     "kinetics_arrhenius_sum_near_cancellation": _sum_near_cancellation,
     "kinetics_barrierless_symmetry_factor_mismatch": _barrierless_symmetry_mismatch,
+    "statmech_external_symmetry_disagrees_with_output_log": _external_symmetry_disagrees,
     "network_solve_lennard_jones_not_linked": _lennard_jones_not_linked,
     "network_channel_barrierless_treatment_not_stated": _barrierless_treatment_not_stated,
     "output_log_not_fully_read": _output_log_not_fully_read,
@@ -2626,6 +2660,9 @@ def _closed_values(key: str, code: str) -> Any:
         "refusal_code": _LOWER_TOKEN,
         "tunneling_model": frozenset({"wigner", "eckart", "sct", "other"}),
         "program": _OUTPUT_LOG_PROGRAM,
+        "point_group": _SYMMETRY_POINT_GROUP,
+        "calculation_ref": _PUBLIC_REF,
+        "source_role": frozenset(_SYMMETRY_SOURCE_ROLES),
         "not_read": frozenset(OUTPUT_LOG_NOT_READ),
         "ri_approximation": _COULOMB_FIT_TOKENS,
         "metric": frozenset(_FIT_ERROR_METRICS),
