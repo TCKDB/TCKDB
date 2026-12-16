@@ -1,0 +1,129 @@
+#INFO: **** input file is <job_dir>/pyscf_disp_logs.py ****
+"""Write real PySCF output logs with and without a dispersion correction, for TCKDB's PySCF reader.
+
+Usage: <python with pyscf 2.13.1 + pyscf-dispersion> pyscf_disp_logs.py OUT_DIR
+
+Four single points on water, RKS B3LYP/def2-SVP, verbose 4 (as ARC's PySCF adapter writes):
+  disp_d3bj.pyscf.log      mf.xc = 'b3lyp', mf.disp = 'd3bj'
+  xc_suffix_d3bj.pyscf.log mf.xc = 'b3lyp-d3bj'   (dispersion named in the functional)
+  disp_d4.pyscf.log        mf.xc = 'b3lyp', mf.disp = 'd4'
+  no_disp.pyscf.log        mf.xc = 'b3lyp'         (control)
+"""
+
+import sys
+from pathlib import Path
+
+from pyscf import dft, gto
+
+WATER = """O  0.000000  0.000000  0.117790
+H  0.000000  0.755453 -0.471161
+H  0.000000 -0.755453 -0.471161"""
+
+CASES = {
+    "disp_d3bj": ("b3lyp", "d3bj"),
+    "xc_suffix_d3bj": ("b3lyp-d3bj", None),
+    "disp_d4": ("b3lyp", "d4"),
+    "no_disp": ("b3lyp", None),
+}
+
+
+def run(out_dir: Path, name: str, xc: str, disp: str | None) -> None:
+    log = out_dir / f"{name}.pyscf.log"
+    mol = gto.M(atom=WATER, basis="def2-svp", charge=0, spin=0, verbose=4, output=str(log))
+    mf = dft.RKS(mol)
+    mf.xc = xc
+    if disp is not None:
+        mf.disp = disp
+    energy = mf.kernel()
+    print(f"{name}: converged={mf.converged} energy={energy:.10f} -> {log}")
+
+
+if __name__ == "__main__":
+    out = Path(sys.argv[1])
+    out.mkdir(parents=True, exist_ok=True)
+    for name, (xc, disp) in CASES.items():
+        run(out, name, xc, disp)
+#INFO: ******************** input file end ********************
+
+
+System: uname_result(system='Linux', node='<host>', release='<kernel>', version='<kernel build>', machine='x86_64')  Threads 20
+Python 3.11.15 | packaged by conda-forge | (main, Jun 11 2026, 03:34:02) [GCC 14.3.0]
+numpy 2.4.6  scipy 1.17.1  h5py 3.16.0
+Date: Wed Dec 16 18:54:19 2026
+PySCF version 2.13.1
+PySCF path  <pyscf_env>/lib/python3.11/site-packages/pyscf
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 3
+[INPUT] num. electrons = 10
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.117790000000 AA    0.000000000000   0.000000000000   0.222590840213 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.755453000000  -0.471161000000 AA    0.000000000000   1.427599269981  -0.890365250576 Bohr   0.0
+[INPUT]  3 H      0.000000000000  -0.755453000000  -0.471161000000 AA    0.000000000000  -1.427599269981  -0.890365250576 Bohr   0.0
+
+nuclear repulsion = 9.18919322930975
+number of shells = 12
+number of NR pGTOs = 38
+number of NR cGTOs = 24
+basis = def2-svp
+ecp = {}
+CPU time:         1.58
+
+
+******** <class 'pyscf.dft.rks.RKS'> ********
+method = RKS
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = <tmp>
+max_memory 4000 MB (current use 94 MB)
+XC library pyscf.dft.libxc version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018)
+XC functionals = b3lyp
+    P. J. Stephens, F. J. Devlin, C. F. Chabalowski, and M. J. Frisch.,  J. Phys. Chem. 98, 11623 (1994)
+radial grids: 
+    Treutler-Ahlrichs [JCP 102, 346 (1995); DOI:10.1063/1.469408] (M4) radial grids
+    
+becke partition: Becke, JCP 88, 2547 (1988); DOI:10.1063/1.454033
+pruning grids: <function nwchem_prune at 0x7f6adb68e7a0>
+grids dens level: 3
+symmetrized grids: False
+atomic radii adjust function: <function treutler_atomic_radii_adjust at 0x7f6adb68e700>
+small_rho_cutoff = 0
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+tot grids = 33704
+Calc dispersion correction with DFTD3.
+Parameters: xc=b3lyp, version=d3bj, atm=False
+init E= -76.2911068266052
+  HOMO = -0.431541897917284  LUMO = 0.00353107294215249
+cycle= 1 E= -76.2679177003527  delta_E= 0.0232  |g|= 0.702  |ddm|=  1.4
+  HOMO = -0.124795732203301  LUMO = 0.0761164376655046
+cycle= 2 E= -76.1827715804451  delta_E= 0.0851  |g|= 0.976  |ddm|= 1.08
+  HOMO = -0.297651519561302  LUMO = 0.0431126304951364
+cycle= 3 E= -76.3586282315869  delta_E= -0.176  |g|= 0.024  |ddm|= 0.667
+  HOMO = -0.291555533615472  LUMO = 0.0472569268398737
+cycle= 4 E= -76.3587320690851  delta_E= -0.000104  |g|= 0.00372  |ddm|= 0.0145
+  HOMO = -0.291869569210377  LUMO = 0.0469563948517684
+cycle= 5 E= -76.3587343064709  delta_E= -2.24e-06  |g|= 0.000428  |ddm|= 0.00209
+  HOMO = -0.292004881647372  LUMO = 0.0469332449708642
+cycle= 6 E= -76.3587343418152  delta_E= -3.53e-08  |g|= 8.21e-06  |ddm|= 0.000311
+  HOMO = -0.292005381129555  LUMO = 0.0469321797359692
+cycle= 7 E= -76.3587343418476  delta_E= -3.24e-11  |g|= 1.15e-06  |ddm|= 1.55e-05
+  HOMO = -0.292005027447708  LUMO = 0.04693236495689
+Extra cycle  E= -76.358734341848  delta_E= -3.69e-13  |g|= 8.59e-07  |ddm|= 1.68e-06
+converged SCF energy = -76.358734341848
