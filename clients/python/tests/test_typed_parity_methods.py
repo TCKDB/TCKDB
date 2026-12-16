@@ -1317,6 +1317,17 @@ class TestExports:
 
         assert json.loads(seen[0].content) == {"seed": {"all_reactions": True}}
 
+    @pytest.mark.parametrize("method", ["export_chemkin", "export_cantera"])
+    def test_a_mechanism_export_sends_the_ordering_it_was_given_and_none_otherwise(self, method):
+        handler, seen = _capture(b"PK\x03\x04zip-bytes")
+        client, _ = make_client(handler)
+
+        getattr(client, method)({"reaction_refs": ["rxe_1"]}, ordering="ord_abc")
+        getattr(client, method)({"reaction_refs": ["rxe_1"]})
+
+        assert json.loads(seen[0].content) == {"seed": {"reaction_refs": ["rxe_1"]}, "ordering": "ord_abc"}
+        assert "ordering" not in json.loads(seen[1].content)
+
     def test_export_cantera_takes_no_selection_policy(self):
         client, _ = make_client(lambda request: _ok({}))
         with pytest.raises(TypeError, match="selection_policy"):

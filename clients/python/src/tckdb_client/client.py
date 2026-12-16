@@ -6161,6 +6161,7 @@ class TCKDBClient:
         thermo_refs: Sequence[str] | None = None,
         transport_refs: Sequence[str] | None = None,
         kinetics_refs: Sequence[str] | None = None,
+        ordering: str | None = None,
         energy_units: str | None = None,
         include_transport: bool | None = None,
         naming_policy: str | None = None,
@@ -6177,6 +6178,13 @@ class TCKDBClient:
         picks one. Where a species or reaction has several candidates, name the record in ``thermo_refs`` /
         ``transport_refs`` / ``kinetics_refs`` (typically taken from the ``select_*`` methods); otherwise the server
         refuses with 422 ``export_selection_ambiguous``, naming every ambiguous subject and its candidate refs.
+
+        ``ordering`` is the ``ord_...`` ref of a stored ordering (see :meth:`list_selection_orderings`). It applies to
+        thermo only: a species with several thermo candidates and none named in ``thermo_refs`` takes the one that
+        ordering ranks first, and a tie in the first tier is still refused with 422 ``export_selection_ambiguous``,
+        whose entry then carries ``tied_refs`` and ``ordering``. Omitted, it is not sent and the server picks nothing.
+        An unknown ref is 404 ``handle_not_found``, another kind of ref 422 ``handle_type_mismatch`` and a string
+        that is not a ref 422 ``invalid_handle``.
         """
 
         return self._export_mechanism(
@@ -6186,6 +6194,7 @@ class TCKDBClient:
             thermo_refs=thermo_refs,
             transport_refs=transport_refs,
             kinetics_refs=kinetics_refs,
+            ordering=ordering,
             energy_units=energy_units,
             include_transport=include_transport,
             naming_policy=naming_policy,
@@ -6201,6 +6210,7 @@ class TCKDBClient:
         thermo_refs: Sequence[str] | None = None,
         transport_refs: Sequence[str] | None = None,
         kinetics_refs: Sequence[str] | None = None,
+        ordering: str | None = None,
         energy_units: str | None = None,
         include_transport: bool | None = None,
         naming_policy: str | None = None,
@@ -6213,6 +6223,7 @@ class TCKDBClient:
         input file) and ``manifest.json``. ``energy_units`` is the activation-energy unit of the file's ``units``
         block. The server never picks a record: name one in ``thermo_refs`` / ``transport_refs`` / ``kinetics_refs``
         where a species or reaction has several, or the request is refused with 422 ``export_selection_ambiguous``.
+        ``ordering`` names a stored ordering for thermo, as for :meth:`export_chemkin`.
 
         ``manifest.json`` lists every gap: a species or reaction the file does not hold, and why.
         """
@@ -6224,6 +6235,7 @@ class TCKDBClient:
             thermo_refs=thermo_refs,
             transport_refs=transport_refs,
             kinetics_refs=kinetics_refs,
+            ordering=ordering,
             energy_units=energy_units,
             include_transport=include_transport,
             naming_policy=naming_policy,
@@ -6240,6 +6252,7 @@ class TCKDBClient:
         thermo_refs: Sequence[str] | None,
         transport_refs: Sequence[str] | None,
         kinetics_refs: Sequence[str] | None,
+        ordering: str | None,
         energy_units: str | None,
         include_transport: bool | None,
         naming_policy: str | None,
@@ -6259,6 +6272,7 @@ class TCKDBClient:
             "thermo_refs": list(thermo_refs) if thermo_refs is not None else None,
             "transport_refs": list(transport_refs) if transport_refs is not None else None,
             "kinetics_refs": list(kinetics_refs) if kinetics_refs is not None else None,
+            "ordering": ordering,
             "energy_units": energy_units,
             "include_transport": include_transport,
             "naming_policy": naming_policy,
