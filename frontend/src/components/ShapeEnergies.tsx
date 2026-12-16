@@ -39,7 +39,7 @@ function Where({ calculation }: { calculation: ShapeCalculation }) {
 /** The spelling a level is stored under, when the catalogue prints it otherwise. */
 function DepositedAs({ calculation }: { calculation: ShapeCalculation }) {
     const stored = calculation.level ? depositedAs(calculation.level) : null
-    return stored ? <span className="shape-group-stored">deposited as <code className="t-preserve-case">{stored}</code></span> : null
+    return stored ? <span className="shape-group-stored">(deposited as <code className="t-preserve-case">{stored}</code>)</span> : null
 }
 
 /** The kind of calculation; for an energy, the archive's own kind is added when it is not the usual one for the calculation's type. */
