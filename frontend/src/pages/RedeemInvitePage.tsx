@@ -25,9 +25,13 @@ type Phase =
 const isoDate = (value: string) => value.slice(0, 10)
 
 /** The archive's own sentence, with what to do next where the link can no longer be used. */
-function describeRefusal(error: unknown): { message: string; code?: string; terminal: boolean } {
+function describeRefusal(error: unknown, checking = false): { message: string; code?: string; terminal: boolean } {
     if (!(error instanceof AuthApiError)) {
         return { message: "Could not reach the archive. Try again.", terminal: false }
+    }
+    // The archive refused the token's shape (for example, one far too long). Sending it again cannot change that.
+    if (checking && error.status === 422) {
+        return { message: "That does not look like an invite link. Check that you copied all of it, and nothing more.", code: error.code, terminal: true }
     }
     if (error.status === 429) {
         const wait = retryAdvice(error)
@@ -73,6 +77,8 @@ export default function RedeemInvitePage() {
     const refusalRef = useRef<HTMLParagraphElement>(null)
     const readyRef = useRef<HTMLParagraphElement>(null)
     const lastStep = useRef(phase.step)
+    // Set by what the visitor does; focus follows a change of step only after one, never on the load-time check.
+    const moveFocus = useRef(false)
     const focusInvalid = useFocusInvalid(formRef)
 
     // First, so the token leaves the address bar before anything else this page does.
@@ -83,6 +89,7 @@ export default function RedeemInvitePage() {
     const takeUpFragment = useCallback(() => {
         const next = readInviteTokenFromLocation()
         if (next === null) return
+        moveFocus.current = true
         stripInviteFragment()
         setPassword("")
         setPasswordError(undefined)
@@ -97,14 +104,18 @@ export default function RedeemInvitePage() {
     }, [takeUpFragment])
     useEffect(() => { takeUpFragment() }, [location.hash, takeUpFragment])
 
-    // Each change of step moves focus to what is new, so a keyboard or screen-reader user is not left on the page
-    // body: the refusal, the paragraph naming the account, or the paste field after asking to paste another link.
+    // After something the visitor did, the change of step moves focus to what is new, so a keyboard or screen-reader
+    // user is not left on the page body: the refusal, the paragraph naming the account, or the paste field after
+    // asking to paste another link. The check made on arrival is not such an action: the page is left as it loaded.
     useEffect(() => {
         if (lastStep.current === phase.step) return
         lastStep.current = phase.step
+        if (!moveFocus.current) return
         if (phase.step === "paste") pasteRef.current?.focus()
         else if (phase.step === "refused") refusalRef.current?.focus()
         else if (phase.step === "ready") readyRef.current?.focus()
+        else return
+        moveFocus.current = false
     }, [phase.step])
 
     const refusedCode = phase.step === "refused" ? phase.code : undefined
@@ -124,7 +135,7 @@ export default function RedeemInvitePage() {
             .then((invite) => { if (!cancelled) setPhase({ step: "ready", invite }) })
             .catch((caught) => {
                 if (cancelled) return
-                const refusal = describeRefusal(caught)
+                const refusal = describeRefusal(caught, true)
                 setPhase({ step: "refused", message: refusal.message, code: refusal.code, retryable: !refusal.terminal })
             })
         return () => { cancelled = true }
@@ -134,12 +145,14 @@ export default function RedeemInvitePage() {
         event.preventDefault()
         const parsed = parseInviteInput(pasted)
         if (parsed === null) return
+        moveFocus.current = true
         setPhase({ step: "checking" })
         setToken(parsed)
         setPasted("")
     }
 
     function pasteAnother() {
+        moveFocus.current = true
         setToken(null)
         setPhase({ step: "paste" })
     }
@@ -149,6 +162,7 @@ export default function RedeemInvitePage() {
         if (token === null || submitting) return
         setFormError(null)
         setPasswordError(undefined)
+        moveFocus.current = true
         setSubmitting(true)
         try {
             await redeemInvite(token, password)
@@ -210,7 +224,7 @@ export default function RedeemInvitePage() {
                         {phase.retryable && token !== null && (
                             <button
                                 type="button" className="auth-submit"
-                                onClick={() => { setPhase({ step: "checking" }); setAttempt((n) => n + 1) }}
+                                onClick={() => { moveFocus.current = true; setPhase({ step: "checking" }); setAttempt((n) => n + 1) }}
                             >
                                 Try again
                             </button>

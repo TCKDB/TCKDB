@@ -283,10 +283,19 @@ describe("refusals shown field by field", () => {
         expect(screen.getByRole("button", { name: "Request an account" })).toBeEnabled()
     })
 
-    it("never offers username_taken, email_taken or orcid_taken: those are not answered here", async () => {
+    it("a username that is taken is answered with the same 202, so the page shows success and never says it is in use", async () => {
         backend()
+        // The archive answers a taken username exactly as it answers any request, so nothing can be learned from it.
+        const seen = capturePost(() => HttpResponse.json({ status: "received" }, { status: 202 }))
+        const user = userEvent.setup()
         renderPage()
-        await screen.findByLabelText(/^Username/)
+        await fillRequired(user)
+        await pickGroup(user)
+        await submit(user)
+
+        await screen.findByRole("heading", { name: "Request received" })
+        expect(seen.body).toMatchObject({ requested_username: "newperson" })
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument()
         expect(document.body.textContent).not.toMatch(/already in use|already taken/i)
     })
 })

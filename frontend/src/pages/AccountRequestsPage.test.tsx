@@ -35,6 +35,8 @@ function backend(options: {
     decline?: (ref: string) => Response | undefined
     reissue?: (username: string) => Response | undefined
     revoke?: (username: string) => Response | undefined
+    /** A request refused as already decided or gone is no longer pending, as the server has it. */
+    leavesOnRefusal?: boolean
 } = {}) {
     const rows: Record<string, Row[]> = {
         pending: options.pending ?? [adminRequest()],
@@ -62,7 +64,10 @@ function backend(options: {
             const ref = String(params.ref)
             calls.approve.push({ ref, body: (await request.json()) as Record<string, unknown> })
             const refused = options.approve?.(ref)
-            if (refused) return refused
+            if (refused) {
+                if (options.leavesOnRefusal) rows.pending = rows.pending.filter((r) => r.request_ref !== ref)
+                return refused
+            }
             const moved = rows.pending.find((r) => r.request_ref === ref)
             rows.pending = rows.pending.filter((r) => r.request_ref !== ref)
             if (moved) rows.approved.push({ ...moved, status: "approved", created_username: String(moved.requested_username), invite_status: "live" })
@@ -72,7 +77,10 @@ function backend(options: {
             const ref = String(params.ref)
             calls.decline.push({ ref, body: (await request.json()) as Record<string, unknown> })
             const refused = options.decline?.(ref)
-            if (refused) return refused
+            if (refused) {
+                if (options.leavesOnRefusal) rows.pending = rows.pending.filter((r) => r.request_ref !== ref)
+                return refused
+            }
             rows.pending = rows.pending.filter((r) => r.request_ref !== ref)
             return HttpResponse.json({ request_ref: ref, status: "declined" })
         }),
@@ -352,8 +360,8 @@ describe("approving", () => {
     })
 
     describe("refusals", () => {
-        async function approveWith(answer: () => Response, request: Row = adminRequest()) {
-            const view = backend({ pending: [request], approve: () => answer() })
+        async function approveWith(answer: () => Response, request: Row = adminRequest(), leavesOnRefusal = false) {
+            const view = backend({ pending: [request], approve: () => answer(), leavesOnRefusal })
             const user = userEvent.setup()
             renderPage()
             const article = await card(String(request.request_ref))
@@ -427,14 +435,19 @@ describe("approving", () => {
         it.each([
             [409, "account_request_not_pending", "This request has already been decided."],
             [404, "account_request_not_found", "That request no longer exists."],
-        ])("%i %s shows the message and reads the queue again", async (status, code, sentence) => {
+        ])("%i %s: the request leaves the queue and the page still says why", async (status, code, sentence) => {
             const { user, calls } = await approveWith(() => status === 404
                 ? notFound(code, "account request not found (account request_ref='areq_one')")
-                : refusal(status, code, "This request has already been decided."))
+                : refusal(status, code, "This request has already been decided."), adminRequest(), true)
             const readsBefore = calls.queueReads.length
             await submit(user)
-            expect(await screen.findByRole("alert")).toHaveTextContent(sentence)
             await waitFor(() => expect(calls.queueReads.length).toBeGreaterThan(readsBefore))
+            await waitFor(() => expect(cardOf("areq_one")).not.toBeInTheDocument())
+            // The card is gone, so the sentence has to be the page's own polite notice.
+            const notice = document.querySelector(".queue-notice")
+            expect(notice).toHaveAttribute("role", "status")
+            expect(notice).toHaveTextContent(sentence)
+            expect(screen.getByText(sentence)).toBeInTheDocument()
         })
 
         it("422 on a field shows under that field", async () => {
@@ -677,13 +690,17 @@ describe("declining", () => {
         expect(calls.decline[0].body).toEqual({})
     })
 
-    it("409 account_request_not_pending shows the message", async () => {
-        backend({ decline: () => refusal(409, "account_request_not_pending", "This request has already been decided.") })
+    it("409 account_request_not_pending: the request leaves the queue and the page still says why", async () => {
+        const { calls } = backend({ decline: () => refusal(409, "account_request_not_pending", "This request has already been decided."), leavesOnRefusal: true })
         const user = userEvent.setup()
         renderPage()
         await user.click(within(await card("areq_one")).getByRole("button", { name: "Decline" }))
+        const readsBefore = calls.queueReads.length
         await user.click(screen.getByRole("button", { name: "Confirm decline" }))
-        expect(await screen.findByRole("alert")).toHaveTextContent("This request has already been decided.")
+        await waitFor(() => expect(calls.queueReads.length).toBeGreaterThan(readsBefore))
+        await waitFor(() => expect(cardOf("areq_one")).not.toBeInTheDocument())
+        const notice = screen.getByText("This request has already been decided.")
+        expect(notice).toHaveAttribute("role", "status")
     })
 })
 

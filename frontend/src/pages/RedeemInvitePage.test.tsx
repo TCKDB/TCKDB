@@ -216,6 +216,51 @@ describe("refusals", () => {
         await waitFor(() => expect(sentence).toHaveFocus())
     })
 
+    it("leaves focus where the page put it when the link checked on arrival is ready or refused", async () => {
+        backend()
+        const first = renderPage()
+        const sentence = await screen.findByText(/sets the password for/i)
+        expect(sentence).not.toHaveFocus()
+        expect(document.body).toHaveFocus()
+        first.unmount()
+
+        backend({ inspect: () => refusal(410, "invite_expired", "This invite link has expired.") })
+        renderPage()
+        const alert = await screen.findByRole("alert")
+        expect(alert).not.toHaveFocus()
+        expect(document.body).toHaveFocus()
+    })
+
+    it("moves focus to the refusal when setting the password is refused for good", async () => {
+        backend({ redeem: () => refusal(410, "invite_already_used", "This invite link has already been used.") })
+        const user = userEvent.setup()
+        renderPage()
+        await setPassword(user)
+        const alert = await screen.findByRole("alert")
+        await waitFor(() => expect(alert).toHaveFocus())
+    })
+
+    it("inspect: a 422 is a bad link, not a retryable one, and a different link can be pasted", async () => {
+        const seen = backend({ inspect: (token) => token.length > 128
+            ? invalid([["body", "token"], "String should have at most 128 characters"])
+            : HttpResponse.json(inspected) })
+        const user = userEvent.setup()
+        renderPage("")
+        await user.type(await screen.findByLabelText("Invite link or token"), `tckinv_${"a".repeat(200)}`)
+        await user.click(screen.getByRole("button", { name: "Continue" }))
+        expect(await screen.findByRole("alert")).toHaveTextContent(/does not look like an invite link/i)
+        expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument()
+        expect(seen.inspectCalls).toBe(1)
+
+        await user.click(screen.getByRole("button", { name: "Paste a different link" }))
+        const field = await screen.findByLabelText("Invite link or token")
+        await waitFor(() => expect(field).toHaveFocus())
+        await user.type(field, "tckinv_alive")
+        await user.click(screen.getByRole("button", { name: "Continue" }))
+        await screen.findByText(/sets the password for/i)
+        expect(seen.inspectCalls).toBe(2)
+    })
+
     it("the alert and what follows it are separate blocks, so the control does not touch the alert", async () => {
         backend({ inspect: () => rateLimited(60) })
         renderPage()

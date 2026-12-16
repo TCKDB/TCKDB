@@ -61,7 +61,8 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
     /** The queue should be read again; nothing the page is showing is withdrawn. */
     onReload: () => void
     /**
-     * This request was declined or its invite link revoked: the queue should be read again, and `message` said.
+     * This request was declined, its invite link revoked, or it turned out to be decided already: the queue should
+     * be read again, and `message` said where it outlives the card.
      * `revokedUsername` names the account whose link was revoked, so a link shown for it can be withdrawn.
      */
     onChanged: (message: string, revokedUsername?: string) => void
@@ -86,8 +87,12 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
             await work()
             done()
         } catch (caught) {
-            setError(caught instanceof AuthApiError ? refusalMessage(caught) : "Could not reach the archive. Try again.")
-            if (caught instanceof AuthApiError && (caught.code === "account_request_not_pending" || caught.code === "account_request_not_found")) onReload()
+            if (caught instanceof AuthApiError && (caught.code === "account_request_not_pending" || caught.code === "account_request_not_found")) {
+                // The request has left the pending list, so this card goes with the reload: the page says why.
+                onChanged(refusalMessage(caught))
+            } else {
+                setError(caught instanceof AuthApiError ? refusalMessage(caught) : "Could not reach the archive. Try again.")
+            }
         } finally {
             setBusy(false)
         }
@@ -140,7 +145,7 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
                             request={request}
                             activeGroups={activeGroups}
                             onApproved={onApproved}
-                            onStale={onReload}
+                            onStale={onChanged}
                         />
                     )}
                     {open === "decline" && (

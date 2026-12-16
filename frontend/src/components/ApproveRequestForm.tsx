@@ -57,8 +57,8 @@ export function ApproveRequestForm({ request, activeGroups, onApproved, onStale 
     request: AdminAccountRequest
     activeGroups: AdminGroup[]
     onApproved: (response: ApproveResponse) => void
-    /** The request is no longer pending or no longer exists: the queue should be read again. */
-    onStale: () => void
+    /** The request is no longer pending or no longer exists: the page says `message` and reads the queue again. */
+    onStale: (message: string) => void
 }) {
     const proposes = request.requested_group === null && request.proposed_group_name !== null
     const [username, setUsername] = useState("")
@@ -100,9 +100,13 @@ export function ApproveRequestForm({ request, activeGroups, onApproved, onStale 
             onApproved(await approveAccountRequest(request.request_ref, body))
         } catch (caught) {
             const placed = placeRefusal(caught, action)
-            setErrors(placed.errors)
-            focusInvalid()
-            if (placed.stale) onStale()
+            if (placed.stale) {
+                // This form goes with the request, so the sentence is said by the page, not here.
+                onStale(placed.errors.form ?? "")
+            } else {
+                setErrors(placed.errors)
+                focusInvalid()
+            }
         } finally {
             setSubmitting(false)
         }
