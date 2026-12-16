@@ -8,12 +8,19 @@ text and no id beyond ``record_type:record_ref``.
 ``source_key``. Entries of kind ``lesson`` come from a second, per-job index and are notes written by curators, not
 TCKDB guidance. The registry records every key it delivers; a review may cite only those.
 
+``reference_enthalpy`` compares the thermo records of one offered thermo or species_entry with a single reference
+enthalpy from an operator-supplied table, which is used for comparison only. The registry holds no database session, so
+the caller passes a provider that opens a short read session per call; the provider returns the status and payload, and
+every number in it is computed there, never by the model. A record that is listed only by ``public_ref`` is not an
+offered ref and cannot be cited as a finding's ``record_ref``.
+
 ASCII only: the tool schemas are runtime strings under ``app/``.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -73,6 +80,29 @@ GUIDANCE_PREAMBLE = (
     "TCKDB guidance for the deposit warnings on this submission. List a source_key in retrieval_sources only if "
     "it appears here or in a later search result."
 )
+
+
+REFERENCE_ENTHALPY = "reference_enthalpy"
+
+_REFERENCE_ENTHALPY_DESCRIPTION = (
+    "Compare the thermo records of one offered thermo or species_entry with a reference standard enthalpy of "
+    "formation at 298.15 K and its stated uncertainty u, from a reference table the operator supplied. Returns one "
+    "reference value, to be cited by its source label, and for each thermo record of the species entry its H298, "
+    "the difference from the reference in kJ/mol and in units of u, all computed by TCKDB. A record that cannot be "
+    "compared is listed with the reason. Records are named by public_ref; a record that carries no record_ref was "
+    "not offered, so its public_ref cannot be cited as a finding's record_ref. Returns not_available when no "
+    "reference table is configured or the species has no single matching row."
+)
+
+#: Looks up one pair: ``(record_type, record_ref)`` to ``(status, payload)``, status ``ok`` or ``not_available``.
+ReferenceEnthalpyProvider = Callable[[str, str], tuple[str, dict[str, Any]]]
+
+
+class ReferenceEnthalpyArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    record_type: Literal["thermo", "species_entry"]
+    record_ref: str = Field(min_length=1, max_length=256)
 
 
 class GetRecordArgs(BaseModel):
@@ -169,6 +199,28 @@ def _truncate(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+def _truncate_records(payload: dict[str, Any]) -> dict[str, Any]:
+    """Cut ``payload['records']`` from the tail to the byte cap; the first record (the reviewed one) is kept while any is.
+
+    The source and reference stay. When not even one record fits, the records go and the count says so.
+    """
+    payload = dict(payload)
+    payload["truncated"] = True
+    records = list(payload.get("records", []))
+    already = int(payload.get("records_omitted", 0))
+    total = len(records)
+    while records and not _fits({**payload, "records": records, "records_omitted": already + total - len(records)}):
+        records.pop()
+    payload["records_omitted"] = already + total - len(records)
+    if records:
+        payload["records"] = records
+    else:
+        payload.pop("records", None)
+    if not _fits(payload):
+        payload = {k: payload[k] for k in ("source", "reference", "truncated", "records_omitted") if k in payload}
+    return payload
+
+
 def _cut_text(text: str) -> str:
     """The text cut at the last space within the cap (or hard when that keeps under half), marked with '...'."""
     head = text[: GUIDANCE_TEXT_MAX_CHARS - 3]
@@ -211,12 +263,14 @@ class ToolRegistry:
         guidance: GuidanceIndex | None = None,
         guidance_seed: tuple[str, ...] = (),
         lessons: GuidanceIndex | None = None,
+        reference_enthalpy: ReferenceEnthalpyProvider | None = None,
     ) -> None:
         self._offered = offered
         self._summaries = summaries
         self._guidance = guidance
         self._guidance_seed = guidance_seed
         self._lessons = lessons
+        self._reference_enthalpy = reference_enthalpy
         self._returned: set[str] = set()
 
     @property
@@ -271,16 +325,41 @@ class ToolRegistry:
                     },
                 }
             )
+        if self._reference_enthalpy is not None:
+            tools.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": REFERENCE_ENTHALPY,
+                        "description": _REFERENCE_ENTHALPY_DESCRIPTION,
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "record_type": {"type": "string", "enum": ["thermo", "species_entry"]},
+                                "record_ref": {"type": "string"},
+                            },
+                            "required": ["record_type", "record_ref"],
+                            "additionalProperties": False,
+                        },
+                    },
+                }
+            )
         return tools
 
     def known_name(self, name: str) -> str | None:
         """``name`` if this registry offers it, else ``None``; only this is safe to store as a name."""
-        offered = (GET_RECORD, SEARCH_GUIDANCE) if self._searchable else (GET_RECORD,)
+        offered = [GET_RECORD]
+        if self._searchable:
+            offered.append(SEARCH_GUIDANCE)
+        if self._reference_enthalpy is not None:
+            offered.append(REFERENCE_ENTHALPY)
         return name if name in offered else None
 
     def execute(self, name: str, arguments_text: str) -> ToolOutcome:
         if name == SEARCH_GUIDANCE and self._searchable:
             return self._search_guidance(arguments_text)
+        if name == REFERENCE_ENTHALPY and self._reference_enthalpy is not None:
+            return self._reference(arguments_text)
         if name != GET_RECORD:
             return _fixed(STATUS_UNKNOWN_TOOL)
         try:
@@ -297,6 +376,26 @@ class ToolRegistry:
         if _fits(payload):
             return ToolOutcome(STATUS_OK, _dump(payload))
         return ToolOutcome(STATUS_TRUNCATED, _dump(_truncate(payload)))
+
+    def _reference(self, arguments_text: str) -> ToolOutcome:
+        try:
+            args = ReferenceEnthalpyArgs.model_validate_json(arguments_text)
+        except (ValidationError, ValueError):
+            return _fixed(STATUS_INVALID_ARGUMENTS)
+        if (args.record_type, args.record_ref) not in self._offered:
+            return _fixed(STATUS_REFUSED)
+        provider = self._reference_enthalpy
+        if provider is None:
+            return _fixed(STATUS_UNKNOWN_TOOL)
+        try:
+            status, payload = provider(args.record_type, args.record_ref)
+        except Exception:
+            return _fixed(STATUS_NOT_AVAILABLE)
+        if status != STATUS_OK:
+            return ToolOutcome(STATUS_NOT_AVAILABLE, _dump(payload if _fits(payload) else {"error": STATUS_NOT_AVAILABLE}))
+        if _fits(payload) and not payload.get("truncated"):
+            return ToolOutcome(STATUS_OK, _dump(payload))
+        return ToolOutcome(STATUS_TRUNCATED, _dump(_truncate_records(payload)))
 
     def _deliver(self, entries: list[GuidanceEntry]) -> ToolOutcome:
         payload, cut = _guidance_payload(entries)
@@ -339,10 +438,13 @@ __all__ = [
     "GUIDANCE_PREAMBLE",
     "LESSON_KIND",
     "LESSON_RESULT_LIMIT",
+    "REFERENCE_ENTHALPY",
     "SEARCH_GUIDANCE",
     "TOOL_RESULT_MAX_BYTES",
     "TOOL_STATUS_CODES",
     "GetRecordArgs",
+    "ReferenceEnthalpyArgs",
+    "ReferenceEnthalpyProvider",
     "SearchGuidanceArgs",
     "ToolOutcome",
     "ToolRegistry",

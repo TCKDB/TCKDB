@@ -1,0 +1,410 @@
+"""The reference_enthalpy tool: one operator-supplied reference value, compared in Python with a species' thermo records.
+
+The table is a synthetic CSV the test writes, with made-up values. No row of any real reference table is used here.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+
+import pytest
+
+from app.db.models.common import (
+    EnthalpyReferenceKind,
+    PhaseKind,
+    RecordReviewStatus,
+    SubmissionRecordType,
+)
+from app.services.machine_review.agent import reference_table
+from app.services.machine_review.agent.reference_enthalpy import reference_enthalpy_payload
+from app.services.machine_review.agent.reference_table import HEADER, load_reference_table
+from app.services.machine_review.agent.tools import TOOL_RESULT_MAX_BYTES, ToolRegistry
+from tests._ci_dependency import require_module
+from tests.services.scientific_read._factories import (
+    attach_thermo_nasa,
+    make_species,
+    make_species_entry,
+    make_thermo_scalar,
+    set_review,
+)
+
+SOURCE = "TEST-TABLE ver. 0.0"
+
+# (name, formula, smiles, dfh_298k, uncertainty). Every value is made up for this test.
+ROWS = [
+    ("cyclopropane test", "C3H6 (g)", "C1CC1", "10.5", "2.0"),
+    ("cyclopropane test", "C3H6 (cr)", "C1CC1", "-999.5", "1.0"),
+    ("cyclopropyl test", "C3H5 (g)", "[CH]1CC1", "20.25", "0.5"),
+    ("hydrogen test", "H2 (g)", "[H][H]", "0.0", "exact"),
+    ("deuterium test", "D2 (g)", "[2H][2H]", "1.75", "0.1"),
+    ("dioxygen test", "O2 (g, triplet)", "O=O", "11.25", "0.3"),
+    ("dioxygen test", "O2 (g, singlet)", "O=O", "22.5", "0.4"),
+    ("dioxygen test", "O2 (g)", "O=O", "33.75", "0.5"),
+    ("twin test", "C2H6 (g)", "CC", "111.5", "1.0"),
+    ("twin test", "C2H6 (g, gauche)", "CC", "222.5", "1.0"),
+    ("bad smiles test", "X (g)", "not_a_smiles((", "444.5", "1.0"),
+    ("no smiles test", "Y (g)", "", "555.5", "1.0"),
+    ("cyclopropane", "H2O (g)", "O", "666.5", "1.0"),
+    ("zero uncertainty test", "C4H8 (g)", "C1CCC1", "7.5", "0.0"),
+    ("bad value test", "C5H10 (g)", "C1CCCC1", "n/a", "1.0"),
+    ("bad uncertainty test", "C6H12 (g)", "C1CCCCC1", "5.5", "unknown"),
+    ("wrong units test", "C7H14 (g)", "C1CCCCCC1", "5.5", "1.0"),
+]
+UNIT_OVERRIDES = {"wrong units test": "kcal/mol"}
+
+
+def write_table(path, rows=ROWS, header=HEADER):
+    lines = [",".join(header)]
+    for i, (name, formula, smiles, value, unc) in enumerate(rows):
+        units = UNIT_OVERRIDES.get(name, "kJ/mol")
+        quoted = f'"{formula}"' if "," in formula else formula
+        lines.append(f"TEST-{i},{name},{quoted},{smiles},{value},{value},{unc},{units},1.0")
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+@pytest.fixture
+def table(tmp_path):
+    loaded, reason = load_reference_table(str(write_table(tmp_path / "reference.csv")))
+    assert reason is None, reason
+    return loaded
+
+
+def entry_for(session, smiles, multiplicity=None, **kw):
+    return make_species_entry(session, make_species(session, smiles=smiles, multiplicity=multiplicity), **kw)
+
+
+def thermo_for(
+    session,
+    entry,
+    h298,
+    *,
+    phase=PhaseKind.gas,
+    kind=EnthalpyReferenceKind.formation_298k,
+    uncertainty=None,
+    backed=True,
+):
+    thermo = make_thermo_scalar(session, species_entry=entry, h298_kj_mol=h298, backed=backed)
+    thermo.phase = phase
+    thermo.enthalpy_reference_kind = kind
+    thermo.h298_uncertainty_kj_mol = uncertainty
+    session.flush()
+    return thermo
+
+
+def run(session, record, table, *, record_type="thermo", offered=None):
+    offered = frozenset() if offered is None else offered
+    return reference_enthalpy_payload(
+        session,
+        record_type=record_type,
+        record_id=record.id,
+        offered=offered,
+        table=table,
+        source_label=SOURCE,
+    )
+
+
+def by_ref(payload):
+    return {record["public_ref"]: record for record in payload["records"]}
+
+
+# --- the table loader ----------------------------------------------------------------------------------------------
+
+
+def test_an_unset_path_a_missing_file_and_a_wrong_header_are_each_unavailable_with_a_reason(tmp_path):
+    assert load_reference_table(None) == (None, "reference_table_not_configured")
+    assert load_reference_table(str(tmp_path / "absent.csv")) == (None, "reference_table_unreadable")
+    wrong = tmp_path / "wrong.csv"
+    wrong.write_text("a,b,c\n1,2,3\n")
+    assert load_reference_table(str(wrong)) == (None, "reference_table_header_mismatch")
+    assert load_reference_table(str(tmp_path)) == (None, "reference_table_unreadable")
+
+
+def test_a_table_is_cached_until_the_file_changes(tmp_path):
+    path = write_table(tmp_path / "cached.csv")
+    first, _ = load_reference_table(str(path))
+    second, _ = load_reference_table(str(path))
+    assert first is second
+    write_table(path, rows=ROWS[:2])
+    os.utime(path, ns=(1, 2**40))
+    third, _ = load_reference_table(str(path))
+    assert third is not first
+
+
+def test_only_gas_rows_in_kj_per_mol_with_a_readable_number_are_indexed(table):
+    assert table.row_count == 10
+    assert reference_table.GAS_MARKER.search("O2 (g, triplet)")
+    assert not reference_table.GAS_MARKER.search("C3H6 (cr)")
+
+
+# --- the tool through the registry ---------------------------------------------------------------------------------
+
+
+def _registry(provider, offered=frozenset({("thermo", "1")})):
+    return ToolRegistry(offered=offered, summaries={}, reference_enthalpy=provider)
+
+
+def test_the_tool_is_registered_and_described_only_when_a_provider_is_given():
+    plain = ToolRegistry(offered=frozenset(), summaries={})
+    assert [t["function"]["name"] for t in plain.schemas()] == ["get_record"]
+    assert plain.known_name("reference_enthalpy") is None
+    registry = _registry(lambda record_type, record_ref: ("ok", {}))
+    tool = registry.schemas()[-1]["function"]
+    assert tool["name"] == "reference_enthalpy"
+    assert tool["description"].isascii()
+    assert registry.known_name("reference_enthalpy") == "reference_enthalpy"
+    assert tool["parameters"]["required"] == ["record_type", "record_ref"]
+
+
+def test_an_unconfigured_table_is_not_available_and_get_record_still_works(db_session):
+    outcome = _registry(lambda t, r: ("not_available", {"error": "not_available", "reason": "reference_table_not_configured"}))
+    result = outcome.execute("reference_enthalpy", json.dumps({"record_type": "thermo", "record_ref": "1"}))
+    assert result.status_code == "not_available"
+    assert json.loads(result.content) == {"error": "not_available", "reason": "reference_table_not_configured"}
+    assert outcome.execute("get_record", json.dumps({"record_type": "thermo", "record_ref": "1"})).status_code == (
+        "not_available"
+    )
+
+
+# --- identity ------------------------------------------------------------------------------------------------------
+
+
+def test_a_closed_shell_species_matches_its_gas_row_and_not_its_crystal_row_or_a_row_named_for_it(db_session, table):
+    entry = entry_for(db_session, "C1CC1")
+    thermo = thermo_for(db_session, entry, 13.5)
+    status, payload = run(db_session, thermo, table)
+    assert status == "ok"
+    assert payload["source"] == SOURCE
+    assert payload["reference"]["dfh_298k_kj_mol"] == 10.5
+    assert payload["reference"]["uncertainty_kj_mol"] == 2.0
+    assert payload["reference"]["temperature_k"] == 298.15
+    text = json.dumps(payload)
+    for other in ("-999.5", "666.5", "20.25"):
+        assert other not in text
+
+
+def test_a_radical_matches_its_own_row_by_multiplicity(db_session, table):
+    entry = entry_for(db_session, "[CH]1CC1", multiplicity=2)
+    status, payload = run(db_session, thermo_for(db_session, entry, 21.0), table)
+    assert status == "ok"
+    assert payload["reference"]["dfh_298k_kj_mol"] == 20.25
+    # The same drawing at the wrong multiplicity is a different species and has no row.
+    quartet = entry_for(db_session, "[CH]1CC1", multiplicity=4)
+    status, payload = run(db_session, thermo_for(db_session, quartet, 21.0), table)
+    assert (status, payload["reason"]) == ("not_available", "no_reference_row")
+
+
+def test_a_spin_word_in_the_row_sets_its_multiplicity_and_an_unqualified_row_beside_it_is_never_used(db_session, table):
+    triplet = entry_for(db_session, "O=O", multiplicity=3)
+    status, payload = run(db_session, thermo_for(db_session, triplet, 12.0), table)
+    assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 11.25)
+    singlet = entry_for(db_session, "O=O", multiplicity=1)
+    status, payload = run(db_session, thermo_for(db_session, singlet, 23.0), table)
+    assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 22.5)
+    assert "33.75" not in json.dumps(payload)
+
+
+def test_an_isotopologue_row_is_not_used_for_the_natural_species_and_the_reverse(db_session, table):
+    natural = entry_for(db_session, "[H][H]")
+    status, payload = run(db_session, thermo_for(db_session, natural, 0.5), table)
+    assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 0.0)
+    heavy = make_species_entry(
+        db_session, make_species(db_session, smiles="[H][H]"), isotope_key="[2H][2H]"
+    )
+    status, payload = run(db_session, thermo_for(db_session, heavy, 2.0), table)
+    assert (status, payload["reference"]["dfh_298k_kj_mol"]) == ("ok", 1.75)
+
+
+def test_two_rows_for_one_species_are_not_available_and_show_no_value(db_session, table):
+    entry = entry_for(db_session, "CC")
+    status, payload = run(db_session, thermo_for(db_session, entry, 100.0), table)
+    assert status == "not_available"
+    assert payload["reason"] == "ambiguous_reference_rows"
+    text = json.dumps(payload)
+    assert "111.5" not in text and "222.5" not in text
+
+
+def test_rows_that_cannot_be_read_are_skipped(db_session, table):
+    for smiles in ("C1CCCC1", "C1CCCCC1", "C1CCCCCC1"):
+        status, payload = run(db_session, thermo_for(db_session, entry_for(db_session, smiles), 1.0), table)
+        assert (status, payload["reason"]) == ("not_available", "no_reference_row")
+
+
+def test_only_the_one_matching_value_is_returned(db_session, table):
+    entry = entry_for(db_session, "C1CC1")
+    _, payload = run(db_session, thermo_for(db_session, entry, 13.5), table)
+    text = json.dumps(payload)
+    for sentinel in ("22.5", "33.75", "11.25", "555.5", "444.5", "1.75"):
+        assert sentinel not in text
+    assert set(payload) <= {"source", "reference", "records", "truncated", "records_omitted"}
+
+
+def test_an_excited_state_entry_and_a_non_molecule_are_not_compared(db_session, table):
+    from app.db.models.common import MoleculeKind, SpeciesEntryStateKind
+
+    excited = entry_for(
+        db_session,
+        "C1CC1",
+        electronic_state_kind=SpeciesEntryStateKind.excited,
+        electronic_state_label="a1",
+    )
+    status, payload = run(db_session, thermo_for(db_session, excited, 13.5), table)
+    assert (status, payload["reason"]) == ("not_available", "excited_state_not_compared")
+    pseudo = make_species_entry(db_session, make_species(db_session, smiles="LUMPED-TEST", kind=MoleculeKind.pseudo))
+    status, payload = run(db_session, thermo_for(db_session, pseudo, 13.5), table)
+    assert (status, payload["reason"]) == ("not_available", "species_not_comparable")
+
+
+# --- the arithmetic ------------------------------------------------------------------------------------------------
+
+
+def test_the_difference_is_in_kj_per_mol_and_in_units_of_the_reference_uncertainty(db_session, table):
+    entry = entry_for(db_session, "C1CC1")
+    high = thermo_for(db_session, entry, 13.5)
+    low = thermo_for(db_session, entry, 9.5)
+    _, payload = run(db_session, high, table)
+    records = by_ref(payload)
+    assert records[high.public_ref]["difference_kj_mol"] == pytest.approx(3.0)
+    assert records[high.public_ref]["difference_in_u"] == pytest.approx(1.5)
+    assert records[low.public_ref]["difference_kj_mol"] == pytest.approx(-1.0)
+    assert records[low.public_ref]["difference_in_u"] == pytest.approx(-0.5)
+    assert records[high.public_ref]["h298_kj_mol"] == 13.5
+    assert records[high.public_ref]["representation"] == "h298"
+
+
+def test_an_exact_reference_has_no_difference_in_u_and_says_why(db_session, table):
+    entry = entry_for(db_session, "[H][H]")
+    thermo = thermo_for(db_session, entry, 0.5)
+    _, payload = run(db_session, thermo, table)
+    assert payload["reference"]["uncertainty_exact"] is True
+    assert payload["reference"]["uncertainty_kj_mol"] is None
+    record = by_ref(payload)[thermo.public_ref]
+    assert record["difference_kj_mol"] == pytest.approx(0.5)
+    assert record["difference_in_u"] is None
+    assert record["u_reason"] == "reference_uncertainty_exact"
+
+
+def test_a_zero_reference_uncertainty_is_treated_like_exact(db_session, table):
+    entry = entry_for(db_session, "C1CCC1")
+    thermo = thermo_for(db_session, entry, 9.0)
+    _, payload = run(db_session, thermo, table)
+    record = by_ref(payload)[thermo.public_ref]
+    assert record["difference_kj_mol"] == pytest.approx(1.5)
+    assert record["difference_in_u"] is None
+
+
+# --- sibling records -----------------------------------------------------------------------------------------------
+
+
+def test_siblings_are_listed_and_those_that_cannot_be_compared_say_why(db_session, table):
+    entry = entry_for(db_session, "C1CC1")
+    reviewed = thermo_for(db_session, entry, 13.5)
+    no_kind = thermo_for(db_session, entry, 12.0, kind=None)
+    liquid = thermo_for(db_session, entry, 12.0, phase=PhaseKind.liquid)
+    unphased = thermo_for(db_session, entry, 12.0, phase=None)
+    empty = thermo_for(db_session, entry, 12.0)
+    empty.h298_kj_mol = None
+    db_session.flush()
+    _, payload = run(db_session, reviewed, table)
+    records = by_ref(payload)
+    assert payload["records"][0]["public_ref"] == reviewed.public_ref
+    assert records[reviewed.public_ref]["comparable"] is True
+    for thermo, reason in (
+        (no_kind, "enthalpy_reference_not_stated"),
+        (liquid, "non_gas_phase_unsupported"),
+        (unphased, "phase_not_recorded"),
+        (empty, "no_h298_representation"),
+    ):
+        assert records[thermo.public_ref]["comparable"] is False, reason
+        assert records[thermo.public_ref]["reason"] == reason
+        assert "difference_kj_mol" not in records[thermo.public_ref]
+
+
+def test_a_record_with_only_a_nasa_fit_is_compared_at_298_15_k(db_session, table):
+    require_module("cantera", install="conda install -c conda-forge cantera=3.2.0")
+    entry = entry_for(db_session, "C1CC1")
+    thermo = thermo_for(db_session, entry, 0.0)
+    thermo.h298_kj_mol = None
+    attach_thermo_nasa(db_session, thermo=thermo)
+    db_session.refresh(thermo)
+    _, payload = run(db_session, thermo, table)
+    record = by_ref(payload)[thermo.public_ref]
+    assert record["comparable"] is True
+    assert record["representation"] == "nasa7"
+    assert record["difference_kj_mol"] == pytest.approx(record["h298_kj_mol"] - 10.5)
+
+
+def test_hidden_siblings_never_appear_and_are_not_counted(db_session, table):
+    entry = entry_for(db_session, "C1CC1")
+    reviewed = thermo_for(db_session, entry, 13.5)
+    shown = thermo_for(db_session, entry, 11.0)
+    hidden = []
+    for status in (RecordReviewStatus.rejected, RecordReviewStatus.deprecated):
+        thermo = thermo_for(db_session, entry, 99.0)
+        set_review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=status)
+        hidden.append(thermo)
+    # A record with no calculation behind it is reference tier, which a scientific read never lists.
+    hidden.append(thermo_for(db_session, entry, 98.0, backed=False))
+    status, payload = run(db_session, reviewed, table)
+    refs = {record["public_ref"] for record in payload["records"]}
+    assert {reviewed.public_ref, shown.public_ref} <= refs
+    text = json.dumps(payload)
+    for thermo in hidden:
+        assert thermo.public_ref not in refs and thermo.public_ref not in text
+    assert "records_omitted" not in payload and "truncated" not in payload
+
+
+def test_siblings_of_another_species_entry_are_not_listed(db_session, table):
+    entry = entry_for(db_session, "C1CC1")
+    other = make_species_entry(db_session, make_species(db_session, smiles="C1CC1"), isotope_key="[2H]C1CC1")
+    reviewed = thermo_for(db_session, entry, 13.5)
+    stranger = thermo_for(db_session, other, 14.5)
+    _, payload = run(db_session, reviewed, table)
+    assert stranger.public_ref not in by_ref(payload)
+
+
+def test_a_species_entry_pair_lists_its_thermo_records_and_a_thermo_pair_marks_offered_ones(db_session, table):
+    entry = entry_for(db_session, "C1CC1")
+    first = thermo_for(db_session, entry, 13.5)
+    second = thermo_for(db_session, entry, 11.0)
+    _, payload = run(
+        db_session, entry, table, record_type="species_entry", offered=frozenset({("thermo", str(first.id))})
+    )
+    records = by_ref(payload)
+    assert set(records) >= {first.public_ref, second.public_ref}
+    assert records[first.public_ref]["record_type"] == "thermo"
+    assert records[first.public_ref]["record_ref"] == str(first.id)
+    assert "record_ref" not in records[second.public_ref] and "record_type" not in records[second.public_ref]
+    assert f'"{second.id}"' not in json.dumps(records[second.public_ref])
+
+
+def test_a_record_the_species_entry_lookup_cannot_find_is_not_available(db_session, table):
+    class Missing:
+        id = 987654321
+
+    for record_type in ("thermo", "species_entry"):
+        status, payload = run(db_session, Missing, table, record_type=record_type)
+        assert (status, payload["reason"]) == ("not_available", "record_not_found")
+
+
+# --- bounds --------------------------------------------------------------------------------------------------------
+
+
+def test_a_result_over_the_cap_is_truncated_keeps_the_reviewed_record_first_and_says_how_many_were_cut(db_session, table):
+    entry = entry_for(db_session, "C1CC1")
+    reviewed = thermo_for(db_session, entry, 13.5)
+    for i in range(40):
+        thermo_for(db_session, entry, 14.0 + i / 10)
+    status, payload = run(db_session, reviewed, table)
+    registry = _registry(lambda record_type, record_ref: (status, payload), offered=frozenset({("thermo", "1")}))
+    outcome = registry.execute("reference_enthalpy", json.dumps({"record_type": "thermo", "record_ref": "1"}))
+    assert outcome.status_code == "truncated"
+    assert len(outcome.content.encode()) <= TOOL_RESULT_MAX_BYTES
+    cut = json.loads(outcome.content)
+    assert cut["truncated"] is True
+    assert cut["records"][0]["public_ref"] == reviewed.public_ref
+    assert cut["records_omitted"] == 41 - len(cut["records"])
+    assert payload["records_omitted"] == 41 - len(payload["records"]) > 0
+    assert cut["records_omitted"] > payload["records_omitted"]
+    assert cut["reference"]["dfh_298k_kj_mol"] == 10.5 and cut["source"] == SOURCE
