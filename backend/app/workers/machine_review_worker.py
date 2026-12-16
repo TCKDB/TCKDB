@@ -38,6 +38,7 @@ from app.services.machine_review import jobs
 from app.services.machine_review import lessons as lesson_store
 from app.services.machine_review.agent.guidance import GuidanceEntry, GuidanceIndex
 from app.services.machine_review.agent.loop import LoopResult, RunBudget
+from app.services.machine_review.agent.reference_enthalpy import make_reference_enthalpy_provider
 from app.services.machine_review.agent.tools import ToolRegistry
 from app.services.machine_review.guidance_corpus import default_guidance_index, guidance_seed_codes
 from app.services.machine_review.offer import offer_violation, offered_refs_from_context
@@ -372,12 +373,14 @@ def _run_agent(
     lessons: Sequence[GuidanceEntry] = (),
 ) -> _AgentRun:
     """Run the tool loop with one short transaction per event; no session is open during a model call."""
+    offered = offered_refs_from_context(context)
     registry = ToolRegistry(
-        offered=offered_refs_from_context(context),
+        offered=offered,
         summaries=summaries,
         guidance=default_guidance_index(),
         guidance_seed=guidance_seed_codes(context, summaries),
         lessons=GuidanceIndex(lessons) if lessons else None,
+        reference_enthalpy=make_reference_enthalpy_provider(session_factory, settings_obj, offered),
     )
     budget = RunBudget.from_settings(settings_obj)
     seen = {"turns": 0}

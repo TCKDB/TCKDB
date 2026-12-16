@@ -317,3 +317,127 @@ def test_an_unknown_category_is_invalid_arguments_and_the_vocabulary_matches_the
         assert _search(registry, category=bad).status_code == "invalid_arguments"
     (tool,) = [s for s in registry.schemas() if s["function"]["name"] == "search_guidance"]
     assert tool["function"]["parameters"]["properties"]["category"]["enum"] == list(FINDING_CATEGORIES)
+
+
+# --- reference_enthalpy ------------------------------------------------------------------------------
+
+
+def _reference_payload(n_records: int = 3) -> dict:
+    return {
+        "source": "SOURCE-SENTINEL",
+        "reference": {"dfh_298k_kj_mol": 1.0, "uncertainty_kj_mol": 0.5, "temperature_k": 298.15},
+        "records": [
+            {"public_ref": f"thermo_{i:030d}", "comparable": True, "difference_kj_mol": float(i)} for i in range(n_records)
+        ],
+    }
+
+
+def _referenced(provider, offered=(("thermo", "5"),)):
+    return ToolRegistry(offered=frozenset(offered), summaries={}, reference_enthalpy=provider)
+
+
+def _reference_call(registry, record_type="thermo", record_ref="5", name="reference_enthalpy"):
+    return registry.execute(name, json.dumps({"record_type": record_type, "record_ref": record_ref}))
+
+
+def test_reference_enthalpy_is_listed_after_the_other_tools_and_only_with_a_provider():
+    provider = lambda record_type, record_ref: ("ok", _reference_payload())  # noqa: E731
+    assert [s["function"]["name"] for s in _referenced(provider).schemas()] == ["get_record", "reference_enthalpy"]
+    names = [s["function"]["name"] for s in _referenced(provider).schemas()]
+    guided = ToolRegistry(
+        offered=frozenset(), summaries={}, guidance=_guidance(), reference_enthalpy=provider
+    ).schemas()
+    assert [s["function"]["name"] for s in guided] == ["get_record", "search_guidance", "reference_enthalpy"]
+    assert names == ["get_record", "reference_enthalpy"]
+    assert _registry().known_name("reference_enthalpy") is None
+    assert _referenced(provider).known_name("reference_enthalpy") == "reference_enthalpy"
+    assert _registry().execute("reference_enthalpy", "{}").status_code == "unknown_tool"
+
+
+def test_the_reference_enthalpy_description_is_ascii_and_warns_that_other_refs_cannot_be_cited():
+    registry = _referenced(lambda record_type, record_ref: ("ok", {}))
+    function = registry.schemas()[-1]["function"]
+    assert function["description"].isascii()
+    assert "public_ref" in function["description"] and "cannot be cited" in function["description"]
+    assert function["parameters"]["additionalProperties"] is False
+
+
+def test_reference_enthalpy_returns_the_providers_payload_as_ok_when_it_fits():
+    seen = []
+
+    def provider(record_type, record_ref):
+        seen.append((record_type, record_ref))
+        return "ok", _reference_payload()
+
+    outcome = _reference_call(_referenced(provider))
+    assert (outcome.status_code, seen) == ("ok", [("thermo", "5")])
+    assert json.loads(outcome.content) == _reference_payload()
+
+
+def test_reference_enthalpy_refuses_an_unoffered_pair_without_calling_the_provider_or_echoing_it():
+    def provider(record_type, record_ref):
+        raise AssertionError("must not be called")
+
+    outcome = _reference_call(_referenced(provider), record_ref="REF-SENTINEL-1")
+    assert outcome.status_code == "refused"
+    assert "REF-SENTINEL-1" not in outcome.content
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "not json",
+        json.dumps({"record_type": "thermo"}),
+        json.dumps({"record_type": "calculation", "record_ref": "5"}),
+        json.dumps({"record_type": "thermo", "record_ref": "5", "x": 1}),
+    ],
+)
+def test_reference_enthalpy_bad_arguments_are_invalid(text):
+    registry = _referenced(lambda record_type, record_ref: ("ok", _reference_payload()))
+    assert registry.execute("reference_enthalpy", text).status_code == "invalid_arguments"
+    assert _reference_call(registry).status_code == "ok"
+
+
+def test_a_failing_provider_is_not_available_and_leaks_nothing():
+    def provider(record_type, record_ref):
+        raise RuntimeError("DB-SECRET-SENTINEL")
+
+    outcome = _reference_call(_referenced(provider))
+    assert outcome.status_code == "not_available"
+    assert "DB-SECRET-SENTINEL" not in outcome.content
+    assert json.loads(outcome.content) == {"error": "not_available"}
+
+
+def test_a_not_available_payload_keeps_its_reason():
+    payload = {"error": "not_available", "reason": "no_reference_row"}
+    outcome = _reference_call(_referenced(lambda record_type, record_ref: ("not_available", payload)))
+    assert (outcome.status_code, json.loads(outcome.content)) == ("not_available", payload)
+
+
+def test_an_oversized_reference_result_drops_records_from_the_tail_and_counts_them():
+    outcome = _reference_call(_referenced(lambda record_type, record_ref: ("ok", _reference_payload(200))))
+    assert outcome.status_code == "truncated"
+    assert len(outcome.content.encode()) <= TOOL_RESULT_MAX_BYTES
+    cut = json.loads(outcome.content)
+    assert cut["truncated"] is True
+    assert cut["records"][0]["public_ref"] == f"thermo_{0:030d}"
+    assert cut["records_omitted"] == 200 - len(cut["records"]) > 0
+    assert cut["source"] == "SOURCE-SENTINEL" and cut["reference"]["dfh_298k_kj_mol"] == 1.0
+
+
+def test_a_reference_result_that_cannot_keep_even_one_record_keeps_the_reference():
+    payload = _reference_payload(1)
+    payload["records"][0]["note"] = "x" * (TOOL_RESULT_MAX_BYTES + 10)
+    outcome = _reference_call(_referenced(lambda record_type, record_ref: ("ok", payload)))
+    assert outcome.status_code == "truncated"
+    assert len(outcome.content.encode()) <= TOOL_RESULT_MAX_BYTES
+    cut = json.loads(outcome.content)
+    assert cut["truncated"] is True and "records" not in cut
+    assert cut["reference"]["dfh_298k_kj_mol"] == 1.0
+
+
+def test_a_payload_marked_truncated_by_the_provider_is_reported_truncated():
+    payload = {**_reference_payload(), "truncated": True, "records_omitted": 4}
+    outcome = _reference_call(_referenced(lambda record_type, record_ref: ("ok", payload)))
+    assert outcome.status_code == "truncated"
+    assert json.loads(outcome.content)["records_omitted"] == 4
