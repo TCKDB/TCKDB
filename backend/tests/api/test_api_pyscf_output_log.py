@@ -159,6 +159,8 @@ def test_a_bundle_with_an_inline_traceback_log_is_refused_whole(client, stub_sto
 LEVEL_CODE = "level_of_theory_disagrees_with_artifact"
 UNSTATED_RELEASE = {"name": "PySCF"}
 OH_ENERGY = -74.6589066218241
+#: The geometry the optimisation ended on: not the one it started from, so the starting one is linked.
+OPTIMISED_WATER_XYZ = "3\nwater\nO 0.0 0.0 0.11\nH 0.0 0.75 -0.46\nH 0.0 -0.75 -0.46"
 
 
 def _make(
@@ -251,7 +253,7 @@ def test_a_water_log_read_in_full_earns_no_coverage_or_level_warning(client, nam
 
 
 def test_the_closed_shell_opt_log_gives_its_version_settings_and_starting_geometry(client) -> None:
-    calc_id = _make(client)
+    calc_id = _make(client, xyz=OPTIMISED_WATER_XYZ)
     resp = _attach(client, calc_id, "success_closed_shell_opt.pyscf.log")
     session = client._db_session
     session.expire_all()
@@ -336,7 +338,7 @@ def test_the_energy_of_an_optimisation_log_is_not_read(client) -> None:
 
 
 def test_a_log_whose_spin_the_calculation_contradicts_is_warned_naming_pyscf(client) -> None:
-    calc_id = _make(client, calc_type="sp", xyz=OH_XYZ, smiles="[OH]", multiplicity=1)
+    calc_id = _make(client, calc_type="sp")
     resp = _attach(client, calc_id, "success_open_shell_freq.pyscf.log")
     warning = _warning(resp, "multiplicity_mismatch")
     assert warning["context"]["software"] == "pyscf"
@@ -385,17 +387,44 @@ def test_a_declared_method_the_log_contradicts_is_warned(client) -> None:
 QCHEM_FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "qchem"
 
 
-def _qchem_opt(client) -> int:
-    text = (QCHEM_FIXTURES / "H2_opt.out").read_text()
-    from app.services import qchem_parameter_parser as q
+def _qchem_echoed_xyz(name: str) -> list[list[str]]:
     import re
 
+    from app.services import qchem_parameter_parser as q
+
+    text = (QCHEM_FIXTURES / name).read_text()
     block = re.search(r"\$molecule\n\s*\d+\s+\d+\n(.*?)\$end", q.qchem_jobs(text)[0], re.S)
-    rows = [line.split() for line in block.group(1).splitlines() if line.strip()]
+    return [line.split() for line in block.group(1).splitlines() if line.strip()]
+
+
+def _qchem_calculation(client, name: str, *, calc_type: str, smiles: str, level: dict, release: dict) -> int:
+    rows = _qchem_echoed_xyz(name)
+    rows[0][3] = str(float(rows[0][3]) + 0.01)
     xyz = "\n".join([str(len(rows)), "q-chem", *(" ".join(row) for row in rows)])
-    return _make(
+    return _make(client, calc_type=calc_type, xyz=xyz, smiles=smiles, release=release, level=level)
+
+
+def _attach_qchem(client, calc_id: int, name: str) -> None:
+    resp = client.post(
+        artifacts_url(client, calc_id),
+        json={
+            "artifacts": [
+                {
+                    "kind": "output_log",
+                    "filename": name,
+                    "content_base64": base64.b64encode((QCHEM_FIXTURES / name).read_bytes()).decode("ascii"),
+                }
+            ]
+        },
+    )
+    assert resp.status_code == 201, resp.text
+
+
+def _qchem_opt(client) -> int:
+    return _qchem_calculation(
         client,
-        xyz=xyz,
+        "H2_opt.out",
+        calc_type="opt",
         smiles="[H][H]",
         release={"name": "Q-Chem", "version": "5.1"},
         level={"method": "B3LYP", "basis": "6-31G*"},
@@ -412,20 +441,8 @@ def _shape_of_keys(value):
 
 def test_a_pyscf_log_reads_back_in_the_shape_a_qchem_log_does(client) -> None:
     qchem_id = _qchem_opt(client)
-    qchem_resp = client.post(
-        artifacts_url(client, qchem_id),
-        json={
-            "artifacts": [
-                {
-                    "kind": "output_log",
-                    "filename": "H2_opt.out",
-                    "content_base64": base64.b64encode((QCHEM_FIXTURES / "H2_opt.out").read_bytes()).decode("ascii"),
-                }
-            ]
-        },
-    )
-    assert qchem_resp.status_code == 201, qchem_resp.text
-    pyscf_id = _make(client)
+    _attach_qchem(client, qchem_id, "H2_opt.out")
+    pyscf_id = _make(client, xyz=OPTIMISED_WATER_XYZ)
     _attach(client, pyscf_id, "success_closed_shell_opt.pyscf.log")
 
     for path in ("parameters", "input-geometries"):
@@ -438,18 +455,33 @@ def test_a_pyscf_log_reads_back_in_the_shape_a_qchem_log_does(client) -> None:
 
     rows = client.get(f"/api/v1/calculations/{pyscf_id}/parameters").json()
     assert {row["source"] for row in rows} == {"parser"}
-    assert {row["artifact_kind"] for row in rows} == {"output_log"}
-    assert {row["statement_kind"] for row in rows} == {"reported"}
 
-    left = client.get(f"/api/v1/scientific/calculations/{qchem_id}")
-    right = client.get(f"/api/v1/scientific/calculations/{pyscf_id}")
+    left = client.get(f"/api/v1/scientific/calculations/{qchem_id}?include=parameters")
+    right = client.get(f"/api/v1/scientific/calculations/{pyscf_id}?include=parameters")
     assert left.status_code == right.status_code == 200, (left.text, right.text)
     assert set(left.json()) == set(right.json())
+    assert set(left.json()["record"]) == set(right.json()["record"])
+    left_rows, right_rows = left.json()["record"]["parameters"], right.json()["record"]["parameters"]
+    assert left_rows and right_rows
+    assert {tuple(sorted(row)) for row in left_rows} == {tuple(sorted(row)) for row in right_rows}
+    assert {row["statement_kind"] for row in right_rows} == {"reported"}
+    assert {row["artifact_kind"] for row in right_rows} == {"output_log"}
 
 
 def test_a_pyscf_single_point_reads_back_like_a_qchem_one(client) -> None:
-    calc_id = _sp_of_oh(client, None)
-    _attach(client, calc_id, "success_open_shell_freq.pyscf.log")
-    resp = client.get(f"/api/v1/calculations/{calc_id}/sp-result")
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["electronic_energy_hartree"] == OH_ENERGY
+    qchem_id = _qchem_calculation(
+        client,
+        "CH4_sp.out",
+        calc_type="sp",
+        smiles="C",
+        release={"name": "Q-Chem", "version": "5.1"},
+        level={"method": "wB97X-D3", "basis": "6-31+G(d,p)"},
+    )
+    _attach_qchem(client, qchem_id, "CH4_sp.out")
+    pyscf_id = _sp_of_oh(client, None)
+    _attach(client, pyscf_id, "success_open_shell_freq.pyscf.log")
+    left = client.get(f"/api/v1/calculations/{qchem_id}/sp-result")
+    right = client.get(f"/api/v1/calculations/{pyscf_id}/sp-result")
+    assert left.status_code == right.status_code == 200, (left.text, right.text)
+    assert set(left.json()) == set(right.json())
+    assert right.json()["electronic_energy_hartree"] == OH_ENERGY

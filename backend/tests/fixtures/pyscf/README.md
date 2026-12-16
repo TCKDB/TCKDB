@@ -1,7 +1,8 @@
 # PySCF fixtures
 
-Real PySCF 2.13.1 output logs written by ARC's PySCF adapter. TCKDB reads nothing from them; they exercise
-acceptance of a PySCF `output_log` by the version line of its banner, within the first 4 KB.
+Real PySCF 2.13.1 output logs written by ARC's PySCF adapter. They exercise acceptance of a PySCF `output_log` by the version line of its banner,
+within the first 4 KB, and the reader of `app/services/pyscf_parameter_parser.py`: version, charge and spin, level of theory, settings, starting geometry and
+the energy of a log that is one converged SCF run. No fixture prints a Hessian, so none is read.
 
 Every byte is what PySCF or ARC wrote except these placeholders:
 

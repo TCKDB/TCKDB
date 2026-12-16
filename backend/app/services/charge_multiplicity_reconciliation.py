@@ -158,6 +158,14 @@ def _parse_qchem(text: str) -> tuple[int | None, int | None]:
     return _unanimous(charges), _unanimous(mults)
 
 
+def _parse_pyscf(text: str) -> tuple[int | None, int | None]:
+    """The charge and spin the ``[INPUT]`` block states; the printed spin is ``2S``, so the multiplicity is one more."""
+    from app.services.pyscf_parameter_parser import parse_charge_multiplicity
+
+    pair = parse_charge_multiplicity(text)
+    return (pair[0], pair[1]) if pair is not None else (None, None)
+
+
 def _parse_molpro(text: str) -> tuple[int | None, int | None]:
     """The charge a Molpro deck writes or its programs state, and the spin.
 
@@ -191,7 +199,7 @@ def parse_charge_multiplicity_from_log(
     Picks the parser by sniffing the program banner in the log's *content*
     (not its filename), the same dispatch the single-point-energy path uses,
     so the two can never disagree about which program produced a given file.
-    Gaussian, ORCA, Molpro, Psi4 and Q-Chem are wired.
+    Gaussian, ORCA, Molpro, Psi4, Q-Chem and PySCF are wired.
 
     Returns ``None`` when the program is unrecognised or neither quantity
     could be read, so the caller treats the log as *unverifiable* rather
@@ -220,6 +228,8 @@ def parse_charge_multiplicity_from_log(
         charge, multiplicity = _parse_gaussian(text)
     elif software == "qchem":
         charge, multiplicity = _parse_qchem(text)
+    elif software == "pyscf":
+        charge, multiplicity = _parse_pyscf(text)
     else:
         # xtb: recognised, not parsed.
         return None

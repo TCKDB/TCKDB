@@ -74,6 +74,7 @@ from app.services import (
     gaussian_parameter_parser,
     molpro_parameter_parser,
     orca_parameter_parser,
+    pyscf_parameter_parser,
     qchem_parameter_parser,
     xtb_banner,
 )
@@ -97,6 +98,7 @@ VERSION_PARSERS: dict[str, Callable[[str], dict | None]] = {
     "orca": orca_parameter_parser.parse_software_version,
     "molpro": molpro_parameter_parser.parse_software_version,
     "qchem": qchem_parameter_parser.parse_software_version,
+    "pyscf": pyscf_parameter_parser.parse_software_version,
     "xtb": xtb_banner.parse_software_version,
 }
 
