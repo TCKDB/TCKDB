@@ -775,6 +775,16 @@ def tally_licenses(
     return tally
 
 
+@dataclass(frozen=True)
+class ThermoOrderingDecision:
+    """What a stored ordering decided over one species' thermo candidates, and the candidates it did not rank."""
+
+    decision: Decision
+    #: One entry per candidate left out before ranking: its ref and the reasons (the format cannot write it, or the
+    #: named record-level eligibility default that excludes it).
+    not_ranked: list[dict] = field(default_factory=list)
+
+
 @dataclass
 class ExportRecordSet:
     seed: SeedSelection
@@ -784,7 +794,8 @@ class ExportRecordSet:
     species_records: list[SpeciesExportRecord] = field(default_factory=list)
     reaction_records: list[ReactionExportRecord] = field(default_factory=list)
     gaps: list[ExportGap] = field(default_factory=list)
-    #: ``all_matching`` (every qualifying record is present) or ``named`` (a single-record format: the request named them).
+    #: ``all_matching`` (every qualifying record is present) or ``named`` (a single-record format: the request named them,
+    #: or, for thermo, named a stored ordering that decided them).
     records_mode: str = "all_matching"
     #: The reference-tier records left out, and what ``include_reference`` means to this export.
     reference_tally: ReferenceTally = field(default_factory=ReferenceTally)
@@ -1707,7 +1718,7 @@ def resolve_single_records(
     include_transport: bool = True,
     left_out_thermo_refs: Collection[str] = (),
     reference_subjects: Mapping[str, tuple[str, int]] | None = None,
-    thermo_decisions: Mapping[str, Decision] | None = None,
+    thermo_decisions: Mapping[str, ThermoOrderingDecision] | None = None,
 ) -> None:
     """Reduce a record set to at most one thermo, transport and kinetics record per subject, WITHOUT picking.
 
@@ -1768,8 +1779,9 @@ def resolve_single_records(
             "named_refs": [r for r in refs if r in named[kind]],
             "select_endpoint": _SELECT_ENDPOINTS[kind],
         }
-        decision = decisions.get(subject_ref) if kind == "thermo" and not picked else None
-        if decision is not None and ordering is not None:
+        decided = decisions.get(subject_ref) if kind == "thermo" and not picked else None
+        if decided is not None and ordering is not None:
+            decision = decided.decision
             if decision.selected_ref is not None:
                 record_set.thermo_ordering_decisions.append(
                     {
@@ -1778,6 +1790,7 @@ def resolve_single_records(
                         "outcome": decision.outcome.value,
                         "decided_by": dict(decision.decided_by) if decision.decided_by is not None else None,
                         "basis": decision.basis,
+                        "not_ranked": decided.not_ranked,
                     }
                 )
                 return [i for i, r in zip(items, refs, strict=True) if r == decision.selected_ref]
@@ -2199,6 +2212,7 @@ __all__ = [
     "SelectedThermo",
     "SelectedTransport",
     "SpeciesExportRecord",
+    "ThermoOrderingDecision",
     "attach_licenses",
     "build_export_record_set",
     "iter_export_ndjson",

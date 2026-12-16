@@ -25,7 +25,9 @@ from app.db.models.common import (
 from app.db.models.selection_ordering import SelectionOrdering
 from tests.services.scientific_read._factories import (
     attach_thermo_nasa,
+    attach_thermo_nasa9,
     attach_thermo_source_calculation,
+    break_custody,
     make_calculation,
     make_chem_reaction,
     make_kinetics,
@@ -53,14 +55,28 @@ def curator(login_as, _api_curator_user):
     login_as(_api_curator_user)
 
 
-def _record(db_session, entry, method, basis=None, *, age_days, a6, status=APPROVED):
-    """A gas, 1 atm, equilibrium-ensemble thermo with a NASA-7 block and one source calculation at ``method``."""
-    thermo = make_thermo(db_session, entry, h298=-74.6, age_days=age_days, reference_pressure_bar=1.01325)
-    nasa = attach_thermo_nasa(db_session, thermo=thermo)
-    nasa.a6 = a6
+def _record(db_session, entry, method, basis=None, *, age_days, a6, status=APPROVED, form="nasa7", broken=False, above_298=False):
+    """A gas, 1 atm, equilibrium-ensemble thermo with a polynomial and one source calculation at ``method``.
+
+    ``form`` is ``nasa7`` (the default), ``nasa9`` or ``scalar`` (the H298 value only, which no file can hold);
+    ``broken`` hard-fails the source calculation, so the evidence evaluation of the record hard-fails. ``above_298``
+    stores no H298 scalar and a NASA-7 fit that starts at 400 K: a whole polynomial the file can hold, and a record that
+    cannot answer H298 at 298.15 K.
+    """
+    thermo = make_thermo(
+        db_session, entry, h298=None if above_298 else -74.6, age_days=age_days, reference_pressure_bar=1.01325
+    )
+    if form == "nasa7":
+        nasa = attach_thermo_nasa(db_session, thermo=thermo, t_low=400.0 if above_298 else 200.0)
+        nasa.a6 = a6
+    elif form == "nasa9":
+        attach_thermo_nasa9(db_session, thermo=thermo)
     lot = make_lot(db_session, method=method, basis=basis)
     calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id, lot_id=lot.id)
-    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=calc, role=ThermoCalculationRole.sp)
+    if broken:  # only a required role (the optimisation, not the single point) can hard-fail the record
+        break_custody(db_session, calc)
+    role = ThermoCalculationRole.opt if broken else ThermoCalculationRole.sp
+    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=calc, role=role)
     set_review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=status)
     return thermo
 
@@ -93,11 +109,14 @@ def default_ordering(db_session):
 
 
 def _reaction(db_session, records):
-    """``C -> CO`` where the reactant has the thermo ``records`` (``(key, method, basis, age_days, a6)``) and the product one."""
+    """``C -> CO`` where the reactant has the thermo ``records`` (``(key, method, basis, age_days, a6)``, with an optional last ``dict`` of ``_record`` options) and the product one."""
     entries = {}
     for key, smiles in (("a", "C"), ("c", "CO")):
         entries[key] = make_species_entry(db_session, make_species(db_session, smiles=smiles, inchi_key=next_inchi_key("BO")))
-    thermos = {key: _record(db_session, entries["a"], method, basis, age_days=age, a6=a6) for key, method, basis, age, a6 in records}
+    thermos = {
+        key: _record(db_session, entries["a"], method, basis, age_days=age, a6=a6, **(extra[0] if extra else {}))
+        for key, method, basis, age, a6, *extra in records
+    }
     _record(db_session, entries["c"], "B3LYP", "6-31G(d)", age_days=1, a6=-3333.0)
     chem = make_chem_reaction(db_session, reactants=[entries["a"].species], products=[entries["c"].species])
     reaction_entry = make_reaction_entry(
@@ -288,3 +307,112 @@ def test_the_ordering_block_survives_the_curated_profiles_withhold(client, db_se
     assert manifest["profile"] == "curated"
     (decision,) = manifest["thermo_ordering"]["decisions"]
     assert decision["thermo_ref"] == world["xtb"].public_ref
+
+
+# -- what the ordering ranks: the candidates the file can write, after select's record-level exclusions -----------
+
+
+@FORMATS
+def test_a_first_choice_the_file_cannot_write_is_not_exported(client, db_session, curator, default_ordering, fmt):
+    """Kills: ranking records the file cannot hold (the default ranks the H298-only coupled-cluster record first)."""
+    world = _reaction(
+        db_session,
+        [
+            ("cc", "CCSD(T)-F12", "cc-pVTZ-F12", 4, CC_A6, {"form": "scalar"}),
+            ("xtb", "GFN2-xTB", None, 0, XTB_A6),
+        ],
+    )
+
+    files, manifest = _package(_post(client, fmt, world, ordering=default_ordering.public_ref))
+
+    assert _holds(fmt, files, XTB_A6) and not _holds(fmt, files, CC_A6)
+    assert world["cc"].public_ref not in manifest["licenses"]
+    (decision,) = manifest["thermo_ordering"]["decisions"]
+    assert decision["thermo_ref"] == world["xtb"].public_ref
+    assert decision["outcome"] == "sole_eligible_candidate"
+    assert decision["not_ranked"] == [{"thermo_ref": world["cc"].public_ref, "reasons": ["not_writable_by_format"]}]
+
+
+@FORMATS
+def test_with_no_writable_candidate_the_export_refuses_exactly_as_without_an_ordering(
+    client, db_session, curator, default_ordering, fmt
+):
+    """Kills: an ordering that exports a record the file cannot write when every candidate is such a record."""
+    world = _reaction(
+        db_session,
+        [
+            ("cc", "CCSD(T)-F12", "cc-pVTZ-F12", 4, CC_A6, {"form": "scalar"}),
+            ("xtb", "GFN2-xTB", None, 0, XTB_A6, {"form": "scalar"}),
+        ],
+    )
+    plain = _post(client, fmt, world)
+    ordered = _post(client, fmt, world, ordering=default_ordering.public_ref)
+
+    assert plain.status_code == ordered.status_code == 422, ordered.text
+    assert plain.json()["code"] == ordered.json()["code"] == "export_selection_ambiguous"
+    assert ordered.json()["context"] == plain.json()["context"]
+
+
+def test_each_format_ranks_what_its_own_writer_can_write(client, db_session, curator, default_ordering):
+    """Kills: one writability rule for both formats: Cantera writes a NASA-9-only record, CHEMKIN cannot."""
+    world = _reaction(
+        db_session,
+        [
+            ("cc", "CCSD(T)-F12", "cc-pVTZ-F12", 4, CC_A6, {"form": "nasa9"}),
+            ("xtb", "GFN2-xTB", None, 0, XTB_A6),
+        ],
+    )
+
+    _, chemkin = _package(_post(client, "chemkin", world, ordering=default_ordering.public_ref))
+    _, cantera = _package(_post(client, "cantera", world, ordering=default_ordering.public_ref))
+
+    (chemkin_decision,) = chemkin["thermo_ordering"]["decisions"]
+    (cantera_decision,) = cantera["thermo_ordering"]["decisions"]
+    assert chemkin_decision["thermo_ref"] == world["xtb"].public_ref
+    assert cantera_decision["thermo_ref"] == world["cc"].public_ref
+    assert cantera_decision["outcome"] == "first_under_ordering"
+
+
+@pytest.mark.parametrize("fmt", ["chemkin", "cantera"])
+def test_a_candidate_select_excludes_for_hard_failed_evidence_is_not_exported(
+    client, db_session, curator, default_ordering, fmt
+):
+    """Kills: ranking a candidate whose evidence hard-fails, which the select endpoint leaves out of its ordering."""
+    world = _reaction(
+        db_session,
+        [
+            ("cc", "CCSD(T)-F12", "cc-pVTZ-F12", 4, CC_A6, {"broken": True}),
+            ("xtb", "GFN2-xTB", None, 0, XTB_A6),
+        ],
+    )
+    picked = _select(client, world["entries"]["a"], default_ordering)["selection"]["thermo_ref"]
+    assert picked == world["xtb"].public_ref  # the select endpoint's own answer
+
+    files, manifest = _package(_post(client, fmt, world, ordering=default_ordering.public_ref))
+
+    assert _holds(fmt, files, XTB_A6) and not _holds(fmt, files, CC_A6)
+    (decision,) = manifest["thermo_ordering"]["decisions"]
+    assert decision["thermo_ref"] == picked
+    assert decision["not_ranked"] == [{"thermo_ref": world["cc"].public_ref, "reasons": ["evidence_hard_fail"]}]
+
+
+@FORMATS
+def test_the_exclusions_are_the_record_level_ones_not_the_h298_ones(
+    client, db_session, curator, default_ordering, fmt
+):
+    """Kills: applying select's H298 applicability to the export. The record cannot answer H298 at 298.15 K, so the
+    select endpoint leaves it out; the export writes the whole polynomial, so it still ranks it, and it is first."""
+    world = _reaction(
+        db_session,
+        [
+            ("cc", "CCSD(T)-F12", "cc-pVTZ-F12", 4, CC_A6, {"above_298": True}),
+            ("xtb", "GFN2-xTB", None, 0, XTB_A6),
+        ],
+    )
+    assert _select(client, world["entries"]["a"], default_ordering)["selection"]["thermo_ref"] == world["xtb"].public_ref
+
+    files, manifest = _package(_post(client, fmt, world, ordering=default_ordering.public_ref))
+
+    assert _holds(fmt, files, CC_A6) and not _holds(fmt, files, XTB_A6)
+    (decision,) = manifest["thermo_ordering"]["decisions"]
+    assert decision["thermo_ref"] == world["cc"].public_ref and decision["not_ranked"] == []

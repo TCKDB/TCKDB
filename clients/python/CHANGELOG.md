@@ -2,7 +2,7 @@
 
 ## 0.286.0
 
-`export_chemkin` and `export_cantera` take `ordering`, the `ord_...` ref of a stored selection ordering. It orders the thermo of a species that has several candidates and none named in `thermo_refs`; it is sent only when given, and the server then picks nothing on its own as before. Depends on `tckdb-schemas>=0.221,<0.222`, unchanged. No migration and no new environment variable.
+`export_chemkin` and `export_cantera` take `ordering`, the `ord_...` ref of a stored selection ordering. It orders the thermo of a species that has several candidates and none named in `thermo_refs`; it is sent only when given; omitted, the server picks nothing on its own, as before. Depends on `tckdb-schemas>=0.221,<0.222`, unchanged. No migration and no new environment variable.
 
 ## 0.285.0
 

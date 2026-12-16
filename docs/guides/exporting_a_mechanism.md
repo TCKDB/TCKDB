@@ -53,9 +53,10 @@ which lists every candidate; name the one you want in `thermo_refs`,
 A request may instead name a stored ordering in `ordering`, the `ord_...` ref of
 one of `GET /api/v1/scientific/selection-orderings`. It applies to thermo only.
 For each species that has several thermo candidates and whose candidates you did
-not name in `thermo_refs`, the export ranks those candidates with the ordering,
-the same way `POST .../thermo/select` ranks the records it finds eligible, and
-writes the one the ordering puts first. Without `ordering` nothing changes: the
+not name in `thermo_refs`, the export ranks the candidates it can write with the
+ordering and writes the one the ordering puts first. The ranking uses the same
+ordering kernel as `POST .../thermo/select`; which candidates take part is set
+out under "Which candidates are ranked". Without `ordering` nothing changes: the
 request is refused as above.
 
 - **A tie is still refused.** When several candidates tie on every rule of the
@@ -67,11 +68,23 @@ request is refused as above.
   record whatever the ordering ranks first.
 - **Kinetics and transport are not ordered.** Several candidates still need
   `kinetics_refs` or `transport_refs`.
-- **Which candidates are ranked.** The ones the export holds for the species:
-  those at or above `min_review_status` that a mechanism file can hold. The
-  select endpoint's own eligibility defaults are not applied, so the record the
-  export writes can differ from the one the select endpoint returns for a
-  species with a record those defaults exclude.
+- **Which candidates are ranked.** The ones the export holds for the species
+  (at or above `min_review_status`, equilibrium ensemble with a stated enthalpy
+  reference), narrowed twice before the ordering is applied. First, a candidate
+  the format cannot write is dropped, by the check the writer applies when it
+  writes the species: for CHEMKIN a candidate without a valid NASA-7 block, for
+  Cantera one with neither a valid NASA-7 nor NASA-9 block, and for both a
+  candidate that is not gas phase at 1 atm. Second, the select endpoint's
+  record-level eligibility exclusions are applied, by the same code: a
+  candidate whose evidence evaluation hard-fails, and one with a confirmed
+  finding about a source calculation, is dropped. The select endpoint's
+  H298-specific rules are not applied (whether a record can answer H298 for a
+  target, and its declared phase and target as that question reads them),
+  because the export writes a whole polynomial record, not the H298 scalar.
+  What remains is ordered. If one candidate remains it is written, and the
+  manifest records it with outcome `sole_eligible_candidate`. If none remains,
+  the species is refused or gapped exactly as it is without an ordering. The
+  manifest lists each dropped candidate under `not_ranked`.
 - **A bad ref is refused first.** An unknown `ord_...` ref is 404
   `handle_not_found`, another kind of ref is 422 `handle_type_mismatch` and a
   string that is not a ref is 422 `invalid_handle`. The ordering is resolved
@@ -199,6 +212,9 @@ includes one by default, under either read profile, and none picks one.
 
 `manifest.json` states what was written and what was not:
 
+- `records`: `named` for CHEMKIN and Cantera, because the records are the ones
+  the request named or, for thermo, the ones a stored ordering the request named
+  decided; `all_matching` for the formats that write every qualifying record.
 - `counts.reaction_lines`: reactions written. A sum of Arrhenius terms writes
   one reaction per term.
 - `gaps`: one entry for each species or reaction that is missing or
@@ -212,8 +228,11 @@ includes one by default, under either read profile, and none picks one.
 - `thermo_ordering`, only when the request named an `ordering`: its `ordering_ref`,
   `name`, `version` and `rules_digest`, and `decisions`, one entry for each
   species the ordering decided (`species_entry_ref`, `thermo_ref`, `outcome`,
-  `decided_by` with the `rule` that separated the record from the next tier, and
-  `basis`). A species whose record the request named has no entry.
+  `decided_by` with the `rule` that separated the record from the next tier,
+  `basis`, and `not_ranked`: the candidates dropped before the ordering, each
+  with its `thermo_ref` and `reasons`, which are `not_writable_by_format`,
+  `evidence_hard_fail` or `confirmed_blocking_findings`). A species whose record
+  the request named has no entry.
 
 Read the gaps before using the file. A gap of kind `kinetics` is a reaction
 that is not in the file. A gap of kind `kinetics_units_assumed` is a reaction

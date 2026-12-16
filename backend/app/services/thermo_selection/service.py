@@ -12,6 +12,7 @@ hand the physically eligible ones to the ordering engine; build the manifest.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -26,11 +27,11 @@ from app.services.read_snapshot import begin_read_snapshot
 from app.services.scientific_read.ref_guard import withhold_selection_facts
 from app.services.selection_kernel import Applicability, OrderingSpec
 from app.services.selection_kernel.evidence_view import evidence_subject
+from app.services.selection_kernel.requested import Eligibility, judge
 from app.services.selection_kernel.requested import funnel as kernel_funnel
-from app.services.selection_kernel.requested import judge
 from app.services.structure_selection.source_findings import assess_source_findings, thermo_uses
 from app.services.thermo_declaration_resolution import W_THERMO_TARGET_GROUP_OWNER_MISMATCH
-from app.services.thermo_selection.assessment import assess_candidate
+from app.services.thermo_selection.assessment import assess_candidate, blocking_codes
 from app.services.thermo_selection.engine import decide
 from app.services.thermo_selection.loader import (
     PopulationScan,
@@ -74,20 +75,61 @@ def funnel(scan: PopulationScan, verdicts: list) -> dict:
     )
 
 
+#: The eligibility a caller that has already applied its own review floor asks for: the review-status defaults
+#: (rejected, deprecated) are lifted, so what remains is the record-level exclusions every selection shares, a
+#: hard-failed evidence evaluation and a confirmed finding about a source calculation.
+RECORD_LEVEL_ELIGIBILITY = Eligibility(include_rejected=True, include_deprecated=True)
+
+
+@dataclass(frozen=True)
+class OrderedCandidates:
+    """What :func:`order_candidates` decided, and which records it kept out of the ordering and why."""
+
+    decision: Decision
+    #: Thermo ref -> the named eligibility defaults that kept the record out, for each record that was not ranked.
+    excluded: dict[str, tuple[str, ...]]
+
+
 def order_candidates(
     session: Session,
     ids: Sequence[int],
     review_status: dict[int, RecordReviewStatus],
     *,
     ordering: OrderingSpec,
-) -> Decision:
-    """Order the thermo records ``ids`` under a stored ordering, exactly as :func:`select_h298` orders its eligible ones.
+) -> OrderedCandidates:
+    """Order the thermo records ``ids`` under a stored ordering, as :func:`select_h298` orders its eligible ones.
 
-    The records are normalised by :func:`~app.services.thermo_selection.loader.normalize_candidates` and decided by the
-    same engine. Nothing is assessed or filtered here: the caller has already settled which records compete.
+    Applies the record-level eligibility defaults :func:`select_h298` applies, by the same code
+    (:func:`~app.services.thermo_selection.assessment.blocking_codes` read through
+    :func:`~app.services.selection_kernel.requested.judge`): a hard-failed evidence evaluation and a confirmed finding
+    about a source calculation keep a record out of the ranking. The H298 applicability of the record (can it answer
+    H298 for a target) is not asked, and neither are the review-status defaults: the caller has already settled the
+    review floor and which records can be written. What remains is normalised by
+    :func:`~app.services.thermo_selection.loader.normalize_candidates` and decided by the same engine.
     """
-    _, candidates, _ = normalize_candidates(session, ids, review_status)
-    return decide(list(candidates.values()), admin_policy=SelectionPolicy.default, ordering=ordering)
+    rows, candidates, unavailable = normalize_candidates(session, ids, review_status)
+    source_findings = assess_source_findings(session, {t.id: thermo_uses(t, unavailable) for t in rows})
+    competing = []
+    excluded: dict[str, tuple[str, ...]] = {}
+    for thermo in rows:
+        evidence = (
+            evaluate_loaded_thermo(evidence_subject(thermo, unavailable))
+            if thermo.scientific_origin is ScientificOriginKind.computed
+            else None
+        )
+        verdict = judge(
+            applicable=True,
+            review_status=review_status[thermo.id],
+            blocking=blocking_codes(evidence, source_findings[thermo.id]),
+            eligibility=RECORD_LEVEL_ELIGIBILITY,
+        )
+        if verdict.competes:
+            competing.append(candidates[thermo.id])
+        else:
+            excluded[thermo.public_ref] = verdict.blocked_by
+    return OrderedCandidates(
+        decision=decide(competing, admin_policy=SelectionPolicy.default, ordering=ordering), excluded=excluded
+    )
 
 
 def _group_ref(session: Session, request: H298Request, species_entry_id: int) -> str | None:
