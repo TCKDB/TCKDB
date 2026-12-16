@@ -97,15 +97,19 @@ class StoredObservation:
 def _primary_rows(session: Session, observation_ids: Sequence[int]):
     """``(obs_id, geometry_id, defining, constrained)`` of each observation's primary calculation, where it has one.
 
-    ``constrained`` is whether that calculation is an optimisation with constraint rows; such an observation is
-    never ``defining``.
+    ``constrained`` is judged the way the upload judges it
+    (:func:`tckdb_schemas.bundle_source_rules.is_constrained_primary`): start from the observation's first-persisted
+    anchored calculation (the conformer's own calculation), follow ``optimized_from`` edges to anchored refinements
+    (the lowest id at each step) to the end of the chain, and ask whether that calculation is an optimisation with
+    constraint rows. The geometry and ``defining`` come from the primary calculation as described in the module
+    docstring; a constrained observation is never ``defining``.
     """
     if not observation_ids:
         return []
     return session.execute(
         text(
             """
-            WITH anchored AS (
+            WITH RECURSIVE anchored AS (
                 SELECT c.id AS calc_id, c.conformer_observation_id AS obs_id
                   FROM calculation c
                  WHERE c.conformer_observation_id = ANY(:obs_ids)
@@ -131,18 +135,43 @@ def _primary_rows(session: Session, observation_ids: Sequence[int]):
                           calc_id,
                           source,
                           position
+            ), chain AS (
+                (SELECT DISTINCT ON (obs_id) obs_id, calc_id, 0 AS depth
+                   FROM anchored
+                  ORDER BY obs_id, calc_id)
+                UNION ALL
+                SELECT ch.obs_id, nxt.calc_id, ch.depth + 1
+                  FROM chain ch
+                  CROSS JOIN LATERAL (
+                      SELECT d.child_calculation_id AS calc_id
+                        FROM calculation_dependency d
+                        JOIN anchored child ON child.calc_id = d.child_calculation_id AND child.obs_id = ch.obs_id
+                       WHERE d.dependency_role = 'optimized_from'
+                         AND d.parent_calculation_id = ch.calc_id
+                       ORDER BY d.child_calculation_id
+                       LIMIT 1
+                  ) nxt
+                 WHERE ch.depth < 100
+            ), refined AS (
+                SELECT DISTINCT ON (obs_id) obs_id, calc_id
+                  FROM chain
+                 ORDER BY obs_id, depth DESC
+            ), judged AS (
+                SELECT rf.obs_id,
+                       (rc.type = 'opt'
+                        AND EXISTS (SELECT 1 FROM calculation_constraint k WHERE k.calculation_id = rc.id)) AS constrained
+                  FROM refined rf
+                  JOIN calculation rc ON rc.id = rf.calc_id
             )
             SELECT ch.obs_id, ch.geometry_id,
                    (ch.source = 0
                     AND c.type IN ('opt', 'composite')
                     AND r.converged IS NOT FALSE
-                    AND NOT (c.type = 'opt'
-                             AND EXISTS (SELECT 1 FROM calculation_constraint k WHERE k.calculation_id = c.id))
-                   ) AS defining,
-                   (c.type = 'opt'
-                    AND EXISTS (SELECT 1 FROM calculation_constraint k WHERE k.calculation_id = c.id)) AS constrained
+                    AND NOT j.constrained) AS defining,
+                   j.constrained AS constrained
               FROM chosen ch
               JOIN calculation c ON c.id = ch.calc_id
+              JOIN judged j ON j.obs_id = ch.obs_id
               LEFT JOIN calc_opt_result r ON r.calculation_id = c.id
             """
         ),

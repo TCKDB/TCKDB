@@ -434,6 +434,8 @@ def persist_computed_species_upload(
             species_entry_id=species_entry.id,
             created_by=created_by,
             as_primary=True,
+            # a conformer whose primary optimisation states constraints is not at a minimum
+            minimum_rule_applies=not structure.constrained,
         )
         primary_calc.conformer_observation_id = observation.id
         # Producer-explicit output_geometries take precedence. Otherwise

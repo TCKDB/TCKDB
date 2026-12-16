@@ -28,7 +28,7 @@
 #                      rather than in `reset` so the rotation is an
 #                      explicit, visible step.
 
-.PHONY: up down migrate reset reset-login selfhost test test-fast test-scientific test-api test-rest test-full test-profile precheck update-openapi-golden api admin doctor check help
+.PHONY: up down migrate reset reset-login selfhost test test-fast test-scientific test-api test-rest test-full test-profile precheck update-openapi-golden api admin seed-dev doctor check help
 
 # Print available targets.
 help:
@@ -36,6 +36,8 @@ help:
 	@echo "  make up           Start db/seaweedfs + run migrations"
 	@echo "  make api          Start the FastAPI backend on 127.0.0.1:8010 (foreground)"
 	@echo "  make admin        Bootstrap a dev admin user (idempotent)"
+	@echo "  make seed-dev     Load a tckdb_dev_*/tckdb_test_* database with recorded ARC and PDep data via the API"
+	@echo "                    (ARGS='--db-name tckdb_dev_seed --api-key-file ~/.tckdb_dev_key')"
 	@echo "  make doctor       Run setup diagnostics (alias: make check)"
 	@echo "  make migrate      Re-apply migrations without restarting infra"
 	@echo "  make reset        Wipe DB + object-store volumes, restart, re-migrate"
@@ -156,6 +158,12 @@ admin:
 	    --username "$${TCKDB_BOOTSTRAP_USERNAME:-admin}" \
 	    --email    "$${TCKDB_BOOTSTRAP_EMAIL:-admin@example.org}" \
 	    --role     admin
+
+# Create a tckdb_dev_* / tckdb_test_* database, migrate it, and upload the recorded
+# ARC payloads and the hydrazine network through the API. Idempotent. Needs db and
+# seaweedfs up (`make up`). ARGS must name --db-name and --api-key-file.
+seed-dev:
+	cd backend && conda run -n tckdb_env --no-capture-output python scripts/dev/seed_dev_backend.py $(ARGS)
 
 # Run setup diagnostics (db/seaweedfs health, RDKit, alembic, API).
 # `check` is an alias.

@@ -4,8 +4,8 @@ Shaped like the variational-TST bundle of ``test_api_barrierless_kinetics``: ``C
 carrying one real minimum and a path point per stretch of the forming bond, each path point a frequency on a
 conformer of its own whose optimisation froze that bond. Two consequences are held here:
 
-* such an observation defines no basin, joins none and represents none (the minimum stays the representative of its
-  group, no path point shares a group with it, and no wide-basin warning is raised);
+* such an observation defines no basin, joins none, and is the representative of a group of its own alone (the minimum stays
+  the representative of its group, no path point shares a group with it, and no wide-basin warning is raised);
 * a frequency on such a conformer is not held to the species-minimum rule (an imaginary mode above tau is accepted and
   stored as provenance), while the same mode on an unconstrained optimisation is refused as before.
 """
@@ -38,10 +38,13 @@ def _path_bundle(
     imaginary_on: tuple[int, ...] = tuple(range(1, _POINTS + 1)),
     imaginary_mode_cm1: float = _IMAGINARY_MODE_CM1,
     refined: tuple[int, ...] = (),
+    refinement_constrained: bool = False,
+    refinement_last: bool = False,
 ) -> dict:
     """The CH3 + H -> CH4 bundle: ``_POINTS`` path points on CH4, each frozen along the forming C-H bond.
 
-    ``refined`` names the points a later unconstrained optimisation of the same conformer starts from the frozen one.
+    ``refined`` names the points a later optimisation of the same conformer starts from the frozen one: unconstrained
+    unless ``refinement_constrained``, and listed before the frequencies unless ``refinement_last``.
     """
     payload = copy.deepcopy(_payload(_vrc(), points=_POINTS, points_on="ch4"))
     adduct = next(sp for sp in payload["species"] if sp["key"] == "ch4")
@@ -56,19 +59,23 @@ def _path_bundle(
             freq["freq_n_imag"] = 1
             freq["freq_imag_freq_cm1"] = imaginary_mode_cm1
     for ordinal in refined:
-        adduct["calculations"].insert(
-            0,
-            {
-                "key": f"ch4-refine-pt{ordinal}",
-                "type": "opt",
-                "conformer_key": f"ch4-conf-pt{ordinal}",
-                "geometry_key": f"ch4-pt{ordinal}-geom",
-                "software_release": adduct["conformers"][0]["calculation"]["software_release"],
-                "level_of_theory": adduct["conformers"][0]["calculation"]["level_of_theory"],
-                "opt_converged": True,
-                "depends_on": [{"parent_calculation_key": f"ch4-opt-pt{ordinal}", "role": "optimized_from"}],
-            },
-        )
+        refinement = {
+            "key": f"ch4-refine-pt{ordinal}",
+            "type": "opt",
+            "conformer_key": f"ch4-conf-pt{ordinal}",
+            "geometry_key": f"ch4-pt{ordinal}-geom",
+            "software_release": adduct["conformers"][0]["calculation"]["software_release"],
+            "level_of_theory": adduct["conformers"][0]["calculation"]["level_of_theory"],
+            "depends_on": [{"parent_calculation_key": f"ch4-opt-pt{ordinal}", "role": "optimized_from"}],
+        }
+        if refinement_constrained:
+            refinement["constraints"] = [dict(_BOND)]
+        else:
+            refinement["opt_converged"] = True
+        if refinement_last:
+            adduct["calculations"].append(refinement)
+        else:
+            adduct["calculations"].insert(0, refinement)
     return payload
 
 
@@ -317,6 +324,96 @@ def test_a_refined_point_is_not_isolated_and_the_recompute_after_the_deposit_cha
     ).scalar_one()
     report = reassign_conformer_groups(db_session, repair_revision="test-refined", species_entry_ids=[entry_id])
     assert _is_a_no_op(report), report.summary()
+
+
+def test_a_constrained_point_refined_by_a_constrained_one_is_isolated_live_and_on_recompute(client, db_session) -> None:
+    """The refinement is last in the payload, after the frequency: the primary the recompute picks is still judged by
+    the end of the ``optimized_from`` chain, so the upload and the recompute isolate the same observations."""
+    from app.services.conformer_basin_store import isolated_observation_ids
+    from app.services.conformer_reassignment import reassign_conformer_groups
+    from tests.services.test_conformer_basin_linkage import _is_a_no_op
+
+    _post(
+        client,
+        _path_bundle(imaginary_on=(), refined=(1,), refinement_constrained=True, refinement_last=True),
+    )
+
+    observations = sorted(_constrained_observations(db_session))
+    assert len(observations) == _POINTS
+    # the recompute's own reading of each observation
+    assert isolated_observation_ids(db_session, observations) == set(observations)
+    # the upload's reading: every path point sits alone in a group of its own, the minimum in another
+    groups = _ch4_groups(db_session)
+    assert len(groups) == _POINTS + 1, groups
+    assert all(len(g["members"]) == 1 for g in groups), groups
+    entry_id = db_session.execute(
+        text("SELECT e.id FROM species_entry e JOIN species s ON s.id = e.species_id WHERE s.smiles = 'C'")
+    ).scalar_one()
+    report = reassign_conformer_groups(db_session, repair_revision="test-refined-constrained", species_entry_ids=[entry_id])
+    assert _is_a_no_op(report), report.summary()
+    assert _ch4_groups(db_session) == groups
+
+
+def _record_persisted_calculations(monkeypatch, module: str) -> list[tuple[bool, bool, bool]]:
+    """Wrap the calculation seam one workflow calls; each call is ``(as_primary, constrained, minimum_rule_applies)``."""
+    import importlib
+
+    workflow = importlib.import_module(module)
+    original = workflow.resolve_and_persist_calculation_with_results
+    calls: list[tuple[bool, bool, bool]] = []
+
+    def spy(session, calc_upload, **kwargs):
+        calls.append(
+            (bool(kwargs.get("as_primary")), bool(calc_upload.constraints), kwargs.get("minimum_rule_applies", True))
+        )
+        return original(session, calc_upload, **kwargs)
+
+    monkeypatch.setattr(workflow, "resolve_and_persist_calculation_with_results", spy)
+    return calls
+
+
+@pytest.mark.parametrize(
+    ("module", "post", "constrained_primaries"),
+    [
+        (
+            "app.workflows.conformer",
+            lambda client, c: client.post(
+                "/api/v1/uploads/conformers", json=_conformer_upload(constrained=c, imag_freq_cm1=-20.0)
+            ),
+            1,
+        ),
+        (
+            "app.workflows.computed_species",
+            lambda client, c: client.post(
+                "/api/v1/uploads/computed-species", json=_computed_species(constrained=c, imag_freq_cm1=-20.0)
+            ),
+            1,
+        ),
+        (
+            "app.workflows.computed_reaction",
+            lambda client, c: client.post(_BUNDLE, json=_path_bundle(constrained=c, imaginary_on=())),
+            _POINTS,
+        ),
+    ],
+    ids=["conformer", "computed-species", "computed-reaction"],
+)
+@pytest.mark.parametrize("constrained", [True, False])
+def test_every_route_persists_a_constrained_primary_outside_the_minimum_rule(
+    client, monkeypatch, module, post, constrained_primaries, constrained
+) -> None:
+    """The conformer's own optimisation is handed the same exemption as the calculations anchored to it.
+
+    A wire-valid optimisation carries no frequency result of its own, so the effect cannot be seen in a stored row;
+    the wiring is what holds it.
+    """
+    calls = _record_persisted_calculations(monkeypatch, module)
+    response = post(client, constrained)
+    assert response.status_code in (200, 201), response.text[:1500]
+
+    primaries = [call for call in calls if call[0]]
+    assert sum(1 for _, has_constraints, _ in primaries if has_constraints) == (constrained_primaries if constrained else 0)
+    for _, has_constraints, minimum_rule_applies in primaries:
+        assert minimum_rule_applies is not has_constraints, primaries
 
 
 def test_the_hessian_refinement_note_survives_the_exemption(client, db_session) -> None:

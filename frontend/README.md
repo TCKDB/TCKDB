@@ -74,7 +74,8 @@ export default defineConfig([
 
 ## Settings
 
-- `VITE_API_BASE_URL` (build time): base URL of the API when it is not on the same origin.
+- `VITE_API_BASE_URL` (build time): base URL of the API when it is not on the same origin. There is no dev proxy, so `npm run dev` needs it, and the API must allow the page's origin.
+  - Real data in development: load a local database with `make seed-dev` (see "Seeded local backend" in `backend/docs/testing.md`), start the API on it with `CORS_ALLOW_ORIGINS='["http://localhost:4173"]' CORS_ALLOW_CREDENTIALS=true SESSION_COOKIE_SECURE=false RATE_LIMIT_ENABLED=false`, then run `VITE_API_BASE_URL=http://localhost:8010 npm run dev` and open `http://localhost:4173`. Use `localhost` for both, not `127.0.0.1` for one, so login cookies stay same-site. `make seed-dev` prints the page URLs to review.
 - `/site-config.json` (run time, optional): an operator-supplied file, not part of the image. It names the example record on the home page:
 
   ```json

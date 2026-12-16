@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.292.0
+## 0.293.0
 
-No client behaviour changed. Depends on `tckdb-schemas>=0.227,<0.228`, under which a frequency on a conformer whose primary optimisation states `constraints` is no longer refused as contradicting a minimum. No migration and no new environment variable.
+No client behaviour changed. Depends on `tckdb-schemas>=0.228,<0.229`, under which a frequency on a conformer whose primary optimisation states `constraints` is no longer refused as contradicting a minimum. No migration and no new environment variable.
+
+## 0.290.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.226,<0.227`, whose producer contract prints repeated table text once; no schema changed. No migration and no new environment variable.
 
 ## 0.287.0
 

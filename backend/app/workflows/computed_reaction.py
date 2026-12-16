@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from tckdb_schemas.bundle_source_rules import (
     anchored_calculations_by_conformer_key,
     minimum_rule_exempt_calculation_keys,
+    minimum_rule_exempt_conformer_keys,
 )
 from tckdb_schemas.upload_warning import UploadWarning
 
@@ -741,6 +742,7 @@ def persist_computed_reaction_upload(
         # Species-level calculations anchored to a conformer whose primary optimisation states constraints: that
         # conformer is not at a minimum, so the minimum rule does not judge their frequencies.
         minimum_rule_exempt = minimum_rule_exempt_calculation_keys(sp.conformers, sp.calculations)
+        minimum_rule_exempt_conformers = minimum_rule_exempt_conformer_keys(sp.conformers, sp.calculations)
         anchored_calculations = anchored_calculations_by_conformer_key(sp.conformers, sp.calculations)
 
         # Conformers
@@ -760,6 +762,7 @@ def persist_computed_reaction_upload(
                 sp_energy_warnings=sp_energy_warnings,
                 is_single_atom_primary=geometry.natoms == 1,
                 is_conformer_primary=True,
+                minimum_rule_applies=conf.key not in minimum_rule_exempt_conformers,
             )
             calculation_key_to_id[conf.calculation.key] = calculation.id
             review_targets.append(
