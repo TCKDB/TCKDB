@@ -16,6 +16,7 @@ linked to any one thermo record). Statmech-derived evidence is not folded in her
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from rdkit import Chem
@@ -300,17 +301,27 @@ def load_population(session: Session, scan: PopulationScan) -> LoadedPopulation:
     if not scan.population_ids:
         return LoadedPopulation(entry=entry, subject=subject, rows=[])
 
+    rows, candidates, unavailable = normalize_candidates(session, scan.population_ids, scan.review_status)
+    return LoadedPopulation(entry=entry, subject=subject, rows=rows, candidates=candidates, unavailable=unavailable)
+
+
+def normalize_candidates(
+    session: Session, ids: Sequence[int], review_status: dict[int, RecordReviewStatus]
+) -> tuple[list[Thermo], dict[int, NormalizedCandidate], frozenset[str]]:
+    """Load the thermo rows ``ids`` with the trust eager-loads, in id order, and normalise them into engine inputs.
+
+    The one place a selection turns stored rows into the candidates the ordering engine reads: the selection service
+    and any other caller that ranks thermo records under a stored ordering both go through it.
+
+    :returns: the rows, the candidates by thermo id, and the calculations the reader cannot open.
+    """
     rows = list(
         session.scalars(
-            select(Thermo)
-            .where(Thermo.id.in_(scan.population_ids))
-            .options(*THERMO_TRUST_EAGER_LOADS)
-            .order_by(Thermo.id)
+            select(Thermo).where(Thermo.id.in_(ids)).options(*THERMO_TRUST_EAGER_LOADS).order_by(Thermo.id)
         ).all()
     )
     unavailable = unavailable_evidence(session, rows)
-    candidates = normalize_rows(session, rows, scan.review_status, unavailable)
-    return LoadedPopulation(entry=entry, subject=subject, rows=rows, candidates=candidates, unavailable=unavailable)
+    return rows, normalize_rows(session, rows, review_status, unavailable), unavailable
 
 
 def normalize_rows(

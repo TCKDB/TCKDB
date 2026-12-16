@@ -11,17 +11,20 @@ hand the physically eligible ones to the ordering engine; build the manifest.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.errors import not_found
-from app.db.models.common import ScientificOriginKind
+from app.db.models.common import RecordReviewStatus, ScientificOriginKind
 from app.db.models.species import ConformerGroup
 from app.db.models.thermo import Thermo
+from app.schemas.reads.scientific_common import SelectionPolicy
 from app.services.calculation_ownership import assert_owned_by
 from app.services.read_snapshot import begin_read_snapshot
 from app.services.scientific_read.ref_guard import withhold_selection_facts
-from app.services.selection_kernel import Applicability
+from app.services.selection_kernel import Applicability, OrderingSpec
 from app.services.selection_kernel.evidence_view import evidence_subject
 from app.services.selection_kernel.requested import funnel as kernel_funnel
 from app.services.selection_kernel.requested import judge
@@ -33,11 +36,13 @@ from app.services.thermo_selection.loader import (
     PopulationScan,
     load_population,
     load_subject,
+    normalize_candidates,
     scan_population,
 )
 from app.services.thermo_selection.manifest import build_manifest
 from app.services.thermo_selection.models import (
     CandidateAssessment,
+    Decision,
     H298Request,
     H298Selection,
     Outcome,
@@ -67,6 +72,22 @@ def funnel(scan: PopulationScan, verdicts: list) -> dict:
         terminal_excluded=scan.terminal_excluded,
         verdicts=verdicts,
     )
+
+
+def order_candidates(
+    session: Session,
+    ids: Sequence[int],
+    review_status: dict[int, RecordReviewStatus],
+    *,
+    ordering: OrderingSpec,
+) -> Decision:
+    """Order the thermo records ``ids`` under a stored ordering, exactly as :func:`select_h298` orders its eligible ones.
+
+    The records are normalised by :func:`~app.services.thermo_selection.loader.normalize_candidates` and decided by the
+    same engine. Nothing is assessed or filtered here: the caller has already settled which records compete.
+    """
+    _, candidates, _ = normalize_candidates(session, ids, review_status)
+    return decide(list(candidates.values()), admin_policy=SelectionPolicy.default, ordering=ordering)
 
 
 def _group_ref(session: Session, request: H298Request, species_entry_id: int) -> str | None:
