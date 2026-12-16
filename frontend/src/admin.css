@@ -871,3 +871,84 @@
 .approval-result ul {
     margin: var(--s-2) 0 0;
 }
+
+/* ---------------------------------------------------------------------
+ * Account requests and groups (`AccountRequestsPage`, `GroupsPanel`).
+ * ------------------------------------------------------------------- */
+.queue-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-4);
+    margin: 0 0 var(--s-4);
+    padding-bottom: var(--s-2);
+    border-bottom: 1px solid var(--line);
+}
+
+/* `index.css` resets anchors to plain text, so the current view is marked by weight and an underline. */
+.queue-nav a {
+    padding: var(--s-1) 0;
+    color: var(--muted-2);
+    font: var(--type-ui-font);
+    letter-spacing: var(--type-ui-tracking);
+}
+
+.queue-nav a:hover { color: var(--accent-700); }
+
+.queue-nav a[aria-current="page"] {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-decoration-thickness: 2px;
+    text-underline-offset: .35rem;
+}
+
+.queue-nav a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+.queue-card {
+    margin: 0 0 var(--s-4);
+    padding: var(--s-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.queue-card h3 {
+    margin: 0;
+    color: var(--ink);
+    font: var(--type-heading-3-font);
+    letter-spacing: var(--type-heading-3-tracking);
+    overflow-wrap: anywhere;
+}
+
+/* A message keeps the line breaks its writer typed. */
+.queue-text {
+    white-space: pre-wrap;
+}
+
+.queue-flags {
+    margin: var(--s-3) 0;
+    padding: var(--s-3) var(--s-4) var(--s-3) var(--s-5);
+    border: 1px solid var(--notice-border);
+    border-radius: var(--radius);
+    background: var(--surface-sunken);
+    color: var(--ink);
+    font: var(--type-note-font);
+}
+
+.queue-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-3);
+    margin: var(--s-3) 0 0;
+}
+
+.queue-form {
+    max-width: 30rem;
+    margin-top: var(--s-4);
+}
+
+.queue-actions button:focus-visible,
+.queue-form select:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
