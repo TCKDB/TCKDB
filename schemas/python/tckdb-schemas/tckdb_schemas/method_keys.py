@@ -7,7 +7,8 @@ agree on this, so the rule lives here and both call :func:`method_comparison_key
 
 The rule, applied to a name's identity key and repeated so that the forms combine:
 
-- A trailing frozen-core option is dropped (``CCSD(T,Full)`` -> ``CCSD(T)``, ``MP2(FC)`` -> ``MP2``).
+- A trailing core-correlation option, frozen-core ``(FC)`` or all-electron ``(Full)``, is dropped (``CCSD(T,Full)`` ->
+  ``CCSD(T)``, ``MP2(FC)`` -> ``MP2``): the core treatment is compared as its own parameter, not as part of the method.
 - A ``/RI`` or ``/RI-F12`` suffix is dropped (``CCSD(T)-F12/RI`` -> ``CCSD(T)-F12``).
 - An ``RI-`` prefix is dropped only when what is left is a known method (``RI-MP2`` -> ``MP2``).
 - A spin prefix (``RO``, ``R``, ``U``) is dropped only when what is left is a known method and the whole name is not

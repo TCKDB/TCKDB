@@ -24,7 +24,7 @@ Three checks, all non-blocking: each earns a deposit warning built from a code a
 3. **Method and basis** (:func:`level_of_theory_warnings`). The method and basis the parser read from the
    route line or keyword line are compared with the declared level of theory through the same identity
    keys the level of theory is deduplicated by, plus the two spellings the route line adds (a spin prefix,
-   a frozen-core option on the method). The typed method qualifiers of the level (relativistic Hamiltonian,
+   a core-correlation option on the method, ``(FC)`` or ``(Full)``). The typed method qualifiers of the level (relativistic Hamiltonian,
    PNO truncation, RI approximation, core treatment) are compared with the parameter of the same meaning by
    :func:`level_of_theory_qualifier_warnings`, under the same warning code.
 

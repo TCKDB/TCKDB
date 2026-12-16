@@ -33,7 +33,7 @@ NONE: frozenset[str] = frozenset()
         # RI prefix and suffix.
         ("RI-MP2", NONE, {"mp2", "ri-mp2"}),
         ("CCSD(T)-F12/RI", NONE, {"ccsd(t)-f12", "ccsd(t)-f12/ri"}),
-        # A trailing frozen-core option.
+        # A trailing core-correlation option, frozen-core or all-electron.
         ("CCSD(T,Full)", NONE, {"ccsd(t)", "ccsd(t,full)"}),
         ("MP2(FC)", NONE, {"mp2", "mp2(fc)"}),
         # A dispersion suffix is dropped only when that dispersion is stated apart.
