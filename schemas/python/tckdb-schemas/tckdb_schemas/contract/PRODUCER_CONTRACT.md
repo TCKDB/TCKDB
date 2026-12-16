@@ -242,8 +242,9 @@ No schema shape changed. New module `tckdb_schemas.method_keys`: the rule that s
 - `NOT_SPIN_PREFIXED`: the functionals and methods that merely start with `r` or `u` (`RPBE`, `R2SCAN`, `UFF` and the rest), which are not a spin prefix on a shorter method.
 - `strip_core_option(name)`: lower-cases a method and drops a trailing core option (`CCSD(T,Full)` gives `ccsd(t)`).
 - `METHOD_ALIASES` and `DISPERSION_SUFFIX_STATED`: the two small tables the rule reads, as read-only mappings (an importer cannot change what the server compares).
+- `ROCBS-QB3` is no longer compared as `CBS-QB3`: it is a different recipe, so `NOT_SPIN_PREFIXED` holds `rocbs-qb3` and its spin prefix is not stripped. A level declared `CBS-QB3` and a log run as `ROCBS-QB3` now differ, and the server's method warning and job binding follow.
 
-The server calls the same function; no key, warning or binding changed. No migration and no new environment variable.
+The server calls the same function. No migration and no new environment variable.
 
 ### 0.219.0 - 2026-12-15
 

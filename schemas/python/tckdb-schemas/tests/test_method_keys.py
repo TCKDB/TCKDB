@@ -27,8 +27,10 @@ NONE: frozenset[str] = frozenset()
         # A reference stays a reference: it gains no correlated method.
         ("ROHF", NONE, {"hf", "rohf"}),
         ("UHF", NONE, {"hf", "uhf"}),
-        # A functional that merely starts with r or u is not a spin-prefixed shorter one.
+        # A functional that merely starts with r or u is not a spin-prefixed shorter one, nor is a different recipe.
         ("RPBE", NONE, {"rpbe"}),
+        ("ROCBS-QB3", NONE, {"rocbs-qb3"}),
+        ("CBS-QB3", NONE, {"cbs-qb3"}),
         ("R2SCAN", NONE, {"r2scan"}),
         # RI prefix and suffix.
         ("RI-MP2", NONE, {"mp2", "ri-mp2"}),
@@ -88,8 +90,8 @@ def test_not_spin_prefixed_names_keep_their_own_key(name: str) -> None:
 
 
 def test_not_spin_prefixed_contents() -> None:
-    assert {"rpbe", "r2scan", "revpbe", "uff", "rasscf", "rm1", "reaxff"} <= NOT_SPIN_PREFIXED
-    assert len(NOT_SPIN_PREFIXED) == 20
+    assert {"rpbe", "r2scan", "revpbe", "uff", "rasscf", "rm1", "reaxff", "rocbs-qb3"} <= NOT_SPIN_PREFIXED
+    assert len(NOT_SPIN_PREFIXED) == 21
     assert isinstance(NOT_SPIN_PREFIXED, frozenset)
 
 
@@ -124,3 +126,28 @@ def test_exported_tables_are_read_only() -> None:
         del METHOD_ALIASES["pbe1pbe"]  # type: ignore[attr-defined]
     assert all(isinstance(v, frozenset) for v in DISPERSION_SUFFIX_STATED.values())
     assert method_comparison_keys("PBE1PBE") == {"pbe1pbe", "pbe0"}
+
+
+def test_rocbs_qb3_is_not_cbs_qb3() -> None:
+    assert method_comparison_keys("ROCBS-QB3").isdisjoint(method_comparison_keys("CBS-QB3"))
+    assert method_comparison_keys("rocbsqb3").isdisjoint(method_comparison_keys("cbs-qb3"))
+
+
+@pytest.mark.parametrize(
+    ("name", "stripped"),
+    [
+        ("UB3LYP", "b3lyp"),
+        ("RB3LYP", "b3lyp"),
+        ("ROB3LYP", "b3lyp"),
+        ("UHF", "hf"),
+        ("RHF", "hf"),
+        ("ROHF", "hf"),
+        ("UMP2", "mp2"),
+        ("ROMP2", "mp2"),
+        ("UCCSD(T)", "ccsd(t)"),
+        ("ROCCSD(T)", "ccsd(t)"),
+        ("RCCSD(T)-F12", "ccsd(t)-f12"),
+    ],
+)
+def test_ordinary_spin_variants_still_strip(name: str, stripped: str) -> None:
+    assert stripped in method_comparison_keys(name)

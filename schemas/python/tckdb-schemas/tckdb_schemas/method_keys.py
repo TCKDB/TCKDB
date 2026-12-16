@@ -12,8 +12,8 @@ The rule, applied to a name's identity key and repeated so that the forms combin
 - A ``/RI`` or ``/RI-F12`` suffix is dropped (``CCSD(T)-F12/RI`` -> ``CCSD(T)-F12``).
 - An ``RI-`` prefix is dropped only when what is left is a known method (``RI-MP2`` -> ``MP2``).
 - A spin prefix (``RO``, ``R``, ``U``) is dropped only when what is left is a known method and the whole name is not
-  in :data:`NOT_SPIN_PREFIXED`, the functionals that merely start that way: ``UB3LYP`` -> ``B3LYP``, ``ROHF`` -> ``HF``,
-  but ``RPBE`` is not ``PBE`` and ``R2SCAN`` is not ``2SCAN``.
+  in :data:`NOT_SPIN_PREFIXED`, the names that merely start that way or are another method: ``UB3LYP`` -> ``B3LYP``, ``ROHF`` -> ``HF``,
+  but ``RPBE`` is not ``PBE``, ``R2SCAN`` is not ``2SCAN`` and ``ROCBS-QB3`` is not ``CBS-QB3``.
 - A dispersion suffix (``-D2``, ``-D3``, ``-D3BJ``, ``-D3ZERO``, ``-D4``) is dropped only when the same dispersion is
   also stated apart (``B3LYP-D3BJ`` against a deck that has ``B3LYP`` and ``D3BJ``) and what is left is a known method.
   With nothing stated apart ``B3LYP-D3BJ`` keeps only its own key. When a dispersion is stated apart, a name whose
@@ -59,12 +59,13 @@ DISPERSION_SUFFIX_STATED: Mapping[str, frozenset[str]] = MappingProxyType(
     }
 )
 
-#: Functionals whose names merely start with ``r`` or ``u`` (see ``method_families``): not a spin prefix on a shorter
-#: method, so ``RPBE`` is not ``PBE`` and ``R2SCAN`` is not ``2SCAN``.
+#: Names that merely start with ``r`` or ``u`` (see ``method_families``), or that are a different method from the one
+#: left after the prefix: not a spin prefix on a shorter method, so ``RPBE`` is not ``PBE``, ``R2SCAN`` is not ``2SCAN``
+#: and ``ROCBS-QB3`` is not ``CBS-QB3`` (a different recipe, ``method_names``).
 NOT_SPIN_PREFIXED: frozenset[str] = frozenset(
     {
         "r2scan", "r2scan-3c", "r2scan0", "r2scan50", "r2scanh", "rscan", "revpbe", "revpbe0", "revtpss", "revtpssh",
-        "revdsd-pbep86", "revdsd-pbepbe", "rpbe", "rs2", "rs2c", "rs3", "rasscf", "rm1", "reaxff", "uff",
+        "revdsd-pbep86", "revdsd-pbepbe", "rpbe", "rs2", "rs2c", "rs3", "rasscf", "rm1", "reaxff", "uff", "rocbs-qb3",
     }
 )
 
