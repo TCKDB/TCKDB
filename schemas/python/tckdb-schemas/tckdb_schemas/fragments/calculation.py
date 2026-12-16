@@ -18,6 +18,7 @@ from tckdb_schemas.enums import (
     HessianSource,
     ImaginaryModeDisposition,
     IRCDirection,
+    OutputLogAbsence,
     PathCoordinateUnit,
     PathSearchMethod,
     SCFStabilityStatus,
@@ -34,6 +35,7 @@ from tckdb_schemas.fragments.refs import (
 )
 from tckdb_schemas.hessian_method_assumption import resolve_tau_with_assumption
 from tckdb_schemas.literature import LiteratureUploadRequest
+from tckdb_schemas.output_log_absence import OUTPUT_LOG_ABSENCE_DESCRIPTION
 from tckdb_schemas.sp_energy_components import SP_ENERGY_COMPONENTS_DESCRIPTION, check_sp_energy_components
 from tckdb_schemas.stationary_point import (
     ImaginaryMode,
@@ -121,6 +123,8 @@ class CalculationPayload(SchemaBase):
     :param level_of_theory: Required level-of-theory reference.
     :param literature: Optional inline literature provenance, resolved (or
         created) by the workflow.
+    :param output_log_absence: Optional statement that the program wrote no output log
+        (``not_produced``). Omitted: nothing is stated.
     """
 
     type: CalculationType
@@ -141,6 +145,9 @@ class CalculationPayload(SchemaBase):
     #: standard recipe or as gas phase). See
     #: :class:`tckdb_schemas.structure_declarations.ActualProtocolDeclaration`.
     actual_protocol_declaration: ActualProtocolDeclaration | None = None
+
+    #: Whether the program wrote no native output log. See :mod:`tckdb_schemas.output_log_absence`.
+    output_log_absence: OutputLogAbsence | None = Field(default=None, description=OUTPUT_LOG_ABSENCE_DESCRIPTION)
 
     @model_validator(mode="after")
     def validate_software_and_composite_shape(self) -> Self:
