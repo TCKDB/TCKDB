@@ -8,6 +8,8 @@ calculations, conformer data, two reactions and kinetics.
     Energies, NASA coefficients, Arrhenius parameters and temperatures
     are not publication-grade. Do not cite or reuse them scientifically.
 
+For realistic data (recorded ARC runs and a pressure-dependent network, uploaded through the API with a real key) on a `tckdb_dev_*` or `tckdb_test_*` database, use `make seed-dev` instead; see "Seeded local backend" in `backend/docs/testing.md`.
+
 ## Quick start
 
 Start from the repository root after `make up` has completed:
