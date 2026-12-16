@@ -6,7 +6,8 @@ Best evidence first, per setting:
 2. **requested**: the log's echoed input, else the uploaded input deck, else a value the depositor typed.
 3. **assumed default**: the program's documented default for the declared program and version
    (:mod:`tckdb_schemas.program_default_settings`), labelled as assumed, because no log reports or echoes it. With no
-   output log at all the label is ``assumed_default_no_output_log``.
+   output log at all the label is ``assumed_default_no_output_log``, or ``assumed_default_output_log_not_produced``
+   where the calculation states that its program wrote none. The two differ in wording only.
 4. **not stated**: none of the above, including when the program or version is not declared, and when the output
    log holds several jobs and none could be bound to this calculation (the ``output_log_job_not_bound`` warning, with
    no row from the log): that log was not read, so no default is assumed on its account. A version is never guessed.
@@ -27,7 +28,13 @@ from sqlalchemy.orm import Session, selectinload
 from tckdb_schemas.program_default_settings import assumed_default_setting
 
 from app.db.models.calculation import Calculation, CalculationArtifact, CalculationParameter
-from app.db.models.common import ArtifactKind, ParameterSource, ParameterStatementKind, SubmissionRecordType
+from app.db.models.common import (
+    ArtifactKind,
+    OutputLogAbsence,
+    ParameterSource,
+    ParameterStatementKind,
+    SubmissionRecordType,
+)
 from app.db.models.deposit_warning import DepositWarning
 from app.db.models.software import SoftwareRelease
 from app.schemas.reads.scientific_calculation import (
@@ -176,6 +183,12 @@ def effective_settings_from(inputs: SettingsInputs) -> list[EffectiveSettingSumm
     # reports nor echoes it" would be false. Rows always win: once a refresh has read the log, its rows decide.
     log_not_read = not (echo or reported_rows) and inputs.log_not_bound
 
+    no_log_state = (
+        EffectiveSettingState.assumed_default_output_log_not_produced
+        if calculation.output_log_absence is OutputLogAbsence.not_produced
+        else EffectiveSettingState.assumed_default_no_output_log
+    )
+
     release = calculation.software_release
     software = release.software.name if release is not None and release.software is not None else None
     version = release.version if release is not None else None
@@ -210,9 +223,7 @@ def effective_settings_from(inputs: SettingsInputs) -> list[EffectiveSettingSumm
         elif requested_from is not None:
             state, assumed_value = EffectiveSettingState.requested, None
         elif assumed is not None and not log_not_read:
-            state = (
-                EffectiveSettingState.assumed_default if has_log else EffectiveSettingState.assumed_default_no_output_log
-            )
+            state = EffectiveSettingState.assumed_default if has_log else no_log_state
             assumed_value = assumed
         else:
             state, assumed_value = EffectiveSettingState.not_stated, None

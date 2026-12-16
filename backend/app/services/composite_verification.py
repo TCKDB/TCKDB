@@ -12,7 +12,8 @@ State                   Source of the answer
 ``recompute_mismatch``  the same recomputation disagrees
 ``log_reconciled``      ``program_run``: a recorded ``confirmed`` log check
                         (``calc_composite_log_check``), and no recorded disagreement
-``program_reported``    ``program_run`` with no confirming log on record
+``program_reported``    ``program_run`` with no confirming log on record (``reason`` says the
+                        program wrote no log, when the calculation states so)
 ``unverifiable``        a number or input needed for the check is not stated
 ======================  ====================================================================
 
@@ -64,6 +65,7 @@ from app.db.models.common import (
     CompositeAssembly,
     CompositeEnergyVerificationState,
     CompositeLogOutcome,
+    OutputLogAbsence,
 )
 from app.db.models.composite_scheme import (
     CompositeSchemeTerm,
@@ -78,6 +80,7 @@ __all__ = [
     "REASON_LOG_NOT_CONFIRMING",
     "REASON_NO_ENERGY_STATED",
     "REASON_NO_RESULT",
+    "REASON_OUTPUT_LOG_NOT_PRODUCED",
     "REASON_SCHEME_NOT_BOUND",
     "verify_composite_calculation",
     "verify_composite_calculations",
@@ -89,6 +92,9 @@ REASON_LOG_MISMATCH = "log_mismatch"
 REASON_LOG_METHOD_MISMATCH = "log_method_mismatch"
 #: A log was checked and could neither confirm nor contradict (unreadable, or nothing to compare).
 REASON_LOG_NOT_CONFIRMING = "log_did_not_confirm"
+#: A program run with no log check on record, whose calculation states that its program wrote no output log. The
+#: state is still ``program_reported``: this is wording about why nothing confirms the number, not a verdict.
+REASON_OUTPUT_LOG_NOT_PRODUCED = "output_log_not_produced"
 #: A program run states no energy at all, so there is nothing to confirm.
 REASON_NO_ENERGY_STATED = "no_energy_stated"
 #: The calculation has no composite result row.
@@ -147,15 +153,15 @@ def verify_composite_calculations(
     wanted = {i for i in calculation_ids if i is not None}
     if not wanted:
         return {}
-    composites: dict[int, int | None] = _as_dict(
-        session.execute(
-            select(Calculation.id, Calculation.lot_id).where(
-                Calculation.id.in_(wanted), Calculation.type == CalculationType.composite
-            )
-        ).all()
-    )
+    composite_rows = session.execute(
+        select(Calculation.id, Calculation.lot_id, Calculation.output_log_absence).where(
+            Calculation.id.in_(wanted), Calculation.type == CalculationType.composite
+        )
+    ).all()
+    composites: dict[int, int | None] = _as_dict(composite_rows)
     if not composites:
         return {}
+    wrote_no_log = {row[0] for row in composite_rows if row[2] is OutputLogAbsence.not_produced}
     results = {
         row.calculation_id: row
         for row in session.scalars(
@@ -182,7 +188,9 @@ def verify_composite_calculations(
         elif row.assembly is CompositeAssembly.assembled:
             verified[calculation_id] = recomputed[calculation_id]
         else:
-            verified[calculation_id] = _program_run(row, outcomes.get(calculation_id, frozenset()))
+            verified[calculation_id] = _program_run(
+                row, outcomes.get(calculation_id, frozenset()), wrote_no_log=calculation_id in wrote_no_log
+            )
     return verified
 
 
@@ -209,9 +217,13 @@ def _log_outcomes(session: Session, calculation_ids: list[int]) -> dict[int, fro
 
 
 def _program_run(
-    result: CalculationCompositeResult, outcomes: frozenset[CompositeLogOutcome]
+    result: CalculationCompositeResult, outcomes: frozenset[CompositeLogOutcome], *, wrote_no_log: bool = False
 ) -> CompositeEnergyVerification:
-    """A program run's state, from the log checks recorded at upload."""
+    """A program run's state, from the log checks recorded at upload.
+
+    ``wrote_no_log``: the calculation states that its program wrote no output log. It changes only the reason a state
+    with no log check on record is given (:data:`REASON_OUTPUT_LOG_NOT_PRODUCED` in place of none); never the state.
+    """
     assembly = CompositeAssembly.program_run
     if result.electronic_energy_hartree is None and result.e0_hartree is None and result.recipe_zpe_hartree is None:
         return CompositeEnergyVerification(
@@ -232,7 +244,7 @@ def _program_run(
     return CompositeEnergyVerification(
         state=CompositeEnergyVerificationState.program_reported,
         assembly=assembly,
-        reason=REASON_LOG_NOT_CONFIRMING if outcomes else None,
+        reason=REASON_LOG_NOT_CONFIRMING if outcomes else (REASON_OUTPUT_LOG_NOT_PRODUCED if wrote_no_log else None),
     )
 
 

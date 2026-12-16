@@ -1136,6 +1136,7 @@ def _build_provenance_and_sections(
     provenance = CalculationEvidenceProvenanceSummary(
         actual_protocol_declaration_state=protocol_state,
         actual_protocol_declaration=protocol,
+        output_log_absence=calc.output_log_absence,
         has_result=has_results,
         result_applicable=result_applicable,
         converged=converged,

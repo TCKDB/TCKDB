@@ -108,6 +108,16 @@ def test_a_log_contradiction_is_not_hidden_by_an_unverifiable_composite(reason):
     assert _least(unverifiable, contradiction) is contradiction
 
 
+def test_a_program_that_wrote_no_log_ranks_with_a_plain_program_reported():
+    # The reason changes what a reader is told, not where the record ranks: it is not a contradiction.
+    wrote_none, plain = _v(S.program_reported, "output_log_not_produced"), _v(S.program_reported)
+    assert _least(wrote_none, plain) is wrote_none and _least(plain, wrote_none) is plain
+    contradiction = _v(S.program_reported, "log_mismatch")
+    assert _least(wrote_none, contradiction) is contradiction and _least(contradiction, wrote_none) is contradiction
+    assert _least(wrote_none, _v(S.log_reconciled)) is wrote_none
+    assert _least(wrote_none, _v(S.unverifiable, "input_energy_not_stated")).state is S.unverifiable
+
+
 def test_a_recompute_mismatch_still_outranks_a_log_contradiction():
     mismatch, contradiction = _v(S.recompute_mismatch), _v(S.program_reported, "log_mismatch")
     assert _least(contradiction, mismatch) is mismatch

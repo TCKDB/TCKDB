@@ -1083,6 +1083,15 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "older code for the same reason in reverse: there, a "
                 "conformer name and a calculation name are one repair."
             )),
+    ApiCode("calculation_output_log_contradiction", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/output_log_absence.py",
+            shape=Shape.relationship,
+            note=(
+                "A calculation states output_log_absence: not_produced and also carries an output_log artifact. Raised "
+                "by the bundle request schemas for an inline artifact and by POST /calculations/{calculation_ref}/"
+                "artifacts for one attached later. Context carries the artifact's index (and, on the attach route, the "
+                "calculation_ref)."
+            )),
     ApiCode("calculation_software_is_workflow_tool", 422, Surface.coded_exception,
             "backend/app/services/calculation_resolution.py",
             note=(
