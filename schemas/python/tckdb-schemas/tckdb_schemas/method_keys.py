@@ -71,14 +71,12 @@ DISPERSION_SUFFIX_STATED: Mapping[str, frozenset[str]] = MappingProxyType(
 #: - ``wb97m``: ωB97M-D3BJ is the same kind of refit (Najibi and Goerigk, 2018).
 #: - ``b97``: B97-D is Grimme's refit of B97 with a dispersion term (J. Comput. Chem. 27, 1787 (2006)); the method-family
 #:   table already keys ``b97-<dispersion>`` apart from ``b97``.
-#: - ``dsd-blyp``, ``dsd-pbep86``, ``dsd-pbeb95``, ``revdsd-pbep86``, ``revdsd-pbepbe``: the double-hybrid parameters
-#:   are fitted together with the dispersion term (Kozuch and Martin, Phys. Chem. Chem. Phys. 13, 20104 (2011) and
+#: - ``dsd-blyp``, ``dsd-pbep86``, ``dsd-pbeb95``, ``revdsd-pbep86``, ``revdsd-pbepbe``: the double-hybrid coefficients
+#:   are refitted for each dispersion variant (Kozuch and Martin, Phys. Chem. Chem. Phys. 13, 20104 (2011) and
 #:   J. Comput. Chem. 34, 2327 (2013); Santra, Sylvetsky and Martin, J. Phys. Chem. A 123, 5129 (2019)).
-#: - ``pwpb95``: PWPB95-D3 is fitted with the D3 term (Goerigk and Grimme, J. Chem. Theory Comput. 7, 291 (2011)).
 REFITTED_DISPERSION_FUNCTIONALS: frozenset[str] = frozenset(
     {
         "wb97x", "ωb97x", "wb97m", "b97", "dsd-blyp", "dsd-pbep86", "dsd-pbeb95", "revdsd-pbep86", "revdsd-pbepbe",
-        "pwpb95",
     }
 )
 

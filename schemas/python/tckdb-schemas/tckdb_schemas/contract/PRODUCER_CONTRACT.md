@@ -244,7 +244,7 @@ No schema shape changed. New module `tckdb_schemas.method_keys`: the rule that s
 - `METHOD_ALIASES` and `DISPERSION_SUFFIX_STATED`: the two small tables the rule reads, as read-only mappings (an importer cannot change what the server compares).
 - `ROCBS-QB3` is no longer compared as `CBS-QB3`: it is a different recipe, so `NOT_SPIN_PREFIXED` holds `rocbs-qb3` and its spin prefix is not stripped. A level declared `CBS-QB3` and a log run as `ROCBS-QB3` now differ, and the server's method warning and job binding follow.
 
-- `REFITTED_DISPERSION_FUNCTIONALS`: the functionals whose dispersion-suffixed forms are refits, not the base plus a dispersion term (`wB97X`, `wB97M`, `B97`, the DSD and revDSD double hybrids, `PWPB95`). `wB97X-D3` and `B97-D3` are no longer compared as `wB97X` and `B97` when a dispersion is stated apart, so a level declared `wB97X` with `D3` and a log run as `wB97X-D3` now differ in the method warning and job binding. `B3LYP-D3BJ` with `D3BJ` stated apart is still `B3LYP`.
+- `REFITTED_DISPERSION_FUNCTIONALS`: the functionals whose dispersion-suffixed forms are refits, not the base plus a dispersion term (`wB97X`, `wB97M`, `B97`, the DSD and revDSD double hybrids). `wB97X-D3` and `B97-D3` are no longer compared as `wB97X` and `B97` when a dispersion is stated apart, so a level declared `wB97X` with `D3` and a log run as `wB97X-D3` now differ in the method warning and job binding. `B3LYP-D3BJ` with `D3BJ` stated apart is still `B3LYP`.
 
 The server calls the same function. No migration and no new environment variable.
 

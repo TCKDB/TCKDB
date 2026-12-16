@@ -60,6 +60,8 @@ NONE: frozenset[str] = frozenset()
         ("PBE0-D3BJ", frozenset({"d3_bj"}), {"pbe0", "pbe0-d3bj"}),
         ("TPSS-D3BJ", frozenset({"d3_bj"}), {"tpss", "tpss-d3bj"}),
         ("B3LYP-D4", frozenset({"d4"}), {"b3lyp", "b3lyp-d4"}),
+        ("PWPB95-D3", frozenset({"d3_zero"}), {"pwpb95", "pwpb95-d3"}),
+        ("PWPB95-D3BJ", frozenset({"d3_bj"}), {"pwpb95", "pwpb95-d3bj"}),
         # An alias.
         ("PBE1PBE", NONE, {"pbe0", "pbe1pbe"}),
         # Case and surrounding space do not matter.
@@ -95,7 +97,6 @@ def test_a_prefix_or_suffix_is_dropped_only_when_the_rest_is_a_known_method() ->
         ("B97-D3BJ", "B97", "d3_bj"),
         ("B97-D2", "B97", "d2"),
         ("DSD-BLYP-D3BJ", "DSD-BLYP", "d3_bj"),
-        ("PWPB95-D3", "PWPB95", "d3_zero"),
     ],
 )
 def test_a_refitted_dispersion_functional_is_not_its_base(refit: str, base: str, dispersion: str) -> None:
