@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.220.0
+## 0.220.0 - A calculation can state its program wrote no output log
 
 A calculation can state that its program wrote no native output log, as distinct from a log that exists and was not attached. New optional field `output_log_absence` on every calculation shape (`CalculationPayload` and so the conformer, transition-state and primitive payloads, `CalculationIn` of the computed-reaction and network bundles, and `CalculationInBundle`), typed by the new closed enum `OutputLogAbsence` with the one value `not_produced`. Omitted means no statement, which is today's behaviour and is not read as "a log exists".
 
