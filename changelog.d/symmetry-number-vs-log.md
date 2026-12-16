@@ -18,4 +18,4 @@
 - New scientific check register entry 111 in the group "Symmetry number against the output log". `point_group` joins the
   parts of an output log TCKDB reads for Gaussian and Q-Chem (`OUTPUT_LOG_READS`).
 - No migration and no new environment variable.
-- `tckdb-schemas` 0.224.0 (the backend floor moves with it) and `tckdb-client` 0.288.0, window `>=0.224,<0.225`.
+- `tckdb-schemas` 0.227.0 (the backend floor moves with it) and `tckdb-client` 0.292.0, window `>=0.227,<0.228`.
