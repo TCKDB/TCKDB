@@ -244,12 +244,9 @@ def test_a_water_log_read_in_full_earns_no_coverage_or_level_warning(client, nam
     codes = _codes(resp)
     assert CODE not in codes
     assert not {LEVEL_CODE, "charge_mismatch", "multiplicity_mismatch"} & set(codes)
-    assert not [
-        w
-        for w in client._db_session.scalars(
-            select(DepositWarning).where(DepositWarning.code == CODE, DepositWarning.record_id == calc_id)
-        )
-    ]
+    assert not client._db_session.scalars(
+        select(DepositWarning).where(DepositWarning.code == CODE, DepositWarning.record_id == calc_id)
+    ).all()
 
 
 def test_the_closed_shell_opt_log_gives_its_version_settings_and_starting_geometry(client) -> None:
