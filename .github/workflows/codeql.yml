@@ -2,6 +2,8 @@ name: CodeQL
 
 on:
   pull_request:
+    # ready_for_review: a draft is skipped below, so the scan runs when it is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/codeql.yml"
       - ".github/workflows/**"
@@ -39,6 +41,8 @@ permissions:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
+    # A draft PR is work in progress pushed for its tests; it is scanned once marked ready, and again on main.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

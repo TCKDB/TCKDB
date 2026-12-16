@@ -43,6 +43,10 @@ on:
     types: [checks_requested]
   workflow_dispatch:
 
+concurrency:
+  group: python-client-ci-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
