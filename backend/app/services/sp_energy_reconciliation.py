@@ -139,6 +139,8 @@ def parse_sp_energy_from_log(text: str | None, declared_method: str | None = Non
         from app.services.gaussian_parameter_parser import parse_sp_energy
     elif software == "qchem":
         from app.services.qchem_parameter_parser import parse_sp_energy
+    elif software == "pyscf":
+        from app.services.pyscf_parameter_parser import parse_sp_energy
     else:  # psi4 — no single-point energy extraction (see docstring)
         return None
 

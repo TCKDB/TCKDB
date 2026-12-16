@@ -100,6 +100,7 @@ function pagesFor(role: AppUserRole): MenuPage[] {
         })
     }
     if (role === "admin") {
+        pages.push({ label: "Account requests", to: "/admin/account-requests" })
         pages.push({ label: "Administration", to: "/admin" })
     }
     return pages

@@ -25,8 +25,9 @@ export function ViewControls({
     columnsChanged: boolean
     onColumn: (id: string, visible: boolean) => void
     onColumnsReset: () => void
-    density: Density
-    onDensity: (density: Density) => void
+    /** The row height control; a list of records has no rows to size, so it leaves both out. */
+    density?: Density
+    onDensity?: (density: Density) => void
 }) {
     const base = useId()
     const unitName = useId()
@@ -59,7 +60,7 @@ export function ViewControls({
                 </fieldset>
             )}
             {columns.length > 0 && <ColumnMenu columns={columns} changed={columnsChanged} onToggle={onColumn} onReset={onColumnsReset} />}
-            <DensityToggle density={density} onChange={onDensity} />
+            {density !== undefined && onDensity && <DensityToggle density={density} onChange={onDensity} />}
         </div>
     )
 }

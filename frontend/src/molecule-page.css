@@ -325,6 +325,10 @@
 
 .shape-group-count { color: var(--ink-2); font-weight: 400; }
 
+/* The stored spelling of a level the catalogue prints otherwise; it wraps with the band's words. */
+.shape-group-stored { color: var(--ink-2); font-weight: 400; overflow-wrap: anywhere; }
+.shape-group-stored code { font: inherit; }
+
 .shape-group-spread {
     flex-basis: 100%;
     color: var(--ink-2);

@@ -124,7 +124,7 @@ export function writeTableState(search: string, tableId: string, facets: readonl
     return text ? `?${text}` : ""
 }
 
-/** What `reconcileLink` removed: values from a link that no longer apply, and whether a sort on a missing column went too. */
+/** What `reconcileLink` removed: settings from a link that no longer apply (filter values, ranges, a group, columns, a unit), and whether a sort on a missing column went too. */
 export type Dropped = { values: number; sort: boolean }
 
 /** What a table can actually offer, so a link naming anything else can be dropped. */

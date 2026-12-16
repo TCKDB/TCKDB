@@ -236,14 +236,14 @@ describe("filters", () => {
     it("restores the view from the link, and a value matching no record is dropped and reported", () => {
         show(SPECS, "/?thermo.level=lot_e2&thermo.status=gone&conformer=cg_1")
         expect(ids()).toEqual(["t2", "t4"])
-        expect(screen.getByText("1 filter from the link no longer applies.")).toBeVisible()
+        expect(screen.getByText("1 setting from the link no longer applies.")).toBeVisible()
         expect(search()).toBe("?conformer=cg_1&thermo.level=mp2%2Fccpvdz")
     })
 
     it("says the sort, not a filter, was dropped when the link sorts a column the table lacks, and removes an emptied filter from the address", () => {
         show(SPECS, "/?thermo.sort=nope.desc&thermo.level=lot_gone&thermo.level.role=geometry&thermo.status=approved")
         const summary = document.querySelector(".record-table-summary") as HTMLElement
-        expect(summary).toHaveTextContent("1 filter from the link no longer applies.")
+        expect(summary).toHaveTextContent("1 setting from the link no longer applies.")
         expect(summary).toHaveTextContent("The sort from the link no longer applies.")
         expect(search()).toBe("?thermo.status=approved")
         cleanup()
@@ -503,7 +503,7 @@ describe("ranges", () => {
     it("drops a bound from the link that is not a number, and says so", () => {
         show(SPECS, "/?thermo.h298f=abc..10&conformer=cg_1")
         expect(ids()).toEqual(["t1", "t2", "t3", "t4"])
-        expect(screen.getByText("1 filter from the link no longer applies.")).toBeVisible()
+        expect(screen.getByText("1 setting from the link no longer applies.")).toBeVisible()
         expect(search()).toBe("?conformer=cg_1")
     })
 })
@@ -598,7 +598,7 @@ describe("grouping", () => {
     it("drops a group from the link that the table does not offer, and says so", () => {
         show(SPECS, "/?thermo.group=nonsense")
         expect(groupTitles()).toEqual([])
-        expect(screen.getByText("1 filter from the link no longer applies.")).toBeVisible()
+        expect(screen.getByText("1 setting from the link no longer applies.")).toBeVisible()
         expect(search()).toBe("")
     })
 
@@ -733,15 +733,27 @@ describe("columns", () => {
         show(SPECS, "/?thermo.cols=-phase&thermo.h298f=..0")
         expect(heads().some((text) => text.startsWith("Phase"))).toBe(false)
         cleanup()
-        show(SPECS, "/?thermo.cols=-h298f&thermo.h298f=..0")
-        expect(heads().some((text) => text.startsWith("Enthalpy of formation, 298 K"))).toBe(false)
-        expect(ids()).toEqual(["t2"])
-        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Enthalpy of formation, 298 K: at most 0 kJ/mol")
+        show([{ ref: "p1", h: 1, pressure: 1 }, { ref: "p2", h: 2, pressure: 10 }], "/?thermo.cols=-pref&thermo.pref=..5")
+        expect(heads().some((text) => text.startsWith("Reference pressure"))).toBe(false)
+        expect(ids()).toEqual(["p1"])
+        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Reference pressure: at most 5 bar")
+    })
+
+    it("keeps the values a record leads with in view: a link cannot hide them, and the Columns menu does not offer them", async () => {
+        const user = userEvent.setup()
+        show(SPECS, "/?thermo.cols=-h298f%2C-s298")
+        expect(heads().some((text) => text.startsWith("Enthalpy of formation, 298 K"))).toBe(true)
+        expect(heads().some((text) => text.startsWith("Entropy, 298 K"))).toBe(true)
+        expect(screen.getByText("2 settings from the link no longer apply.")).toBeVisible()
+        await user.click(button("Columns"))
+        const labels = within(screen.getByRole("group", { name: "Columns" })).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)
+        expect(labels).not.toContain("Enthalpy of formation, 298 K")
+        expect(labels).not.toContain("Entropy, 298 K")
     })
 
     it("drops a column from the link that the table does not have", () => {
         show(SPECS, "/?thermo.cols=-ghost")
-        expect(screen.getByText("1 filter from the link no longer applies.")).toBeVisible()
+        expect(screen.getByText("1 setting from the link no longer applies.")).toBeVisible()
         expect(search()).toBe("")
     })
 

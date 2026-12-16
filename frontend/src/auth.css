@@ -432,3 +432,129 @@
     color: var(--ink);
     font: var(--type-body-font);
 }
+
+/* ---------------------------------------------------------------------
+ * Account-request and invite pages.
+ * ------------------------------------------------------------------- */
+.auth-field select {
+    padding: .6rem .75rem;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    font: var(--type-value-font);
+    letter-spacing: var(--type-value-tracking);
+}
+
+.auth-field select:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.auth-field [aria-invalid="true"],
+.auth-fieldset[aria-invalid="true"] {
+    border-color: var(--warning);
+}
+
+/* A group of radios or checkboxes: the browser's fieldset frame is dropped and the legend reads as a label. */
+.auth-fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: .55rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.auth-fieldset legend {
+    padding: 0;
+    margin-bottom: .35rem;
+    color: var(--ink-2);
+    font: var(--type-label-font);
+    letter-spacing: var(--type-label-tracking);
+}
+
+.auth-choice {
+    display: flex;
+    align-items: baseline;
+    gap: .5rem;
+    color: var(--ink);
+    font: var(--type-body-font);
+    letter-spacing: var(--type-body-tracking);
+}
+
+.auth-choice input:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+/* The field only a bot fills: off-screen rather than display:none, so a bot still sees it. */
+.auth-honeypot {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+.auth-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem 1.25rem;
+}
+
+.auth-link {
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-underline);
+}
+
+/* The few plain facts above a form (who a link is for, when it expires), kept clear of the first field. */
+.auth-facts {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+    margin: 0 0 1.5rem;
+}
+
+/* What to do next, under the alert that says a link or a request was refused. */
+.auth-followup {
+    margin-top: var(--s-4);
+}
+
+/* A button that does a small thing in the page and reads like the links beside it. */
+.auth-link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--accent-underline);
+    cursor: pointer;
+}
+
+.auth-link-button:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+/* The shown-once warning sits clear of the link box above it. */
+.api-key-reveal-value + p {
+    margin-top: .75rem;
+}
+
+.api-key-reveal:focus {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.api-key-reveal h2 {
+    margin: 0 0 .5rem;
+    color: var(--ink);
+    font: var(--type-heading-3-font);
+    letter-spacing: var(--type-heading-3-tracking);
+    overflow-wrap: anywhere;
+}

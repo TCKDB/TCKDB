@@ -3,6 +3,8 @@ import type { FormEvent } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import "../auth.css"
 import { AuthApiError } from "../api/authApi"
+import { fetchAccountRegistration } from "../api/metaApi"
+import type { AccountRegistration } from "../types/accountRequests"
 import { useAuth } from "../hooks/useAuth"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 
@@ -40,6 +42,18 @@ export default function LoginPage() {
     const [fullName, setFullName] = useState("")
     const [error, setError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
+    // How an account can be had here. Until it is known the page offers sign-in only: offering "Create account"
+    // first and taking it away would promise something a hosted archive refuses.
+    const [registration, setRegistration] = useState<AccountRegistration | "unknown" | null>(null)
+
+    useEffect(() => {
+        let cancelled = false
+        fetchAccountRegistration()
+            .then((value) => { if (!cancelled) setRegistration(value) })
+            // Not being able to read it says nothing about what is allowed; the request page reports a closed form itself.
+            .catch(() => { if (!cancelled) setRegistration("unknown") })
+        return () => { cancelled = true }
+    }, [])
 
     useEffect(() => {
         if (state.status === "signed-in") {
@@ -93,7 +107,7 @@ export default function LoginPage() {
                     : "An account lets you mint API keys for automated uploads. Public reads never require one."}
             </p>
 
-            <div className="auth-mode-toggle" role="radiogroup" aria-label="Sign in or create an account">
+            {registration === "open" && <div className="auth-mode-toggle" role="radiogroup" aria-label="Sign in or create an account">
                 {MODES.map(({ value, label }) => (
                     <button
                         key={value}
@@ -107,7 +121,7 @@ export default function LoginPage() {
                         {label}
                     </button>
                 ))}
-            </div>
+            </div>}
 
             {signOutIncomplete && (
 
@@ -181,6 +195,13 @@ export default function LoginPage() {
                     {mode === "sign-in" ? "Sign in" : "Create account"}
                 </button>
             </form>
+
+            {(registration === "by_request" || registration === "unknown") && (
+                <p className="auth-page-intro">
+                    No account? <Link className="auth-link" to="/request-account">Request an account</Link>
+                </p>
+            )}
+            {registration === "closed" && <p className="auth-field-hint">New accounts are not being made here.</p>}
         </section>
     )
 }

@@ -1,8 +1,16 @@
 # Changelog
 
-## 0.289.0
+## 0.294.0
 
-No client behaviour changed. Depends on `tckdb-schemas>=0.225,<0.226`, which adds `structural_rotor_bonds`, `resonance_multiple_bonds`, `geometry_atom_map` and `delocalised_pivots` to `tckdb_schemas.chemistry`, so a producer can count the scans that turn a delocalised bond. No migration and no new environment variable.
+No client behaviour changed. Depends on `tckdb-schemas>=0.229,<0.230`, which adds `structural_rotor_bonds`, `resonance_multiple_bonds`, `geometry_atom_map` and `delocalised_pivots` to `tckdb_schemas.chemistry`, so a producer can count the scans that turn a delocalised bond. No migration and no new environment variable.
+
+## 0.290.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.226,<0.227`, whose producer contract prints repeated table text once; no schema changed. No migration and no new environment variable.
+
+## 0.287.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.223,<0.224`, which recognises PySCF output logs. No migration and no new environment variable.
 
 ## 0.285.0
 

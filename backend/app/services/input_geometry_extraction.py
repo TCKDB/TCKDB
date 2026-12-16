@@ -643,6 +643,22 @@ def parse_qchem_input_geometry(text: str) -> ParsedInputGeometry:
     return _qchem_input_geometry(text, origin="qchem_input", what="Q-Chem input")
 
 
+# --- PySCF: the [INPUT] block of the log ------------------------------------
+
+
+def parse_pyscf_log_input_geometry(text: str) -> ParsedInputGeometry:
+    """Parse the starting geometry a PySCF output log prints in its ``[INPUT]`` block (angstrom).
+
+    Delegates to :func:`app.services.pyscf_parameter_parser.parse_starting_geometry`.
+    """
+    from app.services.pyscf_parameter_parser import parse_starting_geometry
+
+    atoms, reason = parse_starting_geometry(text)
+    if atoms is None:
+        return _not_determinable(reason or "PySCF log geometry is not determinable")
+    return _extracted(atoms, origin="pyscf_log")
+
+
 # --- Dispatch ---------------------------------------------------------------
 
 
@@ -677,6 +693,8 @@ def extract_input_geometry(
             return parse_molpro_log_input_geometry(text)
         if software == "qchem":
             return parse_qchem_log_input_geometry(text)
+        if software == "pyscf":
+            return parse_pyscf_log_input_geometry(text)
         return _not_determinable(
             f"no output-log geometry parser wired for {software}"
         )

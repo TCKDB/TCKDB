@@ -1,7 +1,9 @@
 import { typeLabel } from "./calculationTypeFormat"
 import { words } from "./provenanceFormat"
 import { formatHartree, spreadOf, type EnergyKind, type ShapeCalculation, type ShapeEnergy, type ShapeRow, type SpreadLine } from "./conformerGallery"
-import { inlineQualifiers, levelLine, type LevelFields } from "./levelLabel"
+import type { LevelOfTheory } from "../api/scientificSchemas"
+import { inlineQualifiers, levelLine } from "./levelLabel"
+import { displayLevel } from "./methodSummary"
 import { adminDate } from "./machineReviewWords"
 import { reviewWord } from "./reviewWords"
 import type { CalculationOrder } from "./shapeGrouping"
@@ -171,7 +173,7 @@ function linkWords(item: ShapeItem, digits: number, inline: ReturnType<typeof in
     const unusual = energy?.energyKind && energy.energyKind !== USUAL_ENERGY_KIND[energy.kind] ? ` (${words(energy.energyKind)})` : ""
     return [
         `${lowerFirst(kindWords(item.type))}${unusual}`,
-        item.level ? levelLine(item.level, inline) : "level not recorded",
+        item.level ? levelLine(displayLevel(item.level), inline) : "level not recorded",
         item.program ?? "program not recorded",
         ...(item.workflowTool ? [`run by ${item.workflowTool}`] : []),
         energyWords(item, digits),
@@ -183,8 +185,8 @@ function linkWords(item: ShapeItem, digits: number, inline: ReturnType<typeof in
  * the calculation is. Names start with the visible text. Where two would read alike they are told apart by review, then
  * deposit date, then position, so no two links share a name.
  */
-export function calculationLinkNames(rows: readonly ShapeTableRow[], levels: readonly LevelFields[]): Map<string, string> {
-    const inline = inlineQualifiers(levels)
+export function calculationLinkNames(rows: readonly ShapeTableRow[], levels: readonly LevelOfTheory[]): Map<string, string> {
+    const inline = inlineQualifiers(levels.map(displayLevel))
     type Entry = { ref: string; review: string | null; createdAt: string | null; text: string }
     const entries: Entry[] = rows.flatMap((row) => row.members.map((member, index) => ({
         ref: member.ref,

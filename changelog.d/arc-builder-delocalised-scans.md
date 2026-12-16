@@ -5,7 +5,7 @@
   radical whose scanned torsion the statmech does not use gets the same target as a producer that reads the mark from its
   own run. A scan with no readable pivots, no matching geometry or a geometry that does not match the species counts as
   localised, as before.
-- `tckdb-schemas` 0.225.0 exports `structural_rotor_bonds`, `resonance_multiple_bonds`, `geometry_atom_map` and
+- `tckdb-schemas` 0.229.0 exports `structural_rotor_bonds`, `resonance_multiple_bonds`, `geometry_atom_map` and
   `delocalised_pivots` from `tckdb_schemas.chemistry`, so a producer does not reimplement the rotor rule. Rotor counts and
   the server's thermo-target rule and verdicts are unchanged.
-- `tckdb-schemas` 0.225.0 (the backend floor moves with it) and `tckdb-client` 0.289.0, window `>=0.225,<0.226`.
+- `tckdb-schemas` 0.229.0 (the backend floor moves with it) and `tckdb-client` 0.294.0, window `>=0.229,<0.230`.
