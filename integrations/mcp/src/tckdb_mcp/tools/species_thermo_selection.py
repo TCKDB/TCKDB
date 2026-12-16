@@ -18,6 +18,8 @@ Policy choices enforced here (in addition to server-side validation):
   ``selection`` carry the explanation, so this tool adds no prose of its own
   and does not reduce an outcome to a recommendation: an agent that reports a
   result should quote ``outcome`` and ``basis`` verbatim.
+- ``ordering`` is the ``ord_...`` ref of a stored ordering and is sent only when given; absent, the server applies
+  the instance default. Only the shape of the ref is checked here.
 - ``temperature_k`` and ``phase`` are accepted only so that a conflicting
   value reaches the server and is refused with its own code; the tool never
   corrects them.
@@ -42,12 +44,16 @@ from ._select_steps import (
 TOOL_NAME = "tckdb_select_species_entry_thermo"
 TOOL_DESCRIPTION = (
     "Select which stored thermo records of a species_entry are eligible for the gas-phase "
-    "formation enthalpy at 298.15 K, in display order, with the reason. TCKDB ranks no method above another. Requires a public species_entry_ref "
+    "formation enthalpy at 298.15 K and, among the eligible, which one a stored ordering puts first, with the reason. "
+    "The eligible records are ordered by a stored ordering: the instance default, or the one named by 'ordering' "
+    "(an 'ord_...' ref from GET /scientific/selection-orderings). The ordering is a published, versioned rule list; "
+    "the response names it. Requires a public species_entry_ref "
     "(starts with 'spe_') and a target: equilibrium_ensemble, or single_conformer with a "
     "conformer_group_ref ('cg_'). Read-only. Returns the server response unchanged: report "
-    "its 'outcome' and 'basis' verbatim. 'incomparable_alternatives' means several records are "
-    "eligible and none is preferred; a 'selection' with administrative=true is first in display order, "
-    "not a method claim."
+    "its 'outcome' and 'basis' verbatim. 'first_under_ordering' means several records are eligible and the "
+    "ordering puts one first, by the rule the basis names; it is a statement about that ordering, not that the record "
+    "is the best method. 'incomparable_alternatives' means several records tie on every rule of the ordering and "
+    "none is chosen; a 'selection' with administrative=true is first in display order, not a method claim."
 )
 
 POLICIES = ("default", "most_reviewed", "latest")
@@ -67,6 +73,7 @@ _ACCEPTED_FIELDS: frozenset[str] = frozenset(
         "profile",
         "filters",
         "eligibility",
+        "ordering",
     }
 )
 
@@ -110,6 +117,16 @@ INPUT_SCHEMA: dict[str, Any] = {
                 "An administrative display order, never a method claim: default and most_reviewed order "
                 "by review rank then newest deposited; latest by newest deposited."
             ),
+        },
+        "ordering": {
+            "type": "string",
+            "description": (
+                "Public ref ('ord_...') of the stored ordering to apply, from GET /scientific/selection-orderings. "
+                "Absent: the instance's default ordering applies."
+            ),
+            "pattern": "^ord_[A-Za-z0-9_-]+$",
+            "minLength": 5,
+            "maxLength": PUBLIC_REF_MAX_LENGTH,
         },
         "result_mode": {"type": "string", "enum": list(RESULT_MODES), "default": "all"},
         "min_review_status": {
@@ -166,6 +183,9 @@ def run(
             if value not in allowed:
                 raise invalid_input(f"{field_name} must be one of {list(allowed)!r}; got {value!r}")
             body[field_name] = value
+    if args.get("ordering") is not None:
+        # Only the shape of the ref is checked here; an ordering that does not exist is the server's 404.
+        body["ordering"] = validate_path_handle(args["ordering"], field_name="ordering", expected_prefix="ord_")
     if args.get("min_review_status") is not None:
         if not isinstance(args["min_review_status"], str):
             raise invalid_input(f"min_review_status must be a string; got {args['min_review_status']!r}")

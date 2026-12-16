@@ -75,6 +75,21 @@ def test_forwards_policy_mode_floor_conditions_and_profile():
     assert dict(seen[0].url.params) == {"profile": "curated"}
 
 
+def test_forwards_the_ordering_it_was_given_and_sends_none_otherwise():
+    seen, handler = _recording()
+    _call(_client(handler), {"species_entry_ref": REF, "target": EQUILIBRIUM, "ordering": "ord_abc123"})
+    _call(_client(handler), {"species_entry_ref": REF, "target": EQUILIBRIUM})
+    assert json.loads(seen[0].content) == {"target": EQUILIBRIUM, "ordering": "ord_abc123"}
+    assert "ordering" not in json.loads(seen[1].content)
+
+
+def test_the_description_says_an_ordering_orders_the_eligible_records():
+    (entry,) = [t for t in list_tools_payload() if t["name"] == TOOL_NAME]
+    assert "ordering" in entry["inputSchema"]["properties"]
+    assert "first_under_ordering" in entry["description"] and "ordering" in entry["description"]
+    assert "ranks no method above another" not in entry["description"]
+
+
 def test_the_servers_answer_is_returned_verbatim():
     answer = {
         "outcome": "incomparable_alternatives", "basis": "several records are eligible", "selection": None,
@@ -118,6 +133,9 @@ def test_a_single_conformer_without_a_group_is_left_for_the_server_to_refuse():
         {"species_entry_ref": REF, "target": EQUILIBRIUM, "profile": "official"},
         {"species_entry_ref": REF, "target": EQUILIBRIUM, "temperature_k": "298"},
         {"species_entry_ref": REF, "target": EQUILIBRIUM, "surprise": 1},
+        {"species_entry_ref": REF, "target": EQUILIBRIUM, "ordering": 7},
+        {"species_entry_ref": REF, "target": EQUILIBRIUM, "ordering": "spe_abc123"},
+        {"species_entry_ref": REF, "target": EQUILIBRIUM, "ordering": ""},
     ],
 )
 def test_invalid_input_is_refused_before_any_request(arguments):

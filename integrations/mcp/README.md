@@ -622,6 +622,7 @@ species_entry_ref: string          # REQUIRED, must start with "spe_"
 target: object                     # REQUIRED
   kind: "equilibrium_ensemble" | "single_conformer"
   conformer_group_ref?: string     # "cg_...", required for single_conformer
+ordering?: string                  # "ord_...", a stored ordering; absent: the instance default
 policy?: "default" | "most_reviewed" | "latest"   # administrative display order only
 result_mode?: "all" | "first"      # default "all"
 min_review_status?: string
@@ -632,9 +633,11 @@ profile?: "exploratory" | "curated"
 
 Output: the server response, unchanged. `outcome` and `basis` are the
 server's explanation and should be quoted verbatim.
-`incomparable_alternatives` means several records are eligible and none is
-preferred, and a `selection` with `administrative: true` is first in display
-order, not a method claim. There is no candidate-cap
+`first_under_ordering` means several records are eligible and the applied
+ordering puts one first, by the rule the basis names. `incomparable_alternatives`
+means several records tie on every rule of the ordering and none is chosen, and
+a `selection` with `administrative: true` is first in display order, not a
+method claim. There is no candidate-cap
 argument: the cap is fixed by the server. See
 `docs/guides/selecting_thermo_for_h298.md`.
 
