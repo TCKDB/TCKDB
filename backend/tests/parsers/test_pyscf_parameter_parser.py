@@ -89,6 +89,15 @@ def test_a_printed_spin_of_two_is_a_triplet():
     assert p.parse_charge_multiplicity(text) == (0, 3)
 
 
+def test_a_negative_printed_spin_gives_the_multiplicity_of_its_magnitude():
+    text = _replace_line(
+        _text(OPEN_SHELL_FREQ),
+        "[INPUT] spin (= nelec alpha-beta = 2S) = 1",
+        "[INPUT] spin (= nelec alpha-beta = 2S) = -1",
+    )
+    assert p.parse_charge_multiplicity(text) == (0, 2)
+
+
 def test_a_charge_is_read_with_its_sign():
     text = _replace_line(_text(CLOSED_SHELL_OPT), "[INPUT] charge = 0", "[INPUT] charge = -1")
     assert p.parse_charge_multiplicity(text) == (-1, 1)
@@ -160,6 +169,59 @@ def test_an_unrecognised_method_gives_no_reference_spin_treatment():
     text = _replace_line(_text(OPEN_SHELL_FREQ), "method = UKS", "method = ROKS")
     level = p.parse_method_basis(text)
     assert level is not None and level["reference_spin_treatments"] is None and level["method"] == "b3lyp"
+
+
+def _level_with(basis: str | None = None, functional: str | None = None) -> dict | None:
+    text = _text(OPEN_SHELL_FREQ)
+    if basis is not None:
+        text = _replace_line(text, "basis = sto-3g", f"basis = {basis}")
+    if functional is not None:
+        text = text.replace("XC functionals = b3lyp", f"XC functionals = {functional}")
+    return p.parse_method_basis(text)
+
+
+@pytest.mark.parametrize(
+    ("printed", "catalogue"),
+    [
+        ("ccpvdz", "cc-pvdz"),
+        ("CCPVTZ", "cc-pvtz"),
+        ("augccpvdz", "aug-cc-pvdz"),
+        ("daugccpvtz", "d-aug-cc-pvtz"),
+        ("ccpcvqz", "cc-pcvqz"),
+        ("def2svp", "def2-svp"),
+        ("def2-tzvp", "def2-tzvp"),
+        ("631g", "6-31g"),
+        ("631g*", "6-31g*"),
+        ("631+g**", "6-31+g**"),
+        ("6311g*", "6-311g*"),
+        ("6311++g(d,p)", "6-311++g(d,p)"),
+        ("321g", "3-21g"),
+        ("sto3g", "sto-3g"),
+        ("6-31g*", "6-31g*"),
+    ],
+)
+def test_a_basis_pyscf_spelled_without_its_hyphens_is_read_in_the_catalogue_spelling(printed, catalogue):
+    assert _level_with(basis=printed)["basis"] == catalogue
+
+
+@pytest.mark.parametrize(("printed", "catalogue"), [("wb97x_d", "wb97x-d"), ("wb97m_v", "wb97m-v"), ("camb3lyp", "camb3lyp"), ("PBE0", "pbe0")])
+def test_a_functional_with_libxc_underscores_is_read_with_hyphens(printed, catalogue):
+    level = _level_with(functional=printed)
+    assert level["method"] == catalogue and level["methods"] == [catalogue]
+
+
+def test_a_basis_that_is_not_a_known_form_is_left_unread_and_the_functional_is_kept():
+    level = _level_with(basis="mybasis")
+    assert level["basis"] is None and level["method"] == "b3lyp"
+
+
+def test_a_functional_that_is_not_a_known_method_is_left_unread_and_the_basis_is_kept():
+    level = _level_with(functional="notafunctional")
+    assert level["method"] is None and level["methods"] == [] and level["basis"] == "sto-3g"
+
+
+def test_a_log_whose_functional_and_basis_are_both_unknown_states_no_level():
+    assert _level_with(basis="mybasis", functional="notafunctional") is None
 
 
 def test_a_traceback_has_no_level():

@@ -379,6 +379,86 @@ def test_a_declared_method_the_log_contradicts_is_warned(client) -> None:
     assert "method" in {w["context"]["component"] for w in resp.json()["warnings"] if w["code"] == LEVEL_CODE}
 
 
+def _attach_edited(client, calc_id: int, name: str, *edits: tuple[str, str]):
+    """Attach a fixture log with every occurrence of each ``old`` line replaced by ``new``."""
+    text = (FIXTURES / name).read_text()
+    for old, new in edits:
+        assert old in text, old
+        text = text.replace(old, new)
+    artifact = {
+        "kind": "output_log",
+        "filename": name,
+        "content_base64": base64.b64encode(text.encode()).decode("ascii"),
+    }
+    resp = client.post(artifacts_url(client, calc_id), json={"artifacts": [artifact]})
+    assert resp.status_code == 201, resp.text
+    return resp
+
+
+def _level_components(resp) -> set[str]:
+    return {w["context"]["component"] for w in resp.json()["warnings"] if w["code"] == LEVEL_CODE}
+
+
+OPT_LOG = "success_closed_shell_opt.pyscf.log"
+FUNCTIONAL_LINE = "XC functionals = b3lyp"
+BASIS_LINE = "basis = sto-3g"
+
+
+def test_a_dispersion_suffixed_method_against_a_log_stating_no_dispersion_is_not_a_method_disagreement(client) -> None:
+    calc_id = _make(client, level={"method": "B3LYP-D3BJ", "basis": "STO-3G"})
+    resp = _attach(client, calc_id, OPT_LOG)
+    assert "method" not in _level_components(resp)
+
+
+def test_a_declared_functional_the_log_does_not_name_still_warns_when_a_dispersion_is_declared(client) -> None:
+    calc_id = _make(client, level={"method": "B3LYP-D3BJ", "basis": "STO-3G"})
+    resp = _attach_edited(client, calc_id, OPT_LOG, (FUNCTIONAL_LINE, "XC functionals = pbe0"))
+    assert "method" in _level_components(resp)
+
+
+def test_a_declared_method_the_pbe0_log_contradicts_is_warned(client) -> None:
+    calc_id = _make(client, level={"method": "B3LYP", "basis": "STO-3G"})
+    resp = _attach_edited(client, calc_id, OPT_LOG, (FUNCTIONAL_LINE, "XC functionals = pbe0"))
+    assert "method" in _level_components(resp)
+
+
+@pytest.mark.parametrize(
+    ("printed_basis", "declared_basis"),
+    [("ccpvdz", "cc-pVDZ"), ("631g*", "6-31G*"), ("631g*", "6-31G(d)"), ("6311g*", "6-311G*"), ("def2svp", "def2-SVP")],
+)
+def test_a_basis_spelled_the_way_pyscf_does_agrees_with_the_declared_one(client, printed_basis, declared_basis) -> None:
+    calc_id = _make(client, level={"method": "B3LYP", "basis": declared_basis})
+    resp = _attach_edited(client, calc_id, OPT_LOG, (BASIS_LINE, f"basis = {printed_basis}"))
+    assert LEVEL_CODE not in _codes(resp)
+
+
+@pytest.mark.parametrize(
+    ("printed", "declared"), [("wb97x_d", "wB97X-D"), ("wb97m_v", "wB97M-V"), ("camb3lyp", "CAM-B3LYP"), ("camb3lyp", "CAMB3LYP")]
+)
+def test_a_functional_spelled_the_way_libxc_does_agrees_with_the_declared_one(client, printed, declared) -> None:
+    calc_id = _make(client, level={"method": declared, "basis": "STO-3G"})
+    resp = _attach_edited(client, calc_id, OPT_LOG, (FUNCTIONAL_LINE, f"XC functionals = {printed}"))
+    assert LEVEL_CODE not in _codes(resp)
+
+
+def test_a_clearly_different_known_basis_still_warns(client) -> None:
+    calc_id = _make(client, level={"method": "B3LYP", "basis": "cc-pVTZ"})
+    resp = _attach_edited(client, calc_id, OPT_LOG, (BASIS_LINE, "basis = ccpvdz"))
+    assert "basis" in _level_components(resp)
+
+
+def test_a_basis_spelling_that_is_not_a_known_form_is_not_a_disagreement(client) -> None:
+    calc_id = _make(client, level={"method": "B3LYP", "basis": "cc-pVTZ"})
+    resp = _attach_edited(client, calc_id, OPT_LOG, (BASIS_LINE, "basis = mybasis"))
+    assert "basis" not in _level_components(resp)
+
+
+def test_a_functional_that_is_not_a_known_method_is_not_a_disagreement(client) -> None:
+    calc_id = _make(client, level={"method": "PBE0", "basis": "STO-3G"})
+    resp = _attach_edited(client, calc_id, OPT_LOG, (FUNCTIONAL_LINE, "XC functionals = notafunctional"))
+    assert "method" not in _level_components(resp)
+
+
 # ---- the read side ----------------------------------------------------------
 
 QCHEM_FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "qchem"

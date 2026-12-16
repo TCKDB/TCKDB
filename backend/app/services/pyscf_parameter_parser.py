@@ -17,7 +17,8 @@ import math
 import re
 from pathlib import Path
 
-from app.chemistry.method_families import classify_method
+from app.chemistry.basis_set_names import basis_identity_key
+from app.chemistry.method_families import UNCLASSIFIED, classify_method
 from app.parser_registry import PARSERS
 
 PARSER = PARSERS.get("pyscf_parameters")
@@ -98,13 +99,14 @@ _SPIN = re.compile(r"^\[INPUT\] spin \(= nelec alpha-beta = 2S\) = (-?\d+)[ \t]*
 def parse_charge_multiplicity(text: str) -> tuple[int, int] | None:
     """``(charge, multiplicity)`` the ``[INPUT]`` block states; ``None`` when it states neither or the blocks differ.
 
-    The printed spin is ``2S``, so the multiplicity ``2S + 1`` is that value plus one.
+    The printed spin is ``2S``, so the multiplicity ``2S + 1`` is its magnitude plus one. PySCF allows a negative
+    ``spin`` (more beta than alpha electrons), which names the same multiplicity as its magnitude.
     """
     text = _normalised(text)
     charges, spins = set(_CHARGE.findall(text)), set(_SPIN.findall(text))
     if len(charges) != 1 or len(spins) != 1:
         return None
-    return int(charges.pop()), int(spins.pop()) + 1
+    return int(charges.pop()), abs(int(spins.pop())) + 1
 
 
 # ---------------------------------------------------------------------------
@@ -149,21 +151,67 @@ def _reference_spin_treatments(blocks: _Blocks) -> tuple[str, ...] | None:
     return treatments.pop() if len(treatments) == 1 else None
 
 
+#: PySCF echoes ``XC functionals`` and ``basis`` as the script spelled them, and reads a basis name with its hyphens
+#: and underscores dropped (``ccpvdz``, ``631g*``) and a libxc functional with underscores (``wb97x_d``).
+_PYSCF_DIFFUSE_PREFIX = re.compile(r"^(heavy-?aug|d-?aug|aug|jun|may|apr)-?(?=cc-?p)")
+_DIFFUSE_SPELLING = {"heavyaug": "heavy-aug", "daug": "d-aug"}
+_POPLE_BASIS = re.compile(r"^(321|631|6311)(\+{0,2})g(\*{0,2}|\([a-z,]+\))$")
+_POPLE_HYPHENATED = {"321": "3-21", "631": "6-31", "6311": "6-311"}
+_KNOWN_BASIS_FORM = re.compile(
+    r"^(?:"
+    r"(?:(?:heavy-aug|d-aug|aug|jun|may|apr)-)?cc-p(?:w?c)?v[dtq56]z"
+    r"|def2-(?:sv\(p\)|(?:svp|[tq]zvpp?)d?)"
+    r"|sto-3g"
+    r"|(?:3-21|6-31|6-311)\+{0,2}g(?:\*{0,2}|\([a-z,]+\))"
+    r")$"
+)
+
+
+def _catalogue_functional(token: str) -> str | None:
+    """The functional as the method names spell it (``wb97x_d`` is ``wb97x-d``); ``None`` when it is not a known method.
+
+    An unknown functional is not a disagreement with anything, so it is left unread.
+    """
+    name = token.strip().lower().replace("_", "-")
+    return name if classify_method(name) != UNCLASSIFIED else None
+
+
+def _catalogue_basis(token: str) -> str | None:
+    """The basis as the catalogue spells it (``ccpvdz`` is ``cc-pvdz``, ``631g*`` is ``6-31g*``); ``None`` when unknown.
+
+    Only the spellings PySCF itself shortens are rewritten: the family hyphens of Dunning, Karlsruhe def2 and Pople
+    names. A basis that is not one of those forms is left unread rather than compared under a spelling that may not
+    be the declared one.
+    """
+    name = token.strip().lower().replace("_", "-")
+    name = _PYSCF_DIFFUSE_PREFIX.sub(lambda m: _DIFFUSE_SPELLING.get(m.group(1), m.group(1)) + "-", name)
+    name = (basis_identity_key(name) or "").replace("sto3g", "sto-3g")
+    pople = _POPLE_BASIS.match(name)
+    if pople is not None:
+        name = f"{_POPLE_HYPHENATED[pople.group(1)]}{pople.group(2)}g{pople.group(3)}"
+    return name if _KNOWN_BASIS_FORM.match(name) else None
+
+
 def parse_method_basis(text: str) -> dict | None:
     """``{"method", "methods", "basis", ...}`` of the SCF the log ran; ``None`` when no functional and basis are settled.
 
     The functional is the ``XC functionals`` line every SCF block repeats and the basis the one ``basis =`` line, each a
-    single token. The SCF reference comes from ``method = RKS`` or ``UKS`` (a ``_Scanner`` suffix is the optimiser's
-    own wrapper); any other method gives no reference.
+    single token, written in the catalogue's spelling. A functional or basis whose spelling is not a known one is left
+    out (``method`` ``None``, ``methods`` empty, or ``basis`` ``None``), and a log in which neither is known gives
+    ``None``. The SCF reference comes from ``method = RKS`` or ``UKS`` (a ``_Scanner`` suffix is the optimiser's own
+    wrapper); any other method gives no reference.
     """
     text = _normalised(text)
     blocks = _Blocks(text)
-    functional, basis = _functional(blocks), _basis(text)
-    if functional is None or basis is None:
+    printed_functional, printed_basis = _functional(blocks), _basis(text)
+    if printed_functional is None or printed_basis is None:
+        return None
+    functional, basis = _catalogue_functional(printed_functional), _catalogue_basis(printed_basis)
+    if functional is None and basis is None:
         return None
     return {
         "method": functional,
-        "methods": [functional],
+        "methods": [functional] if functional else [],
         "basis": basis,
         "open_shell_variant": None,
         "reference_spin_treatments": _reference_spin_treatments(blocks),
