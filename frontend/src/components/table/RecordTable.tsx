@@ -5,6 +5,7 @@ import {
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { useLocation } from "react-router-dom"
 import { useAnnounce } from "../../hooks/useAnnounce"
+import { RECORD_LIST_QUERY, useMediaQuery } from "../../hooks/useMediaQuery"
 import { useOverflows } from "../../hooks/useOverflows"
 import { alignmentPads, alignmentPoints } from "../../domain/quantityFormat"
 import "../../record-table.css"
@@ -14,10 +15,12 @@ import {
 } from "./columns"
 import type { FacetOption } from "./FacetMenu"
 import { FilterBar, type FacetView } from "./FilterBar"
+import { FilterSheet } from "./FilterSheet"
 import { FilterChips, FilterSummary, type FilterChip } from "./FilterSummary"
 import { GroupHeader, GroupRange } from "./GroupHeader"
 import { toDisplay } from "./boundFormat"
 import { CoverFilter, RangeFilter } from "./RangeFilter"
+import { RecordList } from "./RecordList"
 import { columnRange, layoutRows } from "./rowLayout"
 import { useTableDensity } from "./useTableDensity"
 import { useTableUrlState, type Dropped, type FacetCheck, type FacetShape, type ValidView } from "./useTableUrlState"
@@ -44,11 +47,14 @@ const BOUND_NOTE = "Records that do not state a value for a filtered column are 
  * The one table of the archive's record lists: a native table in a focusable scroll box, with a sticky header and
  * record column, sort buttons and, when it has an id, filters above it whose state lives in the URL. With `views` it
  * also offers grouping, collapse of identical records, columns and density (kept in component state when it has no id).
- * It is the only file that talks to the table library; pages hand it rows and columns.
+ * Under the phone width the same rows, columns, filters and sort are drawn as a list of records, with a Filter button
+ * and a Sort select in place of the toolbar and the header buttons. It is the only file that talks to the table
+ * library; pages hand it rows and columns.
  */
 export function RecordTable<R>({
     rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groupings = NO_GROUPINGS as readonly GroupingDef<R>[],
     identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, legend, footnote, complete = false,
+    nameOf, listHeading = 4,
 }: {
     /** Every row of the list, in the archive's order. */
     rows: readonly R[]
@@ -79,11 +85,16 @@ export function RecordTable<R>({
     footnote?: (shown: readonly R[], columnIds: ReadonlySet<string>) => ReactNode
     /** The list is every record there is, so a filter value from a link that matches none may be dropped. */
     complete?: boolean
+    /** A record's name, for the screen reader's name of its More button in the list. Default: the row's id. */
+    nameOf?: (row: R) => string
+    /** The heading level of a record in the list; a page puts it one below its own heading of the table. */
+    listHeading?: 3 | 4 | 5
 }) {
     const domId = useId()
     const boxRef = useRef<HTMLDivElement | null>(null)
     const toolbarRef = useRef<HTMLDivElement | null>(null)
-    const overflows = useOverflows(boxRef)
+    const asList = useMediaQuery(RECORD_LIST_QUERY)
+    const overflows = useOverflows(boxRef, !asList)
     const announce = useAnnounce()
     const location = useLocation()
     const [density, setDensity] = useTableDensity()
@@ -282,7 +293,7 @@ export function RecordTable<R>({
         const table = box.querySelector("table")
         if (table) observer.observe(table)
         return () => observer.disconnect()
-    }, [visible, rows.length])
+    }, [visible, rows.length, asList])
 
     const cycleSort = (column: RecordColumn<R>) => {
         if (!sortActive || state.sort?.id !== column.id) url.setSort({ id: column.id, desc: false })
@@ -292,7 +303,7 @@ export function RecordTable<R>({
     const backToArchiveOrder = () => {
         const id = state.sort?.id
         url.setSort(null)
-        if (id) document.getElementById(`${domId}-sort-${id}`)?.focus()
+        if (id) document.getElementById(asList ? `${domId}-sort-select` : `${domId}-sort-${id}`)?.focus()
     }
 
     const closeDetail = () => {
@@ -518,33 +529,51 @@ export function RecordTable<R>({
     const hasMore = moreContent !== undefined || facetViews.some((facet) => facet.more)
     const bounded = chips.some((chip) => chip.key.startsWith("range:") || chip.key === "covers")
 
-    const showToolbar = (interactive && (activeFacets.length > 0 || filtered)) || views
+    const sortChoices = useMemo(() => (interactive ? resolved.filter((column) => column.value).map((column) => ({ id: column.id, header: column.header })) : []), [interactive, resolved])
+    const viewControls = (phone: boolean) => (
+        <ViewControls
+            groupings={groupingChoices}
+            group={grouping ? grouping.id : null}
+            onGroup={url.setGroup}
+            collapsible={identity !== undefined}
+            collapsed={state.identical}
+            onCollapse={url.setIdentical}
+            units={units}
+            unit={unitId}
+            onUnit={(id) => url.setUnit(id === units[0]?.id ? null : id)}
+            columns={columnChoices}
+            columnsChanged={columnsChanged}
+            onColumn={toggleColumn}
+            onColumnsReset={() => url.setColumns({ show: [], hide: [] })}
+            density={phone ? undefined : density}
+            onDensity={phone ? undefined : setDensity}
+        />
+    )
+
+    const showToolbar = asList ? (interactive || views) : ((interactive && (activeFacets.length > 0 || filtered)) || views)
     return (
         <>
             {showToolbar && (
                 <div className="record-table-toolbar" ref={toolbarRef}>
-                    {interactive && activeFacets.length > 0 && (
-                        <FilterBar facets={facetViews} onToggle={toggleOption} more={hasMore ? (moreContent ?? null) : undefined} moreCount={moreCount} />
-                    )}
-                    {views && (
-                        <ViewControls
-                            groupings={groupingChoices}
-                            group={grouping ? grouping.id : null}
-                            onGroup={url.setGroup}
-                            collapsible={identity !== undefined}
-                            collapsed={state.identical}
-                            onCollapse={url.setIdentical}
-                            units={units}
-                            unit={unitId}
-                            onUnit={(id) => url.setUnit(id === units[0]?.id ? null : id)}
-                            columns={columnChoices}
-                            columnsChanged={columnsChanged}
-                            onColumn={toggleColumn}
-                            onColumnsReset={() => url.setColumns({ show: [], hide: [] })}
-                            density={density}
-                            onDensity={setDensity}
+                    {asList && interactive && (
+                        <FilterSheet
+                            facets={facetViews}
+                            onToggle={toggleOption}
+                            more={moreContent}
+                            moreCount={moreCount}
+                            views={views ? viewControls(true) : undefined}
+                            count={chips.length}
+                            sortChoices={sortChoices}
+                            sort={sortActive ? state.sort : null}
+                            onSort={url.setSort}
+                            sortId={`${domId}-sort-select`}
                         />
                     )}
+                    {asList && !interactive && views && viewControls(true)}
+                    {!asList && interactive && activeFacets.length > 0 && (
+                        <FilterBar facets={facetViews} onToggle={toggleOption} more={hasMore ? (moreContent ?? null) : undefined} moreCount={moreCount} />
+                    )}
+                    {!asList && views && viewControls(false)}
                     {interactive && (
                         <FilterSummary
                             shown={shownRows.length}
@@ -566,89 +595,129 @@ export function RecordTable<R>({
                     <button type="button" className="record-table-back" onClick={backToArchiveOrder}>Back to the archive's order</button>
                 </p>
             )}
-            {overflows && <p id={hintId} className="note entry-numbers-scroll-hint">Scroll sideways inside the box to see every column.</p>}
-            <div
-                className={`table-scroll entry-numbers-table-box record-table-box${tall ? " record-table-box--tall" : ""}`}
-                ref={boxRef}
-                tabIndex={0}
-                role="region"
-                aria-label={label}
-                aria-describedby={overflows ? hintId : undefined}
-                onKeyDown={(event) => {
-                    if (event.key === "Escape" && openRow !== null) { event.stopPropagation(); closeDetail() }
-                }}
-            >
-                <table className="data-table entry-numbers-table record-table" data-density={density}>
-                    <caption className="entry-numbers-caption">{caption}</caption>
-                    <thead>
-                        <tr>
-                            {visible.map((column) => {
-                                const sorted = sortActive && state.sort?.id === column.id
-                                const header = (
-                                    <>
-                                        {column.header}
-                                        {column.unit && <span className="entry-numbers-unit t-preserve-case"> ({column.unit})</span>}
-                                    </>
-                                )
-                                return (
-                                    <th
-                                        scope="col"
-                                        key={column.id}
-                                        className={[column.rowHeader ? "record-table-sticky" : "", column.align === "end" || column.type === "quantity" || column.type === "range" ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}
-                                        aria-sort={interactive && column.value ? (sorted ? (state.sort?.desc ? "descending" : "ascending") : "none") : undefined}
-                                    >
-                                        {interactive && column.value
-                                            ? (
-                                                <button type="button" id={`${domId}-sort-${column.id}`} className="record-table-sort" onClick={() => cycleSort(column)}>
-                                                    {header}
-                                                    <span className="record-table-sort-mark" aria-hidden="true">{sorted ? (state.sort?.desc ? "▼" : "▲") : ""}</span>
-                                                </button>
-                                            )
-                                            : header}
-                                    </th>
-                                )
-                            })}
-                        </tr>
-                    </thead>
+            {asList ? (
+                <>
                     {filtered && shownRows.length === 0 && (
-                        <tbody>
-                            <tr className="record-table-empty">
-                                <td colSpan={visible.length}>
-                                    <div className="record-table-empty-body" style={boxInline > 0 ? { inlineSize: boxInline } : undefined}>
-                                        <p className="record-table-empty-words">No record matches these filters.</p>
-                                        <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
-                                    </div>
-                                </td>
-                            </tr>
-                        </tbody>
+                        <div className="record-list-empty">
+                            <p className="record-table-empty-words">No record matches these filters.</p>
+                            <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
+                        </div>
                     )}
-                    {layout.map((group, index) => {
-                        const bodyId = `${domId}-group-${index}`
-                        const isOpen = group.key === null || !closedGroups.has(group.key)
-                        const items = group.items.map((item) => (item.kind === "same" ? renderSame(item.rows) : renderRow(item.row)))
-                        if (group.key === null || !grouping) return <tbody key="all">{items}</tbody>
-                        const groupKey = group.key
-                        return (
-                            <tbody key={groupKey} id={bodyId} className="record-table-group-body">
-                                <GroupHeader
-                                    columns={visible.length}
-                                    label={grouping.heading(group.rows)}
-                                    count={group.rows.length}
-                                    open={isOpen}
-                                    bodyId={bodyId}
-                                    onToggle={() => setClosedGroups((current) => {
-                                        const next = new Set(current)
-                                        if (!next.delete(groupKey)) next.add(groupKey)
-                                        return next
-                                    })}
-                                />
-                                {group.rows.length >= 2 && <GroupRange columns={visible} rows={group.rows} padOf={rangePad} />}
-                                {isOpen && items}
+                    {shownRows.length > 0 && (
+                        <RecordList<R>
+                            layout={layout}
+                            columns={visible}
+                            grouping={grouping}
+                            rowId={rowId}
+                            nameOf={nameOf ?? rowId}
+                            detail={detail}
+                            collapsedRecord={collapsedRecord}
+                            domId={domId}
+                            headingLevel={listHeading}
+                            openRow={openRow}
+                            onOpenRow={setOpenRow}
+                            opened={opened}
+                            onToggleSame={(key) => setOpened((current) => {
+                                const next = new Set(current)
+                                if (!next.delete(key)) next.add(key)
+                                return next
+                            })}
+                            closedGroups={closedGroups}
+                            onToggleGroup={(key) => setClosedGroups((current) => {
+                                const next = new Set(current)
+                                if (!next.delete(key)) next.add(key)
+                                return next
+                            })}
+                        />
+                    )}
+                </>
+            ) : (
+                <>
+                {overflows && <p id={hintId} className="note entry-numbers-scroll-hint">Scroll sideways inside the box to see every column.</p>}
+                <div
+                    className={`table-scroll entry-numbers-table-box record-table-box${tall ? " record-table-box--tall" : ""}`}
+                    ref={boxRef}
+                    tabIndex={0}
+                    role="region"
+                    aria-label={label}
+                    aria-describedby={overflows ? hintId : undefined}
+                    onKeyDown={(event) => {
+                        if (event.key === "Escape" && openRow !== null) { event.stopPropagation(); closeDetail() }
+                    }}
+                >
+                    <table className="data-table entry-numbers-table record-table" data-density={density}>
+                        <caption className="entry-numbers-caption">{caption}</caption>
+                        <thead>
+                            <tr>
+                                {visible.map((column) => {
+                                    const sorted = sortActive && state.sort?.id === column.id
+                                    const header = (
+                                        <>
+                                            {column.header}
+                                            {column.unit && <span className="entry-numbers-unit t-preserve-case"> ({column.unit})</span>}
+                                        </>
+                                    )
+                                    return (
+                                        <th
+                                            scope="col"
+                                            key={column.id}
+                                            className={[column.rowHeader ? "record-table-sticky" : "", column.align === "end" || column.type === "quantity" || column.type === "range" ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}
+                                            aria-sort={interactive && column.value ? (sorted ? (state.sort?.desc ? "descending" : "ascending") : "none") : undefined}
+                                        >
+                                            {interactive && column.value
+                                                ? (
+                                                    <button type="button" id={`${domId}-sort-${column.id}`} className="record-table-sort" onClick={() => cycleSort(column)}>
+                                                        {header}
+                                                        <span className="record-table-sort-mark" aria-hidden="true">{sorted ? (state.sort?.desc ? "▼" : "▲") : ""}</span>
+                                                    </button>
+                                                )
+                                                : header}
+                                        </th>
+                                    )
+                                })}
+                            </tr>
+                        </thead>
+                        {filtered && shownRows.length === 0 && (
+                            <tbody>
+                                <tr className="record-table-empty">
+                                    <td colSpan={visible.length}>
+                                        <div className="record-table-empty-body" style={boxInline > 0 ? { inlineSize: boxInline } : undefined}>
+                                            <p className="record-table-empty-words">No record matches these filters.</p>
+                                            <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
+                                        </div>
+                                    </td>
+                                </tr>
                             </tbody>
-                        )
-                    })}
-                </table>
-            </div>
+                        )}
+                        {layout.map((group, index) => {
+                            const bodyId = `${domId}-group-${index}`
+                            const isOpen = group.key === null || !closedGroups.has(group.key)
+                            const items = group.items.map((item) => (item.kind === "same" ? renderSame(item.rows) : renderRow(item.row)))
+                            if (group.key === null || !grouping) return <tbody key="all">{items}</tbody>
+                            const groupKey = group.key
+                            return (
+                                <tbody key={groupKey} id={bodyId} className="record-table-group-body">
+                                    <GroupHeader
+                                        columns={visible.length}
+                                        label={grouping.heading(group.rows)}
+                                        count={group.rows.length}
+                                        open={isOpen}
+                                        bodyId={bodyId}
+                                        onToggle={() => setClosedGroups((current) => {
+                                            const next = new Set(current)
+                                            if (!next.delete(groupKey)) next.add(groupKey)
+                                            return next
+                                        })}
+                                    />
+                                    {group.rows.length >= 2 && <GroupRange columns={visible} rows={group.rows} padOf={rangePad} />}
+                                    {isOpen && items}
+                                </tbody>
+                            )
+                        })}
+                    </table>
+                </div>
+                </>
+            )}
             {unitNotes?.[unitId] && <p className="note record-table-unit-note">{unitNotes[unitId]}</p>}
             {layout.some((group) => group.items.some((item) => item.kind === "same")) && (
                 <p className="note record-table-identical-note">Identical records have the same values, status and method; each is one click away.</p>

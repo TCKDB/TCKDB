@@ -321,6 +321,8 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                 groupings={compact ? undefined : groupings}
                 identity={compact ? undefined : (row) => row.identity}
                 units={convertible ? THERMO_UNITS : undefined}
+                nameOf={nameOf}
+                listHeading={compact ? 5 : 4}
                 footnote={dashLegend}
                 unitNotes={convertible ? { kcal: "Converted from kJ/mol and J/mol·K for display; each record's details give the deposited values." } : undefined}
                 legend={(shown) => (
