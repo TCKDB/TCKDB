@@ -13,6 +13,7 @@ Held here, over HTTP so the code and context reach the client:
 from __future__ import annotations
 
 import base64
+import copy
 
 import pytest
 from sqlalchemy import func, select
@@ -28,6 +29,7 @@ from app.db.models.common import (
 from app.schemas.entities.calculation import CalculationRead
 from app.services.evidence_basis import derive_basis
 from app.services.reproducibility_rubric import evaluate_reproducibility
+from tests import composite_p5_fixtures as comp
 from tests.services.scientific_read._factories import (
     attach_statmech_source_calculation,
     make_calculation,
@@ -217,6 +219,41 @@ class TestContradiction:
         ref = _deposit(client)
 
         response = client.post(f"/api/v1/calculations/{ref}/artifacts", json={"artifacts": [_artifact("output_log", "job.log")]})
+
+        assert response.status_code == 201, response.text[:800]
+
+
+class TestAssembledComposite:
+    """An assembled composite ran no program, so it cannot state that a program wrote no log."""
+
+    def test_the_statement_on_an_assembled_composite_is_refused_and_writes_nothing(self, client, db_session, stored):
+        before = _counts(db_session)
+        stated = comp.assembled(comp.SCHEME_B, comp.INPUTS_B, comp.TOTAL_B, output_log_absence="not_produced")
+        payload = comp.bundle([*comp.sps_b(), stated])
+
+        response = client.post(COMPUTED_SPECIES, json=payload)
+
+        assert response.status_code == 422, response.text[:800]
+        body = response.json()
+        assert body["code"] == CODE
+        assert body["context"]["field"] == "output_log_absence"
+        assert body["context"]["composite_assembly"] == "assembled"
+        assert _counts(db_session) == before
+        assert stored == []
+
+    def test_the_same_assembled_composite_without_the_statement_is_accepted(self, client, db_session):
+        # The control: only the statement differs from the refused request above.
+        response = client.post(COMPUTED_SPECIES, json=comp.bundle_b())
+        assert response.status_code == 201, response.text[:800]
+
+    def test_the_statement_on_the_program_run_inputs_of_an_assembled_composite_is_accepted(self, client, db_session):
+        payload = copy.deepcopy(comp.bundle_b())
+        for conformer in payload["conformers"]:
+            for calc in conformer["additional_calculations"]:
+                if calc["type"] == "sp":
+                    calc["output_log_absence"] = "not_produced"
+
+        response = client.post(COMPUTED_SPECIES, json=payload)
 
         assert response.status_code == 201, response.text[:800]
 

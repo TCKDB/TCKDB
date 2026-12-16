@@ -14,9 +14,11 @@ from pydantic import ValidationError
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.enums import OutputLogAbsence
 from tckdb_schemas.fragments.calculation import CalculationWithResultsPayload
+from tckdb_schemas.fragments.calculation import assert_composite_calculation_shape
 from tckdb_schemas.output_log_absence import (
     W_CALCULATION_OUTPUT_LOG_CONTRADICTION,
     check_output_log_absence,
+    check_output_log_absence_needs_a_program,
 )
 from tckdb_schemas.shared.calculation_in import CalculationIn, calculation_in_to_with_results_payload
 from tckdb_schemas.workflows.computed_species_upload import CalculationInBundle
@@ -117,3 +119,89 @@ def test_the_flat_adapter_forwards_the_statement():
     payload = calculation_in_to_with_results_payload(_flat(output_log_absence="not_produced"))
     assert payload.output_log_absence is OutputLogAbsence.not_produced
     assert calculation_in_to_with_results_payload(_flat()).output_log_absence is None
+
+
+TZ = {"method": "CCSD(T)", "basis": "cc-pVTZ"}
+QZ = {"method": "CCSD(T)", "basis": "cc-pVQZ"}
+SCHEME = {
+    "kind": "extrapolation",
+    "terms": [
+        {
+            "key": "ref",
+            "operation": "value",
+            "energy_component": "reference",
+            "inputs": [{"slot": "value", "level_of_theory": QZ}],
+        },
+        {
+            "key": "corr",
+            "operation": "extrapolation",
+            "energy_component": "correlation",
+            "formula": "inverse_power",
+            "exponent": 3,
+            "inputs": [
+                {"slot": "cardinal", "cardinal_number": 3, "level_of_theory": TZ},
+                {"slot": "cardinal", "cardinal_number": 4, "level_of_theory": QZ},
+            ],
+        },
+    ],
+}
+INPUTS = [
+    {"term_key": "ref", "slot": "value", "calculation_key": "spq"},
+    {"term_key": "corr", "slot": "cardinal", "cardinal_number": 3, "calculation_key": "spt"},
+    {"term_key": "corr", "slot": "cardinal", "cardinal_number": 4, "calculation_key": "spq"},
+]
+
+
+def _assembled(**extra) -> dict:
+    # A composite no program ran: arithmetic over another deposited calculation.
+    return {
+        "type": "composite",
+        "level_of_theory": {"composite_scheme": SCHEME},
+        "composite_result": {
+            "assembly": "assembled",
+            "electronic_energy_hartree": -76.374,
+            "inputs": INPUTS,
+        },
+        **extra,
+    }
+
+
+@pytest.mark.parametrize("shape", [CalculationWithResultsPayload, CalculationInBundle, CalculationIn])
+def test_an_assembled_composite_cannot_state_that_its_program_wrote_no_log(shape):
+    extra = {} if shape is CalculationWithResultsPayload else {"key": "cbs"}
+    with pytest.raises(ValidationError) as caught:
+        shape.model_validate({**_assembled(output_log_absence="not_produced"), **extra})
+    error = caught.value.errors()[0]["ctx"]["error"]
+    assert isinstance(error, CodedValidationError)
+    assert error.code == W_CALCULATION_OUTPUT_LOG_CONTRADICTION
+    assert error.context["field"] == "output_log_absence"
+    assert error.context["composite_assembly"] == "assembled"
+
+
+@pytest.mark.parametrize("shape", [CalculationWithResultsPayload, CalculationInBundle, CalculationIn])
+def test_an_assembled_composite_without_the_statement_is_accepted(shape):
+    # The control for the refusal above: only the statement differs.
+    extra = {} if shape is CalculationWithResultsPayload else {"key": "cbs"}
+    assert shape.model_validate({**_assembled(), **extra}).output_log_absence is None
+
+
+def test_the_needs_a_program_check_reads_assembly_not_the_calculation():
+    check_output_log_absence_needs_a_program(None, assembled=True)
+    check_output_log_absence_needs_a_program(OutputLogAbsence.not_produced, assembled=False)
+    with pytest.raises(CodedValidationError) as caught:
+        check_output_log_absence_needs_a_program(OutputLogAbsence.not_produced, assembled=True)
+    assert caught.value.code == W_CALCULATION_OUTPUT_LOG_CONTRADICTION
+
+
+def test_the_shape_function_refuses_the_statement_on_an_assembled_composite_that_skipped_validation():
+    # A payload built with ``model_copy`` skips the validators; the backend runs the shape function at the write.
+    model = CalculationWithResultsPayload.model_validate(_assembled())
+    with pytest.raises(CodedValidationError) as caught:
+        assert_composite_calculation_shape(
+            model.type,
+            model.composite_result,
+            level_of_theory=model.level_of_theory,
+            software_release=None,
+            output_log_absence=OutputLogAbsence.not_produced,
+        )
+    assert caught.value.code == W_CALCULATION_OUTPUT_LOG_CONTRADICTION

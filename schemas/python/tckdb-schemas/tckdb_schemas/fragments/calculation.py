@@ -35,7 +35,7 @@ from tckdb_schemas.fragments.refs import (
 )
 from tckdb_schemas.hessian_method_assumption import resolve_tau_with_assumption
 from tckdb_schemas.literature import LiteratureUploadRequest
-from tckdb_schemas.output_log_absence import OUTPUT_LOG_ABSENCE_DESCRIPTION
+from tckdb_schemas.output_log_absence import OUTPUT_LOG_ABSENCE_DESCRIPTION, check_output_log_absence_needs_a_program
 from tckdb_schemas.sp_energy_components import SP_ENERGY_COMPONENTS_DESCRIPTION, check_sp_energy_components
 from tckdb_schemas.stationary_point import (
     ImaginaryMode,
@@ -157,6 +157,7 @@ class CalculationPayload(SchemaBase):
             getattr(self, "composite_result", None),
             level_of_theory=self.level_of_theory,
             software_release=self.software_release,
+            output_log_absence=self.output_log_absence,
         )
         return self
 
@@ -784,6 +785,7 @@ def assert_composite_calculation_shape(
     *,
     level_of_theory: object,
     software_release: object | None,
+    output_log_absence: OutputLogAbsence | None = None,
 ) -> None:
     """Every wire rule that ties a calculation's block, level and software together.
 
@@ -800,12 +802,17 @@ def assert_composite_calculation_shape(
     * an ``assembled`` composite's level of theory carries the scheme inline
       (``composite_assembled_not_accepted``), and its inputs fill
       every slot of that scheme exactly once
-      (``composite_input_missing`` / ``_slot_unknown`` / ``_duplicate``).
+      (``composite_input_missing`` / ``_slot_unknown`` / ``_duplicate``);
+    * an ``assembled`` composite does not state ``output_log_absence``: no program ran it
+      (``calculation_output_log_contradiction``).
 
     :raises CodedValidationError: any of the codes above.
     """
     assert_composite_result_matches_type(calc_type, composite_result)
     assembled = composite_result is not None and composite_result.assembly == CompositeAssembly.assembled
+    check_output_log_absence_needs_a_program(
+        output_log_absence, assembled=assembled, context={"calculation_type": calc_type.value}
+    )
     if software_release is None and not assembled:
         raise CodedValidationError(
             CALCULATION_SOFTWARE_RELEASE_REQUIRED,

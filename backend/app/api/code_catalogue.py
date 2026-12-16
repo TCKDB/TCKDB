@@ -1090,7 +1090,8 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "A calculation states output_log_absence: not_produced and also carries an output_log artifact. Raised "
                 "by the bundle request schemas for an inline artifact and by POST /calculations/{calculation_ref}/"
                 "artifacts for one attached later. Context carries the artifact's index (and, on the attach route, the "
-                "calculation_ref)."
+                "calculation_ref). Also raised for the statement on an assembled composite, which no program ran; the context "
+                "then names field and composite_assembly instead."
             )),
     ApiCode("calculation_software_is_workflow_tool", 422, Surface.coded_exception,
             "backend/app/services/calculation_resolution.py",

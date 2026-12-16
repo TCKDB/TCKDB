@@ -2345,6 +2345,7 @@ def resolve_and_persist_calculation_with_results(
         calc_upload.composite_result,
         level_of_theory=calc_upload.level_of_theory,
         software_release=calc_upload.software_release,
+        output_log_absence=calc_upload.output_log_absence,
     )
     # The citation arrives as an inline fragment, never as a row id: a
     # depositor knows their paper's DOI, not our ``literature.id`` (the

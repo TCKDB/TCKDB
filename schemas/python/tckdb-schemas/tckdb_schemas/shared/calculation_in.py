@@ -212,6 +212,7 @@ class CalculationIn(SchemaBase):
             self.composite_result,
             level_of_theory=self.level_of_theory,
             software_release=self.software_release,
+            output_log_absence=self.output_log_absence,
         )
         return self
 

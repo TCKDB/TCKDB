@@ -7,7 +7,7 @@
   read and the scientific calculation provenance block.
 - New refusal `calculation_output_log_contradiction` (422): a calculation that states `not_produced` and also carries
   an `output_log` artifact, inline in a bundle or attached later by `POST /calculations/{calculation_ref}/artifacts`.
-  No other refusal is added.
+  The same code refuses the statement on an assembled composite, which no program ran. No other refusal is added.
 - Read wording only: a calculation that states it reads the effective-settings state
   `assumed_default_output_log_not_produced` (shown as "Assumed default (program wrote no log)") where it would read
   `assumed_default_no_output_log`, and a program-run composite energy with no log check reads the reason

@@ -384,7 +384,7 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 
 - Status: 422; client-facing; arrives as: coded_exception; defined in `schemas/python/tckdb-schemas/tckdb_schemas/output_log_absence.py`.
 - The body's `context` names the things involved.
-- Message: 'The calculation states that its program wrote no output log (output_log_absence: not_produced) and also carries an output_log artifact. Drop the statement, or drop the log.'
+- Message: 'The calculation states that its program wrote no output log (output_log_absence: not_produced), but an assembled composite is arithmetic over other calculations and no program ran it. Drop the statement; state it on the calculations that were run.'
 - Note: A calculation states output_log_absence: not_produced and also carries an output_log artifact.
 
 <a id="c-calculation-software-is-workflow-tool"></a>

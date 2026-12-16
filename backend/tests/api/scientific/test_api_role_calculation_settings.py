@@ -326,23 +326,40 @@ def test_statmech_does_not_borrow_from_a_sibling_statmech_or_a_thermo(client, db
     assert (roles["energy"]["calculation_ref"], roles["energy"]["absent_reason"]) == (None, "not_linked")
 
 
-def test_a_role_calculation_that_states_no_log_was_written_says_so_on_thermo_and_statmech(client, db_session):
+def _no_log_geometry_states(client, db_session, *, stated: bool) -> dict:
+    """Thermo and statmech settings states for the geometry role when the role calculation has no log artifact."""
     entry = _entry(db_session)
     opt = _calc(db_session, entry, CalculationType.opt, log=False)
-    opt.output_log_absence = OutputLogAbsence.not_produced
-    db_session.flush()
+    if stated:
+        opt.output_log_absence = OutputLogAbsence.not_produced
+        db_session.flush()
     thermo = make_thermo_scalar(db_session, species_entry=entry)
     _link_thermo(db_session, thermo, opt, ThermoCalculationRole.opt)
     statmech = make_statmech(db_session, species_entry=entry)
     attach_statmech_source_calculation(db_session, statmech=statmech, calculation=opt, role=StatmechCalculationRole.opt)
 
-    expected = {"grid": "assumed_default_output_log_not_produced", "scf_convergence": "assumed_default_output_log_not_produced"}
     [thermo_record] = _thermo_levels(client, entry)
-    assert _states(_by_role(thermo_record["calculation_settings"])["geometry"]) == expected
     [statmech_record] = _statmech_levels(client, entry)
-    assert _states(_by_role(statmech_record["calculation_settings"])["geometry"]) == expected
-    # The values shown are the same assumed defaults as with no statement: only the stated reason differs.
-    assert [s["assumed_value"] for s in _by_role(thermo_record["calculation_settings"])["geometry"]["settings"]] == [
-        "defgrid2",
-        "tight",
-    ]
+    thermo_geometry = _by_role(thermo_record["calculation_settings"])["geometry"]
+    statmech_geometry = _by_role(statmech_record["calculation_settings"])["geometry"]
+    # The values shown are the same assumed defaults either way: only the stated reason differs.
+    for geometry in (thermo_geometry, statmech_geometry):
+        assert [s["assumed_value"] for s in geometry["settings"]] == ["defgrid2", "tight"]
+    return {"thermo": _states(thermo_geometry), "statmech": _states(statmech_geometry)}
+
+
+def test_a_role_calculation_that_states_no_log_was_written_says_so_on_thermo_and_statmech(client, db_session):
+    reason = "assumed_default_output_log_not_produced"
+    assert _no_log_geometry_states(client, db_session, stated=True) == {
+        "thermo": {"grid": reason, "scf_convergence": reason},
+        "statmech": {"grid": reason, "scf_convergence": reason},
+    }
+
+
+def test_a_role_calculation_with_no_statement_keeps_the_no_output_log_state_on_thermo_and_statmech(client, db_session):
+    # The control for the test above: the same records, no statement.
+    reason = "assumed_default_no_output_log"
+    assert _no_log_geometry_states(client, db_session, stated=False) == {
+        "thermo": {"grid": reason, "scf_convergence": reason},
+        "statmech": {"grid": reason, "scf_convergence": reason},
+    }
