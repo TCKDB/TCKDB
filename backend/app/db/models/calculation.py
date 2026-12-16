@@ -45,6 +45,7 @@ from app.db.models.common import (
     HessianSource,
     ImaginaryModeDisposition,
     IRCDirection,
+    OutputLogAbsence,
     ParameterSource,
     ParameterStatementKind,
     PathCoordinateUnit,
@@ -191,6 +192,15 @@ class Calculation(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     # claim of nothing. Frozen with the rest of the row when the calculation is accepted.
     actual_protocol_declaration: Mapped[Optional[dict]] = mapped_column(
         JSONB(none_as_null=True), nullable=True
+    )
+
+    # The depositor's statement that the program wrote no native output log. An attributed claim, never inferred
+    # and never backfilled: NULL means "not stated" (a log may or may not exist), which is not the same as a log
+    # that was not attached. Provenance only: no trust, review or selection reads it. Frozen with the rest of
+    # the row when the calculation is accepted.
+    output_log_absence: Mapped[Optional[OutputLogAbsence]] = mapped_column(
+        SAEnum(OutputLogAbsence, name="output_log_absence"),
+        nullable=True,
     )
 
     species_entry: Mapped[Optional["SpeciesEntry"]] = relationship(

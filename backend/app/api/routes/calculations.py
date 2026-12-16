@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
+from tckdb_schemas.output_log_absence import check_output_log_absence
 
 from app.api.client_version import require_supported_tckdb_client
 from app.api.deps import (
@@ -788,6 +789,17 @@ def upload_calculation_artifacts(
             status_code=403,
             detail="You are not authorized to attach artifacts to this calculation.",
         )
+
+    # A calculation that states its program wrote no output log cannot be given one. Checked here, against the stored
+    # statement, because the single-calculation upload shapes carry no artifacts and the log arrives in a second
+    # request. After the approval and authorization checks, so a caller who may not attach learns nothing about the
+    # calculation; before any write, so a refusal stores nothing.
+    check_output_log_absence(
+        calculation.output_log_absence,
+        [artifact.kind for artifact in request.artifacts],
+        location="artifacts",
+        context={"calculation_ref": calculation.public_ref},
+    )
 
     # persist_artifact_batch flushes internally so SQL-layer errors are
     # caught by its rollback block. If it returns, rows are flushed; if it

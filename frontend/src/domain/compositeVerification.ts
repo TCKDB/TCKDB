@@ -48,6 +48,7 @@ const REASON_TEXT: Record<string, string> = {
     no_result_stated: "no composite result is recorded",
     scheme_not_bound: "its level of theory is not tied to a recipe, so there is nothing to recompute",
     log_did_not_confirm: "an output log was attached, but it could not confirm the number",
+    output_log_not_produced: "the depositor states the program wrote no output log",
 }
 
 export function reasonText(reason: string | null | undefined): string | null {

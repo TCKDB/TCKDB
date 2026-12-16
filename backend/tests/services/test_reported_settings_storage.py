@@ -14,7 +14,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models.calculation import CalculationArtifact, CalculationParameter
-from app.db.models.common import ArtifactKind, CalculationType, ParameterSource, ParameterStatementKind
+from app.db.models.common import (
+    ArtifactKind,
+    CalculationType,
+    OutputLogAbsence,
+    ParameterSource,
+    ParameterStatementKind,
+)
 from app.schemas.fragments.calculation import (
     CalculationParameterObservation,
     CalculationWithResultsPayload,
@@ -316,6 +322,49 @@ def test_rung_3_with_nothing_stated_the_assumed_default_is_labelled_and_never_st
         grid = _by_setting(session, calc)["grid"]
         assert (grid.state, grid.assumed_value) == (EffectiveSettingState.assumed_default, "defgrid2")
         assert not _rows(session, calc)  # read-time only: nothing was written
+
+
+def test_the_assumed_default_says_the_program_wrote_no_log_only_when_the_calculation_states_it(db_conn):
+    with Session(db_conn) as session, session.begin():
+        calc = _calc(session, software="orca", version="6.0.0")
+        silent = _by_setting(session, calc)["grid"]
+        assert (silent.state, silent.assumed_value) == (EffectiveSettingState.assumed_default_no_output_log, "defgrid2")
+
+        calc.output_log_absence = OutputLogAbsence.not_produced
+        session.flush()
+        stated = _by_setting(session, calc)["grid"]
+        assert (stated.state, stated.assumed_value) == (EffectiveSettingState.assumed_default_output_log_not_produced, "defgrid2")
+        # Only the label differs: the value assumed, and what was requested or reported, are the same.
+        assert (stated.requested_value, stated.requested_from, stated.reported) == (
+            silent.requested_value,
+            silent.requested_from,
+            silent.reported,
+        )
+        assert not _rows(session, calc)  # read-time only: nothing was written
+
+
+def test_the_statement_names_nothing_where_no_default_is_assumed_and_gives_way_to_a_log_on_file(db_conn):
+    with Session(db_conn) as session, session.begin():
+        # No assumable default (a program with no documented one): still "not stated", whatever the calculation says.
+        calc = _calc(session, software="gaussian", version=None, method="HF", ctype=CalculationType.sp)
+        calc.output_log_absence = OutputLogAbsence.not_produced
+        session.flush()
+        assert _by_setting(session, calc)["scf_convergence"].state is EffectiveSettingState.not_stated
+
+        # A log that exists is not "no log", so the wording that says there is none does not apply.
+        other = _calc(session, software="orca", version="6.0.0")
+        other.output_log_absence = OutputLogAbsence.not_produced
+        _attach_log_artifact(session, other)
+        assert _by_setting(session, other)["grid"].state is EffectiveSettingState.assumed_default
+
+
+def test_a_requested_value_outranks_the_statement(db_conn):
+    with Session(db_conn) as session, session.begin():
+        calc = _calc(session, software="orca", version="6.0.0")
+        calc.output_log_absence = OutputLogAbsence.not_produced
+        _typed(session, calc, "grid.quality", "defgrid1")
+        grid = _by_setting(session, calc)["grid"]
+        assert (grid.state, grid.requested_value) == (EffectiveSettingState.requested, "defgrid1")
 
 
 @pytest.mark.parametrize(

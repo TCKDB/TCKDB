@@ -46,6 +46,20 @@ class MoleculeKind(str, Enum):
     electron = "electron"
 
 
+class OutputLogAbsence(str, Enum):
+    # Why a calculation has no ``output_log`` artifact, when the depositor says so.
+    #
+    # ``not_produced``: the program wrote no native output log (for example a run at a verbosity that writes
+    # none). That is a different statement from "a log exists but was not attached", which is the absence of
+    # any statement. A provenance statement only: it changes no trust tier, check, gate or selection.
+    #
+    # Deliberately a comment rather than a docstring: this enum is mirrored by the backend's
+    # ``app.db.models.common.OutputLogAbsence``, and the two JSON schemas merge into one component only while
+    # they are byte-identical.
+
+    not_produced = "not_produced"
+
+
 class StationaryPointKind(str, Enum):
     minimum = "minimum"
     vdw_complex = "vdw_complex"
@@ -1043,6 +1057,7 @@ __all__ = (
     "NetworkRepresentationRole",
     "NetworkSolveCalculationRole",
     "NetworkSolveMethod",
+    "OutputLogAbsence",
     "PathSearchMethod",
     "PressureUnit",
     "ReactionRole",

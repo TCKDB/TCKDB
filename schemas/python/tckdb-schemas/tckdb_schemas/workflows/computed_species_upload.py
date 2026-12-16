@@ -28,6 +28,7 @@ from tckdb_schemas.energy_correction import AppliedEnergyCorrectionUploadPayload
 from tckdb_schemas.enums import (
     CalculationDependencyRole,
     CalculationType,
+    OutputLogAbsence,
     RigidRotorKind,
     ScientificOriginKind,
     StationaryPointKind,
@@ -57,6 +58,7 @@ from tckdb_schemas.fragments.calculation import (
     assert_composite_calculation_shape,
 )
 from tckdb_schemas.frequency_completeness import atom_count_of_xyz, evaluate_deposited_frequency_list
+from tckdb_schemas.output_log_absence import OUTPUT_LOG_ABSENCE_DESCRIPTION, check_output_log_absence
 from tckdb_schemas.sp_energy_components import SP_ENERGY_COMPONENTS_DESCRIPTION, check_sp_energy_components
 from tckdb_schemas.fragments.geometry import GeometryPayload
 from tckdb_schemas.fragments.identity import SpeciesEntryIdentityPayload
@@ -195,6 +197,8 @@ class CalculationInBundle(SchemaBase):
     execution_environment: ExecutionEnvironmentManifestPayload | None = None
     #: The recipe this calculation actually ran, as the depositor declares it. Omitted: not stated.
     actual_protocol_declaration: ActualProtocolDeclaration | None = None
+    #: Whether the program wrote no native output log. See :mod:`tckdb_schemas.output_log_absence`.
+    output_log_absence: OutputLogAbsence | None = Field(default=None, description=OUTPUT_LOG_ABSENCE_DESCRIPTION)
 
     parameters_json: dict | None = None
     parameters: list[CalculationParameterObservation] | None = None
@@ -258,6 +262,12 @@ class CalculationInBundle(SchemaBase):
     )
 
     @model_validator(mode="after")
+    def validate_output_log_absence_agrees_with_artifacts(self) -> Self:
+        """A calculation that states no output log was produced does not carry one."""
+        check_output_log_absence(self.output_log_absence, [a.kind for a in self.artifacts], location=self.key)
+        return self
+
+    @model_validator(mode="after")
     def validate_result_matches_type(self) -> Self:
         """One result block, matching ``type`` (mirrors
         ``CalculationWithResultsPayload.validate_result_matches_type``).
@@ -296,6 +306,7 @@ class CalculationInBundle(SchemaBase):
             self.composite_result,
             level_of_theory=self.level_of_theory,
             software_release=self.software_release,
+            output_log_absence=self.output_log_absence,
         )
         return self
 

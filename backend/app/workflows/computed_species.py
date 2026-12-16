@@ -225,6 +225,7 @@ def _to_calc_with_results_payload(
         literature=calc_in.literature,
         execution_environment=calc_in.execution_environment,
         actual_protocol_declaration=calc_in.actual_protocol_declaration,
+        output_log_absence=calc_in.output_log_absence,
         opt_result=calc_in.opt_result,
         freq_result=calc_in.freq_result,
         sp_result=calc_in.sp_result,

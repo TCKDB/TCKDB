@@ -18,6 +18,8 @@ describe("settingStateLabel", () => {
         expect(settingStateLabel("requested")).toBe("Requested")
         expect(settingStateLabel("assumed_default")).toBe("Assumed default")
         expect(settingStateLabel("assumed_default_no_output_log")).toBe("Assumed default (no log)")
+        expect(settingStateLabel("assumed_default_output_log_not_produced")).toBe("Assumed default (program wrote no log)")
+        expect(settingStateMeaning("assumed_default_output_log_not_produced")).toContain("the program wrote no output log")
         expect(settingStateLabel("not_stated")).toBe("Not stated")
         expect(settingStateMeaning("not_stated")).toBe("Not stated: nothing states it, and no program default can be assumed.")
     })
@@ -26,11 +28,17 @@ describe("settingStateLabel", () => {
         expect(settingStateLabel("DEPOSITOR_SENTINEL_state")).toBe("Not stated")
     })
 
-    it("treats exactly the two default states as assumed", () => {
-        expect(["reported", "requested", "assumed_default", "assumed_default_no_output_log", "not_stated"].filter(isAssumedState)).toEqual([
-            "assumed_default",
-            "assumed_default_no_output_log",
-        ])
+    it("treats exactly the default states as assumed", () => {
+        expect(
+            [
+                "reported",
+                "requested",
+                "assumed_default",
+                "assumed_default_no_output_log",
+                "assumed_default_output_log_not_produced",
+                "not_stated",
+            ].filter(isAssumedState),
+        ).toEqual(["assumed_default", "assumed_default_no_output_log", "assumed_default_output_log_not_produced"])
     })
 })
 

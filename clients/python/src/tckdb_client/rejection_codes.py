@@ -131,6 +131,7 @@ class RejectionCode(str, Enum):
     CALCULATION_HANDLE_CONFLICT = "calculation_handle_conflict"
     CALCULATION_INPUT_GEOMETRY_MISMATCH = "calculation_input_geometry_mismatch"
     CALCULATION_KEY_UNDECLARED = "calculation_key_undeclared"
+    CALCULATION_OUTPUT_LOG_CONTRADICTION = "calculation_output_log_contradiction"
     CALCULATION_SOFTWARE_IS_WORKFLOW_TOOL = "calculation_software_is_workflow_tool"
     CALCULATION_SOFTWARE_RELEASE_REQUIRED = "calculation_software_release_required"
     CANDIDATE_RIGHTS_BASIS_INCOMPATIBLE = "candidate_rights_basis_incompatible"
@@ -621,6 +622,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.CALCULATION_HANDLE_CONFLICT,
         RejectionCode.CALCULATION_INPUT_GEOMETRY_MISMATCH,
         RejectionCode.CALCULATION_KEY_UNDECLARED,
+        RejectionCode.CALCULATION_OUTPUT_LOG_CONTRADICTION,
         RejectionCode.CALCULATION_SOFTWARE_IS_WORKFLOW_TOOL,
         RejectionCode.CALCULATION_SOFTWARE_RELEASE_REQUIRED,
         RejectionCode.CANDIDATE_RIGHTS_BASIS_INCOMPATIBLE,
@@ -1092,6 +1094,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.CALCULATION_HANDLE_CONFLICT: frozenset({422}),
     RejectionCode.CALCULATION_INPUT_GEOMETRY_MISMATCH: frozenset({422}),
     RejectionCode.CALCULATION_KEY_UNDECLARED: frozenset({422}),
+    RejectionCode.CALCULATION_OUTPUT_LOG_CONTRADICTION: frozenset({422}),
     RejectionCode.CALCULATION_SOFTWARE_IS_WORKFLOW_TOOL: frozenset({422}),
     RejectionCode.CALCULATION_SOFTWARE_RELEASE_REQUIRED: frozenset({422}),
     RejectionCode.CANDIDATE_RIGHTS_BASIS_INCOMPATIBLE: frozenset({422}),

@@ -32,6 +32,7 @@ from app.db.models.common import (
     ImaginaryModeDisposition,
     IRCDirection,
     LegacyCompositeShape,
+    OutputLogAbsence,
     ParameterSource,
     ParameterStatementKind,
     PathCoordinateUnit,
@@ -313,6 +314,9 @@ class CalculationEvidenceProvenanceSummary(BaseModel):
     #: read as a version-1 declaration (withheld, never repaired).
     actual_protocol_declaration_state: Literal["absent", "valid", "unreadable"] = "absent"
     actual_protocol_declaration: ActualProtocolDeclaration | None = None
+    #: The depositor's statement that the program wrote no output log (``None``: nothing stated, which is not a
+    #: statement that a log exists). Provenance only: it changes no check or grade.
+    output_log_absence: OutputLogAbsence | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -1023,7 +1027,8 @@ class EffectiveSettingState(str, Enum):
     uploaded deck, else a value the depositor typed, asked for it (``requested_from`` says which).
     ``assumed_default``: the log neither reports nor echoes it, so the program's documented default is shown, labelled as
     assumed. It depends on the declared program, version and method and, for ORCA, the calculation type.
-    ``assumed_default_no_output_log``: the same, with no output log at all. ``not_stated``: nothing says, and no
+    ``assumed_default_no_output_log``: the same, with no output log at all. ``assumed_default_output_log_not_produced``:
+    the same, where the calculation states its program wrote no output log. ``not_stated``: nothing says, and no
     default is documented or the program or version is not declared.
     """
 
@@ -1031,6 +1036,7 @@ class EffectiveSettingState(str, Enum):
     requested = "requested"
     assumed_default = "assumed_default"
     assumed_default_no_output_log = "assumed_default_no_output_log"
+    assumed_default_output_log_not_produced = "assumed_default_output_log_not_produced"
     not_stated = "not_stated"
 
 

@@ -1566,6 +1566,45 @@ describe("CalculationDetailPage", () => {
         expect(ddFor(context, "Submission ref")).toBe("not recorded")
     })
 
+    const OUTPUT_LOG_PROVENANCE = {
+        has_result: true, converged: null,
+        geometry_validation_status: "not_present", scf_stability_status: "not_present",
+        submission_ref: null,
+    }
+
+    it("renders an Output log row when the calculation states its program wrote none", async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json({
+            record: mockRecord({ provenance: { ...OUTPUT_LOG_PROVENANCE, output_log_absence: "not_produced" } }),
+        })))
+        page()
+        await findLoaded("Frequency")
+        const context = screen.getByText("Submission ref").closest("dl") as HTMLElement
+        expect(ddFor(context, "Output log")).toBe("Not produced (depositor's statement)")
+    })
+
+    it("renders no Output log row when nothing is stated", async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json({
+            record: mockRecord({ provenance: { ...OUTPUT_LOG_PROVENANCE, output_log_absence: null } }),
+        })))
+        page()
+        await findLoaded("Frequency")
+        const context = screen.getByText("Submission ref").closest("dl") as HTMLElement
+        expect(() => ddFor(context, "Output log")).toThrow()
+    })
+
+    it("renders no Output log row for an assembled composite, which ran no program", async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json({
+            record: mockRecord({
+                provenance: { ...OUTPUT_LOG_PROVENANCE, output_log_absence: "not_produced" },
+                results: { kind: "composite", composite: { assembly: "assembled" } },
+            }),
+        })))
+        page()
+        await findLoaded("Frequency")
+        const context = screen.getByText("Submission ref").closest("dl") as HTMLElement
+        expect(() => ddFor(context, "Output log")).toThrow()
+    })
+
     // Item 2: the conformer block, when the archive links one.
     it("renders the conformer observation and group as links when the archive links a conformer observation", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json({

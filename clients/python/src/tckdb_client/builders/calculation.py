@@ -18,8 +18,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
-from tckdb_schemas.enums import SpinTreatment
+from tckdb_schemas.coded_error import CodedValidationError
+from tckdb_schemas.enums import OutputLogAbsence, SpinTreatment
 from tckdb_schemas.fragments.execution_environment import ExecutionEnvironmentManifestPayload
+from tckdb_schemas.output_log_absence import check_output_log_absence
 from tckdb_schemas.structure_declarations import ActualProtocolDeclaration
 
 from tckdb_client.builders.artifact import DEFAULT_ZSTD_LEVEL, Artifact
@@ -208,6 +210,10 @@ class Calculation:
     #: included corrections). A claim stored as made: left out, the server reads it as "not stated", never as a
     #: standard recipe or gas phase. Validated against the shared ``tckdb-schemas`` model.
     actual_protocol_declaration: ActualProtocolDeclaration | Mapping[str, Any] | None = None
+    #: Optional statement that the program wrote no native output log (``"not_produced"``). Left out, nothing is
+    #: stated. A calculation that states it cannot also carry an ``output_log`` artifact: the server refuses the pair
+    #: (``calculation_output_log_contradiction``), so the builder refuses it first. Provenance only.
+    output_log_absence: OutputLogAbsence | str | None = None
 
     # Result-block fields (one cluster per type).
     final_energy_hartree: float | None = None
@@ -274,6 +280,14 @@ class Calculation:
                 raise TCKDBBuilderValidationError(
                     "actual_protocol_declaration must be a valid version-1 actual protocol declaration."
                 ) from exc
+        if self.output_log_absence is not None:
+            try:
+                self.output_log_absence = OutputLogAbsence(self.output_log_absence)
+            except ValueError as exc:
+                raise TCKDBBuilderValidationError(
+                    f"output_log_absence must be one of {[v.value for v in OutputLogAbsence]}, "
+                    f"got {self.output_log_absence!r}."
+                ) from exc
         if self.n_steps is not None:
             n_steps = ensure_int(self.n_steps, field="n_steps")
             if n_steps < 0:
@@ -301,7 +315,19 @@ class Calculation:
                     f"artifacts[{i}] must be an Artifact builder, got "
                     f"{type(art).__name__}."
                 )
+        self._check_output_log_absence()
         self._validated = True
+
+    def _check_output_log_absence(self) -> None:
+        """Refuse a calculation that states its program wrote no output log and also carries one."""
+        try:
+            check_output_log_absence(
+                self.output_log_absence,
+                [art.kind for art in self.artifacts],
+                location="artifacts",
+            )
+        except CodedValidationError as exc:
+            raise TCKDBBuilderValidationError(f"{exc.code}: {exc.detail}") from exc
 
     # ----- Artifact attachment --------------------------------------
 
@@ -340,6 +366,11 @@ class Calculation:
             zstd_level=zstd_level,
         )
         self.artifacts.append(artifact)
+        try:
+            self._check_output_log_absence()
+        except TCKDBBuilderValidationError:
+            self.artifacts.pop()
+            raise
         return artifact
 
     # ----- Factories ------------------------------------------------
@@ -360,6 +391,7 @@ class Calculation:
         note: str | None = None,
         execution_environment: ExecutionEnvironmentManifestPayload | Mapping[str, Any] | None = None,
         actual_protocol_declaration: ActualProtocolDeclaration | Mapping[str, Any] | None = None,
+        output_log_absence: OutputLogAbsence | str | None = None,
     ) -> "Calculation":
         """Geometry-optimisation calculation.
 
@@ -379,6 +411,7 @@ class Calculation:
             note=note,
             execution_environment=execution_environment,
             actual_protocol_declaration=actual_protocol_declaration,
+            output_log_absence=output_log_absence,
             final_energy_hartree=final_energy_hartree,
             converged=converged,
             n_steps=n_steps,
@@ -401,6 +434,7 @@ class Calculation:
         note: str | None = None,
         execution_environment: ExecutionEnvironmentManifestPayload | Mapping[str, Any] | None = None,
         actual_protocol_declaration: ActualProtocolDeclaration | Mapping[str, Any] | None = None,
+        output_log_absence: OutputLogAbsence | str | None = None,
     ) -> "Calculation":
         """Harmonic-frequency calculation.
 
@@ -418,6 +452,7 @@ class Calculation:
             note=note,
             execution_environment=execution_environment,
             actual_protocol_declaration=actual_protocol_declaration,
+            output_log_absence=output_log_absence,
             frequencies_cm1=(
                 list(frequencies_cm1) if frequencies_cm1 is not None else None
             ),
@@ -440,6 +475,7 @@ class Calculation:
         note: str | None = None,
         execution_environment: ExecutionEnvironmentManifestPayload | Mapping[str, Any] | None = None,
         actual_protocol_declaration: ActualProtocolDeclaration | Mapping[str, Any] | None = None,
+        output_log_absence: OutputLogAbsence | str | None = None,
     ) -> "Calculation":
         """Single-point energy calculation.
 
@@ -457,6 +493,7 @@ class Calculation:
             note=note,
             execution_environment=execution_environment,
             actual_protocol_declaration=actual_protocol_declaration,
+            output_log_absence=output_log_absence,
             electronic_energy_hartree=electronic_energy_hartree,
         )
 

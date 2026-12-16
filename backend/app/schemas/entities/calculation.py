@@ -29,6 +29,7 @@ from app.db.models.common import (
     CoordinateUnit,
     HessianSource,
     IRCDirection,
+    OutputLogAbsence,
     ParameterSource,
     PathCoordinateUnit,
     PathSearchMethod,
@@ -86,6 +87,8 @@ class CalculationCreateResolved(CalculationOwnerRequiredMixin, SchemaBase):
     execution_environment_manifest_id: int | None = None
     #: Stored form of the declared actual protocol (``None`` is SQL NULL: not stated).
     actual_protocol_declaration: dict | None = None
+    #: The depositor's statement that the program wrote no output log (``None``: not stated).
+    output_log_absence: OutputLogAbsence | None = None
 
 
 class CalculationUpdate(SchemaBase):
@@ -110,6 +113,8 @@ class CalculationRead(TimestampedReadSchema):
     lot_id: int | None = None
 
     literature_id: int | None = None
+    #: The depositor's statement that the program wrote no output log (``None``: not stated).
+    output_log_absence: OutputLogAbsence | None = None
 
 
 class CalculationInputGeometryBase(BaseModel):
