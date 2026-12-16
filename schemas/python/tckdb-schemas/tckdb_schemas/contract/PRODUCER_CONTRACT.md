@@ -242,6 +242,18 @@ The `software` and `observed_software` values a warning context may hold gain `p
 
 No schema, refusal code or warning code changed. The server now reads from a PySCF output log its version, charge and multiplicity, level of theory, reported settings and starting geometry, and the energy of a log that is one converged SCF run. It does not read a Hessian, a convergence verdict, a termination, a failure kind or frequencies from it, and `output_log_not_fully_read` names `hessian` for a PySCF frequency calculation.
 
+### 0.221.0 - The method comparison keys ship in tckdb-schemas
+
+No schema shape changed. New module `tckdb_schemas.method_keys` holds the rule for when two spellings of a method name are the same method, so a producer reading a route, keyword line or input deck computes the keys the server compares under (the module docstring states the rule).
+
+- `method_comparison_keys(name, dispersions=frozenset()) -> set[str]`: every key a method name is compared under; two names are the same method when their key sets intersect.
+- `strip_core_option(name)`: drops a trailing core-correlation option (`(FC)` or `(Full)`).
+- `NOT_SPIN_PREFIXED`, `REFITTED_DISPERSION_FUNCTIONALS`, and the read-only `METHOD_ALIASES` and `DISPERSION_SUFFIX_STATED`.
+- `ROCBS-QB3` is no longer compared as `CBS-QB3`: it is a different recipe.
+- Refitted dispersion functionals (`wB97X-D3`, `wB97M-D3BJ`, `B97-D3`, the DSD and revDSD double hybrids) are no longer compared as their base functional when the dispersion is stated apart; `B3LYP-D3BJ` with `D3BJ` stated apart is still `B3LYP`.
+
+The server's method warning and job binding use the same function. No migration and no new environment variable.
+
 ### 0.220.0 - A calculation can state its program wrote no output log
 
 A calculation can state that its program wrote no native output log, as distinct from a log that exists and was not attached. New optional field `output_log_absence` on every calculation shape (`CalculationPayload` and so the conformer, transition-state and primitive payloads, `CalculationIn` of the computed-reaction and network bundles, and `CalculationInBundle`), typed by the new closed enum `OutputLogAbsence` with the one value `not_produced`. Omitted means no statement, which is today's behaviour and is not read as "a log exists".
@@ -274,10 +286,6 @@ An item a method needs and the record leaves out is accepted with a warning (`ki
 ### 0.218.0 - 2026-12-15
 
 No schema shape changed. TeraChem output logs (banner `TeraChem v`, as in `TeraChem v1.9-2018.07-dev`) are accepted as `output_log`; nothing is read from them, so a stored one earns `output_log_not_fully_read` with `program` `terachem`. `OUTPUT_LOG_SIGNATURES` and `OUTPUT_LOG_PROGRAMS` gain `terachem`, last in table order, and `context.supported` of `output_log_signature_unrecognized` lists `terachem`. No migration and no new environment variable.
-
-### 0.217.0 - 2026-12-15
-
-New module `tckdb_schemas.selection_ordering`: the closed rule vocabulary of a stored selection ordering (`RULE_VOCABULARY_NAME`, `RULE_VOCABULARY_VERSION`), `OrderingRules` with the rules `ReviewRankRule`, `MethodGroupRule` and `DepositedAtRule`, the `MethodGroup` and `OrderingGroupKey` enums, and `canonical_json` and `rules_digest`. A rule list holds one to eight rules, each kind at most once, and a `method_group` rule places every key in exactly one tier; there is no rule that reads an id. No wire schema of an upload changed. No migration and no new environment variable.
 
 ## Every producer route
 

@@ -357,14 +357,11 @@ def test_family_and_rung_are_never_an_order_key_a_tie_break_or_a_select_default(
         # Classifies an energy level into a method group. The outlier check reads it for a tolerance and a stored
         # selection ordering's method_group rule reads it to place a record in a tier; the family decides no order.
         "services/method_groups.py",
-        # Asks only whether a stripped prefix or suffix leaves a known method name (a membership test); it filters
-        # and orders nothing.
         # Asks one yes/no question: is the declared method a wavefunction or multireference method, so that a
         # one-electron Hartree-Fock energy may stand for it. A validation gate; it filters, orders and selects no records.
         "services/calculation_levels.py",
         # Checks that a catalogue seed entry names a member of the family enum; it filters and orders nothing.
         "services/method_catalogue_seed.py",
-        "services/parameter_reconciliation.py",
         # Asks whether a Q-Chem EXCHANGE/CORRELATION pair names a method it can read (declines double hybrids);
         # it filters and orders no records.
         "services/qchem_parameter_parser.py",

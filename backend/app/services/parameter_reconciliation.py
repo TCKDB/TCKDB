@@ -24,7 +24,7 @@ Three checks, all non-blocking: each earns a deposit warning built from a code a
 3. **Method and basis** (:func:`level_of_theory_warnings`). The method and basis the parser read from the
    route line or keyword line are compared with the declared level of theory through the same identity
    keys the level of theory is deduplicated by, plus the two spellings the route line adds (a spin prefix,
-   a frozen-core option on the method). The typed method qualifiers of the level (relativistic Hamiltonian,
+   a core-correlation option on the method, ``(FC)`` or ``(Full)``). The typed method qualifiers of the level (relativistic Hamiltonian,
    PNO truncation, RI approximation, core treatment) are compared with the parameter of the same meaning by
    :func:`level_of_theory_qualifier_warnings`, under the same warning code.
 
@@ -61,11 +61,11 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tckdb_schemas.enums import HessianMethod
+from tckdb_schemas.method_keys import method_comparison_keys, strip_core_option
 from tckdb_schemas.program_default_settings import display_major_version
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.chemistry.basis_set_names import basis_identity_key
-from app.chemistry.method_families import CLASSIFICATION
 from app.chemistry.method_names import method_identity_key
 from app.db.models.calculation import Calculation, CalculationParameter, CalculationParameterVocab
 from app.db.models.common import ArtifactKind, ParameterSource, ParameterStatementKind
@@ -291,70 +291,12 @@ def declared_parameter_warnings(
 # method and basis
 # ---------------------------------------------------------------------------
 
-_SPIN_PREFIXES = ("ro", "u", "r")
 _BASIS_POLARISATION = (("(d,p)", "**"), ("(d)", "*"))
 #: Basis tokens that name no basis set (a general-basis block follows).
 _NO_BASIS = frozenset({"gen", "genecp", "chkbasis", "read"})
 #: A bare reference method named beside a correlated one (``DLPNO-CCSD(T)-F12`` with its ``HF``) says nothing about
 #: the level, and a program's H-atom deck may swap the correlated method for it; it counts only when it is alone.
 _REFERENCE_ONLY = frozenset({"hf", "uhf", "rhf", "rohf"})
-_METHOD_ALIASES = {"pbe1pbe": "pbe0"}
-_DISPERSION_SUFFIX = re.compile(r"^(.+)-(d2|d3|d3bj|d3zero|d4)$")
-#: The dispersion a method-name suffix stands for (a bare ``D3`` is either damping, by program).
-_SUFFIX_DISPERSION = {
-    "d2": {"d2"},
-    "d3": {"d3_bj", "d3_zero"},
-    "d3bj": {"d3_bj"},
-    "d3zero": {"d3_zero"},
-    "d4": {"d4"},
-}
-#: Functionals whose names merely start with ``r`` or ``u`` (method-family table, ``method_families``): not a spin
-#: prefix on a shorter method, so ``RPBE`` is not ``PBE`` and ``R2SCAN`` is not ``2SCAN``.
-_NOT_SPIN_PREFIXED = frozenset(
-    {
-        "r2scan", "r2scan-3c", "r2scan0", "r2scan50", "r2scanh", "rscan", "revpbe", "revpbe0", "revtpss", "revtpssh",
-        "revdsd-pbep86", "revdsd-pbepbe", "rpbe", "rs2", "rs2c", "rs3", "rasscf", "rm1", "reaxff", "uff",
-    }
-)
-
-
-def _strip_options(method: str) -> str:
-    """``CCSD(T,Full)`` -> ``CCSD(T)``; ``MP2(FC)`` -> ``MP2``: drop a trailing core option from the method."""
-    lowered = method.strip().lower()
-    lowered = re.sub(r",(full|fc|frozencore)\)$", ")", lowered)
-    return re.sub(r"\((full|fc|frozencore)\)$", "", lowered)
-
-
-def _is_known_method(key: str) -> bool:
-    return method_identity_key(key) in CLASSIFICATION
-
-
-def _method_keys(method: str, dispersions: frozenset[str] = frozenset()) -> set[str]:
-    """Every spelling a method can be compared under: its identity key and the forms a route or keyword line adds.
-
-    A frozen-core option, a spin prefix (``U``/``R``/``RO``), an RI prefix or suffix (``RI-MP2``, ``CCSD(T)-F12/RI``),
-    a dispersion suffix and ``PBE1PBE`` for ``PBE0``. A prefix or suffix is stripped only when what is left is a
-    known method (the method-family table), the full name is not itself a functional that merely starts that way
-    (``RPBE``), and, for a dispersion suffix, the artifact states that dispersion apart (``B3LYP-D3BJ`` against a deck
-    with ``B3LYP`` and ``D3BJ``): ``wB97X-D3`` is not ``wB97X``, and ``B97-D3`` is not ``B97``.
-    """
-    keys = {method_identity_key(method), method_identity_key(_strip_options(method))}
-    for _ in range(3):
-        for key in list(keys):
-            keys.add(re.sub(r"/ri(-f12)?$", "", key))
-            if key.startswith("ri-") and _is_known_method(key[3:]):
-                keys.add(key[3:])
-            suffix = _DISPERSION_SUFFIX.match(key)
-            if suffix and _SUFFIX_DISPERSION[suffix.group(2)] & dispersions and _is_known_method(suffix.group(1)):
-                keys.add(method_identity_key(suffix.group(1)))
-            if key not in _NOT_SPIN_PREFIXED:
-                for prefix in _SPIN_PREFIXES:
-                    if key.startswith(prefix) and _is_known_method(key[len(prefix):]):
-                        keys.add(method_identity_key(key[len(prefix):]))
-                        break
-            if key in _METHOD_ALIASES:
-                keys.add(_METHOD_ALIASES[key])
-    return keys
 
 
 def _basis_key(basis: str | None) -> str | None:
@@ -368,8 +310,8 @@ def _basis_key(basis: str | None) -> str | None:
 
 
 def declared_method_keys(method: str) -> set[str]:
-    """Every form a declared method is compared under (see ``_method_keys``)."""
-    return _method_keys(method)
+    """Every form a declared method is compared under (see :func:`tckdb_schemas.method_keys.method_comparison_keys`)."""
+    return method_comparison_keys(method)
 
 
 def _program_method_keys(keys: set[str], program: str | None) -> set[str]:
@@ -415,7 +357,7 @@ def _declared_open_shell_variant(lot) -> str | None:
     The amplitude variant (``UCCSD(T)``, ``RCCSD(T)``) is part of the method name. ``spin_treatment`` names the SCF
     reference instead, so it states no variant.
     """
-    key = method_identity_key(_strip_options(lot.method or ""))
+    key = method_identity_key(strip_core_option(lot.method or ""))
     if key[:1] in ("u", "r") and key[1:].startswith("ccsd"):
         return key[0]
     return None
@@ -527,7 +469,7 @@ def gaussian_job_binding(
         if not found:
             continue
         pairs, dispersions = _route_canonical(routes[0])
-        if not (_method_keys(lot.method, dispersions) & _method_keys(found["method"], dispersions)):
+        if not (method_comparison_keys(lot.method, dispersions) & method_comparison_keys(found["method"], dispersions)):
             continue
         basis = found["basis"]
         if lot.basis and basis.strip().lower() not in _NO_BASIS and _basis_key(lot.basis) != _basis_key(basis):
@@ -588,7 +530,7 @@ def qchem_job_binding(calculation: Calculation, text: str) -> JobBinding:
     if lot is None or not lot.method:
         return JobBinding(None, "no_level_declared")
     calc_type = getattr(calculation.type, "value", calculation.type)
-    declared_keys = _program_method_keys(_method_keys(lot.method), "qchem")
+    declared_keys = _program_method_keys(method_comparison_keys(lot.method), "qchem")
     of_type = 0
     matches = []
     for job in jobs:
@@ -600,7 +542,7 @@ def qchem_job_binding(calculation: Calculation, text: str) -> JobBinding:
         (level,) = parse_method_basis_jobs(job) or [None]
         if level is None or not level["methods"]:
             continue
-        if not any(declared_keys & _program_method_keys(_method_keys(m), "qchem") for m in level["methods"]):
+        if not any(declared_keys & _program_method_keys(method_comparison_keys(m), "qchem") for m in level["methods"]):
             continue
         basis = level["basis"]
         if lot.basis and basis and basis.strip().lower() not in _NO_BASIS and _basis_key(lot.basis) != _basis_key(basis):
@@ -657,7 +599,9 @@ def level_of_theory_warnings(
     all_jobs = _jobs(method_basis, jobs)
 
     stated_dispersions = frozenset(dispersions)
-    declared_keys = _program_method_keys(_method_keys(lot.method, stated_dispersions), declared) if lot.method else set()
+    declared_keys = (
+        _program_method_keys(method_comparison_keys(lot.method, stated_dispersions), declared) if lot.method else set()
+    )
 
     def method_ok(job: dict) -> bool:
         methods = _effective_methods(job.get("methods") or [])
@@ -665,7 +609,11 @@ def level_of_theory_warnings(
         ran = job.get("open_shell_variant")
         if ran and declared_keys and _declared_open_shell_variant(lot) not in (None, ran):
             return False
-        return not methods or not declared_keys or any(declared_keys & _method_keys(m, stated_dispersions) for m in methods)
+        return (
+            not methods
+            or not declared_keys
+            or any(declared_keys & method_comparison_keys(m, stated_dispersions) for m in methods)
+        )
 
     def basis_ok(job: dict) -> bool:
         basis = job.get("basis")
@@ -728,11 +676,11 @@ _QUALIFIER_PARAMETERS = {
 
 def _job_fits_level(lot, job: dict, dispersions: frozenset[str]) -> bool:
     """Whether one job of a multi-job artifact is the declared level (the method and basis checks, per job)."""
-    declared_keys = _method_keys(lot.method, dispersions) if lot.method else set()
+    declared_keys = method_comparison_keys(lot.method, dispersions) if lot.method else set()
     methods = _effective_methods(job.get("methods") or [])
     # A job that names no method (a ``NoRI`` continuation, a ``Geom=Check`` step) is not a job of this level: it
     # would otherwise inherit whatever the declared level says.
-    if declared_keys and not any(declared_keys & _method_keys(m, dispersions) for m in methods):
+    if declared_keys and not any(declared_keys & method_comparison_keys(m, dispersions) for m in methods):
         return False
     basis = job.get("basis")
     if basis and lot.basis and basis.strip().lower() not in _NO_BASIS and _basis_key(lot.basis) != _basis_key(basis):
