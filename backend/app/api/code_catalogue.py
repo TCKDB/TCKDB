@@ -1540,9 +1540,10 @@ CATALOGUE: tuple[ApiCode, ...] = (
             shape=Shape.relationship,
             note=(
                 "A format that holds one record per species or reaction (CHEMKIN) was asked to export subjects "
-                "with several candidate records and was not told which. The exporter never picks. "
+                "with several candidate records and was not told which. The exporter never picks on its own. "
                 "context.ambiguous names each subject with its candidate refs; context.resolve_with lists the "
-                "ways out (filters, select endpoint, explicit refs)."
+                "ways out (filters, select endpoint, explicit refs). When the request named a stored ordering "
+                "for thermo and the first tier of a species tied, its entry also carries tied_refs and ordering."
             )),
     ApiCode("export_seed_empty", 422, Surface.message_prefix,
             "backend/app/services/scientific_read/export.py"),

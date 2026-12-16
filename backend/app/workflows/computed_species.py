@@ -141,6 +141,7 @@ from app.services.statmech_declaration_resolution import persist_statmech_model_
 from app.services.statmech_resolution import (
     assert_statmech_role_compatible,
     collect_frequency_scale_factor_software_mismatch_warnings,
+    collect_statmech_external_symmetry_warnings,
 )
 from app.services.structure_determination_resolution import DeterminationOwner, persist_structure_determinations
 from app.services.thermo_declaration_resolution import (
@@ -1547,5 +1548,6 @@ def _persist_statmech_block(
                 session, [statmech.id]
             )
         )
+        warnings.extend(collect_statmech_external_symmetry_warnings(session, [statmech.id]))
 
     return statmech

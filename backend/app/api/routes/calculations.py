@@ -91,7 +91,12 @@ from app.services.artifact_persistence import (
     link_artifacts_to_deposit_submission,
     persist_artifact_batch,
 )
-from app.services.artifact_warning_recheck import recheck_calculation_warnings, recheck_output_log_coverage
+from app.services.artifact_warning_recheck import (
+    recheck_calculation_warnings,
+    recheck_output_log_coverage,
+    statmech_external_symmetry_findings,
+    store_statmech_external_symmetry,
+)
 from app.services.calculation_parameter_extraction import (
     inputs_first,
     try_extract_parameters_from_artifact_upload,
@@ -108,6 +113,7 @@ from app.services.input_geometry_extraction import (
     try_extract_input_geometry_from_artifact_upload,
 )
 from app.services.output_log_coverage import try_earlier_output_logs
+from app.services.point_group_extraction import try_note_point_group_from_output_upload
 from app.services.public_refs import PREFIXES
 from app.services.record_review import RecordRef
 from app.services.scientific_read.handles import (
@@ -860,6 +866,8 @@ def upload_calculation_artifacts(
         # yields its true starting geometry, when none is on file yet or the
         # one on file only duplicates the output (see the module docstring).
         try_extract_input_geometry_from_artifact_upload(session, calculation, art_in)
+        # The full point group a log prints is kept for the statmech records that cite this calculation.
+        try_note_point_group_from_output_upload(session, calculation, art_in)
 
     # Output logs also carry the program's version banner; a version the
     # declared release lacked re-points the calculation. Once per
@@ -869,6 +877,11 @@ def upload_calculation_artifacts(
     )
     if software_warning is not None:
         warnings.append(software_warning)
+
+    # Statmech records that cite this calculation are checked against the point group the new log printed. Found
+    # here, before the calculation's own warnings are stored (that store forgets the session's notes), and stored on
+    # the statmech records after it, so they are never placed on the calculation.
+    statmech_findings = statmech_external_symmetry_findings(session, calc_pk)
 
     # Stored beside the calculation, under the submission it joined when it joined one; with no live submission to join
     # the rows name the calculation alone, so a warning is never dropped. No marker row: this is not a re-check of the
@@ -882,6 +895,8 @@ def upload_calculation_artifacts(
             mark_checked=False,
             written_by=current_user.id,
         )
+
+    warnings.extend(store_statmech_external_symmetry(session, statmech_findings, written_by=current_user.id))
 
     # Re-run the file-dependent checks; retirements commit or roll back with the attach.
     warnings.extend(

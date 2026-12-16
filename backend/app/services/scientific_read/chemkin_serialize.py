@@ -133,8 +133,13 @@ def _fits_the_card_fields(counts: dict[str, int]) -> bool:
     )
 
 
-def _chemkin_thermo_reasons(sr, selected, comp) -> list[str]:
+def chemkin_thermo_incompatibilities(selected) -> list[str]:
+    """Reasons a selected thermo cannot be written as a CHEMKIN NASA-7 card; empty when it can."""
     return thermo_chemkin_incompatibilities(selected.thermo, selected.nasa)
+
+
+def _chemkin_thermo_reasons(sr, selected, comp) -> list[str]:
+    return chemkin_thermo_incompatibilities(selected)
 
 
 # ---------------------------------------------------------------------------
@@ -630,6 +635,7 @@ __all__ = [
     "CODE_EXPORT_NO_REACTION_DIRECTION",
     "ChemkinExport",
     "ChemkinOptions",
+    "chemkin_thermo_incompatibilities",
     "refuse_export_without_reaction_line",
     "serialize_chemkin",
     "structure_comment",

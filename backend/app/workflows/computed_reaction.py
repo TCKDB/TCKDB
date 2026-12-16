@@ -151,6 +151,7 @@ from app.services.local_key_resolution import (
 )
 from app.services.monatomic import statmech_subject_is_polyatomic
 from app.services.output_log_coverage import try_output_log_coverage_warning
+from app.services.point_group_extraction import try_note_point_group_from_output_upload
 from app.services.provenance_warnings import (
     NOT_APPLICABLE,
     collect_provenance_warnings,
@@ -185,6 +186,7 @@ from app.services.statmech_declaration_resolution import persist_statmech_model_
 from app.services.statmech_resolution import (
     assert_statmech_role_compatible,
     collect_frequency_scale_factor_software_mismatch_warnings,
+    collect_statmech_external_symmetry_warnings,
 )
 from app.services.structure_determination_resolution import DeterminationOwner, persist_structure_determinations
 from app.services.thermo_declaration_resolution import (
@@ -335,6 +337,7 @@ def _persist_calculation_unattributed(
                     calculation, artifact_in
                 )
             )
+        try_note_point_group_from_output_upload(session, calculation, artifact_in)
 
     if read_warnings is not None and sp_energy_warnings is not None:
         sp_energy_warnings.extend(read_warnings)
@@ -2382,6 +2385,7 @@ def persist_computed_reaction_upload(
             session, statmech_ids
         )
     )
+    sp_energy_warnings.extend(collect_statmech_external_symmetry_warnings(session, statmech_ids))
 
     return {
         "reaction_entry_id": canonical_reaction_entry.id,

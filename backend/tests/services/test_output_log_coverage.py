@@ -22,6 +22,7 @@ from app.services import (
 from app.services.artifact_storage import OUTPUT_LOG_SIGNATURES
 from app.services.ess_software_detection import SoftwareName, detect_software_from_text
 from app.services.input_geometry_extraction import extract_input_geometry
+from app.services.point_group_extraction import parse_full_point_group
 from app.services.software_banner_extraction import VERSION_PARSERS
 from app.services.sp_energy_reconciliation import parse_sp_energy_from_log
 
@@ -138,5 +139,24 @@ def test_level_of_theory_check_row_matches_the_checked_programs() -> None:
     assert checked == _programs_reading("level_of_theory_check")
 
 
-def test_the_pyscf_row_reads_everything_but_the_hessian() -> None:
-    assert OUTPUT_LOG_READ_BY_PROGRAM["pyscf"] == set(OUTPUT_LOG_READS) - {"hessian"}
+def test_point_group_row_matches_the_reader_dispatch() -> None:
+    """A program reads the point group only where its log prints the full group; Molpro and ORCA print an Abelian or
+    D2h-reduced group, which says nothing about the symmetry number."""
+    printed = {
+        "gaussian": " Full point group                 TD      NOp  24\n",
+        "qchem": " Molecular Point Group                 Td    NOp = 24\n",
+        "molpro": " Point group  C2v\n",
+        "orca": "Point Group:  C2v, Symmetry Number:   1\n",
+        "psi4": "    Full point group: C2v\n",
+        "xtb": " Full point group TD\n",
+    }
+    wired = {
+        program
+        for program in DETECTED
+        if parse_full_point_group(BANNER[program] + printed.get(program, "")) is not None
+    }
+    assert wired == _programs_reading("point_group") == {"gaussian", "qchem"}
+
+
+def test_the_pyscf_row_reads_everything_but_the_hessian_and_the_point_group() -> None:
+    assert OUTPUT_LOG_READ_BY_PROGRAM["pyscf"] == set(OUTPUT_LOG_READS) - {"hessian", "point_group"}

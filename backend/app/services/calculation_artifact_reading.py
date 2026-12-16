@@ -19,6 +19,7 @@ from app.services.charge_multiplicity_extraction import try_reconcile_charge_mul
 from app.services.hessian_extraction import try_extract_hessian_from_artifact_upload
 from app.services.input_geometry_extraction import try_extract_input_geometry_from_artifact_upload
 from app.services.output_log_coverage import try_output_log_coverage_warning
+from app.services.point_group_extraction import try_note_point_group_from_output_upload
 from app.services.software_banner_extraction import try_reconcile_software_from_output_uploads
 from app.services.sp_energy_extraction import try_reconcile_sp_energy_from_output_upload
 
@@ -53,6 +54,7 @@ def read_uploaded_calculation_artifacts(
         if hessian_warning is not None:
             warnings.append(hessian_warning)
         try_extract_input_geometry_from_artifact_upload(session, calculation, artifact_in)
+        try_note_point_group_from_output_upload(session, calculation, artifact_in)
     software_warning = try_reconcile_software_from_output_uploads(session, calculation, artifacts)
     if software_warning is not None:
         warnings.append(software_warning)

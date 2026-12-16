@@ -238,6 +238,10 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 No schema shape, refusal code or warning code changed. A frequency whose conformer's primary optimisation states `constraints` is not judged against the declared species-entry kind (`n_imag_contradicts_minimum` and the other kind findings); `hessian_method_refined` is still raised. New in `tckdb_schemas.bundle_source_rules`: `is_constrained_primary`, `anchored_calculations_by_conformer_key`, `minimum_rule_exempt_conformer_keys`, `minimum_rule_exempt_calculation_keys`.
 
+### 0.230.0 - The external symmetry number is checked against the output log
+
+New module `tckdb_schemas.symmetry_number`: `external_symmetry_warnings` returns the advisory warning `statmech_external_symmetry_disagrees_with_output_log` when a statmech's external symmetry number differs from the one its output log's full point group implies. `OUTPUT_LOG_NOT_READ` gains `point_group`. No schema shape changed, no migration and no new environment variable.
+
 ### 0.229.0 - A producer can count the scans that turn a delocalised bond
 
 No schema shape changed, no rotor count changed and the server's thermo-target rule and verdicts are the same. `tckdb_schemas.chemistry` exports four functions so a producer works out `RotorFacts.delocalised_scans` the way TCKDB reads a bond, instead of reimplementing the rotor rule.
@@ -264,18 +268,6 @@ The program detector recognises a PySCF output log: `detect_software_from_text` 
 The `software` and `observed_software` values a warning context may hold gain `pyscf`, so a charge, multiplicity, level-of-theory or software warning raised for a PySCF log can be built.
 
 No schema, refusal code or warning code changed. The server now reads from a PySCF output log its version, charge and multiplicity, level of theory, reported settings and starting geometry, and the energy of a log that is one converged SCF run. It does not read a Hessian, a convergence verdict, a termination, a failure kind or frequencies from it, and `output_log_not_fully_read` names `hessian` for a PySCF frequency calculation.
-
-### 0.221.0 - The method comparison keys ship in tckdb-schemas
-
-No schema shape changed. New module `tckdb_schemas.method_keys` holds the rule for when two spellings of a method name are the same method, so a producer reading a route, keyword line or input deck computes the keys the server compares under (the module docstring states the rule).
-
-- `method_comparison_keys(name, dispersions=frozenset()) -> set[str]`: every key a method name is compared under; two names are the same method when their key sets intersect.
-- `strip_core_option(name)`: drops a trailing core-correlation option (`(FC)` or `(Full)`).
-- `NOT_SPIN_PREFIXED`, `REFITTED_DISPERSION_FUNCTIONALS`, and the read-only `METHOD_ALIASES` and `DISPERSION_SUFFIX_STATED`.
-- `ROCBS-QB3` is no longer compared as `CBS-QB3`: it is a different recipe.
-- Refitted dispersion functionals (`wB97X-D3`, `wB97M-D3BJ`, `B97-D3`, the DSD and revDSD double hybrids) are no longer compared as their base functional when the dispersion is stated apart; `B3LYP-D3BJ` with `D3BJ` stated apart is still `B3LYP`.
-
-The server's method warning and job binding use the same function. No migration and no new environment variable.
 
 ## Every producer route
 
@@ -844,6 +836,16 @@ The frequency scale factor a statmech record applies was derived for the program
 
 If your chemistry is legitimate: The deposit is accepted; confirm the choice, or attach a factor derived for that program.
 
+<a id="k-collect-statmech-external-symmetry-findings"></a>
+
+### `collect_statmech_external_symmetry_findings`
+
+`app.services.statmech_resolution:collect_statmech_external_symmetry_findings`. warn; codes `statmech_external_symmetry_disagrees_with_output_log` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+
+A statmech record's external symmetry number is compared with the rotational symmetry number implied by the full point group a Gaussian or Q-Chem log prints for the frequency calculation it cites (the optimisation calculation when it cites none); a record that disagrees is accepted and flagged, and a log with no full point group, a single atom or an unstated number is not judged.
+
+If your chemistry is legitimate: The deposit is accepted; correct the symmetry number, or confirm it where the program found lower symmetry.
+
 <a id="k-app-services-structure-determination-resolution-mismatch"></a>
 
 ### `_mismatch`
@@ -963,6 +965,14 @@ If your chemistry is legitimate: The deposit is accepted; record finite_differen
   If your chemistry is legitimate: None; the check only warns.
 - **warn; codes `minimum_imaginary_modes_below_tau` (advisory check flag, not a refusal code), `transition_state_extra_imaginary_modes_below_tau` (advisory check flag, not a refusal code), `transition_state_extra_imaginary_mode_above_tau` (advisory check flag, not a refusal code), `transition_state_extra_imaginary_modes_not_assessable` (advisory check flag, not a refusal code).** An imaginary mode other than a transition state's reaction coordinate, or any imaginary mode on a declared minimum, is judged by magnitude against the tolerance of the protocol that produced it.
   If your chemistry is legitimate: None; the check never refuses.
+
+<a id="k-external-symmetry-warnings"></a>
+
+### `external_symmetry_warnings`
+
+`tckdb_schemas.symmetry_number:external_symmetry_warnings`. warn; codes `statmech_external_symmetry_disagrees_with_output_log` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+
+Same check as [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings).
 
 <a id="k-declared-by-record-error"></a>
 
@@ -2040,6 +2050,7 @@ Nested models (113; fields and rules in the [model reference](#model-reference))
 - [`_mismatch`](#k-app-services-statmech-declaration-resolution-mismatch) (block)
 - [`assert_statmech_role_compatible`](#k-assert-statmech-role-compatible) (block)
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
+- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
 - [`_mismatch`](#k-app-services-structure-determination-resolution-mismatch) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
 - [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
@@ -2052,6 +2063,7 @@ Nested models (113; fields and rules in the [model reference](#model-reference))
 - **`tckdb_schemas.barrierless_symmetry:barrierless_symmetry_warnings`** (reached from `POST /api/v1/uploads/computed-reaction`; warn; `kinetics_barrierless_symmetry_factor_mismatch`): The symmetry factor given to the master-equation program for a VRC-TST or phase-space-theory rate is the product of the symmetry numbers of the fragments (with the facet term for VRC-TST), or that product divided by the dynamical correction factor, within a relative tolerance of 0.001; a rate whose factor is neither is accepted and flagged.
 - [`assert_composite_total_recomputes`](#k-assert-composite-total-recomputes) (block)
 - [`enthalpy_reference_error`](#k-enthalpy-reference-error) (marked rule; reached from `POST /api/v1/uploads/computed-reaction`)
+- [`external_symmetry_warnings`](#k-external-symmetry-warnings) (warn)
 - [`_declared_by_record_error`](#k-declared-by-record-error) (block)
 - [`thermo_declaration_error`](#k-thermo-declaration-error) (marked rule; reached from `POST /api/v1/uploads/computed-reaction`)
 
@@ -2300,6 +2312,7 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [`_mismatch`](#k-app-services-statmech-declaration-resolution-mismatch) (block)
 - [`assert_statmech_role_compatible`](#k-assert-statmech-role-compatible) (block)
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
+- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
 - [`_mismatch`](#k-app-services-structure-determination-resolution-mismatch) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
 - [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
@@ -2312,6 +2325,7 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [`enthalpy_reference_error`](#k-enthalpy-reference-error) (marked rule; reached from `POST /api/v1/uploads/computed-species`)
 - [`_refinement_findings`](#k-refinement-findings) (warn)
 - [`evaluate_species_entry_frequency`](#k-evaluate-species-entry-frequency) (block/warn)
+- [`external_symmetry_warnings`](#k-external-symmetry-warnings) (warn)
 - [`_declared_by_record_error`](#k-declared-by-record-error) (block)
 - [`thermo_declaration_error`](#k-thermo-declaration-error) (marked rule; reached from `POST /api/v1/uploads/computed-species`)
 
@@ -3152,6 +3166,7 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 - [`_mismatch`](#k-app-services-statmech-declaration-resolution-mismatch) (block)
 - [`assert_statmech_role_compatible`](#k-assert-statmech-role-compatible) (block)
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
+- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
 - [`_assert_energy_sources_are_comparable`](#k-assert-energy-sources-are-comparable) (block)
 - [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence) (warn/block)
 - [`collect_wavefunction_reliability_warnings`](#k-collect-wavefunction-reliability-warnings) (warn)
@@ -3160,6 +3175,7 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 - **`app.workflows.network_pdep:refuse_well_not_single_species`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_well_not_single_species`): A state of kind well is exactly one species with coefficient 1.
 - [`assert_composite_total_recomputes`](#k-assert-composite-total-recomputes) (block)
 - **`tckdb_schemas.fragments.reaction_atom_map:ReactionAtomMapIn.validate_inferred_names_its_algorithm`** (reached from `POST /api/v1/uploads/networks/pdep`; structural; `atom_map_inferred_requires_note`): An atom map records whether a human asserted it or an algorithm produced it, an inferred map names the algorithm, and neither attribution can be changed afterwards.
+- [`external_symmetry_warnings`](#k-external-symmetry-warnings) (warn)
 
 ### Refusal codes this surface can return
 
@@ -4675,6 +4691,8 @@ Nested models (1; fields and rules in the [model reference](#model-reference)):
 - [`merge_artifact_observations`](#k-merge-artifact-observations) (warn)
 - [`reported_setting_warnings`](#k-reported-setting-warnings) (warn)
 - [`reconcile_sp_energy`](#k-reconcile-sp-energy) (warn)
+- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
+- [`external_symmetry_warnings`](#k-external-symmetry-warnings) (warn)
 
 ### Refusal codes this surface can return
 

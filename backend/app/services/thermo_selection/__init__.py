@@ -16,7 +16,7 @@ from app.services.thermo_selection.models import (
     H298Selection,
     Outcome,
 )
-from app.services.thermo_selection.service import select_h298
+from app.services.thermo_selection.service import OrderedCandidates, order_candidates, select_h298
 
 __all__ = [
     "MAX_CANDIDATES",
@@ -26,8 +26,10 @@ __all__ = [
     "CandidateAssessment",
     "H298Request",
     "H298Selection",
+    "OrderedCandidates",
     "Outcome",
     "ReplayError",
+    "order_candidates",
     "replay_decision",
     "replay_matches",
     "select_h298",

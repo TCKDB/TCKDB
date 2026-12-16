@@ -1,8 +1,10 @@
 """Bulk-export endpoints.
 
-Five curator-gated, streaming exports over the scientific surface. None of them picks a record: the many-record
-formats export every qualifying record, and the mechanism formats (CHEMKIN and Cantera YAML, one record per
-species/reaction) take the records the request names or refuse (``export_selection_ambiguous``).
+Five curator-gated, streaming exports over the scientific surface. None of them picks a record on its own: the
+many-record formats export every qualifying record, and the mechanism formats (CHEMKIN and Cantera YAML, one record per
+species/reaction) take the records the request names or refuse (``export_selection_ambiguous``). A mechanism request may
+also name a stored ordering (``ordering``), which orders the thermo of a species that has several candidates; kinetics
+and transport are only ever named.
 
 * ``GET  /scientific/export/ndjson``  — a selected TCKDB scientific
   projection, streamed one record per line via a server-side generator
@@ -56,15 +58,21 @@ from app.db.models.record_review import RecordReview
 from app.db.models.thermo import Thermo
 from app.schemas.reads.removed_parameters import RemovedParameters
 from app.services.scientific_read import ref_guard
-from app.services.scientific_read.cantera_serialize import CanteraOptions, serialize_cantera
+from app.services.scientific_read.cantera_serialize import (
+    CanteraOptions,
+    serialize_cantera,
+    thermo_cantera_incompatibilities,
+)
 from app.services.scientific_read.chemkin_serialize import (
     ChemkinOptions,
+    chemkin_thermo_incompatibilities,
     refuse_export_without_reaction_line,
     serialize_chemkin,
 )
 from app.services.scientific_read.export import (
     ExportRecordSet,
     SeedSelection,
+    SelectedThermo,
     build_export_record_set,
     iter_export_ndjson,
     mark_reference_records,
@@ -72,6 +80,7 @@ from app.services.scientific_read.export import (
     reference_record_entries,
     resolve_single_records,
 )
+from app.services.scientific_read.export_thermo_ordering import decide_unnamed_thermo
 from app.services.scientific_read.mechanism_plan import (
     MechanismExport,
     canonical_energy_unit,
@@ -85,6 +94,7 @@ from app.services.scientific_read.ml_dataset import (
 )
 from app.services.scientific_read.profile import current_read_profile
 from app.services.scientific_read.reference_tier import INCLUDE_WITH, count_statuses, scientific_basis_clause
+from app.services.selection_orderings import ordering_row, spec_of
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/export")
 
@@ -204,12 +214,26 @@ class ChemkinExportRequest(BaseModel):
 
     seed: _SeedBody
     min_review_status: RecordReviewStatus | None = RecordReviewStatus.approved
-    #: CHEMKIN holds one thermo / transport / kinetics record per species or reaction and the exporter never picks.
-    #: A species or reaction with several candidates needs the record named here (refs typically come from the
-    #: select endpoints); otherwise the export is refused with ``export_selection_ambiguous``.
+    #: CHEMKIN holds one thermo / transport / kinetics record per species or reaction and the exporter never picks on
+    #: its own. A species or reaction with several candidates needs the record named here (refs typically come from the
+    #: select endpoints); otherwise the export is refused with ``export_selection_ambiguous``. Thermo alone may
+    #: instead be ordered by a stored ordering the request names in ``ordering``.
     thermo_refs: list[str] = Field(default_factory=list)
     transport_refs: list[str] = Field(default_factory=list)
     kinetics_refs: list[str] = Field(default_factory=list)
+    ordering: str | None = Field(
+        None,
+        max_length=64,
+        description=(
+            "Public ref (ord_...) of a stored ordering, from GET /scientific/selection-orderings. Optional and "
+            "thermo only: a species whose thermo has several candidates and none named in thermo_refs takes the one "
+            "this ordering ranks first, and is refused if the first tier is a tie. The candidates ranked are the "
+            "ones the format can write, after the select endpoint's record-level eligibility exclusions (a "
+            "hard-failed evidence evaluation, a confirmed finding about a source calculation), ordered with the "
+            "select endpoint's ordering kernel; its H298-specific rules are not applied. Absent: the exporter picks "
+            "nothing. Kinetics and transport are never ordered."
+        ),
+    )
     energy_units: str = Field(
         "cal/mol",
         description=(
@@ -251,6 +275,7 @@ def _mechanism_package(
     *,
     options_type: type,
     serialize: Callable[..., MechanismExport],
+    thermo_writable_reasons: Callable[[SelectedThermo], list[str]],
     transport_key: str,
     filename: str,
 ) -> StreamingResponse:
@@ -264,6 +289,7 @@ def _mechanism_package(
         session,
         options_type=options_type,
         serialize=serialize,
+        thermo_writable_reasons=thermo_writable_reasons,
         include_reference=current_read_profile().include_reference,
     )
 
@@ -318,6 +344,7 @@ def mechanism_export(
     *,
     options_type: type,
     serialize: Callable[..., MechanismExport],
+    thermo_writable_reasons: Callable[[SelectedThermo], list[str]] | None = None,
     include_reference: bool = False,
 ) -> tuple[ExportRecordSet, MechanismExport]:
     """The record set of a mechanism request and the files ``serialize`` writes from it, or the request's refusal.
@@ -329,12 +356,21 @@ def mechanism_export(
     Thermo that is not the equilibrium ensemble with a stated enthalpy reference is left out and listed as a gap
     before the one-record-per-species choice, so that choice is among the records the file can hold.
 
-    :raises CodedValueError: 422 ``export_energy_unit_unknown``, ``export_ref_reference_tier``,
+    A request that names an ``ordering`` has it resolved first, before the record set is built, and without the
+    instance-default fallback the selection endpoint applies when it names none. Thermo of a species with several
+    candidates, none named in ``thermo_refs``, is then ordered by it; a first-tier tie stays ambiguous.
+
+    :raises NotFoundError: 404 ``handle_not_found`` when ``ordering`` names no stored ordering.
+    :raises CodedValueError: 422 ``handle_type_mismatch`` when ``ordering`` is another kind of ref, ``invalid_handle``
+        when it is not a ref at all, ``export_energy_unit_unknown``, ``export_ref_reference_tier``,
         ``export_selection_ambiguous``, ``export_ref_unmatched``, ``export_no_reaction_direction``,
         ``export_no_species_entry``, and for CHEMKIN ``export_chemkin_naming_policy_unsupported`` or
         ``export_chemkin_species_name_too_long``.
     """
     canonical_energy_unit(body.energy_units)
+    if body.ordering is not None and thermo_writable_reasons is None:
+        raise ValueError("an export that names an ordering must say what its format can write (thermo_writable_reasons)")
+    ordering = spec_of(ordering_row(session, body.ordering)) if body.ordering is not None else None
     named = named_reference_records(
         session,
         thermo_refs=body.thermo_refs,
@@ -371,6 +407,7 @@ def mechanism_export(
     if not body.include_transport:
         record_set.reference_tally.discard_type(SubmissionRecordType.transport)  # the file writes none
     left_out = leave_out_thermo_outside_mechanism(record_set)
+    record_set.thermo_ordering = ordering
     resolve_single_records(
         record_set,
         thermo_refs=body.thermo_refs,
@@ -379,6 +416,13 @@ def mechanism_export(
         include_transport=body.include_transport,
         left_out_thermo_refs=left_out.thermo_refs,
         reference_subjects=named.subjects,
+        thermo_decisions=(
+            decide_unnamed_thermo(
+                session, record_set, ordering, body.thermo_refs, writable_reasons=thermo_writable_reasons
+            )
+            if ordering is not None
+            else None
+        ),
     )
     if named:
         mark_reference_records(session, record_set)
@@ -473,11 +517,32 @@ def export_chemkin(
     export has no such limit.
 
     CHEMKIN holds exactly one thermo, transport and kinetics record per
-    species or reaction, and the exporter never picks one. Where a species or
-    reaction has more than one candidate, name the record in ``thermo_refs`` /
-    ``transport_refs`` / ``kinetics_refs``; otherwise the request is refused
-    with 422 ``export_selection_ambiguous``, which lists every ambiguous
-    species/reaction with its candidate refs. Curator/admin only.
+    species or reaction, and the exporter never picks one on its own. Where a
+    species or reaction has more than one candidate, name the record in
+    ``thermo_refs`` / ``transport_refs`` / ``kinetics_refs``; otherwise the
+    request is refused with 422 ``export_selection_ambiguous``, which lists
+    every ambiguous species/reaction with its candidate refs. Curator/admin only.
+
+    A request may name a stored ordering (``ordering``, an ``ord_...`` ref from
+    ``GET /scientific/selection-orderings``) for thermo only. A species whose
+    thermo has several candidates and none named in ``thermo_refs`` then takes
+    the candidate that ordering ranks first; ``manifest.thermo_ordering`` cites
+    the ordering and, per species, the rule that decided and the candidates it
+    did not rank. The candidates ranked are those the format can write, after
+    the record-level eligibility exclusions of ``POST .../thermo/select``
+    (a hard-failed evidence evaluation, a confirmed finding about a source
+    calculation), and they are ordered with the select endpoint's ordering
+    kernel. The select endpoint's H298 rules (whether a record can answer H298
+    for a target) are not applied: the export writes a whole polynomial record,
+    not the H298 scalar. A species with one such candidate left takes it; one
+    with none is refused or gapped as without an ordering. A tie in the first tier
+    is still refused with 422 ``export_selection_ambiguous``, whose
+    ``context.ambiguous[]`` entry then carries ``tied_refs`` and ``ordering``.
+    A record named in ``thermo_refs`` always wins, and kinetics and transport
+    are never ordered. The ordering is resolved before anything else is read:
+    404 ``handle_not_found`` for an unknown ``ord_...`` ref, 422
+    ``handle_type_mismatch`` for another kind of ref, 422 ``invalid_handle``
+    for a string that is not a ref.
 
     A reference-tier record is never a candidate: it is left out, counted in
     ``manifest.reference_tier.not_shown``, and a species or reaction with only such
@@ -505,6 +570,7 @@ def export_chemkin(
         session,
         options_type=ChemkinOptions,
         serialize=serialize_chemkin,
+        thermo_writable_reasons=chemkin_thermo_incompatibilities,
         transport_key="transport_file",
         filename="tckdb_chemkin_export.zip",
     )
@@ -523,6 +589,11 @@ def export_cantera(
     never picked. Name a record in ``thermo_refs`` / ``transport_refs`` /
     ``kinetics_refs`` where there is more than one candidate, or the request is
     refused with 422 ``export_selection_ambiguous``. Curator/admin only.
+
+    The request may name a stored ordering (``ordering``) for thermo only, with
+    the effect, the refusals (404 ``handle_not_found``, 422
+    ``handle_type_mismatch``, 422 ``invalid_handle``) and the
+    ``manifest.thermo_ordering`` block described for the CHEMKIN export.
 
     ``mechanism.yaml`` is one ideal-gas phase with NASA-7 or NASA-9 species
     thermo, Lennard-Jones gas transport, and elementary, three-body, falloff,
@@ -552,6 +623,7 @@ def export_cantera(
         session,
         options_type=CanteraOptions,
         serialize=serialize_cantera,
+        thermo_writable_reasons=thermo_cantera_incompatibilities,
         transport_key="transport",
         filename="tckdb_cantera_export.zip",
     )
