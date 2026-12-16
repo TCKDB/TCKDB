@@ -1,13 +1,11 @@
-import { baseLabel, inlineQualifiers, inlineText, levelKey } from "../../domain/levelLabel"
-import { versionOf, versionOptionLabel, versionToken, type Program } from "../../domain/methodSummary"
+import { inlineQualifiers, levelLine } from "../../domain/levelLabel"
+import { familyToken, levelFamily, versionOf, versionOptionLabel, versionToken, type Program } from "../../domain/methodSummary"
 import { reviewWord } from "../../domain/reviewWords"
 import { KIND_ORDER, kindWords, type ShapeItem } from "../../domain/shapeTable"
 import { NONE_VALUE, type FacetDef, type FacetOptionDef } from "./columns"
 import type { FacetView } from "./FilterBar"
 import { listOptions } from "./facetOptions"
 import type { FacetSelection } from "./useTableUrlState"
-
-const levelToken = (item: ShapeItem): string => item.levelRef ?? item.levelLabel ?? NONE_VALUE
 
 const kind: FacetDef<ShapeItem> = {
     id: "kind",
@@ -23,25 +21,32 @@ const kind: FacetDef<ShapeItem> = {
     },
 }
 
-/** Levels that read alike get the qualifier that tells them apart, the same words the level choices use. */
+const NO_LEVEL = "level not recorded"
+
+/**
+ * One option per level family, named by the catalogue spelling the entry tables print: spellings the catalogue names
+ * alike and spin treatments of one level share an option. Levels that still read alike get the qualifier that tells
+ * them apart, the same words the level choices use.
+ */
 const level: FacetDef<ShapeItem> = {
     id: "level",
     label: "Level of theory",
     chipLabel: "Level of theory",
-    values: (item) => [levelToken(item)],
+    values: (item) => [item.level ? familyToken(item.level) : NONE_VALUE],
     options: (items) => {
         const levels = items.flatMap((item) => (item.level ? [item.level] : []))
-        const inline = inlineQualifiers(levels)
+        const inline = inlineQualifiers(levels.map(levelFamily))
         const words = new Map<string, string>()
         for (const item of items) {
-            const token = levelToken(item)
-            if (words.has(token)) continue
-            words.set(token, item.level
-                ? [baseLabel(item.level), ...(inline.get(levelKey(item.level)) ?? []).map(inlineText)].join(" · ")
-                : (item.levelLabel ?? "level not recorded"))
+            const token = item.level ? familyToken(item.level) : NONE_VALUE
+            if (!words.has(token)) words.set(token, item.level ? levelLine(levelFamily(item.level), inline) : NO_LEVEL)
         }
         return listOptions(words)
     },
+    // An older link named a level by its ref, or by its stored label when it had no ref.
+    legacy: (items, value) => [...new Set(items.flatMap((item) => (
+        item.level && (item.levelRef === value || item.levelLabel === value) ? [familyToken(item.level)] : []
+    )))],
 }
 
 const program: FacetDef<ShapeItem> = {

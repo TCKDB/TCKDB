@@ -90,6 +90,12 @@ describe("calculationLinkNames", () => {
         expect(names.get("c3")).toBe("View calculation: optimisation, b3lyp/def2tzvp, Gaussian 16, −40.500000 hartree")
     })
 
+    it("names a level by the catalogue spelling its fragment carries", () => {
+        const named = { method: "wb97x-d3", basis: "def2tzvp", level_of_theory_ref: "lot_n", method_name: "ωB97X-D3", basis_name: "def2-TZVP" } as unknown as LevelOfTheory
+        const names = namesOf([row([], [energy("c1", -40.1, { levelRef: "lot_n", level: named })])])
+        expect(names.get("c1")).toBe("View calculation: single-point energy, ωB97X-D3/def2-TZVP, Gaussian 16, −40.100000 hartree")
+    })
+
     it("says what is missing and names the tool and an unusual kind of energy", () => {
         const names = namesOf([row([calculation("c_f", { type: "freq", level: null, levelRef: null, levelLabel: null, program: null, workflowTool: "ARC 1.0" })], [energy("c_sp", null, { energyKind: "correction" })])])
         expect(names.get("c_f")).toBe("View calculation: frequency, level not recorded, program not recorded, run by ARC 1.0, no energy")

@@ -1,5 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import axe from "axe-core"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it } from "vitest"
 import type { LevelOfTheory } from "../api/scientificSchemas"
@@ -412,5 +413,71 @@ describe("ShapeEnergies calculation links", () => {
         await user.click(screen.getByRole("checkbox", { name: /^ORCA/ }))
         expect(screen.getByRole("button", { name: "2 identical calculations" })).toHaveAttribute("aria-expanded", "true")
         expect(search()).toBe("?shape.program=ORCA")
+    })
+})
+
+describe("ShapeEnergies names levels the way the entry tables do", () => {
+    const named = (ref: string, method: string, basis: string, extra: Record<string, unknown> = {}): LevelOfTheory =>
+        ({ method, basis, level_of_theory_ref: ref, method_name: "ωB97X-D3", basis_name: "def2-TZVP", ...extra }) as LevelOfTheory
+    const CATALOGUE: ShapeRow[] = [{
+        observationRef: "co_1",
+        foundBy: [],
+        energies: [
+            energy("n1", -40.1, { levelRef: "lot_p", levelLabel: "wb97x-d3/def2tzvp", level: named("lot_p", "wb97x-d3", "def2tzvp") }),
+            energy("n2", -40.2, { levelRef: "lot_q", levelLabel: "wB97X-D3/def2-TZVP", level: named("lot_q", "wB97X-D3", "def2-TZVP") }),
+        ],
+    }]
+
+    it("prints the catalogue spelling in each group header and the deposited spelling beside it", () => {
+        show(CATALOGUE)
+        const headers = groupHeaders()
+        expect(headers).toHaveLength(2)
+        expect(headers[0]).toContain("ωB97X-D3/def2-TZVP")
+        expect(headers[0]).toContain("deposited as wb97x-d3/def2tzvp")
+        const labels = [...document.querySelectorAll(".shape-group-where .level-label-text")]
+        expect(labels).toHaveLength(2)
+        for (const label of labels) expect(label.textContent).toMatch(/^ωB97X-D3\/def2-TZVP/)
+        expect(document.querySelectorAll(".shape-group-stored")).toHaveLength(2)
+    })
+
+    it("says nothing of a deposited spelling for a level the catalogue spells as stored", () => {
+        show(SHAPE)
+        expect(document.querySelector(".shape-group-stored")).toBeNull()
+        expect(groupHeaders().join(" ")).not.toContain("deposited as")
+    })
+
+    it("lists the two spellings as one Level of theory option and shows both calculations when it is ticked", async () => {
+        const user = userEvent.setup()
+        show(CATALOGUE)
+        await user.click(screen.getByRole("button", { name: "Level of theory" }))
+        const boxes = within(screen.getByRole("group", { name: "Level of theory filter" })).getAllByRole("checkbox")
+        expect(boxes).toHaveLength(1)
+        expect(boxes[0]).toHaveAccessibleName(/ωB97X-D3\/def2-TZVP/)
+        await user.click(boxes[0])
+        expect(groupHeaders()).toHaveLength(2)
+        expect(dataRows()).toHaveLength(2)
+    })
+
+    it("rewrites an older link that names a level by its ref to the token the filter lists, and filters as before", () => {
+        show(SHAPE, { start: "/?conformer=cg_1&shape.level=lot_b" })
+        expect(search()).not.toContain("lot_b")
+        expect(search()).toContain(`shape.level=${encodeURIComponent("b3lyp/cc-pvtz")}`)
+        expect(groupHeaders()).toHaveLength(1)
+        expect(groupHeaders()[0]).toContain("b3lyp/cc-pvtz")
+    })
+
+    it("names a calculation link by the catalogue spelling", () => {
+        show(CATALOGUE)
+        expect(screen.getByRole("link", { name: /^View calculation: single-point energy, ωB97X-D3\/def2-TZVP, Gaussian 16, −40\.100000 hartree/ })).toHaveAttribute("href", "/calculations/n1")
+        const names = screen.getAllByRole("link", { name: /^View calculation/ }).map((link) => link.getAttribute("aria-label"))
+        expect(new Set(names).size).toBe(2)
+    })
+
+    it("has no axe violation with the Level of theory filter open and a deposited spelling shown", async () => {
+        const user = userEvent.setup()
+        show(CATALOGUE)
+        await user.click(screen.getByRole("button", { name: "Level of theory" }))
+        const result = await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false }, "label-content-name-mismatch": { enabled: true } } })
+        expect(result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(" | ")}`)).toEqual([])
     })
 })

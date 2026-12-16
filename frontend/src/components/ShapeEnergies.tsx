@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import { spreadText, type ShapeCalculation, type ShapeRow, type SpreadLine } from "../domain/conformerGallery"
 import { calculationOrder } from "../domain/shapeGrouping"
 import { calculationLinkNames, energyText, groupShape, groupSpreads, kindWords, memberDates, shapeItems, shapeRowsOf, USUAL_ENERGY_KIND, type ShapeItem, type ShapeTableRow } from "../domain/shapeTable"
+import { depositedAs, displayLevel } from "../domain/methodSummary"
 import { words } from "../domain/provenanceFormat"
 import { useAnnounce } from "../hooks/useAnnounce"
 import type { SinglePointsState } from "../hooks/useSpeciesSinglePoints"
@@ -28,11 +29,17 @@ function Where({ calculation }: { calculation: ShapeCalculation }) {
     return (
         <>
             {calculation.level
-                ? <><LevelLabel levelOfTheory={calculation.level} program={calculation.program} />{!calculation.program && ", program not recorded"}</>
+                ? <><LevelLabel levelOfTheory={displayLevel(calculation.level)} program={calculation.program} />{!calculation.program && ", program not recorded"}</>
                 : <>level not recorded, {calculation.program ? <span className="t-preserve-case">{calculation.program}</span> : "program not recorded"}</>}
             {calculation.workflowTool && <>, run by <span className="t-preserve-case">{calculation.workflowTool}</span></>}
         </>
     )
+}
+
+/** The spelling a level is stored under, when the catalogue prints it otherwise. */
+function DepositedAs({ calculation }: { calculation: ShapeCalculation }) {
+    const stored = calculation.level ? depositedAs(calculation.level) : null
+    return stored ? <span className="shape-group-stored">deposited as <code className="t-preserve-case">{stored}</code></span> : null
 }
 
 /** The kind of calculation; for an energy, the archive's own kind is added when it is not the usual one for the calculation's type. */
@@ -220,6 +227,7 @@ export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimis
                                     <th scope="rowgroup" colSpan={COLUMNS}>
                                         <div className="shape-group-label">
                                             <span className="shape-group-where"><Where calculation={group.first} /></span>
+                                            <DepositedAs calculation={group.first} />
                                             <span className="shape-group-count">· {countOf(inGroup)}</span>
                                             {groupSpreads(inGroup).map((line) => <Spread key={`${line.kind}-${line.energyKind}`} line={line} />)}
                                         </div>
