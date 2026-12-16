@@ -42,6 +42,8 @@ export type LevelLabelProps = {
     link?: boolean
     /** No details disclosure, for a spot that already lists the qualifiers beside it. */
     plain?: boolean
+    /** The spelling the level was deposited under; added to the details button's name, for a page whose levels would otherwise read alike. */
+    storedAs?: string | null
 }
 
 /**
@@ -51,7 +53,7 @@ export type LevelLabelProps = {
  * flex row. Built from the structured fields alone; qualifiers that tell this level from another on the page are
  * printed inline. `plain` leaves the toggle out where `LevelDetails` follows.
  */
-export function LevelLabel({ levelOfTheory, program, link = true, plain = false }: LevelLabelProps) {
+export function LevelLabel({ levelOfTheory, program, link = true, plain = false, storedAs = null }: LevelLabelProps) {
     const scope = useContext(ScopeContext)
     const register = scope?.register
     const [open, setOpen] = useState(false)
@@ -78,7 +80,7 @@ export function LevelLabel({ levelOfTheory, program, link = true, plain = false 
                 className="level-label-toggle"
                 aria-expanded={open}
                 aria-controls={open ? panelId : undefined}
-                aria-label={`Details of ${line}`}
+                aria-label={storedAs ? `Details of ${line}, deposited as ${storedAs}` : `Details of ${line}`}
                 onClick={() => setOpen(!open)}
                 onKeyDown={(event) => { if (event.key === "Escape") setOpen(false) }}
             >details</button>

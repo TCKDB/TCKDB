@@ -4,7 +4,7 @@ import type { StatmechRecord } from "../api/statmechApi"
 import type { ThermoRecord } from "../api/thermoApi"
 import type { TransportRecord } from "../api/transportApi"
 import { statmechRow, thermoRow, transportRow } from "./entryNumbers"
-import { familyToken, levelFamily, methodFingerprint, programLabeler, programLine, shortLine, versionOptionLabel, versionToken, type MethodSummary } from "./methodSummary"
+import { depositedAs, familyToken, levelFamily, methodFingerprint, programLabeler, programLine, shortLine, versionOptionLabel, versionToken, type MethodSummary } from "./methodSummary"
 
 const lot = (ref: string, method: string, basis: string, extra: Record<string, unknown> = {}): LevelOfTheory => ({
     method, basis, display: `${method}/${basis}`, level_of_theory_ref: ref, ...extra,
@@ -313,5 +313,24 @@ describe("the level family", () => {
         expect(familyToken(lot({ spin_treatment: "restricted" }))).toBe(familyToken(lot({ spin_treatment: "unrestricted", level_of_theory_ref: "lot_2" })))
         expect(familyToken(lot({ dispersion: "d3bj" }))).not.toBe(familyToken(lot()))
         expect(familyToken(lot())).toContain("ωB97X-D3/def2-TZVP")
+    })
+})
+
+describe("the deposited spelling", () => {
+    const lot = (method: string, basis: string, extra: Record<string, unknown> = {}) => ({ method, basis, level_of_theory_ref: "lot_1", method_name: "DLPNO-CCSD(T)-F12", basis_name: "cc-pVTZ-F12", ...extra }) as unknown as LevelOfTheory
+
+    it("is absent when the stored spelling differs from the catalogue spelling only in letter case or spacing", () => {
+        expect(depositedAs(lot("dlpno-ccsd(t)-f12", "cc-pvtz-f12"))).toBeNull()
+        expect(depositedAs(lot("DLPNO-CCSD(T)-F12", " cc-pVTZ-F12 "))).toBeNull()
+    })
+
+    it("is the stored spelling when it differs by more than that", () => {
+        const renamed = { method_name: "ωB97X-D3", basis_name: "def2-TZVP" }
+        expect(depositedAs(lot("wb97x-d3", "def2tzvp", renamed))).toBe("wb97x-d3/def2tzvp")
+        expect(depositedAs(lot("wb97xd3", "def2-tzvp", renamed))).toBe("wb97xd3/def2-tzvp")
+    })
+
+    it("is absent for a level with no catalogue names", () => {
+        expect(depositedAs({ method: "b3lyp", basis: "def2tzvp", level_of_theory_ref: "lot_2" } as unknown as LevelOfTheory)).toBeNull()
     })
 })

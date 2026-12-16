@@ -446,6 +446,36 @@ describe("ShapeEnergies names levels the way the entry tables do", () => {
         expect(groupHeaders().join(" ")).not.toContain("deposited as")
     })
 
+    it("shows no deposited spelling where the catalogue differs from the stored name only in letter case", () => {
+        const cased = (ref: string) => named(ref, "dlpno-ccsd(t)-f12", "cc-pvtz-f12", { method_name: "DLPNO-CCSD(T)-F12", basis_name: "cc-pVTZ-F12" })
+        show([{ observationRef: "co_1", foundBy: [], energies: [energy("k1", -40.1, { levelRef: "lot_k", level: cased("lot_k") })] }])
+        expect(groupHeaders()[0]).toContain("DLPNO-CCSD(T)-F12/cc-pVTZ-F12")
+        expect(document.querySelector(".shape-group-stored")).toBeNull()
+        expect(groupHeaders().join(" ")).not.toContain("deposited as")
+    })
+
+    it("gives two headers that print one level, one program and one qualifier their own details names", async () => {
+        const user = userEvent.setup()
+        const aliased = (ref: string, method: string) => named(ref, method, "def2tzvp", { solvent: "water" })
+        show([{ observationRef: "co_1", foundBy: [], energies: [
+            energy("a1", -40.1, { levelRef: "lot_a1", level: aliased("lot_a1", "wb97x-d3") }),
+            energy("a2", -40.2, { levelRef: "lot_a2", level: aliased("lot_a2", "wb97xd3") }),
+        ] }])
+        const buttons = screen.getAllByRole("button", { name: /^Details of/ })
+        expect(buttons).toHaveLength(2)
+        const accessible = buttons.map((button) => button.getAttribute("aria-label"))
+        expect(new Set(accessible).size).toBe(2)
+        expect(accessible[0]).toContain("deposited as wb97x-d3/def2tzvp")
+        expect(accessible[1]).toContain("deposited as wb97xd3/def2tzvp")
+        await user.click(buttons[1])
+        expect(screen.getByRole("group", { name: /^Qualifiers of/ })).toHaveTextContent("water")
+    })
+
+    it("keeps the plain details name for a level no other header reads like", () => {
+        show([{ observationRef: "co_1", foundBy: [], energies: [energy("s1", -40.1, { levelRef: "lot_s", level: named("lot_s", "wb97x-d3", "def2tzvp", { solvent: "water" }) })] }])
+        expect(screen.getByRole("button", { name: /^Details of/ }).getAttribute("aria-label")).not.toContain("deposited as")
+    })
+
     it("lists the two spellings as one Level of theory option and shows both calculations when it is ticked", async () => {
         const user = userEvent.setup()
         show(CATALOGUE)
