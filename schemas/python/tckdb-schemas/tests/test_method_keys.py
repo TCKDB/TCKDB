@@ -113,4 +113,3 @@ def test_constants() -> None:
     assert DISPERSION_SUFFIX_STATED["d3"] == frozenset({"d3_bj", "d3_zero"})
     assert DISPERSION_SUFFIX_STATED["d3bj"] == frozenset({"d3_bj"})
     assert DISPERSION_SUFFIX_STATED["d4"] == frozenset({"d4"})
-
