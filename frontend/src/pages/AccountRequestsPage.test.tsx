@@ -112,11 +112,12 @@ describe("who can open the queue", () => {
     })
 
     it.each([["a user", userMe], ["a curator", curatorMe]])("tells %s the area is for administrators and requests nothing from /admin", async (_who, me) => {
-        // No admin handlers at all: onUnhandledRequest "error" fails the test on any /admin request.
-        server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(me)))
+        const { calls } = backend({ me })
         renderPage()
         expect(await screen.findByRole("alert")).toHaveTextContent(/for administrators/i)
         expect(screen.queryByRole("article")).not.toBeInTheDocument()
+        // Handlers exist for every admin read, so a request would be counted; none may have been made.
+        expect(calls.adminReads).toBe(0)
     })
 
     it("does not render an outage as 'you are not an administrator'", async () => {
