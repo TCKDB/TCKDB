@@ -113,3 +113,14 @@ def test_constants() -> None:
     assert DISPERSION_SUFFIX_STATED["d3"] == frozenset({"d3_bj", "d3_zero"})
     assert DISPERSION_SUFFIX_STATED["d3bj"] == frozenset({"d3_bj"})
     assert DISPERSION_SUFFIX_STATED["d4"] == frozenset({"d4"})
+
+
+def test_exported_tables_are_read_only() -> None:
+    with pytest.raises(TypeError):
+        METHOD_ALIASES["pbe0"] = "pbe"  # type: ignore[index]
+    with pytest.raises(TypeError):
+        DISPERSION_SUFFIX_STATED["d3"] = frozenset()  # type: ignore[index]
+    with pytest.raises(TypeError):
+        del METHOD_ALIASES["pbe1pbe"]  # type: ignore[attr-defined]
+    assert all(isinstance(v, frozenset) for v in DISPERSION_SUFFIX_STATED.values())
+    assert method_comparison_keys("PBE1PBE") == {"pbe1pbe", "pbe0"}

@@ -28,6 +28,8 @@ Only the standard library and the two tables above are used.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
+from types import MappingProxyType
 
 from tckdb_schemas.method_families import CLASSIFICATION, SPIN_PREFIXES
 from tckdb_schemas.method_names import method_identity_key
@@ -40,19 +42,22 @@ __all__ = [
     "strip_core_option",
 ]
 
-#: Method names that differ only in spelling from another method key.
-METHOD_ALIASES: dict[str, str] = {"pbe1pbe": "pbe0"}
+#: Method names that differ only in spelling from another method key (read-only: the server compares through it).
+METHOD_ALIASES: Mapping[str, str] = MappingProxyType({"pbe1pbe": "pbe0"})
 
 _DISPERSION_SUFFIX = re.compile(r"^(.+)-(d2|d3|d3bj|d3zero|d4)$")
 
-#: The dispersions a method-name suffix stands for (a bare ``D3`` is either damping, by program).
-DISPERSION_SUFFIX_STATED: dict[str, frozenset[str]] = {
-    "d2": frozenset({"d2"}),
-    "d3": frozenset({"d3_bj", "d3_zero"}),
-    "d3bj": frozenset({"d3_bj"}),
-    "d3zero": frozenset({"d3_zero"}),
-    "d4": frozenset({"d4"}),
-}
+#: The dispersions a method-name suffix stands for (a bare ``D3`` is either damping, by program). Read-only, like
+#: :data:`METHOD_ALIASES`.
+DISPERSION_SUFFIX_STATED: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "d2": frozenset({"d2"}),
+        "d3": frozenset({"d3_bj", "d3_zero"}),
+        "d3bj": frozenset({"d3_bj"}),
+        "d3zero": frozenset({"d3_zero"}),
+        "d4": frozenset({"d4"}),
+    }
+)
 
 #: Functionals whose names merely start with ``r`` or ``u`` (see ``method_families``): not a spin prefix on a shorter
 #: method, so ``RPBE`` is not ``PBE`` and ``R2SCAN`` is not ``2SCAN``.
