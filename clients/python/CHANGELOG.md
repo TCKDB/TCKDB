@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.285.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.221,<0.222`, which adds `tckdb_schemas.method_keys`, the keys a method name is compared under. No migration and no new environment variable.
+
 ## 0.283.0
 
 Depends on `tckdb-schemas>=0.219,<0.220`, which adds the `barrierless` block of a computed-reaction kinetics fit (a rate with no saddle point, its method and the files and parameters that back it) and the `reaction_path_point` and `reaction_path_scan` kinetics source roles. The client's rejection-code enum gains the new refusal codes. No migration and no new environment variable.

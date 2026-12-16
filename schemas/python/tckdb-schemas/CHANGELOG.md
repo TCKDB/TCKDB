@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.221.0 - 2026-12-16
+
+No schema shape changed. New module `tckdb_schemas.method_keys`: the rule that says which spellings of a method name are the same method, so a producer reading a route, a keyword line or an input deck computes the keys the server compares under.
+
+- `method_comparison_keys(name, dispersions=frozenset()) -> set[str]` returns every key a method name is compared under. Two names are the same method when their key sets intersect. A trailing frozen-core option, a `/RI` or `/RI-F12` suffix, an `RI-` prefix, a `U`/`R`/`RO` spin prefix and a dispersion suffix (`-D2`, `-D3`, `-D3BJ`, `-D3ZERO`, `-D4`) each add the shorter key, and `PBE1PBE` adds `PBE0`. A prefix or suffix is dropped only when what is left is a known method (`tckdb_schemas.method_families.CLASSIFICATION`); a dispersion suffix only when `dispersions` states that dispersion apart from the name; a spin prefix not on a name in `NOT_SPIN_PREFIXED`.
+- `NOT_SPIN_PREFIXED`: the functionals and methods that merely start with `r` or `u` (`RPBE`, `R2SCAN`, `UFF` and the rest), which are not a spin prefix on a shorter method.
+- `strip_core_option(name)`: lower-cases a method and drops a trailing core option (`CCSD(T,Full)` gives `ccsd(t)`).
+- `METHOD_ALIASES` and `DISPERSION_SUFFIX_STATED`: the two small tables the rule reads.
+
+The server calls the same function; no key, warning or binding changed. No migration and no new environment variable.
+
 ## 0.219.0 - 2026-12-15
 
 A computed rate with no saddle point states how it was obtained and what backs it. New optional `barrierless` block on a computed-reaction kinetics fit (`BarrierlessTreatmentIn`, new module `tckdb_schemas.fragments.kinetics_barrierless`).

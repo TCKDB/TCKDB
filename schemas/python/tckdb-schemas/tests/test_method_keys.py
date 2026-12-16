@@ -65,6 +65,13 @@ def test_combined_forms_compose() -> None:
     assert "b3lyp" in keys
 
 
+def test_a_prefix_or_suffix_is_dropped_only_when_the_rest_is_a_known_method() -> None:
+    every = frozenset({"d2", "d3_bj", "d3_zero", "d4"})
+    assert method_comparison_keys("NOTAMETHOD-D3BJ", every) == {"notamethod-d3bj"}
+    assert method_comparison_keys("RI-NOTAMETHOD", every) == {"ri-notamethod"}
+    assert method_comparison_keys("UNOTAMETHOD", every) == {"unotamethod"}
+
+
 def test_default_dispersions_is_empty() -> None:
     assert method_comparison_keys("B3LYP-D3BJ") == method_comparison_keys("B3LYP-D3BJ", frozenset())
 
