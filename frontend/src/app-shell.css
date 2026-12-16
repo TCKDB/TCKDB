@@ -65,8 +65,11 @@
 
 .site-search input::placeholder { color: var(--muted); }
 
+:root { --tab-bar-height: calc(3rem + 1px); }
+
 .tab-bar {
     position: sticky;
+    min-height: var(--tab-bar-height);
     bottom: 0;
     z-index: 2;
     display: flex;

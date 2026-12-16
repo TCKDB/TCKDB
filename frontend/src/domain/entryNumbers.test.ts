@@ -5,7 +5,7 @@ import type { LevelOfTheory } from "../api/scientificSchemas"
 import type { ThermoRecord } from "../api/thermoApi"
 import type { StatmechRecord } from "../api/statmechApi"
 import type { TransportRecord } from "../api/transportApi"
-import { inThermoUnit, levelPartKey, levelParts, numberColumns, numbersOrderSentence, pointGroupParts, statmechRow, thermoRow, transportRow, type NumberValue } from "./entryNumbers"
+import { inThermoUnit, levelPartKey, levelParts, numberColumnPriority, numberColumns, numbersOrderSentence, pointGroupParts, statmechRow, thermoRow, transportRow, type NumberValue } from "./entryNumbers"
 import { THERMO_MODEL_KIND_WORDS } from "./thermoModelKind"
 import { orderWords } from "./paging"
 
@@ -268,5 +268,16 @@ describe("inThermoUnit", () => {
     it("keeps an absent value absent", () => {
         const missing = thermoRow({ thermo_ref: "t", scientific_origin: "computed", review: { status: "not_reviewed" }, h298_kj_mol: null } as unknown as ThermoRecord).values[0]
         expect(inThermoUnit(missing, "kcal").value).toBeNull()
+    })
+})
+
+describe("column priority", () => {
+    it("always shows the values a phone row leads with, whichever enthalpy the record states", () => {
+        for (const id of ["h298f", "h298", "s298", "pg", "sym", "sigma", "epsilon"]) expect(numberColumnPriority(id), id).toBe(1)
+    })
+
+    it("keeps the 0 K enthalpy off by default and every other value on", () => {
+        expect(numberColumnPriority("hf0k")).toBe(3)
+        for (const id of ["pref", "trange", "phase", "model", "dipole", "rot_a"]) expect(numberColumnPriority(id), id).toBe(2)
     })
 })

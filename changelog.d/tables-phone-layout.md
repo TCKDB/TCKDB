@@ -1,0 +1,8 @@
+## Web UI: Record tables read as a list on a phone
+
+- Under 40rem wide, the thermochemistry, statistical mechanics and transport tables of a species entry and of the molecule page are drawn as a list of records instead of a table, so nothing scrolls sideways. Each record shows its name and review status, its leading values and its method, with the levels cut to two lines and the programs under them.
+- The method is text, not a button; a More button on each record opens every other shown column and the same method details and deposited values the table's detail row holds. Escape closes it and returns focus to the button.
+- A Filter button opens one panel with every facet, the range and coverage filters and the layout controls (group by, collapse of identical records, unit, columns); a Sort select lists each sortable shown column in both directions and the archive's order. Both write the same URL keys as the table's toolbar and header buttons, so a link opens the same rows in the same order at any width.
+- Identical records collapse into one record that opens to its members, a link to one of them opens it, and groups show a heading, a count and the range of their leading values, never a mean.
+- The leading values can no longer be hidden from the Columns menu: the enthalpy and entropy at 298 K of a thermo record, the point group and symmetry number of a statistical mechanics record, and the collision diameter and well depth of a transport record. A link that hides one shows it anyway and reports that the setting no longer applies; that note now counts every dropped link value as a setting, not a filter.
+- With the filter panel open on a phone, its Done button stays in view above the tab bar.
