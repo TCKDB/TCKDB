@@ -397,7 +397,9 @@ def persist_computed_species_upload(
     for conf_in in request.conformers:
         geometry = resolve_geometry_payload(session, conf_in.geometry)
 
-        structure = primary_structure(conf_in.primary_calculation, conf_in.geometry.xyz_text)
+        structure = primary_structure(
+            conf_in.primary_calculation, conf_in.geometry.xyz_text, conf_in.additional_calculations
+        )
         parsed = parse_xyz(GeometryPayload(xyz_text=structure.xyz_text))
         conformer_group, fingerprint, scheme = resolve_conformer_group(
             session,

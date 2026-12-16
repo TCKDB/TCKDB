@@ -11,7 +11,10 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy.orm import Session
-from tckdb_schemas.bundle_source_rules import minimum_rule_exempt_calculation_keys
+from tckdb_schemas.bundle_source_rules import (
+    anchored_calculations_by_conformer_key,
+    minimum_rule_exempt_calculation_keys,
+)
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.chemistry.geometry import parse_xyz
@@ -738,6 +741,7 @@ def persist_computed_reaction_upload(
         # Species-level calculations anchored to a conformer whose primary optimisation states constraints: that
         # conformer is not at a minimum, so the minimum rule does not judge their frequencies.
         minimum_rule_exempt = minimum_rule_exempt_calculation_keys(sp.conformers, sp.calculations)
+        anchored_calculations = anchored_calculations_by_conformer_key(sp.conformers, sp.calculations)
 
         # Conformers
         conformers_by_key = observation_id_by_conformer_key.setdefault(sp.key, {})
@@ -762,7 +766,7 @@ def persist_computed_reaction_upload(
                 RecordRef(SubmissionRecordType.calculation, calculation.id)
             )
 
-            structure = primary_structure(conf.calculation, conf.geometry.xyz_text)
+            structure = primary_structure(conf.calculation, conf.geometry.xyz_text, anchored_calculations[conf.key])
             parsed = parse_xyz(GeometryPayload(xyz_text=structure.xyz_text))
             conformer_group, fingerprint, scheme = resolve_conformer_group(
                 session, species_entry, created_by=created_by,

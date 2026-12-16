@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from tckdb_schemas.bundle_source_rules import is_constrained_geometry_search
+from tckdb_schemas.bundle_source_rules import is_constrained_primary
 from tckdb_schemas.deposit_warning_messages import EXCITED_STATE_METHODS
 from tckdb_schemas.electronic_state import canonical_term_symbol, is_valid_term_symbol
 from tckdb_schemas.stationary_point import (
@@ -26,6 +26,7 @@ from tckdb_schemas.stationary_point import (
     W_TS_IMAG_FREQ_TOO_SMALL,
     StationaryPointFinding,
     evaluate_species_entry_frequency,
+    tau_provenance_findings,
     warning_findings,
 )
 
@@ -601,17 +602,18 @@ def reconcile_species_entry_full(
     # because an earlier one reported none.
     #
     # A conformer whose primary optimisation states constraints sits at a constrained point, not at a stationary
-    # point of the molecule, so the minimum rule does not judge any of its frequencies.
-    if primary_calc is not None and not is_constrained_geometry_search(primary_calc):
+    # point of the molecule, so the minimum rule does not judge any of its frequencies. The note on how tau was
+    # resolved is still kept: it is provenance of the stored basis, not a verdict on the modes.
+    if primary_calc is not None:
+        constrained = is_constrained_primary(primary_calc, additional)
         for index, calc in enumerate((primary_calc, *additional)):
             if calc.freq_result is not None and calc.freq_result.n_imag is not None:
+                frequency_findings = calc.species_entry_frequency_findings(
+                    payload.species_entry_kind,
+                    location=f"calculations[{index}].freq_result",
+                )
                 warnings.extend(
-                    stationary_point_warnings(
-                        calc.species_entry_frequency_findings(
-                            payload.species_entry_kind,
-                            location=f"calculations[{index}].freq_result",
-                        )
-                    )
+                    stationary_point_warnings(tau_provenance_findings(frequency_findings) if constrained else frequency_findings)
                 )
 
     # Layer 1b: parser-fidelity check across all freq-bearing calcs.

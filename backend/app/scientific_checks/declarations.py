@@ -311,9 +311,8 @@ CHECK_MINIMUM_ZERO_IMAGINARY_MODES = ScientificCheck(
     code=W_N_IMAG_CONTRADICTS_MINIMUM,
     asserts=(
         "A species entry declared a minimum has no imaginary vibrational "
-        "mode at or above the tolerance of the protocol that produced it. A "
-        "frequency on a conformer whose primary optimisation states "
-        "constraints is not held to it."
+        "mode at or above the tolerance of the protocol that produced it, "
+        "unless its conformer's primary optimisation states constraints."
     ),
     tier=CheckTier.block,
     channel=CodeChannel.error_envelope,

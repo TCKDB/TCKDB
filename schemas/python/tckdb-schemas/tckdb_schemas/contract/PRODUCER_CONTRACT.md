@@ -236,10 +236,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.227.0 - A constrained optimisation is not a stationary point
 
-No schema shape, refusal code or warning code changed. The species-minimum rule (`n_imag_contradicts_minimum`, `minimum_imaginary_modes_below_tau`) no longer judges a frequency whose conformer's primary optimisation states `constraints`: such a conformer sits at a constrained point, not at a stationary point of the molecule, so its imaginary count is provenance, not a verdict. A frequency on an optimisation that states no constraints is judged exactly as before.
-
-- New in `tckdb_schemas.bundle_source_rules`: `is_constrained_geometry_search(calc)`, `minimum_rule_exempt_conformer_keys(conformers)` and `minimum_rule_exempt_calculation_keys(conformers, calculations)`. A species-level calculation is attached to a conformer the way the server attaches it: by `conformer_key`, else by the conformer that declares its `geometry_key`.
-- `BundleSpeciesIn.stationary_point_findings` (computed reaction), the computed-species request and the conformer upload request skip the minimum rule for those calculations. The frequency-completeness and linearity findings still apply.
+No schema shape, refusal code or warning code changed. A frequency whose conformer's primary optimisation states `constraints` is not judged against the declared species-entry kind (`n_imag_contradicts_minimum` and the other kind findings); `hessian_method_refined` is still raised. New in `tckdb_schemas.bundle_source_rules`: `is_constrained_primary`, `anchored_calculations_by_conformer_key`, `minimum_rule_exempt_conformer_keys`, `minimum_rule_exempt_calculation_keys`.
 
 ### 0.223.0 - Read PySCF output logs
 
@@ -963,7 +960,7 @@ If your chemistry is legitimate: The deposit is accepted; record finite_differen
 
 `tckdb_schemas.stationary_point:evaluate_species_entry_frequency` enforces 3 checks. Applied on: [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`ReactionUploadRequest`](#s-reactionuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest), [`TransportUploadRequest`](#s-transportuploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
-- **block; codes [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum).** A species entry declared a minimum has no imaginary vibrational mode at or above the tolerance of the protocol that produced it. A frequency on a conformer whose primary optimisation states constraints is not held to it.
+- **block; codes [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum).** A species entry declared a minimum has no imaginary vibrational mode at or above the tolerance of the protocol that produced it, unless its conformer's primary optimisation states constraints.
   If your chemistry is legitimate: Declare ``species_entry_kind='vdw_complex'``, or deposit the structure as a transition state.
 - **warn; codes [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), `n_imag_higher_order_saddle` (advisory check flag, not a refusal code), `n_imag_suggests_transition_state` (advisory check flag, not a refusal code).** An imaginary mode on a van der Waals complex is recorded with a warning rather than refused, and a mode too stiff to be intermolecular is also reported as suggesting a transition state.
   If your chemistry is legitimate: None; the check only warns.

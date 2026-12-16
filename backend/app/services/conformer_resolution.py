@@ -49,7 +49,7 @@ from typing import TypeVar
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
-from tckdb_schemas.bundle_source_rules import is_constrained_geometry_search
+from tckdb_schemas.bundle_source_rules import is_constrained_primary
 
 from app.chemistry.basin_linkage import BasinShape
 from app.chemistry.basin_matching import (
@@ -280,7 +280,9 @@ class PrimaryStructure:
     constrained: bool = False
 
 
-def primary_structure(calculation_payload: object, conformer_xyz_text: str) -> PrimaryStructure:
+def primary_structure(
+    calculation_payload: object, conformer_xyz_text: str, anchored_calculations: Sequence[object] = ()
+) -> PrimaryStructure:
     """The geometry the recompute will read back from this upload's primary calculation, and whether it defines a basin.
 
     ONE function for both paths. The recompute fingerprints the geometry the stored primary calculation carries (the
@@ -297,7 +299,10 @@ def primary_structure(calculation_payload: object, conformer_xyz_text: str) -> P
     * it defines a basin when the calculation is an optimisation or composite, has a ``final`` output, is not
       stated unconverged and, for an optimisation, states no constraints
       (:func:`app.services.conformer_basin_store.is_defining_calculation`);
-    * it is ``constrained`` when the calculation is an optimisation that states constraints.
+    * it is ``constrained`` when the calculation is an optimisation that states constraints, unless a later
+      optimisation anchored to the same conformer is ``optimized_from`` it (``anchored_calculations``: the
+      conformer's other calculations): the stored observation takes the later one as its primary, so that is the one
+      judged (:func:`tckdb_schemas.bundle_source_rules.is_constrained_primary`).
     """
     from app.services.calculation_resolution import _INPUT_GEOMETRY_TYPES, _OUTPUT_GEOMETRY_TYPES
 
@@ -323,7 +328,7 @@ def primary_structure(calculation_payload: object, conformer_xyz_text: str) -> P
         inputs = []
     chosen = finals[0] if finals else (inputs[0] if inputs else conformer_xyz_text)
     opt_result = getattr(calculation_payload, "opt_result", None)
-    constrained = is_constrained_geometry_search(calculation_payload)
+    constrained = is_constrained_primary(calculation_payload, anchored_calculations)
     return PrimaryStructure(
         xyz_text=chosen,
         defining=is_defining_calculation(

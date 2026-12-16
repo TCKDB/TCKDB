@@ -280,7 +280,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Escape hatch.** Deposit no frequency evidence, or designate the reaction coordinate and give each other imaginary mode a disposition.
 
-### 15. A species entry declared a minimum has no imaginary vibrational mode at or above the tolerance of the protocol that produced it. A frequency on a conformer whose primary optimisation states constraints is not held to it.
+### 15. A species entry declared a minimum has no imaginary vibrational mode at or above the tolerance of the protocol that produced it, unless its conformer's primary optimisation states constraints.
 
 | Field | Value |
 | --- | --- |

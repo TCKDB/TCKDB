@@ -2,10 +2,8 @@
 
 ## 0.227.0 - A constrained optimisation is not a stationary point
 
-No schema shape, refusal code or warning code changed. The species-minimum rule (`n_imag_contradicts_minimum`, `minimum_imaginary_modes_below_tau`) no longer judges a frequency whose conformer's primary optimisation states `constraints`: such a conformer sits at a constrained point, not at a stationary point of the molecule, so its imaginary count is provenance, not a verdict. A frequency on an optimisation that states no constraints is judged exactly as before.
+No schema shape, refusal code or warning code changed. A frequency whose conformer's primary optimisation states `constraints` is not judged against the declared species-entry kind (`n_imag_contradicts_minimum` and the other kind findings); `hessian_method_refined` is still raised. New in `tckdb_schemas.bundle_source_rules`: `is_constrained_primary`, `anchored_calculations_by_conformer_key`, `minimum_rule_exempt_conformer_keys`, `minimum_rule_exempt_calculation_keys`.
 
-- New in `tckdb_schemas.bundle_source_rules`: `is_constrained_geometry_search(calc)`, `minimum_rule_exempt_conformer_keys(conformers)` and `minimum_rule_exempt_calculation_keys(conformers, calculations)`. A species-level calculation is attached to a conformer the way the server attaches it: by `conformer_key`, else by the conformer that declares its `geometry_key`.
-- `BundleSpeciesIn.stationary_point_findings` (computed reaction), the computed-species request and the conformer upload request skip the minimum rule for those calculations. The frequency-completeness and linearity findings still apply.
 ## 0.223.0 - Read PySCF output logs
 
 The program detector recognises a PySCF output log: `detect_software_from_text` returns `pyscf` for a log whose own line is `PySCF version X.Y.Z`, and `SoftwareName` gains `pyscf`. The line must start the line, and the check runs before the loose ORCA and xtb markers, so a script dumped into the log that names another program does not take it. A traceback written before PySCF printed its banner is still not recognised.

@@ -37,6 +37,7 @@ from tckdb_schemas.statmech_bits import (
 from tckdb_schemas.stationary_point import (
     StationaryPointFinding,
     raise_for_blocking_findings,
+    tau_provenance_findings,
 )
 from tckdb_schemas.structure_declarations import (
     StructureDeterminationDeclaration,
@@ -465,12 +466,14 @@ class ConformerUploadRequest(SchemaBase):
         ]:
             if calc.freq_result is None:
                 continue
-            if not constrained:
-                findings.extend(
-                    calc.species_entry_frequency_findings(
-                        kind, location=f"{label}.freq_result"
-                    )
-                )
+            frequency_findings = calc.species_entry_frequency_findings(
+                kind, location=f"{label}.freq_result"
+            )
+            findings.extend(
+                tau_provenance_findings(frequency_findings)
+                if constrained
+                else frequency_findings
+            )
             findings.extend(
                 calc.frequency_completeness_findings(
                     location=f"{label}.freq_result.modes",

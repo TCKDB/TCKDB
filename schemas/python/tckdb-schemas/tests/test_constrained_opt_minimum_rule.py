@@ -22,7 +22,7 @@ from tckdb_schemas.workflows.conformer_upload import ConformerUploadRequest
 _SOFTWARE = {"name": "Gaussian", "version": "16"}
 _LOT = {"method": "B3LYP", "basis": "6-31G(d)"}
 _CH4 = "5\nCH4\nC 0.0 0.0 0.0\nH 0.629 0.629 0.629\nH -0.629 -0.629 0.629\nH -0.629 0.629 -0.629\nH 0.629 -0.629 -0.629"
-_STRETCHED = "5\nCH4\nC 0.0 0.0 0.0\nH 0.629 0.629 0.629\nH -0.629 -0.629 0.629\nH -0.629 0.629 -0.629\nH 1.4 1.4 1.4"
+_STRETCHED = "5\nCH4\nC 0.0 0.0 0.0\nH 0.629 0.629 0.629\nH -0.629 -0.629 0.629\nH -0.629 0.629 -0.629\nH 1.4 -1.4 -1.4"
 _BOND = {"constraint_index": 1, "constraint_kind": "bond", "atom1_index": 1, "atom2_index": 5}
 _IMAGINARY = {"n_imag": 1, "imag_freq_cm1": -500.0}
 
@@ -188,3 +188,56 @@ def test_conformer_upload_still_refuses_the_same_frequency_on_an_unconstrained_p
     with pytest.raises(ValidationError) as caught:
         ConformerUploadRequest.model_validate(_conformer_upload(constrained=False))
     assert "n_imag_contradicts_minimum" in str(caught.value)
+
+
+def test_an_exempt_frequency_still_gets_the_completeness_finding() -> None:
+    """The exemption drops the verdict on the modes; a mode list shorter than 3N - 6 is still called out."""
+    short = _freq("f", conformer_key="stretched", geometry_key="g-stretched")
+    short["freq_frequencies_cm1"] = [-500.0, 1300.0, 1500.0]
+    species = BundleSpeciesIn.model_validate(_species([short]))
+    assert minimum_rule_exempt_calculation_keys(species.conformers, species.calculations) == {"f"}
+    codes = _codes(species)
+    assert "n_imag_contradicts_minimum" not in codes
+    assert "freq_list_incomplete_for_geometry" in codes, codes
+
+
+def _refined(conformer: str, *, parent: str, constrained: bool = False) -> dict:
+    calc = _opt("full", constrained=constrained)
+    calc.update(
+        {
+            "conformer_key": conformer,
+            "geometry_key": f"g-{conformer}",
+            "depends_on": [{"parent_calculation_key": parent, "role": "optimized_from"}],
+        }
+    )
+    return calc
+
+
+def test_a_constrained_pre_optimisation_refined_by_a_later_optimisation_is_judged_by_the_refinement() -> None:
+    species = BundleSpeciesIn.model_validate(_species([_refined("stretched", parent="opt-s")]))
+    assert is_constrained_geometry_search(species.conformers[0].calculation)
+    assert minimum_rule_exempt_conformer_keys(species.conformers) == {"stretched"}, "without the anchored calculations"
+    assert minimum_rule_exempt_conformer_keys(species.conformers, species.calculations) == set()
+    assert minimum_rule_exempt_calculation_keys(species.conformers, species.calculations) == set()
+
+
+def test_a_frequency_on_a_refined_constrained_pre_optimisation_is_refused() -> None:
+    with pytest.raises(ValidationError) as caught:
+        BundleSpeciesIn.model_validate(
+            _species([_refined("stretched", parent="opt-s"), _freq("f", conformer_key="stretched", geometry_key="g-stretched")])
+        )
+    assert "n_imag_contradicts_minimum" in str(caught.value)
+
+
+def test_a_refinement_that_is_itself_constrained_keeps_the_conformer_exempt() -> None:
+    species = BundleSpeciesIn.model_validate(
+        _species([_refined("stretched", parent="opt-s", constrained=True), _freq("f", conformer_key="stretched", geometry_key="g-stretched")])
+    )
+    assert minimum_rule_exempt_conformer_keys(species.conformers, species.calculations) == {"stretched"}
+    assert "n_imag_contradicts_minimum" not in _codes(species)
+
+
+def test_an_optimisation_that_is_not_optimized_from_the_constrained_one_does_not_replace_it() -> None:
+    other = _refined("stretched", parent="opt-m")
+    species = BundleSpeciesIn.model_validate(_species([other, _freq("f", conformer_key="stretched", geometry_key="g-stretched")]))
+    assert minimum_rule_exempt_conformer_keys(species.conformers, species.calculations) == {"stretched"}

@@ -656,6 +656,15 @@ def _refinement_findings(tau: TauResolution | None, *, location: str) -> list[St
     ]
 
 
+def tau_provenance_findings(findings: Sequence[StationaryPointFinding]) -> list[StationaryPointFinding]:
+    """The findings of a species-entry frequency that say how tau was resolved, not what the modes mean for the kind.
+
+    What remains when the minimum rule does not judge a frequency (its conformer's primary optimisation states
+    constraints): the stored tau basis still carries the note that explains it.
+    """
+    return [finding for finding in findings if finding.code == W_HESSIAN_METHOD_REFINED]
+
+
 def evaluate_species_entry_frequency(
     kind: StationaryPointKind,
     n_imag: int | None,
@@ -1386,5 +1395,6 @@ __all__ = [
     "raise_for_blocking_findings",
     "resolve_tau",
     "resolve_tau_from_parameters",
+    "tau_provenance_findings",
     "warning_findings",
 ]

@@ -32,8 +32,17 @@ def _store(monkeypatch):
     monkeypatch.setattr("app.services.artifact_persistence.store_artifact", fake)
 
 
-def _path_bundle(*, constrained: bool = True, imaginary_on: tuple[int, ...] = tuple(range(1, _POINTS + 1))) -> dict:
-    """The CH3 + H -> CH4 bundle: ``_POINTS`` path points on CH4, each frozen along the forming C-H bond."""
+def _path_bundle(
+    *,
+    constrained: bool = True,
+    imaginary_on: tuple[int, ...] = tuple(range(1, _POINTS + 1)),
+    imaginary_mode_cm1: float = _IMAGINARY_MODE_CM1,
+    refined: tuple[int, ...] = (),
+) -> dict:
+    """The CH3 + H -> CH4 bundle: ``_POINTS`` path points on CH4, each frozen along the forming C-H bond.
+
+    ``refined`` names the points a later unconstrained optimisation of the same conformer starts from the frozen one.
+    """
     payload = copy.deepcopy(_payload(_vrc(), points=_POINTS, points_on="ch4"))
     adduct = next(sp for sp in payload["species"] if sp["key"] == "ch4")
     for ordinal in range(1, _POINTS + 1):
@@ -45,7 +54,21 @@ def _path_bundle(*, constrained: bool = True, imaginary_on: tuple[int, ...] = tu
         if ordinal in imaginary_on:
             freq = next(c for c in adduct["calculations"] if c["key"] == f"ch4-pt{ordinal}")
             freq["freq_n_imag"] = 1
-            freq["freq_imag_freq_cm1"] = _IMAGINARY_MODE_CM1
+            freq["freq_imag_freq_cm1"] = imaginary_mode_cm1
+    for ordinal in refined:
+        adduct["calculations"].insert(
+            0,
+            {
+                "key": f"ch4-refine-pt{ordinal}",
+                "type": "opt",
+                "conformer_key": f"ch4-conf-pt{ordinal}",
+                "geometry_key": f"ch4-pt{ordinal}-geom",
+                "software_release": adduct["conformers"][0]["calculation"]["software_release"],
+                "level_of_theory": adduct["conformers"][0]["calculation"]["level_of_theory"],
+                "opt_converged": True,
+                "depends_on": [{"parent_calculation_key": f"ch4-opt-pt{ordinal}", "role": "optimized_from"}],
+            },
+        )
     return payload
 
 
@@ -148,7 +171,7 @@ def _conformer_upload(*, constrained: bool, imag_freq_cm1: float = _IMAGINARY_MO
         "species_entry": {"smiles": "C", "charge": 0, "multiplicity": 1},
         "geometry": {
             "xyz_text": "5\nCH4 stretched\nC 0.0 0.0 0.0\nH 0.629 0.629 0.629\nH -0.629 -0.629 0.629\n"
-            "H -0.629 0.629 -0.629\nH 1.4 1.4 1.4"
+            "H -0.629 0.629 -0.629\nH 1.4 -1.4 -1.4"
         },
         "calculation": calculation,
         "additional_calculations": [
@@ -198,3 +221,113 @@ def test_a_soft_mode_on_an_unconstrained_conformer_keeps_its_minimum_warning_and
     assert "minimum_imaginary_modes_below_tau" in {w["code"] for w in response.json()["warnings"]}
     flag = db_session.execute(text("SELECT imaginary_mode_structural_flag FROM calc_freq_result")).scalar_one()
     assert flag is False
+
+
+def _flags(db_session) -> list:
+    return list(
+        db_session.execute(
+            text(
+                "SELECT r.imaginary_mode_structural_flag FROM calc_freq_result r "
+                "JOIN calculation c ON c.id = r.calculation_id "
+                "JOIN species_entry e ON e.id = c.species_entry_id JOIN species s ON s.id = e.species_id "
+                "WHERE s.smiles = 'C' AND r.n_imag = 1 ORDER BY r.calculation_id"
+            )
+        ).scalars()
+    )
+
+
+def test_a_soft_mode_on_a_constrained_path_point_stores_no_structural_flag(client, db_session) -> None:
+    """The bundle route hands the exemption to the persistence of the species-level frequency, not only to the schema."""
+    body = _post(client, _path_bundle(imaginary_on=(1, 2), imaginary_mode_cm1=-20.0))
+    assert "minimum_imaginary_modes_below_tau" not in _codes(body)
+    assert _flags(db_session) == [None, None]
+
+
+def test_a_soft_mode_on_an_unconstrained_path_point_keeps_its_flag(client, db_session) -> None:
+    body = _post(client, _path_bundle(constrained=False, imaginary_on=(1, 2), imaginary_mode_cm1=-20.0))
+    assert "minimum_imaginary_modes_below_tau" in _codes(body)
+    assert _flags(db_session) == [False, False]
+
+
+def _computed_species(*, constrained: bool, imag_freq_cm1: float) -> dict:
+    software = {"name": "Gaussian", "version": "16"}
+    level = {"method": "B3LYP", "basis": "6-31G(d)"}
+    primary: dict = {"key": "opt0", "type": "opt", "software_release": software, "level_of_theory": level}
+    primary["opt_result"] = {"converged": True}
+    if constrained:
+        primary.pop("opt_result")
+        primary["constraints"] = [dict(_BOND)]
+    return {
+        "species_entry": {"smiles": "C", "charge": 0, "multiplicity": 1},
+        "conformers": [
+            {
+                "key": "c0",
+                "geometry": {
+                    "xyz_text": "5\nCH4 stretched\nC 0.0 0.0 0.0\nH 0.629 0.629 0.629\nH -0.629 -0.629 0.629\n"
+                    "H -0.629 0.629 -0.629\nH 1.4 -1.4 -1.4"
+                },
+                "primary_calculation": primary,
+                "additional_calculations": [
+                    {
+                        "key": "freq0",
+                        "type": "freq",
+                        "software_release": software,
+                        "level_of_theory": level,
+                        "freq_result": {"n_imag": 1, "imag_freq_cm1": imag_freq_cm1},
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_computed_species_with_a_constrained_primary_stores_a_soft_mode_unjudged(client, db_session) -> None:
+    response = client.post("/api/v1/uploads/computed-species", json=_computed_species(constrained=True, imag_freq_cm1=-20.0))
+    assert response.status_code == 201, response.text[:1500]
+    assert "minimum_imaginary_modes_below_tau" not in {w["code"] for w in response.json()["warnings"]}
+    assert _flags(db_session) == [None]
+
+
+def test_computed_species_with_an_unconstrained_primary_stores_the_same_soft_mode_as_judged(client, db_session) -> None:
+    response = client.post("/api/v1/uploads/computed-species", json=_computed_species(constrained=False, imag_freq_cm1=-20.0))
+    assert response.status_code == 201, response.text[:1500]
+    assert "minimum_imaginary_modes_below_tau" in {w["code"] for w in response.json()["warnings"]}
+    assert _flags(db_session) == [False]
+
+
+def test_a_constrained_pre_optimisation_refined_by_a_full_one_is_judged_as_the_full_one(client) -> None:
+    """The stored observation takes the refinement as its primary, so its frequency is held to the minimum rule."""
+    response = client.post(_BUNDLE, json=_path_bundle(imaginary_on=(1,), refined=(1,)))
+    assert response.status_code == 422, response.text[:1500]
+    assert response.json()["code"] == "n_imag_contradicts_minimum"
+
+
+def test_a_refined_point_is_not_isolated_and_the_recompute_after_the_deposit_changes_nothing(client, db_session) -> None:
+    from tests.services.test_conformer_basin_linkage import _is_a_no_op
+    from app.services.conformer_reassignment import reassign_conformer_groups
+
+    _post(client, _path_bundle(imaginary_on=(), refined=(1,)))
+    from app.services.conformer_basin_store import isolated_observation_ids
+
+    assert len(_constrained_observations(db_session)) == _POINTS
+    isolated = isolated_observation_ids(db_session, sorted(_constrained_observations(db_session)))
+    assert len(isolated) == _POINTS - 1, "the refined point's primary is the later, unconstrained optimisation"
+    entry_id = db_session.execute(
+        text("SELECT e.id FROM species_entry e JOIN species s ON s.id = e.species_id WHERE s.smiles = 'C'")
+    ).scalar_one()
+    report = reassign_conformer_groups(db_session, repair_revision="test-refined", species_entry_ids=[entry_id])
+    assert _is_a_no_op(report), report.summary()
+
+
+def test_the_hessian_refinement_note_survives_the_exemption(client, db_session) -> None:
+    """The exemption drops the verdict on the modes, not the note that explains the stored tau."""
+    from tests.api.test_api_input_deck_tau import _recorded
+    from tests.api.test_api_orca_cc_numfreq_refinement import _CC_NUMFREQ, _payload as orca_payload
+
+    payload = orca_payload(_CC_NUMFREQ, 0.31, parameters=_recorded("finite_difference_gradient"), n_imag=1)
+    payload["conformers"][0]["primary_calculation"]["constraints"] = [dict(_BOND)]
+    response = client.post("/api/v1/uploads/computed-species", json=payload)
+    assert response.status_code == 201, response.text[:1500]
+    codes = [w["code"] for w in response.json()["warnings"]]
+    assert "hessian_method_refined" in codes
+    assert not set(codes) & {"n_imag_contradicts_minimum", "minimum_imaginary_modes_below_tau"}
