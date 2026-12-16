@@ -41,6 +41,7 @@ for _name in (
     "molpro_parameters",
     "psi4_parameters",
     "qchem_parameters",
+    "pyscf_parameters",
     "hessian",
     "qchem_mass_weighted_hessian",
     "composite_log",
@@ -81,6 +82,7 @@ OUTPUT_LOG_READ_BY_PROGRAM: dict[str, frozenset[str]] = {
     "nwchem": frozenset(),
     "turbomole": frozenset(),
     "cfour": frozenset(),
-    "pyscf": frozenset(),
+    # No PySCF log prints a Hessian matrix, so the Hessian is the one thing not read.
+    "pyscf": _ALL_READS - {"hessian"},
     "terachem": frozenset(),
 }

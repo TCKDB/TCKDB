@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-SoftwareName = Literal["gaussian", "orca", "molpro", "psi4", "xtb", "qchem"]
+SoftwareName = Literal["gaussian", "orca", "molpro", "psi4", "xtb", "qchem", "pyscf"]
 
 _GAUSSIAN_MARKERS = re.compile(
     r"Gaussian\s+\d+:|Entering Gaussian System", re.IGNORECASE
@@ -53,6 +53,10 @@ _PSI4_MARKERS = re.compile(
 # program elsewhere in a log is not a banner.
 _QCHEM_MARKERS = re.compile(r"^[ \t]*Welcome to Q-Chem[ \t]*$", re.MULTILINE)
 
+# PySCF prints its version on a line of its own, at the head of the log. A script dumped into the log can name any other
+# program, so the pattern is anchored to the start of the line and the check runs before the loose ORCA and xtb markers.
+_PYSCF_MARKERS = re.compile(r"^PySCF version \d+(?:\.\d+)+", re.MULTILINE)
+
 # xtb banner: ``* xtb version 6.7.1 (...)`` and the boxed ``x T B`` title.
 _XTB_MARKERS = re.compile(r"\*\s*xtb version\s+\d|\|\s*x T B\s*\|")
 # xtb's ``g98.out`` opens with a Gaussian header, then names the xtb code; checked before Gaussian.
@@ -62,10 +66,11 @@ _ORCA_STRICT_BANNER = re.compile(r"\*\s*O\s+R\s+C\s+A\s*\*")
 
 
 def detect_software_from_text(text: str) -> SoftwareName | None:
-    """Best-effort sniff for ``"gaussian"``, ``"orca"``, ``"molpro"``, ``"psi4"``, ``"qchem"`` or ``"xtb"``.
+    """Best-effort sniff for ``"gaussian"``, ``"orca"``, ``"molpro"``, ``"psi4"``, ``"qchem"``, ``"pyscf"`` or ``"xtb"``.
 
     Returns ``None`` when no recognised marker is found. Order matters: xtb's ``g98.out`` is xtb, not Gaussian;
-    ORCA's strict banner precedes xtb, the loose ORCA markers follow it. Molpro's banner
+    ORCA's strict banner precedes xtb, the loose ORCA markers follow it. PySCF's version line precedes both, so a
+    dumped script that names ORCA or xtb cannot take a PySCF log. Molpro's banner
     (``***  PROGRAM SYSTEM MOLPRO  ***``) and Psi4's are unambiguous and
     checked before the ORCA fallback so they can never be mistaken for
     another program: ORCA is matched partly by a generic
@@ -88,6 +93,8 @@ def detect_software_from_text(text: str) -> SoftwareName | None:
         return "psi4"
     if _QCHEM_MARKERS.search(head):
         return "qchem"
+    if _PYSCF_MARKERS.search(head):
+        return "pyscf"
     if _ORCA_STRICT_BANNER.search(head):
         return "orca"
     if _XTB_MARKERS.search(head):

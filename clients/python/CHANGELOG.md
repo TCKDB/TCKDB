@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.287.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.223,<0.224`, which recognises PySCF output logs. No migration and no new environment variable.
+
 ## 0.285.0
 
 No client behaviour changed. Depends on `tckdb-schemas>=0.221,<0.222`, which adds `tckdb_schemas.method_keys`, the keys a method name is compared under. No migration and no new environment variable.
