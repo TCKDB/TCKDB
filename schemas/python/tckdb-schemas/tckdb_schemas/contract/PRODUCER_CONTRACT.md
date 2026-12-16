@@ -244,6 +244,14 @@ No schema changed. `PRODUCER_CONTRACT.md` says the same things in fewer bytes; e
 - In the model reference, a validator whose header and text are exactly those of one printed earlier keeps its header and links to that text instead of repeating it.
 - A link to a code or model group no longer repeats how many surfaces share the group; the group entry lists them.
 
+### 0.223.0 - Read PySCF output logs
+
+The program detector recognises a PySCF output log: `detect_software_from_text` returns `pyscf` for a log whose own line is `PySCF version X.Y.Z`, and `SoftwareName` gains `pyscf`. The line must start the line, and the check runs before the loose ORCA and xtb markers, so a script dumped into the log that names another program does not take it. A traceback written before PySCF printed its banner is still not recognised.
+
+The `software` and `observed_software` values a warning context may hold gain `pyscf`, so a charge, multiplicity, level-of-theory or software warning raised for a PySCF log can be built.
+
+No schema, refusal code or warning code changed. The server now reads from a PySCF output log its version, charge and multiplicity, level of theory, reported settings and starting geometry, and the energy of a log that is one converged SCF run. It does not read a Hessian, a convergence verdict, a termination, a failure kind or frequencies from it, and `output_log_not_fully_read` names `hessian` for a PySCF frequency calculation.
+
 ### 0.221.0 - The method comparison keys ship in tckdb-schemas
 
 No schema shape changed. New module `tckdb_schemas.method_keys` holds the rule for when two spellings of a method name are the same method, so a producer reading a route, keyword line or input deck computes the keys the server compares under (the module docstring states the rule).
@@ -284,10 +292,6 @@ New enums: `RateTreatment` (`rrkm`, `variational_tst`, `phase_space_theory`, `in
 New refusals: `kinetics_barrierless_with_transition_state`, `kinetics_barrierless_not_computed`, `kinetics_barrierless_protocol_contradiction`, `kinetics_barrierless_method_not_barrierless`, `kinetics_barrierless_field_not_for_method`, `kinetics_barrierless_correction_factor_out_of_range`, `kinetics_barrierless_file_label_invalid`, `kinetics_barrierless_symmetry_incomplete`, `kinetics_barrierless_symmetry_contradiction`, `kinetics_barrierless_path_coordinate_invalid`, `kinetics_reaction_path_scan_needs_barrierless` and `kinetics_reaction_path_point_invalid`.
 
 An item a method needs and the record leaves out is accepted with a warning (`kinetics_barrierless_mess_input_missing`, `_flux_file_missing`, `_sampling_level_not_stated`, `_correction_level_not_stated`, `_correction_factor_not_stated`, `_path_points_not_linked`, `_path_coordinate_not_stated`, `_model_parameters_not_stated`, `_high_pressure_rate_not_cited`, `_high_pressure_rate_not_backed`), and the record is not backed by calculations until it is complete. A `capture` rate of a reaction with no charged species is accepted with `kinetics_barrierless_capture_without_charged_fragment`, which does not hold the record back. No new environment variable.
-
-### 0.218.0 - 2026-12-15
-
-No schema shape changed. TeraChem output logs (banner `TeraChem v`, as in `TeraChem v1.9-2018.07-dev`) are accepted as `output_log`; nothing is read from them, so a stored one earns `output_log_not_fully_read` with `program` `terachem`. `OUTPUT_LOG_SIGNATURES` and `OUTPUT_LOG_PROGRAMS` gain `terachem`, last in table order, and `context.supported` of `output_log_signature_unrecognized` lists `terachem`. No migration and no new environment variable.
 
 ## Every producer route
 

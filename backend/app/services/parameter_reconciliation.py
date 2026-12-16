@@ -61,7 +61,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tckdb_schemas.enums import HessianMethod
-from tckdb_schemas.method_keys import method_comparison_keys, strip_core_option
+from tckdb_schemas.method_keys import DISPERSION_SUFFIX_STATED, method_comparison_keys, strip_core_option
 from tckdb_schemas.program_default_settings import display_major_version
 from tckdb_schemas.upload_warning import UploadWarning
 
@@ -316,8 +316,9 @@ def declared_method_keys(method: str) -> set[str]:
 
 def _program_method_keys(keys: set[str], program: str | None) -> set[str]:
     """``keys`` plus the program's own spellings: Molpro's multireference CI names in canonical form and as keyed,
-    and Q-Chem's functional keywords, which drop the hyphen of a declared name (``M08-SO`` is ``M08SO``)."""
-    if program == "qchem":
+    and the functional keywords of Q-Chem and PySCF, which drop the hyphen of a declared name (``M08-SO`` is ``M08SO``,
+    ``CAM-B3LYP`` is ``camb3lyp``)."""
+    if program in ("qchem", "pyscf"):
         return keys | {key.replace("-", "") for key in keys}
     if program != "molpro":
         return keys
@@ -325,6 +326,10 @@ def _program_method_keys(keys: set[str], program: str | None) -> set[str]:
 
     forms = {canonical_declared_method(key) for key in keys}
     return keys | forms | {method_identity_key(form) for form in forms}
+
+
+#: Every dispersion a method-name suffix can stand for.
+_ANY_DISPERSION: frozenset[str] = frozenset().union(*DISPERSION_SUFFIX_STATED.values())
 
 
 def _program_basis(basis: str, program: str | None) -> str:
@@ -599,6 +604,10 @@ def level_of_theory_warnings(
     all_jobs = _jobs(method_basis, jobs)
 
     stated_dispersions = frozenset(dispersions)
+    if declared == "pyscf" and not stated_dispersions:
+        # A PySCF log states no dispersion the reader reads, so a dispersion suffix on the declared method cannot be
+        # checked against it: the suffix is not compared, and the functional it follows still is.
+        stated_dispersions = _ANY_DISPERSION
     declared_keys = (
         _program_method_keys(method_comparison_keys(lot.method, stated_dispersions), declared) if lot.method else set()
     )
