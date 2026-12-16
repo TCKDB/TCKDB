@@ -41,7 +41,7 @@ _CUBIC = {"T": "T", "TD": "Td", "TH": "Th", "O": "O", "OH": "Oh", "I": "I", "IH"
 _CN = re.compile(r"C([0-9]+)(V|H)?")
 _DN = re.compile(r"D([0-9]+)(D|H)?")
 _SN = re.compile(r"S([0-9]+)")
-_LINEAR = re.compile(rf"(C|D){_INFINITY}(V|H)")
+_LINEAR = re.compile(rf"(?:(C){_INFINITY}(V)|(D){_INFINITY}(H))")
 
 
 def normalise_point_group(label: str) -> str | None:
@@ -61,7 +61,7 @@ def normalise_point_group(label: str) -> str | None:
         return _CUBIC[text]
     linear = _LINEAR.fullmatch(text)
     if linear:
-        return f"{linear.group(1)}*{linear.group(2).lower()}"
+        return "C*v" if linear.group(1) else "D*h"
     cn = _CN.fullmatch(text)
     if cn:
         order = int(cn.group(1))

@@ -9,6 +9,9 @@
   A `Largest Abelian subgroup` line, Molpro's `Point group` (Abelian groups only), ORCA's thermochemistry line (the
   D2h-reduced group) and a log that prints no group say nothing, so ethane (`D3d`, 6, printed with the Abelian subgroup
   `C2h`) is not flagged. A single atom is never judged.
+- The group is the one printed before the log's last frequency block (the geometry the frequencies were run at, which
+  in a multi-step composite log is not the last one in the file). A calculation whose geometry carries a hydrogen
+  isotope or an isotope mass number is not compared, because a program finds the group at default masses.
 - The check runs when a bundle carries the log, and again for every statmech that already cites a calculation when a log
   is attached to it with `POST /calculations/{ref}/artifacts`; the warning is stored on the statmech record, not on the
   calculation. Logs stored by an earlier request are not read back.

@@ -859,6 +859,8 @@ def test_every_value_a_producer_states_passes_its_key_s_closed_set():
         ("level_of_theory_method_names_correction_table", {"method_stem": "cbs-qb3", "depositor_supplied": {"method": "x"}}),
         ("literature_title_mismatch", {"fetched_title": "Any Title Crossref Returned", "depositor_supplied": {"supplied_title": "x"}}),
         ("statmech_external_symmetry_disagrees_with_output_log", _SYMMETRY_CONTEXT),
+        ("statmech_external_symmetry_disagrees_with_output_log", {**_SYMMETRY_CONTEXT, "point_group": "D10h", "implied": 20}),
+        ("statmech_external_symmetry_disagrees_with_output_log", {**_SYMMETRY_CONTEXT, "point_group": "C12v", "implied": 12}),
         ("statmech_external_symmetry_disagrees_with_output_log", {**_SYMMETRY_CONTEXT, "point_group": "D*h", "program": "qchem", "source_role": "opt"}),
     ]
     for code, context in fine:

@@ -32,7 +32,7 @@ from app.services.deposit_warnings import (
     reset_deposit_notes,
 )
 from app.services.output_log_coverage import EarlierLogs, check_output_log_coverage, current_coverage_rows
-from app.services.statmech_resolution import evaluate_statmech_external_symmetry, external_symmetry_upload_warning
+from app.services.statmech_resolution import collect_statmech_external_symmetry_findings
 
 #: Codes the file-presence / single-point re-run decides from stored state alone.
 RECHECKED_CODES = frozenset({W_CONVERGED_OPT_NO_USABLE_ENERGY})
@@ -245,8 +245,7 @@ def statmech_external_symmetry_findings(session: Session, calculation_id: int) -
                 .distinct()
             )
         )
-        found = evaluate_statmech_external_symmetry(session, cited)
-        return [(statmech_id, external_symmetry_upload_warning(finding)) for statmech_id, finding in found.items()]
+        return collect_statmech_external_symmetry_findings(session, cited)
 
     return isolated_best_effort(session, _find, what="statmech external symmetry re-check") or []
 

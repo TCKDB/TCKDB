@@ -57,6 +57,14 @@ XYZ_C2H6 = (
     "H  0.510 -0.882 -1.157\n"
     "H  0.510  0.882 -1.157"
 )
+XYZ_CH3D = (
+    "5\nmethane-d1\n"
+    "C  0.000  0.000  0.000\n"
+    "D  0.629  0.629  0.629\n"
+    "H -0.629 -0.629  0.629\n"
+    "H -0.629  0.629 -0.629\n"
+    "H  0.629 -0.629 -0.629"
+)
 XYZ_O = "1\nO atom\nO 0.0 0.0 0.0"
 
 _LOT = {"method": "B3LYP", "basis": "6-31G(d)"}
@@ -204,6 +212,13 @@ def test_a_molpro_log_is_silent(client, db_session):
 def test_a_single_atom_is_silent_whatever_label_the_program_prints(client, db_session):
     """Kills: no atom check (Gaussian prints ``OH`` for an atom, which implies 24)."""
     resp = _deposit(client, smiles="[O]", multiplicity=3, xyz=XYZ_O, sigma=1, opt_log=ATOM_OH, cite=("opt",))
+    assert _warnings(resp) == []
+    assert _rows(db_session) == []
+
+
+def test_an_isotopologue_is_not_compared_with_a_point_group_found_at_default_masses(client, db_session):
+    """CH3D is 3 and the program, at default masses, prints Td (12). Kills: comparing a substituted geometry."""
+    resp = _deposit(client, smiles="[2H]C", xyz=XYZ_CH3D, sigma=3, freq_log=METHANE_TD)
     assert _warnings(resp) == []
     assert _rows(db_session) == []
 

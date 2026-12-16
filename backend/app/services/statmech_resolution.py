@@ -30,8 +30,8 @@ from collections.abc import Iterable, Mapping
 from enum import Enum
 from typing import NamedTuple
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, selectinload
 from tckdb_schemas.local_key_codes import (
     W_STATMECH_CALCULATION_KEY_UNDECLARED as _W_STATMECH_CALCULATION_KEY_UNDECLARED,
 )
@@ -41,7 +41,7 @@ from app.api.error_contract import CodedValueError
 from app.db.models.calculation import Calculation, CalculationInputGeometry, CalculationOutputGeometry
 from app.db.models.common import CalculationType, RigidRotorKind, StatmechCalculationRole, SubmissionRecordType
 from app.db.models.energy_correction import FrequencyScaleFactor
-from app.db.models.geometry import Geometry
+from app.db.models.geometry import Geometry, GeometryAtom
 from app.db.models.software import Software, SoftwareRelease
 from app.db.models.statmech import (
     Statmech,
@@ -894,7 +894,7 @@ def evaluate_statmech_external_symmetry(
 
     The calculation is the ``freq``-role source calculation; the ``opt``-role one is used only when the record cites
     no ``freq``-role calculation. A statmech that states no symmetry number, is a rigid atom, or cites no calculation
-    whose log printed a full point group is absent from the result. When several calculations qualify, the
+    (with unsubstituted isotopes) whose log printed a full point group is absent from the result. When several calculations qualify, the
     lowest-id one that disagrees is reported.
 
     :returns: Statmech id mapped to its warning; an id with nothing to report is absent.
@@ -902,30 +902,25 @@ def evaluate_statmech_external_symmetry(
     ids = list(dict.fromkeys(statmech_ids))
     if not ids:
         return {}
-    stated = {
-        row.id: (row.external_symmetry, row.rigid_rotor_kind)
-        for row in session.execute(
-            select(Statmech.id, Statmech.external_symmetry, Statmech.rigid_rotor_kind).where(
-                Statmech.id.in_(ids), Statmech.external_symmetry.is_not(None)
-            )
-        )
-    }
-    if not stated:
-        return {}
+    # Read through the source-calculation rows: the statmech is reached by its relationship, so that a route that
+    # only attaches a log to a calculation does not name the statmech table.
+    stated: dict[int, tuple[int, RigidRotorKind]] = {}
     cited: dict[int, dict[StatmechCalculationRole, list[int]]] = defaultdict(lambda: defaultdict(list))
-    for statmech_id, calculation_id, role in session.execute(
-        select(
-            StatmechSourceCalculation.statmech_id,
-            StatmechSourceCalculation.calculation_id,
-            StatmechSourceCalculation.role,
-        )
+    for source in session.scalars(
+        select(StatmechSourceCalculation)
+        .options(selectinload(StatmechSourceCalculation.statmech))
         .where(
-            StatmechSourceCalculation.statmech_id.in_(list(stated)),
+            StatmechSourceCalculation.statmech_id.in_(ids),
             StatmechSourceCalculation.role.in_((StatmechCalculationRole.freq, StatmechCalculationRole.opt)),
         )
         .order_by(StatmechSourceCalculation.calculation_id)
     ):
-        cited[statmech_id][role].append(calculation_id)
+        if source.statmech.external_symmetry is None:
+            continue
+        stated[source.statmech_id] = (source.statmech.external_symmetry, source.statmech.rigid_rotor_kind)
+        cited[source.statmech_id][source.role].append(source.calculation_id)
+    if not stated:
+        return {}
 
     chosen: dict[int, tuple[StatmechCalculationRole, list[int]]] = {}
     for statmech_id, by_role in cited.items():
@@ -951,12 +946,29 @@ def evaluate_statmech_external_symmetry(
         ):
             natoms[calculation_id].append(count)
 
+    # A program finds the point group from the nuclear framework at default masses, so an isotopically substituted
+    # geometry (CH3D is 3, and prints Td) is not compared.
+    substituted: set[int] = set()
+    for model in (CalculationInputGeometry, CalculationOutputGeometry):
+        substituted.update(
+            session.scalars(
+                select(model.calculation_id)
+                .join(GeometryAtom, GeometryAtom.geometry_id == model.geometry_id)
+                .where(
+                    model.calculation_id.in_(every_calculation),
+                    or_(GeometryAtom.isotope_mass_number.is_not(None), func.btrim(GeometryAtom.element).in_(("D", "T"))),
+                )
+            )
+        )
+
     result: dict[int, ExternalSymmetryWarning] = {}
     for statmech_id, (role, calculation_ids) in chosen.items():
         sigma, rotor = stated[statmech_id]
         if rotor == RigidRotorKind.atom:
             continue
         for calculation_id in calculation_ids:
+            if calculation_id in substituted:
+                continue
             program, point_group = noted_point_group(session, calculation_id)  # type: ignore[misc]
             found = external_symmetry_warnings(
                 stated=sigma,
@@ -977,17 +989,13 @@ def external_symmetry_upload_warning(finding: ExternalSymmetryWarning) -> Upload
     return UploadWarning.from_code(field="external_symmetry", code=finding.code, context=finding.context)
 
 
-def collect_statmech_external_symmetry_warnings(
+def collect_statmech_external_symmetry_findings(
     session: Session,
     statmech_ids: Iterable[int],
-    *,
-    note_subjects: bool = True,
-) -> list[UploadWarning]:
-    """The external-symmetry warnings of these statmech records, one per statmech that disagrees with its log.
+) -> list[tuple[int, UploadWarning]]:
+    """``(statmech id, warning)`` for each of these statmech records that disagrees with the log of this request.
 
-    Never raises: an upload is canonical, and this check only annotates it. ``note_subjects`` is ``True`` for a bundle,
-    whose warnings the deposit places by the statmech noted here; the artifacts route passes ``False`` and places
-    them itself, because it knows the record.
+    Never raises: an upload is canonical, and this check only annotates it.
     """
     ids = list(dict.fromkeys(statmech_ids))
     found = isolated_best_effort(
@@ -995,10 +1003,18 @@ def collect_statmech_external_symmetry_warnings(
         lambda: evaluate_statmech_external_symmetry(session, ids),
         what="statmech external symmetry check",
     )
+    return [(statmech_id, external_symmetry_upload_warning(finding)) for statmech_id, finding in (found or {}).items()]
+
+
+def collect_statmech_external_symmetry_warnings(session: Session, statmech_ids: Iterable[int]) -> list[UploadWarning]:
+    """The external-symmetry warnings of these statmech records, one per statmech that disagrees with its log.
+
+    The deposit places each warning by the statmech noted here. A route that already knows the record
+    (:func:`app.services.artifact_warning_recheck.statmech_external_symmetry_findings`) uses
+    :func:`collect_statmech_external_symmetry_findings` and places the warning itself.
+    """
     warnings: list[UploadWarning] = []
-    for statmech_id, finding in (found or {}).items():
-        warning = external_symmetry_upload_warning(finding)
-        if note_subjects:
-            note_warning_subject(session, warning, SubmissionRecordType.statmech, statmech_id)
+    for statmech_id, warning in collect_statmech_external_symmetry_findings(session, statmech_ids):
+        note_warning_subject(session, warning, SubmissionRecordType.statmech, statmech_id)
         warnings.append(warning)
     return warnings

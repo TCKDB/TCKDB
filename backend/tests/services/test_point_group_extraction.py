@@ -64,6 +64,33 @@ def test_the_last_point_group_of_a_multi_geometry_log_is_the_one_read() -> None:
     assert parse_full_point_group(text) == ("gaussian", "Td")
 
 
+def test_the_group_the_frequencies_were_run_at_is_read_not_that_of_a_later_step() -> None:
+    """Kills: ``matches[-1]`` over the whole file (a later step of a composite log is another geometry)."""
+    text = (
+        GAUSSIAN_BANNER
+        + " Full point group                 C1      NOp   1\n"
+        + " Harmonic frequencies (cm**-1), IR intensities (KM/Mole), Raman scattering\n"
+        + " Rotational symmetry number  1.\n"
+        + " Full point group                 C2      NOp   2\n"
+    )
+    assert parse_full_point_group(text) == ("gaussian", "C1")
+
+
+def test_a_composite_log_reads_the_group_of_its_frequency_step() -> None:
+    """The HF frequency step prints C1 and ``Rotational symmetry number 1.``; the last step prints C2."""
+    assert parse_full_point_group(_fixture("gaussian_composite", "g3_ethylene_g03.log")) == ("gaussian", "C1")
+
+
+def test_qchem_reads_the_group_printed_before_its_vibrational_analysis() -> None:
+    text = (
+        QCHEM_BANNER
+        + " Molecular Point Group                 D3d    NOp = 12\n"
+        + "                       VIBRATIONAL ANALYSIS\n"
+        + " Molecular Point Group                 C1    NOp =  1\n"
+    )
+    assert parse_full_point_group(text) == ("qchem", "D3d")
+
+
 @pytest.mark.parametrize(
     ("name", "group"),
     [("opt_default_grid_g09.log", "D*h"), ("water_link1_g16.log", "C2v"), ("opt_g09.log", "C1")],

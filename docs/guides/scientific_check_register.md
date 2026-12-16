@@ -1990,7 +1990,7 @@ Checks whose guarantee is narrower than their name suggests.
 **Enforced at.**
 
 - `external_symmetry_warnings` — `schemas/python/tckdb-schemas/tckdb_schemas/symmetry_number.py::external_symmetry_warnings`
-- `collect_statmech_external_symmetry_warnings` — `backend/app/services/statmech_resolution.py::collect_statmech_external_symmetry_warnings`
+- `collect_statmech_external_symmetry_findings` — `backend/app/services/statmech_resolution.py::collect_statmech_external_symmetry_findings`
 
 **Escape hatch.** The deposit is accepted; correct the symmetry number, or confirm it where the program found a lower symmetry than the ideal geometry has.
 

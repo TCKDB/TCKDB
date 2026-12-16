@@ -437,7 +437,8 @@ def test_a_code_dropped_from_the_contract_is_reported_missing(committed_codes: s
 #: 731_326 at 0.209.0 crossed it. The worked composite payloads moved to ``WORKED_PAYLOADS.md`` beside the contract
 #: and the excluded-routes table lists each reason once: 731_326 to 716_184 bytes, with the ceiling left where it was.
 #: About 746_000 at 0.219.0 (the barrierless block: one model, nine refusal codes and ten warning codes on the upload surfaces).
-MARKDOWN_BYTE_CEILING = 752_000
+#: About 755_000 at 0.224.0 (the symmetry number check, listed on the five surfaces that reach it).
+MARKDOWN_BYTE_CEILING = 758_000
 
 
 def test_the_contract_stays_readable_in_pieces(committed_markdown: str) -> None:

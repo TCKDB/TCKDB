@@ -238,11 +238,11 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 No schema shape changed. New module `tckdb_schemas.symmetry_number` holds the rule for comparing the external symmetry number a statmech states with the rotational symmetry number the full point group printed in an output log implies, so a producer computes what the server compares.
 
-- `normalise_point_group(label)`: the canonical spelling of a point-group label a program printed (`D3D` and `D3d` are `D3d`; `C*V`, `Cinfv` and `C∞v` are `C*v`), or `None` for `Kh`, an odd `Sn`, a zero order and anything else.
-- `rotational_symmetry_number(point_group)`: `C1`, `Ci` and `Cs` give 1; `Cn`, `Cnv` and `Cnh` give `n`; `Dn`, `Dnd` and `Dnh` give `2n`; `S2n` gives `n`; `T`, `Td` and `Th` give 12; `O` and `Oh` give 24; `I` and `Ih` give 60; `C*v` gives 1 and `D*h` gives 2; a label outside the table gives `None`.
-- `external_symmetry_warnings(stated=, point_group=, program=, calculation_ref=, source_role=, natoms=None)`: at most one `ExternalSymmetryWarning` with the new code `statmech_external_symmetry_disagrees_with_output_log`. Its context holds `stated`, `point_group`, `implied`, `program`, `calculation_ref` and `source_role` (`freq` or `opt`). Nothing is judged for a single atom (`natoms == 1`), a label outside the table, or a statmech that states no number.
-- The warning is advisory: the record is stored as deposited, and no trust tier, rubric verdict, review status, approval or selection reads it. Only a line that prints the full point group is meant to be passed in (a Gaussian `Full point group` or a Q-Chem `Molecular Point Group` line); an Abelian subgroup line says nothing about the symmetry number.
-- `OUTPUT_LOG_NOT_READ` gains `point_group`. It never appears in the `not_read` of an `output_log_not_fully_read` warning, because the point group is read only to cross-check a statmech.
+- `normalise_point_group(label)`: the canonical spelling of a point-group label a program printed (`D3D` is `D3d`; `C*V`, `Cinfv` and `C∞v` are `C*v`), or `None` for `Kh`, an odd `Sn`, `C*h`, `D*v` and anything else.
+- `rotational_symmetry_number(point_group)`: `C1`, `Ci`, `Cs` and `C*v` give 1; `Cn`, `Cnv` and `Cnh` give `n`; `Dn`, `Dnd` and `Dnh` give `2n` and `D*h` gives 2; `S2n` gives `n`; `T`, `Td` and `Th` give 12; `O` and `Oh` give 24; `I` and `Ih` give 60; a label outside the table gives `None`.
+- `external_symmetry_warnings(stated=, point_group=, program=, calculation_ref=, source_role=, natoms=None)`: at most one `ExternalSymmetryWarning` with the new code `statmech_external_symmetry_disagrees_with_output_log`, whose context holds `stated`, `point_group`, `implied`, `program`, `calculation_ref` and `source_role` (`freq` or `opt`). Nothing is judged for a single atom (`natoms == 1`), a label outside the table, or a statmech that states no number.
+- The warning is advisory: no trust tier, rubric verdict, review status, approval or selection reads it. Pass only a line that prints the full point group (Gaussian `Full point group`, Q-Chem `Molecular Point Group`), never an Abelian subgroup line.
+- `OUTPUT_LOG_NOT_READ` gains `point_group`, which never appears in the `not_read` of an `output_log_not_fully_read` warning.
 
 No migration and no new environment variable.
 
@@ -851,11 +851,11 @@ The frequency scale factor a statmech record applies was derived for the program
 
 If your chemistry is legitimate: The deposit is accepted; confirm the choice, or attach a factor derived for that program.
 
-<a id="k-collect-statmech-external-symmetry-warnings"></a>
+<a id="k-collect-statmech-external-symmetry-findings"></a>
 
-### `collect_statmech_external_symmetry_warnings`
+### `collect_statmech_external_symmetry_findings`
 
-`app.services.statmech_resolution:collect_statmech_external_symmetry_warnings`. warn; codes `statmech_external_symmetry_disagrees_with_output_log` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest).
+`app.services.statmech_resolution:collect_statmech_external_symmetry_findings`. warn; codes `statmech_external_symmetry_disagrees_with_output_log` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 The external symmetry number a statmech record states is the rotational symmetry number implied by the full point group that a Gaussian or Q-Chem output log prints for the frequency calculation the record cites (the optimisation calculation when it cites no frequency calculation), and a record that disagrees is accepted and flagged, while a log that prints no full point group, a single atom and a record with no stated number are not judged.
 
@@ -987,7 +987,7 @@ If your chemistry is legitimate: The deposit is accepted; record finite_differen
 
 `tckdb_schemas.symmetry_number:external_symmetry_warnings`. warn; codes `statmech_external_symmetry_disagrees_with_output_log` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
-Same check as [`collect_statmech_external_symmetry_warnings`](#k-collect-statmech-external-symmetry-warnings).
+Same check as [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings).
 
 <a id="k-declared-by-record-error"></a>
 
@@ -1153,16 +1153,6 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 |---|---|---|
 | [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum) | 422 | payload validation (only on: ComputedReactionUploadRequest, NetworkPDepUploadRequest); route handler (only on: ComputedSpeciesUploadRequest, KineticsUploadRequest, ReactionUploadRequest, StatmechUploadRequest, ThermoUploadRequest, TransitionStateUploadRequest, TransportUploadRequest, ContributionBundle) |
 
-<a id="cg-3baa2b"></a>
-
-### Code group 3baa2b
-
-1 code on 9 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
-
-| Code | Status | Traced via |
-|---|---|---|
-| [`statmech_subject_not_exactly_one`](REFUSAL_CODES.md#c-statmech-subject-not-exactly-one) | 409 | heuristic: the handler names table `statmech`, constraint `ck_statmech_statmech_exactly_one_subject` |
-
 <a id="cg-94b4e9"></a>
 
 ### Code group 94b4e9
@@ -1208,10 +1198,11 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 
 ### Code group 6b005c
 
-2 codes on 8 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
+3 codes on 8 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
 | Code | Status | Traced via |
 |---|---|---|
+| [`statmech_subject_not_exactly_one`](REFUSAL_CODES.md#c-statmech-subject-not-exactly-one) | 409 | heuristic: the handler names table `statmech`, constraint `ck_statmech_statmech_exactly_one_subject` |
 | [`unknown_conformer_group_ref`](REFUSAL_CODES.md#c-unknown-conformer-group-ref) | 404 | route handler |
 | [`unknown_statmech_ref`](REFUSAL_CODES.md#c-unknown-statmech-ref) | 404 | route handler |
 
@@ -2076,7 +2067,7 @@ Nested models (113; fields and rules in the [model reference](#model-reference))
 - [`_mismatch`](#k-app-services-statmech-declaration-resolution-mismatch) (block)
 - [`assert_statmech_role_compatible`](#k-assert-statmech-role-compatible) (block)
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
-- [`collect_statmech_external_symmetry_warnings`](#k-collect-statmech-external-symmetry-warnings) (warn)
+- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
 - [`_mismatch`](#k-app-services-structure-determination-resolution-mismatch) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
 - [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
@@ -2120,9 +2111,8 @@ Nested models (113; fields and rules in the [model reference](#model-reference))
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
-- [Code group 3baa2b](#cg-3baa2b): [`statmech_subject_not_exactly_one`](REFUSAL_CODES.md#c-statmech-subject-not-exactly-one), returned on 9 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
-- [Code group 6b005c](#cg-6b005c): 2 codes, returned on 8 surfaces
+- [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 9c3187](#cg-9c3187): [`calculation_input_geometry_mismatch`](REFUSAL_CODES.md#c-calculation-input-geometry-mismatch), returned on 7 surfaces
 - [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
 - [Code group 4c0c71](#cg-4c0c71): 4 codes, returned on 6 surfaces
@@ -2341,7 +2331,7 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [`_mismatch`](#k-app-services-statmech-declaration-resolution-mismatch) (block)
 - [`assert_statmech_role_compatible`](#k-assert-statmech-role-compatible) (block)
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
-- [`collect_statmech_external_symmetry_warnings`](#k-collect-statmech-external-symmetry-warnings) (warn)
+- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
 - [`_mismatch`](#k-app-services-structure-determination-resolution-mismatch) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
 - [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
@@ -2367,9 +2357,8 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
-- [Code group 3baa2b](#cg-3baa2b): [`statmech_subject_not_exactly_one`](REFUSAL_CODES.md#c-statmech-subject-not-exactly-one), returned on 9 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
-- [Code group 6b005c](#cg-6b005c): 2 codes, returned on 8 surfaces
+- [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 9c3187](#cg-9c3187): [`calculation_input_geometry_mismatch`](REFUSAL_CODES.md#c-calculation-input-geometry-mismatch), returned on 7 surfaces
 - [Code group 4c0c71](#cg-4c0c71): 4 codes, returned on 6 surfaces
 - [Code group 64b917](#cg-64b917): 13 codes, returned on 5 surfaces
@@ -2563,9 +2552,8 @@ Nested models (79; fields and rules in the [model reference](#model-reference)):
 - [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
-- [Code group 3baa2b](#cg-3baa2b): [`statmech_subject_not_exactly_one`](REFUSAL_CODES.md#c-statmech-subject-not-exactly-one), returned on 9 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
-- [Code group 6b005c](#cg-6b005c): 2 codes, returned on 8 surfaces
+- [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 9c3187](#cg-9c3187): [`calculation_input_geometry_mismatch`](REFUSAL_CODES.md#c-calculation-input-geometry-mismatch), returned on 7 surfaces
 - [Code group 4c0c71](#cg-4c0c71): 4 codes, returned on 6 surfaces
 - [Code group 64b917](#cg-64b917): 13 codes, returned on 5 surfaces
@@ -2811,8 +2799,7 @@ Nested models (26; fields and rules in the [model reference](#model-reference)):
 - [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
-- [Code group 3baa2b](#cg-3baa2b): [`statmech_subject_not_exactly_one`](REFUSAL_CODES.md#c-statmech-subject-not-exactly-one), returned on 9 surfaces
-- [Code group 6b005c](#cg-6b005c): 2 codes, returned on 8 surfaces
+- [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
 - [Code group ea0935](#cg-ea0935): 2 codes, returned on 4 surfaces
 - [Code group 4aa549](#cg-4aa549): 18 codes, returned on 3 surfaces
@@ -3206,7 +3193,7 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 - [`_mismatch`](#k-app-services-statmech-declaration-resolution-mismatch) (block)
 - [`assert_statmech_role_compatible`](#k-assert-statmech-role-compatible) (block)
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
-- [`collect_statmech_external_symmetry_warnings`](#k-collect-statmech-external-symmetry-warnings) (warn)
+- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
 - [`_assert_energy_sources_are_comparable`](#k-assert-energy-sources-are-comparable) (block)
 - [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence) (warn/block)
 - [`collect_wavefunction_reliability_warnings`](#k-collect-wavefunction-reliability-warnings) (warn)
@@ -3271,9 +3258,8 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
-- [Code group 3baa2b](#cg-3baa2b): [`statmech_subject_not_exactly_one`](REFUSAL_CODES.md#c-statmech-subject-not-exactly-one), returned on 9 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
-- [Code group 6b005c](#cg-6b005c): 2 codes, returned on 8 surfaces
+- [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
 - [Code group 64b917](#cg-64b917): 13 codes, returned on 5 surfaces
 - [Code group 0898ca](#cg-0898ca): [`conformer_key_undeclared`](REFUSAL_CODES.md#c-conformer-key-undeclared), returned on 5 surfaces
@@ -3610,9 +3596,8 @@ Nested models (68; fields and rules in the [model reference](#model-reference)):
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
-- [Code group 3baa2b](#cg-3baa2b): [`statmech_subject_not_exactly_one`](REFUSAL_CODES.md#c-statmech-subject-not-exactly-one), returned on 9 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
-- [Code group 6b005c](#cg-6b005c): 2 codes, returned on 8 surfaces
+- [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 9c3187](#cg-9c3187): [`calculation_input_geometry_mismatch`](REFUSAL_CODES.md#c-calculation-input-geometry-mismatch), returned on 7 surfaces
 - [Code group 64b917](#cg-64b917): 13 codes, returned on 5 surfaces
 
@@ -3849,9 +3834,8 @@ Nested models (80; fields and rules in the [model reference](#model-reference)):
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
-- [Code group 3baa2b](#cg-3baa2b): [`statmech_subject_not_exactly_one`](REFUSAL_CODES.md#c-statmech-subject-not-exactly-one), returned on 9 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
-- [Code group 6b005c](#cg-6b005c): 2 codes, returned on 8 surfaces
+- [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 9c3187](#cg-9c3187): [`calculation_input_geometry_mismatch`](REFUSAL_CODES.md#c-calculation-input-geometry-mismatch), returned on 7 surfaces
 - [Code group 4c0c71](#cg-4c0c71): 4 codes, returned on 6 surfaces
 - [Code group 4d199d](#cg-4d199d): [`applied_energy_correction_source_key_undeclared`](REFUSAL_CODES.md#c-applied-energy-correction-source-key-undeclared), returned on 5 surfaces
@@ -4599,9 +4583,8 @@ Nested models (105; fields and rules in the [model reference](#model-reference))
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
-- [Code group 3baa2b](#cg-3baa2b): [`statmech_subject_not_exactly_one`](REFUSAL_CODES.md#c-statmech-subject-not-exactly-one), returned on 9 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
-- [Code group 6b005c](#cg-6b005c): 2 codes, returned on 8 surfaces
+- [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 9c3187](#cg-9c3187): [`calculation_input_geometry_mismatch`](REFUSAL_CODES.md#c-calculation-input-geometry-mismatch), returned on 7 surfaces
 - [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
 - [Code group 4c0c71](#cg-4c0c71): 4 codes, returned on 6 surfaces
@@ -4747,6 +4730,7 @@ Nested models (1; fields and rules in the [model reference](#model-reference)):
 - [`merge_artifact_observations`](#k-merge-artifact-observations) (warn)
 - [`reported_setting_warnings`](#k-reported-setting-warnings) (warn)
 - [`reconcile_sp_energy`](#k-reconcile-sp-energy) (warn)
+- [`collect_statmech_external_symmetry_findings`](#k-collect-statmech-external-symmetry-findings) (warn)
 - [`external_symmetry_warnings`](#k-external-symmetry-warnings) (warn)
 
 ### Refusal codes this surface can return
@@ -4754,7 +4738,6 @@ Nested models (1; fields and rules in the [model reference](#model-reference)):
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
 - [Code group 691678](#cg-691678): 3 codes, returned on 10 surfaces
-- [Code group 3baa2b](#cg-3baa2b): [`statmech_subject_not_exactly_one`](REFUSAL_CODES.md#c-statmech-subject-not-exactly-one), returned on 9 surfaces
 - [Code group f180df](#cg-f180df): 11 codes, returned on 4 surfaces
 - [Code group 6dda4a](#cg-6dda4a): 2 codes, returned on 3 surfaces
 - [Code group 4513ab](#cg-4513ab): 3 codes, returned on 2 surfaces

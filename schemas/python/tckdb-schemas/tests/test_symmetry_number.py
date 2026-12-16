@@ -72,6 +72,8 @@ def test_the_sigma_table_has_one_value_per_entry(label: str, sigma: int) -> None
         ("C2V", "C2v"),
         ("D6H", "D6h"),
         ("S4", "S4"),
+        ("D10H", "D10h"),
+        ("C12V", "C12v"),
         # Q-Chem prints mixed case.
         ("D3d", "D3d"),
         ("C*v", "C*v"),
@@ -92,7 +94,7 @@ def test_the_spellings_programs_print_normalise_to_one_label(printed: str, canon
     assert normalise_point_group(printed) == canonical
 
 
-@pytest.mark.parametrize("printed", ["Kh", "KH", "S3", "S5", "C0", "D0", "", "X2", "C", "D2x", "Cnv", "garbage", "S2"])
+@pytest.mark.parametrize("printed", ["Kh", "KH", "S3", "S5", "C0", "D0", "", "X2", "C", "D2x", "Cnv", "garbage", "S2", "C*H", "D*V", "CINFH", "Dinfv", "C∞h"])
 def test_a_label_that_is_not_a_finite_point_group_is_not_read(printed: str) -> None:
     assert normalise_point_group(printed) is None
     assert rotational_symmetry_number(printed) is None

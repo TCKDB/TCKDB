@@ -30,6 +30,7 @@ from app.services.gaussian_parameter_parser import (
     parse_software_version,
 )
 from app.services.input_geometry_extraction import extract_input_geometry, parse_gaussian_log_input_geometry
+from app.services.point_group_extraction import parse_full_point_group
 from app.services.reported_settings_parser import parse_gaussian_reported
 from app.services.software_banner_extraction import VERSION_PARSERS
 from app.services.sp_energy_reconciliation import parse_sp_energy_from_log
@@ -75,6 +76,7 @@ READS: dict[str, Callable[[str], Any]] = {
         software="gaussian", artifact_kind=ArtifactKind.output_log, text=text
     ),
     "hessian": lambda text: hessian_parsing.parse_hessian_from_artifact(text, from_hess_file=False),
+    "point_group": parse_full_point_group,
 }
 
 #: Readers that sit behind the reads above or beside them.

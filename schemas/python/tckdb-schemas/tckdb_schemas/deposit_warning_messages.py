@@ -1882,7 +1882,7 @@ def _barrierless_symmetry_mismatch(context: Mapping[str, Any]) -> str | None:
 
 _INFINITY_LABELS = {"C*v": "C\u221ev", "D*h": "D\u221eh"}
 _SYMMETRY_SOURCE_ROLES = {"freq": "frequency", "opt": "optimisation"}
-_SYMMETRY_POINT_GROUP = re.compile(r"C1|Ci|Cs|C[2-9][0-9]*[vh]?|D[2-9][0-9]*[dh]?|S[0-9]*[02468]|T[dh]?|Oh?|Ih?|C\*v|D\*h")
+_SYMMETRY_POINT_GROUP = re.compile(r"C1|Ci|Cs|C(?:[2-9]|[1-9][0-9]+)[vh]?|D(?:[2-9]|[1-9][0-9]+)[dh]?|S[0-9]*[02468]|T[dh]?|Oh?|Ih?|C\*v|D\*h")
 
 
 def _external_symmetry_disagrees(context: Mapping[str, Any]) -> str | None:

@@ -42,17 +42,29 @@ _FULL_POINT_GROUP = {
 }
 
 
-def parse_full_point_group(text: str) -> tuple[str, str] | None:
-    """``(program, canonical point group)`` of the last full point group the log prints, or ``None``.
+#: Where the program prints the frequencies. The group the frequencies were run at is the last one printed before it,
+#: which in a multi-step composite log is not the last one in the file (a later step is a different geometry).
+_FREQUENCY_BLOCK = {
+    "gaussian": re.compile(r"^[ \t]*Harmonic frequencies", re.MULTILINE),
+    "qchem": re.compile(r"VIBRATIONAL ANALYSIS"),
+}
 
-    The last one is the group of the final geometry of a multi-geometry log. ``None`` for a program that prints no
-    full group, for a log that prints none, and for a label that is not a finite point group.
+
+def parse_full_point_group(text: str) -> tuple[str, str] | None:
+    """``(program, canonical point group)`` of the full point group the log prints, or ``None``.
+
+    A log with a frequency block gives the last group printed before its last frequency block, the group of the
+    geometry the frequencies were run at (a later step of a composite log is another geometry). A log without one
+    gives the last group it prints, that of the final geometry. ``None`` for a program that prints no full group, for
+    a log that prints none, and for a label that is not a finite point group.
     """
     program = detect_software_from_text(text)
     pattern = _FULL_POINT_GROUP.get(program or "")
     if pattern is None:
         return None
-    matches = pattern.findall(text)
+    frequency_blocks = list(_FREQUENCY_BLOCK[program].finditer(text)) if program in _FREQUENCY_BLOCK else []
+    matches = pattern.findall(text[: frequency_blocks[-1].start()]) if frequency_blocks else []
+    matches = matches or pattern.findall(text)
     if not matches:
         return None
     canonical = normalise_point_group(matches[-1])

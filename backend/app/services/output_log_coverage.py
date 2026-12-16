@@ -14,6 +14,9 @@ How each part is judged
   theory is read only from a log of the declared program.
 * ``input_geometry`` does not apply to an optimisation that already has a starting geometry of its own
   (:func:`note_output_log_not_applicable`): the reader has nothing to fill and reads no log.
+* ``point_group`` is never named as unread: it is read only to cross-check a statmech's external symmetry number
+  (:func:`app.services.point_group_extraction.try_note_point_group_from_output_upload`), so :func:`applicable_reads`
+  never includes it, and a log that prints no full point group is not a log TCKDB failed to read.
 * A part a reader gave its own coded warning about (:func:`note_output_log_reported`: a Hessian found and not
   stored, a multi-job log none of whose jobs could be bound) is not named again here. A reader that declines
   without a warning leaves the part named.

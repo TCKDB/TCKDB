@@ -2149,7 +2149,7 @@ CHECK_THE_STATED_EXTERNAL_SYMMETRY_NUMBER_AGREES_WITH_THE_OUTPUT_LOG = Scientifi
     channel=CodeChannel.upload_warning,
     enforced_by=(
         PythonCheck(wire_symmetry_number.external_symmetry_warnings),
-        PythonCheck(statmech_resolution.collect_statmech_external_symmetry_warnings),
+        PythonCheck(statmech_resolution.collect_statmech_external_symmetry_findings),
     ),
     escape_hatch=(
         "The deposit is accepted; correct the symmetry number, or confirm it where the program found a lower "
