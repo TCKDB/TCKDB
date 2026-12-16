@@ -18,6 +18,7 @@ from tckdb_schemas.bundle_source_rules import (
     dependency_cycle_message,
     find_dependency_cycle,
     find_scf_source_cycle,
+    is_constrained_primary,
     scf_source_cycle_error,
     scf_source_geometry_error,
 )
@@ -87,6 +88,7 @@ from tckdb_schemas.stationary_point import (
     StationaryPointFinding,
     evaluate_species_entry_frequency,
     raise_for_blocking_findings,
+    tau_provenance_findings,
 )
 from tckdb_schemas.hessian_method_assumption import (
     check_calculation_deck_agrees,
@@ -1098,6 +1100,9 @@ class ComputedSpeciesUploadRequest(ArtifactCarryingRequest):
         kind = self.species_entry.species_entry_kind
         findings: list[StationaryPointFinding] = []
         for conf in self.conformers:
+            # A conformer whose primary optimisation states constraints sits at a constrained point, not at a
+            # stationary point of the molecule: the minimum rule does not judge any of its frequencies.
+            constrained = is_constrained_primary(conf.primary_calculation, conf.additional_calculations)
             for calc in (conf.primary_calculation, *conf.additional_calculations):
                 if calc.freq_result is None:
                     continue
@@ -1105,10 +1110,13 @@ class ComputedSpeciesUploadRequest(ArtifactCarryingRequest):
                     f"conformers[{conf.key!r}].calculations"
                     f"[{calc.key!r}].freq_result"
                 )
+                frequency_findings = calc.species_entry_frequency_findings(
+                    kind, location=location
+                )
                 findings.extend(
-                    calc.species_entry_frequency_findings(
-                        kind, location=location
-                    )
+                    tau_provenance_findings(frequency_findings)
+                    if constrained
+                    else frequency_findings
                 )
                 findings.extend(
                     calc.frequency_completeness_findings(

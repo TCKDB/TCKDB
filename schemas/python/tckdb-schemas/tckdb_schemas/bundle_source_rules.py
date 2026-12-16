@@ -46,6 +46,7 @@ __all__ = [
     "W_SCF_STABILITY_SOURCE_CYCLE",
     "W_SCF_STABILITY_SOURCE_GEOMETRY_MISMATCH",
     "W_TRANSPORT_SOURCE_CALCULATION_OWNER_MISMATCH",
+    "anchored_calculations_by_conformer_key",
     "assert_calculation_geometry_matches_conformer",
     "assert_conformer_primaries_agree",
     "assert_transition_state_calculations_unanchored",
@@ -54,6 +55,10 @@ __all__ = [
     "dependency_cycle_message",
     "find_dependency_cycle",
     "find_scf_source_cycle",
+    "is_constrained_geometry_search",
+    "is_constrained_primary",
+    "minimum_rule_exempt_calculation_keys",
+    "minimum_rule_exempt_conformer_keys",
     "owner_mismatch_context",
     "owner_mismatch_detail",
     "owner_mismatch_error",
@@ -244,6 +249,87 @@ def conformer_key_by_unique_geometry_key(conformers: Iterable[Any]) -> dict[str,
     for conf in conformers:
         owners.setdefault(conf.geometry.key, []).append(conf.key)
     return {geom: keys[0] for geom, keys in owners.items() if len(keys) == 1}
+
+
+def is_constrained_geometry_search(calc: Any) -> bool:
+    """Whether ``calc`` is an optimisation that states coordinate constraints.
+
+    Such an optimisation stops at a constrained point, not at a stationary point of the molecule, so what it
+    finds is not held to the species-minimum rules. Only the calculation's own top-level ``constraints`` count:
+    the coordinates a scan steps through are not constraints and never make a calculation constrained.
+    """
+    calc_type = getattr(calc, "type", None)
+    if getattr(calc_type, "value", calc_type) != "opt":
+        return False
+    return bool(getattr(calc, "constraints", None))
+
+
+def _is_optimized_from(calc: Any, parent_key: str | None) -> bool:
+    """Whether ``calc`` declares an ``optimized_from`` edge to the calculation keyed ``parent_key``."""
+    if parent_key is None:
+        return False
+    return any(
+        getattr(getattr(dep, "role", None), "value", getattr(dep, "role", None)) == "optimized_from"
+        and getattr(dep, "parent_calculation_key", None) == parent_key
+        for dep in getattr(calc, "depends_on", None) or ()
+    )
+
+
+def is_constrained_primary(primary: Any, anchored_others: Iterable[Any] = ()) -> bool:
+    """Whether a conformer's primary calculation is a constrained optimisation, as the stored observation sees it.
+
+    The database picks an observation's primary among every calculation anchored to it, and an optimisation that
+    another anchored calculation is ``optimized_from`` (a coarse pre-optimisation) never counts first. This follows
+    the same step, so a constrained pre-optimisation refined by a later optimisation of the same conformer is judged
+    by the refinement: the observation is whatever that final optimisation made it. ``anchored_others`` are the other
+    calculations anchored to the conformer, in payload order; a calculation without ``depends_on`` has no edges.
+    """
+    others = list(anchored_others)
+    current = primary
+    seen: set[int] = set()
+    while id(current) not in seen:
+        seen.add(id(current))
+        key = getattr(current, "key", None)
+        refinement = next((c for c in others if id(c) not in seen and _is_optimized_from(c, key)), None)
+        if refinement is None:
+            break
+        current = refinement
+    return is_constrained_geometry_search(current)
+
+
+def anchored_calculations_by_conformer_key(conformers: Iterable[Any], calculations: Iterable[Any]) -> dict[str, list[Any]]:
+    """The species-level calculations anchored to each conformer, by conformer key, in payload order.
+
+    A calculation is anchored the way the workflow anchors it: by its ``conformer_key``, else by the conformer
+    that declares its ``geometry_key`` (a geometry key two conformers declare names none). A calculation that
+    names neither is not anchored to any conformer.
+    """
+    conformers = list(conformers)
+    owner_of = conformer_key_by_unique_geometry_key(conformers)
+    anchored: dict[str, list[Any]] = {conf.key: [] for conf in conformers}
+    for calc in calculations:
+        conformer_key = calc.conformer_key
+        if conformer_key is None and calc.geometry_key is not None:
+            conformer_key = owner_of.get(calc.geometry_key)
+        if conformer_key in anchored:
+            anchored[conformer_key].append(calc)
+    return anchored
+
+
+def minimum_rule_exempt_conformer_keys(conformers: Iterable[Any], calculations: Iterable[Any] = ()) -> set[str]:
+    """Keys of the conformers whose primary calculation is a constrained optimisation (see :func:`is_constrained_primary`)."""
+    conformers = list(conformers)
+    anchored = anchored_calculations_by_conformer_key(conformers, calculations)
+    return {conf.key for conf in conformers if is_constrained_primary(conf.calculation, anchored[conf.key])}
+
+
+def minimum_rule_exempt_calculation_keys(conformers: Iterable[Any], calculations: Iterable[Any]) -> set[str]:
+    """Keys of the species-level calculations anchored to a conformer whose primary is a constrained optimisation."""
+    conformers = list(conformers)
+    calculations = list(calculations)
+    anchored = anchored_calculations_by_conformer_key(conformers, calculations)
+    exempt = minimum_rule_exempt_conformer_keys(conformers, calculations)
+    return {calc.key for key in exempt for calc in anchored[key]}
 
 
 def assert_conformer_primaries_agree(conformers: Iterable[Any]) -> None:

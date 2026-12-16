@@ -89,6 +89,7 @@ from app.services.conformer_basin_moves import (
 )
 from app.services.conformer_basin_store import (
     defining_observation_ids,
+    isolated_observation_ids,
     load_entry_observations,
     observation_geometry_atoms,
     write_group_shape,
@@ -118,6 +119,8 @@ class _Observation:
     fingerprint_json: dict | None
     stored_coords: list | None
     defining: bool = False
+    #: The primary optimisation states constraints: neither defining nor filed into any basin.
+    isolated: bool = False
     fingerprint: TorsionFingerprint | None = None
     coords: list[tuple[float, float, float]] | None = None
 
@@ -224,11 +227,13 @@ def _reassign_entry(
     ids = [o.id for o in observations]
     atoms = observation_geometry_atoms(session, ids)
     defining_ids = defining_observation_ids(session, ids)
+    isolated_ids = isolated_observation_ids(session, ids)
     if smiles is not None:
         for obs in observations:
             if obs.id in atoms:
                 obs.fingerprint, obs.coords = compute_fingerprint_for_observation(smiles, atoms[obs.id], params)
             obs.defining = obs.id in defining_ids
+            obs.isolated = obs.id in isolated_ids
     report.observations_unresolved += sum(1 for o in observations if not o.eligible)
     eligible = [o for o in observations if o.eligible]
     for obs in eligible:
@@ -278,15 +283,32 @@ def _reassign_entry(
     )
 
     # --- 3. File the observations that define nothing: into the basin whose representative they match best. ---
-    non_defining = [o.id for o in eligible if not o.defining]
+    non_defining = [o.id for o in eligible if not o.defining and not o.isolated]
     if non_defining:
         assert smiles is not None
         basin_of.update(file_non_defining(smiles, match_params, basins, non_defining, coords_of))  # type: ignore[arg-type]
     claim_rows(
         basins,
         group_ids_asc,
-        lambda gid: [basin_of[o.id] for o in members_of_group[gid] if o.eligible and not basin_of[o.id].has_defining],
+        lambda gid: [
+            basin_of[o.id]
+            for o in members_of_group[gid]
+            if o.eligible and not o.isolated and not basin_of[o.id].has_defining
+        ],
         held_by,
+    )
+
+    # --- 3b. An observation whose primary optimisation states constraints is filed nowhere: a basin of its own. ---
+    for o in eligible:
+        if o.isolated:
+            alone = FilingBasin(index=len(basins), members=[o.id], rep=o.id, has_defining=False)
+            basins.append(alone)
+            basin_of[o.id] = alone
+    claim_rows(
+        basins,
+        group_ids_asc,
+        lambda gid: [basin_of[o.id] for o in members_of_group[gid] if o.eligible and o.isolated],
+        lambda gid: basin_of.get(old_rep_obs[gid]) if old_rep_obs[gid] is not None else None,  # type: ignore[arg-type]
     )
 
     # Unclaimed basins get a provisional (negative) row id until it is certain this entry will be written.

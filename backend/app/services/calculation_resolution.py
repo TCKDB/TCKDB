@@ -5,7 +5,7 @@ import json
 from datetime import datetime
 from typing import Iterable
 
-from sqlalchemy import or_, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 from sqlalchemy.sql import ColumnElement
@@ -1288,12 +1288,18 @@ def persist_calculation_result(
     session: Session,
     calculation: Calculation,
     calc_upload: CalculationWithResultsPayload,
+    *,
+    minimum_rule_applies: bool = True,
 ) -> None:
     """Persist an optional typed result block for a calculation.
 
     :param session: Active SQLAlchemy session.
     :param calculation: The owning calculation row.
     :param calc_upload: Upload payload (may have one result block set).
+    :param minimum_rule_applies: ``False`` for a frequency whose conformer's primary optimisation states
+        constraints. That conformer sits at a constrained point, so the species-minimum rule does not judge the
+        frequency: the structural flag stays NULL (never judged) instead of being stored as "judged under the
+        minimum rule and not flagged". The imaginary count and modes are stored either way.
     :raises ValueError: If a result block's type does not match the
         calculation's ``type`` — a defensive check that mirrors the
         schema-layer validator.
@@ -1361,7 +1367,8 @@ def persist_calculation_result(
         # path), keeps NULL.
         entry = calculation.species_entry
         if (
-            designated is None
+            minimum_rule_applies
+            and designated is None
             and entry is not None
             and entry.kind.value == StationaryPointKind.minimum.value
             and any(
@@ -2315,6 +2322,7 @@ def resolve_and_persist_calculation_with_results(
     transition_state_entry_id: int | None = None,
     created_by: int | None = None,
     as_primary: bool = False,
+    minimum_rule_applies: bool = True,
 ) -> Calculation:
     """Resolve provenance, persist a calculation, and attach typed results.
 
@@ -2327,6 +2335,8 @@ def resolve_and_persist_calculation_with_results(
         calculation, the run that produced its geometry. An assembled composite
         produced none and is refused there
         (``composite_assembled_cannot_be_primary``).
+    :param minimum_rule_applies: ``False`` when the calculation belongs to a conformer whose primary optimisation
+        states constraints (see :func:`persist_calculation_result`).
     :returns: Persisted ``Calculation`` row.
     """
     if as_primary:
@@ -2388,7 +2398,7 @@ def resolve_and_persist_calculation_with_results(
         declared_ref=calc_upload.software_release,
         parsed_software=None,
     )
-    persist_calculation_result(session, calculation, calc_upload)
+    persist_calculation_result(session, calculation, calc_upload, minimum_rule_applies=minimum_rule_applies)
     persist_calculation_parameters(
         session,
         calculation,
@@ -2437,6 +2447,11 @@ def persist_additional_calculations(
     """
 
     results: list[Calculation] = []
+    primary_is_constrained = primary_calc.type.value == "opt" and bool(
+        session.scalar(
+            select(exists().where(CalculationConstraint.calculation_id == primary_calc.id))
+        )
+    )
     for position, calc_upload in enumerate(additional_uploads):
         # The label names the calculation's position in the payload the
         # caller sent, not its row id. A primary key is an internal handle
@@ -2452,6 +2467,8 @@ def persist_additional_calculations(
             species_entry_id=species_entry_id,
             transition_state_entry_id=transition_state_entry_id,
             created_by=created_by,
+            # a frequency on a conformer whose primary optimisation states constraints is not at a minimum
+            minimum_rule_applies=not primary_is_constrained,
         )
 
         # Producer-explicit output_geometries take precedence. Otherwise

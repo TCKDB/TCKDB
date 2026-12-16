@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.231.0 - A constrained optimisation is not a stationary point
+
+No schema shape, refusal code or warning code changed. A frequency whose conformer's primary optimisation states `constraints` is not judged against the declared species-entry kind (`n_imag_contradicts_minimum` and the other kind findings); `hessian_method_refined` is still raised. New in `tckdb_schemas.bundle_source_rules`: `is_constrained_primary`, `anchored_calculations_by_conformer_key`, `minimum_rule_exempt_conformer_keys`, `minimum_rule_exempt_calculation_keys`.
+
 ## 0.230.0 - The external symmetry number is checked against the output log
 
 New module `tckdb_schemas.symmetry_number`: `external_symmetry_warnings` returns the advisory warning `statmech_external_symmetry_disagrees_with_output_log` when a statmech's external symmetry number differs from the one its output log's full point group implies. `OUTPUT_LOG_NOT_READ` gains `point_group`. No schema shape changed, no migration and no new environment variable.

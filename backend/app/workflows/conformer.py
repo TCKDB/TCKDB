@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from sqlalchemy.orm import Session
+from tckdb_schemas.bundle_source_rules import is_constrained_primary
 
 from app.chemistry.geometry import parse_xyz
 from app.db.models.common import CalculationType, SubmissionRecordType
@@ -123,6 +124,9 @@ def persist_conformer_upload(
         species_entry_id=species_entry.id,
         created_by=created_by,
         as_primary=True,
+        # an optimisation that states constraints stops at a constrained point, so a frequency it carries is not
+        # judged against the species minimum
+        minimum_rule_applies=not is_constrained_primary(request.calculation),
     )
 
     # Producer-explicit output_geometries take precedence. Otherwise the
@@ -189,6 +193,7 @@ def persist_conformer_upload(
         smiles=smiles,
         xyz_atoms=parsed.atoms,
         defining=structure.defining,
+        constrained=structure.constrained,
     )
     observation = ConformerObservation(
         conformer_group_id=conformer_group.id,

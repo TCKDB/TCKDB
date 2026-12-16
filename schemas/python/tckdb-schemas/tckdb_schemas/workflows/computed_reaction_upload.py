@@ -28,6 +28,8 @@ from tckdb_schemas.bundle_source_rules import (
     dependency_cycle_message,
     find_dependency_cycle,
     find_scf_source_cycle,
+    minimum_rule_exempt_calculation_keys,
+    minimum_rule_exempt_conformer_keys,
     owner_mismatch_error,
     scf_source_cycle_error,
     scf_source_geometry_error,
@@ -133,6 +135,7 @@ from tckdb_schemas.shared.calculation_in import (
 from tckdb_schemas.stationary_point import (
     StationaryPointFinding,
     raise_for_blocking_findings,
+    tau_provenance_findings,
 )
 from tckdb_schemas.statmech_declarations import (
     StatmechModelDeclaration,
@@ -925,16 +928,27 @@ class BundleSpeciesIn(SchemaBase):
             conformer.geometry.key: conformer.geometry.xyz_text
             for conformer in self.conformers
         }
+        # A conformer whose primary optimisation states constraints sits at a constrained point, not at a
+        # stationary point of the molecule, and the minimum rule does not judge its frequencies.
+        exempt_conformers = minimum_rule_exempt_conformer_keys(
+            self.conformers, self.calculations
+        )
+        exempt_calculations = minimum_rule_exempt_calculation_keys(
+            self.conformers, self.calculations
+        )
         findings: list[StationaryPointFinding] = []
         for conformer in self.conformers:
             location = (
                 f"species[{self.key!r}].conformers[{conformer.key!r}]"
                 f".calculation"
             )
+            frequency_findings = species_entry_frequency_findings(
+                conformer.calculation, kind, location=location
+            )
             findings.extend(
-                species_entry_frequency_findings(
-                    conformer.calculation, kind, location=location
-                )
+                tau_provenance_findings(frequency_findings)
+                if conformer.key in exempt_conformers
+                else frequency_findings
             )
             findings.extend(
                 frequency_completeness_findings(
@@ -945,8 +959,13 @@ class BundleSpeciesIn(SchemaBase):
             )
         for calc in self.calculations:
             location = f"species[{self.key!r}].calculations[{calc.key!r}]"
+            frequency_findings = species_entry_frequency_findings(
+                calc, kind, location=location
+            )
             findings.extend(
-                species_entry_frequency_findings(calc, kind, location=location)
+                tau_provenance_findings(frequency_findings)
+                if calc.key in exempt_calculations
+                else frequency_findings
             )
             findings.extend(
                 frequency_completeness_findings(

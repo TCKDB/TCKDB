@@ -465,6 +465,11 @@ mode is compared with `tau`, the noise floor of the protocol that produced it.
   Re-optimise or declare the entry as what it is; a van der Waals complex
   (`species_entry_kind='vdw_complex'`) or a transition-state payload are the
   doors that remain.
+- **A constrained optimisation is not a minimum:** a frequency whose conformer's
+  primary optimisation states `constraints` (a frozen bond, a point along a
+  reaction path) is not held to this rule. It is accepted with any imaginary
+  count, and the count and modes are stored as deposited. The same frequency on
+  a conformer whose optimisation states no constraints is judged as above.
 - **Where `tau` comes from:** the parameters you deposit on the frequency
   calculation (`freq.hessian_method`, `grid.quality`, `opt.convergence`):
   15, 30, 50 or 80 cm-1 by protocol. When you do not record the Hessian

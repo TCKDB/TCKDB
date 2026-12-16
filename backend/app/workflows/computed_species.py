@@ -398,7 +398,9 @@ def persist_computed_species_upload(
     for conf_in in request.conformers:
         geometry = resolve_geometry_payload(session, conf_in.geometry)
 
-        structure = primary_structure(conf_in.primary_calculation, conf_in.geometry.xyz_text)
+        structure = primary_structure(
+            conf_in.primary_calculation, conf_in.geometry.xyz_text, conf_in.additional_calculations
+        )
         parsed = parse_xyz(GeometryPayload(xyz_text=structure.xyz_text))
         conformer_group, fingerprint, scheme = resolve_conformer_group(
             session,
@@ -407,6 +409,7 @@ def persist_computed_species_upload(
             smiles=request.species_entry.smiles,
             xyz_atoms=parsed.atoms,
             defining=structure.defining,
+            constrained=structure.constrained,
         )
         observation = ConformerObservation(
             conformer_group_id=conformer_group.id,
@@ -432,6 +435,8 @@ def persist_computed_species_upload(
             species_entry_id=species_entry.id,
             created_by=created_by,
             as_primary=True,
+            # a conformer whose primary optimisation states constraints is not at a minimum
+            minimum_rule_applies=not structure.constrained,
         )
         primary_calc.conformer_observation_id = observation.id
         # Producer-explicit output_geometries take precedence. Otherwise
@@ -490,6 +495,8 @@ def persist_computed_species_upload(
                 _to_calc_with_results_payload(additional_in),
                 species_entry_id=species_entry.id,
                 created_by=created_by,
+                # a conformer whose primary optimisation states constraints is not at a minimum
+                minimum_rule_applies=not structure.constrained,
             )
             child_calc.conformer_observation_id = observation.id
 

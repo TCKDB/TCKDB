@@ -4,11 +4,20 @@ structures are, and how a group row records its own shape.
 Defining members
 ----------------
 Only a *converged optimised structure* may define or link a basin. An observation is defining when its anchored
-primary calculation is an ``opt`` or a ``composite``, has a ``final`` output geometry, and does not say it failed to
-converge (``converged IS NOT FALSE``: a depositor who did not state convergence is not accused of failing it).
-Everything else (a single point, a scan point, a partial optimisation, a coarse pre-optimisation that a later
-optimisation of the same observation started from) is still filed into a basin, but it never acts as a comparison
-target, so it can never join two basins. Otherwise one scan point lying between two minima would merge them.
+primary calculation is an ``opt`` or a ``composite``, has a ``final`` output geometry, does not say it failed to
+converge (``converged IS NOT FALSE``: a depositor who did not state convergence is not accused of failing it), and,
+for an ``opt``, states no constraints. Everything else (a single point, a scan point, a partial optimisation, a coarse
+pre-optimisation that a later optimisation of the same observation started from) is still filed into a basin, but it
+never acts as a comparison target, so it can never join two basins. Otherwise one scan point lying between two minima
+would merge them.
+
+Isolated members
+----------------
+An optimisation that states constraints (a frozen bond, a path point) stops at a constrained point, which is not a
+stationary point of the molecule. Such an observation is *isolated*: it defines no basin, and it is not filed into one
+either, because a structure two angstroms along a bond-forming coordinate is not the minimum it happens to be close
+to. It sits alone in a group of its own. No other structure is filed into that group, it never becomes the
+representative of another group, and it is never warned about as part of a wide basin.
 
 "Primary" is the same calculation the upload fingerprinted: among the calculations anchored to the observation, the
 lowest-id one that carries a geometry, with a coarse parent of another anchored optimisation never counting first.
@@ -25,7 +34,7 @@ from __future__ import annotations
 import json
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import text
@@ -58,13 +67,21 @@ logger = logging.getLogger(__name__)
 DEFINING_CALCULATION_TYPES = ("opt", "composite")
 
 
-def is_defining_calculation(calculation_type: str, *, has_final_geometry: bool, converged: bool | None) -> bool:
+def is_defining_calculation(
+    calculation_type: str, *, has_final_geometry: bool, converged: bool | None, constrained: bool = False
+) -> bool:
     """Whether an observation anchored on this primary calculation defines a basin.
 
     ``calculation_type`` is the calculation type's value (``"opt"``). ``converged`` is the depositor's statement
-    (``None`` when not stated), and only a stated failure disqualifies.
+    (``None`` when not stated), and only a stated failure disqualifies. ``constrained`` is whether the calculation
+    states coordinate constraints: such an optimisation ends at a constrained point, never at a stationary one.
     """
-    return calculation_type in DEFINING_CALCULATION_TYPES and has_final_geometry and converged is not False
+    return (
+        calculation_type in DEFINING_CALCULATION_TYPES
+        and has_final_geometry
+        and converged is not False
+        and not constrained
+    )
 
 
 @dataclass
@@ -78,13 +95,21 @@ class StoredObservation:
 
 
 def _primary_rows(session: Session, observation_ids: Sequence[int]):
-    """``(obs_id, geometry_id, defining)`` of each observation's primary calculation, where it has one."""
+    """``(obs_id, geometry_id, defining, constrained)`` of each observation's primary calculation, where it has one.
+
+    ``constrained`` is judged the way the upload judges it
+    (:func:`tckdb_schemas.bundle_source_rules.is_constrained_primary`): start from the observation's first-persisted
+    anchored calculation (the conformer's own calculation), follow ``optimized_from`` edges to anchored refinements
+    (the lowest id at each step) to the end of the chain, and ask whether that calculation is an optimisation with
+    constraint rows. The geometry and ``defining`` come from the primary calculation as described in the module
+    docstring; a constrained observation is never ``defining``.
+    """
     if not observation_ids:
         return []
     return session.execute(
         text(
             """
-            WITH anchored AS (
+            WITH RECURSIVE anchored AS (
                 SELECT c.id AS calc_id, c.conformer_observation_id AS obs_id
                   FROM calculation c
                  WHERE c.conformer_observation_id = ANY(:obs_ids)
@@ -110,13 +135,43 @@ def _primary_rows(session: Session, observation_ids: Sequence[int]):
                           calc_id,
                           source,
                           position
+            ), chain AS (
+                (SELECT DISTINCT ON (obs_id) obs_id, calc_id, 0 AS depth
+                   FROM anchored
+                  ORDER BY obs_id, calc_id)
+                UNION ALL
+                SELECT ch.obs_id, nxt.calc_id, ch.depth + 1
+                  FROM chain ch
+                  CROSS JOIN LATERAL (
+                      SELECT d.child_calculation_id AS calc_id
+                        FROM calculation_dependency d
+                        JOIN anchored child ON child.calc_id = d.child_calculation_id AND child.obs_id = ch.obs_id
+                       WHERE d.dependency_role = 'optimized_from'
+                         AND d.parent_calculation_id = ch.calc_id
+                       ORDER BY d.child_calculation_id
+                       LIMIT 1
+                  ) nxt
+                 WHERE ch.depth < 100
+            ), refined AS (
+                SELECT DISTINCT ON (obs_id) obs_id, calc_id
+                  FROM chain
+                 ORDER BY obs_id, depth DESC
+            ), judged AS (
+                SELECT rf.obs_id,
+                       (rc.type = 'opt'
+                        AND EXISTS (SELECT 1 FROM calculation_constraint k WHERE k.calculation_id = rc.id)) AS constrained
+                  FROM refined rf
+                  JOIN calculation rc ON rc.id = rf.calc_id
             )
             SELECT ch.obs_id, ch.geometry_id,
                    (ch.source = 0
                     AND c.type IN ('opt', 'composite')
-                    AND r.converged IS NOT FALSE) AS defining
+                    AND r.converged IS NOT FALSE
+                    AND NOT j.constrained) AS defining,
+                   j.constrained AS constrained
               FROM chosen ch
               JOIN calculation c ON c.id = ch.calc_id
+              JOIN judged j ON j.obs_id = ch.obs_id
               LEFT JOIN calc_opt_result r ON r.calculation_id = c.id
             """
         ),
@@ -127,6 +182,22 @@ def _primary_rows(session: Session, observation_ids: Sequence[int]):
 def defining_observation_ids(session: Session, observation_ids: Sequence[int]) -> set[int]:
     """The observations among ``observation_ids`` that define a basin (see the module docstring)."""
     return {row.obs_id for row in _primary_rows(session, observation_ids) if row.defining}
+
+
+def isolated_observation_ids(session: Session, observation_ids: Sequence[int]) -> set[int]:
+    """The observations among ``observation_ids`` whose primary optimisation states constraints (see the module docstring)."""
+    return {row.obs_id for row in _primary_rows(session, observation_ids) if row.constrained}
+
+
+def isolated_group_ids(session: Session, entry_id: int) -> set[int]:
+    """The entry's groups whose every member is isolated: no other structure is ever filed into one of these."""
+    session.flush()
+    observations = load_entry_observations(session, entry_id)
+    isolated = isolated_observation_ids(session, [o.id for o in observations])
+    members: dict[int, list[bool]] = defaultdict(list)
+    for o in observations:
+        members[o.group_id].append(o.id in isolated)
+    return {gid for gid, flags in members.items() if flags and all(flags)}
 
 
 def observation_geometry_atoms(
@@ -438,6 +509,7 @@ def refile_non_defining(
     params: BasinMatchParams,
     compute_missing: Callable[[list[int]], dict[int, tuple[dict | None, list | None]]],
     defining_overrides: dict[int, bool] | None = None,
+    isolated_overrides: Collection[int] = (),
 ) -> int:
     """Re-file the entry's non-defining observations the way the recompute would, after the basins changed.
 
@@ -449,13 +521,18 @@ def refile_non_defining(
     approved, or a thermo target or statmech declaration points at its group) stays where it is and is recorded in
     ``conformer_group_merge_pending`` for the owner-role reassignment.
 
+    An isolated observation (its primary optimisation states constraints) is neither defining nor filed: it stays in
+    the group of its own. ``isolated_overrides`` names those whose calculations are not anchored yet.
+
     :returns: how many observations were moved.
     """
     observations = load_entry_observations(session, entry_id)
     overrides = defining_overrides or {}
     defining_ids = defining_observation_ids(session, [o.id for o in observations if o.id not in overrides])
     defining_ids |= {oid for oid, flag in overrides.items() if flag}
-    non_defining = [o for o in observations if o.id not in defining_ids]
+    isolated_ids = isolated_observation_ids(session, [o.id for o in observations if o.id not in overrides])
+    isolated_ids |= set(isolated_overrides)
+    non_defining = [o for o in observations if o.id not in defining_ids and o.id not in isolated_ids]
     if not non_defining:
         return 0
     coords: dict[int, Sequence] = {}

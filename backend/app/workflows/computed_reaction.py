@@ -11,6 +11,11 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy.orm import Session
+from tckdb_schemas.bundle_source_rules import (
+    anchored_calculations_by_conformer_key,
+    minimum_rule_exempt_calculation_keys,
+    minimum_rule_exempt_conformer_keys,
+)
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.chemistry.geometry import parse_xyz
@@ -246,6 +251,7 @@ def _persist_calculation_unattributed(
     is_single_atom_primary: bool = False,
     is_conformer_primary: bool = False,
     as_primary: bool = False,
+    minimum_rule_applies: bool = True,
 ) -> Calculation:
     """Persist one bundle-local calculation through the shared calculation seam.
 
@@ -289,6 +295,7 @@ def _persist_calculation_unattributed(
         transition_state_entry_id=transition_state_entry_id,
         created_by=created_by,
         as_primary=as_primary or is_conformer_primary,
+        minimum_rule_applies=minimum_rule_applies,
     )
 
     # Saved in the order the producer listed them; only the reading below is reordered (decks first), because a
@@ -735,6 +742,12 @@ def persist_computed_reaction_upload(
             RecordRef(SubmissionRecordType.species_entry, species_entry.id)
         )
 
+        # Species-level calculations anchored to a conformer whose primary optimisation states constraints: that
+        # conformer is not at a minimum, so the minimum rule does not judge their frequencies.
+        minimum_rule_exempt = minimum_rule_exempt_calculation_keys(sp.conformers, sp.calculations)
+        minimum_rule_exempt_conformers = minimum_rule_exempt_conformer_keys(sp.conformers, sp.calculations)
+        anchored_calculations = anchored_calculations_by_conformer_key(sp.conformers, sp.calculations)
+
         # Conformers
         conformers_by_key = observation_id_by_conformer_key.setdefault(sp.key, {})
         for conf in sp.conformers:
@@ -752,18 +765,20 @@ def persist_computed_reaction_upload(
                 sp_energy_warnings=sp_energy_warnings,
                 is_single_atom_primary=geometry.natoms == 1,
                 is_conformer_primary=True,
+                minimum_rule_applies=conf.key not in minimum_rule_exempt_conformers,
             )
             calculation_key_to_id[conf.calculation.key] = calculation.id
             review_targets.append(
                 RecordRef(SubmissionRecordType.calculation, calculation.id)
             )
 
-            structure = primary_structure(conf.calculation, conf.geometry.xyz_text)
+            structure = primary_structure(conf.calculation, conf.geometry.xyz_text, anchored_calculations[conf.key])
             parsed = parse_xyz(GeometryPayload(xyz_text=structure.xyz_text))
             conformer_group, fingerprint, scheme = resolve_conformer_group(
                 session, species_entry, created_by=created_by,
                 smiles=sp.species_entry.smiles, xyz_atoms=parsed.atoms,
                 defining=structure.defining,
+                constrained=structure.constrained,
             )
             observation = ConformerObservation(
                 conformer_group_id=conformer_group.id,
@@ -811,6 +826,7 @@ def persist_computed_reaction_upload(
                 geometry_key_map=geometry_key_to_id,
                 created_by=created_by,
                 sp_energy_warnings=sp_energy_warnings,
+                minimum_rule_applies=calc_in.key not in minimum_rule_exempt,
             )
             calculation_key_to_id[calc_in.key] = calculation.id
             review_targets.append(

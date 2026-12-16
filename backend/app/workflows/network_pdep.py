@@ -23,6 +23,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from tckdb_schemas.bundle_source_rules import anchored_calculations_by_conformer_key
 from tckdb_schemas.network_channel_kind import W_NETWORK_CHANNEL_KIND_MISMATCH, derive_channel_kind
 from tckdb_schemas.upload_warning import UploadWarning
 
@@ -677,6 +678,7 @@ def persist_network_pdep_upload(
         species_entry = resolve_species_key(
             sp.key, species_key_to_entry, field=f"species[{sp_index}].key"
         )
+        anchored_calculations = anchored_calculations_by_conformer_key(sp.conformers, sp.calculations)
         for conf in sp.conformers:
             # Resolve geometry
             geom_payload = conf.geometry.to_payload()
@@ -705,7 +707,7 @@ def persist_network_pdep_upload(
             )
 
             # Create conformer group + observation (with torsion matching)
-            structure = primary_structure(conf.calculation, conf.geometry.xyz_text)
+            structure = primary_structure(conf.calculation, conf.geometry.xyz_text, anchored_calculations[conf.key])
             parsed = parse_xyz(GeometryPayload(xyz_text=structure.xyz_text))
             conformer_group, fingerprint, scheme = resolve_conformer_group(
                 session,
@@ -714,6 +716,7 @@ def persist_network_pdep_upload(
                 smiles=sp.species_entry.smiles,
                 xyz_atoms=parsed.atoms,
                 defining=structure.defining,
+                constrained=structure.constrained,
             )
             observation = ConformerObservation(
                 conformer_group_id=conformer_group.id,
