@@ -804,3 +804,271 @@
     align-items: center;
     gap: var(--s-2);
 }
+
+/* ------------------------------------------------------------------------------------------------------------
+   The list of records, drawn under the phone width in place of the table. Nothing in it sets a width wider than
+   its container, so the page never scrolls sideways. */
+.record-list {
+    display: grid;
+    gap: var(--s-3);
+    min-width: 0;
+    margin: var(--s-2) 0;
+}
+
+.record-list-items {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-block: 1px solid var(--line-2);
+}
+
+.record-list-items > li {
+    min-width: 0;
+    border-block-end: 1px solid var(--line);
+}
+
+.record-list-items > li:last-child {
+    border-block-end: 0;
+}
+
+.record-list-item {
+    display: grid;
+    gap: var(--s-2);
+    min-width: 0;
+    padding: var(--s-3) 0;
+    overflow-wrap: anywhere;
+}
+
+.record-list-member {
+    padding-inline-start: var(--s-4);
+    background: var(--surface-sunken);
+}
+
+.record-list-title {
+    margin: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: none;
+}
+
+.record-list .record-table-same-toggle {
+    display: inline-block;
+    max-inline-size: 100%;
+    text-align: left;
+}
+
+.record-list .record-table-same-names {
+    white-space: normal;
+}
+
+/* Header and value pairs wrap: headers are long, so no fixed count to a line. */
+.record-list-values,
+.record-list-rest,
+.record-list-range dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-4);
+    margin: 0;
+}
+
+.record-list-values > div,
+.record-list-rest > div,
+.record-list-range dl > div {
+    min-width: 0;
+}
+
+.record-list-values dt,
+.record-list-rest dt,
+.record-list-range dt {
+    color: var(--ink-2);
+    font: var(--type-note-font);
+}
+
+.record-list-values dd,
+.record-list-rest dd,
+.record-list-range dd {
+    margin: 0;
+    font: var(--type-value-font);
+    font-variant-numeric: tabular-nums;
+}
+
+.record-list-unit {
+    color: var(--muted);
+    font: var(--type-note-font);
+}
+
+/* The method as text: the levels on at most two lines, the programs under them; the whole method is in More. */
+.record-list-method .method-cell-levels {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.record-list-more {
+    justify-self: start;
+    padding: .3rem .65rem;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--accent);
+    font: var(--type-ui-font);
+    letter-spacing: var(--type-ui-tracking);
+    cursor: pointer;
+}
+
+.record-list-more:hover {
+    border-color: var(--accent);
+    background: var(--accent-50);
+}
+
+.record-list-more:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.record-list-panel {
+    display: grid;
+    gap: var(--s-3);
+    min-width: 0;
+    padding: var(--s-3);
+    border-radius: var(--radius-sm);
+    background: var(--surface-sunken);
+    overflow-x: hidden;
+}
+
+.record-list-panel .method-details-table {
+    display: block;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+}
+
+.record-list-panel .method-details-table thead,
+.record-list-panel .method-details-table tbody,
+.record-list-panel .method-details-table tr {
+    display: block;
+}
+
+.record-list-panel .method-details-table tr {
+    padding-block: var(--s-1);
+    border-bottom: 1px solid var(--line-2);
+}
+
+.record-list-panel .method-details-table th,
+.record-list-panel .method-details-table td {
+    display: inline-block;
+    padding: var(--s-1) var(--s-2) var(--s-1) 0;
+    border-bottom: 0;
+}
+
+.record-list-group {
+    display: grid;
+    gap: var(--s-2);
+    min-width: 0;
+}
+
+.record-list-group-title {
+    margin: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: none;
+}
+
+.record-list .record-table-group-toggle {
+    position: static;
+    display: flex;
+    max-inline-size: 100%;
+    inline-size: 100%;
+}
+
+.record-list .record-table-group-label {
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
+.record-list-range {
+    padding: var(--s-2) var(--s-3);
+    border-radius: var(--radius-sm);
+    background: var(--surface-sunken);
+}
+
+.record-list-range-title {
+    margin: 0 0 var(--s-1);
+    color: var(--ink-2);
+    font: var(--type-note-font);
+}
+
+.record-list-empty {
+    padding: var(--s-4) 0;
+}
+
+/* The toolbar of the list: a Filter button and a Sort select side by side, the panel under them. */
+.record-table-sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-2);
+    min-width: 0;
+}
+
+.record-table-sheet-row {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-3);
+}
+
+.record-table-sheet-sort {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
+    max-inline-size: 100%;
+    color: var(--ink-2);
+    font: var(--type-ui-font);
+}
+
+.record-table-sheet-sort .record-table-select {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-inline-size: 100%;
+}
+
+.record-table-sheet-panel,
+.record-table-sheet-more {
+    max-width: none;
+    min-width: 0;
+}
+
+/* Done stays in reach: it sticks to the bottom of the screen, above the tab bar, and rests at the panel's end. */
+.record-table-sheet-done {
+    position: sticky;
+    bottom: var(--tab-bar-height, 0px);
+    z-index: 1;
+    margin: 0 calc(-1 * var(--s-3)) calc(-1 * var(--s-3));
+    padding: var(--s-2) var(--s-3) var(--s-3);
+    border-top: 1px solid var(--line-2);
+    background: var(--surface);
+}
+
+.record-table-sheet-more {
+    display: grid;
+    gap: var(--s-3);
+}
+
+.record-table-sheet .record-table-views {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+@media (max-width: 40rem) {
+    .record-list-more,
+    .record-table-sheet .record-table-select,
+    .record-list .record-table-same-toggle {
+        min-height: 44px;
+    }
+}

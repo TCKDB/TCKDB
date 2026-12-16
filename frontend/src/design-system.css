@@ -547,12 +547,14 @@
  * visually indistinguishable from plain text. One rule, the
  * same house link treatment `.record-breadcrumbs a` already uses
  * (`index.css`), covers every primitive a link can sit inside: the
- * key/value list, the data table, a card, and a note. */
+ * key/value list, the data table, a card, a note, and the list of records a
+ * table becomes on a phone. */
 .kv-list a,
 .data-table a,
 .card a,
 .note a,
-.link-list a {
+.link-list a,
+.record-list a:not(.value-link) {
     color: var(--accent);
     text-decoration: underline;
     text-decoration-color: var(--accent-underline);
@@ -563,7 +565,8 @@
 .data-table a:hover,
 .card a:hover,
 .note a:hover,
-.link-list a:hover {
+.link-list a:hover,
+.record-list a:not(.value-link):hover {
     color: var(--accent-700);
     text-decoration-color: currentColor;
 }
@@ -572,7 +575,8 @@
 .data-table a:focus-visible,
 .card a:focus-visible,
 .note a:focus-visible,
-.link-list a:focus-visible {
+.link-list a:focus-visible,
+.record-list a:not(.value-link):focus-visible {
     outline: 3px solid var(--focus-ring);
     outline-offset: 3px;
 }

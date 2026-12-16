@@ -52,6 +52,7 @@ from app.services import (
     gaussian_parameter_parser,
     molpro_parameter_parser,
     orca_parameter_parser,
+    pyscf_parameter_parser,
     qchem_parameter_parser,
 )
 from app.services.artifact_integrity import record_from_error
@@ -92,7 +93,7 @@ from app.services.software_reconciliation import program_key
 logger = logging.getLogger(__name__)
 
 #: Programs whose parsed method and basis are compared with the declared level of theory (decks and logs alike).
-LEVEL_OF_THEORY_CHECKED_PROGRAMS = ("gaussian", "orca", "molpro", "qchem")
+LEVEL_OF_THEORY_CHECKED_PROGRAMS = ("gaussian", "orca", "molpro", "qchem", "pyscf")
 
 
 class ParameterExtractionError(RuntimeError):
@@ -195,6 +196,7 @@ def _observations_of(
             "orca": parse_orca_reported,
             "molpro": molpro_parameter_parser.parse_reported_settings,
             "qchem": qchem_parameter_parser.parse_reported_parameters,
+            "pyscf": pyscf_parameter_parser.parse_reported_parameters,
         }.get(software)
         if reporter is not None:
             reported = reporter(text)
@@ -252,6 +254,8 @@ def _run_parser(software: SoftwareName, artifact_text: str) -> dict:
             return orca_parameter_parser.parse_orca_log(text=artifact_text)
         if software == "qchem":
             return qchem_parameter_parser.parse_qchem_log(text=artifact_text)
+        if software == "pyscf":
+            return pyscf_parameter_parser.parse_pyscf_log(text=artifact_text)
         raise ParameterExtractionError(
             f"No parameter parser is wired for {software}; parameters were "
             "not extracted. The artifact itself is stored unchanged."

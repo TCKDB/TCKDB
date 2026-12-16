@@ -16,6 +16,7 @@ from app.services import (
     hessian_parsing,
     molpro_parameter_parser,
     orca_parameter_parser,
+    pyscf_parameter_parser,
     qchem_parameter_parser,
 )
 from app.services.artifact_storage import OUTPUT_LOG_SIGNATURES
@@ -31,6 +32,7 @@ BANNER = {
     "molpro": " ***  PROGRAM SYSTEM MOLPRO  ***\n",
     "psi4": "    Psi4 started on: Monday\n",
     "qchem": "                  Welcome to Q-Chem\n Q-Chem 5.1.0 for Intel X86 EM64T Linux\n",
+    "pyscf": "PySCF version 2.13.1\n",
     "xtb": "   * xtb version 6.7.1 (edcfbbe)\n",
 }
 
@@ -75,14 +77,14 @@ def test_settings_row_matches_the_parameter_parser_dispatch() -> None:
 
 
 def test_single_point_energy_row_matches_the_energy_dispatch(monkeypatch) -> None:
-    for module in (gaussian_parameter_parser, orca_parameter_parser, molpro_parameter_parser, qchem_parameter_parser):
+    for module in (gaussian_parameter_parser, orca_parameter_parser, molpro_parameter_parser, qchem_parameter_parser, pyscf_parameter_parser):
         monkeypatch.setattr(module, "parse_sp_energy", lambda text, *declared: -1.0)
     wired = {program for program in DETECTED if parse_sp_energy_from_log(BANNER[program]) == -1.0}
     assert wired == _programs_reading("single_point_energy")
 
 
 def test_charge_multiplicity_row_matches_the_dispatch(monkeypatch) -> None:
-    for name in ("_parse_gaussian", "_parse_orca", "_parse_molpro", "_parse_psi4", "_parse_qchem"):
+    for name in ("_parse_gaussian", "_parse_orca", "_parse_molpro", "_parse_psi4", "_parse_qchem", "_parse_pyscf"):
         monkeypatch.setattr(charge_multiplicity_reconciliation, name, lambda text: (0, 1))
     wired = {
         program
@@ -134,3 +136,7 @@ def test_hessian_row_matches_the_hessian_dispatch(monkeypatch) -> None:
 def test_level_of_theory_check_row_matches_the_checked_programs() -> None:
     checked = set(calculation_parameter_extraction.LEVEL_OF_THEORY_CHECKED_PROGRAMS)
     assert checked == _programs_reading("level_of_theory_check")
+
+
+def test_the_pyscf_row_reads_everything_but_the_hessian() -> None:
+    assert OUTPUT_LOG_READ_BY_PROGRAM["pyscf"] == set(OUTPUT_LOG_READS) - {"hessian"}

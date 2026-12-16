@@ -370,7 +370,16 @@ export function inThermoUnit(value: NumberValue, unit: ThermoUnit): NumberValue 
 /** How a column is shown: 1 always, 2 by default, 3 hidden until the reader turns it on. */
 export type ColumnPriority = 1 | 2 | 3
 
-const COLUMN_PRIORITY: Readonly<Record<string, ColumnPriority>> = { hf0k: 3 }
+/**
+ * The values a record leads with, in a row of the phone list as well as in the table: the enthalpy (whichever the
+ * record states) and entropy of thermo, the point group and symmetry number of statmech, and the two Lennard-Jones
+ * parameters of transport.
+ */
+const COLUMN_PRIORITY: Readonly<Record<string, ColumnPriority>> = {
+    h298f: 1, h298: 1, s298: 1, hf0k: 3,
+    pg: 1, sym: 1,
+    sigma: 1, epsilon: 1,
+}
 
 export const numberColumnPriority = (id: string): ColumnPriority => COLUMN_PRIORITY[id] ?? 2
 
