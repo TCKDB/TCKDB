@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0
+
+- `tckdb_select_species_entry_thermo` takes `ordering`, the `ord_...` ref of a stored selection ordering, and sends it in the request body only when given; absent, the server applies the instance default. A value that is not a string or does not start with `ord_` is refused with `invalid_input` before a request is sent.
+- The tool description no longer says that TCKDB ranks no method above another. It says that the eligible records are ordered by a stored ordering, what `first_under_ordering` means, and still asks the agent to report `outcome` and `basis` verbatim.
+- There is no tool for the CHEMKIN or Cantera export, so none takes `ordering`.
+
 ## 0.24.0
 
 - The description of each tool whose records carry a review badge (`tckdb_get_species_entry_thermo`, `tckdb_search_thermo`, `tckdb_get_reaction_entry_kinetics`, `tckdb_search_kinetics`, `tckdb_statmech_search`, `tckdb_statmech_detail`, `tckdb_transport_search`, `tckdb_transport_detail`, `tckdb_network_solve_search`, `tckdb_network_solve_detail`) now says what `review.rests_on`, `sources_withdrawn` and `withdrawn_roots` mean: a rejected source withdraws through the chain, a deprecated one only its direct dependents, and a curator's `stands` mid-chain means no record above it is withdrawn by that source through it, while the source keeps the status it had when the task was resolved. A curated detail sends `withdrawn_roots` empty. Each root carries `direct`.

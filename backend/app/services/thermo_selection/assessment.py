@@ -156,6 +156,20 @@ def _combine(reasons: list[Reason]) -> Applicability:
     return Applicability.applicable
 
 
+def blocking_codes(evidence: EvidenceEvaluation | None, source_findings: SourceFindings | None) -> list[str]:
+    """The record-level reasons a record is kept out of a selection, whatever quantity is asked of it.
+
+    A confirmed finding about a source calculation, then a hard-failed evidence evaluation. Applicability (can the record
+    answer H298 for this target) is a separate question and is not read here.
+    """
+    blocking: list[str] = []
+    if source_findings is not None:
+        blocking.extend(source_findings.blocking)
+    if evidence is not None and evidence.hard_fail_reason is not None:
+        blocking.append(f"evidence_hard_failed:{evidence.hard_fail_reason.value}")
+    return blocking
+
+
 def assess_candidate(
     thermo: Thermo,
     *,
@@ -185,10 +199,9 @@ def assess_candidate(
         reasons.extend(Reason(code, Applicability.unresolved) for code in source_findings.unresolved)
     applicability = _combine(reasons)
 
-    blocking: list[str] = []
+    blocking = blocking_codes(evidence, source_findings)
     advisory: list[str] = []
     if source_findings is not None:
-        blocking.extend(source_findings.blocking)
         advisory.extend(source_findings.advisory)
     if thermo.reference_pressure_bar is None:
         advisory.append("reference_pressure_not_recorded")
@@ -196,8 +209,6 @@ def assess_candidate(
         origin = thermo.scientific_origin.value if isinstance(thermo.scientific_origin, ScientificOriginKind) else str(thermo.scientific_origin)
         advisory.append(f"evidence_rubric_not_applicable:{origin}")
     else:
-        if evidence.hard_fail_reason is not None:
-            blocking.append(f"evidence_hard_failed:{evidence.hard_fail_reason.value}")
         advisory.append(f"evidence_label:{evidence.label.value}")
         # Which rubric (its name, then its version, as two entries) produced the blocking verdict above, so a manifest
         # says what the evidence semantics were when it was made.

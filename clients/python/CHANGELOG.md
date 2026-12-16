@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.295.0
+
+`export_chemkin` and `export_cantera` take `ordering`, the `ord_...` ref of a stored selection ordering. It orders the thermo of a species that has several candidates and none named in `thermo_refs`; it is sent only when given; omitted, the server picks nothing on its own, as before. Depends on `tckdb-schemas>=0.229,<0.230`, unchanged. No migration and no new environment variable.
+
 ## 0.294.0
 
 No client behaviour changed. Depends on `tckdb-schemas>=0.229,<0.230`, which adds `structural_rotor_bonds`, `resonance_multiple_bonds`, `geometry_atom_map` and `delocalised_pivots` to `tckdb_schemas.chemistry`, so a producer can count the scans that turn a delocalised bond. No migration and no new environment variable.
