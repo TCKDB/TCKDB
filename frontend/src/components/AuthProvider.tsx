@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import type { ReactNode } from "react"
 import { fetchMe, login as loginRequest, logout as logoutRequest, register as registerRequest } from "../api/authApi"
+import { redeemInvite as redeemInviteRequest } from "../api/accountRequestsApi"
 import { AuthContext, type AuthState } from "../hooks/useAuth"
 
 /**
@@ -53,6 +54,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return user
     }, [])
 
+    // Redeeming starts a session exactly as signing in does (the cookie arrives with the answer), so the
+    // state moves to signed-in the same way.
+    const redeemInvite = useCallback(async (token: string, password: string) => {
+        const user = await redeemInviteRequest(token, password)
+        setState({ status: "signed-in", user })
+        return user
+    }, [])
+
     // Always attempts the endpoint first (clearing the cookie is the
     // point of logging out), and always clears client state afterward
     // via `finally` -- including when the request itself fails, so a
@@ -80,5 +89,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     }, [])
 
-    return <AuthContext.Provider value={{ state, signOutIncomplete, login, register, logout }}>{children}</AuthContext.Provider>
+    return <AuthContext.Provider value={{ state, signOutIncomplete, login, register, redeemInvite, logout }}>{children}</AuthContext.Provider>
 }

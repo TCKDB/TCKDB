@@ -8,7 +8,11 @@ export type ColumnType = "record" | "status" | "method" | "program" | "tool" | "
 export type SortValue = number | string | null
 
 /** What a cell can do with the detail row under its record. */
-export type CellContext = { detailOpen: boolean; detailId: string; toggleDetail: () => void; compact: boolean }
+export type CellContext = {
+    detailOpen: boolean; detailId: string; toggleDetail: () => void; compact: boolean
+    /** The cell is drawn in a list of records, where the record has one More button and no cell opens the details itself. */
+    list?: boolean
+}
 
 export type RecordColumn<R> = {
     id: string

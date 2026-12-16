@@ -1,7 +1,10 @@
 import { useEffect, useState, type RefObject } from "react"
 
-/** True while the element's content is wider than the element. False where ResizeObserver is missing. */
-export function useOverflows(ref: RefObject<HTMLElement | null>): boolean {
+/**
+ * True while the element's content is wider than the element. False where ResizeObserver is missing. `present` says
+ * whether the element is rendered at all; it is measured again when that changes.
+ */
+export function useOverflows(ref: RefObject<HTMLElement | null>, present = true): boolean {
     const [overflows, setOverflows] = useState(false)
     useEffect(() => {
         const element = ref.current
@@ -11,6 +14,6 @@ export function useOverflows(ref: RefObject<HTMLElement | null>): boolean {
         const observer = new ResizeObserver(measure)
         observer.observe(element)
         return () => observer.disconnect()
-    }, [ref])
+    }, [ref, present])
     return overflows
 }

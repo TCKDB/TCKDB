@@ -7,6 +7,7 @@ import { BROWSE_KIND_PATHS } from "./api/browseApi"
 import { isEntrySection, LEGACY_ENTRY_SECTION_ALIASES } from "./domain/speciesEntrySections"
 
 const AccountPage = lazy(() => import("./pages/AccountPage"))
+const AccountRequestsPage = lazy(() => import("./pages/AccountRequestsPage"))
 const AdminPage = lazy(() => import("./pages/AdminPage"))
 const ArchiveHomePage = lazy(() => import("./pages/ArchiveHomePage"))
 const BrowsePage = lazy(() => import("./pages/BrowsePage"))
@@ -27,6 +28,8 @@ const MethodsIndexPage = lazy(() => import("./pages/MethodsIndexPage"))
 const NetworkEntryPage = lazy(() => import("./pages/NetworkEntryPage"))
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"))
 const ReactionEntryPage = lazy(() => import("./pages/ReactionEntryPage"))
+const RedeemInvitePage = lazy(() => import("./pages/RedeemInvitePage"))
+const RequestAccountPage = lazy(() => import("./pages/RequestAccountPage"))
 const ReactionOverviewPage = lazy(() => import("./pages/ReactionOverviewPage"))
 const ReviewQueuePage = lazy(() => import("./pages/ReviewQueuePage"))
 const SpeciesEntryPage = lazy(() => import("./pages/SpeciesEntryPage"))
@@ -159,11 +162,15 @@ function App() {
             <Route path="/guide" element={<GuidePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/account" element={<AccountPage />} />
+            {/* Both are public: a requester has no account yet, and an invite link is how one gets a password. */}
+            <Route path="/request-account" element={<RequestAccountPage />} />
+            <Route path="/invite" element={<RedeemInvitePage />} />
             {/* Role-gated inside the page, not by the router: the component
                 has to distinguish "still probing /auth/me", "signed out",
                 "archive unreachable" and "signed in without the role", and a
                 router-level guard collapses the last two into one redirect. */}
             <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin/account-requests" element={<AccountRequestsPage />} />
             <Route path="/admin/curator-queue" element={<CuratorQueuePage />} />
             <Route path="/admin/machine-review-inspection" element={<MachineReviewInspectionPage />} />
             <Route path="/review-queue" element={<ReviewQueuePage />} />

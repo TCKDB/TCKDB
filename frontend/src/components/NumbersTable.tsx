@@ -10,7 +10,7 @@ import {
 } from "../domain/entryNumbers"
 import { inlineQualifiers, levelKey, levelLine } from "../domain/levelLabel"
 import {
-    displayLevel, fullProgram, inlineForSummaries, methodLineParts, NO_LEVEL_TEXT, programLabeler, programLine, shortLine,
+    displayLevel, familyToken, fullProgram, inlineForSummaries, methodLineParts, NO_LEVEL_TEXT, programLabeler, programLine, shortLine,
     type MethodSummary,
 } from "../domain/methodSummary"
 import { formatQuantity } from "../domain/quantityFormat"
@@ -19,7 +19,7 @@ import { legendStatuses, reviewWord } from "../domain/reviewWords"
 import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
 import { methodColumn, recordColumn, valueColumn, type CellContext, type FacetDef, type GroupingDef, type RecordColumn, type Shown } from "./table/columns"
-import { FACETS_BY_KIND, familyToken } from "./table/numberFacets"
+import { FACETS_BY_KIND } from "./table/numberFacets"
 import { RecordTable, type TableView } from "./table/RecordTable"
 import { hiddenByDefaultNote } from "../domain/paging"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
@@ -247,7 +247,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                 priority: 1,
                 value: (row) => `${shortLine(row.method, inline)}\u0000${row.ref}`,
                 cell: (row, context) => (
-                    <MethodCell summary={row.method} recordName={nameOf(row)} label={labelOf} open={context.detailOpen} detailId={context.detailId} onToggle={context.toggleDetail} compact={context.compact} />
+                    <MethodCell summary={row.method} recordName={nameOf(row)} label={labelOf} open={context.detailOpen} detailId={context.detailId} onToggle={context.toggleDetail} compact={context.compact} plain={context.list} />
                 ),
             }),
         ]
@@ -321,6 +321,8 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                 groupings={compact ? undefined : groupings}
                 identity={compact ? undefined : (row) => row.identity}
                 units={convertible ? THERMO_UNITS : undefined}
+                nameOf={nameOf}
+                listHeading={compact ? 5 : 4}
                 footnote={dashLegend}
                 unitNotes={convertible ? { kcal: "Converted from kJ/mol and J/mol·K for display; each record's details give the deposited values." } : undefined}
                 legend={(shown) => (

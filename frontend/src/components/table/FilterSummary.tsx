@@ -41,7 +41,7 @@ export function FilterSummary({ shown, total, chips, dropped, note, empty = fals
     onClear: () => void
 }) {
     const notes = [
-        dropped.values > 0 ? `${dropped.values} ${dropped.values === 1 ? "filter" : "filters"} from the link no longer ${dropped.values === 1 ? "applies" : "apply"}.` : null,
+        dropped.values > 0 ? `${dropped.values} ${dropped.values === 1 ? "setting" : "settings"} from the link no longer ${dropped.values === 1 ? "applies" : "apply"}.` : null,
         dropped.sort ? "The sort from the link no longer applies." : null,
     ].filter((text): text is string => text !== null)
     if (chips.length === 0 && notes.length === 0) return null

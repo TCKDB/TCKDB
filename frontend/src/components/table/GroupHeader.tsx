@@ -1,9 +1,26 @@
-import type { CSSProperties, ReactNode } from "react"
-import { columnRange } from "./rowLayout"
+import type { ReactNode } from "react"
+import { rangeText, type Pad } from "./rangeText"
 import type { RecordColumn, Shown } from "./columns"
 
 /** The "6 records" of a heading: always a count of records, never of rows. */
 const recordCount = (count: number): string => `${count} ${count === 1 ? "record" : "records"}`
+
+/** The button of a group's heading: its mark, name and count of records. `bodyId` names what it hides; it is pointed at only while shown. */
+export function GroupToggle({ label, count, open, onToggle, bodyId }: {
+    label: ReactNode
+    count: number
+    open: boolean
+    onToggle: () => void
+    bodyId: string
+}) {
+    return (
+        <button type="button" className="record-table-group-toggle" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={onToggle}>
+            <span className="record-table-group-mark" aria-hidden="true">{open ? "▾" : "▸"}</span>
+            <span className="record-table-group-label">{label}</span>
+            <span className="record-table-group-count"> · {recordCount(count)}</span>
+        </button>
+    )
+}
 
 /**
  * The header row of one group: a button that hides or shows its rows, the group's name and how many records it holds.
@@ -21,51 +38,9 @@ export function GroupHeader({ columns, label, count, open, onToggle, bodyId }: {
     return (
         <tr className="record-table-group">
             <th scope="rowgroup" colSpan={columns}>
-                <button type="button" className="record-table-group-toggle" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={onToggle}>
-                    <span className="record-table-group-mark" aria-hidden="true">{open ? "▾" : "▸"}</span>
-                    <span className="record-table-group-label">{label}</span>
-                    <span className="record-table-group-count"> · {recordCount(count)}</span>
-                </button>
+                <GroupToggle label={label} count={count} open={open} onToggle={onToggle} bodyId={bodyId} />
             </th>
         </tr>
-    )
-}
-
-type Pad = { pad: number; point: boolean }
-
-/** The extent of one column among a group's rows, as `min to max`; the numbers end where the column's own numbers end. */
-function rangeText<R>(column: RecordColumn<R>, rows: readonly R[], padOf: (column: RecordColumn<R>, last: Shown) => Pad): ReactNode {
-    const dash = <><span className="record-table-absent-dash" aria-hidden="true">–</span><span className="record-table-visually-hidden">Not recorded</span></>
-    const absentNote = (count: number) => count > 0 && <span className="record-table-range-absent"><span className="record-table-visually-hidden">; </span>{count} not recorded</span>
-    if (column.range) {
-        const spans = rows.map((row) => column.range?.(row) ?? null)
-        const lows = columnRange(spans, (span) => (span ? span[0] : null))
-        const highs = columnRange(spans, (span) => (span ? span[1] : null))
-        if (lows.min === null || highs.max === null) return dash
-        const say = column.bound ?? String
-        return <><span className="record-table-range-values">{lows.min === highs.max ? say(lows.min) : `${say(lows.min)} to ${say(highs.max)}`}</span>{absentNote(lows.absent)}</>
-    }
-    const found = columnRange(rows, (row) => (typeof column.value?.(row) === "number" ? (column.value?.(row) as number) : null))
-    if (found.min === null || found.max === null) return dash
-    const at = (target: number): { node: ReactNode; shown: Shown | null } => {
-        const row = rows.find((candidate) => column.value?.(candidate) === target)
-        const shown = row ? column.shown?.(row) ?? null : null
-        if (!shown) return { node: String(target), shown: null }
-        const main = shown.text.split(" ± ")[0]
-        const number = shown.exponent ? <>{main} × 10<sup>{shown.exponent}</sup></> : main
-        return { node: <span className="value-link-number">{number}</span>, shown: { text: main, ...(shown.exponent !== undefined && { exponent: shown.exponent }) } }
-    }
-    const low = at(found.min)
-    const high = at(found.max)
-    const { pad, point } = high.shown ? padOf(column, high.shown) : { pad: 0, point: false }
-    return (
-        <>
-            <span className="record-table-range-values">
-                {found.min === found.max ? low.node : <>{low.node} to {high.node}</>}
-                {pad > 0 && <span className="record-table-num-pad" aria-hidden="true" data-point={point ? "" : undefined} style={{ "--pad": pad } as CSSProperties} />}
-            </span>
-            {absentNote(found.absent)}
-        </>
     )
 }
 
