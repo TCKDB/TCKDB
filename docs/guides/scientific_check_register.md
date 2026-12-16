@@ -37,22 +37,22 @@ time, and anchors name the function rather than a line.
 | Tier | Entries | Meaning |
 | --- | --- | --- |
 | `block` | 56 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
-| `warn` | 35 | Accepts the payload and records a machine-readable warning. |
+| `warn` | 36 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 11 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **110** | |
+| **total** | **111** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
 | `error_envelope` | 57 | the `code` field of the 422 error body — a client can branch on it |
-| `upload_warning` | 36 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+| `upload_warning` | 37 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 14 | *nothing carries a code* |
-| **total** | **110** | |
+| **total** | **111** | |
 
 ## Recorded divergences
 
@@ -1976,6 +1976,23 @@ Checks whose guarantee is narrower than their name suggests.
 - `_check_path_coordinate` — `backend/app/services/kinetics_barrierless.py::_check_path_coordinate`
 
 **Escape hatch.** Number the atoms as the geometries of the adduct's points do.
+
+## Symmetry number against the output log
+
+### 111. The external symmetry number a statmech record states is the rotational symmetry number implied by the full point group that a Gaussian or Q-Chem output log prints for the frequency calculation the record cites (the optimisation calculation when it cites no frequency calculation), and a record that disagrees is accepted and flagged, while a log that prints no full point group, a single atom and a record with no stated number are not judged.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `warn` |
+| **Code** | `statmech_external_symmetry_disagrees_with_output_log` |
+| **Code reaches a client via** | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+
+**Enforced at.**
+
+- `external_symmetry_warnings` — `schemas/python/tckdb-schemas/tckdb_schemas/symmetry_number.py::external_symmetry_warnings`
+- `collect_statmech_external_symmetry_warnings` — `backend/app/services/statmech_resolution.py::collect_statmech_external_symmetry_warnings`
+
+**Escape hatch.** The deposit is accepted; correct the symmetry number, or confirm it where the program found a lower symmetry than the ideal geometry has.
 
 ---
 

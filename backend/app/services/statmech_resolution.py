@@ -35,11 +35,13 @@ from sqlalchemy.orm import Session
 from tckdb_schemas.local_key_codes import (
     W_STATMECH_CALCULATION_KEY_UNDECLARED as _W_STATMECH_CALCULATION_KEY_UNDECLARED,
 )
+from tckdb_schemas.symmetry_number import ExternalSymmetryWarning, external_symmetry_warnings
 
 from app.api.error_contract import CodedValueError
-from app.db.models.calculation import Calculation
-from app.db.models.common import CalculationType, StatmechCalculationRole, SubmissionRecordType
+from app.db.models.calculation import Calculation, CalculationInputGeometry, CalculationOutputGeometry
+from app.db.models.common import CalculationType, RigidRotorKind, StatmechCalculationRole, SubmissionRecordType
 from app.db.models.energy_correction import FrequencyScaleFactor
+from app.db.models.geometry import Geometry
 from app.db.models.software import Software, SoftwareRelease
 from app.db.models.statmech import (
     Statmech,
@@ -50,6 +52,7 @@ from app.db.models.statmech import (
 )
 from app.schemas.upload_warning import UploadWarning
 from app.schemas.workflows.conformer_upload import ConformerUploadStatmechPayload
+from app.services.best_effort import isolated_best_effort
 from app.services.calculation_levels import (
     W_STATMECH_ENERGY_LEVEL_AMBIGUOUS,
     W_STATMECH_ENERGY_LEVEL_CONTRADICTION,
@@ -72,6 +75,8 @@ from app.services.deposit_warnings import note_warning_subject
 from app.services.energy_correction_resolution import resolve_or_create_freq_scale_factor_ref
 from app.services.literature_resolution import resolve_or_create_literature
 from app.services.local_key_resolution import resolve_calculation_key
+from app.services.monatomic import natoms_are_all_one
+from app.services.point_group_extraction import noted_point_group
 from app.services.software_resolution import resolve_software_release_ref
 from app.services.statmech_declaration_resolution import persist_statmech_model_declaration
 from app.services.upload_reference import (
@@ -864,5 +869,136 @@ def collect_frequency_scale_factor_software_mismatch_warnings(
             },
         )
         note_warning_subject(session, warning, SubmissionRecordType.statmech, statmech_id)
+        warnings.append(warning)
+    return warnings
+
+
+# ---------------------------------------------------------------------------
+# External symmetry number against the full point group in the output log
+# ---------------------------------------------------------------------------
+#
+# The point group is read from an uploaded output log by
+# :func:`app.services.point_group_extraction.try_note_point_group_from_output_upload` and noted on the session, so
+# this check sees only the logs of the current request: a bundle that carries its logs, or a log attached later to a
+# calculation a statmech already cites. An older log is not read back from storage. The comparison is
+# :func:`tckdb_schemas.symmetry_number.external_symmetry_warnings`, which a producer calls too. It is a warning, never
+# a refusal, and no trust, rubric, review or selection rule reads it.
+
+
+def evaluate_statmech_external_symmetry(
+    session: Session,
+    statmech_ids: Iterable[int],
+) -> dict[int, ExternalSymmetryWarning]:
+    """Each statmech whose stated external symmetry number disagrees with the full point group a log of this request
+    printed for a calculation it cites.
+
+    The calculation is the ``freq``-role source calculation; the ``opt``-role one is used only when the record cites
+    no ``freq``-role calculation. A statmech that states no symmetry number, is a rigid atom, or cites no calculation
+    whose log printed a full point group is absent from the result. When several calculations qualify, the
+    lowest-id one that disagrees is reported.
+
+    :returns: Statmech id mapped to its warning; an id with nothing to report is absent.
+    """
+    ids = list(dict.fromkeys(statmech_ids))
+    if not ids:
+        return {}
+    stated = {
+        row.id: (row.external_symmetry, row.rigid_rotor_kind)
+        for row in session.execute(
+            select(Statmech.id, Statmech.external_symmetry, Statmech.rigid_rotor_kind).where(
+                Statmech.id.in_(ids), Statmech.external_symmetry.is_not(None)
+            )
+        )
+    }
+    if not stated:
+        return {}
+    cited: dict[int, dict[StatmechCalculationRole, list[int]]] = defaultdict(lambda: defaultdict(list))
+    for statmech_id, calculation_id, role in session.execute(
+        select(
+            StatmechSourceCalculation.statmech_id,
+            StatmechSourceCalculation.calculation_id,
+            StatmechSourceCalculation.role,
+        )
+        .where(
+            StatmechSourceCalculation.statmech_id.in_(list(stated)),
+            StatmechSourceCalculation.role.in_((StatmechCalculationRole.freq, StatmechCalculationRole.opt)),
+        )
+        .order_by(StatmechSourceCalculation.calculation_id)
+    ):
+        cited[statmech_id][role].append(calculation_id)
+
+    chosen: dict[int, tuple[StatmechCalculationRole, list[int]]] = {}
+    for statmech_id, by_role in cited.items():
+        role = StatmechCalculationRole.freq if by_role.get(StatmechCalculationRole.freq) else StatmechCalculationRole.opt
+        calculation_ids = [c for c in by_role.get(role, []) if noted_point_group(session, c) is not None]
+        if calculation_ids:
+            chosen[statmech_id] = (role, calculation_ids)
+    if not chosen:
+        return {}
+
+    every_calculation = sorted({c for _role, calculation_ids in chosen.values() for c in calculation_ids})
+    refs: dict[int, str] = {}
+    for calculation_id, ref in session.execute(
+        select(Calculation.id, Calculation.public_ref).where(Calculation.id.in_(every_calculation))
+    ):
+        refs[calculation_id] = ref
+    natoms: dict[int, list[int]] = defaultdict(list)
+    for model in (CalculationInputGeometry, CalculationOutputGeometry):
+        for calculation_id, count in session.execute(
+            select(model.calculation_id, Geometry.natoms)
+            .join(Geometry, Geometry.id == model.geometry_id)
+            .where(model.calculation_id.in_(every_calculation))
+        ):
+            natoms[calculation_id].append(count)
+
+    result: dict[int, ExternalSymmetryWarning] = {}
+    for statmech_id, (role, calculation_ids) in chosen.items():
+        sigma, rotor = stated[statmech_id]
+        if rotor == RigidRotorKind.atom:
+            continue
+        for calculation_id in calculation_ids:
+            program, point_group = noted_point_group(session, calculation_id)  # type: ignore[misc]
+            found = external_symmetry_warnings(
+                stated=sigma,
+                point_group=point_group,
+                program=program,
+                calculation_ref=refs[calculation_id],
+                source_role=role.value,
+                natoms=1 if natoms_are_all_one(natoms.get(calculation_id, [])) else None,
+            )
+            if found:
+                result[statmech_id] = found[0]
+                break
+    return result
+
+
+def external_symmetry_upload_warning(finding: ExternalSymmetryWarning) -> UploadWarning:
+    """The upload warning for one finding of :func:`evaluate_statmech_external_symmetry`."""
+    return UploadWarning.from_code(field="external_symmetry", code=finding.code, context=finding.context)
+
+
+def collect_statmech_external_symmetry_warnings(
+    session: Session,
+    statmech_ids: Iterable[int],
+    *,
+    note_subjects: bool = True,
+) -> list[UploadWarning]:
+    """The external-symmetry warnings of these statmech records, one per statmech that disagrees with its log.
+
+    Never raises: an upload is canonical, and this check only annotates it. ``note_subjects`` is ``True`` for a bundle,
+    whose warnings the deposit places by the statmech noted here; the artifacts route passes ``False`` and places
+    them itself, because it knows the record.
+    """
+    ids = list(dict.fromkeys(statmech_ids))
+    found = isolated_best_effort(
+        session,
+        lambda: evaluate_statmech_external_symmetry(session, ids),
+        what="statmech external symmetry check",
+    )
+    warnings: list[UploadWarning] = []
+    for statmech_id, finding in (found or {}).items():
+        warning = external_symmetry_upload_warning(finding)
+        if note_subjects:
+            note_warning_subject(session, warning, SubmissionRecordType.statmech, statmech_id)
         warnings.append(warning)
     return warnings

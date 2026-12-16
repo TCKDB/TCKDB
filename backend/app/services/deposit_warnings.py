@@ -80,7 +80,9 @@ _CALC_KEYS_KEY = "deposit_warning_calculation_keys"
 _ANCHORS_KEY = "deposit_warning_anchors"
 _SUBJECTS_KEY = "deposit_warning_subjects"
 _NOTED_IDS_KEY = "deposit_warning_noted_ids"
-_NOTE_KEYS = (_TARGETS_KEY, _CALC_KEYS_KEY, _ANCHORS_KEY, _SUBJECTS_KEY, _NOTED_IDS_KEY)
+#: The full point group each output log of a calculation printed, noted by the reader for a check of a later record.
+POINT_GROUPS_KEY = "deposit_warning_point_groups"
+_NOTE_KEYS = (_TARGETS_KEY, _CALC_KEYS_KEY, _ANCHORS_KEY, _SUBJECTS_KEY, _NOTED_IDS_KEY, POINT_GROUPS_KEY)
 
 #: Records a warning may be anchored to. Identity rows (species entry, reaction entry, ...) are not.
 ANCHOR_TYPES = frozenset(
@@ -138,6 +140,7 @@ REGISTER_ENTRY: dict[str, int] = {
     "composite_input_geometry_undeclared": 64,
     "composite_total_unverifiable": 64,
     "statmech_frequency_scale_factor_software_mismatch": 70,
+    "statmech_external_symmetry_disagrees_with_output_log": 111,
     "converged_opt_no_usable_energy": 75,
     "input_deck_disagrees_with_output_log": 76,
     "level_of_theory_disagrees_with_artifact": 76,

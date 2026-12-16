@@ -14,13 +14,25 @@ from app.db.models.calculation import Calculation, CalculationHessian
 from app.db.models.common import CalculationType
 from app.db.models.common import SubmissionRecordType as RT
 from app.db.models.deposit_warning import RETIREMENT_REASONS, DepositWarning, DepositWarningRetirement
+from app.db.models.statmech import StatmechSourceCalculation
+from app.db.models.submission import Submission, SubmissionRecordLink
 from app.schemas.fragments.artifact import ArtifactIn
+from app.services.best_effort import isolated_best_effort
 from app.services.calculation_resolution import (
     W_CONVERGED_OPT_NO_USABLE_ENERGY,
     collect_converged_opt_energy_warnings,
 )
-from app.services.deposit_warnings import _json_safe, _row, _Target, current_warnings, reset_deposit_notes
+from app.services.deposit_ownership import ARTIFACT_AUTHORIZING_SUBMISSION_STATUSES
+from app.services.deposit_warnings import (
+    _json_safe,
+    _row,
+    _Target,
+    current_warnings,
+    insert_record_warning,
+    reset_deposit_notes,
+)
 from app.services.output_log_coverage import EarlierLogs, check_output_log_coverage, current_coverage_rows
+from app.services.statmech_resolution import evaluate_statmech_external_symmetry, external_symmetry_upload_warning
 
 #: Codes the file-presence / single-point re-run decides from stored state alone.
 RECHECKED_CODES = frozenset({W_CONVERGED_OPT_NO_USABLE_ENERGY})
@@ -215,3 +227,62 @@ def retire_hessian_not_stored_where_stored(
         return
     for calculation_id in session.scalars(select(CalculationHessian.calculation_id).where(CalculationHessian.calculation_id.in_(ids))):
         retire_hessian_not_stored_warnings(session, calculation_id, written_by=written_by)
+
+
+def statmech_external_symmetry_findings(session: Session, calculation_id: int) -> list[tuple[int, UploadWarning]]:
+    """``(statmech id, warning)`` for each statmech that cites this calculation and disagrees with the point group a
+    log of this request printed for it. Never raises.
+
+    Call it before any deposit-warning store of the request: the store forgets the session's notes, and the notes are
+    where the point group is.
+    """
+
+    def _find() -> list[tuple[int, UploadWarning]]:
+        cited = list(
+            session.scalars(
+                select(StatmechSourceCalculation.statmech_id)
+                .where(StatmechSourceCalculation.calculation_id == calculation_id)
+                .distinct()
+            )
+        )
+        found = evaluate_statmech_external_symmetry(session, cited)
+        return [(statmech_id, external_symmetry_upload_warning(finding)) for statmech_id, finding in found.items()]
+
+    return isolated_best_effort(session, _find, what="statmech external symmetry re-check") or []
+
+
+def store_statmech_external_symmetry(
+    session: Session, findings: Sequence[tuple[int, UploadWarning]], *, written_by: int | None
+) -> list[UploadWarning]:
+    """Store each finding on its statmech record, under the live submission that record belongs to.
+
+    A statmech with no live submission carries the row alone. The warnings are stored on the statmech and not on the
+    calculation whose log was attached, because they are about the statmech. Returns the warnings, for the response.
+    """
+    stored: list[UploadWarning] = []
+    for statmech_id, warning in findings:
+
+        def _store(statmech_id: int = statmech_id, warning: UploadWarning = warning) -> None:
+            submission_id = session.scalar(
+                select(Submission.id)
+                .join(SubmissionRecordLink, SubmissionRecordLink.submission_id == Submission.id)
+                .where(
+                    SubmissionRecordLink.record_type == RT.statmech,
+                    SubmissionRecordLink.record_id == statmech_id,
+                    Submission.status.in_(ARTIFACT_AUTHORIZING_SUBMISSION_STATUSES),
+                )
+                .order_by(Submission.id.desc())
+                .limit(1)
+            )
+            insert_record_warning(
+                session,
+                submission_id=submission_id,
+                record_type=RT.statmech,
+                record_id=statmech_id,
+                warning=warning,
+                written_by=written_by,
+            )
+
+        isolated_best_effort(session, _store, what="statmech external symmetry warning store")
+        stored.append(warning)
+    return stored
