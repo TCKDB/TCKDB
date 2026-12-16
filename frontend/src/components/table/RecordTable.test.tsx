@@ -733,10 +733,22 @@ describe("columns", () => {
         show(SPECS, "/?thermo.cols=-phase&thermo.h298f=..0")
         expect(heads().some((text) => text.startsWith("Phase"))).toBe(false)
         cleanup()
-        show(SPECS, "/?thermo.cols=-h298f&thermo.h298f=..0")
-        expect(heads().some((text) => text.startsWith("Enthalpy of formation, 298 K"))).toBe(false)
-        expect(ids()).toEqual(["t2"])
-        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Enthalpy of formation, 298 K: at most 0 kJ/mol")
+        show([{ ref: "p1", h: 1, pressure: 1 }, { ref: "p2", h: 2, pressure: 10 }], "/?thermo.cols=-pref&thermo.pref=..5")
+        expect(heads().some((text) => text.startsWith("Reference pressure"))).toBe(false)
+        expect(ids()).toEqual(["p1"])
+        expect(document.querySelector(".record-table-summary")).toHaveTextContent("Reference pressure: at most 5 bar")
+    })
+
+    it("keeps the values a record leads with in view: a link cannot hide them, and the Columns menu does not offer them", async () => {
+        const user = userEvent.setup()
+        show(SPECS, "/?thermo.cols=-h298f%2C-s298")
+        expect(heads().some((text) => text.startsWith("Enthalpy of formation, 298 K"))).toBe(true)
+        expect(heads().some((text) => text.startsWith("Entropy, 298 K"))).toBe(true)
+        expect(screen.getByText("2 filters from the link no longer apply.")).toBeVisible()
+        await user.click(button("Columns"))
+        const labels = within(screen.getByRole("group", { name: "Columns" })).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)
+        expect(labels).not.toContain("Enthalpy of formation, 298 K")
+        expect(labels).not.toContain("Entropy, 298 K")
     })
 
     it("drops a column from the link that the table does not have", () => {
