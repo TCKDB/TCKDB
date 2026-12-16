@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.292.0
+
+No client behaviour changed. Depends on `tckdb-schemas>=0.227,<0.228`, under which a frequency on a conformer whose primary optimisation states `constraints` is no longer refused as contradicting a minimum. No migration and no new environment variable.
+
 ## 0.287.0
 
 No client behaviour changed. Depends on `tckdb-schemas>=0.223,<0.224`, which recognises PySCF output logs. No migration and no new environment variable.

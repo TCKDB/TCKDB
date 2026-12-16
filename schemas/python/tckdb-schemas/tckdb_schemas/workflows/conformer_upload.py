@@ -5,6 +5,7 @@ from typing import Self
 from pydantic import ConfigDict, Field, model_validator
 
 from tckdb_schemas.statmech_declarations import StatmechModelDeclaration, assert_model_pin_keys_declared
+from tckdb_schemas.bundle_source_rules import is_constrained_geometry_search
 from tckdb_schemas.common import SchemaBase
 from tckdb_schemas.energy_correction import AppliedEnergyCorrectionUploadPayload
 from tckdb_schemas.enums import (
@@ -452,6 +453,9 @@ class ConformerUploadRequest(SchemaBase):
         """
         kind = self.species_entry.species_entry_kind
         findings: list[StationaryPointFinding] = []
+        # An upload whose primary optimisation states constraints sits at a constrained point, not at a
+        # stationary point of the molecule: the minimum rule does not judge any of its frequencies.
+        constrained = is_constrained_geometry_search(self.calculation)
         for label, calc in [
             ("calculation", self.calculation),
             *(
@@ -461,11 +465,12 @@ class ConformerUploadRequest(SchemaBase):
         ]:
             if calc.freq_result is None:
                 continue
-            findings.extend(
-                calc.species_entry_frequency_findings(
-                    kind, location=f"{label}.freq_result"
+            if not constrained:
+                findings.extend(
+                    calc.species_entry_frequency_findings(
+                        kind, location=f"{label}.freq_result"
+                    )
                 )
-            )
             findings.extend(
                 calc.frequency_completeness_findings(
                     location=f"{label}.freq_result.modes",

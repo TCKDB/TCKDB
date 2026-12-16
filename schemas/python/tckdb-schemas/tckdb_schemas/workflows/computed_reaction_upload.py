@@ -28,6 +28,8 @@ from tckdb_schemas.bundle_source_rules import (
     dependency_cycle_message,
     find_dependency_cycle,
     find_scf_source_cycle,
+    minimum_rule_exempt_calculation_keys,
+    minimum_rule_exempt_conformer_keys,
     owner_mismatch_error,
     scf_source_cycle_error,
     scf_source_geometry_error,
@@ -925,17 +927,24 @@ class BundleSpeciesIn(SchemaBase):
             conformer.geometry.key: conformer.geometry.xyz_text
             for conformer in self.conformers
         }
+        # A conformer whose primary optimisation states constraints sits at a constrained point, not at a
+        # stationary point of the molecule, and the minimum rule does not judge its frequencies.
+        exempt_conformers = minimum_rule_exempt_conformer_keys(self.conformers)
+        exempt_calculations = minimum_rule_exempt_calculation_keys(
+            self.conformers, self.calculations
+        )
         findings: list[StationaryPointFinding] = []
         for conformer in self.conformers:
             location = (
                 f"species[{self.key!r}].conformers[{conformer.key!r}]"
                 f".calculation"
             )
-            findings.extend(
-                species_entry_frequency_findings(
-                    conformer.calculation, kind, location=location
+            if conformer.key not in exempt_conformers:
+                findings.extend(
+                    species_entry_frequency_findings(
+                        conformer.calculation, kind, location=location
+                    )
                 )
-            )
             findings.extend(
                 frequency_completeness_findings(
                     conformer.calculation,
@@ -945,9 +954,10 @@ class BundleSpeciesIn(SchemaBase):
             )
         for calc in self.calculations:
             location = f"species[{self.key!r}].calculations[{calc.key!r}]"
-            findings.extend(
-                species_entry_frequency_findings(calc, kind, location=location)
-            )
+            if calc.key not in exempt_calculations:
+                findings.extend(
+                    species_entry_frequency_findings(calc, kind, location=location)
+                )
             findings.extend(
                 frequency_completeness_findings(
                     calc,

@@ -54,6 +54,9 @@ __all__ = [
     "dependency_cycle_message",
     "find_dependency_cycle",
     "find_scf_source_cycle",
+    "is_constrained_geometry_search",
+    "minimum_rule_exempt_calculation_keys",
+    "minimum_rule_exempt_conformer_keys",
     "owner_mismatch_context",
     "owner_mismatch_detail",
     "owner_mismatch_error",
@@ -244,6 +247,46 @@ def conformer_key_by_unique_geometry_key(conformers: Iterable[Any]) -> dict[str,
     for conf in conformers:
         owners.setdefault(conf.geometry.key, []).append(conf.key)
     return {geom: keys[0] for geom, keys in owners.items() if len(keys) == 1}
+
+
+def is_constrained_geometry_search(calc: Any) -> bool:
+    """Whether ``calc`` is an optimisation that states coordinate constraints.
+
+    Such an optimisation stops at a constrained point, not at a stationary point of the molecule, so what it
+    finds is not held to the species-minimum rules. Only the calculation's own top-level ``constraints`` count:
+    the coordinates a scan steps through are not constraints and never make a calculation constrained.
+    """
+    calc_type = getattr(calc, "type", None)
+    if getattr(calc_type, "value", calc_type) != "opt":
+        return False
+    return bool(getattr(calc, "constraints", None))
+
+
+def minimum_rule_exempt_conformer_keys(conformers: Iterable[Any]) -> set[str]:
+    """Keys of the conformers whose primary calculation is a constrained optimisation."""
+    return {conf.key for conf in conformers if is_constrained_geometry_search(conf.calculation)}
+
+
+def minimum_rule_exempt_calculation_keys(conformers: Iterable[Any], calculations: Iterable[Any]) -> set[str]:
+    """Keys of the species-level calculations anchored to a conformer whose primary is a constrained optimisation.
+
+    A calculation is anchored the way the workflow anchors it: by its ``conformer_key``, else by the conformer
+    that declares its ``geometry_key`` (a geometry key two conformers declare names none). A calculation that
+    names neither is not anchored to any conformer and is never exempt.
+    """
+    conformers = list(conformers)
+    exempt = minimum_rule_exempt_conformer_keys(conformers)
+    if not exempt:
+        return set()
+    owner_of = conformer_key_by_unique_geometry_key(conformers)
+    keys: set[str] = set()
+    for calc in calculations:
+        conformer_key = calc.conformer_key
+        if conformer_key is None and calc.geometry_key is not None:
+            conformer_key = owner_of.get(calc.geometry_key)
+        if conformer_key in exempt:
+            keys.add(calc.key)
+    return keys
 
 
 def assert_conformer_primaries_agree(conformers: Iterable[Any]) -> None:

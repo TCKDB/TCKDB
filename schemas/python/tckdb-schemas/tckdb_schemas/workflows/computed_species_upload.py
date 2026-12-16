@@ -18,6 +18,7 @@ from tckdb_schemas.bundle_source_rules import (
     dependency_cycle_message,
     find_dependency_cycle,
     find_scf_source_cycle,
+    is_constrained_geometry_search,
     scf_source_cycle_error,
     scf_source_geometry_error,
 )
@@ -1098,6 +1099,9 @@ class ComputedSpeciesUploadRequest(ArtifactCarryingRequest):
         kind = self.species_entry.species_entry_kind
         findings: list[StationaryPointFinding] = []
         for conf in self.conformers:
+            # A conformer whose primary optimisation states constraints sits at a constrained point, not at a
+            # stationary point of the molecule: the minimum rule does not judge any of its frequencies.
+            constrained = is_constrained_geometry_search(conf.primary_calculation)
             for calc in (conf.primary_calculation, *conf.additional_calculations):
                 if calc.freq_result is None:
                     continue
@@ -1105,11 +1109,12 @@ class ComputedSpeciesUploadRequest(ArtifactCarryingRequest):
                     f"conformers[{conf.key!r}].calculations"
                     f"[{calc.key!r}].freq_result"
                 )
-                findings.extend(
-                    calc.species_entry_frequency_findings(
-                        kind, location=location
+                if not constrained:
+                    findings.extend(
+                        calc.species_entry_frequency_findings(
+                            kind, location=location
+                        )
                     )
-                )
                 findings.extend(
                     calc.frequency_completeness_findings(
                         location=f"{location}.modes",
