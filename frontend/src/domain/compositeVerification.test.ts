@@ -31,11 +31,11 @@ describe("verificationView state mapping", () => {
     })
 
     it("a program that wrote no log says so, neutrally, and is not a contradiction", () => {
-        expect(reasonText("output_log_not_produced")).toBe("the program wrote no output log")
+        expect(reasonText("output_log_not_produced")).toBe("the depositor states the program wrote no output log")
         const view = verificationView(v("program_reported", { reason: "output_log_not_produced" }))
         expect(view.tone).toBe("neutral")
         expect(view.headline).toBe("Reported by the program")
-        expect(view.detail).toBe("Not confirmed: the program wrote no output log.")
+        expect(view.detail).toBe("Not confirmed: the depositor states the program wrote no output log.")
     })
 
     it("a mismatch says which side the stated total is on and carries the figures", () => {

@@ -15,6 +15,7 @@ from app.db.models.calculation import CalculationArtifact, CalculationParameter,
 from app.db.models.common import (
     ArtifactKind,
     CalculationType,
+    OutputLogAbsence,
     ParameterSource,
     ParameterStatementKind,
     StatmechCalculationRole,
@@ -323,3 +324,25 @@ def test_statmech_does_not_borrow_from_a_sibling_statmech_or_a_thermo(client, db
     assert roles["frequency"]["calculation_ref"] == freq.public_ref
     assert (roles["geometry"]["calculation_ref"], roles["geometry"]["absent_reason"]) == (None, "not_linked")
     assert (roles["energy"]["calculation_ref"], roles["energy"]["absent_reason"]) == (None, "not_linked")
+
+
+def test_a_role_calculation_that_states_no_log_was_written_says_so_on_thermo_and_statmech(client, db_session):
+    entry = _entry(db_session)
+    opt = _calc(db_session, entry, CalculationType.opt, log=False)
+    opt.output_log_absence = OutputLogAbsence.not_produced
+    db_session.flush()
+    thermo = make_thermo_scalar(db_session, species_entry=entry)
+    _link_thermo(db_session, thermo, opt, ThermoCalculationRole.opt)
+    statmech = make_statmech(db_session, species_entry=entry)
+    attach_statmech_source_calculation(db_session, statmech=statmech, calculation=opt, role=StatmechCalculationRole.opt)
+
+    expected = {"grid": "assumed_default_output_log_not_produced", "scf_convergence": "assumed_default_output_log_not_produced"}
+    [thermo_record] = _thermo_levels(client, entry)
+    assert _states(_by_role(thermo_record["calculation_settings"])["geometry"]) == expected
+    [statmech_record] = _statmech_levels(client, entry)
+    assert _states(_by_role(statmech_record["calculation_settings"])["geometry"]) == expected
+    # The values shown are the same assumed defaults as with no statement: only the stated reason differs.
+    assert [s["assumed_value"] for s in _by_role(thermo_record["calculation_settings"])["geometry"]["settings"]] == [
+        "defgrid2",
+        "tight",
+    ]

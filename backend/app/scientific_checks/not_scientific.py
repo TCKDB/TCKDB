@@ -112,6 +112,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'calculation_conformer_anchor_unresolved': 'A calculation that could not be anchored to a conformer; resolution outcome.',
     'calculation_handle_conflict': _R02,
     'calculation_key_undeclared': _R11,
+    'calculation_output_log_contradiction': 'Payload contradiction: a calculation states it wrote no output log and also attaches one; a statement about provenance, not a check on a result.',
     'calculation_software_is_workflow_tool': 'Provenance field misuse: a workflow tool named as the software.',
     'calculation_software_release_required': 'Payload shape: a calculation with no software release.',
     'candidate_rights_basis_incompatible': _R04,

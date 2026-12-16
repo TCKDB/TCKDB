@@ -51,11 +51,16 @@ make_statmech = unbacked(make_statmech)
 
 
 @pytest.fixture(autouse=True)
-def _stub_store_artifact(monkeypatch):
-    monkeypatch.setattr(
-        "app.services.artifact_persistence.store_artifact",
-        lambda content, sha256: f"s3://test-bucket/{sha256[:2]}/{sha256}",
-    )
+def stored(monkeypatch):
+    """The object-store writes the stub received, so a refusal can be shown to have written nothing."""
+    calls: list[str] = []
+
+    def store(content, sha256):
+        calls.append(sha256)
+        return f"s3://test-bucket/{sha256[:2]}/{sha256}"
+
+    monkeypatch.setattr("app.services.artifact_persistence.store_artifact", store)
+    return calls
 
 
 def _artifact(kind: str, filename: str, content: bytes = GAUSSIAN_LOG) -> dict:
@@ -151,7 +156,7 @@ class TestStoreAndRead:
 
 
 class TestContradiction:
-    def test_an_inline_output_log_beside_the_statement_is_refused_and_nothing_is_written(self, client, db_session):
+    def test_an_inline_output_log_beside_the_statement_is_refused_and_nothing_is_written(self, client, db_session, stored):
         before = _counts(db_session)
         response = client.post(
             COMPUTED_SPECIES,
@@ -163,15 +168,17 @@ class TestContradiction:
         assert body["code"] == CODE
         assert body["context"]["artifact_index"] == 0
         assert _counts(db_session) == before
+        assert stored == []
 
     def test_the_same_bundle_without_the_statement_is_accepted(self, client, db_session):
         # The control: only the statement differs from the refused request above.
         response = client.post(COMPUTED_SPECIES, json=_bundle(artifacts=[_artifact("output_log", "job.log")]))
         assert response.status_code == 201, response.text[:800]
 
-    def test_an_output_log_attached_afterwards_is_refused_and_nothing_is_stored(self, client, db_session):
+    def test_an_output_log_attached_afterwards_is_refused_and_nothing_is_stored(self, client, db_session, stored):
         ref = _deposit(client, output_log_absence="not_produced")
         before = _counts(db_session)
+        stored.clear()
 
         response = client.post(f"/api/v1/calculations/{ref}/artifacts", json={"artifacts": [_artifact("output_log", "job.log")]})
 
@@ -181,10 +188,12 @@ class TestContradiction:
         assert body["context"]["artifact_index"] == 0
         assert body["context"]["calculation_ref"] == ref
         assert _counts(db_session) == before
+        assert stored == []
 
-    def test_one_output_log_among_other_kinds_refuses_the_whole_batch(self, client, db_session):
+    def test_one_output_log_among_other_kinds_refuses_the_whole_batch(self, client, db_session, stored):
         ref = _deposit(client, output_log_absence="not_produced")
         before = _counts(db_session)
+        stored.clear()
 
         response = client.post(
             f"/api/v1/calculations/{ref}/artifacts",
@@ -194,6 +203,7 @@ class TestContradiction:
         assert response.status_code == 422, response.text[:800]
         assert response.json()["context"]["artifact_index"] == 1
         assert _counts(db_session) == before
+        assert stored == []
 
     def test_other_kinds_are_still_attached_to_a_calculation_that_states_it(self, client, db_session):
         ref = _deposit(client, output_log_absence="not_produced")

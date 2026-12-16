@@ -23,8 +23,8 @@ from tckdb_schemas.enums import ArtifactKind, OutputLogAbsence
 
 #: Field description shared by every carrier, so the producer contract states the rule where a producer reads it.
 OUTPUT_LOG_ABSENCE_DESCRIPTION = (
-    "Optional statement that this calculation's program wrote no native output log ('not_produced'). Omitted: "
-    "nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an "
+    "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies "
+    "to a program run; an assembled composite ran no program. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an "
     "output_log artifact for the same calculation, inline or attached later, it is refused with "
     "calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
 )

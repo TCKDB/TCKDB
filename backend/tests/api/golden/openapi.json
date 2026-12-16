@@ -8916,7 +8916,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run; an assembled composite ran no program. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
           },
           "parameters": {
             "anyOf": [
@@ -12195,7 +12195,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run; an assembled composite ran no program. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
           },
           "parameters": {
             "anyOf": [
@@ -14710,7 +14710,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run; an assembled composite ran no program. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
           },
           "parameters": {
             "anyOf": [
@@ -15719,7 +15719,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run; an assembled composite ran no program. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
           },
           "parameters": {
             "anyOf": [
@@ -38338,7 +38338,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run; an assembled composite ran no program. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
           },
           "parameters": {
             "anyOf": [
@@ -84634,7 +84634,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
+            "description": "Optional statement that this calculation's program wrote no native output log ('not_produced'). It applies to a program run; an assembled composite ran no program. Omitted: nothing is stated, which does not mean a log exists or that one was withheld. Sent together with an output_log artifact for the same calculation, inline or attached later, it is refused with calculation_output_log_contradiction. Provenance only: it changes no trust, review or selection outcome."
           },
           "parameters": {
             "anyOf": [
