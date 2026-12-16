@@ -35,9 +35,12 @@ function describeRefusal(error: unknown): { message: string; code?: string; term
     }
     // The inactive-account answer has no code of its own, only the status and a bare sentence.
     const terminal = TERMINAL_CODES.has(error.code ?? "") || error.status === 403
-    const advice = error.code === "invite_expired" || error.code === "invite_already_used"
+    // A used link belongs to an account that already has a password, and no new link can be issued for it.
+    const advice = error.code === "invite_expired"
         ? " Ask the maintainer who sent it for a new link."
-        : ""
+        : error.code === "invite_already_used"
+            ? " The account already has a password; sign in with it."
+            : ""
     return { message: `${error.message}${advice}`, code: error.code, terminal }
 }
 
@@ -66,6 +69,10 @@ export default function RedeemInvitePage() {
     // Whether account requests can be made here; asked only when a refused link would offer to make one.
     const [registration, setRegistration] = useState<AccountRegistration | null>(null)
     const formRef = useRef<HTMLFormElement>(null)
+    const pasteRef = useRef<HTMLInputElement>(null)
+    const refusalRef = useRef<HTMLParagraphElement>(null)
+    const readyRef = useRef<HTMLParagraphElement>(null)
+    const lastStep = useRef(phase.step)
     const focusInvalid = useFocusInvalid(formRef)
 
     // First, so the token leaves the address bar before anything else this page does.
@@ -89,6 +96,16 @@ export default function RedeemInvitePage() {
         return () => window.removeEventListener("hashchange", takeUpFragment)
     }, [takeUpFragment])
     useEffect(() => { takeUpFragment() }, [location.hash, takeUpFragment])
+
+    // Each change of step moves focus to what is new, so a keyboard or screen-reader user is not left on the page
+    // body: the refusal, the paragraph naming the account, or the paste field after asking to paste another link.
+    useEffect(() => {
+        if (lastStep.current === phase.step) return
+        lastStep.current = phase.step
+        if (phase.step === "paste") pasteRef.current?.focus()
+        else if (phase.step === "refused") refusalRef.current?.focus()
+        else if (phase.step === "ready") readyRef.current?.focus()
+    }, [phase.step])
 
     const refusedCode = phase.step === "refused" ? phase.code : undefined
     useEffect(() => {
@@ -171,7 +188,7 @@ export default function RedeemInvitePage() {
                         <div className="auth-field">
                             <label htmlFor="invite-paste">Invite link or token</label>
                             <input
-                                id="invite-paste" value={pasted} autoComplete="off" spellCheck={false} required
+                                id="invite-paste" ref={pasteRef} value={pasted} autoComplete="off" spellCheck={false} required
                                 onChange={(event) => setPasted(event.target.value)}
                             />
                         </div>
@@ -184,7 +201,7 @@ export default function RedeemInvitePage() {
 
             {phase.step === "refused" && (
                 <>
-                    <p className="auth-error" role="alert">{phase.message}</p>
+                    <p ref={refusalRef} tabIndex={-1} className="auth-error" role="alert">{phase.message}</p>
                     <div className="auth-actions auth-followup">
                         {/* The password is set, so the way in is the sign-in page. */}
                         {(phase.code === "account_has_credential" || phase.code === "invite_already_used") && (
@@ -211,7 +228,7 @@ export default function RedeemInvitePage() {
 
             {phase.step === "ready" && (
                 <>
-                    <p className="auth-page-intro">
+                    <p ref={readyRef} tabIndex={-1} className="auth-page-intro">
                         This link sets the password for <strong>{phase.invite.username}</strong>.
                     </p>
                     <div className="auth-facts">

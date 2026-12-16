@@ -109,7 +109,7 @@ export function ApproveRequestForm({ request, activeGroups, onApproved, onStale 
     }
 
     return (
-        <form ref={formRef} className="auth-form queue-form" aria-label="Approve this request" onSubmit={handleSubmit} noValidate>
+        <form ref={formRef} className="auth-form queue-form" aria-label={`Approve request ${request.request_ref}`} onSubmit={handleSubmit} noValidate>
             {errors.form && <p className="auth-error" role="alert">{errors.form}</p>}
 
             <div className="auth-field">
@@ -129,7 +129,10 @@ export function ApproveRequestForm({ request, activeGroups, onApproved, onStale 
                     <p className="auth-field-hint">
                         The account joins the group the requester chose from the list: {request.requested_group?.name}.
                     </p>
-                    <FieldError id={`${id}-group-action-error`} message={errors.groupAction} />
+                    {/* No control here can carry the invalid mark, so the refusal is announced where it appears. */}
+                    {errors.groupAction && (
+                        <p id={`${id}-group-action-error`} className="auth-error" role="alert">{errors.groupAction}</p>
+                    )}
                 </div>
             )}
 

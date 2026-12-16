@@ -259,6 +259,17 @@ describe("approving", () => {
         expect(document.body.textContent).not.toContain(TOKEN)
     })
 
+    it("announces a refusal about the group the requester chose, which has no control of its own", async () => {
+        backend({ approve: () => refusal(409, "group_not_active", "The group is no longer active.") })
+        const user = userEvent.setup()
+        renderPage()
+        await user.click(within(await card("areq_one")).getByRole("button", { name: "Approve" }))
+        await user.click(screen.getByRole("button", { name: "Approve and create account" }))
+        const alert = await screen.findByRole("alert")
+        expect(alert).toHaveTextContent("The group is no longer active.")
+        expect(screen.getByRole("form", { name: "Approve request areq_one" })).toContainElement(alert)
+    })
+
     describe("a request that proposed a group", () => {
         async function openApprove(user: ReturnType<typeof userEvent.setup>) {
             const article = await card("areq_two")
@@ -463,8 +474,24 @@ describe("the card", () => {
         renderPage()
         const article = await card("areq_one")
         expect(within(article).getByRole("heading", { name: "Request submitted 2026-02-01" })).toBeInTheDocument()
-        expect(article).toHaveAccessibleName("Request submitted 2026-02-01")
+        expect(article).toHaveAccessibleName("Request submitted 2026-02-01 Reference areq_one")
         expect(within(article).getByText("areq_one").closest("p")).toHaveClass("queue-ref")
+    })
+
+    it("tells two requests from the same day apart by name, on the cards and on their open forms", async () => {
+        backend({ pending: [adminRequest({ request_ref: "areq_a" }), adminRequest({ request_ref: "areq_b" })] })
+        const user = userEvent.setup()
+        renderPage()
+        const a = await card("areq_a")
+        const b = await card("areq_b")
+        expect(a).toHaveAccessibleName("Request submitted 2026-02-01 Reference areq_a")
+        expect(b).toHaveAccessibleName("Request submitted 2026-02-01 Reference areq_b")
+        await user.click(within(a).getByRole("button", { name: "Approve" }))
+        await user.click(within(b).getByRole("button", { name: "Approve" }))
+        expect(within(a).getByRole("form")).toHaveAccessibleName("Approve request areq_a")
+        expect(within(b).getByRole("form")).toHaveAccessibleName("Approve request areq_b")
+        await user.click(within(a).getByRole("button", { name: "Decline" }))
+        expect(within(a).getByRole("form", { name: "Decline request areq_a" })).toBeInTheDocument()
     })
 
     it("shows when a repeated request was last submitted", async () => {
@@ -532,7 +559,7 @@ describe("the invite links on screen", () => {
         expect(screen.getByRole("heading", { name: "Pending requests" })).toHaveFocus()
     })
 
-    it("goes when another request is declined, whether or not the queue is read again", async () => {
+    it("stays when another request is declined", async () => {
         backend({ pending: two(), approvedAs: linkAs })
         const user = userEvent.setup()
         renderPage()
@@ -541,8 +568,28 @@ describe("the invite links on screen", () => {
         await user.click(within(await card("areq_b")).getByRole("button", { name: "Decline" }))
         await user.click(screen.getByRole("button", { name: "Confirm decline" }))
         await waitFor(() => expect(cardOf("areq_b")).not.toBeInTheDocument())
-        expect(screen.queryByRole("region", { name: /invite link/i })).not.toBeInTheDocument()
-        expect(document.body.textContent).not.toContain("tckinv_areq_a")
+        expect(screen.getByText("Request declined.")).toBeInTheDocument()
+        const kept = screen.getByRole("region", { name: "Invite link for ada.l" })
+        expect(within(kept).getByText(`${window.location.origin}/invite#tckinv_areq_a`)).toBeInTheDocument()
+    })
+
+    it("stays when the link of a different account is revoked, and goes when its own is", async () => {
+        const row = (ref: string, username: string) => adminRequest({
+            request_ref: ref, status: "approved", created_username: username, invite_status: "live",
+        })
+        backend({ approved: [row("areq_carl", "carl"), row("areq_mary", "mary")] })
+        const user = userEvent.setup()
+        renderPage("?status=approved")
+        await user.click(within(await card("areq_carl")).getByRole("button", { name: "Issue a new invite link" }))
+        await screen.findByRole("region", { name: "Invite link for carl" })
+        await user.click(within(await card("areq_mary")).getByRole("button", { name: "Revoke link" }))
+        await screen.findByText("Invite link revoked.")
+        expect(screen.getByRole("region", { name: "Invite link for carl" })).toBeInTheDocument()
+
+        await user.click(within(await card("areq_carl")).getByRole("button", { name: "Issue a new invite link" }))
+        await screen.findByRole("region", { name: "Invite link for carl" })
+        await user.click(within(await card("areq_carl")).getByRole("button", { name: "Revoke link" }))
+        await waitFor(() => expect(screen.queryByRole("region", { name: "Invite link for carl" })).not.toBeInTheDocument())
     })
 
     it("stays when the queue is read again after the approval that produced it", async () => {

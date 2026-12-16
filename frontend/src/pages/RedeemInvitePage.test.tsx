@@ -123,7 +123,7 @@ describe("refusals", () => {
     const TERMINAL: [string, number, string, string, RegExp][] = [
         ["invite_invalid", 404, "invite_invalid", "This invite link is not valid.", /not valid/],
         ["invite_expired", 410, "invite_expired", "This invite link has expired.", /has expired[\s\S]*new link/i],
-        ["invite_already_used", 410, "invite_already_used", "This invite link has already been used.", /already been used[\s\S]*new link/i],
+        ["invite_already_used", 410, "invite_already_used", "This invite link has already been used.", /already been used[\s\S]*already has a password; sign in with it/i],
         ["account_has_credential", 409, "account_has_credential", "This account already has a password.", /already has a password/],
     ]
 
@@ -155,6 +155,12 @@ describe("refusals", () => {
         expect(await screen.findByRole("alert")).toHaveTextContent(/ask the maintainer/i)
         expect(screen.queryByRole("link", { name: "Request an account" })).not.toBeInTheDocument()
         expect(screen.queryByRole("link", { name: "Sign in with your password" })).not.toBeInTheDocument()
+    })
+
+    it("a used link does not send the person to ask for a new link", async () => {
+        backend({ inspect: () => refusal(410, "invite_already_used", "This invite link has already been used.") })
+        renderPage()
+        expect(await screen.findByRole("alert")).not.toHaveTextContent(/new link/i)
     })
 
     it("a link nobody issued offers to request an account", async () => {
@@ -189,6 +195,25 @@ describe("refusals", () => {
         await user.click(screen.getByRole("button", { name: "Continue" }))
         await screen.findByText(/sets the password for/i)
         expect(seen.body).toEqual({ token: "tckinv_alive" })
+    })
+
+    it("puts focus on the refusal, back on the paste field, and on the account sentence when a link checks out", async () => {
+        backend({ inspect: (token) => token === "tckinv_dead"
+            ? refusal(410, "invite_expired", "This invite link has expired.")
+            : HttpResponse.json(inspected) })
+        const user = userEvent.setup()
+        renderPage("")
+        await user.type(await screen.findByLabelText("Invite link or token"), "tckinv_dead")
+        await user.keyboard("{Enter}")
+        const alert = await screen.findByRole("alert")
+        await waitFor(() => expect(alert).toHaveFocus())
+        await user.click(screen.getByRole("button", { name: "Paste a different link" }))
+        const field = await screen.findByLabelText("Invite link or token")
+        await waitFor(() => expect(field).toHaveFocus())
+        await user.type(field, "tckinv_alive")
+        await user.keyboard("{Enter}")
+        const sentence = await screen.findByText(/sets the password for/i)
+        await waitFor(() => expect(sentence).toHaveFocus())
     })
 
     it("the alert and what follows it are separate blocks, so the control does not touch the alert", async () => {

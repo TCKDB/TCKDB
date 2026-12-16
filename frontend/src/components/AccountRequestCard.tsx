@@ -60,8 +60,11 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
     onIssued: (invite: InviteIssued) => void
     /** The queue should be read again; nothing the page is showing is withdrawn. */
     onReload: () => void
-    /** This request was declined or its invite link revoked: the queue should be read again, and `message` said. */
-    onChanged: (message: string) => void
+    /**
+     * This request was declined or its invite link revoked: the queue should be read again, and `message` said.
+     * `revokedUsername` names the account whose link was revoked, so a link shown for it can be withdrawn.
+     */
+    onChanged: (message: string, revokedUsername?: string) => void
 }) {
     const [open, setOpen] = useState<"approve" | "decline" | null>(null)
     const [note, setNote] = useState("")
@@ -96,9 +99,9 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
     }
 
     return (
-        <article className="queue-card" aria-labelledby={headingId}>
+        <article className="queue-card" aria-labelledby={`${headingId} ${headingId}-ref`}>
             <h3 id={headingId}>Request submitted {day(request.created_at)}</h3>
-            <p className="queue-ref">Reference <code>{request.request_ref}</code></p>
+            <p id={`${headingId}-ref`} className="queue-ref">Reference <code>{request.request_ref}</code></p>
             <dl className="admin-facts">
                 <Fact term="Username requested (as typed)">{request.requested_username}</Fact>
                 <Fact term="Name (as typed)">{request.full_name}</Fact>
@@ -141,7 +144,7 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
                         />
                     )}
                     {open === "decline" && (
-                        <form className="auth-form queue-form" aria-label="Decline this request" onSubmit={handleDecline}>
+                        <form className="auth-form queue-form" aria-label={`Decline request ${request.request_ref}`} onSubmit={handleDecline}>
                             <div className="auth-field">
                                 <label htmlFor={`${headingId}-note`}>Note for maintainers (not sent to the requester)</label>
                                 <textarea id={`${headingId}-note`} rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
@@ -163,7 +166,7 @@ export function AccountRequestCard({ request, activeGroups, onApproved, onIssued
                     {request.invite_status === "live" && (
                         <button
                             type="button" className="api-key-revoke" aria-disabled={busy || undefined}
-                            onClick={() => void guarded(() => revokeInvite(request.created_username!), () => onChanged("Invite link revoked."))}
+                            onClick={() => void guarded(() => revokeInvite(request.created_username!), () => onChanged("Invite link revoked.", request.created_username!))}
                         >
                             Revoke link
                         </button>

@@ -117,10 +117,10 @@ export default function AccountRequestsPage() {
         setNotice("")
         showReveal(invite.username, invite.token, invite.expires_at)
     }
-    // Declining, revoking or finding a request already settled: whatever link was on screen belongs to an earlier
-    // answer, so it goes, and the result is said where a screen reader will hear it.
-    const onChanged = (message: string) => {
-        setReveals([])
+    // Declining or revoking: the result is said where a screen reader will hear it. Only the link of an account whose
+    // link was revoked goes; a link for any other account has not necessarily been copied yet.
+    const onChanged = (message: string, revokedUsername?: string) => {
+        if (revokedUsername !== undefined) setReveals((previous) => previous.filter((r) => r.username !== revokedUsername))
         setNotice(message)
         load()
         queueHeading.current?.focus()
