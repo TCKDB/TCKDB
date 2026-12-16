@@ -404,10 +404,60 @@ FUNCTIONAL_LINE = "XC functionals = b3lyp"
 BASIS_LINE = "basis = sto-3g"
 
 
-def test_a_dispersion_suffixed_method_against_a_log_stating_no_dispersion_is_not_a_method_disagreement(client) -> None:
+def test_a_dispersion_suffixed_method_against_a_log_that_shows_no_dispersion_is_a_method_disagreement(client) -> None:
     calc_id = _make(client, level={"method": "B3LYP-D3BJ", "basis": "STO-3G"})
     resp = _attach(client, calc_id, OPT_LOG)
-    assert "method" not in _level_components(resp)
+    assert "method" in _level_components(resp)
+
+
+DISPERSION_LOGS = {
+    "d3bj": "disp_d3bj.pyscf.log",
+    "d4": "disp_d4.pyscf.log",
+    "none": "no_disp.pyscf.log",
+    "suffix": "xc_suffix_d3bj.pyscf.log",
+}
+
+
+def _dispersion_components(client, declared: str, log: str, *edits: tuple[str, str]) -> set[str]:
+    calc_id = _make(client, release=RELEASE, level={"method": declared, "basis": "def2-SVP"})
+    resp = _attach_edited(client, calc_id, DISPERSION_LOGS[log], *edits)
+    return _level_components(resp)
+
+
+@pytest.mark.parametrize(
+    ("declared", "log", "disagrees"),
+    [
+        ("B3LYP-D3BJ", "d3bj", False),
+        ("B3LYP-D3BJ", "none", True),
+        ("B3LYP-D4", "d4", False),
+        ("B3LYP-D3BJ", "d4", True),
+        ("B3LYP-D4", "d3bj", True),
+        # A dispersion the log ran but the method name does not carry is not a disagreement, as for the other programs.
+        ("B3LYP", "d3bj", False),
+        ("B3LYP", "d4", False),
+        ("B3LYP", "none", False),
+        ("B3LYP-D3BJ", "suffix", False),
+        ("B3LYP", "suffix", False),
+        ("B3LYP-D4", "suffix", True),
+    ],
+)
+def test_a_declared_dispersion_is_compared_with_the_one_the_log_prints(client, declared, log, disagrees) -> None:
+    assert ("method" in _dispersion_components(client, declared, log)) is disagrees
+
+
+def test_a_log_written_below_the_level_that_prints_the_dispersion_is_not_compared(client) -> None:
+    components = _dispersion_components(client, "B3LYP-D3BJ", "none", ("[INPUT] verbose = 4", "[INPUT] verbose = 3"))
+    assert "method" not in components
+
+
+def test_a_log_with_no_completed_energy_evaluation_is_not_compared(client) -> None:
+    components = _dispersion_components(client, "B3LYP-D3BJ", "none", ("converged SCF energy", "SCF energy"))
+    assert "method" not in components
+
+
+def test_a_dispersion_the_log_prints_is_compared_whatever_its_verbosity_line_says(client) -> None:
+    components = _dispersion_components(client, "B3LYP-D4", "d3bj", ("[INPUT] verbose = 4", "[INPUT] verbose = 3"))
+    assert "method" in components
 
 
 def test_a_declared_functional_the_log_does_not_name_still_warns_when_a_dispersion_is_declared(client) -> None:

@@ -605,8 +605,10 @@ def level_of_theory_warnings(
 
     stated_dispersions = frozenset(dispersions)
     if declared == "pyscf" and not stated_dispersions:
-        # A PySCF log states no dispersion the reader reads, so a dispersion suffix on the declared method cannot be
-        # checked against it: the suffix is not compared, and the functional it follows still is.
+        # The PySCF reader settled no dispersion for this log: it was written below the level that prints the
+        # correction, completed no energy evaluation, or names a correction the closed set has no token for. A log that
+        # shows none, or names one, states it (``none`` or the token) and is compared. Unknown is not absent, so the
+        # suffix of the declared method is not compared here, and the functional it follows still is.
         stated_dispersions = _ANY_DISPERSION
     declared_keys = (
         _program_method_keys(method_comparison_keys(lot.method, stated_dispersions), declared) if lot.method else set()
