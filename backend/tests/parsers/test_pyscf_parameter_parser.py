@@ -22,6 +22,10 @@ OPT_NOT_CONVERGED = "failed_opt_not_converged.pyscf.log"
 SCF_NOT_CONVERGED = "failed_scf_not_converged.pyscf.log"
 TRACEBACK = "failed_exception.pyscf.log"
 BANNERED = [CLOSED_SHELL_OPT, OPEN_SHELL_FREQ, OPT_NOT_CONVERGED, SCF_NOT_CONVERGED]
+DISP_D3BJ = "disp_d3bj.pyscf.log"
+XC_SUFFIX_D3BJ = "xc_suffix_d3bj.pyscf.log"
+DISP_D4 = "disp_d4.pyscf.log"
+NO_DISP = "no_disp.pyscf.log"
 
 
 def _text(name: str) -> str:
@@ -226,6 +230,119 @@ def test_a_log_whose_functional_and_basis_are_both_unknown_states_no_level():
 
 def test_a_traceback_has_no_level():
     assert p.parse_method_basis(_text(TRACEBACK)) is None
+
+
+# ---------------------------------------------------------------------------
+# Dispersion correction
+# ---------------------------------------------------------------------------
+
+D3_LINES = "Calc dispersion correction with DFTD3.\nParameters: xc=b3lyp, version=d3bj, atm=False\n"
+
+
+def _dispersion_rows(text: str) -> list[dict]:
+    return [row for row in p.parse_reported_parameters(text) if row["raw_key"] == "dispersion"]
+
+
+@pytest.mark.parametrize(
+    ("name", "raw", "canonical"),
+    [(DISP_D3BJ, "d3bj", "d3_bj"), (XC_SUFFIX_D3BJ, "d3bj", "d3_bj"), (DISP_D4, "d4", "d4")],
+)
+def test_the_dispersion_lines_are_read_in_the_vocabulary_the_other_programs_use(name, raw, canonical):
+    assert p.parse_dispersion(_text(name)) == (raw, canonical)
+    assert _dispersion_rows(_text(name)) == [
+        _row("dispersion", raw, "dispersion.correction", canonical, "dispersion", "string")
+    ]
+
+
+def test_a_log_that_could_have_shown_a_dispersion_and_shows_none_states_none():
+    assert p.parse_dispersion(_text(NO_DISP)) == ("none", "none")
+    # No line says "none", so nothing is reported as a row.
+    assert _dispersion_rows(_text(NO_DISP)) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        (CLOSED_SHELL_OPT, ("none", "none")),
+        (OPEN_SHELL_FREQ, ("none", "none")),
+        (OPT_NOT_CONVERGED, ("none", "none")),
+        (SCF_NOT_CONVERGED, None),
+        (TRACEBACK, None),
+    ],
+)
+def test_the_earlier_fixtures_state_no_dispersion_only_where_an_energy_evaluation_completed(name, expected):
+    assert p.parse_dispersion(_text(name)) == expected
+    assert _dispersion_rows(_text(name)) == []
+
+
+def test_the_echoed_script_is_not_read_as_a_dispersion_line():
+    # The script comments of no_disp.pyscf.log name ``mf.disp = 'd3bj'`` and ``mf.disp = 'd4'``.
+    text = _text(NO_DISP)
+    assert "mf.disp = 'd3bj'" in text and "mf.disp = 'd4'" in text
+    assert p.parse_dispersion(text) == ("none", "none")
+
+
+def test_a_dispersion_suffix_in_the_functional_is_split_when_the_lines_confirm_it():
+    assert p.parse_method_basis(_text(XC_SUFFIX_D3BJ))["method"] == "b3lyp"
+    assert p.parse_method_basis(_text(XC_SUFFIX_D3BJ))["methods"] == ["b3lyp"]
+    assert p.parse_method_basis(_text(DISP_D3BJ))["method"] == "b3lyp"
+
+
+def test_a_suffix_the_lines_do_not_state_is_not_split():
+    text = _replace_line(_text(NO_DISP), "XC functionals = b3lyp", "XC functionals = b3lyp-d3bj", count=-1)
+    assert p.parse_method_basis(text)["method"] == "b3lyp-d3bj"
+
+
+def test_a_suffix_that_names_another_dispersion_than_the_lines_is_not_split():
+    text = _replace_line(_text(DISP_D4), "XC functionals = b3lyp", "XC functionals = b3lyp-d3bj", count=-1)
+    assert p.parse_method_basis(text)["method"] == "b3lyp-d3bj"
+
+
+def test_a_functional_refitted_with_its_dispersion_keeps_its_name():
+    text = _replace_line(_text(XC_SUFFIX_D3BJ), "XC functionals = b3lyp-d3bj", "XC functionals = wb97x-d3bj", count=-1)
+    assert p.parse_method_basis(text)["method"] != "wb97x"
+
+
+def test_the_version_token_is_preferred_over_the_engine_word():
+    text = _replace_line(_text(DISP_D3BJ), "version=d3bj", "version=d3zero", count=-1)
+    assert p.parse_dispersion(text) == ("d3zero", "d3_zero")
+
+
+def test_a_dftd3_line_without_a_version_is_not_guessed_as_becke_johnson():
+    text = _replace_line(_text(DISP_D3BJ), "Parameters: xc=b3lyp, version=d3bj, atm=False\n", "", count=-1)
+    assert p.parse_dispersion(text) == ("d3", None)
+    (row,) = _dispersion_rows(text)
+    assert row["canonical_key"] is None and row["canonical_value"] is None
+
+
+def test_a_version_outside_the_closed_set_is_kept_raw_only():
+    text = _replace_line(_text(DISP_D3BJ), "version=d3bj", "version=d3bjm", count=-1)
+    assert p.parse_dispersion(text) == ("d3bjm", None)
+
+
+def test_blocks_that_state_different_dispersions_state_none():
+    text = _text(CLOSED_SHELL_OPT)
+    first = text.index("init E=")
+    text = text[:first] + D3_LINES + text[first:]
+    assert p.parse_dispersion(text) is None
+
+
+def test_a_log_below_the_level_that_prints_the_lines_does_not_state_no_dispersion():
+    text = _replace_line(_text(NO_DISP), "[INPUT] verbose = 4", "[INPUT] verbose = 3")
+    assert p.parse_dispersion(text) is None
+    # A line the log does print is read whatever its verbosity line says.
+    stated = _replace_line(_text(DISP_D3BJ), "[INPUT] verbose = 4", "[INPUT] verbose = 3")
+    assert p.parse_dispersion(stated) == ("d3bj", "d3_bj")
+
+
+def test_a_log_with_no_completed_energy_evaluation_does_not_state_no_dispersion():
+    text = _replace_line(_text(NO_DISP), "converged SCF energy", "SCF energy")
+    assert p.parse_dispersion(text) is None
+
+
+def test_a_block_that_never_printed_an_info_line_does_not_state_no_dispersion():
+    text = _replace_line(_text(NO_DISP), "init E= ", "init energy ")
+    assert p.parse_dispersion(text) is None
 
 
 # ---------------------------------------------------------------------------

@@ -20,6 +20,7 @@ from app.db.models.common import (
     MachineReviewExecutor,
     MachineReviewJobFailure,
     MachineReviewProviderKey,
+    PhaseKind,
     SubmissionAuditEventKind,
     SubmissionRecordType,
 )
@@ -702,7 +703,7 @@ def test_the_same_finding_citing_a_kept_ref_succeeds(db_session, factory, local_
 # --- the agent loop through a stub server ----------------------------------------
 
 
-def _tool_reply(record_type: str, record_ref: str, *, usage=(100, 20)) -> dict:
+def _tool_reply(record_type: str, record_ref: str, *, usage=(100, 20), name: str = "get_record") -> dict:
     import json
 
     return {
@@ -719,7 +720,7 @@ def _tool_reply(record_type: str, record_ref: str, *, usage=(100, 20)) -> dict:
                             "id": "call_1",
                             "type": "function",
                             "function": {
-                                "name": "get_record",
+                                "name": name,
                                 "arguments": json.dumps({"record_type": record_type, "record_ref": record_ref}),
                             },
                         }
@@ -912,6 +913,67 @@ def test_a_known_tool_keeps_its_name_on_the_events(db_session, factory, local_st
     _local_cycle(factory, settings_obj)
     names = [e.tool_name for e in _events(db_session, _reload(db_session, job)) if e.kind in (K.tool_call, K.tool_result)]
     assert names == ["get_record", "get_record"]
+
+
+def _thermo_job(db_session, local_stub, script, tmp_path, *, configured: bool):
+    from tests.services._llm_stub_server import StubResponse
+    from tests.services.scientific_read._factories import make_species, make_species_entry, make_thermo_scalar
+
+    extra = {}
+    if configured:
+        table = tmp_path / "reference.csv"
+        table.write_text(
+            "atct_id,name,formula,smiles,dfh_0k,dfh_298k,uncertainty,units,molar_mass\n"
+            "T-1,cyclopropane test,C3H6 (g),C1CC1,10.0,10.5,2.0,kJ/mol,1.0\n"
+        )
+        extra = {"reference_enthalpy_table_path": str(table), "reference_enthalpy_table_source": "TEST-TABLE ver. 0.0"}
+    admin = make_user(db_session, f"ref-admin-{next(_AGENT_USERS)}", AppUserRole.admin)
+    thermo = make_thermo_scalar(
+        db_session, species_entry=make_species_entry(db_session, make_species(db_session, smiles="C1CC1")), h298_kj_mol=13.5
+    )
+    thermo.phase = PhaseKind.gas
+    server = local_stub(*[StubResponse(body=step) for step in script])
+    settings_obj = _local_settings(server.base_url, **extra)
+    submission = make_submission(db_session, admin.id)
+    job = jobs.create_job(
+        db_session, submission_id=submission.id, requester=admin, provider_key=MachineReviewProviderKey.local,
+        settings_obj=settings_obj,
+    )
+    link_record(db_session, submission=submission, record_type=SubmissionRecordType.thermo, record_id=thermo.id, role="primary")
+    db_session.flush()
+    return server, job, settings_obj, thermo
+
+
+def test_reference_enthalpy_is_offered_and_is_not_available_without_a_configured_table(
+    db_session, factory, local_stub, tmp_path
+):
+    script = [None, _pass_reply("x"), _pass_reply()]
+    server, job, settings_obj, thermo = _thermo_job(db_session, local_stub, script, tmp_path, configured=False)
+    server.script[0].body = _tool_reply("thermo", str(thermo.id), name="reference_enthalpy")
+    _local_cycle(factory, settings_obj)
+    job = _reload(db_session, job)
+    assert job.status is S.succeeded
+    assert [t["function"]["name"] for t in server.requests[0].body["tools"]][-1] == "reference_enthalpy"
+    assert _tool_steps(db_session, job) == [(K.tool_call, "ok"), (K.tool_result, "not_available")]
+    names = [e.tool_name for e in _events(db_session, job) if e.kind in (K.tool_call, K.tool_result)]
+    assert names == ["reference_enthalpy", "reference_enthalpy"]
+
+
+def test_reference_enthalpy_returns_the_comparison_when_the_table_is_configured(db_session, factory, local_stub, tmp_path):
+    script = [None, _pass_reply("x"), _pass_reply()]
+    server, job, settings_obj, thermo = _thermo_job(db_session, local_stub, script, tmp_path, configured=True)
+    server.script[0].body = _tool_reply("thermo", str(thermo.id), name="reference_enthalpy")
+    _local_cycle(factory, settings_obj)
+    job = _reload(db_session, job)
+    assert job.status is S.succeeded
+    assert _tool_steps(db_session, job) == [(K.tool_call, "ok"), (K.tool_result, "ok")]
+    tool_message = next(m for m in server.requests[1].body["messages"] if m["role"] == "tool")
+    payload = json.loads(tool_message["content"])
+    assert payload["source"] == "TEST-TABLE ver. 0.0"
+    assert payload["reference"]["dfh_298k_kj_mol"] == 10.5
+    record = payload["records"][0]
+    assert (record["difference_kj_mol"], record["difference_in_u"]) == (3.0, 1.5)
+    assert record["record_ref"] == str(thermo.id)
 
 
 def test_a_budget_exhausted_job_keeps_the_tokens_it_spent_and_the_event_agrees(
