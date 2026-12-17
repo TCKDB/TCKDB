@@ -15,6 +15,8 @@ The rules that run through every check:
 * **A known failure blocks only the claim it invalidates.** A demonstrated unconverged optimisation cannot
   support an optimised-minimum claim, but its finite endpoint value stays a labelled answer to the recorded-value
   question. A failed rerun on another geometry does not touch an older bundle on this one.
+* **A constrained optimisation is not a stationary point.** An optimisation that states constraint rows ended
+  where the constraints held it, so its point cannot support a minimum claim; its recorded value is kept.
 * **Curvature belongs to a geometry.** A frequency or Hessian result supports a minimum or saddle claim only on
   the geometry the determination evaluates. A same-entry frequency at another geometry is not evidence for this
   one, and nothing is borrowed from it.
@@ -92,6 +94,17 @@ _NON_ROLE_KINDS = frozenset(
 
 #: Blocking: the determination states a quantity and every energy source was removed by a deletion.
 REQUIRED_SOURCE_DELETED = "required_source_deleted"
+#: Blocking: a minimum claim whose energy source is an optimisation that states constraints, ending at the evaluated
+#: geometry. The optimisation held a coordinate, so its endpoint is not a stationary point.
+CONSTRAINED_OPTIMIZATION_IS_NOT_A_MINIMUM = "constrained_optimization_is_not_a_minimum"
+
+#: The determination roles whose optimisation decides the minimum claim above.
+_MINIMUM_CLAIM_ENERGY_ROLES: tuple[str, ...] = ("energy",)
+
+
+def is_constrained_optimization(c: NormalizedCalculation) -> bool:
+    """True for an optimisation that states constraint rows. Rows establish it; their absence proves nothing."""
+    return c.type == CalculationType.opt.value and c.constraint_rows > 0
 
 
 class _Findings:
@@ -559,6 +572,16 @@ def _witness_support(
     return "unresolved", None, ["claim_not_evaluated"]
 
 
+def _constrained_energy_optimizations(d: NormalizedDetermination, roles: _Roles) -> list[NormalizedCalculation]:
+    """The usable energy-role sources that are constrained optimisations ending at the evaluated geometry."""
+    return [
+        c
+        for role in _MINIMUM_CLAIM_ENERGY_ROLES
+        for _, c in roles.usable.get(role, [])
+        if is_constrained_optimization(c) and d.evaluated_geometry_ref in c.output_geometry_refs
+    ]
+
+
 def _connectivity(
     d: NormalizedDetermination, roles: _Roles, f: _Findings, evaluated: str
 ) -> ClaimSupport:
@@ -748,6 +771,8 @@ def assess_determination(
     claim = request.effective_claim
     if claim is not None and claim is not ValidationClaim.reactive_connectivity:
         claims.append(_curvature(d, roles, claim, subject, f, energy_level_ref=energy_level_ref))
+    if claim is ValidationClaim.local_minimum and _constrained_energy_optimizations(d, roles):
+        f.block(CONSTRAINED_OPTIMIZATION_IS_NOT_A_MINIMUM)
     if claim is ValidationClaim.reactive_connectivity or request.require_connectivity:
         claims.append(_connectivity(d, roles, f, d.evaluated_geometry_ref))
     if claim is not None:

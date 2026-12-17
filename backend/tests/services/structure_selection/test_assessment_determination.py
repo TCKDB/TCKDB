@@ -235,10 +235,19 @@ def test_constraints_on_a_calculation_that_is_not_the_energy_optimisation_do_not
     # A single point carrying constraint rows is not an optimisation.
     sp_with_rows = assess(det(), opt(), calc("calc_a", type="sp", constraint_rows=1), freq("calc_f"))
     assert CONSTRAINED not in sp_with_rows.blocking and sp_with_rows.physically_eligible
-    # A constrained optimisation that only supplies the geometry, on another geometry than the evaluated one.
-    other_geometry = calc("calc_o", type="opt", constraint_rows=1, output_geometry_refs=(G2,))
-    elsewhere = assess(det(), other_geometry, calc("calc_a", type="sp"), freq("calc_f"))
-    assert CONSTRAINED not in elsewhere.blocking and elsewhere.physically_eligible
+    # A constrained optimisation that only supplies the geometry (the energy is a single point) is not the energy
+    # optimisation, whether it ends at the evaluated geometry or elsewhere.
+    for geometry in (G1, G2):
+        geometry_only = calc("calc_o", type="opt", constraint_rows=1, output_geometry_refs=(geometry,))
+        a = assess(det(), geometry_only, calc("calc_a", type="sp"), freq("calc_f"))
+        assert CONSTRAINED not in a.blocking and a.physically_eligible
+    # A constrained energy optimisation that ended at another geometry than the evaluated one.
+    request = StructureRequest(
+        Grain.conformer, Intent.qualify_evidence, quantity=None, validation_claim=ValidationClaim.local_minimum
+    )
+    d = det(quantity=None, sources=(source("energy", "calc_o"), source("curvature", "calc_f")))
+    elsewhere = assess(d, opt("calc_o", constraint_rows=1, output_geometry_refs=(G2,)), freq("calc_f"), request=request)
+    assert CONSTRAINED not in elsewhere.blocking
     # A constrained frequency witness.
     constrained_freq = assess(det(), opt(), calc("calc_a", type="sp"), freq("calc_f", constraint_rows=1))
     assert CONSTRAINED not in constrained_freq.blocking and constrained_freq.physically_eligible

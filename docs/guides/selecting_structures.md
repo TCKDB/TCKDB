@@ -88,6 +88,10 @@ named.
 Minimum and saddle claims are judged by the size of imaginary frequencies against the stored threshold, never by
 counting them. A finding is settled only by an authorised adjudication about the same subject.
 
+A determination whose energy comes from an optimisation that states constraints is blocked for a `local_minimum`
+claim with `constrained_optimization_is_not_a_minimum`: a constrained optimisation is not a stationary point. Its
+recorded value is kept, and an unconstrained optimisation is judged as before.
+
 ## Examples
 
 Lowest recorded electronic energy, server defaults:

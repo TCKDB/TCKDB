@@ -373,7 +373,12 @@ def test_a_passing_determination_does_not_hide_a_contradicting_one_of_the_same_t
 
 def _energy_opt_basin(i, energy, *, geometry, constrained, obs="cobs_1"):
     """A basin determination whose energy is the optimisation's own value, evaluated at that optimisation's output."""
-    o = calc(f"o{i}", type="opt", energy=energy, output_geometry_refs=(geometry,), rank=100 + i, constraint_rows=int(constrained))
+    # Rows establish "constrained"; an unconstrained optimisation must say so for its recipe to name a cohort.
+    declared = declaration() if constrained else declaration(constraints={"state": "known", "value": "unconstrained"})
+    o = calc(
+        f"o{i}", type="opt", energy=energy, output_geometry_refs=(geometry,), rank=100 + i,
+        constraint_rows=int(constrained), declared=declared,
+    )
     f = freq(f"f{i}", geometry=geometry, rank=300 + i)
     d = det(
         f"sdet_{i}",

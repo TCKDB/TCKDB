@@ -67,6 +67,7 @@ REASONS: dict[str, ReasonSpec] = {
     "finding_unresolved": ReasonSpec(_U, _C.evidence_conflict),
     # --- known failures ---------------------------------------------------------------------------------------
     "curvature_contradicts_claim": ReasonSpec(_I, _C.known_incompatible),
+    "constrained_optimization_is_not_a_minimum": ReasonSpec(_I, _C.known_incompatible),
     "finding_invalidates": ReasonSpec(_I, _C.known_incompatible),
     "role_invalidated": ReasonSpec(_I, _C.known_incompatible),
     "required_rotor_invalidated": ReasonSpec(_I, _C.known_incompatible),
