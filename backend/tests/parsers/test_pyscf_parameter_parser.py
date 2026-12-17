@@ -214,8 +214,34 @@ def test_a_functional_with_libxc_underscores_is_read_with_hyphens(printed, catal
     assert level["method"] == catalogue and level["methods"] == [catalogue]
 
 
-def test_a_basis_that_is_not_a_known_form_is_left_unread_and_the_functional_is_kept():
+def test_a_basis_outside_the_known_spellings_is_read_and_the_functional_is_kept():
     level = _level_with(basis="mybasis")
+    assert level["basis"] == "mybasis" and level["method"] == "b3lyp"
+
+
+@pytest.mark.parametrize(
+    ("printed", "key"),
+    [
+        ("lanl2dz", "lanl2dz"),
+        ("LANL2DZ", "lanl2dz"),
+        ("pcseg1", "pcseg1"),
+        ("madef2svp", "madef2svp"),
+        ("CCPVDZF12", "cc-pvdzf12"),
+    ],
+)
+def test_an_uncatalogued_basis_is_read_under_its_identity_key(printed, key):
+    level = _level_with(basis=printed)
+    assert level["basis"] == key and level["method"] == "b3lyp"
+
+
+def test_an_unknown_functional_with_an_uncatalogued_basis_still_states_the_basis():
+    level = _level_with(basis="lanl2dz", functional="notafunctional")
+    assert level["method"] is None and level["methods"] == [] and level["basis"] == "lanl2dz"
+
+
+@pytest.mark.parametrize("printed", ["/tmp/my.nw", "my.dat", "basis:x"])
+def test_a_path_or_repr_shaped_basis_is_not_read(printed):
+    level = _level_with(basis=printed)
     assert level["basis"] is None and level["method"] == "b3lyp"
 
 
@@ -224,8 +250,8 @@ def test_a_functional_that_is_not_a_known_method_is_left_unread_and_the_basis_is
     assert level["method"] is None and level["methods"] == [] and level["basis"] == "sto-3g"
 
 
-def test_a_log_whose_functional_and_basis_are_both_unknown_states_no_level():
-    assert _level_with(basis="mybasis", functional="notafunctional") is None
+def test_a_path_shaped_basis_with_an_unknown_functional_states_no_level():
+    assert _level_with(basis="/tmp/my.nw", functional="notafunctional") is None
 
 
 def test_a_traceback_has_no_level():
