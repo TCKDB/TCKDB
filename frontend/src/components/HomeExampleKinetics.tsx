@@ -10,6 +10,7 @@ import { aUnitsWord, modelKindWord } from "../domain/kineticsWords"
 import { formatQuantity } from "../domain/quantityFormat"
 import { resolveProductLevels } from "../domain/productLevels"
 import { softwareLabel } from "../domain/provenanceFormat"
+import { BarrierlessMarker } from "./BarrierlessMarker"
 import { LevelLabel } from "./LevelLabel"
 import { LiteratureCitation } from "./LiteratureCitation"
 import { SectionHeading } from "./PageSections"
@@ -107,6 +108,7 @@ export function HomeExampleKinetics({ kinetics, path }: { kinetics: readonly Rea
                                         <th scope="row">
                                             <span className="entry-numbers-record">
                                                 <Link to={`${path}#kinetics-${record.kinetics_ref}`}>{`Record ${index + 1}`}</Link>
+                                                {record.barrierless && <BarrierlessMarker />}
                                             </span>
                                             <span className="entry-numbers-review"><ReviewChip status={record.review.status} explain={false} /></span>
                                         </th>

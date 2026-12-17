@@ -1,3 +1,5 @@
+import { BarrierlessMarker } from "./BarrierlessMarker"
+import { RateTreatmentFact } from "./RateTreatmentFact"
 import { RecordLink } from "./RecordLink"
 import { calculationWords, recordWords } from "../domain/recordWords"
 import type { ReactionFullCalculationEvidence, ReactionKineticsRecord, ReactionTransitionStateInFull } from "../api/reactionEntryApi"
@@ -34,9 +36,9 @@ function token(value: string): string {
     return value.replaceAll("_", " ")
 }
 
-// `evidence_completeness.checklist`'s nine keys (`backend/app/services/scientific_read/kinetics.py`'s
-// own `checklist = {...}` literal) -> the mock's prose labels. A key this
-// table has not been taught yet (a future ninth-plus addition) falls back
+// `evidence_completeness.checklist`'s keys (`backend/app/services/scientific_read/kinetics.py`'s
+// own `checklist = {...}` literals) -> the mock's prose labels. A key this
+// table has not been taught yet (a future addition) falls back
 // to `token(key)`, the same "never block on an unrecognised value" rule
 // `aUnitsWord` follows.
 const EVIDENCE_LABELS: Record<string, string> = {
@@ -49,6 +51,7 @@ const EVIDENCE_LABELS: Record<string, string> = {
     has_uncertainty: "Uncertainty",
     has_geometry_validation: "Geometry validation",
     has_scf_stability: "SCF stability",
+    has_reaction_path_points: "Path points (at least two)",
 }
 
 function evidenceLabel(key: string): string {
@@ -177,7 +180,7 @@ function KineticsRecordCard({ record, position, participants, calculationsByRef,
 }) {
     return (
         <div className="card" id={`kinetics-${record.kinetics_ref}`}>
-            <h3 className="t-heading-2">{recordWords(position)}</h3>
+            <h3 className="t-heading-2">{recordWords(position)}{record.barrierless && <BarrierlessMarker />}</h3>
             {record.license && licenceWords(record.license.identifier) && <p className="note"><LicenceLabel license={record.license} /></p>}
             <KineticsRecordBody
                 record={record}
@@ -272,6 +275,7 @@ function KineticsRecordBody({ record, participants, calculationsByRef, dependenc
             <dl className="kv-list">
                 <RateOrientationFacts statement={record} participants={participants} />
                 <div><dt>Model kind</dt><dd><WordOrCode word={modelKindWord(record.model_kind)} code={record.model_kind} /></dd></div>
+                <RateTreatmentFact record={record} />
                 <div><dt>Origin</dt><dd><WordOrCode word={originWord(record.scientific_origin)} code={record.scientific_origin} /></dd></div>
                 {!reference && <div><dt>Review</dt><dd><ReviewChip status={record.review.status} explain={false} restsOn={record.review.rests_on} /> <HardFailFlag trust={typeof evidence === "object" ? evidence.byKineticsRef.get(record.kinetics_ref)?.trust : null} /></dd></div>}
                 {/* `.t-preserve-case` keeps these symbols and units in their own case. */}
@@ -331,6 +335,7 @@ function KineticsRecordBody({ record, participants, calculationsByRef, dependenc
                 <EvidenceChecklist
                     heading={`Evidence completeness — ${record.evidence_completeness.score} of ${record.evidence_completeness.max}`}
                     rows={evidenceRows}
+                    note={record.barrierless ? "Transition-state checks do not apply to a rate with no saddle point." : undefined}
                 />
             )}
 
@@ -340,39 +345,48 @@ function KineticsRecordBody({ record, participants, calculationsByRef, dependenc
                 </p>
             )}
 
-            <dl className="kv-list kinetics-own-links">
-                <div>
-                    <dt>TS opt calculation (kinetics' own link)</dt>
-                    <dd>
-                        {record.provenance.ts_opt_calculation_ref
-                            ? <RecordLink kind="calculation" to={`/calculations/${record.provenance.ts_opt_calculation_ref}`} label={calculationWords("opt")} />
-                            : <span className="record-identity-absent-inline">not recorded</span>}
-                    </dd>
-                </div>
-                <div>
-                    <dt>TS freq calculation (kinetics' own link)</dt>
-                    <dd>
-                        {record.provenance.ts_freq_calculation_ref
-                            ? <RecordLink kind="calculation" to={`/calculations/${record.provenance.ts_freq_calculation_ref}`} label={calculationWords("freq")} />
-                            : <span className="record-identity-absent-inline">not recorded</span>}
-                    </dd>
-                </div>
-                <div>
-                    <dt>TS sp calculation (kinetics' own link)</dt>
-                    <dd>
-                        {record.provenance.ts_sp_calculation_ref
-                            ? <RecordLink kind="calculation" to={`/calculations/${record.provenance.ts_sp_calculation_ref}`} label={calculationWords("sp")} />
-                            : <span className="record-identity-absent-inline">not recorded</span>}
-                        {spNote && <div className="note">({spNote})</div>}
-                    </dd>
-                </div>
-                {record.provenance.transition_state_entry_ref && (
-                    <div>
-                        <dt>Transition-state entry used</dt>
-                        <dd><RecordLink kind="transition-state" to={`/transition-state-entries/${record.provenance.transition_state_entry_ref}`} label="Transition state" /></dd>
-                    </div>
-                )}
-            </dl>
+            {record.barrierless && <p className="note">No transition-state calculations: this rate has no saddle point.</p>}
+
+            {(!record.barrierless || record.provenance.transition_state_entry_ref) && (
+                <dl className="kv-list kinetics-own-links">
+                    {/* A rate with no saddle point has no transition-state calculation to be missing. */}
+                    {!record.barrierless && (
+                        <>
+                            <div>
+                                <dt>TS opt calculation (kinetics' own link)</dt>
+                                <dd>
+                                    {record.provenance.ts_opt_calculation_ref
+                                        ? <RecordLink kind="calculation" to={`/calculations/${record.provenance.ts_opt_calculation_ref}`} label={calculationWords("opt")} />
+                                        : <span className="record-identity-absent-inline">not recorded</span>}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt>TS freq calculation (kinetics' own link)</dt>
+                                <dd>
+                                    {record.provenance.ts_freq_calculation_ref
+                                        ? <RecordLink kind="calculation" to={`/calculations/${record.provenance.ts_freq_calculation_ref}`} label={calculationWords("freq")} />
+                                        : <span className="record-identity-absent-inline">not recorded</span>}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt>TS sp calculation (kinetics' own link)</dt>
+                                <dd>
+                                    {record.provenance.ts_sp_calculation_ref
+                                        ? <RecordLink kind="calculation" to={`/calculations/${record.provenance.ts_sp_calculation_ref}`} label={calculationWords("sp")} />
+                                        : <span className="record-identity-absent-inline">not recorded</span>}
+                                    {spNote && <div className="note">({spNote})</div>}
+                                </dd>
+                            </div>
+                        </>
+                    )}
+                    {record.provenance.transition_state_entry_ref && (
+                        <div>
+                            <dt>Transition-state entry used</dt>
+                            <dd><RecordLink kind="transition-state" to={`/transition-state-entries/${record.provenance.transition_state_entry_ref}`} label="Transition state" /></dd>
+                        </div>
+                    )}
+                </dl>
+            )}
 
             {!reference && <KineticsRecordEvidence record={record} evidence={evidence} />}
         </>

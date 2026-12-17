@@ -261,6 +261,25 @@ describe("reaction compare page", () => {
         expect(within(grid).getByRole("row", { name: /Tunnelling model/ })).toHaveTextContent("Not the same within a group")
     })
 
+    it("marks a rate with no saddle point in its header and its list row, and words its treatment in a row of its own", async () => {
+        const phase = { ...kinetics(K2), barrierless: { method: "phase_space_theory", potential_exponent: 6, path_points: [] } }
+        await open({ records: [kinetics(K1), phase] })
+        const grid = await table()
+        const [first, second] = rowCells(grid, /^Rate treatment/)
+        expect(first).toHaveTextContent("No barrierless treatment stated")
+        expect(second).toHaveTextContent("Barrierless: phase space theory, V(r) = −C/rⁿ with n = 6")
+        const heads = within(grid).getAllByRole("columnheader").filter((head) => head.textContent?.includes("Origin"))
+        expect(heads.filter((head) => head.textContent?.includes("Barrierless"))).toHaveLength(1)
+        expect(screen.getAllByText("Barrierless").length).toBeGreaterThanOrEqual(2)
+    })
+
+    it("has no rate-treatment row and no marker when no record is barrierless", async () => {
+        await open()
+        const grid = await table()
+        expect(within(grid).queryByRole("row", { name: /^Rate treatment/ })).toBeNull()
+        expect(screen.queryByText("Barrierless")).toBeNull()
+    })
+
     it("draws one energy profile per group, from that group's own level and program, never overlaid", async () => {
         await open()
         await table()

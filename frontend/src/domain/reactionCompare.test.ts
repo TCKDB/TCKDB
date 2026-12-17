@@ -234,6 +234,16 @@ describe("rows", () => {
         expect(reactionRows(groups, labels).map((candidate) => candidate.key)).not.toContain("direction")
     })
 
+    it("has a rate-treatment row only when a record has no saddle point, and says nothing for the others", () => {
+        const treated = { method: "phase_space_theory", potential_exponent: 6, path_points: [] }
+        const groups = groupsOf(entry("a"), entry("b", { barrierless: treated }))
+        expect(row(groups, "rate-treatment")?.cells).toEqual([
+            { kind: "absent", words: "No barrierless treatment stated" },
+            { kind: "value", value: { label: "Rate treatment", kind: "text", value: "Barrierless: phase space theory, V(r) = −C/rⁿ with n = 6", unit: null } },
+        ])
+        expect(row(groupsOf(entry("a"), entry("c")), "rate-treatment")).toBeUndefined()
+    })
+
     it("states the rate, pressure context and degeneracy, with the absence said when not stated", () => {
         const groups = groupsOf(entry("a", { direction: null, rate_orientation: notStated, pressure_context: "high_p_limit", reaction_path_degeneracy: { value: 2, convention: "not_applied" } }))
         expect(row(groups, "rate-of")?.cells[0]).toEqual({ kind: "absent", words: "Direction not stated" })

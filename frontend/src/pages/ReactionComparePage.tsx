@@ -2,6 +2,7 @@ import { useMemo } from "react"
 import { modelKindWord } from "../domain/kineticsWords"
 import { rateOrientationText } from "../domain/rateOrientation"
 import { recordWords, versionWords } from "../domain/recordWords"
+import { BarrierlessMarker } from "../components/BarrierlessMarker"
 import { RecordLink } from "../components/RecordLink"
 import { RecordPlaceholder } from "../components/RecordPlaceholder"
 import { useParams } from "react-router-dom"
@@ -136,6 +137,7 @@ function Head({ column, position, versions }: { column: KineticsColumn; position
     return (
         <span className="compare-head">
             <RecordLink kind="kinetics" to={`/reaction-entries/${column.entryRef}`} hash={`kinetics-${column.ref}`} label={recordWords(position)} detail={kind} />
+            {column.record.barrierless && <span><BarrierlessMarker /></span>}
             <span>Origin: {origin ?? column.record.scientific_origin.replaceAll("_", " ")}</span>
             <ReviewChip status={column.record.review.status} explain={false} />
             <LicenceLabel license={column.record.license} />
@@ -170,7 +172,7 @@ function DataView({ entries, rows, order, versions }: { entries: Entry[]; rows: 
         cell: ({ column, index }) => <CompareCellView cell={row.cells[index]} to={recordPath(column)} showUnit={row.unit === null} />,
     }))
     const all: DataColumn<Entry>[] = [
-        { key: "record", name: "record", header: "Record", rowHeader: true, sortValue: ({ index }) => index, cell: ({ column, index }) => <RecordLink kind="kinetics" to={`/reaction-entries/${column.entryRef}`} hash={`kinetics-${column.ref}`} label={recordWords(index + 1)} context={versionName(versions, column.entryRef)} /> },
+        { key: "record", name: "record", header: "Record", rowHeader: true, sortValue: ({ index }) => index, cell: ({ column, index }) => <><RecordLink kind="kinetics" to={`/reaction-entries/${column.entryRef}`} hash={`kinetics-${column.ref}`} label={recordWords(index + 1)} context={versionName(versions, column.entryRef)} />{column.record.barrierless && <BarrierlessMarker />}</> },
         { key: "group", name: "group", header: "Level of theory and program", sortValue: ({ group }) => groupText(group), cell: ({ group }) => <span className="level-label-cell"><GroupLevel group={group} /></span> },
         { key: "review", name: "review status", header: "Review", sortValue: ({ column }) => column.record.review.status, cell: ({ column }) => <ReviewChip status={column.record.review.status} explain={false} /> },
         ...cells,
