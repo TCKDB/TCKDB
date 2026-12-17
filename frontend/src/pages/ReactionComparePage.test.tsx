@@ -481,7 +481,7 @@ describe("reaction compare page", () => {
         one.records[0].availability.kinetics_count = 1
         await open({ overviewPayload: one }, `/reactions/${reactionRef}`)
         await screen.findByRole("heading", { level: 1 })
-        await screen.findByText("Reaction entries")
+        await screen.findByRole("heading", { name: "Reaction entries" })
         expect(screen.queryByRole("link", { name: "Compare these values" })).not.toBeInTheDocument()
     })
 

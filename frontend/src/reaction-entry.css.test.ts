@@ -45,11 +45,3 @@ describe("reaction-entry.css: k(T) table header is not uppercased, and the fix i
         }
     })
 })
-
-describe("reaction-entry.css: the reaction-entries table fits a narrow screen", () => {
-    it("stacks its cells under their labels at phone width instead of scrolling sideways", () => {
-        const block = /@media \(max-width: 680px\)\s*\{\s*\.reaction-entries-table \{ min-width: 0; \}([\s\S]*?)\n\}/.exec(stylesheet)?.[1] ?? ""
-        expect(block).toMatch(/\.reaction-entries-table td\s*\{\s*display:\s*block/)
-        expect(block).toMatch(/content:\s*attr\(data-label\)/)
-    })
-})

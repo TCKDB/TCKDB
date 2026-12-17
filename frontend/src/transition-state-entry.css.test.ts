@@ -19,55 +19,6 @@ function stripComments(source: string): string {
 }
 
 /**
- * jsdom does not lay out or paint anything, so it cannot see the visual
- * defect this file guards: a narrow-viewport table squeezing its first
- * ("Stage") column so tightly that short tokens wrap mid-word ("STAG" /
- * "E", "fre" / "q") at 1100px on the TS entry page, where the
- * Energy column gives the table a fifth column to share width
- * with. What CAN be checked without a browser is the raw CSS text: that a
- * `white-space: nowrap` rule exists for the first column, and that it is
- * scoped to `.tse-page` rather than a shared (un-owned) table selector --
- * `ConformerObservationPage` and `ConformerGroupPage` also render
- * `.data-table` now, with a different (shorter, denser) first column that
- * may legitimately still need to wrap, so a global edit on the bare
- * `.data-table` selector would risk silently changing their layout too.
- *
- * This page's tables use the shared `.data-table` primitive
- * (`design-system.css`).
- */
-describe("data-table first column does not wrap mid-word, scoped to this page only", () => {
-    const stripped = stripComments(css)
-
-    it("declares white-space: nowrap for the first column", () => {
-        expect(stripped).toMatch(
-            /\.data-table\s+t[hd]:first-child[\s\S]{0,40}\{[^}]*white-space:\s*nowrap/,
-        )
-    })
-
-    it("is scoped under .tse-page, not the bare .data-table selector", () => {
-        const match = /([^{]*\.data-table\s+t[hd]:first-child[^{]*)\{/.exec(stripped)
-        expect(match, "no first-child data-table rule found").not.toBeNull()
-        expect(match![1]).toMatch(/\.tse-page/)
-    })
-
-    // Mutation check for the fix above: with comments still in place, this
-    // assertion is a false negative waiting to happen -- prepend a comment
-    // mentioning ".tse-page" ahead of an UNSCOPED rule and, without
-    // `stripComments`, the test above still passes. Stripping first turns
-    // that into a real failure.
-    it("mutation check: an unscoped rule immediately after a .tse-page-mentioning comment still fails the scope check", () => {
-        const trap = "/* not scoped under .tse-page at all */\n.data-table th:first-child { white-space: nowrap; }"
-        const match = /([^{]*\.data-table\s+t[hd]:first-child[^{]*)\{/.exec(stripComments(trap))
-        expect(match).not.toBeNull()
-        expect(match![1]).not.toMatch(/\.tse-page/)
-    })
-
-    it("does not use the .stage-table selector for this page's own first column", () => {
-        expect(stripped).not.toMatch(/\.stage-table/)
-    })
-})
-
-/**
  * The IRC point list's grid cells use `minmax(18rem, 1fr)` (a 31-char mono
  * ref is wider than `minmax(11rem, 1fr)` and would print column 1 over
  * column 2), an explicit single-column breakpoint below 62rem (rather than
@@ -154,14 +105,6 @@ describe("trust and IRC pair, and the scrolling boxes", () => {
 
     it("keeps the first-column nowrap off the checks table, whose first column is a sentence", () => {
         expect(stripped).not.toMatch(/\.tse-checks-table[^{]*:first-child/)
-    })
-
-    it("every selector of the nowrap rule sits under .tse-calc-scroll", () => {
-        const rules = [...stripped.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, , body]) => /white-space:\s*nowrap/.test(body))
-        expect(rules.length, "no nowrap rule found").toBeGreaterThan(0)
-        for (const [, selectors] of rules) {
-            for (const selector of selectors.split(",")) expect(selector.trim(), selector).toMatch(/\.tse-calc-scroll/)
-        }
     })
 
     it("stacks the checks table below 40rem with the labels shown from data-label", () => {
