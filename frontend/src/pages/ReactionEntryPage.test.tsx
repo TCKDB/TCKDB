@@ -1689,7 +1689,7 @@ describe("ReactionEntryPage -- a barrierless rate says how it was obtained", () 
     it("a point whose calculation the read does not name still shows its ordinal and distance", async () => {
         const record = barrierlessRecord()
         const block = record.barrierless as { path_points: Array<Record<string, unknown>> }
-        block.path_points = block.path_points.map(({ calculation_ref: _ref, ...point }) => point)
+        block.path_points = block.path_points.map((point) => ({ ordinal: point.ordinal, coordinate_angstrom: point.coordinate_angstrom }))
         handleFull(mockFull({ kinetics: [record] }))
         const { container } = page()
         await screen.findAllByText("Model kind")
