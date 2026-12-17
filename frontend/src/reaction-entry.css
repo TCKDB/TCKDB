@@ -7,14 +7,6 @@
  * primitives already give them.
  */
 
-/* One kinetics record per card, in served order, with breathing room
-   between cards -- `ReactionKineticsSection.tsx`. */
-.kinetics-record-list {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-}
-
 /* Separates one transition-state entry's whole block (identity, status
    strip, calculation table, dependency graph) from the next when a
    reaction entry carries more than one TS entry -- `ReactionTransitionStatesSection.tsx`. */

@@ -1,5 +1,5 @@
 import { ROUNDED_NOTE } from "./QuantityValue"
-import { conformerGroupWords, RECORD_KIND_NOUN } from "../domain/recordWords"
+import { conformerGroupWords, RECORD_KIND_NOUN, recordRuns } from "../domain/recordWords"
 import { useMemo, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import "../entry-numbers.css"
@@ -13,6 +13,7 @@ import { formatQuantity } from "../domain/quantityFormat"
 import { JOULES_PER_CALORIE } from "../domain/thermoNasa"
 import { legendStatuses, reviewWord } from "../domain/reviewWords"
 import { methodGroupings } from "./table/methodGroupings"
+import { AbsentDash as Dash } from "./table/AbsentDash"
 import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
 import { methodColumn, recordColumn, valueColumn, type CellContext, type FacetDef, type GroupingDef, type RecordColumn, type Shown } from "./table/columns"
@@ -33,16 +34,6 @@ const KIND_WORDS: Record<NumberKind, string> = {
 export function PointGroup({ value }: { value: string }) {
     const { symbol, subscript } = pointGroupParts(value)
     return <span className="t-preserve-case">{symbol}{subscript && <sub>{subscript}</sub>}</span>
-}
-
-/** A value the record does not state: a muted dash, and the words for a screen reader. */
-function Dash() {
-    return (
-        <>
-            <span className="record-table-absent-dash" aria-hidden="true">–</span>
-            <span className="record-table-visually-hidden">Not recorded</span>
-        </>
-    )
 }
 
 function ValueCell({ value, to, unit = true }: { value: NumberValue | undefined; to: string | null; unit?: boolean }) {
@@ -131,20 +122,6 @@ export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupL
             {rows.some((row) => row.values.some((value) => value.full !== undefined)) && <p className="note">{ROUNDED_NOTE}</p>}
         </>
     )
-}
-
-/** "Thermo records 1 to 6", "Thermo records 1 to 3 and 5": the records' names, consecutive ones as a run. */
-function memberNames(kind: NumberKind, positions: readonly number[]): string {
-    const sorted = [...positions].sort((a, b) => a - b)
-    const runs: [number, number][] = []
-    for (const position of sorted) {
-        const last = runs.at(-1)
-        if (last && position === last[1] + 1) last[1] = position
-        else runs.push([position, position])
-    }
-    const words = runs.map(([from, to]) => (from === to ? String(from) : to === from + 1 ? `${from} and ${to}` : `${from} to ${to}`))
-    const joined = words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]
-    return `${RECORD_KIND_NOUN[kind]}s ${joined}`
 }
 
 /** The number of a value as the table prints it, for aligning decimals and for a group's range. */
@@ -298,7 +275,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                     </>
                 )}
                 collapsedRecord={(members, { compact: tight }) => ({
-                    names: memberNames(kind, members.flatMap((member) => positions.get(member) ?? [])),
+                    names: recordRuns(kind, members.flatMap((member) => positions.get(member) ?? [])),
                     shared: (
                         <>
                             {reviewOf(members[0].review, tight)}
