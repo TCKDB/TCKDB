@@ -3,6 +3,7 @@ import { http, HttpResponse, type JsonBodyType } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import ConformerGroupPage from "./ConformerGroupPage"
 import { conformerReadHandlers } from "../test/conformerReads"
@@ -19,9 +20,9 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
-function page() {
+function page(search = "") {
     return render(
-        <MemoryRouter initialEntries={["/conformer-groups/cg_demo"]}>
+        <MemoryRouter initialEntries={[`/conformer-groups/cg_demo${search}`]}>
             <Routes>
                 <Route path="/conformer-groups/:groupRef" element={<ConformerGroupPage />} />
             </Routes>
@@ -254,8 +255,7 @@ describe("ConformerGroupPage", () => {
         expect(energy).toHaveAttribute("title", "-40.123456789")
         const row = energy.closest("tr") as HTMLElement
         expect(row).toHaveTextContent(/Single-point energy.*−40\.123457.*View.*approved/)
-        const header = (row.closest("tbody") as HTMLElement).querySelector("th[scope='rowgroup']")
-        expect(header).toHaveTextContent(/ccsd\(t\)\/cc-pvtz · Molpro 2024/)
+        expect(row).toHaveTextContent(/ccsd\(t\)\/cc-pvtz.*Molpro 2024/)
         const open = within(row).getByRole("link", { name: /^View calculation: single-point energy \(electronic\), ccsd\(t\)\/cc-pvtz, Molpro 2024/ })
         expect(open).toHaveTextContent(/^View$/)
         expect(open).toHaveAttribute("href", "/calculations/calc_sp")
@@ -314,7 +314,7 @@ describe("ConformerGroupPage", () => {
 
     it("states the spread between energies of one level and one program", async () => {
         serve(withSps("Molpro", "Molpro"), { sp: [sp("calc_sp_0", -40.123, "Molpro"), sp("calc_sp_1", -40.1, "Molpro")] })
-        page()
+        page("?shape.group=level")
         await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1/ })
         const table = await screen.findByRole("region", { name: "Calculations on this geometry" })
         const header = (await within(table).findByText(/spread of single-point energies/)).closest("th") as HTMLElement
@@ -330,12 +330,12 @@ describe("ConformerGroupPage", () => {
                 if (calculation.type === "sp") (calculation.level_of_theory as Record<string, unknown>).dispersion = "d3bj"
             }
             serve(record, { sp: [sp("calc_sp_0", -40.123, "Molpro"), sp("calc_sp_1", -40.1, "Molpro")] })
-            page()
+            page("?shape.group=level")
             await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1/ })
             const table = await screen.findByRole("region", { name: "Calculations on this geometry" })
             await within(table).findByText(/spread of single-point energies/)
             expect(table.querySelector("details")).toBeNull()
-            expect(table.querySelector(".level-label-toggle")).not.toBeNull()
+            expect(table.querySelector("th[scope='rowgroup'] button button")).toBeNull()
             const warnings = errors.mock.calls.map((call) => call.map(String).join(" ")).filter((message) => /validateDOMNesting|cannot be a descendant|cannot contain/.test(message))
             expect(warnings).toEqual([])
         } finally {
@@ -350,9 +350,12 @@ describe("ConformerGroupPage", () => {
         page()
         await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1/ })
         const section = screen.getByRole("heading", { name: "Observations" }).closest("section") as HTMLElement
+        // A calculation's level is linked from the details its method cell opens.
+        await userEvent.setup().click(within(section).getAllByRole("button", { name: /^Method of Optimisation/ })[0])
         const levelLink = within(section).getAllByRole("link", { name: /^b3lyp\/def2tzvp/ })[0]
         expect(levelLink.getAttribute("href")).toContain("lot_b3")
-        expect(within(section).getAllByText(/run by/)[0]).toHaveTextContent("run by ARC")
+        // The workflow tool has its own column.
+        expect(within(section).getAllByText(/^ARC/)[0].closest("td")).not.toBeNull()
         const found = within(section).getAllByRole("link", { name: /^View calculation: optimisation/ })[0].closest("tr") as HTMLElement
         expect(within(found).getByText("reviewed")).toBeVisible()
         const head = within(section).getByRole("link", { name: "Observation 1" }).closest("p") as HTMLElement

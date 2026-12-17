@@ -556,6 +556,23 @@
     color: var(--accent);
 }
 
+/* What a group's rows say together, under its button; it stays in view, and wraps, when the box scrolls sideways. */
+.record-table-group-summary {
+    position: sticky;
+    left: var(--s-2);
+    max-inline-size: calc(100vw - 4rem);
+    margin-top: var(--s-1);
+    color: var(--ink-2);
+    font: var(--type-note-font);
+    font-weight: 400;
+}
+
+.record-list-group-summary {
+    margin: 0 0 var(--s-2);
+    color: var(--ink-2);
+    font: var(--type-note-font);
+}
+
 .record-table-group-label {
     font-weight: 600;
 }
