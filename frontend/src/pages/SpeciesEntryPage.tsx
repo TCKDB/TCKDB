@@ -23,6 +23,7 @@ import { EntryNumbers } from "../components/EntryNumbers"
 import { SpeciesFace } from "../components/Formula"
 import { OtherVersions } from "../components/OtherVersions"
 import { BROWSE_KIND_PATHS } from "../api/browseApi"
+import { constrainedOmittedSentence } from "../domain/conformerGallery"
 import { facetChips } from "../domain/recordFacets"
 import { EntryTransportSection } from "../components/EntryTransportSection"
 import { PageShell } from "../components/PageShell"
@@ -86,6 +87,7 @@ export default function SpeciesEntryPage() {
             entry={state.entry}
             conformers={state.conformers}
             conformerMeta={state.conformerMeta}
+            constrainedOmitted={state.constrainedOmitted}
             activeSection={activeSection}
             entryRef={entryRef}
             entryPath={entryPath}
@@ -186,19 +188,22 @@ function hasAnyEvidence(entry: SpeciesEntryProjection): boolean {
 // picker`, the `conformer-picker-title` heading id) for visual continuity
 // -- `ConformerSelector` itself never renders in this branch, so there is
 // no id collision.
-function EmptyEntryEvidence() {
+function EmptyEntryEvidence({ constrainedOmitted }: { constrainedOmitted: number }) {
+    const omitted = constrainedOmittedSentence(constrainedOmitted)
     return (
         <section className="conformer-picker" aria-labelledby="shapes-heading">
             <SectionHeading id="shapes-heading">Its 3D shapes</SectionHeading>
             <p className="empty-projection">No conformers are recorded for this entry.</p>
+            {omitted && <p className="note">{omitted}</p>}
         </section>
     )
 }
 
-function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: firstPageMeta, activeSection, entryRef, entryPath }: {
+function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: firstPageMeta, constrainedOmitted: firstPageOmitted, activeSection, entryRef, entryPath }: {
     entry: SpeciesEntryProjection
     conformers: ConformerProjection[]
     conformerMeta: ListMeta
+    constrainedOmitted: number
     activeSection: EntrySection
     entryRef: string
     entryPath: string
@@ -216,7 +221,7 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
     // The conformer groups are paged. `pageConformers` is the page on screen (the picker lists exactly these); the
     // SELECTION does not depend on it. A conformer on another page is opened by its own ref, and paging never writes
     // `?conformer=`.
-    const conformerPages = useConformerPages(entryRef, { records: firstPageConformers, meta: firstPageMeta })
+    const conformerPages = useConformerPages(entryRef, { records: firstPageConformers, meta: firstPageMeta, constrainedOmitted: firstPageOmitted })
     const pageConformers = conformerPages.records
     // The default pick is the first card of the FIRST page as displayed (not the archive's top-ranked conformer, and
     // not whatever page the reader has since opened): `conformers/search` orders by review rank, the cards render in
@@ -311,6 +316,7 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
                     conformers={pageConformers}
                     allConformers={conformers}
                     meta={conformerPages.meta}
+                    constrainedOmitted={conformerPages.constrainedOmitted}
                     onPage={conformerPages.goTo}
                     pagingBusy={conformerPages.busy}
                     pagingFailed={conformerPages.failed}
@@ -345,7 +351,7 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
             </>
         ) : (
             <>
-                <EmptyEntryEvidence />
+                <EmptyEntryEvidence constrainedOmitted={conformerPages.constrainedOmitted} />
                 <EntryReportedValues entryRef={entryRef} />
             </>
         )}

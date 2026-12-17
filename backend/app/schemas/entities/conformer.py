@@ -65,6 +65,8 @@ class SpeciesEntryConformerGroupsRead(BaseModel):
     species_entry_id: int
     conformer_group_count: int
     conformer_observation_count: int
+    #: Conformer groups made only of constrained optimisations (the points along a reaction path) that ``groups`` and both counts leave out.
+    constrained_groups_omitted: int = 0
     groups: list[ConformerGroupSummaryRead] = Field(default_factory=list)
 
 

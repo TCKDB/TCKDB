@@ -145,6 +145,7 @@ def build_response(run_: RelativeEnergyRun, *, entry_ref: str) -> RelativeConfor
         level=result["level"],
         reference=result["reference"],
         members=result["members"],
+        constrained_groups_omitted=len(manifest["population"].get("constrained_groups_omitted", [])),
         coverage=result["coverage"],
         unresolved=result["unresolved"],
         cohorts=result["cohorts"],
@@ -218,6 +219,9 @@ def build_compare_response(run_: ComparisonRun, *, entry_ref: str) -> RelativeCo
         statistics=result["statistics"],
         reference_conformer=result["reference_conformer"],
         pairs=result["pairs"],
+        constrained_groups_omitted=len(
+            manifest["runs"]["candidate"]["population"].get("constrained_groups_omitted", [])
+        ),
         candidate=result["candidate"],
         reference=result["reference"],
         claims=result["claims"],

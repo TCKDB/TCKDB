@@ -91,6 +91,11 @@ def scientific_conformers_search_get(
     evidence_match: ConformerEvidenceMatch = Query(
         ConformerEvidenceMatch.any_observation
     ),
+    include_constrained: bool = Query(
+        False,
+        description="List the groups made only of constrained optimisations (such as the points along a reaction "
+        "path), which are left out by default and counted in ``constrained_groups_omitted``.",
+    ),
     scientific_origin: ScientificOriginKind | None = Query(None),
     method: str | None = Query(None),
     basis: str | None = Query(None),
@@ -134,6 +139,7 @@ def scientific_conformers_search_get(
         has_geometry_validation=has_geometry_validation,
         has_scf_stability=has_scf_stability,
         evidence_match=evidence_match,
+        include_constrained=include_constrained,
         scientific_origin=scientific_origin,
         method=method,
         basis=basis,

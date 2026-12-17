@@ -139,6 +139,11 @@ class ConformersSearchRequest(BaseModel):
     evidence_match: ConformerEvidenceMatch = (
         ConformerEvidenceMatch.any_observation
     )
+    #: A conformer group made only of constrained optimisations (the points along a reaction path, a frozen bond) is
+    #: not a conformer of the molecule, so a search leaves it out and counts it in ``constrained_groups_omitted``.
+    #: ``true`` lists such groups too. Naming a group or an observation by ref always finds it. It is a modifier, not a
+    #: filter: supplying it alone does not satisfy the at-least-one-filter rule.
+    include_constrained: bool = False
 
     # --- provenance filters ----------------------------------------------
     scientific_origin: ScientificOriginKind | None = None
@@ -189,6 +194,9 @@ class ScientificConformersSearchResponse(ScientificResponse):
     next_cursor: str | None = None
     #: The snapshot a cursor traversal is pinned to (set on every page that can continue a traversal).
     watermark: WatermarkEcho | None = None
+    #: How many groups made only of constrained optimisations the search left out of ``records``, ``pagination`` and
+    #: ``review_summary``: the groups it would otherwise have listed. ``0`` under ``include_constrained``.
+    constrained_groups_omitted: int = 0
 
 
 __all__ = [

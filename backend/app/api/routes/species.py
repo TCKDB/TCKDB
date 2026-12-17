@@ -57,6 +57,7 @@ from app.schemas.entities.species_entry_review import (
 from app.schemas.entities.statmech import StatmechRead
 from app.schemas.entities.thermo import ThermoRead
 from app.schemas.entities.transport import TransportRead
+from app.services.conformer_basin_store import constrained_only_group_ids
 from app.services.scientific_read.structure_query import query_identity_and_charge
 from app.services.species_entry_review import (
     create_species_entry_review,
@@ -151,31 +152,43 @@ def _species_entry_conformer_summary(
 
     Two scalar aggregates, so the top-level species-entry read stays cheap. A count answers what the list endpoint
     would show: the groups and observations the request shows (the default exclusions and the profile's
-    floor), and an observation in a group the floor hides is not counted.
+    floor), and an observation in a group the floor hides is not counted. Groups made only of constrained
+    optimisations (the points along a reaction path) are not conformers and are left out of both counts.
     """
-    group_count = session.scalar(
-        visibility.restrict(
-            select(func.count(ConformerGroup.id)).where(ConformerGroup.species_entry_id == entry_id),
-            ConformerGroup.id,
-            SubmissionRecordType.conformer_group,
-        )
-    ) or 0
-    observation_count = session.scalar(
-        visibility.restrict(
+    shown = set(
+        session.scalars(
             visibility.restrict(
-                select(func.count(ConformerObservation.id))
-                .join(ConformerGroup, ConformerGroup.id == ConformerObservation.conformer_group_id)
-                .where(ConformerGroup.species_entry_id == entry_id),
-                ConformerObservation.id,
-                SubmissionRecordType.conformer_observation,
-            ),
-            ConformerObservation.conformer_group_id,
-            SubmissionRecordType.conformer_group,
+                select(ConformerGroup.id).where(ConformerGroup.species_entry_id == entry_id),
+                ConformerGroup.id,
+                SubmissionRecordType.conformer_group,
+            )
         )
-    ) or 0
+    )
+    # A group made only of constrained optimisations is not a conformer: it is left out of both counts and counted apart.
+    constrained = constrained_only_group_ids(session, shown)
+    listed = shown - constrained
+    observation_count = (
+        session.scalar(
+            visibility.restrict(
+                visibility.restrict(
+                    select(func.count(ConformerObservation.id)).where(
+                        ConformerObservation.conformer_group_id.in_(listed)
+                    ),
+                    ConformerObservation.id,
+                    SubmissionRecordType.conformer_observation,
+                ),
+                ConformerObservation.conformer_group_id,
+                SubmissionRecordType.conformer_group,
+            )
+        )
+        or 0
+        if listed
+        else 0
+    )
     return SpeciesEntryConformerSummaryRead(
-        conformer_group_count=group_count,
+        conformer_group_count=len(listed),
         conformer_observation_count=observation_count,
+        constrained_groups_omitted=len(constrained),
     )
 
 
@@ -210,6 +223,9 @@ def list_conformer_groups_for_entry(
     visibility: LegacyVisibility = Depends(),
 ):
     """List conformer groups (basins) for a species entry, basin-first.
+
+    Groups made only of constrained optimisations (the points along a reaction path) are not conformers: they are left
+    out and counted in ``constrained_groups_omitted``; each is still served by its own id.
 
     Returns group summaries with per-group observation counts and total counts
     aggregated in a single subquery join to avoid N+1 queries. Observations are
@@ -250,18 +266,21 @@ def list_conformer_groups_for_entry(
         ).order_by(ConformerGroup.id)
     ).all()
 
+    constrained = constrained_only_group_ids(session, {group.id for group, _ in rows})
     groups: list[ConformerGroupSummaryRead] = [
         ConformerGroupSummaryRead(
             **ConformerGroupRead.model_validate(group).model_dump(),
             observation_count=int(obs_count),
         )
         for group, obs_count in rows
+        if group.id not in constrained
     ]
     total_observations = sum(g.observation_count for g in groups)
     return SpeciesEntryConformerGroupsRead(
         species_entry_id=entry_id,
         conformer_group_count=len(groups),
         conformer_observation_count=total_observations,
+        constrained_groups_omitted=len(constrained),
         groups=groups,
     )
 

@@ -19,6 +19,12 @@ either, because a structure two angstroms along a bond-forming coordinate is not
 to. It sits alone in a group of its own. No other structure is filed into that group, it never becomes the
 representative of another group, and it is never warned about as part of a wide basin.
 
+A group is *constrained-only* when it has at least one observation and every one of its observations is isolated,
+whatever the observation's review status. An observation whose primary cannot be determined (no anchored calculation
+carries a geometry) counts as not isolated, and a group with no observation is not constrained-only, so a group the
+rule cannot judge is always the one that stays listed. Readers of an entry's conformers leave constrained-only groups
+out of their lists, counts and relative energies through :func:`constrained_only_group_ids`.
+
 "Primary" is the same calculation the upload fingerprinted: among the calculations anchored to the observation, the
 lowest-id one that carries a geometry, with a coarse parent of another anchored optimisation never counting first.
 
@@ -94,26 +100,10 @@ class StoredObservation:
     mapped_coords: list | None
 
 
-def _primary_rows(session: Session, observation_ids: Sequence[int]):
-    """``(obs_id, geometry_id, defining, constrained)`` of each observation's primary calculation, where it has one.
-
-    ``constrained`` is judged the way the upload judges it
-    (:func:`tckdb_schemas.bundle_source_rules.is_constrained_primary`): start from the observation's first-persisted
-    anchored calculation (the conformer's own calculation), follow ``optimized_from`` edges to anchored refinements
-    (the lowest id at each step) to the end of the chain, and ask whether that calculation is an optimisation with
-    constraint rows. The geometry and ``defining`` come from the primary calculation as described in the module
-    docstring; a constrained observation is never ``defining``.
-    """
-    if not observation_ids:
-        return []
-    return session.execute(
-        text(
-            """
-            WITH RECURSIVE anchored AS (
-                SELECT c.id AS calc_id, c.conformer_observation_id AS obs_id
-                  FROM calculation c
-                 WHERE c.conformer_observation_id = ANY(:obs_ids)
-            ), coarse_parents AS (
+#: The recursive CTE chain behind :func:`_primary_rows`, after its ``anchored`` seed: one place for the judgement of
+#: which calculation is an observation's primary and whether it is constrained, whatever way the observations are chosen.
+_PRIMARY_CTES = """
+            , coarse_parents AS (
                 SELECT DISTINCT d.parent_calculation_id AS calc_id
                   FROM calculation_dependency d
                   JOIN anchored child ON child.calc_id = d.child_calculation_id
@@ -162,21 +152,82 @@ def _primary_rows(session: Session, observation_ids: Sequence[int]):
                         AND EXISTS (SELECT 1 FROM calculation_constraint k WHERE k.calculation_id = rc.id)) AS constrained
                   FROM refined rf
                   JOIN calculation rc ON rc.id = rf.calc_id
+            ), primary_rows AS (
+                SELECT ch.obs_id, ch.geometry_id,
+                       (ch.source = 0
+                        AND c.type IN ('opt', 'composite')
+                        AND r.converged IS NOT FALSE
+                        AND NOT j.constrained) AS defining,
+                       j.constrained AS constrained
+                  FROM chosen ch
+                  JOIN calculation c ON c.id = ch.calc_id
+                  JOIN judged j ON j.obs_id = ch.obs_id
+                  LEFT JOIN calc_opt_result r ON r.calculation_id = c.id
             )
-            SELECT ch.obs_id, ch.geometry_id,
-                   (ch.source = 0
-                    AND c.type IN ('opt', 'composite')
-                    AND r.converged IS NOT FALSE
-                    AND NOT j.constrained) AS defining,
-                   j.constrained AS constrained
-              FROM chosen ch
-              JOIN calculation c ON c.id = ch.calc_id
-              JOIN judged j ON j.obs_id = ch.obs_id
-              LEFT JOIN calc_opt_result r ON r.calculation_id = c.id
-            """
-        ),
+"""
+
+_ANCHORED_BY_OBSERVATION = """
+            WITH RECURSIVE anchored AS (
+                SELECT c.id AS calc_id, c.conformer_observation_id AS obs_id
+                  FROM calculation c
+                 WHERE c.conformer_observation_id = ANY(:obs_ids)
+            )
+"""
+
+_ANCHORED_BY_GROUP = """
+            WITH RECURSIVE anchored AS (
+                SELECT c.id AS calc_id, c.conformer_observation_id AS obs_id
+                  FROM calculation c
+                  JOIN conformer_observation seed ON seed.id = c.conformer_observation_id
+                 WHERE seed.conformer_group_id = ANY(:group_ids)
+            )
+"""
+
+
+def _primary_rows(session: Session, observation_ids: Sequence[int]):
+    """``(obs_id, geometry_id, defining, constrained)`` of each observation's primary calculation, where it has one.
+
+    ``constrained`` is judged the way the upload judges it
+    (:func:`tckdb_schemas.bundle_source_rules.is_constrained_primary`): start from the observation's first-persisted
+    anchored calculation (the conformer's own calculation), follow ``optimized_from`` edges to anchored refinements
+    (the lowest id at each step) to the end of the chain, and ask whether that calculation is an optimisation with
+    constraint rows. The geometry and ``defining`` come from the primary calculation as described in the module
+    docstring; a constrained observation is never ``defining``.
+    """
+    if not observation_ids:
+        return []
+    return session.execute(
+        text(_ANCHORED_BY_OBSERVATION + _PRIMARY_CTES + "SELECT * FROM primary_rows"),
         {"obs_ids": list(observation_ids)},
     ).all()
+
+
+def constrained_only_group_ids(session: Session, group_ids: Collection[int]) -> set[int]:
+    """The groups among ``group_ids`` made only of constrained optimisations (see the module docstring).
+
+    One statement whatever the number of groups, and none for no groups. A group qualifies when it has at least one
+    observation and every one of them, whatever its review status, has a primary optimisation that states constraints.
+    An observation whose primary cannot be determined (no anchored calculation carries a geometry) counts as not
+    constrained, so a group holding one is listed; a group with no observation is not constrained-only.
+    """
+    if not group_ids:
+        return set()
+    rows = session.execute(
+        text(
+            _ANCHORED_BY_GROUP
+            + _PRIMARY_CTES
+            + """
+            SELECT o.conformer_group_id AS group_id
+              FROM conformer_observation o
+              LEFT JOIN primary_rows p ON p.obs_id = o.id
+             WHERE o.conformer_group_id = ANY(:group_ids)
+             GROUP BY o.conformer_group_id
+            HAVING bool_and(COALESCE(p.constrained, FALSE))
+            """
+        ),
+        {"group_ids": list(group_ids)},
+    ).all()
+    return {row.group_id for row in rows}
 
 
 def defining_observation_ids(session: Session, observation_ids: Sequence[int]) -> set[int]:
@@ -192,12 +243,8 @@ def isolated_observation_ids(session: Session, observation_ids: Sequence[int]) -
 def isolated_group_ids(session: Session, entry_id: int) -> set[int]:
     """The entry's groups whose every member is isolated: no other structure is ever filed into one of these."""
     session.flush()
-    observations = load_entry_observations(session, entry_id)
-    isolated = isolated_observation_ids(session, [o.id for o in observations])
-    members: dict[int, list[bool]] = defaultdict(list)
-    for o in observations:
-        members[o.group_id].append(o.id in isolated)
-    return {gid for gid, flags in members.items() if flags and all(flags)}
+    group_ids = [o.group_id for o in load_entry_observations(session, entry_id)]
+    return constrained_only_group_ids(session, set(group_ids))
 
 
 def observation_geometry_atoms(

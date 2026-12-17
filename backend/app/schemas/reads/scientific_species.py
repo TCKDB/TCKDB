@@ -311,6 +311,14 @@ class SpeciesEntrySectionRefs(BaseModel):
     refs: list[str]
 
 
+class SpeciesEntryConformerSectionRefs(SpeciesEntrySectionRefs):
+    """The conformers section: its refs, and how many constrained-only groups it leaves out of them."""
+
+    #: How many conformer groups made only of constrained optimisations (the points along a reaction path) the section
+    #: leaves out of ``refs``.
+    constrained_groups_omitted: int = 0
+
+
 class SpeciesEntryStereoElement(BaseModel):
     """One token of an entry's stereo descriptor and the part of ``species.smiles`` it names."""
 
@@ -403,7 +411,7 @@ class SpeciesEntryScientificRecord(BaseModel):
     thermo_summary: SpeciesEntrySectionRefs | None = None
     statmech_summary: SpeciesEntrySectionRefs | None = None
     transport_summary: SpeciesEntrySectionRefs | None = None
-    conformers_summary: SpeciesEntrySectionRefs | None = None
+    conformers_summary: SpeciesEntryConformerSectionRefs | None = None
 
 
 class SpeciesScientificRecord(BaseModel):

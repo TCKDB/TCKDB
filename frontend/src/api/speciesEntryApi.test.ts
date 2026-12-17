@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
-import { loadEntryConformers, loadSpeciesEntry } from "./speciesEntryApi"
+import { loadEntryConformerPage, loadEntryConformers, loadSpeciesEntry } from "./speciesEntryApi"
 import { ScientificApiError } from "./scientificApi"
 
 const entryRef = "spe_bcbdjwkip75yoziblpntwzblzu"
@@ -135,6 +135,13 @@ describe("species-entry API", () => {
                 { rotor_key: "R_9_10", quantized_bin: 3, raw_torsion_deg: 59.8254, folded_torsion_deg: 59.8254 },
             ],
         })
+    })
+
+    it("reads how many constrained geometries the list left out, and says none when the archive does not", async () => {
+        server.use(http.get("/api/v1/scientific/conformers/search", () => HttpResponse.json({ ...conformerPayload, constrained_groups_omitted: 7 })))
+        await expect(loadEntryConformerPage(entryRef)).resolves.toMatchObject({ constrainedOmitted: 7 })
+        server.use(http.get("/api/v1/scientific/conformers/search", () => HttpResponse.json(conformerPayload)))
+        await expect(loadEntryConformerPage(entryRef)).resolves.toMatchObject({ constrainedOmitted: 0 })
     })
 
     it("leaves fingerprint undefined/null when the archive omits it (default projection)", async () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.299.0
+
+`search_conformers` takes `include_constrained`. A conformer group made only of constrained optimisations (such as the points along a reaction path) is left out of the search and counted in `constrained_groups_omitted`; `include_constrained=True` lists those groups too. It is sent only when given. Depends on `tckdb-schemas>=0.231,<0.232`, unchanged. No migration and no new environment variable.
+
 ## 0.298.0
 
 No client behaviour changed. The coverage ledger lists the new administrator-only route `GET /api/v1/admin/machine-review/jobs/{job_id}` as not applicable to the client. Depends on `tckdb-schemas>=0.231,<0.232`, unchanged. No migration and no new environment variable.

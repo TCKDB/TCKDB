@@ -119,6 +119,7 @@ def build_manifest(
             "floor_excluded_groups": sorted(population.floor_excluded_refs),
             "terminal_excluded_groups": sorted(population.terminal_excluded_refs),
             "determinations": list(population.determination_refs),
+            "constrained_groups_omitted": list(population.constrained_omitted_refs),
         },
         "calculations": [_with_digest(c.to_dict()) for c in assessment.calculations],
         "determinations": [_with_digest(d.to_dict()) for d in assessment.determinations],
@@ -221,6 +222,8 @@ def _check_population_claims(
     excluded: dict[str, str] = population.get("excluded_groups", {})
     floor_held = set(population.get("floor_excluded_groups", []))
     terminal_held = set(population.get("terminal_excluded_groups", []))
+    # A manifest made before groups of constrained optimisations were left out has no such key: it omitted none.
+    constrained_omitted = set(population.get("constrained_groups_omitted", []))
     # Under curated the groups are approved records, so none is excluded; an observation inside a group is evidence, so
     # only the caller's own floor can hold one out (a rejected or deprecated one is withheld, never held).
     if curated and (excluded or terminal_held or (floor_held and not caller_floor)):
@@ -233,6 +236,10 @@ def _check_population_claims(
         refuse("a held-out group is not among the compared groups")
     if (floor_held | terminal_held) & set(excluded) or floor_held & terminal_held:
         refuse("a group is claimed excluded and held out, or held out twice")
+    if constrained_omitted & (groups | set(excluded) | floor_held | terminal_held):
+        refuse("a group left out as made only of constrained optimisations is also compared, excluded or held out")
+    if any(d.conformer_group_ref in constrained_omitted for d in dets):
+        refuse("a recorded determination belongs to a group left out as constrained, whose determinations are never assessed")
     if any(d.conformer_group_ref in excluded for d in dets):
         refuse("a recorded determination belongs to an excluded group, whose determinations are never assessed")
     if not floor_set and (GROUP_BELOW_REVIEW_FLOOR in excluded.values() or floor_held):
@@ -404,7 +411,14 @@ def replay_comparison(manifest: dict[str, Any]) -> dict[str, Any]:
         ):
             raise ReplayError("inconsistent_manifest", f"the {name} run was made under another profile or snapshot")
     first, second = runs["candidate"], runs["reference"]
-    for key in ("groups", "excluded_groups", "floor_excluded_groups", "terminal_excluded_groups", "determinations"):
+    for key in (
+        "groups",
+        "excluded_groups",
+        "floor_excluded_groups",
+        "terminal_excluded_groups",
+        "determinations",
+        "constrained_groups_omitted",
+    ):
         if first["population"].get(key) != second["population"].get(key):
             raise ReplayError("inconsistent_manifest", "the two runs were not made over one population")
     for name in _RUNS:

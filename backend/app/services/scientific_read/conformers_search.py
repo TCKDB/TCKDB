@@ -13,9 +13,11 @@ Composition mirrors the calculations / TS search services:
    wrong-prefix; empty short-circuit on unknown refs).
 4. Build the candidate SQL query joining ``conformer_group`` to its
    observations, selections, calculations, and provenance tables.
-5. Bulk-load review badges; apply the visible-statuses gate.
-6. Sort deterministically (review rank → created_at desc → id desc).
-7. Slice for pagination, then materialize each page row via the
+5. Leave out the groups made only of constrained optimisations (the points along a reaction path), unless the request
+   lists them or names a group or an observation, and count the ones the search would otherwise have shown.
+6. Bulk-load review badges; apply the visible-statuses gate.
+7. Sort deterministically (review rank → created_at desc → id desc).
+8. Slice for pagination, then materialize each page row via the
    shared :func:`build_group_record` helper.
 """
 
@@ -58,6 +60,7 @@ from app.schemas.reads.scientific_conformer_search import (
     RequestEcho,
     ScientificConformersSearchResponse,
 )
+from app.services.conformer_basin_store import constrained_only_group_ids
 from app.services.scientific_read import levels_of_theory
 from app.services.scientific_read.calculation_provenance_filters import apply_calculation_provenance_filter
 from app.services.scientific_read.common import (
@@ -213,7 +216,7 @@ def search_conformers(
     if not candidate_ids:
         return _empty_response(request, includes, offset, limit)
 
-    # --- review filter ------------------------------------------------------
+    # --- review badges and the constrained-only exclusion ---------------------
     badges = fetch_review_badges(
         session,
         record_type=SubmissionRecordType.conformer_group,
@@ -224,6 +227,17 @@ def search_conformers(
         include_rejected=request.include_rejected,
         include_deprecated=request.include_deprecated,
     )
+    # Before the review gate, the hidden-by-default notice, the snapshot and the window, so the total, the review
+    # summary and the cursors describe the list the caller gets.
+    constrained_omitted = 0
+    if not (request.include_constrained or conformer_group_id is not None or conformer_observation_id is not None):
+        constrained = constrained_only_group_ids(session, candidate_ids)
+        constrained_omitted = sum(1 for cid in constrained if badges[cid].status in visible)
+        candidate_ids = [cid for cid in candidate_ids if cid not in constrained]
+        if not candidate_ids:
+            return _empty_response(request, includes, offset, limit, constrained_omitted=constrained_omitted)
+
+    # --- review filter ------------------------------------------------------
     record_hidden_by_default(
         hidden_by_default_from_statuses(
             (badges[cid].status for cid in candidate_ids),
@@ -236,7 +250,7 @@ def search_conformers(
         cid for cid in candidate_ids if badges[cid].status in visible
     ]
     if not visible_ids:
-        return _empty_response(request, includes, offset, limit)
+        return _empty_response(request, includes, offset, limit, constrained_omitted=constrained_omitted)
 
     visible_ids = paging.snapshot(visible_ids, id_of=lambda cid: cid)
     summary = review_summary(badges[cid] for cid in visible_ids)
@@ -266,6 +280,7 @@ def search_conformers(
         pagination=build_pagination(
             offset=offset, limit=limit, returned=len(records), total=total, page=page
         ),
+        constrained_groups_omitted=constrained_omitted,
         **page.envelope(),
     )
 
@@ -644,6 +659,8 @@ def _empty_response(
     includes: set[str],
     offset: int,
     limit: int,
+    *,
+    constrained_omitted: int = 0,
 ) -> ScientificConformersSearchResponse:
     return ScientificConformersSearchResponse(
         request=RequestEcho(
@@ -656,6 +673,7 @@ def _empty_response(
         pagination=build_pagination(
             offset=offset, limit=limit, returned=0, total=0
         ),
+        constrained_groups_omitted=constrained_omitted,
     )
 
 
@@ -668,7 +686,7 @@ def _request_filter_echo(request: ConformersSearchRequest) -> dict[str, Any]:
     would be ambiguous in exactly the way this parameter exists to fix.
     """
     out: dict[str, Any] = {}
-    for name in (*_MEANINGFUL_FILTER_FIELDS, "evidence_match", "include_rejected", "include_deprecated", "min_review_status"):
+    for name in (*_MEANINGFUL_FILTER_FIELDS, "evidence_match", "include_constrained", "include_rejected", "include_deprecated", "min_review_status"):
         value = getattr(request, name)
         if value is None:
             continue

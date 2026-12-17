@@ -96,6 +96,8 @@ const conformerResponseSchema = z.object({
     // Optional only so a response without the window (a stub) still parses; the live route always sends both.
     pagination: paginationSchema.optional(),
     request: listRequestEchoSchema.optional(),
+    // How many groups made only of constrained optimisations (points along a reaction path) the list leaves out.
+    constrained_groups_omitted: z.number().optional(),
 }).passthrough()
 
 export type SpeciesEntryProjection = z.infer<typeof speciesEntrySummarySchema> & {
@@ -195,7 +197,12 @@ export async function loadEntryConformerLabels(
     return records
 }
 
-export type ConformerPage = { records: ConformerProjection[]; meta: ListMeta }
+export type ConformerPage = {
+    records: ConformerProjection[]
+    meta: ListMeta
+    /** Groups of constrained geometries (such as points along a reaction path) the server left out of the list. */
+    constrainedOmitted: number
+}
 
 /**
  * One page of the entry's conformer groups. `pagedRefValue` is a plain entry ref (the first page, limit 50, exactly as
@@ -224,7 +231,11 @@ export async function loadEntryConformerPage(
     const response = parseScientificResponse(conformerResponseSchema, payload, "conformer")
     const count = response.records.length
     const pagination = response.pagination ?? { offset: 0, limit: 50, returned: count, total: count }
-    return { records: response.records, meta: listMetaOf({ pagination, request: response.request }) }
+    return {
+        records: response.records,
+        meta: listMetaOf({ pagination, request: response.request }),
+        constrainedOmitted: response.constrained_groups_omitted ?? 0,
+    }
 }
 
 /** The first page's records, for callers that only need the groups. */

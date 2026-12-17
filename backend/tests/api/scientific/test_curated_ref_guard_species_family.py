@@ -36,7 +36,11 @@ from app.services.scientific_read.profile import (
     reset_current_read_profile,
     set_current_read_profile,
 )
-from app.services.scientific_read.species import _compute_availability, _compute_section_refs
+from app.services.scientific_read.species import (
+    _compute_availability,
+    _compute_section_refs,
+    _listed_conformer_groups,
+)
 from tests.api.scientific._curated_families import SPECIES_SIDE_PREFIXES
 from tests.api.scientific._curated_sweep_analysis import (
     id_leaks,
@@ -273,7 +277,11 @@ def test_availability_counts_and_summary_refs_follow_the_curated_floor(client, d
     includes = {"thermo", "statmech", "transport", "conformers"}
 
     def compute():
-        return _compute_availability(db_session, entries), _compute_section_refs(db_session, entries, includes)
+        groups = _listed_conformer_groups(db_session, [e.id for e in entries])
+        return (
+            _compute_availability(db_session, entries, groups),
+            _compute_section_refs(db_session, entries, includes, groups),
+        )
 
     # Exploratory: what the plain unfiltered queries say.
     def plain_count(model, entry):

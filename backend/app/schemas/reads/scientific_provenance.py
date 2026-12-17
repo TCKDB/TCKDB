@@ -481,6 +481,8 @@ class ReactionFullSpeciesConformers(BaseModel):
     role: ReactionRole
     participant_index: int
     conformer_groups: list[ReactionFullConformerGroupItem] = Field(default_factory=list)
+    #: Conformer groups made only of constrained optimisations (the points along a reaction path) that ``conformer_groups`` leaves out.
+    constrained_groups_omitted: int = 0
 
 
 class ReactionFullNetworkMembership(BaseModel):

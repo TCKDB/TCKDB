@@ -52,6 +52,11 @@ type HandlerOptions = {
     // real records and their own tabs still work).
     noEvidence?: boolean
     singleConformer?: boolean
+    // How many groups of constrained geometries (points along a reaction path) the list says it left out.
+    constrainedOmitted?: number
+    // Every group of the entry is a constrained geometry: the list is empty and no section has anything else, but the
+    // entry still owns calculations (it is not bare).
+    onlyConstrained?: boolean
     statmechConformersIncludeFails?: boolean
     // The archive orders `conformers/search` by review rank, not by label
     // number, so wire order and display order genuinely differ live. The
@@ -345,19 +350,26 @@ function handlers(options: HandlerOptions = {}) {
                     review: { status: "not_reviewed" },
                     availability: options.noEvidence
                         ? { has_thermo: false, has_statmech: false, has_transport: false, has_conformers: false, calculation_count: 0 }
-                        : { has_thermo: true, has_statmech: true, has_transport: false, has_conformers: true, calculation_count: 10 },
+                        : options.onlyConstrained
+                            ? { has_thermo: false, has_statmech: false, has_transport: false, has_conformers: false, calculation_count: 10 }
+                            : { has_thermo: true, has_statmech: true, has_transport: false, has_conformers: true, calculation_count: 10 },
                 }],
             }] })
         }),
         http.get("/api/v1/scientific/conformers/search", () => {
             if (options.status) return HttpResponse.json({ detail: "archive unavailable" }, { status: options.status })
-            if (options.noConformers || options.noEvidence) return HttpResponse.json({ records: [] })
-            if (options.singleConformer) return HttpResponse.json({ records: [conformerRecords()[0]] })
+            if (options.onlyConstrained) return HttpResponse.json({ records: [], constrained_groups_omitted: options.constrainedOmitted ?? 7 })
+            if (options.noConformers || options.noEvidence) {
+                return HttpResponse.json({ records: [], constrained_groups_omitted: options.constrainedOmitted })
+            }
+            if (options.singleConformer) {
+                return HttpResponse.json({ records: [conformerRecords()[0]], constrained_groups_omitted: options.constrainedOmitted })
+            }
             // `conformers/search` orders by review rank, not by label number, so
             // the archive really can return conformer_2 ahead of conformer_1 --
             // measured on spe_mbdqifmaclaakukr7agxbuq3wa, which returns 3, 2, 1.
             if (options.reversedOrder) return HttpResponse.json({ records: [...conformerRecords()].reverse() })
-            return HttpResponse.json({ records: conformerRecords() })
+            return HttpResponse.json({ records: conformerRecords(), constrained_groups_omitted: options.constrainedOmitted })
         }),
         http.get(`/api/v1/scientific/species-entries/${entryRef}/thermo`, () => HttpResponse.json({
             species_entry_ref: entryRef,
@@ -764,6 +776,48 @@ describe("species-entry page: conformer picker", () => {
         await user.click(screen.getByRole("tab", { name: "Thermochemistry" }))
         expect(await within(await screen.findByRole("tabpanel")).findByText("thm_one")).toBeInTheDocument()
         expect(within(screen.getByRole("tabpanel")).getByText("thm_two")).toBeInTheDocument()
+    })
+
+    it("says under the shapes heading how many constrained geometries are not listed as conformers", async () => {
+        server.use(...handlers({ constrainedOmitted: 7 }))
+        window.history.replaceState({}, "", `/species-entries/${entryRef}`)
+        render(<App />)
+        expect(await screen.findByRole("heading", { name: "Its 3D shapes" })).toBeVisible()
+        expect(screen.getByText("7 constrained geometries, such as points along a reaction path, are not listed as conformers.")).toBeVisible()
+        expect(document.querySelectorAll(".conformer-card")).toHaveLength(2)
+    })
+
+    it("uses the singular wording for one constrained geometry", async () => {
+        server.use(...handlers({ constrainedOmitted: 1 }))
+        window.history.replaceState({}, "", `/species-entries/${entryRef}`)
+        render(<App />)
+        expect(await screen.findByText("1 constrained geometry, such as a point along a reaction path, is not listed as a conformer.")).toBeVisible()
+    })
+
+    it("says nothing about constrained geometries when none were left out", async () => {
+        server.use(...handlers({ constrainedOmitted: 0 }))
+        window.history.replaceState({}, "", `/species-entries/${entryRef}`)
+        render(<App />)
+        expect(await screen.findByRole("heading", { name: "Its 3D shapes" })).toBeVisible()
+        await waitFor(() => expect(cardLabels()).toHaveLength(2))
+        expect(screen.queryByText(/constrained geometr/)).not.toBeInTheDocument()
+    })
+
+    it("keeps the sentence with the empty list when every shape was left out", async () => {
+        server.use(...handlers({ noConformers: true, constrainedOmitted: 7 }))
+        window.history.replaceState({}, "", `/species-entries/${entryRef}`)
+        render(<App />)
+        expect(await screen.findByText("No conformers are recorded for this entry.")).toBeVisible()
+        expect(screen.getByText("7 constrained geometries, such as points along a reaction path, are not listed as conformers.")).toBeVisible()
+    })
+
+    it("still shows the sentence for an entry whose only groups are constrained geometries", async () => {
+        server.use(...handlers({ onlyConstrained: true }))
+        window.history.replaceState({}, "", `/species-entries/${entryRef}`)
+        render(<App />)
+        expect(await screen.findByRole("heading", { name: "Its 3D shapes" })).toBeVisible()
+        expect(await screen.findByText("No conformers are recorded for this entry.")).toBeVisible()
+        expect(screen.getByText("7 constrained geometries, such as points along a reaction path, are not listed as conformers.")).toBeVisible()
     })
 
     it("shows ONE empty state and no tab strip when the entry has nothing recorded at all (the N2 case)", async () => {
