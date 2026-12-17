@@ -261,3 +261,84 @@ def test_a_scripted_guidance_search_is_reported_under_its_own_tool_name():
     steps = [(k, name, outcome) for k, name, outcome, _ in events.items if k in ("tool_call", "tool_result")]
     assert steps == [("tool_call", "search_guidance", "ok"), ("tool_result", "search_guidance", "ok")]
     assert registry.returned_sources == {"warning:code_1", "warning:code_2"}
+
+
+# --- the tool instructions in the system message ---------------------------------------------------
+
+_SEPARATOR = "\n\n"
+
+
+def _tool_names(request):
+    return [schema["function"]["name"] for schema in request["tools"]]
+
+
+def _named_in(text):
+    return [n for n in ("get_record", "search_guidance", "reference_enthalpy") if n in text]
+
+
+def test_the_tool_phase_system_message_ends_with_the_registry_instructions():
+    reg = registry()
+    client = FakeClient([answer_turn("thinking aloud"), answer_turn(FINAL)])
+    run_review_loop(
+        client,
+        model="m",
+        messages=[{"role": "system", "content": "S"}, {"role": "user", "content": "U"}],
+        registry=reg,
+        budget=budget(),
+        response_format=RESPONSE_FORMAT,
+        emit=Events(),
+        cancelled=lambda: False,
+    )
+    first = client.requests[0]
+    assert [m["role"] for m in first["messages"]] == ["system", "user"]
+    assert first["messages"][0]["content"] == "S" + _SEPARATOR + reg.instructions()
+    assert _named_in(first["messages"][0]["content"]) == _tool_names(first) == ["get_record"]
+    assert client.requests[-1]["messages"][0] == first["messages"][0]
+
+
+def test_the_instructions_follow_the_tools_the_run_offers():
+    index = GuidanceIndex([GuidanceEntry(source_key="k", kind="check", title="t", text="x")])
+    reg = ToolRegistry(
+        offered=frozenset(), summaries={}, guidance=index, reference_enthalpy=lambda record_type, record_ref: ("ok", {})
+    )
+    client = FakeClient([answer_turn("x"), answer_turn(FINAL)])
+    _run_with(reg, client)
+    first = client.requests[0]
+    assert _tool_names(first) == ["get_record", "search_guidance", "reference_enthalpy"]
+    assert _named_in(first["messages"][0]["content"]) == _tool_names(first)
+
+
+def test_the_tools_unsupported_fallback_does_not_mention_tools():
+    reg = ToolRegistry(
+        offered=frozenset(), summaries={}, reference_enthalpy=lambda record_type, record_ref: ("ok", {})
+    )
+    client = FakeClient([ToolsUnsupportedError("no tools"), answer_turn()])
+    _run_with(reg, client)
+    assert "tools" in client.requests[0]
+    assert "reference_enthalpy" in client.requests[0]["messages"][0]["content"]
+    assert client.requests[1]["messages"] == [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]
+    assert "tools" not in client.requests[1]
+
+
+def test_a_run_with_no_tool_budget_sends_no_tools_and_no_instructions():
+    client = FakeClient([answer_turn()])
+    run(client, max_tool_calls=0)
+    assert len(client.requests) == 1
+    assert "tools" not in client.requests[0]
+    assert client.requests[0]["messages"][0] == {"role": "system", "content": "S"}
+
+
+def test_the_callers_messages_are_left_unchanged():
+    messages = [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]
+    client = FakeClient([answer_turn("x"), answer_turn(FINAL)])
+    run_review_loop(
+        client,
+        model="m",
+        messages=messages,
+        registry=registry(),
+        budget=budget(),
+        response_format=RESPONSE_FORMAT,
+        emit=Events(),
+        cancelled=lambda: False,
+    )
+    assert messages == [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]

@@ -193,6 +193,13 @@
     white-space: nowrap;
 }
 
+/* A cell that holds a sentence: it wraps within a readable width instead of widening the table. */
+.compare-cell.compare-cell-wrap {
+    white-space: normal;
+    min-width: 16ch;
+    max-width: 30ch;
+}
+
 .compare-differs {
     display: block;
     margin-top: var(--s-1);

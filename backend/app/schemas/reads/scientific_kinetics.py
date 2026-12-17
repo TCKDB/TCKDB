@@ -316,10 +316,12 @@ class BarrierlessFileBlock(BaseModel):
 
 
 class BarrierlessPathPointBlock(BaseModel):
-    """One point of the path of a variational rate: its place along the path and the value of the coordinate there."""
+    """One point of the path of a variational rate: its place along the path, the value of the coordinate there and
+    the calculation of that point (its public ref, readable on the calculations read)."""
 
     ordinal: int
     coordinate_angstrom: float
+    calculation_ref: str
 
 
 class BarrierlessTreatmentBlock(BaseModel):

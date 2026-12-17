@@ -317,7 +317,7 @@ class Settings(BaseSettings):
     # Seconds the scripted fake reviewer waits per step (DEPLOYMENT_MODE=local only).
     llm_precheck_fake_step_delay_seconds: float = 1.0
     # Reviewer reference_enthalpy tool: path of an operator-supplied CSV of reference enthalpies, used for comparison
-    # only and never shipped with TCKDB. Both settings must be set; either unset makes the tool report not_available.
+    # only and never shipped with TCKDB. Set both, or the reviewer is not offered the tool.
     reference_enthalpy_table_path: str | None = None
     # Label the tool cites for that table, e.g. "ATcT ver. 1.228".
     reference_enthalpy_table_source: str | None = None

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { Link } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { cancelJob, getJob, jobQueryKey, submissionJobsKey } from "../api/machineReviewJobsApi"
 import { fetchMachineReviewInspection, inspectionQueryKey } from "../api/machineReviewInspection"
@@ -175,6 +176,12 @@ export function MachineReviewJobProgress({
                                 )
                             })}
                         </ol>
+                    )}
+
+                    {isAdmin && (
+                        <p>
+                            <Link to={`/admin/machine-review-jobs/${jobId}`}>See what each step asked and returned</Link>
+                        </p>
                     )}
 
                     {open && (

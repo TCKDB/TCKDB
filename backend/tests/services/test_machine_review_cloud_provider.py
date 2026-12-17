@@ -172,6 +172,13 @@ def test_the_prompt_and_the_context_actually_reach_the_client():
     assert call["model"] == "fixture-model-v1"
 
 
+def test_the_system_prompt_names_no_agent_tool():
+    client = RecordedClient(recorded_reply())
+    build(client).review_submission(a_context())
+    system = client.calls[0]["system"]
+    assert not any(name in system for name in ("get_record", "search_guidance", "reference_enthalpy"))
+
+
 def test_limits_are_passed_through_not_silently_defaulted():
     client = RecordedClient(recorded_reply())
 

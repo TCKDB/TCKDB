@@ -116,8 +116,8 @@ returns the single value that matches the species.
 
 | Variable | Value | Why |
 |---|---|---|
-| `REFERENCE_ENTHALPY_TABLE_PATH` | Absolute path of a CSV on the host, readable by the process that runs the machine-review worker | Unset, or a missing or unreadable file, makes the tool answer `not_available`. Nothing else changes. |
-| `REFERENCE_ENTHALPY_TABLE_SOURCE` | The label the tool cites, for example `ATcT ver. 1.228` | The file carries no version, so the label comes from here. Unset makes the tool answer `not_available`. |
+| `REFERENCE_ENTHALPY_TABLE_PATH` | Absolute path of a CSV on the host, readable by the process that runs the machine-review worker | Unset, and the reviewer is not offered the tool. A missing or unreadable file makes the tool answer `not_available`. Nothing else changes. |
+| `REFERENCE_ENTHALPY_TABLE_SOURCE` | The label the tool cites, for example `ATcT ver. 1.228` | The file carries no version, so the label comes from here. Unset, and the reviewer is not offered the tool. |
 | `REFERENCE_ENTHALPY_UNCERTAINTY_KIND` | Optional. What the table's uncertainty is, for example `95% confidence limit` (ATcT states its uncertainties this way) | Shown on the reference as `uncertainty_kind`, so a difference in units of `u` reads as a fraction of that interval and not as a number of standard deviations. Unset shows nothing extra. |
 
 The CSV header is exactly `atct_id,name,formula,smiles,dfh_0k,dfh_298k,uncertainty,units,molar_mass`. A row is used when
@@ -141,6 +141,15 @@ changes. The settings must be set in the worker's environment. When the API cont
 with `backend/scripts/ops/tckdb_deploy.sh`, mount the file with
 `TCKDB_READONLY_MOUNTS=/srv/tckdb/reference/table.csv:/reference/table.csv` and set
 `REFERENCE_ENTHALPY_TABLE_PATH=/reference/table.csv`.
+
+### Optional: keep what each review step asked and returned
+
+| Variable | Value | Why |
+|---|---|---|
+| `LLM_PRECHECK_STORE_FULL_CONTEXT` | `true` to keep, `false` (the default) to drop | Keeps each model turn's messages and each tool call's arguments and result with the review job. Only administrators can read them: `GET /api/v1/admin/machine-review/jobs/{job_id}` and the page `/admin/machine-review-jobs/{job_id}`. Curators and the public never receive them. Left off, the page says the instance does not keep review details. |
+
+A reference-enthalpy result kept this way holds the one reference value the tool cited for that run, never the table.
+Turning the setting on affects reviews that run afterwards; steps already recorded stay without details.
 
 ## Trusted proxy header
 

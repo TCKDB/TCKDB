@@ -441,3 +441,47 @@ def test_a_payload_marked_truncated_by_the_provider_is_reported_truncated():
     outcome = _reference_call(_referenced(lambda record_type, record_ref: ("ok", payload)))
     assert outcome.status_code == "truncated"
     assert json.loads(outcome.content)["records_omitted"] == 4
+
+
+# --- the instructions the agent loop adds to its system message --------------------------------------
+
+_TOOL_NAMES = ("get_record", "search_guidance", "reference_enthalpy")
+
+
+def _instructed_registry(*, guidance: bool, reference: bool) -> ToolRegistry:
+    from app.services.machine_review.agent.guidance import GuidanceEntry, GuidanceIndex
+
+    index = GuidanceIndex([GuidanceEntry(source_key="k", kind="check", title="t", text="x")]) if guidance else None
+    provider = (lambda record_type, record_ref: ("ok", {})) if reference else None
+    return ToolRegistry(frozenset(), {}, guidance=index, reference_enthalpy=provider)
+
+
+@pytest.mark.parametrize("guidance", [False, True])
+@pytest.mark.parametrize("reference", [False, True])
+def test_the_instructions_name_exactly_the_offered_tools_in_order(guidance, reference):
+    registry = _instructed_registry(guidance=guidance, reference=reference)
+    text = registry.instructions()
+    offered = [schema["function"]["name"] for schema in registry.schemas()]
+    positions = {name: text.find(name) for name in _TOOL_NAMES if name in text}
+    assert sorted(positions, key=positions.get) == offered
+    assert text.isascii()
+    assert all((name in text) == (registry.known_name(name) is not None) for name in _TOOL_NAMES)
+
+
+def test_the_reference_enthalpy_line_says_when_to_call_it_and_what_to_cite():
+    text = _instructed_registry(guidance=False, reference=True).instructions()
+    line = next(part for part in text.splitlines() if "reference_enthalpy" in part)
+    for word in ("thermo", "once", "source", "kJ/mol", "in u", "not comparable", "not_available"):
+        assert word in line
+
+
+def test_the_get_record_line_is_for_records_missing_from_the_pack():
+    text = _instructed_registry(guidance=False, reference=False).instructions()
+    line = next(part for part in text.splitlines() if "get_record" in part)
+    assert "missing" in line and "records" in line
+
+
+def test_the_search_guidance_line_ties_retrieval_sources_to_what_a_search_returned():
+    text = _instructed_registry(guidance=True, reference=False).instructions()
+    line = next(part for part in text.splitlines() if "search_guidance" in part)
+    assert "retrieval_sources" in line and "source_key" in line

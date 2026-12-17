@@ -48,7 +48,8 @@
 .admin-lede a:focus-visible,
 .admin-hint a:focus-visible,
 .admin-resolve textarea:focus-visible,
-.admin-page summary:focus-visible {
+.admin-page summary:focus-visible,
+.json-block:focus-visible {
     outline: 3px solid var(--focus-ring);
     outline-offset: 3px;
 }
@@ -621,6 +622,40 @@
 .machine-review-steps {
     margin: var(--s-2) 0;
     padding-left: var(--s-5);
+}
+
+/* One tool call of a review with what it was asked and what came back. */
+.machine-review-steps-detail {
+    list-style: none;
+    padding-left: 0;
+}
+
+.machine-review-tool-step .disclosure-body {
+    padding: var(--s-2);
+}
+
+.machine-review-steps-detail > li {
+    margin: var(--s-2) 0;
+}
+
+.machine-review-tool-step h2 {
+    margin: 0 0 var(--s-1);
+    font-size: 1.17em;
+}
+
+.machine-review-tool-step h3 {
+    margin: var(--s-2) 0 var(--s-1);
+    font-size: 1em;
+}
+
+.json-block {
+    margin: 0;
+    padding: 0;
+    max-height: 24rem;
+    overflow: auto;
+    font: var(--type-note-font);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .machine-review-result h3 {

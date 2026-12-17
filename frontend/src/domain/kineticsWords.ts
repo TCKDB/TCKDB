@@ -36,6 +36,36 @@ const DEGENERACY_WORDS: Readonly<Record<string, string>> = {
     unknown: "Not stated",
 }
 
+/** How a rate was obtained, by the API's `rate_treatment` code. */
+const RATE_TREATMENT_WORDS: Readonly<Record<string, string>> = {
+    vrc_tst: "variable-reaction-coordinate transition state theory (VRC-TST)",
+    variational_tst_scan: "variational transition state theory along a scanned path",
+    phase_space_theory: "phase space theory",
+    capture: "capture theory",
+    inverse_laplace_transform: "inverse Laplace transform of a high-pressure-limit rate",
+    rrkm: "RRKM theory",
+    variational_tst: "variational transition state theory",
+}
+
+const CAPTURE_MODEL_WORDS: Readonly<Record<string, string>> = {
+    langevin: "Langevin",
+    su_chesnavich: "Su-Chesnavich",
+    average_dipole_orientation: "average dipole orientation",
+}
+
+const PST_TST_LEVEL_WORDS: Readonly<Record<string, string>> = {
+    ej: "E and J resolved",
+    e: "E resolved",
+    t: "canonical (T)",
+    j0: "J = 0",
+}
+
+const PREFACTOR_SOURCE_WORDS: Readonly<Record<string, string>> = {
+    computed: "computed",
+    literature: "from the literature",
+    estimated: "estimated",
+}
+
 const lookup = (table: Readonly<Record<string, string>>, code: string): string | null => (Object.hasOwn(table, code) ? table[code] : null)
 
 export const modelKindWord = (code: string) => lookup(MODEL_KIND_WORDS, code)
@@ -60,3 +90,7 @@ export function aUnitsWord(code: string | null | undefined): string {
 
 export const pressureContextWord = (code: string) => lookup(PRESSURE_CONTEXT_WORDS, code)
 export const degeneracyWord = (code: string) => lookup(DEGENERACY_WORDS, code)
+export const rateTreatmentWord = (code: string) => lookup(RATE_TREATMENT_WORDS, code)
+export const captureModelWord = (code: string) => lookup(CAPTURE_MODEL_WORDS, code)
+export const pstTstLevelWord = (code: string) => lookup(PST_TST_LEVEL_WORDS, code)
+export const prefactorSourceWord = (code: string) => lookup(PREFACTOR_SOURCE_WORDS, code)

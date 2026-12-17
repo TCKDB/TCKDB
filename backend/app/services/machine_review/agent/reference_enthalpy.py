@@ -242,6 +242,20 @@ def reference_enthalpy_payload(
     return STATUS_OK, payload
 
 
+def _setting(settings_obj: Any, name: str) -> str:
+    return (getattr(settings_obj, name, None) or "").strip()
+
+
+def reference_enthalpy_configured(settings_obj: Any) -> bool:
+    """Whether the operator set both the table path and the source label.
+
+    The reviewer is offered the ``reference_enthalpy`` tool only then. Whether the file can be read is checked per call.
+    """
+    return bool(_setting(settings_obj, "reference_enthalpy_table_path")) and bool(
+        _setting(settings_obj, "reference_enthalpy_table_source")
+    )
+
+
 def make_reference_enthalpy_provider(
     session_factory: Callable[[], Session],
     settings_obj: Any,
@@ -250,13 +264,14 @@ def make_reference_enthalpy_provider(
     """The provider a :class:`~app.services.machine_review.agent.tools.ToolRegistry` calls for ``reference_enthalpy``.
 
     Each call reads the configured table (parsed once per file version), opens one short read session and rolls it back
-    before returning, so no session is held across a model call. With the path or the source label unset, or the file
-    unreadable, the result is ``not_available`` with a fixed reason.
+    before returning, so no session is held across a model call. With the file unreadable, or the path or the source
+    label unset, the result is ``not_available`` with a fixed reason; the worker offers the tool only when
+    :func:`reference_enthalpy_configured` holds.
     """
 
     def provide(record_type: str, record_ref: str) -> tuple[str, dict[str, Any]]:
-        source = (getattr(settings_obj, "reference_enthalpy_table_source", None) or "").strip()
-        uncertainty_kind = (getattr(settings_obj, "reference_enthalpy_uncertainty_kind", None) or "").strip() or None
+        source = _setting(settings_obj, "reference_enthalpy_table_source")
+        uncertainty_kind = _setting(settings_obj, "reference_enthalpy_uncertainty_kind") or None
         table, reason = load_reference_table(getattr(settings_obj, "reference_enthalpy_table_path", None))
         if table is None:
             return _unavailable(reason or REASON_NOT_CONFIGURED)
@@ -288,5 +303,6 @@ __all__ = [
     "STATUS_NOT_AVAILABLE",
     "STATUS_OK",
     "make_reference_enthalpy_provider",
+    "reference_enthalpy_configured",
     "reference_enthalpy_payload",
 ]

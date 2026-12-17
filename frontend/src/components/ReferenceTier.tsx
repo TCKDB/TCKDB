@@ -30,9 +30,11 @@ export function ReferenceChip({ reportedAs, evidenceBasis }: { reportedAs?: stri
 }
 
 /** One reference item in the section's own card shape, headed by its own numbering and never by a review status. */
-export function ReferenceCard({ id, heading, facts, license, children }: {
+export function ReferenceCard({ id, heading, marker, facts, license, children }: {
     id: string
     heading: string
+    /** A short mark after the heading, for what the heading alone does not say. */
+    marker?: ReactNode
     facts: { reported_as: string; evidence_basis: string }
     license?: RecordLicense | null
     children: ReactNode
@@ -40,7 +42,7 @@ export function ReferenceCard({ id, heading, facts, license, children }: {
     return (
         <article className="science-record card reference-card" aria-labelledby={id}>
             <div className="science-record-heading">
-                <h4 id={id}>{heading}</h4>
+                <h4 id={id}>{heading}{marker}</h4>
                 <ReferenceChip reportedAs={facts.reported_as} evidenceBasis={facts.evidence_basis} />
                 <LicenceLabel license={license} />
             </div>

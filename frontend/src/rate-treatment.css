@@ -1,0 +1,31 @@
+.rate-treatment-summary {
+    margin: 0;
+}
+
+.rate-treatment-details {
+    margin: 0.25rem 0 0;
+    padding-left: 1.25rem;
+}
+
+.rate-treatment .disclosure {
+    margin-top: 0.5rem;
+}
+
+.rate-treatment-points th,
+.rate-treatment-points td {
+    text-align: left;
+}
+
+.barrierless-marker {
+    margin-left: 0.5rem;
+    vertical-align: middle;
+}
+
+/* The expanded table must not stretch the other facts of the grid row it sits in. */
+.kv-list > .rate-treatment {
+    grid-column: 1 / -1;
+}
+
+.rate-treatment-points th {
+    white-space: nowrap;
+}

@@ -16,6 +16,7 @@ from app.db.models.app_user import AppUser
 from app.db.models.machine_review_job import MachineReviewJob
 from app.db.models.submission import Submission
 from app.schemas.entities.machine_review_job import (
+    MachineReviewJobAdminDetailRead,
     MachineReviewJobCreateRequest,
     MachineReviewJobDetailRead,
     MachineReviewJobEventRead,
@@ -26,6 +27,7 @@ from app.schemas.entities.machine_review_job import (
     MachineReviewSettingsUpdate,
 )
 from app.services.machine_review import jobs
+from app.services.machine_review.job_steps import admin_job_detail
 from app.services.machine_review.switches import read_machine_review_switches, write_machine_review_switches
 
 router = APIRouter(route_class=ServerFaultRoute)
@@ -148,6 +150,24 @@ def get_settings(
 ) -> MachineReviewSettingsRead:
     """The machine-review switches and what they allow under the deployment mode (admin only)."""
     return _settings_read(session)
+
+
+@admin_router.get("/jobs/{job_id}", response_model=MachineReviewJobAdminDetailRead)
+def get_job_steps(
+    job_id: int = _JOB_ID,
+    after_seq: int = Query(default=0, ge=0),
+    session: Session = Depends(get_db),
+    _admin: AppUser = Depends(require_admin),
+) -> MachineReviewJobAdminDetailRead:
+    """One job with what each step was asked and returned, for steps after ``after_seq`` (admin only).
+
+    A step carries its stored payload only when ``LLM_PRECHECK_STORE_FULL_CONTEXT`` was on when it ran;
+    ``detail_stored`` says so per step and ``details_stored`` for the whole job. The curator poll read
+    ``GET /machine-review/jobs/{job_id}`` never carries a payload.
+    """
+    job = jobs.get_job(session, job_id)
+    base = _read(job, _usernames(session, [job]))
+    return admin_job_detail(session, job, base, after_seq=after_seq)
 
 
 @admin_router.patch("/settings", response_model=MachineReviewSettingsRead)

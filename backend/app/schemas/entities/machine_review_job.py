@@ -1,12 +1,16 @@
 """Pydantic schemas for the machine-review job routes.
 
-Reads carry codes and timings only: never a transcript, a failure detail, a
-budget, a context hash, token counts or lease state.
+The curator and poll reads carry codes and timings only: never a transcript, a
+failure detail, a budget, a context hash, token counts or lease state. Only the
+admin job read carries the per-event detail that full-context storage kept;
+even it leaves out the failure detail, budget, context hash, token counts and
+lease state.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -70,6 +74,37 @@ class MachineReviewJobDetailRead(MachineReviewJobRead):
     """A job with its progress entries after the requested ``seq``."""
 
     events: list[MachineReviewJobEventRead]
+
+
+class MachineReviewJobEventAdminRead(MachineReviewJobEventRead):
+    """A progress entry with the payload full-context storage kept for it (admin only).
+
+    ``detail_stored`` is false when no payload was kept: the entry never carries one,
+    or the instance does not store review details.
+    """
+
+    detail_stored: bool
+    detail: dict[str, Any] | None
+
+
+class MachineReviewRecordLocationRead(BaseModel):
+    """The species entry a thermo record is shown on."""
+
+    container_type: Literal["species_entry"]
+    container_ref: str
+
+
+class MachineReviewJobAdminDetailRead(MachineReviewJobRead):
+    """A job with its progress entries and their stored payloads after the requested ``seq`` (admin only).
+
+    ``details_stored`` is true when any entry of the whole job kept a payload, whatever ``after_seq`` cut away.
+    ``record_locations`` maps each thermo ``public_ref`` a ``reference_enthalpy`` result names to the species entry
+    it is shown on, so a client can link it.
+    """
+
+    events: list[MachineReviewJobEventAdminRead]
+    details_stored: bool
+    record_locations: dict[str, MachineReviewRecordLocationRead]
 
 
 class MachineReviewProviderRead(BaseModel):
