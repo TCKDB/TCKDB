@@ -137,7 +137,10 @@ Keep the file outside the repository checkout and out of any image; mount it rea
 container that runs the machine-review worker and point `REFERENCE_ENTHALPY_TABLE_PATH` at the mounted path. Only the
 machine-review worker loads the table (`make_reference_enthalpy_provider`); the API process never reads it, so it needs
 no mount unless the worker runs inside the API container. The worker reads the file again when its modification time
-changes. The settings must be set in the worker's environment.
+changes. The settings must be set in the worker's environment. When the API container runs the worker and is deployed
+with `backend/scripts/ops/tckdb_deploy.sh`, mount the file with
+`TCKDB_READONLY_MOUNTS=/srv/tckdb/reference/table.csv:/reference/table.csv` and set
+`REFERENCE_ENTHALPY_TABLE_PATH=/reference/table.csv`.
 
 ## Trusted proxy header
 
