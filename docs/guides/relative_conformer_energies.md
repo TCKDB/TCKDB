@@ -24,6 +24,12 @@ and so does `certificate: "none"`.
 ## Reading the answer
 
 - `members` is ordered by conformer ref. **The order is not a ranking** and there is no rank field.
+- A group made only of constrained optimisations (the points along a reaction path, a frozen bond) is not a conformer
+  of the molecule, so it is not a member and does not count toward the population bound. `constrained_groups_omitted`
+  says how many were left out and the manifest lists their refs. A conformer you name as the reference, or in
+  `member_refs`, is always compared. The conformer search (`/scientific/conformers/search`) and the species and
+  reaction reads leave such groups out the same way and carry the same count; `include_constrained=true` on the search
+  lists them, and a group named by its own ref (`/scientific/conformer-groups/{ref}`) is always readable.
 - `status` is `reference`, `present`, `absent` or `unresolved`. An absent conformer has a coded `absent_reason` and
   `null` numbers. **Missing is never zero.**
 - Two stored values for one conformer that disagree are `unresolved` (`repeat_values_disagree`) with both values listed;

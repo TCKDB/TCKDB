@@ -18461,6 +18461,11 @@
             "title": "Include",
             "type": "array"
           },
+          "include_constrained": {
+            "default": false,
+            "title": "Include Constrained",
+            "type": "boolean"
+          },
           "include_deprecated": {
             "default": false,
             "title": "Include Deprecated",
@@ -50614,6 +50619,11 @@
             "title": "Conformer Groups",
             "type": "array"
           },
+          "constrained_groups_omitted": {
+            "default": 0,
+            "title": "Constrained Groups Omitted",
+            "type": "integer"
+          },
           "participant_index": {
             "title": "Participant Index",
             "type": "integer"
@@ -55651,6 +55661,11 @@
             "title": "Comparison Version",
             "type": "integer"
           },
+          "constrained_groups_omitted": {
+            "default": 0,
+            "title": "Constrained Groups Omitted",
+            "type": "integer"
+          },
           "coverage_requirement": {
             "$ref": "#/components/schemas/CoverageRequirement-Output"
           },
@@ -55981,6 +55996,11 @@
             },
             "title": "Cohorts",
             "type": "array"
+          },
+          "constrained_groups_omitted": {
+            "default": 0,
+            "title": "Constrained Groups Omitted",
+            "type": "integer"
           },
           "coverage": {
             "additionalProperties": true,
@@ -62008,6 +62028,11 @@
       "ScientificConformersSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/conformers/search.\n\nRecords are at the conformer-group grain — one record per\nmatching ``conformer_group`` row.",
         "properties": {
+          "constrained_groups_omitted": {
+            "default": 0,
+            "title": "Constrained Groups Omitted",
+            "type": "integer"
+          },
           "license_notices": {
             "anyOf": [
               {
@@ -68927,6 +68952,11 @@
             "title": "Conformer Observation Count",
             "type": "integer"
           },
+          "constrained_groups_omitted": {
+            "default": 0,
+            "title": "Constrained Groups Omitted",
+            "type": "integer"
+          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/ConformerGroupSummaryRead"
@@ -68956,6 +68986,11 @@
           },
           "conformer_observation_count": {
             "title": "Conformer Observation Count",
+            "type": "integer"
+          },
+          "constrained_groups_omitted": {
+            "default": 0,
+            "title": "Constrained Groups Omitted",
             "type": "integer"
           }
         },
@@ -69599,6 +69634,17 @@
       "SpeciesEntrySectionRefs": {
         "description": "The records of one section of an entry, named by public ref, when an ``include=`` token asks for them.",
         "properties": {
+          "constrained_groups_omitted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Constrained Groups Omitted"
+          },
           "refs": {
             "items": {
               "type": "string"
@@ -117996,6 +118042,18 @@
             }
           },
           {
+            "description": "List the groups made only of constrained optimisations (such as the points along a reaction path), which are left out by default and counted in ``constrained_groups_omitted``.",
+            "in": "query",
+            "name": "include_constrained",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "List the groups made only of constrained optimisations (such as the points along a reaction path), which are left out by default and counted in ``constrained_groups_omitted``.",
+              "title": "Include Constrained",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "query",
             "name": "scientific_origin",
             "required": false,
@@ -139627,7 +139685,7 @@
     },
     "/api/v1/species-entries/{entry_id}/conformer-groups": {
       "get": {
-        "description": "List conformer groups (basins) for a species entry, basin-first.\n\nReturns group summaries with per-group observation counts and total counts\naggregated in a single subquery join to avoid N+1 queries. Observations are\nnot inlined here — drill into a specific group for detail.",
+        "description": "List conformer groups (basins) for a species entry, basin-first.\n\nGroups made only of constrained optimisations (the points along a reaction path) are not conformers: they are left\nout and counted in ``constrained_groups_omitted``; each is still served by its own id.\n\nReturns group summaries with per-group observation counts and total counts\naggregated in a single subquery join to avoid N+1 queries. Observations are\nnot inlined here — drill into a specific group for detail.",
         "operationId": "list_conformer_groups_for_entry_api_v1_species_entries__entry_id__conformer_groups_get",
         "parameters": [
           {

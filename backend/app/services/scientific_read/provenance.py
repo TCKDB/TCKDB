@@ -78,6 +78,7 @@ from app.schemas.reads.scientific_provenance import (
     TransitionStateDependency,
     TransitionStateInFull,
 )
+from app.services.conformer_basin_store import constrained_only_group_ids
 from app.services.scientific_read import levels_of_theory
 from app.services.scientific_read.calculations import (
     _TRUST_EAGER_LOADS as _CALCULATION_TRUST_EAGER_LOADS,
@@ -1062,6 +1063,9 @@ def _build_conformers_section(
     # applies at group grain too (rejected groups disappear from /full
     # by default, matching the rest of the scientific surface).
     all_group_ids = [g.id for g in cg_rows]
+    # A group made only of constrained optimisations (the points along a reaction path) is not a conformer of the
+    # participant: it is left out of the participant's groups and counted apart.
+    constrained_groups = constrained_only_group_ids(session, all_group_ids)
     cg_badges = (
         fetch_review_badges(
             session,
@@ -1083,9 +1087,13 @@ def _build_conformers_section(
         if se_badge.status not in visible_review_statuses:
             continue
         items: list[ReactionFullConformerGroupItem] = []
+        omitted = 0
         for cg in groups_by_entry.get(row.entry_id, []):
             cg_badge = cg_badges[cg.id]
             if cg_badge.status not in visible_review_statuses:
+                continue
+            if cg.id in constrained_groups:
+                omitted += 1
                 continue
             full_record = build_group_record(
                 session,
@@ -1115,6 +1123,7 @@ def _build_conformers_section(
                 role=row.role,
                 participant_index=row.participant_index,
                 conformer_groups=items,
+                constrained_groups_omitted=omitted,
             )
         )
     return out

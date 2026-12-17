@@ -248,6 +248,10 @@ class RelativeConformerEnergyResponse(ScientificResponse):
     level: RelativeEnergyLevelBlock
     reference: RelativeEnergyReference
     members: list[RelativeEnergyMember]
+    #: How many conformer groups made only of constrained optimisations (the points along a reaction path) the entry
+    #: holds and the comparison leaves out: they are not conformers of the molecule, so they are not members.
+    #: ``0`` when the request names its members, and the reference is never counted.
+    constrained_groups_omitted: int = 0
     coverage: dict[str, Any]
     unresolved: list[dict[str, Any]]
     cohorts: list[dict[str, Any]]
@@ -492,6 +496,9 @@ class RelativeConformerEnergyCompareResponse(ScientificResponse):
     )
     reference_conformer: RelativeEnergyCompareReferenceConformer
     pairs: list[RelativeEnergyComparePair]
+    #: How many conformer groups made only of constrained optimisations (the points along a reaction path) the entry
+    #: holds and both runs leave out of the population.
+    constrained_groups_omitted: int = 0
     candidate: dict[str, Any]
     reference: dict[str, Any]
     claims: RelativeEnergyCompareClaims

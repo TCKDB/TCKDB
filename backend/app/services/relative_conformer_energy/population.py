@@ -20,6 +20,7 @@ from app.api.errors import NotFoundError, not_found
 from app.db.models.common import RecordReviewStatus, StructureDeterminationTargetKind, SubmissionRecordType
 from app.db.models.species import ConformerGroup, ConformerObservation
 from app.db.models.structure_determination import StructureDetermination
+from app.services.conformer_basin_store import constrained_only_group_ids
 from app.services.relative_conformer_energy.bounds import check_members
 from app.services.relative_conformer_energy.models import (
     GROUP_BELOW_REVIEW_FLOOR,
@@ -53,6 +54,10 @@ class Population:
         deprecated (terminal, not a floor), for groups not already in ``floor_excluded_refs``.
     :param determination_refs: The ``sdet_`` refs to assess: basin determinations of a compared, in-floor group
         whose observation the profile shows and the floor admits. Sorted.
+    :param constrained_omitted_refs: Groups the profile shows that are made only of constrained optimisations (the
+        points along a reaction path), which are not conformers of the molecule: they are not members, whatever their
+        determinations. Empty when the caller named its members (``wanted_refs``), and the reference is never one.
+        Sorted.
     """
 
     group_refs: tuple[str, ...]
@@ -60,6 +65,7 @@ class Population:
     floor_excluded_refs: frozenset[str]
     terminal_excluded_refs: frozenset[str]
     determination_refs: tuple[str, ...]
+    constrained_omitted_refs: tuple[str, ...] = ()
 
 
 def profile_statuses() -> frozenset[RecordReviewStatus]:
@@ -100,6 +106,14 @@ def scan_population(session: Session, *, entry_id: int, request: RelativeEnergyR
     )
     shown = {r.id: r.public_ref for r in rows if badges[r.id].status in profile}
     wanted = request.wanted_refs
+    constrained_omitted: tuple[str, ...] = ()
+    if wanted is None:
+        # A group made only of constrained optimisations is not a conformer: it is no member, so it does not count
+        # toward the population bound either. The reference is named by the caller, so it stays.
+        constrained = constrained_only_group_ids(session, set(shown))
+        left_out = {i for i in constrained if shown[i] != request.reference_conformer_ref}
+        constrained_omitted = tuple(sorted(shown[i] for i in left_out))
+        shown = {i: ref for i, ref in shown.items() if i not in left_out}
     if wanted is not None:
         missing = sorted(wanted - set(shown.values()))
         if missing:
@@ -169,4 +183,5 @@ def scan_population(session: Session, *, entry_id: int, request: RelativeEnergyR
         floor_excluded_refs=frozenset(floor_held),
         terminal_excluded_refs=frozenset(terminal_held - floor_held),
         determination_refs=tuple(sorted(determinations)),
+        constrained_omitted_refs=constrained_omitted,
     )

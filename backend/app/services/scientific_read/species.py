@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Any
 
 from rdkit import Chem, RDLogger
@@ -77,6 +78,7 @@ from app.schemas.reads.scientific_structure_search import (
     StructureQueryKind,
     StructureSearchMode,
 )
+from app.services.conformer_basin_store import constrained_only_group_ids
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.calculation_provenance_filters import (
     apply_calculation_provenance_filter,
@@ -1706,8 +1708,9 @@ def _build_page_records(
         record_type=SubmissionRecordType.species_entry,
         record_ids=[entry.id for entry in entries],
     )
-    availability_per_entry = _compute_availability(session, entries)
-    section_refs = _compute_section_refs(session, entries, includes)
+    conformer_groups = _listed_conformer_groups(session, [e.id for e in entries])
+    availability_per_entry = _compute_availability(session, entries, conformer_groups)
+    section_refs = _compute_section_refs(session, entries, includes, conformer_groups)
 
     records: list[SpeciesScientificRecord] = []
     for species_id in page_species_ids:
@@ -1770,8 +1773,45 @@ def _within_review_floor(stmt: Any, model: Any, record_type: Any) -> Any:
     return where_visible(stmt, withdrawn_free_predicate(model.id, record_type, profile=profile))
 
 
+@dataclass(frozen=True)
+class _ListedConformerGroups:
+    """The conformer groups the species search lists for each entry, and how many it leaves out.
+
+    A group made only of constrained optimisations (the points along a reaction path) is not a conformer of the
+    molecule: it is neither listed nor counted as having conformers, and ``omitted`` says how many were left out. Both
+    follow the read profile's floor, like every other section of the entry.
+    """
+
+    refs: dict[int, list[str]]
+    omitted: dict[int, int]
+
+
+def _listed_conformer_groups(session: Session, entry_ids: list[int]) -> _ListedConformerGroups:
+    """One select of the entries' visible groups and one statement judging which are constrained-only."""
+    if not entry_ids:
+        return _ListedConformerGroups({}, {})
+    rows = session.execute(
+        _within_review_floor(
+            select(ConformerGroup.species_entry_id, ConformerGroup.id, ConformerGroup.public_ref)
+            .where(ConformerGroup.species_entry_id.in_(entry_ids))
+            .order_by(ConformerGroup.id),
+            ConformerGroup,
+            SubmissionRecordType.conformer_group,
+        )
+    ).all()
+    constrained = constrained_only_group_ids(session, {row.id for row in rows})
+    refs: dict[int, list[str]] = {}
+    omitted: dict[int, int] = {}
+    for row in rows:
+        if row.id in constrained:
+            omitted[row.species_entry_id] = omitted.get(row.species_entry_id, 0) + 1
+        else:
+            refs.setdefault(row.species_entry_id, []).append(row.public_ref)
+    return _ListedConformerGroups(refs, omitted)
+
+
 def _compute_availability(
-    session: Session, entries: list[SpeciesEntry]
+    session: Session, entries: list[SpeciesEntry], conformer_groups: _ListedConformerGroups
 ) -> dict[int, SpeciesEntryAvailability]:
     """Bulk-compute availability flags + counts for a list of species entries."""
     if not entries:
@@ -1805,16 +1845,6 @@ def _compute_availability(
             )
         ).all()
     )
-    conformer_ids = set(
-        session.scalars(
-            _within_review_floor(
-                select(ConformerGroup.species_entry_id).where(ConformerGroup.species_entry_id.in_(entry_ids)),
-                ConformerGroup,
-                SubmissionRecordType.conformer_group,
-            )
-        ).all()
-    )
-
     calc_counts: dict[int, int] = dict.fromkeys(entry_ids, 0)
     for entry_id, count in session.execute(
         _within_review_floor(
@@ -1832,7 +1862,7 @@ def _compute_availability(
             has_thermo=e.id in thermo_ids,
             has_statmech=e.id in statmech_ids,
             has_transport=e.id in transport_ids,
-            has_conformers=e.id in conformer_ids,
+            has_conformers=bool(conformer_groups.refs.get(e.id)),
             calculation_count=calc_counts.get(e.id, 0),
         )
         for e in entries
@@ -1844,7 +1874,6 @@ _SECTION_MODELS: dict[str, tuple[Any, SubmissionRecordType]] = {
     "thermo": (Thermo, SubmissionRecordType.thermo),
     "statmech": (Statmech, SubmissionRecordType.statmech),
     "transport": (Transport, SubmissionRecordType.transport),
-    "conformers": (ConformerGroup, SubmissionRecordType.conformer_group),
 }
 
 
@@ -1852,6 +1881,7 @@ def _compute_section_refs(
     session: Session,
     entries: list[SpeciesEntry],
     includes: set[str],
+    conformer_groups: _ListedConformerGroups,
 ) -> dict[int, dict[str, SpeciesEntrySectionRefs]]:
     """Bulk-fetch the public refs per entry for any include= sections requested."""
     if not entries or not includes:
@@ -1876,6 +1906,13 @@ def _compute_section_refs(
             per_entry[eid].append(ref)
         for eid, refs in per_entry.items():
             result[eid][token] = SpeciesEntrySectionRefs(refs=refs)
+
+    if "conformers" in includes:
+        for eid in entry_ids:
+            result[eid]["conformers"] = SpeciesEntrySectionRefs(
+                refs=conformer_groups.refs.get(eid, []),
+                constrained_groups_omitted=conformer_groups.omitted.get(eid, 0),
+            )
 
     # include=review gates nothing here: every entry already carries a RecordReviewBadge.
     return result

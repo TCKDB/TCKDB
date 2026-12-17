@@ -960,3 +960,141 @@ def test_the_recompute_takes_a_constrained_optimisation_out_of_a_basin_it_was_ch
             assert session.get(ConformerGroup, minimum_group).representative_observation_id == observation_of["min"]
         finally:
             session.rollback()
+
+
+def _entry_group_ids(session: Session, observation_of: dict[str, int]) -> dict[str, int]:
+    session.expire_all()
+    return {name: session.get(ConformerObservation, oid).conformer_group_id for name, oid in observation_of.items()}
+
+
+def test_constrained_only_groups_are_the_path_point_groups_and_not_the_minimums(db_conn) -> None:
+    from app.services.conformer_basin_store import constrained_only_group_ids
+
+    with Session(db_conn) as session:
+        session.begin()
+        try:
+            observation_of = deposit_observations(session, _CH4, [ch4_minimum(), *_path_points()])
+            group_of = _entry_group_ids(session, observation_of)
+            found = constrained_only_group_ids(session, set(group_of.values()))
+            assert found == {g for name, g in group_of.items() if name != "min"}
+            assert group_of["min"] not in found
+        finally:
+            session.rollback()
+
+
+def test_a_refined_point_is_not_constrained_only(db_conn) -> None:
+    """The primary is the end of the ``optimized_from`` chain, the judgement the isolation rule makes."""
+    from app.services.conformer_basin_store import constrained_only_group_ids
+
+    with Session(db_conn) as session:
+        session.begin()
+        try:
+            # a constrained optimisation followed by an unconstrained one of the same observation: the refinement is
+            # the primary, so the observation is not isolated and its group is listed
+            structure = ch4_stretched("pt", 2.0)
+            observation_of = deposit_observations(session, _CH4, [structure])
+            calc_id = session.execute(
+                text("SELECT id FROM calculation WHERE conformer_observation_id = :o"), {"o": observation_of["pt"]}
+            ).scalar_one()
+            refinement = session.execute(
+                text(
+                    "INSERT INTO calculation (type, conformer_observation_id, species_entry_id, software_release_id, "
+                    "lot_id, created_by) "
+                    "SELECT 'opt', conformer_observation_id, species_entry_id, software_release_id, lot_id, "
+                    "created_by FROM calculation WHERE id = :c RETURNING id"
+                ),
+                {"c": calc_id},
+            ).scalar_one()
+            session.execute(
+                text(
+                    "INSERT INTO calculation_dependency (parent_calculation_id, child_calculation_id, dependency_role) "
+                    "VALUES (:p, :c, 'optimized_from')"
+                ),
+                {"p": calc_id, "c": refinement},
+            )
+            group_id = _entry_group_ids(session, observation_of)["pt"]
+            assert constrained_only_group_ids(session, {group_id}) == set()
+        finally:
+            session.rollback()
+
+
+def test_a_group_the_rule_cannot_judge_stays_listed(db_conn) -> None:
+    """Mixed, empty and undeterminable groups are never constrained-only."""
+    from app.services.conformer_basin_store import constrained_only_group_ids
+
+    with Session(db_conn) as session:
+        session.begin()
+        try:
+            observation_of = deposit_observations(
+                session, _CH4, [ch4_minimum(), ch4_stretched("a", 2.0), ch4_stretched("b", 2.4)]
+            )
+            group_of = _entry_group_ids(session, observation_of)
+            assert constrained_only_group_ids(session, set(group_of.values())) == {group_of["a"], group_of["b"]}
+
+            # an observation with no geometry-carrying calculation is judged unconstrained
+            calc_ids = session.execute(
+                text("SELECT id FROM calculation WHERE conformer_observation_id = :o"), {"o": observation_of["b"]}
+            ).scalars().all()
+            session.execute(
+                text("DELETE FROM calculation_output_geometry WHERE calculation_id = ANY(:c)"), {"c": list(calc_ids)}
+            )
+            session.execute(
+                text("DELETE FROM calculation_input_geometry WHERE calculation_id = ANY(:c)"), {"c": list(calc_ids)}
+            )
+            assert constrained_only_group_ids(session, set(group_of.values())) == {group_of["a"]}
+
+            # one constrained and one unconstrained observation in one group: mixed, so listed; "a" leaves an empty group
+            session.execute(
+                text("UPDATE conformer_observation SET conformer_group_id = :g WHERE id = :o"),
+                {"g": group_of["min"], "o": observation_of["a"]},
+            )
+            session.expire_all()
+            assert constrained_only_group_ids(session, set(group_of.values())) == set()
+            assert session.scalar(
+                text("SELECT count(*) FROM conformer_observation WHERE conformer_group_id = :g"), {"g": group_of["a"]}
+            ) == 0
+        finally:
+            session.rollback()
+
+
+def test_isolated_group_ids_is_the_predicate_over_the_entrys_groups(db_conn) -> None:
+    from app.services.conformer_basin_store import constrained_only_group_ids, isolated_group_ids
+
+    with Session(db_conn) as session:
+        session.begin()
+        try:
+            observation_of = deposit_observations(session, _CH4, [ch4_minimum(), *_path_points()])
+            group_of = _entry_group_ids(session, observation_of)
+            entry_id = session.get(ConformerGroup, group_of["min"]).species_entry_id
+            assert isolated_group_ids(session, entry_id) == constrained_only_group_ids(session, set(group_of.values()))
+        finally:
+            session.rollback()
+
+
+def test_the_predicate_is_one_statement_whatever_the_number_of_groups_and_none_for_no_groups(db_conn) -> None:
+    from sqlalchemy import event
+
+    from app.services.conformer_basin_store import constrained_only_group_ids
+
+    with Session(db_conn) as session:
+        session.begin()
+        try:
+            observation_of = deposit_observations(session, _CH4, [ch4_minimum(), *_path_points()])
+            group_ids = set(_entry_group_ids(session, observation_of).values())
+            statements: list[str] = []
+
+            def count(conn, cursor, statement, *_):
+                statements.append(statement)
+
+            event.listen(db_conn, "before_cursor_execute", count)
+            try:
+                assert constrained_only_group_ids(session, set()) == set()
+                assert statements == []
+                constrained_only_group_ids(session, group_ids)
+                assert len(statements) == 1
+                constrained_only_group_ids(session, set(list(group_ids)[:2]))
+                assert len(statements) == 2
+            finally:
+                event.remove(db_conn, "before_cursor_execute", count)
+        finally:
+            session.rollback()

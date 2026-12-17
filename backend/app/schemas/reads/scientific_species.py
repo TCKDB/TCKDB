@@ -309,6 +309,9 @@ class SpeciesEntrySectionRefs(BaseModel):
     """The records of one section of an entry, named by public ref, when an ``include=`` token asks for them."""
 
     refs: list[str]
+    #: Conformers section only: how many conformer groups made only of constrained optimisations (the points along a
+    #: reaction path) the section leaves out of ``refs``. Absent from the other sections.
+    constrained_groups_omitted: int | None = None
 
 
 class SpeciesEntryStereoElement(BaseModel):
