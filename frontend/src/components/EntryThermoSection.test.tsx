@@ -1355,6 +1355,16 @@ describe("EntryThermoSection: identical-value records group under one card", () 
         expect(programs(g3Row)).toContain("Arkane")
     })
 
+    it("gives every element of the page one id, the group table's rows and the member cards' headings included", async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse({ records: identicalClones() }))))
+        page()
+        await screen.findByText("3 records with identical values")
+        const ids = [...document.querySelectorAll("[id]")].map((node) => node.id)
+        expect(new Set(ids).size).toBe(ids.length)
+        expect(document.getElementById("identical-thm_g1")).not.toBeNull()
+        expect(document.getElementById("thermo-heading-thm_g1")).not.toBeNull()
+    })
+
     it("show-all is a real disclosure, closed by default, that mounts every member's own full card underneath the group card", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse({ records: identicalClones() }))))
         page()

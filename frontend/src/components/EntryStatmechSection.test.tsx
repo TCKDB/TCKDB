@@ -1142,6 +1142,19 @@ describe("EntryStatmechSection: identical-value records group under one card", (
         expect(programs(groupRow(refsTable, 1))).not.toContain("Arkane")
     })
 
+    it("gives every element of the page one id: the group table's rows, the member cards' headings and the lists beneath", async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse(identicalClones()))))
+        page()
+        await screen.findByText("3 records with identical values")
+        fireEvent.click(screen.getByText("Conformer context & review history", { selector: "summary" }))
+        await screen.findByRole("table", { name: "Conformer context and review history" })
+        const ids = [...document.querySelectorAll("[id]")].map((node) => node.id)
+        expect(new Set(ids).size).toBe(ids.length)
+        expect(document.getElementById("identical-sm_g1")).not.toBeNull()
+        expect(document.getElementById("conformer-review-sm_g1")).not.toBeNull()
+        expect(document.getElementById("statmech-heading-sm_g1")).not.toBeNull()
+    })
+
     it("show-all mounts every member's own full card, in a disclosure closed by default", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse(identicalClones()))))
         page()

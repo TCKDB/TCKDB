@@ -340,6 +340,17 @@ describe("molecule overview: all values for this molecule", () => {
         expect(within(region.querySelector("#thermo-thm_e1") as HTMLElement).getByText("−12.34")).toBeVisible()
     })
 
+    it("has the record table's toolbar, and its filters are kept in the URL under the table's own id", async () => {
+        window.history.replaceState({}, "", `/species/${speciesRef}?thermo.status=approved`)
+        server.use(http.get("/api/v1/scientific/species/search", () => HttpResponse.json(speciesPayload())), ...valueHandlers())
+        render(<App />)
+        const region = await valuesRegion()
+        // Only the approved thermo record is listed; the statmech list has its own id and is not filtered by it.
+        await waitFor(() => expect(rowIds(region)).toEqual(["thermo-thm_e1", "statmech-stm_g1"]))
+        expect(region.querySelector(".record-table-toolbar")).not.toBeNull()
+        expect(region.textContent).toMatch(/Showing 1 of 3 records/i)
+    })
+
     it("links each value to its record on its own version's page", async () => {
         await open()
         const region = await valuesRegion()
@@ -363,7 +374,6 @@ describe("molecule overview: all values for this molecule", () => {
         expect(source("statmech-stm_g1")).toHaveTextContent("ccsdt/ccpvtz // wb97xd/def2tzvp")
         expect(source("statmech-stm_g1")).toHaveTextContent("│ Gaussian")
         expect(region.querySelector("#thermo-thm_g1 .record-table-sort")).toBeNull()
-        expect(region.querySelector(".record-table-filter")).toBeNull()
         expect(within(region.querySelector("#thermo-thm_e1 th") as HTMLElement).getByText("approved")).toBeVisible()
         expect(within(region.querySelector("#thermo-thm_g1 th") as HTMLElement).getByText("not reviewed")).toBeVisible()
         for (const table of Array.from(region.querySelectorAll("table"))) {
@@ -424,7 +434,7 @@ describe("molecule overview: all values for this molecule", () => {
         expect(row.textContent).not.toContain(excitedEntryRef)
     })
 
-    it("walks later pages and groups by level or by version from the Group by control, in the page's own state", async () => {
+    it("walks later pages and groups by level or by version from the Group by control, kept in the address", async () => {
         const user = userEvent.setup()
         const many = Array.from({ length: 120 }, (_, index) => thermoRow(`thm_${index}`, index % 2 ? entryRef : excitedEntryRef, index % 3 ? lotA : lotB, index))
         const calls: URL[] = []
@@ -434,10 +444,11 @@ describe("molecule overview: all values for this molecule", () => {
         expect(calls.some((call) => Number(call.searchParams.get("offset")) > 0)).toBe(true)
         await user.selectOptions(within(region).getByLabelText("Group by"), "Level of theory")
         expect(region.querySelectorAll(".record-table-group")).toHaveLength(2)
+        expect(window.location.search).toBe("?thermo.group=level")
         await user.selectOptions(within(region).getByLabelText("Group by"), "Version")
         expect(region.querySelectorAll(".record-table-group")).toHaveLength(2)
-        // The molecule page keeps this to itself: no table key reaches the address.
-        expect(window.location.search).toBe("")
+        // The choice is kept in the address under the table's own id, so a link carries it.
+        expect(window.location.search).toBe("?thermo.group=version")
     })
 
     it("collapses identical records of one version, and never two records of different versions", async () => {
