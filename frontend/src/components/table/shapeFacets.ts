@@ -144,3 +144,17 @@ export function shapeFacetViews(items: readonly ShapeItem[], filters: Filters, n
         return { id: facet.id, label: facet.label, options: all, selected: all.filter((option) => option.ticked).length, more: facet.more }
     })
 }
+
+/**
+ * The shape facets for one shape's table, which also know the other shapes of the page: an option only another shape
+ * has is listed with no count, so the table shows it only while it is ticked, in the words the other shape gives it. A
+ * level named by an older link's ref is found among this shape's calculations and the others'.
+ */
+export function shapeFacetsFor(others: readonly ShapeItem[]): readonly FacetDef<ShapeItem>[] {
+    return SHAPE_FACETS.map((facet) => ({
+        ...facet,
+        options: (rows: readonly ShapeItem[]) => facet.options([...rows, ...others]),
+        legacy: facet.legacy ? (rows: readonly ShapeItem[], value: string, role: string | null) => facet.legacy?.([...rows, ...others], value, role) ?? [] : undefined,
+        orphan: (token: string) => orphanLabel(facet.id, token, new Map()),
+    }))
+}

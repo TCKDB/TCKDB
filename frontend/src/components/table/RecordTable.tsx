@@ -27,8 +27,8 @@ import { useTableUrlState, type Dropped, type FacetCheck, type FacetShape, type 
 import { ViewControls, type UnitChoice } from "./ViewControls"
 
 /** What a ticked token says: its option's words, or the token itself when no record has it. */
-function orphanText(options: readonly FacetOptionDef[], token: string): string {
-    return options.find((candidate) => candidate.tokens.includes(token))?.label ?? token
+function orphanText(options: readonly FacetOptionDef[], token: string, orphan?: (token: string) => string): string {
+    return options.find((candidate) => candidate.tokens.includes(token))?.label ?? orphan?.(token) ?? token
 }
 
 /** More rows than this and the box gets a height of its own, so the header can stay in view while the rows scroll. */
@@ -200,7 +200,7 @@ export function RecordTable<R>({
         const entries = [
             ...all.filter((option) => option.ticked).map((option) => ({ key: option.id, text: option.label, tokens: [...option.tokens] })),
             ...selected.filter((token) => !covered.has(token)).map((token) => ({
-                key: token, text: orphanText(facetOptions[index], token), tokens: [token],
+                key: token, text: orphanText(facetOptions[index], token, facet.orphan), tokens: [token],
             })),
         ]
         const view: FacetView = {

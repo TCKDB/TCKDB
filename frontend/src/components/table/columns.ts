@@ -118,6 +118,8 @@ export type FacetDef<R> = {
      * when every option may be. An option outside the set is listed only while ticked.
      */
     within?: (rows: readonly R[], filters: Readonly<Record<string, readonly string[]>>) => ReadonlySet<string> | null
+    /** Words for a ticked token no row has, when the token itself would read badly (a ref). Default: the token. */
+    orphan?: (token: string) => string
     /** The facet has no button while no record gives it an option and nothing is ticked. */
     hideEmpty?: boolean
 }

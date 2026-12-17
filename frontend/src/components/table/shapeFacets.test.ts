@@ -4,7 +4,7 @@ import type { ShapeCalculation, ShapeEnergy, ShapeRow } from "../../domain/confo
 import { familyToken } from "../../domain/methodSummary"
 import { shapeItems } from "../../domain/shapeTable"
 import { RESERVED_KEYS } from "./useTableUrlState"
-import { applyShapeFilters, offeredNames, optionNameKey, SHAPE_FACETS, shapeFacetViews } from "./shapeFacets"
+import { applyShapeFilters, offeredNames, optionNameKey, SHAPE_FACETS, shapeFacetViews, shapeFacetsFor } from "./shapeFacets"
 
 const level = (ref: string, basis = "def2tzvp", extra: Record<string, unknown> = {}): LevelOfTheory => ({ method: "b3lyp", basis, level_of_theory_ref: ref, ...extra }) as LevelOfTheory
 
@@ -230,5 +230,40 @@ describe("the version facet", () => {
         const legacy = facet("version").legacy!
         const tokens = legacy(releases, "6.1", null)
         expect(applyShapeFilters(releases, { version: { values: tokens } }).map((item) => item.ref)).toEqual(["c2", "c4", "c5"])
+    })
+})
+
+describe("shapeFacetsFor", () => {
+    const other = shapeItems([{ observationRef: "co_2", foundBy: [], energies: [
+        energy("o1", -1, { levelRef: "lot_c", level: level("lot_c", "cc-pvqz", { method_name: "CCSD(T)", basis_name: "cc-pVQZ" }), levelLabel: "ccsd(t)/cc-pvqz", program: "Molpro 2022", programName: "Molpro", programVersion: "2022", review: "approved" }),
+    ] }])
+    const facets = shapeFacetsFor(other)
+    const named = (id: string) => facets.find((candidate) => candidate.id === id)!
+
+    it("are the shape facets, with the same ids, words and order", () => {
+        expect(facets.map((entry) => [entry.id, entry.label, entry.chipLabel, entry.more ?? false])).toEqual(SHAPE_FACETS.map((entry) => [entry.id, entry.label, entry.chipLabel, entry.more ?? false]))
+    })
+
+    it("list what the other shapes have beside what this shape has, in the same words", () => {
+        const levels = named("level").options(items)
+        expect(levels.map((option) => option.label).sort()).toEqual(["CCSD(T)/cc-pVQZ", "b3lyp/cc-pvtz", "b3lyp/def2tzvp"])
+        expect(named("program").options(items).map((option) => option.id).sort()).toEqual(["Gaussian", "Molpro", "ORCA", "~none"])
+    })
+
+    it("leave this shape's own rows to say which values a calculation has", () => {
+        expect(items.flatMap((item) => named("level").values(item))).toEqual(items.flatMap((item) => facet("level").values(item)))
+    })
+
+    it("read an older link's level ref against this shape and the others together", () => {
+        expect(named("level").legacy?.(items, "lot_c", null)).toEqual([familyToken(other[0].level!)])
+        expect(named("level").legacy?.(items, "lot_b", null)).toEqual(["b3lyp/cc-pvtz"])
+    })
+
+    it("name a ticked value no shape has without printing its ref", () => {
+        expect(named("level").orphan?.("lot_gone")).toBe("a level not on this shape")
+        expect(named("kind").orphan?.("irc")).toBe("IRC")
+        expect(named("status").orphan?.("under_review")).not.toContain("under_review")
+        expect(named("status").orphan?.("~none")).toBe("not recorded")
+        expect(named("program").orphan?.("~none")).toBe("none recorded")
     })
 })
