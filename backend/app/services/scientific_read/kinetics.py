@@ -3,7 +3,9 @@
 Provenance keys are always present; TS-chain fields are populated
 only for TS-backed records. Evidence completeness uses the L1 kinetics
 checklist; TS-related predicates are ``False`` (not missing) for non-TS-backed
-records and never gate validity.
+records and never gate validity. A record with a barrierless treatment has no
+saddle point, so its checklist carries no TS-related predicate at all; a
+scanned variational rate carries a path-point predicate instead.
 """
 
 from __future__ import annotations
@@ -116,6 +118,7 @@ from app.schemas.reads.scientific_kinetics import (
 from app.services.calculation_levels import RoleCalcInfo, derive_levels
 from app.services.composite_verification import verify_composite_calculations
 from app.services.deposit_warnings import deposit_warning_envelope
+from app.services.evidence_basis import MIN_PATH_POINTS
 from app.services.kinetics_plog_terms import plog_pressure_window, plog_terms_of
 from app.services.reaction_orientation import rate_orientations
 from app.services.scientific_read import reference_tier
@@ -398,7 +401,8 @@ def get_reaction_kinetics(
     Filters apply shallow. Provenance keys are always present, with
     null TS-chain fields for non-TS-backed records. TS-related
     evidence checklist items are ``False`` for non-TS-backed records but do
-    not gate visibility or order.
+    not gate visibility or order. A barrierless record's checklist leaves the
+    TS-related items out, and a scanned variational rate gains a path-point item.
 
     :param session: SQLAlchemy session.
     :param reaction_entry_id: ``reaction_entry.id`` (not ``chem_reaction.id``).
@@ -1143,7 +1147,13 @@ def _evidence_breakdown(
     ts_sp_calc_id: int | None,
     withheld_calc_ids: set[int] | frozenset[int] = frozenset(),
 ) -> EvidenceCompletenessBreakdown:
-    """L1 kinetics checklist — endpoint-local, additive, max=9."""
+    """L1 kinetics checklist — endpoint-local, additive.
+
+    A rate through a transition state has nine items. A barrierless rate has no saddle point, so the seven
+    transition-state items are left out of its checklist (not scored false), and a scanned variational rate
+    carries ``has_reaction_path_points`` in their place: at least ``MIN_PATH_POINTS`` distinct path ordinals among
+    the points the read shows.
+    """
     has_sources = len(sources) > 0
     has_ts_entry = bool(ts_entry_ids)
 
@@ -1187,6 +1197,14 @@ def _evidence_breakdown(
     if scf_target is not None and scf_target not in withheld_calc_ids:
         s = scf_stabilities.get(scf_target)
         has_scf = s in {SCFStabilityStatus.stable, SCFStabilityStatus.stabilized}
+
+    treatment = kinetics.barrierless_treatment
+    if treatment is not None:
+        checklist: dict[str, bool] = {"has_source_calculations": has_sources, "has_uncertainty": has_uncertainty}
+        if treatment.method is RateTreatment.variational_tst_scan:
+            shown_points = {sc.path_ordinal for sc in sources if sc.role is KineticsCalculationRole.reaction_path_point}
+            checklist["has_reaction_path_points"] = len(shown_points) >= MIN_PATH_POINTS
+        return EvidenceCompletenessBreakdown(score=sum(checklist.values()), max=len(checklist), checklist=checklist)
 
     checklist = {
         "has_source_calculations": has_sources,
@@ -1865,7 +1883,11 @@ def _barrierless_block(
     atoms = (treatment.path_coordinate_atom_1, treatment.path_coordinate_atom_2)
     points = sorted(
         (
-            BarrierlessPathPointBlock(ordinal=link.path_ordinal, coordinate_angstrom=link.path_coordinate_angstrom)
+            BarrierlessPathPointBlock(
+                ordinal=link.path_ordinal,
+                coordinate_angstrom=link.path_coordinate_angstrom,
+                calculation_ref=link.calculation.public_ref,
+            )
             for link in kinetics.source_calculations
             if link.role is KineticsCalculationRole.reaction_path_point and link.calculation_id not in withheld_calc_ids
         ),
