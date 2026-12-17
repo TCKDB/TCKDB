@@ -242,6 +242,34 @@ def reference_enthalpy_payload(
     return STATUS_OK, payload
 
 
+def _is_id(ref: str) -> bool:
+    """Whether ``ref`` is a plain integer id that fits a bigint column."""
+    return ref.isascii() and ref.isdecimal() and len(ref) <= 18
+
+
+def reference_enthalpy_targets(session: Session, offered: frozenset[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
+    """One pair per species entry the review offers a thermo record or the species entry itself for.
+
+    The result is the lookups TCKDB makes for the reviewer, one per species entry, since one lookup lists every thermo
+    record of the entry. An entry with offered thermo records is named by its lowest offered thermo id; an offered
+    species entry is named itself only when no offered thermo record belongs to it. Entries with a thermo pair come
+    first, by entry id, then bare species entries by id. A ref that is not an integer, or that names no row, is skipped.
+    """
+    thermo_ids = sorted({int(ref) for kind, ref in offered if kind == "thermo" and _is_id(ref)})
+    entry_ids = {int(ref) for kind, ref in offered if kind == "species_entry" and _is_id(ref)}
+    lowest: dict[int, int] = {}
+    if thermo_ids:
+        for thermo_id, entry_id in session.execute(
+            select(Thermo.id, Thermo.species_entry_id).where(Thermo.id.in_(thermo_ids)).order_by(Thermo.id)
+        ):
+            lowest.setdefault(entry_id, thermo_id)
+    targets = [("thermo", str(lowest[entry_id])) for entry_id in sorted(lowest)]
+    if entry_ids:
+        existing = set(session.scalars(select(SpeciesEntry.id).where(SpeciesEntry.id.in_(entry_ids))))
+        targets.extend(("species_entry", str(entry_id)) for entry_id in sorted(existing - lowest.keys()))
+    return tuple(targets)
+
+
 def _setting(settings_obj: Any, name: str) -> str:
     return (getattr(settings_obj, name, None) or "").strip()
 
@@ -305,4 +333,5 @@ __all__ = [
     "make_reference_enthalpy_provider",
     "reference_enthalpy_configured",
     "reference_enthalpy_payload",
+    "reference_enthalpy_targets",
 ]

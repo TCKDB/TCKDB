@@ -915,7 +915,9 @@ def test_a_known_tool_keeps_its_name_on_the_events(db_session, factory, local_st
     assert names == ["get_record", "get_record"]
 
 
-def _thermo_job(db_session, local_stub, script, tmp_path, *, configured: bool, missing_file: bool = False):
+def _thermo_job(
+    db_session, local_stub, script, tmp_path, *, configured: bool, missing_file: bool = False, second_thermo: bool = False
+):
     from tests.services._llm_stub_server import StubResponse
     from tests.services.scientific_read._factories import make_species, make_species_entry, make_thermo_scalar
 
@@ -933,10 +935,12 @@ def _thermo_job(db_session, local_stub, script, tmp_path, *, configured: bool, m
             "reference_enthalpy_table_source": "TEST-TABLE ver. 0.0",
         }
     admin = make_user(db_session, f"ref-admin-{next(_AGENT_USERS)}", AppUserRole.admin)
-    thermo = make_thermo_scalar(
-        db_session, species_entry=make_species_entry(db_session, make_species(db_session, smiles="C1CC1")), h298_kj_mol=13.5
-    )
+    entry = make_species_entry(db_session, make_species(db_session, smiles="C1CC1"))
+    thermo = make_thermo_scalar(db_session, species_entry=entry, h298_kj_mol=13.5)
     thermo.phase = PhaseKind.gas
+    sibling = make_thermo_scalar(db_session, species_entry=entry, h298_kj_mol=14.5) if second_thermo else None
+    if sibling is not None:
+        sibling.phase = PhaseKind.gas
     server = local_stub(*[StubResponse(body=step) for step in script])
     settings_obj = _local_settings(server.base_url, **extra)
     submission = make_submission(db_session, admin.id)
@@ -945,6 +949,10 @@ def _thermo_job(db_session, local_stub, script, tmp_path, *, configured: bool, m
         settings_obj=settings_obj,
     )
     link_record(db_session, submission=submission, record_type=SubmissionRecordType.thermo, record_id=thermo.id, role="primary")
+    if sibling is not None:
+        link_record(
+            db_session, submission=submission, record_type=SubmissionRecordType.thermo, record_id=sibling.id, role="primary"
+        )
     db_session.flush()
     return server, job, settings_obj, thermo
 
@@ -975,40 +983,80 @@ def test_reference_enthalpy_is_not_offered_with_a_path_and_no_source(db_session,
     assert "reference_enthalpy" not in [t["function"]["name"] for t in server.requests[0].body["tools"]]
 
 
-def test_reference_enthalpy_is_offered_and_not_available_when_the_table_file_is_missing(
+def _tckdb_reference_steps(db_session, job):
+    return [
+        (e.kind, e.tool_name, e.status_code)
+        for e in _events(db_session, job)
+        if e.kind in (K.tool_call, K.tool_result, K.model_turn)
+    ]
+
+
+def _reference_message(request):
+    """The user message TCKDB adds after the context message, or None."""
+    users = [m for m in request.body["messages"] if m["role"] == "user"]
+    return users[1]["content"] if len(users) > 1 else None
+
+
+def test_tckdb_looks_the_reference_up_before_the_first_turn_and_says_so_when_the_file_is_missing(
     db_session, factory, local_stub, tmp_path
 ):
-    script = [None, _pass_reply("x"), _pass_reply()]
+    from app.services.machine_review.agent.tools import REFERENCE_NONE_AVAILABLE
+
+    script = [_pass_reply("x"), _pass_reply()]
     server, job, settings_obj, thermo = _thermo_job(
         db_session, local_stub, script, tmp_path, configured=False, missing_file=True
     )
-    server.script[0].body = _tool_reply("thermo", str(thermo.id), name="reference_enthalpy")
     _local_cycle(factory, settings_obj)
     job = _reload(db_session, job)
     assert job.status is S.succeeded
-    assert [t["function"]["name"] for t in server.requests[0].body["tools"]][-1] == "reference_enthalpy"
-    assert "reference_enthalpy" in _system_text(server.requests[0])
-    assert _tool_steps(db_session, job) == [(K.tool_call, "ok"), (K.tool_result, "not_available")]
-    names = [e.tool_name for e in _events(db_session, job) if e.kind in (K.tool_call, K.tool_result)]
-    assert names == ["reference_enthalpy", "reference_enthalpy"]
+    steps = _tckdb_reference_steps(db_session, job)
+    assert steps[:3] == [
+        (K.tool_call, "reference_enthalpy", "ok"),
+        (K.tool_result, "reference_enthalpy", "not_available"),
+        (K.model_turn, None, "ok"),
+    ]
+    assert _reference_message(server.requests[0]) == REFERENCE_NONE_AVAILABLE
+    assert "reference_enthalpy" not in [t["function"]["name"] for t in server.requests[0].body["tools"]]
+    assert "reference_enthalpy" not in _system_text(server.requests[0])
 
 
-def test_reference_enthalpy_returns_the_comparison_when_the_table_is_configured(db_session, factory, local_stub, tmp_path):
-    script = [None, _pass_reply("x"), _pass_reply()]
+def test_tckdb_gives_the_reviewer_the_comparison_when_the_table_is_configured(db_session, factory, local_stub, tmp_path):
+    from app.services.machine_review.agent.tools import REFERENCE_PREAMBLE
+
+    script = [_pass_reply("x"), _pass_reply()]
     server, job, settings_obj, thermo = _thermo_job(db_session, local_stub, script, tmp_path, configured=True)
-    server.script[0].body = _tool_reply("thermo", str(thermo.id), name="reference_enthalpy")
     _local_cycle(factory, settings_obj)
     job = _reload(db_session, job)
     assert job.status is S.succeeded
-    assert _tool_steps(db_session, job) == [(K.tool_call, "ok"), (K.tool_result, "ok")]
-    assert "reference_enthalpy" in _system_text(server.requests[0])
-    tool_message = next(m for m in server.requests[1].body["messages"] if m["role"] == "tool")
-    payload = json.loads(tool_message["content"])
+    assert _tckdb_reference_steps(db_session, job)[:3] == [
+        (K.tool_call, "reference_enthalpy", "ok"),
+        (K.tool_result, "reference_enthalpy", "ok"),
+        (K.model_turn, None, "ok"),
+    ]
+    message = _reference_message(server.requests[0])
+    assert message.startswith(REFERENCE_PREAMBLE)
+    payload = json.loads(message.splitlines()[1])
     assert payload["source"] == "TEST-TABLE ver. 0.0"
     assert payload["reference"]["dfh_298k_kj_mol"] == 10.5
     record = payload["records"][0]
     assert (record["difference_kj_mol"], record["difference_in_u"]) == (3.0, 1.5)
     assert record["record_ref"] == str(thermo.id)
+    assert "reference_enthalpy" not in [t["function"]["name"] for t in server.requests[0].body["tools"]]
+
+
+def test_two_offered_thermo_records_of_one_species_entry_make_one_lookup(db_session, factory, local_stub, tmp_path):
+    script = [_pass_reply("x"), _pass_reply()]
+    server, job, settings_obj, thermo = _thermo_job(
+        db_session, local_stub, script, tmp_path, configured=True, second_thermo=True
+    )
+    _local_cycle(factory, settings_obj)
+    job = _reload(db_session, job)
+    assert job.status is S.succeeded
+    calls = [e for e in _events(db_session, job) if e.kind is K.tool_call]
+    assert len(calls) == 1
+    message = _reference_message(server.requests[0])
+    payload = json.loads(message.splitlines()[1])
+    assert len(payload["records"]) == 2
 
 
 def test_a_budget_exhausted_job_keeps_the_tokens_it_spent_and_the_event_agrees(

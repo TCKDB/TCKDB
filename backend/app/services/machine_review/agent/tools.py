@@ -14,6 +14,13 @@ the caller passes a provider that opens a short read session per call; the provi
 every number in it is computed there, never by the model. A record that is listed only by ``public_ref`` is not an
 offered ref and cannot be cited as a finding's ``record_ref``.
 
+TCKDB runs ``reference_enthalpy`` itself before the first model turn, once for each target the caller names in
+``reference_enthalpy_targets`` (one per species entry), at most ``REFERENCE_PREFETCH_LIMIT`` of them. The registry builds
+the one message that carries the answers (``reference_message``). It offers the tool to the model only when there are
+targets beyond that limit, and the tool's instruction line then says it is for the entries not already in that message.
+The offer is decided when the registry is built, so ``schemas``, ``instructions`` and ``known_name`` never change during a
+run.
+
 ``ToolRegistry.instructions`` is the short block the agent loop adds to its system message so the model knows which of
 these tools this run offers and when to use each. It is built from the same list as ``schemas`` and ``known_name``, so
 the words and the offered tools cannot disagree. The single-shot providers never send it.
@@ -24,7 +31,7 @@ ASCII only: the tool schemas and instructions are runtime strings under ``app/``
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -114,13 +121,34 @@ _INSTRUCTION_LINES = {
         "source_key in retrieval_sources only if a search returned it."
     ),
     REFERENCE_ENTHALPY: (
-        "- reference_enthalpy: before you judge any enthalpy of formation, call it once for each species entry that "
-        "has offered thermo records (name any one of its thermo records), or for the species_entry when no thermo of "
-        "it is offered. When it returns ok, for each record marked comparable name the source label and "
-        "difference_kj_mol (kJ/mol), and the difference in u when difference_in_u is not null; for a record that is "
-        "not comparable give its reason. When it returns not_available, say nothing about a reference."
+        "- reference_enthalpy: TCKDB already looked up the species entries in its reference comparisons message. "
+        "Before you judge any enthalpy of formation of another species entry, call it once for that entry (name any "
+        "one of its offered thermo records, or the species_entry when no thermo of it is offered). When it returns "
+        "ok, for each record marked comparable name the source label and difference_kj_mol (kJ/mol), and the "
+        "difference in u when difference_in_u is not null; for a record that is not comparable give its reason. "
+        "When it returns not_available, say nothing about a reference."
     ),
 }
+
+#: Most reference lookups TCKDB makes for the reviewer before its first turn; targets beyond it are left to the tool.
+REFERENCE_PREFETCH_LIMIT = 6
+
+#: Reference types the lookup accepts.
+_REFERENCE_TARGET_TYPES = frozenset({"thermo", "species_entry"})
+
+REFERENCE_PREAMBLE = (
+    "Reference comparisons TCKDB already looked up, one for each species entry listed below, from a reference table "
+    "the operator supplied. They are for comparison only, and TCKDB computed every number. For each record marked "
+    "comparable, name the source label and difference_kj_mol (kJ/mol), and the difference in u when difference_in_u "
+    "is not null. u is the uncertainty as the source states it, so a difference of 1 u is the edge of that interval, "
+    "not one standard deviation. For a record that is not comparable, give its reason. Say nothing about a "
+    "reference for a record that is not listed here."
+)
+
+REFERENCE_NONE_AVAILABLE = (
+    "TCKDB looked up a reference enthalpy for the species entries of this review and none is available. Say "
+    "nothing about a reference."
+)
 
 #: Looks up one pair: ``(record_type, record_ref)`` to ``(status, payload)``, status ``ok`` or ``not_available``.
 ReferenceEnthalpyProvider = Callable[[str, str], tuple[str, dict[str, Any]]]
@@ -331,6 +359,7 @@ class ToolRegistry:
         guidance_seed: tuple[str, ...] = (),
         lessons: GuidanceIndex | None = None,
         reference_enthalpy: ReferenceEnthalpyProvider | None = None,
+        reference_enthalpy_targets: Sequence[tuple[str, str]] = (),
     ) -> None:
         self._offered = offered
         self._summaries = summaries
@@ -338,6 +367,11 @@ class ToolRegistry:
         self._guidance_seed = guidance_seed
         self._lessons = lessons
         self._reference_enthalpy = reference_enthalpy
+        self._reference_targets = tuple(
+            dict.fromkeys(
+                pair for pair in reference_enthalpy_targets if pair in offered and pair[0] in _REFERENCE_TARGET_TYPES
+            )
+        )
         self._returned: set[str] = set()
 
     @property
@@ -357,7 +391,7 @@ class ToolRegistry:
         names = [GET_RECORD]
         if self._searchable:
             names.append(SEARCH_GUIDANCE)
-        if self._reference_enthalpy is not None:
+        if self._reference_enthalpy is not None and len(self._reference_targets) > REFERENCE_PREFETCH_LIMIT:
             names.append(REFERENCE_ENTHALPY)
         return names
 
@@ -440,6 +474,32 @@ class ToolRegistry:
             )
         return self._deliver([*lessons, *guided])
 
+    def reference_prefetch_arguments(self) -> tuple[str, ...]:
+        """The arguments text of each ``reference_enthalpy`` call TCKDB makes before the first turn.
+
+        One per target, the first ``REFERENCE_PREFETCH_LIMIT`` of them; empty without a provider. Run each through
+        ``execute`` like a model call and pass the outcomes to ``reference_message``.
+        """
+        if self._reference_enthalpy is None:
+            return ()
+        return tuple(
+            _dump({"record_type": record_type, "record_ref": record_ref})
+            for record_type, record_ref in self._reference_targets[:REFERENCE_PREFETCH_LIMIT]
+        )
+
+    def reference_message(self, outcomes: Sequence[ToolOutcome]) -> dict[str, str] | None:
+        """The user message carrying the lookups' answers, or ``None`` when there were no lookups.
+
+        Only ``ok`` and ``truncated`` results are shown. When none of them is, the message is the fixed
+        ``REFERENCE_NONE_AVAILABLE`` sentence and carries no reason code or source label.
+        """
+        if not outcomes:
+            return None
+        answers = [o.content for o in outcomes if o.status_code in (STATUS_OK, STATUS_TRUNCATED)]
+        if not answers:
+            return {"role": "user", "content": REFERENCE_NONE_AVAILABLE}
+        return {"role": "user", "content": "\n".join([REFERENCE_PREAMBLE, *answers])}
+
     def prefetch_guidance_message(self) -> dict[str, str] | None:
         """A user message with the guidance for the seeded warning codes, for a server that takes no tools."""
         if self._guidance is None or not self._guidance_seed:
@@ -457,6 +517,9 @@ __all__ = [
     "LESSON_KIND",
     "LESSON_RESULT_LIMIT",
     "REFERENCE_ENTHALPY",
+    "REFERENCE_NONE_AVAILABLE",
+    "REFERENCE_PREAMBLE",
+    "REFERENCE_PREFETCH_LIMIT",
     "SEARCH_GUIDANCE",
     "TOOL_RESULT_MAX_BYTES",
     "TOOL_STATUS_CODES",

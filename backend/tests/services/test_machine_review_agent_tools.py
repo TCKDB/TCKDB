@@ -7,7 +7,14 @@ import json
 import pytest
 
 from app.services.llm_precheck.schemas import LLMPrecheckContext, LLMRecordRef, LLMRecordSummary
-from app.services.machine_review.agent.tools import TOOL_RESULT_MAX_BYTES, ToolRegistry
+from app.services.machine_review.agent.tools import (
+    REFERENCE_NONE_AVAILABLE,
+    REFERENCE_PREAMBLE,
+    REFERENCE_PREFETCH_LIMIT,
+    TOOL_RESULT_MAX_BYTES,
+    ToolOutcome,
+    ToolRegistry,
+)
 from app.services.machine_review.providers.interface import MachineReviewContext
 from app.services.machine_review.providers.prompt import compact as _compact
 
@@ -332,8 +339,19 @@ def _reference_payload(n_records: int = 3) -> dict:
     }
 
 
-def _referenced(provider, offered=(("thermo", "5"),)):
-    return ToolRegistry(offered=frozenset(offered), summaries={}, reference_enthalpy=provider)
+_MORE_THAN_THE_CAP = tuple(("thermo", str(i)) for i in range(1, REFERENCE_PREFETCH_LIMIT + 2))
+
+
+def _referenced(provider, offered=(("thermo", "5"),), targets=None):
+    """A registry that offers the tool: more targets than the prefetch cap leaves some for the model to look up."""
+    if targets is None:
+        targets = _MORE_THAN_THE_CAP
+    return ToolRegistry(
+        offered=frozenset({*offered, *targets}),
+        summaries={},
+        reference_enthalpy=provider,
+        reference_enthalpy_targets=tuple(targets),
+    )
 
 
 def _reference_call(registry, record_type="thermo", record_ref="5", name="reference_enthalpy"):
@@ -345,7 +363,11 @@ def test_reference_enthalpy_is_listed_after_the_other_tools_and_only_with_a_prov
     assert [s["function"]["name"] for s in _referenced(provider).schemas()] == ["get_record", "reference_enthalpy"]
     names = [s["function"]["name"] for s in _referenced(provider).schemas()]
     guided = ToolRegistry(
-        offered=frozenset(), summaries={}, guidance=_guidance(), reference_enthalpy=provider
+        offered=frozenset(_MORE_THAN_THE_CAP),
+        summaries={},
+        guidance=_guidance(),
+        reference_enthalpy=provider,
+        reference_enthalpy_targets=_MORE_THAN_THE_CAP,
     ).schemas()
     assert [s["function"]["name"] for s in guided] == ["get_record", "search_guidance", "reference_enthalpy"]
     assert names == ["get_record", "reference_enthalpy"]
@@ -453,7 +475,13 @@ def _instructed_registry(*, guidance: bool, reference: bool) -> ToolRegistry:
 
     index = GuidanceIndex([GuidanceEntry(source_key="k", kind="check", title="t", text="x")]) if guidance else None
     provider = (lambda record_type, record_ref: ("ok", {})) if reference else None
-    return ToolRegistry(frozenset(), {}, guidance=index, reference_enthalpy=provider)
+    return ToolRegistry(
+        frozenset(_MORE_THAN_THE_CAP),
+        {},
+        guidance=index,
+        reference_enthalpy=provider,
+        reference_enthalpy_targets=_MORE_THAN_THE_CAP if reference else (),
+    )
 
 
 @pytest.mark.parametrize("guidance", [False, True])
@@ -473,6 +501,77 @@ def test_the_reference_enthalpy_line_says_when_to_call_it_and_what_to_cite():
     line = next(part for part in text.splitlines() if "reference_enthalpy" in part)
     for word in ("thermo", "once", "source", "kJ/mol", "in u", "not comparable", "not_available"):
         assert word in line
+    assert "already" in line and "reference comparisons" in line
+
+
+def test_the_tool_is_offered_only_for_targets_beyond_the_prefetch_cap():
+    provider = lambda record_type, record_ref: ("ok", {})  # noqa: E731
+    within = _MORE_THAN_THE_CAP[:REFERENCE_PREFETCH_LIMIT]
+    for targets, offered in ((within, False), (_MORE_THAN_THE_CAP, True), ((), False)):
+        registry = _referenced(provider, targets=targets)
+        names = [s["function"]["name"] for s in registry.schemas()]
+        assert ("reference_enthalpy" in names) is offered
+        assert ("reference_enthalpy" in registry.instructions()) is offered
+        assert (registry.known_name("reference_enthalpy") is not None) is offered
+    assert len(registry.reference_prefetch_arguments()) == 0
+    assert len(_referenced(provider).reference_prefetch_arguments()) == REFERENCE_PREFETCH_LIMIT
+
+
+def test_the_prefetch_arguments_are_the_first_targets_as_json_and_need_a_provider():
+    provider = lambda record_type, record_ref: ("ok", {})  # noqa: E731
+    registry = _referenced(provider, targets=(("species_entry", "9"), ("thermo", "1"), ("thermo", "1")))
+    assert [json.loads(a) for a in registry.reference_prefetch_arguments()] == [
+        {"record_type": "species_entry", "record_ref": "9"},
+        {"record_type": "thermo", "record_ref": "1"},
+    ]
+    bare = ToolRegistry(offered=frozenset({("thermo", "1")}), summaries={}, reference_enthalpy_targets=(("thermo", "1"),))
+    assert bare.reference_prefetch_arguments() == ()
+
+
+def test_a_target_that_is_not_an_offered_thermo_or_species_entry_is_dropped():
+    registry = ToolRegistry(
+        offered=frozenset({("thermo", "1"), ("calculation", "2")}),
+        summaries={},
+        reference_enthalpy=lambda record_type, record_ref: ("ok", {}),
+        reference_enthalpy_targets=(("calculation", "2"), ("thermo", "3"), ("thermo", "1")),
+    )
+    assert [json.loads(a)["record_ref"] for a in registry.reference_prefetch_arguments()] == ["1"]
+
+
+# --- the message TCKDB builds from its own reference lookups -----------------------------------------------
+
+
+def _outcomes(*statuses):
+    return [
+        ToolOutcome(status, json.dumps({"n": i, "source": "SOURCE-SENTINEL"} if status in ("ok", "truncated") else {"error": status}))
+        for i, status in enumerate(statuses)
+    ]
+
+
+def test_the_reference_message_keeps_the_answers_and_drops_the_failures():
+    registry = _referenced(lambda record_type, record_ref: ("ok", {}))
+    message = registry.reference_message(_outcomes("ok", "not_available", "truncated", "refused"))
+    assert message["role"] == "user"
+    lines = message["content"].splitlines()
+    assert lines[0] == REFERENCE_PREAMBLE
+    assert [json.loads(line)["n"] for line in lines[1:]] == [0, 2]
+    assert "not_available" not in message["content"] and "refused" not in message["content"]
+
+
+def test_the_reference_message_when_nothing_answered_is_the_fixed_sentence_alone():
+    registry = _referenced(lambda record_type, record_ref: ("ok", {}))
+    assert registry.reference_message(_outcomes("not_available", "invalid_arguments")) == {
+        "role": "user",
+        "content": REFERENCE_NONE_AVAILABLE,
+    }
+    assert registry.reference_message([]) is None
+
+
+def test_the_reference_words_are_ascii_and_name_no_tool():
+    for text in (REFERENCE_PREAMBLE, REFERENCE_NONE_AVAILABLE):
+        assert text.isascii() and "reference_enthalpy" not in text and "tool" not in text
+    for word in ("source label", "difference_kj_mol", "kJ/mol", "in u"):
+        assert word in REFERENCE_PREAMBLE
 
 
 def test_the_get_record_line_is_for_records_missing_from_the_pack():
