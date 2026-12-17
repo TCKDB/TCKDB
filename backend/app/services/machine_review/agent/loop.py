@@ -3,8 +3,10 @@
 The model may read records through the registry's tools. Each model call and tool call is reported through
 ``emit`` so the job shows progress. The loop ends with one call that has no tools and carries the response format;
 its text is returned for the caller to parse, so a tool-phase reply is never taken as the answer. Reasoning is kept
-out of the history sent back to the model. A server that rejects ``tools`` gets one single-shot structured call,
-preceded by the registry's up-front guidance message when it has one.
+out of the history sent back to the model. When tools are sent, the system message ends with the registry's
+``instructions()`` so the model knows which tools this run offers; the caller's messages are never changed. A server that
+rejects ``tools`` gets one single-shot structured call on the original messages, with no mention of tools, preceded by
+the registry's up-front guidance message when it has one.
 
 Steps, tool calls and wall time are all bounded; running out raises :class:`ReviewBudgetExhausted`.
 
@@ -112,6 +114,26 @@ def _assistant_message(turn: ChatTurn, calls: tuple[ToolCall, ...]) -> dict[str,
     }
 
 
+#: Joins the caller's system text and the tool instructions.
+_INSTRUCTIONS_SEPARATOR = "\n\n"
+
+
+def _with_instructions(messages: list[dict[str, Any]], registry: ToolRegistry) -> list[dict[str, Any]]:
+    """A copy of ``messages`` whose system message ends with the registry's tool instructions.
+
+    The instructions go into the one leading system message, never a second message, because chat templates of small
+    local models often take a single system message. Without a leading system message, one is put first.
+    """
+    instructions = registry.instructions()
+    history = list(messages)
+    if history and history[0].get("role") == "system":
+        content = history[0].get("content") or ""
+        history[0] = {**history[0], "content": f"{content}{_INSTRUCTIONS_SEPARATOR}{instructions}" if content else instructions}
+    else:
+        history.insert(0, {"role": "system", "content": instructions})
+    return history
+
+
 def run_review_loop(
     client: ChatClient,
     *,
@@ -125,7 +147,7 @@ def run_review_loop(
     clock: Callable[[], float] = time.monotonic,
 ) -> LoopResult:
     """Run the loop and return the final answer text; see the module docstring."""
-    history = list(messages)
+    history = _with_instructions(messages, registry) if budget.max_tool_calls > 0 else list(messages)
     deadline = clock() + budget.wall_seconds
     state = {"steps": 0, "tokens_in": 0, "tokens_out": 0, "reported": 0}
     max_tokens = budget.max_output_tokens + THINKING_ALLOWANCE_FACTOR * budget.thinking_budget_tokens
@@ -202,13 +224,13 @@ def run_review_loop(
         return LoopResult(turn.content, state["steps"], state["tokens_in"], state["tokens_out"])
 
     try:
-        return _drive(call, result, history, budget, registry, emit, check_live, clock, state)
+        return _drive(call, result, history, messages, budget, registry, emit, check_live, clock, state)
     except (ReviewBudgetExhausted, ModelContextExceededError) as exc:
         exc.tokens = (state["tokens_in"], state["tokens_out"])  # type: ignore[attr-defined]
         raise
 
 
-def _drive(call, result, history, budget, registry, emit, check_live, clock, state) -> LoopResult:
+def _drive(call, result, history, original, budget, registry, emit, check_live, clock, state) -> LoopResult:
     tool_calls_done = 0
     if budget.max_tool_calls > 0:
         while state["steps"] < budget.max_steps - 1:
@@ -217,7 +239,9 @@ def _drive(call, result, history, budget, registry, emit, check_live, clock, sta
             except ToolsUnsupportedError:
                 if state["steps"] > 0:
                     raise
-                # The server takes no tools: one structured call on the original messages plus any guidance.
+                # The server takes no tools: one structured call on the original messages (no tool words) plus any
+                # guidance.
+                history[:] = original
                 guidance = registry.prefetch_guidance_message()
                 if guidance is not None:
                     history.append(guidance)

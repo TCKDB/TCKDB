@@ -14,7 +14,11 @@ the caller passes a provider that opens a short read session per call; the provi
 every number in it is computed there, never by the model. A record that is listed only by ``public_ref`` is not an
 offered ref and cannot be cited as a finding's ``record_ref``.
 
-ASCII only: the tool schemas are runtime strings under ``app/``.
+``ToolRegistry.instructions`` is the short block the agent loop adds to its system message so the model knows which of
+these tools this run offers and when to use each. It is built from the same list as ``schemas`` and ``known_name``, so
+the words and the offered tools cannot disagree. The single-shot providers never send it.
+
+ASCII only: the tool schemas and instructions are runtime strings under ``app/``.
 """
 
 from __future__ import annotations
@@ -93,10 +97,29 @@ _REFERENCE_ENTHALPY_DESCRIPTION = (
     "states 95% confidence limits). A difference_in_u of 1 means the record sits at the edge of that interval; it "
     "is not a number of standard deviations. A record that cannot be "
     "compared is listed with the reason. Records are named by public_ref; a record that carries no record_ref was "
-    "not offered, so its public_ref cannot be cited as a finding's record_ref. Returns not_available when no "
-    "reference table is configured or the species cannot be compared with one row (no row, several rows, a charged "
+    "not offered, so its public_ref cannot be cited as a finding's record_ref. Returns not_available when the "
+    "reference table cannot be read or the species cannot be compared with one row (no row, several rows, a charged "
     "species, or a stereo-specific row)."
 )
+
+_INSTRUCTIONS_HEADER = "Tools in this run. Call them before you answer, then give the review with no tool call."
+
+_INSTRUCTION_LINES = {
+    GET_RECORD: (
+        "- get_record: reads the stored summary of one record from offered_record_refs. Call it only for a record "
+        "whose summary is missing from records."
+    ),
+    SEARCH_GUIDANCE: (
+        "- search_guidance: searches TCKDB guidance. Search before you report on a warning or a check. List a "
+        "source_key in retrieval_sources only if a search returned it."
+    ),
+    REFERENCE_ENTHALPY: (
+        "- reference_enthalpy: before you judge any enthalpy of formation, call it once for each offered thermo "
+        "record (or for the species_entry when no thermo of it is offered). When it returns ok, name in the finding "
+        "the source label, the difference in kJ/mol and the difference in u. When it returns not_available, say "
+        "nothing about a reference."
+    ),
+}
 
 #: Looks up one pair: ``(record_type, record_ref)`` to ``(status, payload)``, status ``ok`` or ``not_available``.
 ReferenceEnthalpyProvider = Callable[[str, str], tuple[str, dict[str, Any]]]
@@ -286,6 +309,19 @@ class ToolRegistry:
     def _searchable(self) -> bool:
         return self._guidance is not None or self._lessons is not None
 
+    def _offered_names(self) -> list[str]:
+        """The tools this registry offers, in the order ``schemas`` and ``instructions`` list them."""
+        names = [GET_RECORD]
+        if self._searchable:
+            names.append(SEARCH_GUIDANCE)
+        if self._reference_enthalpy is not None:
+            names.append(REFERENCE_ENTHALPY)
+        return names
+
+    def instructions(self) -> str:
+        """A short block naming exactly the offered tools and when to use each, for the agent loop's system message."""
+        return "\n".join([_INSTRUCTIONS_HEADER, *(_INSTRUCTION_LINES[name] for name in self._offered_names())])
+
     def schemas(self) -> list[dict[str, Any]]:
         """The OpenAI ``tools`` list."""
         tools = [
@@ -352,12 +388,7 @@ class ToolRegistry:
 
     def known_name(self, name: str) -> str | None:
         """``name`` if this registry offers it, else ``None``; only this is safe to store as a name."""
-        offered = [GET_RECORD]
-        if self._searchable:
-            offered.append(SEARCH_GUIDANCE)
-        if self._reference_enthalpy is not None:
-            offered.append(REFERENCE_ENTHALPY)
-        return name if name in offered else None
+        return name if name in self._offered_names() else None
 
     def execute(self, name: str, arguments_text: str) -> ToolOutcome:
         if name == SEARCH_GUIDANCE and self._searchable:
