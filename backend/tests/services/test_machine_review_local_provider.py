@@ -136,6 +136,16 @@ def test_the_one_request_asks_for_the_schema_with_bounded_thinking(stub):
     assert result.status is MachineReviewStatus.machine_screened_warning
 
 
+def test_the_single_shot_system_message_is_the_prompt_and_names_no_tool(stub):
+    from app.services.machine_review.providers.prompt import MACHINE_REVIEW_SYSTEM_PROMPT
+
+    server = stub(ok())
+    review(server)
+    system = server.requests[0].body["messages"][0]["content"]
+    assert system == MACHINE_REVIEW_SYSTEM_PROMPT
+    assert not any(name in system for name in ("get_record", "search_guidance", "reference_enthalpy"))
+
+
 def test_json_object_mode_sends_a_bare_json_object_format(stub):
     server = stub(ok())
     review(server, llm_precheck_structured_output="json_object")

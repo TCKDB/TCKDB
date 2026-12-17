@@ -915,7 +915,7 @@ def test_a_known_tool_keeps_its_name_on_the_events(db_session, factory, local_st
     assert names == ["get_record", "get_record"]
 
 
-def _thermo_job(db_session, local_stub, script, tmp_path, *, configured: bool):
+def _thermo_job(db_session, local_stub, script, tmp_path, *, configured: bool, missing_file: bool = False):
     from tests.services._llm_stub_server import StubResponse
     from tests.services.scientific_read._factories import make_species, make_species_entry, make_thermo_scalar
 
@@ -927,6 +927,11 @@ def _thermo_job(db_session, local_stub, script, tmp_path, *, configured: bool):
             "T-1,cyclopropane test,C3H6 (g),C1CC1,10.0,10.5,2.0,kJ/mol,1.0\n"
         )
         extra = {"reference_enthalpy_table_path": str(table), "reference_enthalpy_table_source": "TEST-TABLE ver. 0.0"}
+    elif missing_file:
+        extra = {
+            "reference_enthalpy_table_path": str(tmp_path / "absent.csv"),
+            "reference_enthalpy_table_source": "TEST-TABLE ver. 0.0",
+        }
     admin = make_user(db_session, f"ref-admin-{next(_AGENT_USERS)}", AppUserRole.admin)
     thermo = make_thermo_scalar(
         db_session, species_entry=make_species_entry(db_session, make_species(db_session, smiles="C1CC1")), h298_kj_mol=13.5
@@ -944,16 +949,45 @@ def _thermo_job(db_session, local_stub, script, tmp_path, *, configured: bool):
     return server, job, settings_obj, thermo
 
 
-def test_reference_enthalpy_is_offered_and_is_not_available_without_a_configured_table(
-    db_session, factory, local_stub, tmp_path
-):
+def _system_text(request):
+    return request.body["messages"][0]["content"]
+
+
+def test_reference_enthalpy_is_not_offered_without_a_configured_table(db_session, factory, local_stub, tmp_path):
     script = [None, _pass_reply("x"), _pass_reply()]
     server, job, settings_obj, thermo = _thermo_job(db_session, local_stub, script, tmp_path, configured=False)
     server.script[0].body = _tool_reply("thermo", str(thermo.id), name="reference_enthalpy")
     _local_cycle(factory, settings_obj)
     job = _reload(db_session, job)
     assert job.status is S.succeeded
+    assert [t["function"]["name"] for t in server.requests[0].body["tools"]] == ["get_record", "search_guidance"]
+    assert "reference_enthalpy" not in _system_text(server.requests[0])
+    assert _tool_steps(db_session, job) == [(K.tool_call, "ok"), (K.tool_result, "unknown_tool")]
+    names = [e.tool_name for e in _events(db_session, job) if e.kind in (K.tool_call, K.tool_result)]
+    assert names == [None, None]
+
+
+def test_reference_enthalpy_is_not_offered_with_a_path_and_no_source(db_session, factory, local_stub, tmp_path):
+    script = [None, _pass_reply("x"), _pass_reply()]
+    server, job, settings_obj, thermo = _thermo_job(db_session, local_stub, script, tmp_path, configured=False)
+    settings_obj = settings_obj.model_copy(update={"reference_enthalpy_table_path": str(tmp_path / "reference.csv")})
+    _local_cycle(factory, settings_obj)
+    assert "reference_enthalpy" not in [t["function"]["name"] for t in server.requests[0].body["tools"]]
+
+
+def test_reference_enthalpy_is_offered_and_not_available_when_the_table_file_is_missing(
+    db_session, factory, local_stub, tmp_path
+):
+    script = [None, _pass_reply("x"), _pass_reply()]
+    server, job, settings_obj, thermo = _thermo_job(
+        db_session, local_stub, script, tmp_path, configured=False, missing_file=True
+    )
+    server.script[0].body = _tool_reply("thermo", str(thermo.id), name="reference_enthalpy")
+    _local_cycle(factory, settings_obj)
+    job = _reload(db_session, job)
+    assert job.status is S.succeeded
     assert [t["function"]["name"] for t in server.requests[0].body["tools"]][-1] == "reference_enthalpy"
+    assert "reference_enthalpy" in _system_text(server.requests[0])
     assert _tool_steps(db_session, job) == [(K.tool_call, "ok"), (K.tool_result, "not_available")]
     names = [e.tool_name for e in _events(db_session, job) if e.kind in (K.tool_call, K.tool_result)]
     assert names == ["reference_enthalpy", "reference_enthalpy"]
@@ -967,6 +1001,7 @@ def test_reference_enthalpy_returns_the_comparison_when_the_table_is_configured(
     job = _reload(db_session, job)
     assert job.status is S.succeeded
     assert _tool_steps(db_session, job) == [(K.tool_call, "ok"), (K.tool_result, "ok")]
+    assert "reference_enthalpy" in _system_text(server.requests[0])
     tool_message = next(m for m in server.requests[1].body["messages"] if m["role"] == "tool")
     payload = json.loads(tool_message["content"])
     assert payload["source"] == "TEST-TABLE ver. 0.0"
