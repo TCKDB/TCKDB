@@ -124,7 +124,7 @@ export function ReferenceEnthalpyResult({ result, locations }: { result: ParsedR
                     <tbody>
                         {result.records.length === 0 && (
                             <tr>
-                                <td colSpan={4}>no records fit</td>
+                                <td colSpan={4}>{result.omitted > 0 ? "no records fit" : "no thermo records to compare"}</td>
                             </tr>
                         )}
                         {result.records.map((line, i) => (

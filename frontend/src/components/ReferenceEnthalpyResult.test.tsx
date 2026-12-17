@@ -109,6 +109,10 @@ describe("ReferenceEnthalpyResult", () => {
         expect(screen.getByText("no records fit")).toBeInTheDocument()
         expect(screen.getByText(/3 more records were left out/)).toBeInTheDocument()
         cleanup()
+        show({ source: "T", reference: { dfh_298k_kj_mol: 1 }, records: [] })
+        expect(screen.getByText("no thermo records to compare")).toBeInTheDocument()
+        expect(screen.queryByText("no records fit")).not.toBeInTheDocument()
+        cleanup()
         show(
             fx.referenceEnthalpyOutput({
                 records: [{ public_ref: fx.THERMO_REF_SIBLING, comparable: true, h298_kj_mol: 1, difference_kj_mol: 1, difference_in_u: null, u_reason: "reference_uncertainty_exact" }],
