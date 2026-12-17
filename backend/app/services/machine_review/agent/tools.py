@@ -114,10 +114,11 @@ _INSTRUCTION_LINES = {
         "source_key in retrieval_sources only if a search returned it."
     ),
     REFERENCE_ENTHALPY: (
-        "- reference_enthalpy: before you judge any enthalpy of formation, call it once for each offered thermo "
-        "record (or for the species_entry when no thermo of it is offered). When it returns ok, name in the finding "
-        "the source label, the difference in kJ/mol and the difference in u. When it returns not_available, say "
-        "nothing about a reference."
+        "- reference_enthalpy: before you judge any enthalpy of formation, call it once for each species entry that "
+        "has offered thermo records (name any one of its thermo records), or for the species_entry when no thermo of "
+        "it is offered. When it returns ok, for each record marked comparable name the source label and "
+        "difference_kj_mol (kJ/mol), and the difference in u when difference_in_u is not null; for a record that is "
+        "not comparable give its reason. When it returns not_available, say nothing about a reference."
     ),
 }
 
@@ -279,6 +280,45 @@ def _guidance_payload(entries: list[GuidanceEntry]) -> tuple[dict[str, Any], boo
     return {"results": items}, cut
 
 
+def _tool_schema(name: str) -> dict[str, Any]:
+    """The OpenAI schema of one tool, by name."""
+    description, properties, required = _TOOL_SCHEMA_PARTS[name]
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": properties,
+                "required": required,
+                "additionalProperties": False,
+            },
+        },
+    }
+
+
+_RECORD_PAIR_PROPERTIES: dict[str, Any] = {"record_type": {"type": "string"}, "record_ref": {"type": "string"}}
+
+_TOOL_SCHEMA_PARTS: dict[str, tuple[str, dict[str, Any], list[str]]] = {
+    GET_RECORD: (_GET_RECORD_DESCRIPTION, _RECORD_PAIR_PROPERTIES, ["record_type", "record_ref"]),
+    SEARCH_GUIDANCE: (
+        _SEARCH_GUIDANCE_DESCRIPTION,
+        {
+            "query": {"type": "string"},
+            "kind": {"type": "string", "enum": ["deposit_warning", "check", "threshold", LESSON_KIND]},
+            "category": {"type": "string", "enum": list(FINDING_CATEGORIES)},
+        },
+        ["query"],
+    ),
+    REFERENCE_ENTHALPY: (
+        _REFERENCE_ENTHALPY_DESCRIPTION,
+        {"record_type": {"type": "string", "enum": ["thermo", "species_entry"]}, "record_ref": {"type": "string"}},
+        ["record_type", "record_ref"],
+    ),
+}
+
+
 class ToolRegistry:
     """The tools of one run, bound to the refs it offered, the summaries of its records and its guidance index."""
 
@@ -310,7 +350,10 @@ class ToolRegistry:
         return self._guidance is not None or self._lessons is not None
 
     def _offered_names(self) -> list[str]:
-        """The tools this registry offers, in the order ``schemas`` and ``instructions`` list them."""
+        """The tools this registry offers, in the order ``schemas`` and ``instructions`` list them.
+
+        ``schemas``, ``instructions`` and ``known_name`` all read this one list.
+        """
         names = [GET_RECORD]
         if self._searchable:
             names.append(SEARCH_GUIDANCE)
@@ -323,68 +366,8 @@ class ToolRegistry:
         return "\n".join([_INSTRUCTIONS_HEADER, *(_INSTRUCTION_LINES[name] for name in self._offered_names())])
 
     def schemas(self) -> list[dict[str, Any]]:
-        """The OpenAI ``tools`` list."""
-        tools = [
-            {
-                "type": "function",
-                "function": {
-                    "name": GET_RECORD,
-                    "description": _GET_RECORD_DESCRIPTION,
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "record_type": {"type": "string"},
-                            "record_ref": {"type": "string"},
-                        },
-                        "required": ["record_type", "record_ref"],
-                        "additionalProperties": False,
-                    },
-                },
-            }
-        ]
-        if self._searchable:
-            tools.append(
-                {
-                    "type": "function",
-                    "function": {
-                        "name": SEARCH_GUIDANCE,
-                        "description": _SEARCH_GUIDANCE_DESCRIPTION,
-                        "parameters": {
-                            "type": "object",
-                            "properties": {
-                                "query": {"type": "string"},
-                                "kind": {
-                                    "type": "string",
-                                    "enum": ["deposit_warning", "check", "threshold", LESSON_KIND],
-                                },
-                                "category": {"type": "string", "enum": list(FINDING_CATEGORIES)},
-                            },
-                            "required": ["query"],
-                            "additionalProperties": False,
-                        },
-                    },
-                }
-            )
-        if self._reference_enthalpy is not None:
-            tools.append(
-                {
-                    "type": "function",
-                    "function": {
-                        "name": REFERENCE_ENTHALPY,
-                        "description": _REFERENCE_ENTHALPY_DESCRIPTION,
-                        "parameters": {
-                            "type": "object",
-                            "properties": {
-                                "record_type": {"type": "string", "enum": ["thermo", "species_entry"]},
-                                "record_ref": {"type": "string"},
-                            },
-                            "required": ["record_type", "record_ref"],
-                            "additionalProperties": False,
-                        },
-                    },
-                }
-            )
-        return tools
+        """The OpenAI ``tools`` list, for the tools ``_offered_names`` gives and in its order."""
+        return [_tool_schema(name) for name in self._offered_names()]
 
     def known_name(self, name: str) -> str | None:
         """``name`` if this registry offers it, else ``None``; only this is safe to store as a name."""

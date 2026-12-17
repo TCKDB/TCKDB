@@ -471,7 +471,7 @@ def test_the_instructions_name_exactly_the_offered_tools_in_order(guidance, refe
 def test_the_reference_enthalpy_line_says_when_to_call_it_and_what_to_cite():
     text = _instructed_registry(guidance=False, reference=True).instructions()
     line = next(part for part in text.splitlines() if "reference_enthalpy" in part)
-    for word in ("thermo", "once", "source", "kJ/mol", "in u", "not_available"):
+    for word in ("thermo", "once", "source", "kJ/mol", "in u", "not comparable", "not_available"):
         assert word in line
 
 
