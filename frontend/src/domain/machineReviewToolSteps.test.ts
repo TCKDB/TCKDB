@@ -3,6 +3,7 @@ import {
     formatKjMol,
     formatSigned,
     formatU,
+    parseOptimizationCheck,
     parseReferenceEnthalpy,
     parseToolJson,
     timeline,
@@ -132,5 +133,56 @@ describe("number words", () => {
         expect(formatSigned(0)).toBe("0.00")
         expect(formatU(-0.625)).toBe("-0.63")
         expect(formatU(1)).toBe("+1.00")
+    })
+})
+
+describe("parseOptimizationCheck", () => {
+    it("reads a full result", () => {
+        const parsed = parseOptimizationCheck(fx.optimizationCheckOutput())
+        expect(parsed?.kind).toBe("ok")
+        if (parsed?.kind !== "ok") return
+        expect(parsed.check.verdict).toBe("already_optimized_start")
+        expect(parsed.check.n_steps).toBe(1)
+        expect(parsed.check.converged).toBe(true)
+        expect(parsed.check.rmsd_angstrom).toBe(0.0002)
+        expect(parsed.check.input_from).toEqual({
+            public_ref: fx.CALCULATION_REF_SOURCE,
+            type: "opt",
+            level: "wb97xd/def2tzvp",
+            same_level: true,
+            link: "optimized_from",
+        })
+    })
+
+    it("reads an unknown verdict with nothing recorded and a cut result with defaults", () => {
+        const unknown = parseOptimizationCheck(
+            fx.optimizationCheckOutput({
+                verdict: "unknown",
+                unknown_because: ["n_steps_not_recorded", "no_input_geometry"],
+                n_steps: null,
+                converged: null,
+                rmsd_angstrom: null,
+                rmsd_source: null,
+                input_geometry_source: null,
+                input_from: null,
+            }),
+        )
+        expect(unknown?.kind === "ok" && unknown.check.unknown_because).toEqual(["n_steps_not_recorded", "no_input_geometry"])
+        expect(unknown?.kind === "ok" && unknown.check.n_steps).toBeNull()
+        const cut = parseOptimizationCheck({ verdict: "ok", n_steps: 12, converged: true, truncated: true })
+        expect(cut?.kind === "ok" && cut.check.truncated).toBe(true)
+        expect(cut?.kind === "ok" && cut.check.input_from).toBeNull()
+    })
+
+    it("reads the error shapes and refuses anything else, so it stays JSON", () => {
+        expect(parseOptimizationCheck({ error: "not_available", reason: "not_an_optimization" })).toEqual({
+            kind: "not_available",
+            reason: "not_an_optimization",
+        })
+        expect(parseOptimizationCheck({ error: "refused" })).toEqual({ kind: "error", code: "refused" })
+        expect(parseOptimizationCheck({ something: "else" })).toBeNull()
+        expect(parseOptimizationCheck(fx.referenceEnthalpyOutput())).toBeNull()
+        expect(parseOptimizationCheck("text")).toBeNull()
+        expect(parseOptimizationCheck({ verdict: "ok", n_steps: "twelve" })).toBeNull()
     })
 })

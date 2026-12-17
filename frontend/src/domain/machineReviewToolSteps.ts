@@ -121,6 +121,49 @@ export function parseReferenceEnthalpy(value: unknown): ParsedReferenceEnthalpy 
     return { kind: "ok", source, reference, records, omitted: records_omitted }
 }
 
+const InputFromSchema = z.object({
+    public_ref: z.string(),
+    type: z.string().nullable().default(null),
+    level: z.string().nullable().default(null),
+    same_level: z.boolean().nullable().default(null),
+    link: z.string().nullable().default(null),
+})
+export type OptimizationInputFrom = z.infer<typeof InputFromSchema>
+
+const OptimizationOkSchema = z.object({
+    verdict: z.string(),
+    unknown_because: z.array(z.string()).default([]),
+    n_steps: z.number().nullable().default(null),
+    converged: z.boolean().nullable().default(null),
+    rmsd_angstrom: NumberOrNull,
+    rmsd_source: z.string().nullable().default(null),
+    large_change_threshold_angstrom: NumberOrNull,
+    threshold_source: z.string().nullable().default(null),
+    input_geometry_source: z.string().nullable().default(null),
+    input_from: InputFromSchema.nullable().default(null),
+    truncated: z.boolean().default(false),
+})
+export type OptimizationCheck = z.infer<typeof OptimizationOkSchema>
+
+export type ParsedOptimizationCheck =
+    | { kind: "ok"; check: OptimizationCheck }
+    | { kind: "not_available"; reason: string }
+    | { kind: "error"; code: string }
+
+/** The optimization_check tool's result in the shapes it emits, or `null` for anything else (shown as JSON then). */
+export function parseOptimizationCheck(value: unknown): ParsedOptimizationCheck | null {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null
+    const record = value as Record<string, unknown>
+    if (typeof record.error === "string") {
+        if (record.error === "not_available" && typeof record.reason === "string") {
+            return { kind: "not_available", reason: record.reason }
+        }
+        return { kind: "error", code: record.error }
+    }
+    const ok = OptimizationOkSchema.safeParse(value)
+    return ok.success ? { kind: "ok", check: ok.data } : null
+}
+
 /** A token such as `no_reference_row` as words. */
 export function tokenWords(token: string): string {
     return token.replace(/_/g, " ")
