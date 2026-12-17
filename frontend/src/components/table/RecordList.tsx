@@ -1,6 +1,7 @@
 import type { ElementType, ReactNode } from "react"
 import { columnPriority, type CellContext, type GroupingDef, type RecordColumn } from "./columns"
-import { GroupToggle } from "./GroupHeader"
+import type { Noun } from "./FilterSummary"
+import { GroupToggle, hasGroupRange } from "./GroupHeader"
 import { rangeText } from "./rangeText"
 import type { LayoutGroup } from "./rowLayout"
 
@@ -16,8 +17,10 @@ type Heading = ElementType<{ id?: string; className?: string; children?: ReactNo
  */
 export function RecordList<R>({
     layout, columns, grouping, rowId, nameOf, detail, collapsedRecord, domId, headingLevel,
-    openRow, onOpenRow, opened, onToggleSame, closedGroups, onToggleGroup,
+    openRow, onOpenRow, opened, onToggleSame, closedGroups, onToggleGroup, noun,
 }: {
+    /** What a row is called in counts. */
+    noun: Noun
     layout: readonly LayoutGroup<R>[]
     /** The columns shown, in order. */
     columns: readonly RecordColumn<R>[]
@@ -142,14 +145,14 @@ export function RecordList<R>({
                     onClick={() => onToggleSame(key)}
                 >
                     <span className="record-table-group-mark" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>{" "}
-                    {members.length} identical records
+                    {members.length} identical {noun.many}
                 </button>
                 {text?.shared}
                 {text && <span className="record-table-same-names">{text.names}</span>}
             </>
         )
         return [
-            article(sameKey, undefined, "record-list-item record-list-same", title, body(sameKey, first, members, text?.names ?? `the ${members.length} identical records`), sameKey),
+            article(sameKey, undefined, "record-list-item record-list-same", title, body(sameKey, first, members, text?.names ?? `the ${members.length} identical ${noun.many}`), sameKey),
             ...(isOpen ? members.map((member) => record(member, true)) : []),
         ]
     }
@@ -162,11 +165,11 @@ export function RecordList<R>({
                 const groupKey = group.key
                 const isOpen = !closedGroups.has(groupKey)
                 const bodyId = `${domId}-group-${index}`
-                const numeric = lead.filter((column) => column.type === "quantity" || column.type === "range")
+                const numeric = lead.filter(hasGroupRange)
                 return (
                     <section key={groupKey} className="record-list-group" aria-labelledby={`${bodyId}-title`}>
                         <GroupTitle id={`${bodyId}-title`} className="record-list-group-title">
-                            <GroupToggle label={grouping.heading(group.rows)} count={group.rows.length} open={isOpen} bodyId={bodyId} onToggle={() => onToggleGroup(groupKey)} />
+                            <GroupToggle label={grouping.heading(group.rows)} count={group.rows.length} open={isOpen} bodyId={bodyId} onToggle={() => onToggleGroup(groupKey)} noun={noun} />
                         </GroupTitle>
                         {group.rows.length >= 2 && numeric.length > 0 && (
                             <div className="record-list-range">

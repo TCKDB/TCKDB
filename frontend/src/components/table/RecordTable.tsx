@@ -16,8 +16,8 @@ import {
 import type { FacetOption } from "./FacetMenu"
 import { FilterBar, type FacetView } from "./FilterBar"
 import { FilterSheet } from "./FilterSheet"
-import { FilterChips, FilterSummary, type FilterChip } from "./FilterSummary"
-import { GroupHeader, GroupRange } from "./GroupHeader"
+import { FilterChips, FilterSummary, RECORDS, type FilterChip, type Noun } from "./FilterSummary"
+import { GroupHeader, GroupRange, hasGroupRange } from "./GroupHeader"
 import { toDisplay } from "./boundFormat"
 import { CoverFilter, RangeFilter } from "./RangeFilter"
 import { RecordList } from "./RecordList"
@@ -40,7 +40,7 @@ export type TableView = { unit: string }
 const NO_FACETS: readonly FacetDef<never>[] = []
 const NO_GROUPINGS: readonly GroupingDef<never>[] = []
 const NO_UNITS: readonly UnitChoice[] = []
-const NOT_RANKED_NOTE = "Groups follow the order their first record has in the archive's list. The order is not a ranking."
+const notRankedNote = (noun: Noun) => `Groups follow the order their first ${noun.one} has in the archive's list. The order is not a ranking.`
 const BOUND_NOTE = "Records that do not state a value for a filtered column are hidden."
 
 /**
@@ -54,7 +54,7 @@ const BOUND_NOTE = "Records that do not state a value for a filtered column are 
 export function RecordTable<R>({
     rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groupings = NO_GROUPINGS as readonly GroupingDef<R>[],
     identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, legend, footnote, complete = false,
-    nameOf, listHeading = 4,
+    nameOf, listHeading = 4, noun = RECORDS,
 }: {
     /** Every row of the list, in the archive's order. */
     rows: readonly R[]
@@ -89,6 +89,8 @@ export function RecordTable<R>({
     nameOf?: (row: R) => string
     /** The heading level of a record in the list; a page puts it one below its own heading of the table. */
     listHeading?: 3 | 4 | 5
+    /** What a row is called in counts and notes, when it is not a record. */
+    noun?: Noun
 }) {
     const domId = useId()
     const boxRef = useRef<HTMLDivElement | null>(null)
@@ -257,10 +259,10 @@ export function RecordTable<R>({
     const filtered = chips.length > 0
     const wasFiltered = useRef(false)
     useEffect(() => {
-        if (filtered) announce(`${shownRows.length} of ${rows.length} records shown`)
-        else if (wasFiltered.current) announce(`All ${rows.length} records shown`)
+        if (filtered) announce(`${shownRows.length} of ${rows.length} ${noun.many} shown`)
+        else if (wasFiltered.current) announce(`All ${rows.length} ${noun.many} shown`)
         wasFiltered.current = filtered
-    }, [filtered, shownRows.length, rows.length, announce])
+    }, [filtered, shownRows.length, rows.length, announce, noun.many])
 
     const sortHeader = state.sort ? resolved.find((column) => column.id === state.sort?.id) : undefined
     const sortActive = sortHeader !== undefined && sortableIds.has(sortHeader.id)
@@ -462,7 +464,7 @@ export function RecordTable<R>({
                                     })}
                                 >
                                     <span className="record-table-group-mark" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>{" "}
-                                    {members.length} identical records
+                                    {members.length} identical {noun.many}
                                 </button>
                                 {text?.shared}
                                 {text && <span className="record-table-same-names">{text.names}</span>}
@@ -551,6 +553,7 @@ export function RecordTable<R>({
             onColumnsReset={() => url.setColumns({ show: [], hide: [] })}
             density={phone ? undefined : density}
             onDensity={phone ? undefined : setDensity}
+            noun={noun.many}
         />
     )
 
@@ -584,6 +587,7 @@ export function RecordTable<R>({
                             total={rows.length}
                             chips={chips}
                             dropped={dropped}
+                            noun={noun}
                             note={bounded ? BOUND_NOTE : undefined}
                             empty={filtered && shownRows.length === 0}
                             onClear={() => { url.clearAll(); focusToolbar() }}
@@ -592,7 +596,7 @@ export function RecordTable<R>({
                 </div>
             )}
             {compact && legend && shownRows.length > 0 && <p className="note record-table-legend">{legend(shownRows)}</p>}
-            {grouping && <p className="note record-table-group-note">{NOT_RANKED_NOTE}</p>}
+            {grouping && <p className="note record-table-group-note">{notRankedNote(noun)}</p>}
             {sortText && (
                 <p className="note record-table-sorted">
                     {sortText}{" "}
@@ -603,7 +607,7 @@ export function RecordTable<R>({
                 <>
                     {filtered && shownRows.length === 0 && (
                         <div className="record-list-empty">
-                            <p className="record-table-empty-words">No record matches these filters.</p>
+                            <p className="record-table-empty-words">No {noun.one} matches these filters.</p>
                             <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
                         </div>
                     )}
@@ -618,6 +622,7 @@ export function RecordTable<R>({
                             collapsedRecord={collapsedRecord}
                             domId={domId}
                             headingLevel={listHeading}
+                            noun={noun}
                             openRow={openRow}
                             onOpenRow={setOpenRow}
                             opened={opened}
@@ -686,7 +691,7 @@ export function RecordTable<R>({
                                 <tr className="record-table-empty">
                                     <td colSpan={visible.length}>
                                         <div className="record-table-empty-body" style={boxInline > 0 ? { inlineSize: boxInline } : undefined}>
-                                            <p className="record-table-empty-words">No record matches these filters.</p>
+                                            <p className="record-table-empty-words">No {noun.one} matches these filters.</p>
                                             <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
                                         </div>
                                     </td>
@@ -707,13 +712,14 @@ export function RecordTable<R>({
                                         count={group.rows.length}
                                         open={isOpen}
                                         bodyId={bodyId}
+                                        noun={noun}
                                         onToggle={() => setClosedGroups((current) => {
                                             const next = new Set(current)
                                             if (!next.delete(groupKey)) next.add(groupKey)
                                             return next
                                         })}
                                     />
-                                    {group.rows.length >= 2 && <GroupRange columns={visible} rows={group.rows} padOf={rangePad} />}
+                                    {group.rows.length >= 2 && visible.some(hasGroupRange) && <GroupRange columns={visible} rows={group.rows} padOf={rangePad} />}
                                     {isOpen && items}
                                 </tbody>
                             )
@@ -724,7 +730,7 @@ export function RecordTable<R>({
             )}
             {unitNotes?.[unitId] && <p className="note record-table-unit-note">{unitNotes[unitId]}</p>}
             {layout.some((group) => group.items.some((item) => item.kind === "same")) && (
-                <p className="note record-table-identical-note">Identical records have the same values, status and method; each is one click away.</p>
+                <p className="note record-table-identical-note">Identical {noun.many} have the same values, status and method; each is one click away.</p>
             )}
             {footnote?.(shownRows, new Set(visible.map((column) => column.id)))}
         </>

@@ -39,6 +39,8 @@ export type RecordColumn<R> = {
     scale?: number
     /** What the number reads as, without its unit: for aligning decimals and for a group's range. Null when the row has none. */
     shown?: (row: R) => Shown | null
+    /** `false`: no "Range in this group" is stated for this column, because its values do not share one scale across a group. */
+    groupRange?: false
     /** A bound of this column in words (`range` columns). */
     bound?: (value: number) => string
 }
