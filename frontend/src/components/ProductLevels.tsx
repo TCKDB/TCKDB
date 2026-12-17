@@ -105,17 +105,22 @@ const COMPOSITE_RECIPE = "composite_recipe"
  * the note says "the composite recipe", never a guessed name. `null` for
  * any other source, so an ordinary row carries no note.
  */
-function recipeSourceNote(source: string | null | undefined, energy: ProductLevels["energy"]): ReactNode | null {
+function recipeSourceInline(source: string | null | undefined, energy: ProductLevels["energy"]): ReactNode | null {
     if (source !== COMPOSITE_RECIPE) return null
     const scheme = energy?.composite_scheme ?? null
     const name = scheme ? shortRecipeName(scheme) : null
     return (
-        <div className="note">
+        <>
             {"from the "}
             {scheme ? <Link to={compositeSchemePath(scheme.composite_scheme_ref)}>{name ?? "composite"}</Link> : "composite"}
             {" recipe"}
-        </div>
+        </>
     )
+}
+
+function recipeSourceNote(source: string | null | undefined, energy: ProductLevels["energy"]): ReactNode | null {
+    const inline = recipeSourceInline(source, energy)
+    return inline === null ? null : <div className="note">{inline}</div>
 }
 
 /** A full-width row of a `dl.kv-list` that holds one note: a `dd` inside a `div`, the only shapes a `dl` allows. */
@@ -261,6 +266,29 @@ export function ProductLevelsTableCells({ levels, showNotation = false }: { leve
                 <LegacyShapeNote shape={levels.legacy_composite_shape} />
             </td>
         </>
+    )
+}
+
+/**
+ * What a table cell of the method cannot say: where the energy level came from (an optimisation, a single point, or
+ * something that is no calculation), the composite recipe it is bound to and whether that recipe was verified, and
+ * the stages a recipe ran inside itself. Shown in a record's method details, one line each; nothing when there is none.
+ */
+export function ProductLevelsNotes({ levels }: { levels: ProductLevels }) {
+    const note = energySourceNote(levels.energy_source)
+    const other = isOtherEnergySource(levels.energy_source)
+    const geometry = recipeSourceInline(levels.geometry_source, levels.energy)
+    const frequency = recipeSourceInline(levels.frequency_source, levels.energy)
+    return (
+        <div className="method-details-notes">
+            {note && <div className="note">Energy: {note}</div>}
+            {other && <div className="note">Energy source <span className="value-pill value-pill--muted">{levels.energy_source}</span></div>}
+            {levels.energy?.composite_scheme && <div className="note"><CompositeSchemeLink scheme={levels.energy.composite_scheme} /></div>}
+            {geometry && <div className="note">Geometry: {geometry}</div>}
+            {frequency && <div className="note">Frequencies: {frequency}</div>}
+            <EnergyVerification energySource={levels.energy_source} verification={levels.composite_energy_verification} />
+            <LegacyShapeNote shape={levels.legacy_composite_shape} />
+        </div>
     )
 }
 

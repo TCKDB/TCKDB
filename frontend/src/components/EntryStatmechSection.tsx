@@ -27,7 +27,6 @@ import { groupByFingerprint, statmechRecordFingerprint } from "../domain/identic
 import { frequencyScaleFactorPath } from "../domain/methodsLinks"
 import {
     allProductLevelsAgree,
-    anyNotation,
     resolveProductLevels,
     type ProductLevels,
 } from "../domain/productLevels"
@@ -50,7 +49,13 @@ import { HardFailFlag } from "./TrustAssessment"
 import { RecordEvidenceBlocks } from "./RecordEvidenceBlocks"
 import { DepositWideWarnings } from "./RecordWarningsOnRequest"
 import { SettingsBehindValue, SettingsLegend } from "./EffectiveSettings"
-import { ProductLevelsFact, ProductLevelsTableCells, ProductLevelsTableHead } from "./ProductLevels"
+import { ProductLevelsFact } from "./ProductLevels"
+import { RecordsInGroupTable, type GroupMember } from "./RecordsInGroupTable"
+import { recordColumn, type RecordColumn } from "./table/columns"
+import { Dash } from "./table/Absent"
+import { RecordTable } from "./table/RecordTable"
+import "../record-table.css"
+import { statmechMethod } from "../domain/methodSummary"
 import { QuantityValue } from "./QuantityValue"
 import { RecordStatus } from "./RecordStatus"
 import { SectionErrorBoundary } from "./SectionErrorBoundary"
@@ -854,48 +859,19 @@ function freqCalcRefs(
     return frequenciesState.dataByRef.get(statmechRef)?.source_freq_calculation_refs ?? []
 }
 
-/** One row's level-of-theory cells (ALWAYS three -- Geometry/Frequencies/
- *  Energy, never collapsed) in `IdenticalStatmechGroupRefs` --
- *  `"loading…"`/`"—"` placeholders while `statmechRecordProductLevels`
- *  hasn't resolved yet, matching `RecordCalcRefsCell`'s own loading
- *  convention. */
-function StatmechLevelsRowCells({ levels, showNotation = false }: { levels: ProductLevels | "loading" | "error"; showNotation?: boolean }) {
-    if (levels === "loading" || levels === "error") {
-        const text = levels === "loading" ? "loading…" : "—"
-        return (
-            <>
-                {showNotation && <td data-label="Level of theory">{text}</td>}
-                <td data-label="Geometry">{text}</td>
-                <td data-label="Frequencies">{text}</td>
-                <td data-label="Energy">{text}</td>
-            </>
-        )
-    }
-    return <ProductLevelsTableCells levels={levels} showNotation={showNotation} />
-}
+type StatmechMember = GroupMember & { record: StatmechRecord }
 
 /**
- * Every ref in an identical-values group, with its OWN provenance -- see
- * `EntryThermoSection.tsx`'s `IdenticalThermoGroupRefs` for the identical
- * rule: grouping on scientific content must never collapse provenance
- * that genuinely differs record to record. The opt/freq/sp source
- * calculations come from the entry-scoped `source_calculations` include
- * (`sourceCalcsState`, filtered per record by `role`); the frequency
- * calculation comes from the separate `frequencies` include
- * (`frequenciesState`) -- both are fetched eagerly for the whole entry
- * already (see `StatmechList`), so no extra request is made rendering this
- * table.
+ * Every record of an identical-values group with its OWN provenance -- see `EntryThermoSection.tsx`'s
+ * `IdenticalThermoGroupRefs` for the rule: grouping on scientific content must never collapse provenance that
+ * genuinely differs record to record. The opt/freq/sp source calculations come from the entry-scoped
+ * `source_calculations` include (`sourceCalcsState`, filtered per record by `role`); the frequency calculation comes
+ * from the separate `frequencies` include (`frequenciesState`); both are fetched eagerly for the whole entry already
+ * (see `StatmechList`), so drawing this table makes no extra request.
  *
- * Level of theory gets its own columns too, per record -- deliberately NOT
- * lifted to the group's shared body the way `IdenticalStatmechRecordsCard`
- * lifts point group/symmetry/scale-factor facts, because geometry/
- * frequency/energy levels are NOT part of `statmechRecordFingerprint`
- * (unlike the scale factor's own level of theory, which is): two records in
- * this same identical-values group can still cite different source
- * calculations at different levels of theory while reporting byte-identical
- * scientific values. ALWAYS three columns (Geometry/Frequencies/Energy),
- * agreeing or not -- see `components/ProductLevels.tsx`'s own header
- * comment.
+ * The method column holds the geometry, frequency and energy levels with the program behind each, per record, and is
+ * never lifted to the group: those levels are not part of `statmechRecordFingerprint`, so two records of one group can
+ * cite different calculations at different levels while reporting identical values.
  */
 function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesState }: {
     records: StatmechRecord[]
@@ -906,67 +882,31 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
     const headingId = `identical-refs-${records[0].statmech.statmech_ref}`
     const groupOwner = recordOwnerName(records[0].statmech.statmech_ref, numbers)
     const groupRegionLabel = groupOwner ? `Records sharing these identical values, ${groupOwner}` : "Records sharing these identical values"
-    const levelsByRecord = records.map((record) => statmechRecordProductLevels(record, sourceCalcsState))
-    const readyLevels = levelsByRecord.filter((levels): levels is ProductLevels => levels !== "loading" && levels !== "error")
-    const showNotation = anyNotation(readyLevels)
-    const LEVEL_COLUMN_COUNT = showNotation ? 4 : 3
+    const members = records.map<StatmechMember>((record, index) => {
+        const ref = record.statmech.statmech_ref
+        const levels = statmechRecordProductLevels(record, sourceCalcsState)
+        const calculations = sourceCalcsState.status === "ready" ? sourceCalcsState.dataByRef.get(ref) : undefined
+        return {
+            record, key: ref, name: recordWords(numbers.get(ref) ?? index + 1), review: record.statmech.review.status, license: record.statmech.license,
+            method: typeof levels === "string" ? levels : statmechMethod({ ...record, source_calculations: calculations ?? record.source_calculations }, levels),
+            levels: typeof levels === "string" ? null : levels,
+        }
+    })
+    const calcColumn = (id: string, header: string, type: string, refs: (record: StatmechRecord) => string[] | "loading"): RecordColumn<StatmechMember> => ({
+        id, header, type: "links", priority: 2, cell: ({ record }) => <RecordCalcRefsCell type={type} refs={refs(record)} />,
+    })
+    const columns: RecordColumn<StatmechMember>[] = [
+        calcColumn("opt", "Opt calc", "opt", (record) => sourceCalcRefsByRole(sourceCalcsState, record.statmech.statmech_ref, "opt")),
+        calcColumn("freq", "Freq calc", "freq", (record) => sourceCalcRefsByRole(sourceCalcsState, record.statmech.statmech_ref, "freq")),
+        calcColumn("sp", "SP calc", "sp", (record) => sourceCalcRefsByRole(sourceCalcsState, record.statmech.statmech_ref, "sp")),
+        // Named so it does not collide with the method's own frequency stage: these are the dedicated frequency
+        // calculations of the `frequencies` include, the same ones the record card lists as its source frequency calculations.
+        calcColumn("source-freq", "Source freq calcs", "freq", (record) => freqCalcRefs(frequenciesState, record.statmech.statmech_ref)),
+    ]
     return (
         <section aria-labelledby={headingId}>
             <h4 className="model-block-heading" id={headingId}>Records in this group</h4>
-            <TableScroll label={groupRegionLabel} className="table-scroll--compact">
-                {/* "Record software" and "Workflow tool" sit in a second row per
-                    record (spanning the remaining columns, same `.note` weight
-                    as every other secondary provenance line on this page) rather
-                    than a 7th/8th column, so the table scrolls, rather than
-                    clips, at 680. */}
-                <table className="data-table" aria-label="Records sharing these identical values">
-                    <thead>
-                        <tr>
-                            <th scope="col">Record</th>
-                            <th scope="col">Review</th>
-                            <th scope="col">Licence</th>
-                            <ProductLevelsTableHead showNotation={showNotation} />
-                            <th scope="col">Opt calc</th>
-                            <th scope="col">Freq calc</th>
-                            <th scope="col">SP calc</th>
-                            {/* Was "Frequencies" until this table gained a SECOND,
-                                always-shown "Frequencies" column of its own
-                                (`ProductLevelsTableHead`'s frequency level of
-                                theory, above) -- two `<th>Frequencies</th>`
-                                headers in the same table row is a genuine
-                                ambiguity, not just a naming coincidence, so this
-                                one (the dedicated frequency CALCULATION refs from
-                                the `frequencies` include -- same dt label as the
-                                record card's own "Source frequency calculations"
-                                row) gets a name that doesn't collide. */}
-                            <th scope="col">Source freq calcs</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {records.flatMap((record, index) => {
-                            const ref = record.statmech.statmech_ref
-                            return [
-                                <tr key={ref}>
-                                    <td data-label="Record">{recordWords(numbers.get(ref) ?? index + 1)}</td>
-                                    <td data-label="Review">{statusLabel(record.statmech.review.status)}</td>
-                                    <td data-label="Licence"><LicenceLabel license={record.statmech.license} /></td>
-                                    <StatmechLevelsRowCells levels={levelsByRecord[index]} showNotation={showNotation} />
-                                    <td data-label="Opt calc"><RecordCalcRefsCell type="opt" refs={sourceCalcRefsByRole(sourceCalcsState, ref, "opt")} /></td>
-                                    <td data-label="Freq calc"><RecordCalcRefsCell type="freq" refs={sourceCalcRefsByRole(sourceCalcsState, ref, "freq")} /></td>
-                                    <td data-label="SP calc"><RecordCalcRefsCell type="sp" refs={sourceCalcRefsByRole(sourceCalcsState, ref, "sp")} /></td>
-                                    <td data-label="Source freq calcs"><RecordCalcRefsCell type="freq" refs={freqCalcRefs(frequenciesState, ref)} /></td>
-                                </tr>,
-                                <tr key={`${ref}-provenance`} className="data-table-provenance-row">
-                                    <td colSpan={7 + LEVEL_COLUMN_COUNT}>
-                                        Software: {softwareLabel(record.software_release) ?? "not recorded"}
-                                        {" · "}Workflow tool: {toolReleaseLabel(record.workflow_tool_release) ?? "not recorded"}
-                                    </td>
-                                </tr>,
-                            ]
-                        })}
-                    </tbody>
-                </table>
-            </TableScroll>
+            <RecordsInGroupTable members={members} extra={columns} caption="Records sharing these identical values" regionLabel={groupRegionLabel} idPrefix="identical" />
         </section>
     )
 }
@@ -1238,6 +1178,13 @@ function StatmechLazySection<T>({
  * own row, so "one row per record" holds even for a record with an audit
  * trail of several reviews.
  */
+type ConformerReviewRow = {
+    record: StatmechRecord
+    index: number
+    conformerRows: NonNullable<StatmechRecord["conformers"]>
+    reviewRows: NonNullable<StatmechRecord["review_history"]>
+}
+
 function ConformerAndReviewSection({ records, conformersState, reviewState, onOpen, conformers }: {
     records: StatmechRecord[]
     /** The entry's conformer groups, in the order the page numbers them. */
@@ -1287,52 +1234,37 @@ function ConformerAndReviewSection({ records, conformersState, reviewState, onOp
                 {status.status === "ready" && "Conformer context & review history loaded."}
             </p>
             {status.status === "ready" && (
-                <TableScroll label="Conformer context and review history" className="table-scroll--compact">
-                    <table className="data-table" aria-label="Conformer context and review history">
-                        <thead>
-                            <tr>
-                                <th scope="col">Record</th>
-                                <th scope="col">Conformer</th>
-                                <th scope="col">Review</th>
-                                <th scope="col">Reviewed at</th>
-                                <th scope="col">Note</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {records.map((record, index) => {
-                                const ref = record.statmech.statmech_ref
-                                const conformerRows = (conformersState.status === "ready" ? conformersState.dataByRef.get(ref) : undefined) ?? []
-                                const reviewRows = (reviewState.status === "ready" ? reviewState.dataByRef.get(ref) : undefined) ?? []
-                                return (
-                                    <tr key={ref}>
-                                        <td data-label="Record">{recordWords(numbers.get(ref) ?? index + 1)}</td>
-                                        <td data-label="Conformer">
-                                            {conformerRows.length > 0
-                                                ? conformerRows.map((row, rowIndex) => (
-                                                    <span key={row.conformer_group_ref}>
-                                                        {rowIndex > 0 && " · "}
-                                                        {/* Numbered once for the whole table, in order of first appearance;
-                                                            never `row.label` (a depositor's own text). */}
-                                                        <RecordLink kind="conformer-group" to={`/conformer-groups/${row.conformer_group_ref}`} label={conformerGroupWords(groupNumbers.get(row.conformer_group_ref))} />
-                                                    </span>
-                                                ))
-                                                : "not recorded"}
-                                        </td>
-                                        <td data-label="Review">
-                                            {reviewRows.length > 0 ? reviewRows.map((row) => statusLabel(row.status)).join(" · ") : "not recorded"}
-                                        </td>
-                                        <td data-label="Reviewed at">
-                                            {reviewRows.length > 0 ? reviewRows.map((row) => isoDate(row.reviewed_at)).join(" · ") : "not recorded"}
-                                        </td>
-                                        <td data-label="Note">
-                                            {reviewRows.length > 0 ? reviewRows.map((row) => row.note ?? "not recorded").join(" · ") : "not recorded"}
-                                        </td>
-                                    </tr>
-                                )
-                            })}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<ConformerReviewRow>
+                    rows={records.map((record, index) => ({
+                        record, index,
+                        conformerRows: (conformersState.status === "ready" ? conformersState.dataByRef.get(record.statmech.statmech_ref) : undefined) ?? [],
+                        reviewRows: (reviewState.status === "ready" ? reviewState.dataByRef.get(record.statmech.statmech_ref) : undefined) ?? [],
+                    }))}
+                    columns={[
+                        recordColumn<ConformerReviewRow>({ header: "Record", priority: 1, cell: ({ record, index }) => recordWords(numbers.get(record.statmech.statmech_ref) ?? index + 1) }),
+                        {
+                            id: "conformer", header: "Conformer", type: "links", priority: 1,
+                            cell: ({ conformerRows }) => (conformerRows.length > 0
+                                ? conformerRows.map((row, rowIndex) => (
+                                    <span key={row.conformer_group_ref}>
+                                        {rowIndex > 0 && " · "}
+                                        {/* Numbered once for the whole table, in order of first appearance; never `row.label` (a depositor's own text). */}
+                                        <RecordLink kind="conformer-group" to={`/conformer-groups/${row.conformer_group_ref}`} label={conformerGroupWords(groupNumbers.get(row.conformer_group_ref))} />
+                                    </span>
+                                ))
+                                : <Dash />),
+                        },
+                        { id: "review", header: "Review", type: "text", priority: 1, cell: ({ reviewRows }) => (reviewRows.length > 0 ? reviewRows.map((row) => statusLabel(row.status)).join(" · ") : <Dash />) },
+                        { id: "reviewed-at", header: "Reviewed at", type: "text", priority: 2, cell: ({ reviewRows }) => (reviewRows.length > 0 ? reviewRows.map((row) => isoDate(row.reviewed_at)).join(" · ") : <Dash />) },
+                        { id: "note", header: "Note", type: "text", priority: 2, cell: ({ reviewRows }) => (reviewRows.length > 0 ? reviewRows.map((row) => row.note ?? "not recorded").join(" · ") : <Dash />) },
+                    ]}
+                    rowId={({ record }) => `conformer-review-${record.statmech.statmech_ref}`}
+                    caption="Conformer context and review history"
+                    label="Conformer context and review history"
+                    nameOf={({ record, index }) => recordWords(numbers.get(record.statmech.statmech_ref) ?? index + 1)}
+                    listHeading={4}
+                    noun={{ one: "record", many: "records" }}
+                />
             )}
         </Disclosure>
     )

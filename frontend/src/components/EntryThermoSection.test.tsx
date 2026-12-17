@@ -224,10 +224,19 @@ function refValue(container: HTMLElement, label: string): string {
  * `data-label`, so this binds a value to the specific column it claims to
  * be in.
  */
+/** The text of the cell under the header `label`, found by its column so it holds for a header row of any width. */
 function cellAt(row: HTMLElement, label: string): string {
-    const cell = row.querySelector(`td[data-label="${label}"]`)
-    if (!cell) throw new Error(`No <td data-label="${label}"> found in this row`)
+    const table = row.closest("table") as HTMLTableElement
+    const index = [...table.querySelectorAll("thead th")].findIndex((header) => header.textContent === label)
+    const cell = index < 0 ? undefined : [...row.children][index]
+    if (!cell) throw new Error(`No column headed "${label}" in this table`)
     return cell.textContent ?? ""
+}
+
+function cellEl(row: HTMLElement, label: string): HTMLElement {
+    const table = row.closest("table") as HTMLTableElement
+    const index = [...table.querySelectorAll("thead th")].findIndex((header) => header.textContent === label)
+    return [...row.children][index] as HTMLElement
 }
 
 describe("EntryThermoSection", () => {
@@ -1340,8 +1349,10 @@ describe("EntryThermoSection: identical-value records group under one card", () 
         const rows = within(refsTable).getAllByRole("row").slice(1)
         const g1Row = rows.find((row) => cellAt(row, "Record") === "Record 1")!
         const g3Row = rows.find((row) => cellAt(row, "Record") === "Record 3")!
-        expect(cellAt(g1Row, "Software")).toBe("not recorded")
-        expect(cellAt(g3Row, "Software")).toBe("Arkane 1.0")
+        // The fitting program is named in the method cell, after the divider; a record that names none has no divider.
+        const programs = (row: HTMLElement) => row.querySelector(".method-cell-programs")?.textContent ?? ""
+        expect(programs(g1Row)).not.toContain("Arkane")
+        expect(programs(g3Row)).toContain("Arkane")
     })
 
     it("show-all is a real disclosure, closed by default, that mounts every member's own full card underneath the group card", async () => {
@@ -1512,7 +1523,7 @@ describe("EntryThermoSection: identical-value records group under one card", () 
         // primary" collapse (a null ref is not a match).
         const plainRow = tableRows.find((candidate) => cellAt(candidate, "Record") === "Record 1") as HTMLElement
         expect(cellAt(plainRow, "Freq calculation")).toBe("none")
-        const plainFreqCell = plainRow.querySelector('td[data-label="Freq calculation"]') as HTMLElement
+        const plainFreqCell = cellEl(plainRow, "Freq calculation")
         expect(within(plainFreqCell).queryByRole("link")).toBeNull()
     })
 
@@ -1816,13 +1827,15 @@ describe("EntryThermoSection -- geometry/frequency/energy levels of theory", () 
             expect(ddFor(shared, "Energy")).toBe("b3lyp/def2tzvp")
             expect(within(shared).getByText("all at the same level")).toBeInTheDocument()
 
+            // The table names the method in one column, not one column per stage.
             const refsTable = within(groupCard).getByRole("table", { name: "Records sharing these identical values" })
             const headers = within(refsTable).getAllByRole("columnheader").map((cell) => cell.textContent)
-            expect(headers).toEqual(expect.arrayContaining(["Geometry", "Frequencies", "Energy"]))
+            expect(headers).toContain("Method")
+            expect(headers).not.toEqual(expect.arrayContaining(["Geometry", "Frequencies"]))
             expect(headers).not.toContain("Level of theory")
         })
 
-        it("shows nothing above the table, but still shows each member's own levels IN the table (three columns), the moment any one member's own energy level disagrees", async () => {
+        it("shows nothing above the table, but each member's own method in it, the moment any one member's own energy level disagrees", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse({
                 records: threeIdenticalRecords([
                     {},
@@ -1843,21 +1856,14 @@ describe("EntryThermoSection -- geometry/frequency/energy levels of theory", () 
             expect(groupCard.querySelector('dl[aria-label="Shared levels of theory"]')).toBeNull()
 
             const refsTable = within(groupCard).getByRole("table", { name: "Records sharing these identical values" })
-            const headers = within(refsTable).getAllByRole("columnheader").map((cell) => cell.textContent)
-            expect(headers).toEqual(expect.arrayContaining(["Geometry", "Frequencies", "Energy"]))
-            expect(headers).not.toContain("Level of theory")
-            const g3Row = (within(refsTable).getByText("Record 3", { selector: "td" }).closest("tr") as HTMLElement)
-            expect(cellAt(g3Row, "Energy")).toContain("ccsd(t)/cc-pvtz")
-            const g1Row = (within(refsTable).getByText("Record 1", { selector: "td" }).closest("tr") as HTMLElement)
-            expect(cellAt(g1Row, "Energy")).toContain("b3lyp/def2tzvp")
+            const g3Row = within(refsTable).getByText("Record 3", { selector: "th" }).closest("tr") as HTMLElement
+            expect(cellAt(g3Row, "Method")).toContain("ccsd(t)/cc-pvtz")
+            const g1Row = within(refsTable).getByText("Record 1", { selector: "th" }).closest("tr") as HTMLElement
+            expect(cellAt(g1Row, "Method")).toContain("b3lyp/def2tzvp")
+            expect(cellAt(g1Row, "Method")).not.toContain("ccsd(t)/cc-pvtz")
         })
 
-        it("shows the sp note on EVERY sp-sourced row, not only the one whose own three levels happen to disagree", async () => {
-            // All three cite an sp role (energy_source: "sp"); only
-            // thm_g2's own energy is at a DIFFERENT level than its
-            // geometry/frequency. Now that every table always shows three
-            // columns, the note simply follows `energy_source === "sp"` --
-            // all three rows get it.
+        it("says in each sp-sourced row's details that the energy is a single point on the optimised geometry", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse({
                 records: threeIdenticalRecords([
                     { levels: { geometry: geomLot, frequency: geomLot, energy: geomLot, energy_source: "sp" } },
@@ -1868,17 +1874,16 @@ describe("EntryThermoSection -- geometry/frequency/energy levels of theory", () 
             page()
             await screen.findByText("3 records with identical values")
             const refsTable = screen.getByRole("table", { name: "Records sharing these identical values" })
-            await within(refsTable).findByText("ccsd(t)/cc-pvtz")
-
-            const g1Row = (within(refsTable).getByText("Record 1", { selector: "td" }).closest("tr") as HTMLElement)
-            const g2Row = (within(refsTable).getByText("Record 2", { selector: "td" }).closest("tr") as HTMLElement)
-            const g3Row = (within(refsTable).getByText("Record 3", { selector: "td" }).closest("tr") as HTMLElement)
-            expect(cellAt(g1Row, "Energy")).toContain("single point on the optimised geometry")
-            expect(cellAt(g2Row, "Energy")).toContain("single point on the optimised geometry")
-            expect(cellAt(g3Row, "Energy")).toContain("single point on the optimised geometry")
+            await within(refsTable).findByText("Record 1", { selector: "th" })
+            for (const name of ["Record 1", "Record 2", "Record 3"]) {
+                const row = within(refsTable).getByText(name, { selector: "th" }).closest("tr") as HTMLElement
+                // One row's details are open at a time.
+                fireEvent.click(within(row).getByRole("button", { name: new RegExp(`^Method of ${name}:`) }))
+                expect(within(refsTable).getAllByText("Energy: single point on the optimised geometry")).toHaveLength(1)
+            }
         })
 
-        it("shows an unrecognised energy_source as a muted pill in the table too, never 'not recorded'", async () => {
+        it("shows an unrecognised energy_source as a muted pill in the row's details, never nothing", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse({
                 records: threeIdenticalRecords([
                     { levels: { geometry: geomLot, frequency: geomLot, energy: null, energy_source: "ambiguous" } },
@@ -1889,12 +1894,9 @@ describe("EntryThermoSection -- geometry/frequency/energy levels of theory", () 
             page()
             await screen.findByText("3 records with identical values")
             const refsTable = screen.getByRole("table", { name: "Records sharing these identical values" })
-            await within(refsTable).findAllByText("ccsd(t)/cc-pvtz")
-
-            const g1Row = (within(refsTable).getByText("Record 1", { selector: "td" }).closest("tr") as HTMLElement)
-            const energyCell = g1Row.querySelector('td[data-label="Energy"]') as HTMLElement
-            expect(within(energyCell).getByText("ambiguous")).toHaveClass("value-pill", "value-pill--muted")
-            expect(energyCell).not.toHaveTextContent("not recorded")
+            const g1Row = within(refsTable).getByText("Record 1", { selector: "th" }).closest("tr") as HTMLElement
+            fireEvent.click(within(g1Row).getByRole("button", { name: /^Method of Record 1:/ }))
+            expect(within(refsTable).getByText("ambiguous")).toHaveClass("value-pill", "value-pill--muted")
         })
     })
 
