@@ -142,12 +142,13 @@ REFERENCE_PREAMBLE = (
     "comparable, name the source label and difference_kj_mol (kJ/mol), and the difference in u when difference_in_u "
     "is not null. u is the uncertainty as the source states it, so a difference of 1 u is the edge of that interval, "
     "not one standard deviation. For a record that is not comparable, give its reason. Say nothing about a "
-    "reference for a record that is not listed here."
+    "reference for a record that no reference comparison covers."
 )
 
 REFERENCE_NONE_AVAILABLE = (
-    "TCKDB looked up a reference enthalpy for the species entries of this review and none is available. Say "
-    "nothing about a reference."
+    f"TCKDB looked up a reference enthalpy for up to {REFERENCE_PREFETCH_LIMIT} species entries of this review and none "
+    "is available for them."
+    " Say nothing about a reference for a record that no reference comparison covers."
 )
 
 #: Looks up one pair: ``(record_type, record_ref)`` to ``(status, payload)``, status ``ok`` or ``not_available``.

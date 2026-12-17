@@ -584,3 +584,17 @@ def test_the_search_guidance_line_ties_retrieval_sources_to_what_a_search_return
     text = _instructed_registry(guidance=True, reference=False).instructions()
     line = next(part for part in text.splitlines() if "search_guidance" in part)
     assert "retrieval_sources" in line and "source_key" in line
+
+
+def test_reference_texts_hold_when_the_tool_is_also_offered() -> None:
+    """Past the prefetch limit the tool is offered for the other entries, so neither text may forbid every reference."""
+    from app.services.machine_review.agent.tools import (
+        REFERENCE_NONE_AVAILABLE,
+        REFERENCE_PREAMBLE,
+        REFERENCE_PREFETCH_LIMIT,
+    )
+
+    for text in (REFERENCE_PREAMBLE, REFERENCE_NONE_AVAILABLE):
+        assert text.endswith("Say nothing about a reference for a record that no reference comparison covers.")
+        assert text.isascii()
+    assert f"up to {REFERENCE_PREFETCH_LIMIT} species entries" in REFERENCE_NONE_AVAILABLE
