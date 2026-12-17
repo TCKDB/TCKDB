@@ -10,14 +10,15 @@ import { useOverflows } from "../../hooks/useOverflows"
 import { alignmentPads, alignmentPoints } from "../../domain/quantityFormat"
 import "../../record-table.css"
 import {
-    boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, filterOf, rangeColumnId, sortColumn,
+    boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, filterOf, hasGroupRange, rangeColumnId, sortColumn,
     type CellContext, type FacetDef, type FacetOptionDef, type GroupingDef, type RecordColumn, type Shown,
 } from "./columns"
 import type { FacetOption } from "./FacetMenu"
 import { FilterBar, type FacetView } from "./FilterBar"
 import { FilterSheet } from "./FilterSheet"
-import { FilterChips, FilterSummary, RECORDS, type FilterChip, type Noun } from "./FilterSummary"
-import { GroupHeader, GroupRange, hasGroupRange } from "./GroupHeader"
+import { FilterChips, FilterSummary, type FilterChip } from "./FilterSummary"
+import { RECORDS, type Noun } from "./nouns"
+import { GroupHeader, GroupRange } from "./GroupHeader"
 import { toDisplay } from "./boundFormat"
 import { CoverFilter, RangeFilter } from "./RangeFilter"
 import { RecordList } from "./RecordList"

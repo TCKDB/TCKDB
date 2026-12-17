@@ -208,3 +208,6 @@ export function boundColumns<R>(columns: readonly RecordColumn<R>[]): ColumnDef<
         return []
     })
 }
+
+/** A numeric column that offers a range under a group; the opt-out is for values that do not share one scale. */
+export const hasGroupRange = <R,>(column: RecordColumn<R>): boolean => (column.type === "quantity" || column.type === "range") && column.groupRange !== false

@@ -1547,8 +1547,7 @@ describe("EntryStatmechSection -- geometry/frequency/energy levels of theory", (
         expect(ddFor(card, "Frequencies")).toBe("b3lyp/def2tzvp")
         // The sp role landing at the SAME level as opt/freq is still a real
         // sp-sourced energy -- the note follows `energy_source === "sp"`
-        // unconditionally now, agreeing or not (see `ProductLevelsTableCells`'s
-        // own doc on why "this row's own agreement" stopped being the gate).
+        // unconditionally now, agreeing or not (this row's own agreement is not the gate).
         expect(ddFor(card, "Energy")).toContain("b3lyp/def2tzvp")
         expect(ddFor(card, "Energy")).toContain("single point on the optimised geometry")
         expect(within(card).queryByText("Level of theory", { selector: "dt" })).not.toBeInTheDocument()

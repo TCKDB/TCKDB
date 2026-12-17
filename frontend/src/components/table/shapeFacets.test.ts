@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest"
 import type { LevelOfTheory } from "../../api/scientificSchemas"
 import type { ShapeCalculation, ShapeEnergy, ShapeRow } from "../../domain/conformerGallery"
 import { familyToken } from "../../domain/methodSummary"
-import { shapeItems } from "../../domain/shapeTable"
+import { shapeItems, type ShapeItem } from "../../domain/shapeTable"
 import { RESERVED_KEYS } from "./useTableUrlState"
-import { applyShapeFilters, offeredNames, optionNameKey, SHAPE_FACETS, shapeFacetViews, shapeFacetsFor } from "./shapeFacets"
+import type { FacetDef, FacetOptionDef } from "./columns"
+import type { FacetView } from "./FilterBar"
+import type { FacetSelection } from "./useTableUrlState"
+import { optionNameKey, orphanLabel, SHAPE_FACETS, shapeFacetsFor, type OptionNames } from "./shapeFacets"
 
 const level = (ref: string, basis = "def2tzvp", extra: Record<string, unknown> = {}): LevelOfTheory => ({ method: "b3lyp", basis, level_of_theory_ref: ref, ...extra }) as LevelOfTheory
 
@@ -27,6 +30,46 @@ const SHAPE: ShapeRow[] = [{
 }]
 const items = shapeItems(SHAPE)
 const facet = (id: string) => SHAPE_FACETS.find((candidate) => candidate.id === id)!
+
+
+// What the table reads from the facets, restated here as a probe of what each facet offers and how it filters.
+type Filters = Readonly<Record<string, Pick<FacetSelection, "values">>>
+
+const matches = (facet: FacetDef<ShapeItem>, item: ShapeItem, filters: Filters): boolean => {
+    const ticked = filters[facet.id]?.values ?? []
+    return ticked.length === 0 || facet.values(item).some((token) => ticked.includes(token))
+}
+
+/** The calculations that have a ticked value of every facet that has a filter; `skip` leaves one facet out, for its own counts. */
+export function applyShapeFilters(items: readonly ShapeItem[], filters: Filters, skip?: string): ShapeItem[] {
+    return items.filter((item) => SHAPE_FACETS.every((facet) => facet.id === skip || matches(facet, item, filters)))
+}
+
+/** The words of every option some calculation has, by `optionNameKey`, so a later view can name what it no longer offers. */
+function offeredNames(views: readonly FacetView[]): [string, string][] {
+    return views.flatMap((view) => view.options.filter((option) => option.count > 0).flatMap((option) => option.tokens.map((token): [string, string] => [optionNameKey(view.id, token), option.label])))
+}
+
+/** What each facet offers and what is ticked; a count is the calculations that have the option under the other filters. */
+function shapeFacetViews(items: readonly ShapeItem[], filters: Filters, names: OptionNames = new Map()): FacetView[] {
+    return SHAPE_FACETS.map((facet) => {
+        const chosen = new Set(filters[facet.id]?.values ?? [])
+        const present = applyShapeFilters(items, filters, facet.id).map((item) => new Set(facet.values(item)))
+        const defs: FacetOptionDef[] = facet.options(items)
+        const options = defs.map((option) => ({
+            id: option.id, tokens: option.tokens, label: option.label,
+            count: present.filter((tokens) => option.tokens.some((token) => tokens.has(token))).length,
+            ticked: option.tokens.some((token) => chosen.has(token)),
+        }))
+        const covered = new Set(options.flatMap((option) => option.tokens))
+        const orphans = [...chosen].filter((token) => !covered.has(token)).map((token) => ({
+            id: token, tokens: [token], label: orphanLabel(facet.id, token, names), count: 0, ticked: true,
+        }))
+        const all = [...options, ...orphans]
+        return { id: facet.id, label: facet.label, options: all, selected: all.filter((option) => option.ticked).length, more: facet.more }
+    })
+}
+
 
 describe("the shape facets", () => {
     it("are Kind, Level of theory, Electronic structure program, Program version and Review status, under ids no table key reserves for itself except as a facet", () => {

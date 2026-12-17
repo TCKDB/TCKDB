@@ -1,13 +1,10 @@
 import type { ReactNode } from "react"
 import { rangeText, type Pad } from "./rangeText"
-import type { RecordColumn, Shown } from "./columns"
-import { RECORDS, type Noun } from "./FilterSummary"
+import { hasGroupRange, type RecordColumn, type Shown } from "./columns"
+import { RECORDS, type Noun } from "./nouns"
 
 /** The "6 records" of a heading: always a count of records, never of rows. */
 const recordCount = (count: number, noun: Noun): string => `${count} ${count === 1 ? noun.one : noun.many}`
-
-/** A numeric column that offers a range under a group; the opt-out is for values that do not share one scale. */
-export const hasGroupRange = <R,>(column: RecordColumn<R>): boolean => (column.type === "quantity" || column.type === "range") && column.groupRange !== false
 
 /** The button of a group's heading: its mark, name and count of records. `bodyId` names what it hides; it is pointed at only while shown. */
 export function GroupToggle({ label, count, open, onToggle, bodyId, noun = RECORDS }: {

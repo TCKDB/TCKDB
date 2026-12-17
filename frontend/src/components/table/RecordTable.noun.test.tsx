@@ -86,9 +86,12 @@ describe("the range of a group", () => {
 describe("the summary of a group", () => {
     it("is drawn under the group's button, outside it, in the table", () => {
         show({ start: "/?t.group=kind" })
-        const summary = screen.getByText("sum 3")
-        expect(summary.closest("button")).toBeNull()
-        expect(summary.closest("th")).toHaveAttribute("scope", "rowgroup")
-        expect(screen.getByText("sum 3")).toBeVisible()
+        const summaries = screen.getAllByText(/^sum \d+$/)
+        expect(summaries.map((summary) => summary.textContent).sort()).toEqual(["sum 3", "sum 3"])
+        for (const summary of summaries) {
+            expect(summary.closest("button")).toBeNull()
+            expect(summary.closest("th")).toHaveAttribute("scope", "rowgroup")
+            expect(summary).toBeVisible()
+        }
     })
 })

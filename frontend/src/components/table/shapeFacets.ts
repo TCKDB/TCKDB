@@ -2,10 +2,8 @@ import { inlineQualifiers, levelLine } from "../../domain/levelLabel"
 import { familyToken, levelFamily, versionOf, versionOptionLabel, versionToken, type Program } from "../../domain/methodSummary"
 import { reviewWord } from "../../domain/reviewWords"
 import { KIND_ORDER, kindWords, type ShapeItem } from "../../domain/shapeTable"
-import { NONE_VALUE, type FacetDef, type FacetOptionDef } from "./columns"
-import type { FacetView } from "./FilterBar"
+import { NONE_VALUE, type FacetDef } from "./columns"
 import { listOptions } from "./facetOptions"
-import type { FacetSelection } from "./useTableUrlState"
 
 const kind: FacetDef<ShapeItem> = {
     id: "kind",
@@ -93,56 +91,19 @@ const status: FacetDef<ShapeItem> = {
 /** The filters above the table of a shape's calculations, in the order the toolbar lists them. */
 export const SHAPE_FACETS: readonly FacetDef<ShapeItem>[] = [kind, level, program, version, status]
 
-type Filters = Readonly<Record<string, Pick<FacetSelection, "values">>>
-
-const matches = (facet: FacetDef<ShapeItem>, item: ShapeItem, filters: Filters): boolean => {
-    const ticked = filters[facet.id]?.values ?? []
-    return ticked.length === 0 || facet.values(item).some((token) => ticked.includes(token))
-}
-
-/** The calculations that have a ticked value of every facet that has a filter; `skip` leaves one facet out, for its own counts. */
-export function applyShapeFilters(items: readonly ShapeItem[], filters: Filters, skip?: string): ShapeItem[] {
-    return items.filter((item) => SHAPE_FACETS.every((facet) => facet.id === skip || matches(facet, item, filters)))
-}
-
 /** Words for an option, by facet and token, that an earlier view of this table named. */
 export type OptionNames = ReadonlyMap<string, string>
 
 export const optionNameKey = (facetId: string, token: string): string => `${facetId}\n${token}`
 
 /** A ticked value no calculation has is still listed, so it can be unticked; it keeps the words it was offered with, else says it is not on this shape. */
-const orphanLabel = (facetId: string, token: string, names: OptionNames): string => {
+export const orphanLabel = (facetId: string, token: string, names: OptionNames): string => {
     const known = names.get(optionNameKey(facetId, token))
     if (known) return known
     if (token === NONE_VALUE) return facetId === "status" ? "not recorded" : "none recorded"
     if (facetId === "kind") return kindWords(token)
     if (facetId === "status") return reviewWord(token)
     return facetId === "level" ? "a level not on this shape" : token
-}
-
-/** The words of every option some calculation has, by `optionNameKey`, so a later view can name what it no longer offers. */
-export function offeredNames(views: readonly FacetView[]): [string, string][] {
-    return views.flatMap((view) => view.options.filter((option) => option.count > 0).flatMap((option) => option.tokens.map((token): [string, string] => [optionNameKey(view.id, token), option.label])))
-}
-
-/** What each facet offers and what is ticked; a count is the calculations that have the option under the other filters. */
-export function shapeFacetViews(items: readonly ShapeItem[], filters: Filters, names: OptionNames = new Map()): FacetView[] {
-    return SHAPE_FACETS.map((facet) => {
-        const chosen = new Set(filters[facet.id]?.values ?? [])
-        const present = applyShapeFilters(items, filters, facet.id).map((item) => new Set(facet.values(item)))
-        const defs: FacetOptionDef[] = facet.options(items)
-        const options = defs.map((option) => ({
-            id: option.id, tokens: option.tokens, label: option.label,
-            count: present.filter((tokens) => option.tokens.some((token) => tokens.has(token))).length,
-            ticked: option.tokens.some((token) => chosen.has(token)),
-        }))
-        const covered = new Set(options.flatMap((option) => option.tokens))
-        const orphans = [...chosen].filter((token) => !covered.has(token)).map((token) => ({
-            id: token, tokens: [token], label: orphanLabel(facet.id, token, names), count: 0, ticked: true,
-        }))
-        const all = [...options, ...orphans]
-        return { id: facet.id, label: facet.label, options: all, selected: all.filter((option) => option.ticked).length, more: facet.more }
-    })
 }
 
 /**

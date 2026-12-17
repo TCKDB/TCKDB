@@ -1,8 +1,7 @@
 import type { Dropped } from "./useTableUrlState"
 
-/** What a count names, singular and plural. */
-export type Noun = { one: string; many: string }
-export const RECORDS: Noun = { one: "record", many: "records" }
+import type { Noun } from "./nouns"
+import { RECORDS } from "./nouns"
 
 export type FilterChip = { key: string; text: string; onRemove: () => void }
 

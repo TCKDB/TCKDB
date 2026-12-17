@@ -1080,8 +1080,8 @@ describe("species-entry page: selecting a conformer scopes geometry, single-poin
         await linksTo("/calculations/calc_sp_1")
         // Two DIFFERENT calculations on the same observation must show
         // their OWN energy, not one value copied onto both rows.
-        expect((await screen.findAllByText(/-76\.111111 hartree/)).length).toBeGreaterThan(0)
-        expect(screen.getAllByText(/-76\.222222 hartree/).length).toBeGreaterThan(0)
+        expect((await screen.findAllByText("-76.111111")).length).toBeGreaterThan(0)
+        expect(screen.getAllByText("-76.222222").length).toBeGreaterThan(0)
     })
 
     it("reads the single-point energies once for the shapes and the single-point tab together, and never blocks the entry on them", async () => {
@@ -1125,7 +1125,7 @@ describe("species-entry page: selecting a conformer scopes geometry, single-poin
         expect((await linksTo("/calculations/calc_sp_1")).length).toBeGreaterThan(0)
         await waitFor(() => expect(screen.queryByText(/still being read from the archive/)).not.toBeInTheDocument())
         const table = screen.getByRole("table", { name: "Single-point energies" })
-        const cells = () => Array.from(table.querySelectorAll('td[data-label="Energy"]')).map((cell) => cell.textContent)
+        const cells = () => Array.from(table.querySelectorAll("tbody tr td:nth-of-type(2)")).map((cell) => cell.textContent)
         expect(cells()).toContain("could not be read")
         expect(cells()).not.toContain("not recorded")
         expect(screen.getAllByText("The single-point energies could not be read.").length).toBeGreaterThan(0)
@@ -1138,7 +1138,7 @@ describe("species-entry page: selecting a conformer scopes geometry, single-poin
         expect((await linksTo("/calculations/calc_sp_1b")).length).toBeGreaterThan(0)
         await waitFor(() => expect(screen.queryByText(/still being read from the archive/)).not.toBeInTheDocument())
         const table = screen.getByRole("table", { name: "Single-point energies" })
-        const cells = Array.from(table.querySelectorAll('td[data-label="Energy"]')).map((cell) => cell.textContent)
+        const cells = Array.from(table.querySelectorAll("tbody tr td:nth-of-type(2)")).map((cell) => cell.textContent)
         expect(cells.filter((text) => text === "not recorded")).toHaveLength(1)
         expect(cells).not.toContain("could not be read")
     })

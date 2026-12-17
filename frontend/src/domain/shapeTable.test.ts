@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { LevelOfTheory } from "../api/scientificSchemas"
 import type { ShapeCalculation, ShapeEnergy, ShapeRow } from "./conformerGallery"
 import { calculationOrder } from "./shapeGrouping"
-import { calculationLinkNames, distinctDigits, groupShape, groupSpreads, memberDates, shapeIdentity, shapeItems, shapeRowsOf, shapeTableItems } from "./shapeTable"
+import { calculationLinkNames, distinctDigits, groupKey, groupSpreads, memberDates, shapeIdentity, shapeItems, shapeTableItems, type ShapeItem } from "./shapeTable"
 
 const level = (ref: string): LevelOfTheory => ({ method: "b3lyp", basis: "def2tzvp", level_of_theory_ref: ref }) as LevelOfTheory
 
@@ -18,6 +18,18 @@ const optEnergy = (ref: string, hartree: number | null, extra: Partial<ShapeEner
     energy(ref, hartree, { type: "opt", kind: "opt", energyKind: "final_energy", ...extra })
 
 const row = (foundBy: ShapeCalculation[], energies: ShapeEnergy[], observationRef = "co_1"): ShapeRow => ({ observationRef, foundBy, energies })
+
+/** The calculations by where they ran, in the order of each group's first calculation: what the table's Group by does. */
+function groupShape(items: readonly ShapeItem[], order: ReadonlyMap<string, number>): { key: string; items: ShapeItem[] }[] {
+    const groups = new Map<string, { key: string; items: ShapeItem[] }>()
+    for (const item of [...items].sort((a, b) => (order.get(a.ref) ?? Infinity) - (order.get(b.ref) ?? Infinity))) {
+        const key = groupKey(item)
+        const group = groups.get(key) ?? { key, items: [] }
+        group.items.push(item)
+        groups.set(key, group)
+    }
+    return [...groups.values()]
+}
 
 const table = (rows: ShapeRow[]) => {
     const items = shapeItems(rows)
@@ -127,21 +139,6 @@ describe("groupShape", () => {
         expect(groups.map((group) => group.items.map((item) => order.get(item.ref)))).toEqual([[1, 2], [3], [4], [5]])
     })
 
-    it("collapses identical kind, energy kind, value and review into one row that keeps every member", () => {
-        const { groups } = table([row([], [energy("c1", -40.1), energy("c2", -40.1), energy("c3", -40.2), energy("c4", -40.1, { review: "approved" })])])
-        const rows = shapeRowsOf(groups[0].items, new Map([["c1", 1], ["c2", 2], ["c3", 3], ["c4", 4]]))
-        expect(rows.map((entry) => entry.members.map((member) => member.ref))).toEqual([["c1", "c2"], ["c3"], ["c4"]])
-    })
-
-    it("orders rows by kind, then by the first calculation of the row", () => {
-        const { groups, order } = table([row(
-            [calculation("c_freq", { type: "freq" })],
-            [energy("c_sp", -40.1), optEnergy("c_opt", -40.5)],
-        )])
-        const rows = shapeRowsOf(groups[0].items, order)
-        expect(rows.map((entry) => entry.type)).toEqual(["opt", "freq", "sp"])
-    })
-
     it("counts the distinct calculations of the group", () => {
         const { groups } = table([row([calculation("c_opt")], [optEnergy("c_opt", -1), energy("c_sp", -2)])])
         expect(groups[0].items).toHaveLength(2)
@@ -204,16 +201,14 @@ describe("shapeTableItems", () => {
 })
 
 describe("shapeIdentity", () => {
-    it("is shared exactly by the calculations shapeRowsOf puts in one row of one group", () => {
-        const { groups, items } = table([row([], [
+    it("is shared exactly by the calculations with the same where, kind, energy kind, value and review", () => {
+        const { items } = table([row([], [
             energy("c1", -40.1), energy("c2", -40.1), energy("c3", -40.2), energy("c4", -40.1, { review: "approved" }),
             energy("c5", -40.1, { program: "ORCA 6.0.0", programName: "ORCA", programVersion: "6.0.0" }),
             energy("c6", -40.1, { workflowTool: "ARC 1.0" }), energy("c7", -40.1, { energyKind: "correction" }),
         ])])
-        const merged = groups.flatMap((group) => shapeRowsOf(group.items, new Map(items.map((item, index) => [item.ref, index])))).map((entry) => entry.members.map((member) => member.ref))
         const byIdentity = new Map<string, string[]>()
         for (const item of items) byIdentity.set(shapeIdentity(item), [...(byIdentity.get(shapeIdentity(item)) ?? []), item.ref])
-        expect([...byIdentity.values()].sort()).toEqual(merged.sort())
-        expect(byIdentity.get(shapeIdentity(items[0]))).toEqual(["c1", "c2"])
+        expect([...byIdentity.values()].sort()).toEqual([["c1", "c2"], ["c3"], ["c4"], ["c5"], ["c6"], ["c7"]])
     })
 })

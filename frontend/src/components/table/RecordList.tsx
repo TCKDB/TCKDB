@@ -1,7 +1,7 @@
 import type { ElementType, ReactNode } from "react"
-import { columnPriority, type CellContext, type GroupingDef, type RecordColumn } from "./columns"
-import type { Noun } from "./FilterSummary"
-import { GroupToggle, hasGroupRange } from "./GroupHeader"
+import { columnPriority, hasGroupRange, type CellContext, type GroupingDef, type RecordColumn } from "./columns"
+import { GroupToggle } from "./GroupHeader"
+import type { Noun } from "./nouns"
 import { rangeText } from "./rangeText"
 import type { LayoutGroup } from "./rowLayout"
 

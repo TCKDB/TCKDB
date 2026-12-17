@@ -75,7 +75,7 @@ export function ConformerSinglePointTab({ conformer, spEnergies }: {
     conformer: ConformerProjection
     spEnergies: SinglePointsState
 }) {
-    const observations = conformer.observations ?? []
+    const observations = useMemo(() => conformer.observations ?? [], [conformer.observations])
     const rows = useMemo(() => buildRows(observations), [observations])
     const observationNumbers = new Map(observations.map((observation, index) => [observation.conformer_observation.conformer_observation_ref, index + 1] as const))
     const energyByCalculationRef = useMemo(() => new Map(
@@ -83,10 +83,8 @@ export function ConformerSinglePointTab({ conformer, spEnergies }: {
     ), [spEnergies])
     const methods = useMemo(() => new Map(rows.map((row) => [row, row.calculation ? calculationMethodFromWire({ ...row.calculation, calculation_type: row.calculation.type }) : null] as const)), [rows])
     const labelOf = useMemo(() => programLabeler([...methods.values()].flatMap((summary) => (summary ? [summary] : []))), [methods])
-    const names = useMemo(() => new Map(rows.map((row, index) => [row, row.calculation ? `Calculation ${index + 1}` : observationWords(observationNumbers.get(row.observationRef))] as const)),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [rows, observations])
     const calculationNumber = new Map(rows.map((row, index) => [row, index + 1] as const))
+    const names = new Map(rows.map((row) => [row, row.calculation ? `Calculation ${calculationNumber.get(row)}` : observationWords(observationNumbers.get(row.observationRef))] as const))
 
     const columns = ({ unit }: { unit: string }): RecordColumn<Row>[] => {
         const shownUnit: EnergyDisplayUnit = isUnit(unit) ? unit : "hartree"
