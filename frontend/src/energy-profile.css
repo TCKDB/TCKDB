@@ -176,3 +176,8 @@
     margin-bottom: var(--s-2);
     overflow-wrap: anywhere;
 }
+
+/* "Record 1" is a link to a record; it stays on one line when the table is narrow. */
+.energy-profile-cited .record-table-sticky {
+    white-space: nowrap;
+}
