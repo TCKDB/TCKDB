@@ -35693,6 +35693,175 @@
         "title": "MachineReviewExecutor",
         "type": "string"
       },
+      "MachineReviewJobAdminDetailRead": {
+        "description": "A job with its progress entries and their stored payloads after the requested ``seq`` (admin only).\n\n``details_stored`` is true when any entry of the whole job kept a payload, whatever ``after_seq`` cut away.\n``record_locations`` maps each thermo ``public_ref`` a ``reference_enthalpy`` result names to the species entry\nit is shown on, so a client can link it.",
+        "properties": {
+          "audit_event_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audit Event Id"
+          },
+          "cancel_requested": {
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "details_stored": {
+            "title": "Details Stored",
+            "type": "boolean"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/MachineReviewJobEventAdminRead"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "executor": {
+            "$ref": "#/components/schemas/MachineReviewExecutor"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MachineReviewJobFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Name"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "provider_key": {
+            "$ref": "#/components/schemas/MachineReviewProviderKey"
+          },
+          "record_locations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MachineReviewRecordLocationRead"
+            },
+            "title": "Record Locations",
+            "type": "object"
+          },
+          "requested_by": {
+            "title": "Requested By",
+            "type": "integer"
+          },
+          "requested_by_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested By Username"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MachineReviewJobStatus"
+          },
+          "step_count": {
+            "title": "Step Count",
+            "type": "integer"
+          },
+          "submission_id": {
+            "title": "Submission Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "submission_id",
+          "requested_by",
+          "provider_key",
+          "executor",
+          "status",
+          "cancel_requested",
+          "failure_code",
+          "step_count",
+          "model",
+          "prompt_name",
+          "prompt_version",
+          "audit_event_id",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "events",
+          "details_stored",
+          "record_locations"
+        ],
+        "title": "MachineReviewJobAdminDetailRead",
+        "type": "object"
+      },
       "MachineReviewJobCreateRequest": {
         "additionalProperties": false,
         "description": "Ask for a machine review of one submission.",
@@ -35868,6 +36037,91 @@
           "events"
         ],
         "title": "MachineReviewJobDetailRead",
+        "type": "object"
+      },
+      "MachineReviewJobEventAdminRead": {
+        "description": "A progress entry with the payload full-context storage kept for it (admin only).\n\n``detail_stored`` is false when no payload was kept: the entry never carries one,\nor the instance does not store review details.",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "detail_stored": {
+            "title": "Detail Stored",
+            "type": "boolean"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MachineReviewJobEventKind"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code"
+          },
+          "tool_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Name"
+          }
+        },
+        "required": [
+          "seq",
+          "kind",
+          "tool_name",
+          "status_code",
+          "started_at",
+          "duration_ms",
+          "detail_stored",
+          "detail"
+        ],
+        "title": "MachineReviewJobEventAdminRead",
         "type": "object"
       },
       "MachineReviewJobEventKind": {
@@ -36483,6 +36737,26 @@
         ],
         "title": "MachineReviewReReviewExecutionStatus",
         "type": "string"
+      },
+      "MachineReviewRecordLocationRead": {
+        "description": "The species entry a thermo record is shown on.",
+        "properties": {
+          "container_ref": {
+            "title": "Container Ref",
+            "type": "string"
+          },
+          "container_type": {
+            "const": "species_entry",
+            "title": "Container Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "container_type",
+          "container_ref"
+        ],
+        "title": "MachineReviewRecordLocationRead",
+        "type": "object"
       },
       "MachineReviewRecordSummary": {
         "additionalProperties": false,
@@ -95868,6 +96142,126 @@
           }
         },
         "summary": "Start Curator Task Review Endpoint",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/machine-review/jobs/{job_id}": {
+      "get": {
+        "description": "One job with what each step was asked and returned, for steps after ``after_seq`` (admin only).\n\nA step carries its stored payload only when ``LLM_PRECHECK_STORE_FULL_CONTEXT`` was on when it ran;\n``detail_stored`` says so per step and ``details_stored`` for the whole job. The curator poll read\n``GET /machine-review/jobs/{job_id}`` never carries a payload.",
+        "operationId": "get_job_steps_api_v1_admin_machine_review_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after_seq",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "After Seq",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineReviewJobAdminDetailRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "Get Job Steps",
         "tags": [
           "admin"
         ]

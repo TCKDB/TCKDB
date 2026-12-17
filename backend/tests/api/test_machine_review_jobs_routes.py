@@ -109,7 +109,7 @@ def test_after_seq_returns_only_later_events_in_order(client, db_session, login_
 
 
 def test_transcripts_and_failure_detail_never_leave_the_server(
-    client, db_session, login_as, _api_curator_user, submission, monkeypatch
+    client, db_session, login_as, _api_curator_user, _api_admin_user, submission, monkeypatch
 ):
     monkeypatch.setattr(app_settings, "llm_precheck_store_full_context", True)
     login_as(_api_curator_user)
@@ -125,13 +125,17 @@ def test_transcripts_and_failure_detail_never_leave_the_server(
     ).all()
     assert {"prompt": sentinel} in stored and job.failure_detail == sentinel
 
-    for response in (
-        client.get(f"{JOBS}/{job.id}"),
-        client.get(JOBS, params={"submission_id": submission.id}),
-    ):
-        assert response.status_code == 200
-        assert sentinel not in response.text
-        assert not {"detail_json", "failure_detail", "budget_json", "context_hash"} & keys_anywhere(response.json())
+    # The poll and list reads stay free of payloads for an admin as well; only the admin job read has them.
+    withheld = {"detail_json", "failure_detail", "budget_json", "context_hash", "detail", "detail_stored", "details_stored"}
+    for user in (_api_curator_user, _api_admin_user):
+        login_as(user)
+        for response in (
+            client.get(f"{JOBS}/{job.id}"),
+            client.get(JOBS, params={"submission_id": submission.id}),
+        ):
+            assert response.status_code == 200
+            assert sentinel not in response.text
+            assert not withheld & keys_anywhere(response.json())
 
 
 def test_list_puts_the_open_job_first(client, db_session, login_as, _api_curator_user, submission):

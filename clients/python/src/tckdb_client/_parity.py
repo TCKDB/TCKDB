@@ -971,6 +971,7 @@ _NOT_APPLICABLE: tuple[tuple[str, str, str], ...] = tuple(
             "/api/v1/admin/energy-correction-schemes/{ref}/provenance",
         ),
         ("GET", "/api/v1/admin/machine-review/settings"),
+        ("GET", "/api/v1/admin/machine-review/jobs/{job_id}"),
         ("GET", "/api/v1/admin/machine-review/lessons"),
         ("PATCH", "/api/v1/admin/machine-review/lessons/{lesson_id}"),
         ("POST", "/api/v1/admin/machine-review/lessons/{lesson_id}/verify"),
