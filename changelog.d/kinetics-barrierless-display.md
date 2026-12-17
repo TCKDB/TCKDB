@@ -1,0 +1,8 @@
+## Kinetics: Show how a barrierless rate was obtained
+
+- The kinetics read names the calculation of each variational path point: `barrierless.path_points[].calculation_ref` is that calculation's public ref, readable on the calculations read.
+- The evidence checklist of a record with a barrierless treatment no longer scores the seven transition-state items (transition-state entry, TS opt, freq and sp evidence, path search or IRC, geometry validation, SCF stability) as absent, because such a rate has no saddle point; they are left out, and `max` is the number of items present. A scanned variational rate carries `has_reaction_path_points` instead: true with at least two distinct path points among those the read shows. A rate through a transition state keeps its nine items.
+- The reaction entry page gives a barrierless record a "Rate treatment" row in plain words (for example "Barrierless: variational transition state theory along the distance between atoms 1 and 5, 7 path points from 1.6 to 4.0 Å"), the stated facts of its method, and a closed "Path points" list with a link to each point's calculation. It no longer lists "TS opt/freq/sp calculation: not recorded" for such a record.
+- A short "Barrierless" marker appears in the record heading, the compare page's column heads and list, and the home example table; the compare table gains a "Rate treatment" row when a record has one. A rate through a transition state shows none of these.
+- Words for every `rate_treatment`, `capture_model`, `pst_tst_level` and `pst_prefactor_source` value are checked against the OpenAPI snapshot.
+- No migration and no new environment variable.
