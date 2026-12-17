@@ -8,6 +8,10 @@ import pytest
 
 from app.services.llm_precheck.schemas import LLMPrecheckContext, LLMRecordRef, LLMRecordSummary
 from app.services.machine_review.agent.tools import (
+    OPTIMIZATION_CHECK,
+    OPTIMIZATION_NONE_AVAILABLE,
+    OPTIMIZATION_PREAMBLE,
+    OPTIMIZATION_PREFETCH_LIMIT,
     REFERENCE_NONE_AVAILABLE,
     REFERENCE_PREAMBLE,
     REFERENCE_PREFETCH_LIMIT,
@@ -598,3 +602,159 @@ def test_reference_texts_hold_when_the_tool_is_also_offered() -> None:
         assert text.endswith("Say nothing about a reference for a record that no reference comparison covers.")
         assert text.isascii()
     assert f"up to {REFERENCE_PREFETCH_LIMIT} species entries" in REFERENCE_NONE_AVAILABLE
+
+
+# --- optimization_check ------------------------------------------------------------------------------
+
+
+def _optimization_payload(ref: str = "5", **over) -> dict:
+    return {
+        "record_type": "calculation",
+        "record_ref": ref,
+        "public_ref": f"calc_{ref:0>20}",
+        "verdict": "ok",
+        "unknown_because": [],
+        "n_steps": 12,
+        "converged": True,
+        "rmsd_angstrom": 0.21,
+        "rmsd_source": "computed",
+        "large_change_threshold_angstrom": 1.0,
+        "threshold_source": "default",
+        "input_geometry_source": "deposited",
+        "input_from": {"public_ref": "calc_x", "type": "opt", "level": "wb97xd/def2tzvp", "same_level": True, "link": "optimized_from"},
+        **over,
+    }
+
+
+_MORE_OPTS = tuple(("calculation", str(i)) for i in range(1, OPTIMIZATION_PREFETCH_LIMIT + 2))
+
+
+def _optimized(provider, targets=None, offered=()):
+    targets = _MORE_OPTS if targets is None else targets
+    return ToolRegistry(
+        offered=frozenset({*offered, *targets}),
+        summaries={},
+        optimization_check=provider,
+        optimization_check_targets=tuple(targets),
+    )
+
+
+def _opt_call(registry, record_type="calculation", record_ref="5"):
+    return registry.execute(OPTIMIZATION_CHECK, json.dumps({"record_type": record_type, "record_ref": record_ref}))
+
+
+def test_the_optimisation_check_is_offered_only_for_targets_beyond_the_prefetch_limit_and_with_a_provider():
+    provider = lambda record_type, record_ref: ("ok", _optimization_payload())  # noqa: E731
+    within = _MORE_OPTS[:OPTIMIZATION_PREFETCH_LIMIT]
+    for targets, offered in ((within, False), (_MORE_OPTS, True), ((), False)):
+        registry = _optimized(provider, targets=targets)
+        names = [s["function"]["name"] for s in registry.schemas()]
+        assert (OPTIMIZATION_CHECK in names) is offered
+        assert (OPTIMIZATION_CHECK in registry.instructions()) is offered
+        assert (registry.known_name(OPTIMIZATION_CHECK) is not None) is offered
+    bare = ToolRegistry(offered=frozenset(_MORE_OPTS), summaries={}, optimization_check_targets=_MORE_OPTS)
+    assert OPTIMIZATION_CHECK not in [s["function"]["name"] for s in bare.schemas()]
+    assert bare.optimization_prefetch_arguments() == ()
+
+
+def test_the_optimisation_check_is_listed_last_and_its_instruction_line_says_what_to_cite():
+    from app.services.machine_review.agent.guidance import GuidanceEntry, GuidanceIndex
+
+    registry = ToolRegistry(
+        frozenset(_MORE_OPTS) | frozenset(_MORE_THAN_THE_CAP),
+        {},
+        guidance=GuidanceIndex([GuidanceEntry(source_key="k", kind="check", title="t", text="x")]),
+        reference_enthalpy=lambda record_type, record_ref: ("ok", {}),
+        reference_enthalpy_targets=_MORE_THAN_THE_CAP,
+        optimization_check=lambda record_type, record_ref: ("ok", {}),
+        optimization_check_targets=_MORE_OPTS,
+    )
+    assert [s["function"]["name"] for s in registry.schemas()] == [
+        "get_record",
+        "search_guidance",
+        "reference_enthalpy",
+        OPTIMIZATION_CHECK,
+    ]
+    text = registry.instructions()
+    line = next(part for part in text.splitlines() if OPTIMIZATION_CHECK in part)
+    for word in ("verdict", "n_steps", "converged", "rmsd_angstrom", "unknown_because", "not_available", "already"):
+        assert word in line
+    assert text.isascii() and json.dumps(registry.schemas()).isascii()
+
+
+def test_the_prefetch_arguments_are_the_first_calculations_as_json_up_to_the_limit():
+    provider = lambda record_type, record_ref: ("ok", {})  # noqa: E731
+    registry = _optimized(provider, targets=(("calculation", "9"), ("calculation", "1"), ("calculation", "9")))
+    assert [json.loads(a) for a in registry.optimization_prefetch_arguments()] == [
+        {"record_type": "calculation", "record_ref": "9"},
+        {"record_type": "calculation", "record_ref": "1"},
+    ]
+    assert len(_optimized(provider).optimization_prefetch_arguments()) == OPTIMIZATION_PREFETCH_LIMIT
+    mixed = _optimized(provider, targets=(("thermo", "1"), ("calculation", "3")), offered=(("thermo", "1"),))
+    assert [json.loads(a)["record_ref"] for a in mixed.optimization_prefetch_arguments()] == ["3"]
+
+
+def test_the_optimisation_check_returns_the_providers_payload_as_ok_when_it_fits():
+    calls = []
+
+    def provider(record_type, record_ref):
+        calls.append((record_type, record_ref))
+        return "ok", _optimization_payload()
+
+    outcome = _opt_call(_optimized(provider, offered=(("calculation", "5"),)))
+    assert outcome.status_code == "ok" and calls == [("calculation", "5")]
+    assert json.loads(outcome.content) == _optimization_payload()
+    assert len(outcome.content.encode()) < 1000
+
+
+def test_the_optimisation_check_refuses_an_unoffered_pair_and_a_wrong_type_without_calling_the_provider():
+    calls = []
+
+    def provider(record_type, record_ref):
+        calls.append(record_ref)
+        return "ok", _optimization_payload()
+
+    registry = _optimized(provider)
+    refused = _opt_call(registry, record_ref="REF-SENTINEL-1")
+    assert refused.status_code == "refused" and "REF-SENTINEL-1" not in refused.content
+    assert _opt_call(registry, record_type="thermo", record_ref="1").status_code == "invalid_arguments"
+    assert calls == []
+    assert registry.execute(OPTIMIZATION_CHECK, "{}").status_code == "invalid_arguments"
+
+
+def test_a_failing_optimisation_provider_is_not_available_and_leaks_nothing():
+    def provider(record_type, record_ref):
+        raise RuntimeError("TRACEBACK-SENTINEL")
+
+    outcome = _opt_call(_optimized(provider, offered=(("calculation", "5"),)))
+    assert outcome.status_code == "not_available" and "TRACEBACK" not in outcome.content
+
+
+def test_an_unavailable_optimisation_keeps_its_reason():
+    payload = {"error": "not_available", "reason": "not_an_optimization"}
+    outcome = _opt_call(_optimized(lambda record_type, record_ref: ("not_available", payload)))
+    assert outcome.status_code == "not_available" and json.loads(outcome.content) == payload
+
+
+def test_an_oversized_optimisation_result_drops_the_producing_calculation_and_keeps_the_verdict():
+    big = _optimization_payload(input_from={"public_ref": "x" * 5000})
+    outcome = _opt_call(_optimized(lambda record_type, record_ref: ("ok", big)))
+    assert outcome.status_code == "truncated"
+    cut = json.loads(outcome.content)
+    assert cut["truncated"] is True and "input_from" not in cut
+    assert cut["verdict"] == "ok" and cut["n_steps"] == 12 and len(outcome.content.encode()) <= TOOL_RESULT_MAX_BYTES
+
+
+def test_the_optimisation_message_keeps_the_answers_or_gives_the_fixed_sentence():
+    registry = _optimized(lambda record_type, record_ref: ("ok", {}))
+    assert registry.optimization_message([]) is None
+    ok = ToolOutcome("ok", '{"verdict":"ok"}')
+    cut = ToolOutcome("truncated", '{"verdict":"unknown"}')
+    bad = ToolOutcome("not_available", '{"error":"not_available","reason":"REASON-SENTINEL"}')
+    message = registry.optimization_message([ok, bad, cut])
+    assert message["role"] == "user"
+    assert message["content"].splitlines() == [OPTIMIZATION_PREAMBLE, '{"verdict":"ok"}', '{"verdict":"unknown"}']
+    none = registry.optimization_message([bad, ToolOutcome("refused", "{}")])
+    assert none == {"role": "user", "content": OPTIMIZATION_NONE_AVAILABLE}
+    assert "REASON-SENTINEL" not in none["content"]
+    assert OPTIMIZATION_PREAMBLE.isascii() and OPTIMIZATION_NONE_AVAILABLE.isascii()

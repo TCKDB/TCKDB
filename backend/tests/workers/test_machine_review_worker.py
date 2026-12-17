@@ -1358,3 +1358,82 @@ def test_a_full_review_job_writes_no_lesson(db_session, factory, local_stub):
     assert count() == 0
     assert _outcome(db_session, factory, job, submission, settings_obj)[0] is S.succeeded
     assert count() == 0
+
+
+# --- optimisation checks TCKDB runs before the first turn -------------------------------------------------------
+
+
+def _opt_check_job(db_session, local_stub, *, converged: bool = True):
+    from app.db.models.calculation import CalculationOptResult
+    from app.db.models.common import CalculationType
+    from tests.services._llm_stub_server import StubResponse
+    from tests.services.scientific_read._factories import (
+        attach_geometry_atoms,
+        attach_input_geometry,
+        attach_output_geometry,
+        make_calculation,
+        make_geometry,
+        make_species,
+        make_species_entry,
+    )
+
+    entry = make_species_entry(db_session, make_species(db_session))
+    calc = make_calculation(db_session, type=CalculationType.opt, species_entry_id=entry.id)
+    db_session.add(CalculationOptResult(calculation_id=calc.id, converged=converged, n_steps=1))
+    water = [[0.0, 0.0, 0.1173], [0.0, 0.7572, -0.4692], [0.0, -0.7572, -0.4692]]
+    both = make_geometry(db_session, natoms=3)
+    attach_geometry_atoms(db_session, geometry=both, symbols=["O", "H", "H"], coords=water)
+    other = make_geometry(db_session, natoms=3)
+    attach_geometry_atoms(
+        db_session, geometry=other, symbols=["O", "H", "H"], coords=[[x, y, z + 0.0001] for x, y, z in water]
+    )
+    attach_input_geometry(db_session, calculation=calc, geometry=both)
+    attach_output_geometry(db_session, calculation=calc, geometry=other)
+    server = local_stub(StubResponse(body=_pass_reply("x")), StubResponse(body=_pass_reply()))
+    settings_obj = _local_settings(server.base_url, llm_precheck_store_full_context=True)
+    submission, job = _local_job(db_session, settings_obj, username=f"opt-admin-{next(_AGENT_USERS)}")
+    link_record(
+        db_session, submission=submission, record_type=SubmissionRecordType.calculation, record_id=calc.id, role="primary"
+    )
+    db_session.flush()
+    return server, job, settings_obj, calc
+
+
+def test_tckdb_checks_an_offered_optimisation_before_the_first_turn_and_the_reviewer_is_told_the_verdict(
+    db_session, factory, local_stub
+):
+    from app.services.machine_review.agent.tools import OPTIMIZATION_PREAMBLE
+
+    server, job, settings_obj, calc = _opt_check_job(db_session, local_stub)
+    _local_cycle(factory, settings_obj)
+    job = _reload(db_session, job)
+    assert job.status is S.succeeded
+
+    events = [e for e in _events(db_session, job) if e.kind in (K.tool_call, K.tool_result, K.model_turn)]
+    assert [(e.kind, e.tool_name, e.status_code) for e in events[:3]] == [
+        (K.tool_call, "optimization_check", "ok"),
+        (K.tool_result, "optimization_check", "ok"),
+        (K.model_turn, None, "ok"),
+    ]
+    assert all(e.detail_json["initiated_by"] == "tckdb" for e in events[:2])
+    users = [m["content"] for m in server.requests[0].body["messages"] if m["role"] == "user"]
+    assert users[1].startswith(OPTIMIZATION_PREAMBLE)
+    payload = json.loads(users[1].splitlines()[1])
+    assert payload["record_ref"] == str(calc.id)
+    assert (payload["verdict"], payload["n_steps"], payload["converged"]) == ("already_optimized_start", 1, True)
+    assert "optimization_check" not in [t["function"]["name"] for t in server.requests[0].body["tools"]]
+
+
+def test_a_non_converged_optimisation_is_reported_as_such_to_the_reviewer(db_session, factory, local_stub):
+    server, job, settings_obj, calc = _opt_check_job(db_session, local_stub, converged=False)
+    _local_cycle(factory, settings_obj)
+    users = [m["content"] for m in server.requests[0].body["messages"] if m["role"] == "user"]
+    assert json.loads(users[1].splitlines()[1])["verdict"] == "not_converged"
+
+
+def test_a_missing_calculation_adds_no_optimisation_event(db_session, factory, local_stub):
+    server, submission, job, settings_obj = _agent_job(db_session, local_stub, [{"body": _pass_reply("x")}, {"body": _pass_reply()}])
+    _local_cycle(factory, settings_obj)
+    names = [e.tool_name for e in _events(db_session, _reload(db_session, job)) if e.kind in (K.tool_call, K.tool_result)]
+    assert names == []
+    assert len([m for m in server.requests[0].body["messages"] if m["role"] == "user"]) == 1
