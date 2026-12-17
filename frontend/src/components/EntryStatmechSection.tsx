@@ -283,7 +283,7 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
                 onOpen={openSourceCalcs}
                 rowState={(record, data) => arrayRowState(record.available_sections.has_source_calculations, data)}
             >
-                {(_record, rows) => <SourceCalculationsTable rows={rows} />}
+                {(record, rows) => <SourceCalculationsTable rows={rows} ownerRef={record.statmech.statmech_ref} />}
             </StatmechLazySection>
 
             <StatmechLazySection
