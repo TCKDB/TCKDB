@@ -54,7 +54,7 @@ const BOUND_NOTE = "Records that do not state a value for a filtered column are 
 export function RecordTable<R>({
     rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groupings = NO_GROUPINGS as readonly GroupingDef<R>[],
     identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, legend, footnote, complete = false,
-    nameOf, listHeading = 4,
+    nameOf, listHeading = 4, defaultOpenRow = null, openOnHash = false,
 }: {
     /** Every row of the list, in the archive's order. */
     rows: readonly R[]
@@ -89,6 +89,10 @@ export function RecordTable<R>({
     nameOf?: (row: R) => string
     /** The heading level of a record in the list; a page puts it one below its own heading of the table. */
     listHeading?: 3 | 4 | 5
+    /** The row whose detail is open when the table first draws, as `rowId` names it (a list's More panel on a phone). */
+    defaultOpenRow?: string | null
+    /** A link to a row (`#<row id>`) also opens that row's detail, not only the collapsed row or group that holds it. */
+    openOnHash?: boolean
 }) {
     const domId = useId()
     const boxRef = useRef<HTMLDivElement | null>(null)
@@ -98,7 +102,7 @@ export function RecordTable<R>({
     const announce = useAnnounce()
     const location = useLocation()
     const [density, setDensity] = useTableDensity()
-    const [openRow, setOpenRow] = useState<string | null>(null)
+    const [openRow, setOpenRow] = useState<string | null>(defaultOpenRow)
     const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
     const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(new Set())
     const [boxInline, setBoxInline] = useState(0)
@@ -341,7 +345,10 @@ export function RecordTable<R>({
                 }
             }
         }
-        if (found) handled.current = token
+        if (found) {
+            handled.current = token
+            if (openOnHash && detail) setOpenRow(id)
+        }
     // The state read here is the state being changed; `handled` stops a second pass.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [location.key, location.hash, layout])
