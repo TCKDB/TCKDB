@@ -12,6 +12,8 @@ export type SpeciesEntryState =
         /** The FIRST page of conformer groups; `useConformerPages` moves past it. */
         conformers: ConformerProjection[]
         conformerMeta: ListMeta
+        /** Groups of constrained geometries the first page's list leaves out. */
+        constrainedOmitted: number
     }
     | { entryRef: string; status: "missing" | "malformed" | "http-error" }
     // A 429 was seen on at least one of the two requests below and
@@ -71,7 +73,7 @@ export function useSpeciesEntry(entryRef: string): SpeciesEntryState | null {
             .then(([entry, conformerPage]) => {
                 if (mounted) {
                     setState(entry
-                        ? { entryRef, entry, conformers: conformerPage.records, conformerMeta: conformerPage.meta }
+                        ? { entryRef, entry, conformers: conformerPage.records, conformerMeta: conformerPage.meta, constrainedOmitted: conformerPage.constrainedOmitted }
                         : { entryRef, status: "missing" })
                 }
             })

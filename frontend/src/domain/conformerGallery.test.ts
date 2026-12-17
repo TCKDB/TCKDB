@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { RelativeEnergies } from "../api/relativeEnergyApi"
 import type { SpeciesCalculationEnergyRecord } from "../api/speciesCalculationsApi"
-import { cardEnergy, formatHartree, formatRelativeKj, shapeRows, type ProgramIndex } from "./conformerGallery"
+import { cardEnergy, constrainedOmittedSentence, formatHartree, formatRelativeKj, shapeRows, type ProgramIndex } from "./conformerGallery"
 
 // The backend's closed set of reasons a shape has no usable value (`REASONS` in relative_conformer_energy/models.py).
 const BACKEND_REASONS = [
@@ -103,5 +103,19 @@ describe("shapeRows deposit time", () => {
             c_sp: "2026-11-10T01:00:00",
             c_extra: "2026-11-11T01:00:00",
         })
+    })
+})
+
+describe("constrainedOmittedSentence", () => {
+    it("says nothing when no constrained geometry was left out", () => {
+        expect(constrainedOmittedSentence(0)).toBeNull()
+    })
+
+    it("uses the singular for one", () => {
+        expect(constrainedOmittedSentence(1)).toBe("1 constrained geometry, such as a point along a reaction path, is not listed as a conformer.")
+    })
+
+    it("counts the plural", () => {
+        expect(constrainedOmittedSentence(7)).toBe("7 constrained geometries, such as points along a reaction path, are not listed as conformers.")
     })
 })

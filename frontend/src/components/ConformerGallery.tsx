@@ -11,7 +11,7 @@ import type { ConformerProjection } from "../api/speciesEntryApi"
 import { conformerLabel, sortConformersForDisplay } from "../domain/conformerEvidence"
 import {
     cardEnergy, depositorWrittenLabel, shapeOrderSentence, formatHartree, formatRelativeKj, levelChoices, outcomeNote, pictureGeometryRef,
-    programIndex, referenceProgram, shapeCountsSentence,
+    constrainedOmittedSentence, programIndex, referenceProgram, shapeCountsSentence,
     type CardEnergy, type LevelChoice, type ProgramIndex,
 } from "../domain/conformerGallery"
 import { hiddenByDefaultNote, type PageRequest } from "../domain/paging"
@@ -101,7 +101,7 @@ function energyFor(energies: Energies, groupRef: string): CardEnergy {
  * reference come from one program.
  */
 export function ConformerGallery({
-    entryRef, name, conformers, allConformers, meta, onPage, pagingBusy, pagingFailed,
+    entryRef, name, conformers, allConformers, meta, constrainedOmitted, onPage, pagingBusy, pagingFailed,
     selectedRef, selectedLabel, selectionIsDefault, defaultReferenceRef, singlePoints, optimisations, onSelect,
 }: {
     entryRef: string
@@ -111,6 +111,8 @@ export function ConformerGallery({
     /** Every group the page knows, for labels of shapes off this page. */
     allConformers: ConformerProjection[]
     meta: ListMeta
+    /** Groups of constrained geometries (points along a reaction path) the list leaves out. */
+    constrainedOmitted: number
     onPage: (request: PageRequest) => void
     pagingBusy: boolean
     pagingFailed: boolean
@@ -125,6 +127,7 @@ export function ConformerGallery({
 }) {
     const announce = useAnnounce()
     const total = meta.pagination.total
+    const omittedSentence = constrainedOmittedSentence(constrainedOmitted)
     const ordered = useMemo(() => sortConformersForDisplay(conformers), [conformers])
     const selectedOnPage = conformers.some((conformer) => conformer.conformer_group.conformer_group_ref === selectedRef)
     const labels = useMemo(
@@ -166,6 +169,7 @@ export function ConformerGallery({
     return (
         <section className="conformer-picker" aria-labelledby="shapes-heading">
             <SectionHeading id="shapes-heading">Its 3D shapes</SectionHeading>
+            {omittedSentence && <p className="note">{omittedSentence}</p>}
             {ordered.length === 0 ? (
                 <p className="empty-projection">No conformers are recorded for this entry.</p>
             ) : (

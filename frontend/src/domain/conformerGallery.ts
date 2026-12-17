@@ -39,6 +39,17 @@ const countWord = (type: string, count: number): string => {
     return `${count} ${count === 1 ? words[0] : words[1]}`
 }
 
+/**
+ * The one sentence that says the conformer list leaves out groups of constrained geometries (the points along a reaction
+ * path are not conformers of the molecule). `null` when none were left out, so nothing is said that is not so.
+ */
+export function constrainedOmittedSentence(omitted: number): string | null {
+    if (!Number.isFinite(omitted) || omitted <= 0) return null
+    return omitted === 1
+        ? "1 constrained geometry, such as a point along a reaction path, is not listed as a conformer."
+        : `${omitted} constrained geometries, such as points along a reaction path, are not listed as conformers.`
+}
+
 /** "Found by 4 calculations: 2 geometry optimisations, 1 frequency, 1 single-point energy." from the group's own counts. */
 export function shapeCountsSentence(conformer: ConformerProjection): string {
     const total = conformer.evidence_summary.calculation_count
