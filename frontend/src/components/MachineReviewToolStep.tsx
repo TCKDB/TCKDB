@@ -32,12 +32,13 @@ export function MachineReviewToolStep({ step, locations }: { step: ToolStep; loc
     const duration = step.result === null ? null : stepDuration(step.result)
     return (
         <li className="card machine-review-tool-step">
-            <h3>
-                Step {first.seq}: {stepWords(first)}
-                {step.result !== null && step.result.seq !== first.seq && <> and step {step.result.seq}</>}
-            </h3>
+            <h3>Step {first.seq}: {stepWords(first)}</h3>
             <p className="admin-hint">
-                {step.result === null ? "No result was recorded for this call." : `Result status: ${step.result.status_code ?? "none recorded"}`}
+                {step.result === null
+                    ? "No result was recorded for this call."
+                    : step.result === first
+                      ? `Status ${step.result.status_code ?? "none recorded"}`
+                      : `Step ${step.result.seq}: ${stepWords(step.result)} · status ${step.result.status_code ?? "none recorded"}`}
                 {duration !== null && <> · {duration}</>}
             </p>
             {args !== null && <JsonDisclosure summary="Arguments" parsed={args} />}
