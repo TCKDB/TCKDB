@@ -22,7 +22,11 @@ from pathlib import Path
 
 import pytest
 
-from tests.ops.test_api_deploy_extra_networks import _UNTOUCHED, _starting, deploy  # noqa: F401
+from tests.ops import test_api_deploy_extra_networks as _networks
+from tests.ops.test_api_deploy_extra_networks import _UNTOUCHED, _starting
+
+#: The fixture with the fake ``docker`` and ``curl``, shared with the extra-networks tests.
+deploy = _networks.deploy
 
 TARGET = "/reference/table.csv"
 
