@@ -39,6 +39,10 @@ function RecordRef({ line, locations }: { line: ReferenceRecordLine; locations: 
     )
 }
 
+function uReasonWords(reason: string): string {
+    return reason === "reference_uncertainty_exact" ? "n/a (reference exact)" : `n/a (${tokenWords(reason)})`
+}
+
 function RecordRow({ line, locations }: { line: ReferenceRecordLine; locations: Locations }) {
     const ref = <RecordRef line={line} locations={locations} />
     if (!line.comparable) {
@@ -58,11 +62,22 @@ function RecordRow({ line, locations }: { line: ReferenceRecordLine; locations: 
                 {line.difference_in_u !== null
                     ? formatU(line.difference_in_u)
                     : line.u_reason !== null
-                      ? tokenWords(line.u_reason)
+                      ? uReasonWords(line.u_reason)
                       : ""}
             </td>
         </tr>
     )
+}
+
+const ERROR_SENTENCES: Record<string, string> = {
+    refused: "The reference enthalpy call was refused (the record was not offered to the reviewer).",
+    invalid_arguments: "The arguments of the reference enthalpy call were not understood.",
+    unknown_tool: "The reference enthalpy tool was not recognised.",
+    not_available: "The reference enthalpy tool had no value.",
+}
+
+function errorSentence(code: string): string {
+    return ERROR_SENTENCES[code] ?? `The reference enthalpy call returned an error (${tokenWords(code)}).`
 }
 
 /**
@@ -75,7 +90,7 @@ export function ReferenceEnthalpyResult({ result, locations }: { result: ParsedR
         return <p>The reference enthalpy tool had no value for this record: {tokenWords(result.reason)}.</p>
     }
     if (result.kind === "error") {
-        return <p>The reference enthalpy call was refused: {tokenWords(result.code)}.</p>
+        return <p>{errorSentence(result.code)}</p>
     }
     const { reference } = result
     const uncertain = !reference.uncertainty_exact && reference.uncertainty_kj_mol !== null
@@ -107,6 +122,11 @@ export function ReferenceEnthalpyResult({ result, locations }: { result: ParsedR
                         </tr>
                     </thead>
                     <tbody>
+                        {result.records.length === 0 && (
+                            <tr>
+                                <td colSpan={4}>no records fit</td>
+                            </tr>
+                        )}
                         {result.records.map((line, i) => (
                             <RecordRow key={`${line.public_ref}:${i}`} line={line} locations={locations} />
                         ))}

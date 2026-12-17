@@ -680,7 +680,12 @@ function JobsSection({ submissionId }: { submissionId: number }) {
                                 {job.failure_code !== null && <> · {wordLabel("jobFailure", job.failure_code)}</>}
                             </p>
                             <p>
-                                <Link to={`/admin/machine-review-jobs/${job.id}`}>Steps of this review</Link>
+                                <Link to={`/admin/machine-review-jobs/${job.id}`}>
+                                    Steps of this review
+                                    <span className="admin-visually-hidden">
+                                        {" "}requested {adminDateTime(job.created_at) || "at an unknown time"}, {wordLabel("jobStatus", job.status)}
+                                    </span>
+                                </Link>
                             </p>
                         </li>
                     ))}

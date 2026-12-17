@@ -62,7 +62,7 @@ describe("the job steps page", () => {
     it("shows each tool step with its arguments and its result", async () => {
         serveSteps(storedJob())
         renderPage()
-        expect(await screen.findByRole("heading", { level: 3, name: /looking something up \(reference_enthalpy\)/ })).toBeInTheDocument()
+        expect(await screen.findByRole("heading", { level: 2, name: /looking something up \(reference_enthalpy\)/ })).toBeInTheDocument()
         const table = await screen.findByRole("table", { name: /reference enthalpy comparison/i })
         const link = within(table).getByRole("link", { name: new RegExp(fx.THERMO_REF_REVIEWED) })
         expect(link).toHaveAttribute("href", `/species-entries/${fx.SPECIES_ENTRY_REF}/thermo#thermo-heading-${fx.THERMO_REF_REVIEWED}`)
@@ -79,7 +79,7 @@ describe("the job steps page", () => {
         serveSteps(storedJob())
         renderPage()
         await screen.findByRole("table", { name: /reference enthalpy comparison/i })
-        const card = screen.getByRole("heading", { level: 3, name: /search_guidance/ }).closest("li") as HTMLElement
+        const card = screen.getByRole("heading", { level: 2, name: /search_guidance/ }).closest("li") as HTMLElement
         const summary = within(card).getByText("Result")
         const details = summary.closest("details") as HTMLDetailsElement
         expect(details.open).toBe(false)
@@ -96,7 +96,7 @@ describe("the job steps page", () => {
             storedJob({ events: fx.toolStepEvents("get_record", {}, { ok: true }, 1, { argumentsText: clipped }) }),
         )
         renderPage()
-        const card = (await screen.findByRole("heading", { level: 3, name: /get_record/ })).closest("li") as HTMLElement
+        const card = (await screen.findByRole("heading", { level: 2, name: /get_record/ })).closest("li") as HTMLElement
         expect(card.querySelector("pre")?.textContent).toBe(clipped)
     })
 
@@ -151,6 +151,58 @@ describe("the job steps page", () => {
         cleanup()
         renderPage(admin, "/admin/machine-review-jobs/abc")
         expect(await screen.findByText("That link does not name a review job.")).toBeInTheDocument()
+    })
+
+    it("stops asking once the job is not found, and keeps saying so", async () => {
+        let calls = 0
+        server.use(
+            http.get(STEPS, () => {
+                calls += 1
+                return HttpResponse.json({ code: "machine_review_job_not_found", detail: "x", context: {} }, { status: 404 })
+            }),
+        )
+        renderPage()
+        expect(await screen.findByText("No review job was found for this link.")).toBeInTheDocument()
+        await new Promise((r) => setTimeout(r, 2600))
+        expect(screen.getByText("No review job was found for this link.")).toBeInTheDocument()
+        expect(calls).toBe(1)
+    }, 10000)
+
+    it("words the status of each tool step and lets a long block be focused", async () => {
+        serveSteps(
+            storedJob({
+                events: [
+                    ...fx.toolStepEvents("get_record", { record_type: "thermo", record_ref: "7" }, { error: "refused" }, 1, { resultStatus: "refused" }),
+                    ...fx.toolStepEvents("search_guidance", { query: "x" }, GUIDANCE, 3, { resultStatus: "not_available" }),
+                ],
+            }),
+        )
+        renderPage()
+        expect(await screen.findByText(/status: refused/)).toBeInTheDocument()
+        expect(screen.getByText(/status: no value available/)).toBeInTheDocument()
+        expect(document.body.textContent).not.toMatch(/not_available/)
+        const args = screen.getByRole("region", { name: "Arguments of step 1" })
+        expect(args).toHaveAttribute("tabindex", "0")
+    })
+
+    it("says a call is waiting for its result while the job is open, and not recorded once it is over", async () => {
+        const call = fx.toolStepEvents("reference_enthalpy", { record_type: "thermo", record_ref: "7" }, {}, 1)[0]
+        serveSteps(storedJob({ status: "running", finished_at: null, events: [call] }))
+        renderPage()
+        expect(await screen.findByText("Waiting for the result…")).toBeInTheDocument()
+        expect(screen.queryByText("No result was recorded for this call.")).toBeNull()
+        cleanup()
+        serveSteps(storedJob({ events: [call] }))
+        renderPage()
+        expect(await screen.findByText("No result was recorded for this call.")).toBeInTheDocument()
+    })
+
+    it("announces the step count and status in a live region", async () => {
+        serveSteps(storedJob())
+        renderPage()
+        await screen.findByRole("table", { name: /reference enthalpy comparison/i })
+        const live = screen.getAllByRole("status").find((n) => n.getAttribute("aria-live") === "polite") as HTMLElement
+        expect(live).toHaveTextContent(/6 steps so far/)
     })
 
     it("asks only for the steps after the last one it has while the job is open", async () => {

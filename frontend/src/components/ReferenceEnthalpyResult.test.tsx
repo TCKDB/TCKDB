@@ -90,9 +90,31 @@ describe("ReferenceEnthalpyResult", () => {
         expect(screen.queryByRole("table")).toBeNull()
     })
 
-    it("names a refused call by its code", () => {
+    it("words each error code as what happened, not as a refusal", () => {
         show({ error: "unknown_tool" })
-        expect(screen.getByText("The reference enthalpy call was refused: unknown tool.")).toBeInTheDocument()
+        expect(screen.getByText("The reference enthalpy tool was not recognised.")).toBeInTheDocument()
+        cleanup()
+        show({ error: "refused" })
+        expect(screen.getByText(/was refused \(the record was not offered to the reviewer\)\./)).toBeInTheDocument()
+        cleanup()
+        show({ error: "invalid_arguments" })
+        expect(screen.getByText("The arguments of the reference enthalpy call were not understood.")).toBeInTheDocument()
+        cleanup()
+        show({ error: "something_new" })
+        expect(screen.getByText("The reference enthalpy call returned an error (something new).")).toBeInTheDocument()
+    })
+
+    it("says no records fit when a cut left none, and gives a plain reason for a missing u", () => {
+        show({ source: "T", reference: { dfh_298k_kj_mol: 1 }, truncated: true, records_omitted: 3 })
+        expect(screen.getByText("no records fit")).toBeInTheDocument()
+        expect(screen.getByText(/3 more records were left out/)).toBeInTheDocument()
+        cleanup()
+        show(
+            fx.referenceEnthalpyOutput({
+                records: [{ public_ref: fx.THERMO_REF_SIBLING, comparable: true, h298_kj_mol: 1, difference_kj_mol: 1, difference_in_u: null, u_reason: "reference_uncertainty_exact" }],
+            }),
+        )
+        expect(screen.getByText("n/a (reference exact)")).toBeInTheDocument()
     })
 
     it("has no accessibility violations", async () => {

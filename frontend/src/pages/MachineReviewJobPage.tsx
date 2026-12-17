@@ -40,6 +40,12 @@ function Frame({ children }: { children: React.ReactNode }) {
     )
 }
 
+/** What a screen reader is told as steps arrive and the job ends; it leaves out the elapsed time, which ticks. */
+function announce(job: AdminJobDetail): string {
+    const steps = job.events.length === 1 ? "1 step" : `${job.events.length} steps`
+    return `${wordLabel("jobStatus", job.status)}. ${steps} so far.`
+}
+
 function JobSteps({ jobId }: { jobId: number }) {
     const seen = useRef(new Map<number, AdminJobEvent>())
     const locations = useRef<Record<string, RecordLocationRead>>({})
@@ -56,7 +62,11 @@ function JobSteps({ jobId }: { jobId: number }) {
                 record_locations: locations.current,
             }
         },
-        refetchInterval: (q) => (q.state.data !== undefined && !isOpenStatus(q.state.data.status) ? false : POLL_MS),
+        refetchInterval: (q) => {
+            if (q.state.status === "error" && q.state.data === undefined) return false
+            return q.state.data !== undefined && !isOpenStatus(q.state.data.status) ? false : POLL_MS
+        },
+        retry: (failures, error) => !(error instanceof AuthApiError && error.status === 404) && failures < 1,
         gcTime: 0,
     })
     const job = query.data
@@ -68,6 +78,13 @@ function JobSteps({ jobId }: { jobId: number }) {
         return () => window.clearInterval(timer)
     }, [open])
 
+    const announcement = job === undefined ? "" : announce(job)
+    const region = (
+        <p role="status" aria-live="polite" className="admin-visually-hidden">
+            {announcement}
+        </p>
+    )
+
     if (query.isError && job === undefined) {
         const missing = query.error instanceof AuthApiError && query.error.status === 404
         return (
@@ -76,7 +93,14 @@ function JobSteps({ jobId }: { jobId: number }) {
             </p>
         )
     }
-    if (job === undefined) return <p role="status">Reading the steps of the review…</p>
+    if (job === undefined) {
+        return (
+            <>
+                {region}
+                <p>Reading the steps of the review…</p>
+            </>
+        )
+    }
 
     const seconds = elapsedSeconds(job, now)
     const items = timeline(job.events)
@@ -85,6 +109,7 @@ function JobSteps({ jobId }: { jobId: number }) {
 
     return (
         <>
+            {region}
             <p>
                 <strong>{wordLabel("jobStatus", job.status)}</strong>
                 {wordsFor("providerKey", job.provider_key).known && <> · {wordLabel("providerKey", job.provider_key)}</>}
@@ -105,6 +130,7 @@ function JobSteps({ jobId }: { jobId: number }) {
                                     key={`tool-${(item.step.call ?? item.step.result)?.seq}`}
                                     step={item.step}
                                     locations={job.record_locations}
+                                    open={open}
                                 />
                             )
                         }

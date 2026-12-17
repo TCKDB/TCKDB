@@ -96,7 +96,7 @@ export type ReferenceRecordLine = z.infer<typeof RecordLineSchema>
 const OkSchema = z.object({
     source: z.string(),
     reference: ReferenceSchema,
-    records: z.array(RecordLineSchema),
+    records: z.array(RecordLineSchema).default([]),
     records_omitted: z.number().int().default(0),
 })
 

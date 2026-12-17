@@ -595,7 +595,7 @@ export function toolStepEvents(
     args: unknown,
     output: unknown,
     firstSeq = 1,
-    over: { argumentsText?: string } = {},
+    over: { argumentsText?: string; resultStatus?: string } = {},
 ): Json[] {
     return [
         adminJobEvent({
@@ -611,7 +611,7 @@ export function toolStepEvents(
             seq: firstSeq + 1,
             kind: "tool_result",
             tool_name: name,
-            status_code: "ok",
+            status_code: over.resultStatus ?? "ok",
             duration_ms: 12,
             detail_stored: true,
             detail: { name, output: typeof output === "string" ? output : JSON.stringify(output) },

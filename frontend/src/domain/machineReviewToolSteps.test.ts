@@ -92,6 +92,16 @@ describe("parseReferenceEnthalpy", () => {
         expect(parsed?.kind === "ok" && parsed.omitted).toBe(4)
     })
 
+    it("reads a result whose records were all cut as an empty list", () => {
+        const parsed = parseReferenceEnthalpy({
+            source: "T",
+            reference: { dfh_298k_kj_mol: 1 },
+            truncated: true,
+            records_omitted: 3,
+        })
+        expect(parsed).toMatchObject({ kind: "ok", records: [], omitted: 3 })
+    })
+
     it("reads a not-available result and a bare error, and refuses other shapes", () => {
         expect(parseReferenceEnthalpy({ error: "not_available", reason: "no_reference_row", row_count: 2 })).toEqual({
             kind: "not_available",
