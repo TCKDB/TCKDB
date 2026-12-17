@@ -8,14 +8,11 @@ import {
     inThermoUnit, numberAnchor, numberColumnPriority, numberColumns, pointGroupParts, valueId,
     type Describes, type NumberKind, type NumberRow, type NumberValue, type ThermoUnit,
 } from "../domain/entryNumbers"
-import { inlineQualifiers, levelKey, levelLine } from "../domain/levelLabel"
-import {
-    displayLevel, familyToken, fullProgram, inlineForSummaries, methodLineParts, NO_LEVEL_TEXT, programLabeler, programLine, shortLine,
-    type MethodSummary,
-} from "../domain/methodSummary"
+import { familyToken, inlineForSummaries, methodLineParts, programLabeler, shortLine } from "../domain/methodSummary"
 import { formatQuantity } from "../domain/quantityFormat"
 import { JOULES_PER_CALORIE } from "../domain/thermoNasa"
 import { legendStatuses, reviewWord } from "../domain/reviewWords"
+import { methodGroupings } from "./table/methodGroupings"
 import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
 import { methodColumn, recordColumn, valueColumn, type CellContext, type FacetDef, type GroupingDef, type RecordColumn, type Shown } from "./table/columns"
@@ -255,40 +252,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
 
     const withVersion = versionName !== undefined && rows.some((row) => (row as { entryRef?: string | null }).entryRef !== undefined)
     const groupings: GroupingDef<R>[] = useMemo(() => {
-        const energyLevel = (row: R) => row.method.roles.find((item) => item.role === "energy")?.level ?? null
-        const line = (summary: MethodSummary) => shortLine(summary, inline)
-        const list: GroupingDef<R>[] = [
-            {
-                id: "level", label: "Level of theory",
-                key: (row) => methodLineParts(row.method).map((part) => (part.type === "text" ? part.text : levelKey(part.level))).join(""),
-                heading: (members) => line(members[0].method),
-            },
-            {
-                id: "energy", label: "Energy level",
-                key: (row) => { const level = energyLevel(row); return level ? levelKey(level) : NO_LEVEL_TEXT },
-                heading: (members) => { const level = energyLevel(members[0]); return level ? levelLine(displayLevel(level), inlineQualifiers(rows.flatMap((row) => row.method.roles.map((item) => displayLevel(item.level))))) : NO_LEVEL_TEXT },
-            },
-            {
-                id: "method", label: "Method, any basis",
-                key: (row) => { const level = energyLevel(row); return level ? displayLevel(level).method.trim().toLowerCase() : NO_LEVEL_TEXT },
-                heading: (members) => { const level = energyLevel(members[0]); return level ? displayLevel(level).method : NO_LEVEL_TEXT },
-            },
-            {
-                id: "programs", label: "Programs",
-                key: (row) => programLine(row.method, labelOf),
-                heading: (members) => programLine(members[0].method, labelOf) || "No program recorded",
-            },
-            {
-                id: "tool", label: "Workflow tool",
-                key: (row) => (row.method.tool ? fullProgram(row.method.tool) : ""),
-                heading: (members) => (members[0].method.tool ? labelOf(members[0].method.tool) : "No workflow tool recorded"),
-            },
-            {
-                id: "status", label: "Review status",
-                key: (row) => row.review,
-                heading: (members) => reviewWord(members[0].review),
-            },
-        ]
+        const list = methodGroupings(rows, inline, labelOf)
         if (withVersion) list.push({ id: "version", label: "Version", key: (row) => (row as { entryRef?: string | null }).entryRef ?? "", heading: (members) => versionName?.(members[0]) })
         return list
     // `labelOf` and `inline` follow `rows`; `version` is the page's own render function.
