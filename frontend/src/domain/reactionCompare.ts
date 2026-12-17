@@ -3,6 +3,7 @@ import type { ReactionKineticsEntry } from "../api/reactionKineticsApi"
 import { lotLabel, type LevelOfTheory } from "../api/scientificSchemas"
 import { programText } from "./energyProfile"
 import { aUnitsWord, degeneracyWord, modelKindWord, originWord, pressureContextWord, tunnellingWord } from "./kineticsWords"
+import { rateTreatmentText } from "./rateTreatment"
 import { rateOrientationKey, rateOrientationText, reversibleWord } from "./rateOrientation"
 import { kineticsAt } from "./kineticsTable"
 import { deposited, evaluated, formatQuantity, type QuantitySpecKey } from "./quantityFormat"
@@ -276,6 +277,12 @@ export function reactionRows(groups: readonly KineticsGroup[], speciesLabels: Re
         })
     const blank = groups.map((group) => (group.columns.length === 2 ? absent(NO_DELTA) : null))
     const hasT0 = columns.some((column) => column.record.parameters.T0_k != null && column.record.parameters.T0_k !== 1)
+    // Shown only when a record has no saddle point: a table of ordinary rates has no row of cells that all say nothing.
+    const hasTreatment = columns.some((column) => column.record.barrierless)
+    const treatmentCell = (column: KineticsColumn): CompareCell => {
+        const text = rateTreatmentText(column.record)
+        return text ? { kind: "value", value: { label: "Rate treatment", kind: "text", value: text.summary, unit: null } } : absent("No barrierless treatment stated")
+    }
     const rangeCell = (column: KineticsColumn): CompareCell => {
         const bounds = range(column)
         if (!bounds) return absent(NO_RANGE)
@@ -288,6 +295,7 @@ export function reactionRows(groups: readonly KineticsGroup[], speciesLabels: Re
         { key: "rate-of", label: "Rate of", unit: null, compare: "exact", cells: cells(rateCell) },
         { key: "reversible", label: "Reversible", unit: null, compare: "exact", cells: cells(reversibleCell) },
         { key: "model", label: "Model kind", unit: null, compare: "exact", cells: cells((c) => wordCell("Model kind", c.record.model_kind, modelKindWord)) },
+        ...(hasTreatment ? [{ key: "rate-treatment", label: "Rate treatment", unit: null, compare: "exact" as const, wrap: true, cells: cells(treatmentCell) }] : []),
         { key: "pressure-context", label: "Pressure context", unit: null, compare: "exact", cells: cells((c) => wordCell("Pressure context", c.record.pressure_context, pressureContextWord, "Not stated")) },
         { key: "pressure", label: "Pressure", unit: "bar", compare: "exact", cells: cells((c) => (c.record.pressure_bar == null ? absent("Not stated") : numberCell("Pressure", "thermo_reference_pressure_bar", c.record.pressure_bar))) },
         { key: "degeneracy", label: "Reaction-path degeneracy g", unit: null, compare: "exact", cells: cells((c) => (c.record.reaction_path_degeneracy ? plainNumber("g", c.record.reaction_path_degeneracy.value) : absent("Not stated"))) },

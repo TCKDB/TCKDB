@@ -156,6 +156,19 @@ describe("ReactionEntryPage reference kinetics", () => {
         expect(withSwitch(urls)).toHaveLength(1)
     })
 
+    it("marks a barrierless reference record in its heading and not an ordinary one", async () => {
+        const barrierless = { ...referenceKinetics("kin_ref_a"), barrierless: { method: "phase_space_theory", potential_basis: "inherited", path_points: [], files: [] } }
+        serve({ notShown: 2, references: [barrierless, referenceKinetics("kin_ref_b")] })
+        page()
+        const user = userEvent.setup()
+        await user.click(within(await countGroup()).getByRole("button", { name: "Show" }))
+        const block = await referenceBlock()
+        const first = await within(block).findByRole("heading", { name: /Reported kinetics value 1/ })
+        expect(first).toHaveTextContent("Barrierless")
+        expect(within(block).getByRole("heading", { name: "Reported kinetics value 2" })).not.toHaveTextContent("Barrierless")
+        expect(within(block).getByText(/Barrierless: phase space theory/)).toBeVisible()
+    })
+
     it("never lists a reference record among the record cards, the Arrhenius chart or the Compare link", async () => {
         serve({ notShown: 2, references: [referenceKinetics("kin_ref_a"), referenceKinetics("kin_ref_b")] })
         const { container } = page()

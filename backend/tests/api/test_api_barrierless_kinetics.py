@@ -947,6 +947,88 @@ def test_a_variational_record_reads_its_points_and_coordinate(client, db_session
     ]
 
 
+def test_path_points_are_read_with_their_calculation(client, db_session) -> None:
+    body = _post(client, _payload(_vtst(), points=3))
+    block = _records(client, body["reaction_entry_id"])[0]["barrierless"]
+    refs = [point["calculation_ref"] for point in block["path_points"]]
+    assert [point["ordinal"] for point in block["path_points"]] == [1, 2, 3]
+    assert len(set(refs)) == 3 and all(refs)
+    for ref in refs:
+        read = client.get(f"/api/v1/scientific/calculations/{ref}")
+        assert read.status_code == 200, read.text[:500]
+
+
+_TRANSITION_STATE_KEYS = {
+    "has_transition_state_entry",
+    "has_ts_opt_evidence",
+    "has_ts_freq_evidence",
+    "has_ts_sp_evidence",
+    "has_path_search_or_irc_evidence",
+    "has_geometry_validation",
+    "has_scf_stability",
+}
+
+
+def _checklist(client, body: dict) -> tuple[dict, dict]:
+    response = client.get(
+        f"/api/v1/scientific/reaction-entries/{body['reaction_entry_id']}/kinetics?include_reference=true"
+    )
+    assert response.status_code == 200, response.text[:800]
+    read = response.json()
+    evidence = (read["records"] + (read.get("reference_records") or []))[0]["evidence_completeness"]
+    return evidence, evidence["checklist"]
+
+
+@pytest.mark.parametrize(
+    ("block", "points"),
+    [(_vrc(), 0), (_pst(), 0), (_vtst(), 3)],
+    ids=["vrc-tst", "phase-space-theory", "variational-tst-scan"],
+)
+def test_a_barrierless_checklist_has_no_transition_state_predicates(client, db_session, block, points) -> None:
+    evidence, checklist = _checklist(client, _post(client, _payload(block, points=points)))
+    assert not _TRANSITION_STATE_KEYS & set(checklist)
+    assert {"has_source_calculations", "has_uncertainty"} <= set(checklist)
+    assert evidence["max"] == len(checklist)
+    assert evidence["score"] == sum(checklist.values())
+
+
+def test_a_scanned_rate_counts_its_path_points(client, db_session) -> None:
+    _, three = _checklist(client, _post(client, _payload(_vtst(), points=3)))
+    assert three["has_reaction_path_points"] is True
+    _, one = _checklist(client, _post(client, _payload(_vtst(), points=1)))
+    assert one["has_reaction_path_points"] is False
+    for block in (_vrc(), _pst()):
+        _, other = _checklist(client, _post(client, _payload(block)))
+        assert "has_reaction_path_points" not in other
+
+
+def test_a_rate_through_a_transition_state_keeps_the_nine_predicates(client, db_session) -> None:
+    payload = _payload(None)
+    payload["transition_state"] = {
+        "charge": 0,
+        "multiplicity": 1,
+        "geometry": {"key": "ts-geom", "xyz_text": _XYZ["ch4"]},
+        "calculation": {
+            "key": "ts-opt",
+            "type": "opt",
+            "software_release": _SOFTWARE,
+            "level_of_theory": _LOT,
+            "opt_converged": True,
+        },
+    }
+    body = _post(client, payload)
+    response = client.get(
+        f"/api/v1/scientific/reaction-entries/{body['reaction_entry_id']}/kinetics?include_reference=true"
+    )
+    assert response.status_code == 200, response.text[:800]
+    payload = response.json()
+    record = (payload["records"] + (payload.get("reference_records") or []))[0]
+    assert record["barrierless"] is None
+    evidence = record["evidence_completeness"]
+    assert set(evidence["checklist"]) == {"has_source_calculations", "has_uncertainty"} | _TRANSITION_STATE_KEYS
+    assert evidence["max"] == 9
+
+
 # -- optional files, labels, uncertainty --------------------------------------------------------------------------
 
 _OPTIONAL_KINDS = (

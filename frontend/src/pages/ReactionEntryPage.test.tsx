@@ -1604,3 +1604,109 @@ describe("ReactionEntryPage -- what a kinetics record rests on", () => {
         expect(container.querySelector("[data-rests-on]")).toBeNull()
     })
 })
+
+// A rate with no saddle point: CH3 + H -> CH4 by variational transition state theory along a stretched C-H bond.
+function barrierlessRecord(patch: Record<string, unknown> = {}) {
+    const base = (mockFull().kinetics as Array<Record<string, unknown>>)[0]
+    const points = Array.from({ length: 7 }, (_, index) => ({
+        ordinal: index + 1,
+        coordinate_angstrom: 1.6 + index * 0.4,
+        calculation_ref: `calc_point${index + 1}`,
+    }))
+    return {
+        ...base,
+        tunneling_model: null,
+        barrierless: {
+            method: "variational_tst_scan",
+            potential_basis: "scanned_path",
+            path_coordinate_atom_indices: [1, 5],
+            path_points: points,
+            files: [],
+        },
+        evidence_completeness: {
+            score: 3, max: 3,
+            checklist: { has_source_calculations: true, has_uncertainty: true, has_reaction_path_points: true },
+        },
+        provenance: { ...(base.provenance as object), ts_opt_calculation_ref: null, ts_freq_calculation_ref: null, ts_sp_calculation_ref: null },
+        ...patch,
+    }
+}
+
+describe("ReactionEntryPage -- a barrierless rate says how it was obtained", () => {
+    const section = (container: HTMLElement) => container.querySelector('section[aria-labelledby="kinetics-heading"]') as HTMLElement
+
+    it("words the rate treatment and lists the path points with their calculations", async () => {
+        handleFull(mockFull({ kinetics: [barrierlessRecord()] }))
+        const { container } = page()
+        await screen.findAllByText("Model kind")
+        const kinetics = section(container)
+        const row = within(kinetics).getByText("Rate treatment").closest("div") as HTMLElement
+        expect(row).toHaveTextContent("Barrierless: variational transition state theory along the distance between atoms 1 and 5, 7 path points from 1.6 to 4.0 Å")
+        const details = row.querySelector("details") as HTMLDetailsElement
+        expect(details.open).toBe(false)
+        expect(within(details).getByText("Path points (7)")).toBeInTheDocument()
+        const links = within(details).getAllByRole("link")
+        expect(links).toHaveLength(7)
+        expect(links[0]).toHaveAttribute("href", "/calculations/calc_point1")
+        expect(links[6]).toHaveAttribute("href", "/calculations/calc_point7")
+        expect(within(details).getAllByRole("row")[7]).toHaveTextContent("74.0")
+    })
+
+    it("marks the record heading, and shows no transition-state rows as missing", async () => {
+        handleFull(mockFull({ kinetics: [barrierlessRecord()] }))
+        const { container } = page()
+        await screen.findAllByText("Model kind")
+        const kinetics = section(container)
+        expect(within(kinetics).getByRole("heading", { name: "Record 1 Barrierless" })).toBeInTheDocument()
+        expect(kinetics.textContent).not.toContain("TS opt calculation")
+        expect(kinetics.textContent).not.toContain("TS freq calculation")
+        expect(kinetics.textContent).not.toContain("TS sp calculation")
+        expect(kinetics.textContent).toContain("No transition-state calculations: this rate has no saddle point.")
+    })
+
+    it("a transition-state entry the record does link is still shown, without the missing calculations beside it", async () => {
+        const base = barrierlessRecord()
+        handleFull(mockFull({ kinetics: [{ ...base, provenance: { ...(base.provenance as object), transition_state_entry_ref: "tse_test1" } }] }))
+        const { container } = page()
+        await screen.findAllByText("Model kind")
+        const links = section(container).querySelector(".kinetics-own-links") as HTMLElement
+        expect(links).toHaveTextContent("Transition-state entry used")
+        expect(links).not.toHaveTextContent("TS opt calculation")
+    })
+
+    it("the evidence checklist has no transition-state rows and counts the path points", async () => {
+        handleFull(mockFull({ kinetics: [barrierlessRecord()] }))
+        const { container } = page()
+        await screen.findAllByText("Model kind")
+        const card = section(container).querySelector('[data-component="evidence-checklist"]') as HTMLElement
+        expect(card).toHaveTextContent("Evidence completeness — 3 of 3")
+        expect(card).toHaveTextContent("Path points (at least two)")
+        expect(card).not.toHaveTextContent("TS opt evidence")
+        expect(card).not.toHaveTextContent("Transition-state entry")
+        expect(card).toHaveTextContent("Transition-state checks do not apply to a rate with no saddle point.")
+    })
+
+    it("a point whose calculation the read does not name still shows its ordinal and distance", async () => {
+        const record = barrierlessRecord()
+        const block = record.barrierless as { path_points: Array<Record<string, unknown>> }
+        block.path_points = block.path_points.map((point) => ({ ordinal: point.ordinal, coordinate_angstrom: point.coordinate_angstrom }))
+        handleFull(mockFull({ kinetics: [record] }))
+        const { container } = page()
+        await screen.findAllByText("Model kind")
+        const details = section(container).querySelector(".rate-treatment details") as HTMLElement
+        expect(within(details).queryAllByRole("link")).toHaveLength(0)
+        expect(within(details).getAllByRole("row")).toHaveLength(8)
+    })
+
+    it("a rate through a transition state has no rate-treatment row, no marker and keeps its transition-state rows", async () => {
+        handleFull(mockFull())
+        const { container } = page()
+        await screen.findAllByText("Model kind")
+        const kinetics = section(container)
+        expect(within(kinetics).queryByText("Rate treatment")).toBeNull()
+        expect(kinetics.textContent).not.toContain("Barrierless")
+        expect(kinetics.textContent).toContain("TS opt calculation")
+        expect(kinetics.textContent).toContain("TS opt evidence")
+        expect(kinetics.textContent).not.toContain("do not apply")
+    })
+})

@@ -174,6 +174,40 @@ const rateOrientationSchema = z.object({
     reaction_entry_ref: z.string().nullable().optional(),
 }).passthrough()
 
+// How a rate with no saddle point was obtained (`barrierless` of the kinetics read). Every code stays a plain string so a
+// code this client has not met still parses; `domain/kineticsWords.ts` words the ones it knows.
+const barrierlessPathPointSchema = z.object({
+    ordinal: z.number(),
+    coordinate_angstrom: z.number(),
+    // Absent on a response from before the read named each point's calculation.
+    calculation_ref: z.string().nullable().optional(),
+}).passthrough()
+
+export const barrierlessSchema = z.object({
+    method: z.string(),
+    potential_basis: z.string().optional(),
+    sampling_level_of_theory: levelOfTheorySchema.nullable().optional(),
+    correction_level_of_theory: levelOfTheorySchema.nullable().optional(),
+    correction_none: z.boolean().nullable().optional(),
+    dynamical_correction_factor: z.number().nullable().optional(),
+    fragment_symmetry_numbers: z.array(z.number()).nullable().optional(),
+    facets_sampled: z.number().nullable().optional(),
+    facets_total: z.number().nullable().optional(),
+    potential_prefactor_au: z.number().nullable().optional(),
+    potential_exponent: z.number().nullable().optional(),
+    tst_level: z.string().nullable().optional(),
+    prefactor_source: z.string().nullable().optional(),
+    path_coordinate_atom_indices: z.array(z.number()).nullable().optional(),
+    path_points: z.array(barrierlessPathPointSchema).optional().default([]),
+    capture_model: z.string().nullable().optional(),
+    polarizability_angstrom3: z.number().nullable().optional(),
+    dipole_debye: z.number().nullable().optional(),
+    high_pressure_kinetics_ref: z.string().nullable().optional(),
+    files: z.array(z.unknown()).optional().default([]),
+}).passthrough()
+
+export type BarrierlessTreatment = z.infer<typeof barrierlessSchema>
+
 export const kineticsRecordSchema = z.object({
     kinetics_ref: z.string(),
     license: recordLicenseSchema.nullish(),
@@ -187,6 +221,8 @@ export const kineticsRecordSchema = z.object({
     review: recordReviewSchema,
     parameters: arrheniusParametersSchema,
     multi_arrhenius: z.array(multiArrheniusTermSchema).nullable().optional(),
+    // Present only for a rate with no saddle point; null for a rate through a transition state.
+    barrierless: barrierlessSchema.nullable().optional(),
     tunneling_model: z.string().nullable().optional(),
     pressure_context: z.string().nullable().optional(),
     pressure_bar: z.number().nullable().optional(),
