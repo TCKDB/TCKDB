@@ -198,13 +198,24 @@ def test_the_reaction_document_lists_the_real_group_of_the_adduct(client, world)
 
 
 def test_a_kinetics_record_still_links_its_path_point_calculations(client, db_session, world) -> None:
-    rows = db_session.execute(
+    linked = db_session.execute(
         text(
-            "SELECT calculation_id FROM kinetics_source_calculation WHERE role::text = 'reaction_path_point' "
-            "ORDER BY path_ordinal"
+            "SELECT k.path_ordinal, c.public_ref FROM kinetics_source_calculation k "
+            "JOIN calculation c ON c.id = k.calculation_id WHERE k.role::text = 'reaction_path_point' "
+            "ORDER BY k.path_ordinal"
         )
-    ).scalars().all()
-    assert len(rows) == _POINTS
-    for calculation_id in rows:
-        ref = db_session.execute(text("SELECT public_ref FROM calculation WHERE id = :c"), {"c": calculation_id}).scalar_one()
+    ).all()
+    assert len(linked) == _POINTS
+    # The kinetics read still shows every path point of the variational rate ...
+    response = client.get(f"{API}/reaction-entries/{world['reaction_ref']}/kinetics")
+    assert response.status_code == 200, response.text[:1500]
+    shown = [
+        point["ordinal"]
+        for record in response.json()["records"]
+        if record["barrierless"] is not None
+        for point in record["barrierless"]["path_points"]
+    ]
+    assert shown == [ordinal for ordinal, _ in linked]
+    # ... and each linked calculation is still readable by its own ref.
+    for _, ref in linked:
         assert client.get(f"{API}/calculations/{ref}").status_code == 200

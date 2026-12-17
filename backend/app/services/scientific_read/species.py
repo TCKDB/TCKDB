@@ -66,6 +66,7 @@ from app.schemas.reads.scientific_species import (
     SpeciesBrowseRequest,
     SpeciesBrowseRequestEcho,
     SpeciesEntryAvailability,
+    SpeciesEntryConformerSectionRefs,
     SpeciesEntryScientificRecord,
     SpeciesEntrySectionRefs,
     SpeciesFilterRequest,
@@ -1909,7 +1910,7 @@ def _compute_section_refs(
 
     if "conformers" in includes:
         for eid in entry_ids:
-            result[eid]["conformers"] = SpeciesEntrySectionRefs(
+            result[eid]["conformers"] = SpeciesEntryConformerSectionRefs(
                 refs=conformer_groups.refs.get(eid, []),
                 constrained_groups_omitted=conformer_groups.omitted.get(eid, 0),
             )

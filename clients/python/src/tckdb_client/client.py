@@ -4327,6 +4327,7 @@ class TCKDBClient:
         has_geometry_validation: bool | None = None,
         has_scf_stability: bool | None = None,
         evidence_match: str | None = None,
+        include_constrained: bool | None = None,
         scientific_origin: str | None = None,
         method: str | None = None,
         basis: str | None = None,
@@ -4361,6 +4362,10 @@ class TCKDBClient:
         tolerance of each other (reported for curation, never split); ``False`` lists those whose members all are. A
         group with no optimised member matches neither. ``min_span_deg`` keeps groups whose largest torsion
         difference between two optimised members is at least that many degrees. Neither orders the result.
+
+        A group made only of constrained optimisations (such as the points along a reaction path) is not a conformer
+        of the molecule: it is left out and counted in the response's ``constrained_groups_omitted``.
+        ``include_constrained=True`` lists those groups too.
         """
 
         body = {
@@ -4382,6 +4387,7 @@ class TCKDBClient:
             "has_geometry_validation": has_geometry_validation,
             "has_scf_stability": has_scf_stability,
             "evidence_match": evidence_match,
+            "include_constrained": include_constrained,
             "scientific_origin": scientific_origin,
             "method": method,
             "basis": basis,

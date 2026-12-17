@@ -68977,6 +68977,28 @@
         "title": "SpeciesEntryConformerGroupsRead",
         "type": "object"
       },
+      "SpeciesEntryConformerSectionRefs": {
+        "description": "The conformers section: its refs, and how many constrained-only groups it leaves out of them.",
+        "properties": {
+          "constrained_groups_omitted": {
+            "default": 0,
+            "title": "Constrained Groups Omitted",
+            "type": "integer"
+          },
+          "refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Refs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "refs"
+        ],
+        "title": "SpeciesEntryConformerSectionRefs",
+        "type": "object"
+      },
       "SpeciesEntryConformerSummaryRead": {
         "description": "Compact conformer summary embedded in species-entry reads.\n\nCounts are computed by the route, not read from an ORM attribute, so this\nschema is populated explicitly rather than via `model_validate(entry)`.",
         "properties": {
@@ -69460,7 +69482,7 @@
           "conformers_summary": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SpeciesEntrySectionRefs"
+                "$ref": "#/components/schemas/SpeciesEntryConformerSectionRefs"
               },
               {
                 "type": "null"
@@ -69634,17 +69656,6 @@
       "SpeciesEntrySectionRefs": {
         "description": "The records of one section of an entry, named by public ref, when an ``include=`` token asks for them.",
         "properties": {
-          "constrained_groups_omitted": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Constrained Groups Omitted"
-          },
           "refs": {
             "items": {
               "type": "string"

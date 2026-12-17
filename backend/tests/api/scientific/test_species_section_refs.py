@@ -50,7 +50,11 @@ def test_species_search_summaries_name_their_records_by_public_ref(client, entry
     assert response.status_code == 200, response.text
     (entry_record,) = response.json()["records"][0]["entries"]
     for name, row in rows.items():
-        assert entry_record[name] == {"refs": [row.public_ref]}, name
+        expected = {"refs": [row.public_ref]}
+        if name == "conformers_summary":
+            # Only the conformers section says how many constrained-only groups it left out.
+            expected["constrained_groups_omitted"] = 0
+        assert entry_record[name] == expected, name
 
 
 def test_species_browse_with_include_all_carries_no_integer_id(client, entry_with_every_section):
