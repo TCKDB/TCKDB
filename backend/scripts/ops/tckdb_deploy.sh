@@ -49,6 +49,7 @@
 #   TCKDB_DB_CONTAINER, TCKDB_DB_NETWORK, COMPOSE_PROJECT_NAME
 #                             optional; see WHICH DATABASE
 #   TCKDB_EXTRA_NETWORKS      optional; see EXTRA NETWORKS
+#   TCKDB_READONLY_MOUNTS     optional; see READ-ONLY MOUNTS
 #   TCKDB_MIGRATION_ENV_FILE  optional; see MIGRATION CREDENTIALS
 #
 # EXAMPLES
@@ -84,6 +85,15 @@
 #   started, replacing the running one at the last moment. A connect that
 #   still fails leaves the running API as it was.
 #
+# READ-ONLY MOUNTS
+#   TCKDB_READONLY_MOUNTS (optional, space- or comma-separated) lists
+#   HOST_PATH:CONTAINER_PATH pairs bind-mounted read-only into the API
+#   container, for an operator-supplied file the app reads from a configured
+#   path (a reference table, for example). Unset changes nothing. Each pair
+#   is checked before anything changes: both paths absolute, the host path
+#   readable, no container path named twice. Paths cannot contain spaces,
+#   commas or colons.
+#
 # MIGRATION CREDENTIALS
 #   TCKDB_MIGRATION_ENV_FILE (optional) is a second env file passed ONLY to the
 #   `alembic upgrade` run, after TCKDB_ENV_FILE, so its values win there. It is
@@ -117,6 +127,8 @@ STATUS_URL="${TCKDB_LOCAL_STATUS_URL:-http://127.0.0.1:${API_PORT}/api/v1/status
 # Word-split on spaces and commas; empty means none.
 EXTRA_NETWORKS_RAW="${TCKDB_EXTRA_NETWORKS:-}"
 read -r -a EXTRA_NETWORKS <<<"${EXTRA_NETWORKS_RAW//,/ }"
+READONLY_MOUNTS_RAW="${TCKDB_READONLY_MOUNTS:-}"
+read -r -a READONLY_MOUNTS <<<"${READONLY_MOUNTS_RAW//,/ }"
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -255,6 +267,25 @@ for net in "${EXTRA_NETWORKS[@]}"; do
     seen_networks+="$net "
 done
 
+# Read-only mounts are checked here for the same reason: a bad one would
+# otherwise fail `docker run` after the backup and the migration.
+MOUNT_ARGS=()
+seen_targets=" "
+for pair in "${READONLY_MOUNTS[@]}"; do
+    src="${pair%%:*}"
+    dst="${pair#*:}"
+    if [[ "$pair" != *:* || "$dst" == *:* || "$src" != /* || "$dst" != /* ]]; then
+        die "TCKDB_READONLY_MOUNTS entry '${pair}' is not ABSOLUTE_HOST_PATH:ABSOLUTE_CONTAINER_PATH; nothing has been changed"
+    fi
+    [[ -r "$src" ]] \
+        || die "TCKDB_READONLY_MOUNTS names '${src}', which does not exist or is not readable; nothing has been changed"
+    if [[ "$seen_targets" == *" $dst "* ]]; then
+        die "TCKDB_READONLY_MOUNTS mounts '${dst}' more than once; nothing has been changed"
+    fi
+    seen_targets+="$dst "
+    MOUNT_ARGS+=(--mount "type=bind,source=${src},target=${dst},readonly")
+done
+
 # 1. Back up first. Cheap, and the only step that makes the rest reversible.
 mkdir -p "$BACKUP_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -297,6 +328,7 @@ CONTAINER_ARGS=(
     -e TCKDB_INLINE_WORKER=true
     -p "127.0.0.1:${API_PORT}:8010"
     --restart unless-stopped
+    "${MOUNT_ARGS[@]}"
 )
 if [[ ${#EXTRA_NETWORKS[@]} -eq 0 ]]; then
     # Unchanged from before TCKDB_EXTRA_NETWORKS existed.
