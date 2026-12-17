@@ -1197,6 +1197,23 @@ describe("requesting a machine review", () => {
         expect(screen.getByRole("button", { name: REQUEST_BUTTON })).toHaveAttribute("aria-disabled", "true")
     })
 
+    it("links an administrator's running review to its steps, and a curator's to nothing", async () => {
+        for (const [viewer, expected] of [[admin, true], [curator, false]] as const) {
+            vi.useFakeTimers({ shouldAdvanceTime: true })
+            serveHeaderRoutes()
+            serveInspection()
+            server.use(http.get(JOBS, () => HttpResponse.json(fx.jobPage([fx.job({ status: "running", step_count: 2, finished_at: null, audit_event_id: null })]))))
+            serveJobScript([jobAt("running", 2)])
+            renderPage("7", viewer)
+            expect(await screen.findByText("Step 2: reading the submission")).toBeInTheDocument()
+            const link = screen.queryByRole("link", { name: "See what each step asked and returned" })
+            if (expected) expect(link).toHaveAttribute("href", `/admin/machine-review-jobs/${fx.JOB_ID}`)
+            else expect(link).toBeNull()
+            cleanup()
+            vi.useRealTimers()
+        }
+    })
+
     it("cancels a running review it was asked for", async () => {
         const user = renderWithTimers({ ...curator, id: 3 })
         serveRequest()
@@ -1336,6 +1353,52 @@ describe("a failed run", () => {
         const group = text.closest('[role="group"]') as HTMLElement
         expect(group).toHaveAccessibleName("Error text recorded by the archive; it may quote the machine reviewer")
         expect(text.textContent).not.toMatch(/Error the archive recorded/)
+    })
+})
+
+describe("the review jobs of a submission", () => {
+    function withJobs(viewer: typeof curator) {
+        serveHeaderRoutes()
+        server.use(
+            http.get(JOBS, () =>
+                HttpResponse.json(
+                    fx.jobPage([
+                        fx.job({ id: 31, status: "failed", failure_code: "provider_timeout", audit_event_id: null }),
+                        fx.job({ id: 30, status: "succeeded", audit_event_id: 7001 }),
+                        fx.job({ id: 29, status: "cancelled", audit_event_id: null }),
+                    ]),
+                ),
+            ),
+        )
+        serveInspection(fx.inspection({ runs: [fx.run({ audit_event_id: 7001 })] }))
+        renderPage("7", viewer)
+    }
+
+    it("lists every job for an admin with a link to its steps, finished, failed and cancelled alike", async () => {
+        withJobs(admin)
+        const section = (await screen.findByRole("heading", { level: 2, name: "Review jobs" })).parentElement as HTMLElement
+        const links = await within(section).findAllByRole("link", { name: /steps of this review/i })
+        expect(links.map((l) => l.getAttribute("href"))).toEqual([
+            "/admin/machine-review-jobs/31",
+            "/admin/machine-review-jobs/30",
+            "/admin/machine-review-jobs/29",
+        ])
+        expect(section).toHaveTextContent("the reviewer took too long")
+    })
+
+    it("shows a curator no list and no step link", async () => {
+        withJobs(curator)
+        await recordCard(`Kinetics ${fx.KINETICS_REF}`)
+        expect(screen.queryByRole("heading", { name: "Review jobs" })).toBeNull()
+        expect(screen.queryByRole("link", { name: /steps of this review/i })).toBeNull()
+    })
+
+    it("says so when the submission has no job", async () => {
+        serveHeaderRoutes()
+        serveInspection()
+        renderPage("7", admin)
+        const section = (await screen.findByRole("heading", { level: 2, name: "Review jobs" })).parentElement as HTMLElement
+        await waitFor(() => expect(section).toHaveTextContent("No review has been requested for this submission."))
     })
 })
 

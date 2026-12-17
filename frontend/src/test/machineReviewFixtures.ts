@@ -494,6 +494,14 @@ export function jobDetail(over: Json = {}): Json {
     }
 }
 
+export function adminJobEvent(over: Json = {}): Json {
+    return { ...jobEvent(), detail_stored: false, detail: null, ...over }
+}
+
+export function adminJobDetail(over: Json = {}): Json {
+    return { ...job(), events: [], details_stored: false, record_locations: {}, ...over }
+}
+
 export function openJob(over: Json = {}): Json {
     return {
         id: JOB_ID,
@@ -531,4 +539,82 @@ export function settings(over: Json = {}): Json {
         curator_allowed: true,
         ...over,
     }
+}
+
+export const THERMO_REF_REVIEWED = "thm_8w2mq9x4ta8ndrwe5hvzcbj6y1"
+export const THERMO_REF_SIBLING = "thm_2c2mq9x4ta8ndrwe5hvzcbj6y1"
+export const THERMO_REF_SKIPPED = "thm_6p2mq9x4ta8ndrwe5hvzcbj6y1"
+export const THERMO_ID_INTERNAL = "7734921"
+
+/** What the reference_enthalpy tool returns (its `output` is this object as JSON text), on the shapes the tool emits. */
+export function referenceEnthalpyOutput(over: Json = {}): Json {
+    return {
+        source: "TEST-TABLE ver. 0.0",
+        reference: {
+            dfh_298k_kj_mol: 10.5,
+            uncertainty_kj_mol: 2,
+            uncertainty_exact: false,
+            uncertainty_kind: "95% confidence limits",
+            temperature_k: 298.15,
+            phase: "gas",
+            row_multiplicity_source: "stated",
+        },
+        records: [
+            {
+                public_ref: THERMO_REF_REVIEWED,
+                comparable: true,
+                representation: "h298",
+                h298_kj_mol: 12.5,
+                scientific_origin: "computed",
+                thermodynamic_target_kind: "equilibrium_ensemble",
+                difference_kj_mol: 2,
+                difference_in_u: 1,
+                reviewed: true,
+                record_type: "thermo",
+                record_ref: THERMO_ID_INTERNAL,
+            },
+            {
+                public_ref: THERMO_REF_SIBLING,
+                comparable: true,
+                representation: "nasa",
+                h298_kj_mol: 9.25,
+                scientific_origin: "computed",
+                thermodynamic_target_kind: null,
+                difference_kj_mol: -1.25,
+                difference_in_u: -0.625,
+            },
+            { public_ref: THERMO_REF_SKIPPED, comparable: false, reason: "enthalpy_reference_not_stated" },
+        ],
+        ...over,
+    }
+}
+
+/** A tool step's two events, as the admin read returns them with details stored. */
+export function toolStepEvents(
+    name: string,
+    args: unknown,
+    output: unknown,
+    firstSeq = 1,
+    over: { argumentsText?: string } = {},
+): Json[] {
+    return [
+        adminJobEvent({
+            seq: firstSeq,
+            kind: "tool_call",
+            tool_name: name,
+            status_code: "ok",
+            duration_ms: 0,
+            detail_stored: true,
+            detail: { name, arguments: over.argumentsText ?? JSON.stringify(args) },
+        }),
+        adminJobEvent({
+            seq: firstSeq + 1,
+            kind: "tool_result",
+            tool_name: name,
+            status_code: "ok",
+            duration_ms: 12,
+            detail_stored: true,
+            detail: { name, output: typeof output === "string" ? output : JSON.stringify(output) },
+        }),
+    ]
 }

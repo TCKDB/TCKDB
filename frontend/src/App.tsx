@@ -17,6 +17,7 @@ const ConformerObservationPage = lazy(() => import("./pages/ConformerObservation
 const CorrectionSchemePage = lazy(() => import("./pages/CorrectionSchemePage"))
 const CompositeSchemePage = lazy(() => import("./pages/CompositeSchemePage"))
 const MachineReviewInspectionPage = lazy(() => import("./pages/MachineReviewInspectionPage"))
+const MachineReviewJobPage = lazy(() => import("./pages/MachineReviewJobPage"))
 const MethodCataloguePage = lazy(() => import("./pages/MethodCataloguePage"))
 const CuratorQueuePage = lazy(() => import("./pages/CuratorQueuePage"))
 const GuidePage = lazy(() => import("./pages/GuidePage"))
@@ -173,6 +174,7 @@ function App() {
             <Route path="/admin/account-requests" element={<AccountRequestsPage />} />
             <Route path="/admin/curator-queue" element={<CuratorQueuePage />} />
             <Route path="/admin/machine-review-inspection" element={<MachineReviewInspectionPage />} />
+            <Route path="/admin/machine-review-jobs/:jobId" element={<MachineReviewJobPage />} />
             <Route path="/review-queue" element={<ReviewQueuePage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

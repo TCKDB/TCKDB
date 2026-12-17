@@ -623,6 +623,36 @@
     padding-left: var(--s-5);
 }
 
+/* One tool call of a review with what it was asked and what came back. */
+.machine-review-steps-detail {
+    list-style-position: inside;
+    padding-left: 0;
+}
+
+.machine-review-steps-detail > li {
+    margin: var(--s-2) 0;
+}
+
+.machine-review-tool-step h3 {
+    margin: 0 0 var(--s-1);
+}
+
+.machine-review-tool-step h4 {
+    margin: var(--s-2) 0 var(--s-1);
+}
+
+.json-block {
+    margin: 0;
+    padding: var(--s-2);
+    max-height: 24rem;
+    overflow: auto;
+    background: var(--surface-sunken);
+    border-radius: var(--radius-sm);
+    font: var(--type-note-font);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 .machine-review-result h3 {
     margin: var(--s-3) 0 var(--s-1);
 }
