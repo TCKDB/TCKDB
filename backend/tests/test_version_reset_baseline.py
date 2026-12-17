@@ -71,7 +71,8 @@ REGISTRIES: dict[str, Callable[[], VersionRegistry]] = {
 #: The kinetics format is at 6: a request names the reactant side by species entry, not a direction.
 #: The thermo, kinetics, statmech and network selection formats moved up one: the population records ``reference_tier``.
 #: The kinetics format moved up one more: each candidate records the fitted pressure span of each ``multi_plog`` term.
-#: The statmech assessment semantics are at 4: a torsion the producer rejected does not make a record rotor-bearing.
+#: The statmech assessment semantics are at 5: a torsion the producer rejected does not make a record rotor-bearing,
+#: and a constrained optimisation does not supply the energy of a minimum.
 #: The thermo format is at 7: a manifest records the stored ordering the selection applied.
 EXPECTED: dict[str, int] = {
     "machine_review_payload_formats": 2,
@@ -80,7 +81,7 @@ EXPECTED: dict[str, int] = {
     "kinetics_formats": 8,
     "kinetics_semantics": 2,
     "statmech_formats": 6,
-    "statmech_semantics": 4,
+    "statmech_semantics": 5,
     "structure_formats": 6,
     "network_formats": 5,
     "relative_energy_formats": 6,
