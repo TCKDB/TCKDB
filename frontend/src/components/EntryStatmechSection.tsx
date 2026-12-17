@@ -300,7 +300,7 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
                 onOpen={openTorsions}
                 rowState={(record, data) => arrayRowState(record.available_sections.has_torsions, data)}
             >
-                {(_record, rows) => <TorsionsTable rows={rows} />}
+                {(record, rows) => <TorsionsTable rows={rows} ownerRef={record.statmech.statmech_ref} />}
             </StatmechLazySection>
 
             <StatmechLazySection
