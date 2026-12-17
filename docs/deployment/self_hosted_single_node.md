@@ -116,8 +116,8 @@ returns the single value that matches the species.
 
 | Variable | Value | Why |
 |---|---|---|
-| `REFERENCE_ENTHALPY_TABLE_PATH` | Absolute path of a CSV on the host, readable by the process that runs the machine-review worker | Unset, or a missing or unreadable file, makes the tool answer `not_available`. Nothing else changes. |
-| `REFERENCE_ENTHALPY_TABLE_SOURCE` | The label the tool cites, for example `ATcT ver. 1.228` | The file carries no version, so the label comes from here. Unset makes the tool answer `not_available`. |
+| `REFERENCE_ENTHALPY_TABLE_PATH` | Absolute path of a CSV on the host, readable by the process that runs the machine-review worker | Unset, and the reviewer is not offered the tool. A missing or unreadable file makes the tool answer `not_available`. Nothing else changes. |
+| `REFERENCE_ENTHALPY_TABLE_SOURCE` | The label the tool cites, for example `ATcT ver. 1.228` | The file carries no version, so the label comes from here. Unset, and the reviewer is not offered the tool. |
 | `REFERENCE_ENTHALPY_UNCERTAINTY_KIND` | Optional. What the table's uncertainty is, for example `95% confidence limit` (ATcT states its uncertainties this way) | Shown on the reference as `uncertainty_kind`, so a difference in units of `u` reads as a fraction of that interval and not as a number of standard deviations. Unset shows nothing extra. |
 
 The CSV header is exactly `atct_id,name,formula,smiles,dfh_0k,dfh_298k,uncertainty,units,molar_mass`. A row is used when

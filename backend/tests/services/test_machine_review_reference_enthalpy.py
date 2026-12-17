@@ -583,3 +583,24 @@ def test_a_result_over_the_cap_is_truncated_keeps_the_reviewed_record_first_and_
     assert payload["records_omitted"] == 41 - len(payload["records"]) > 0
     assert cut["records_omitted"] > payload["records_omitted"]
     assert cut["reference"]["dfh_298k_kj_mol"] == 10.5 and cut["source"] == SOURCE
+
+
+@pytest.mark.parametrize(
+    ("path", "source", "expected"),
+    [
+        (None, None, False),
+        ("", "", False),
+        ("   ", "ATcT", False),
+        ("/x/table.csv", None, False),
+        ("/x/table.csv", "  ", False),
+        (None, "ATcT", False),
+        ("/x/table.csv", "ATcT", True),
+    ],
+)
+def test_the_tool_is_configured_only_when_the_path_and_the_source_are_both_set(path, source, expected):
+    from types import SimpleNamespace
+
+    from app.services.machine_review.agent.reference_enthalpy import reference_enthalpy_configured
+
+    settings_obj = SimpleNamespace(reference_enthalpy_table_path=path, reference_enthalpy_table_source=source)
+    assert reference_enthalpy_configured(settings_obj) is expected
