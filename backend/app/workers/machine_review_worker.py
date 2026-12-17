@@ -41,6 +41,7 @@ from app.services.machine_review.agent.loop import LoopResult, RunBudget
 from app.services.machine_review.agent.reference_enthalpy import (
     make_reference_enthalpy_provider,
     reference_enthalpy_configured,
+    reference_enthalpy_targets,
 )
 from app.services.machine_review.agent.tools import ToolRegistry
 from app.services.machine_review.guidance_corpus import default_guidance_index, guidance_seed_codes
@@ -185,6 +186,7 @@ def _run_claimed_job(
     provider_name: str | None = None
     summaries: dict[tuple[str, str], Any] = {}
     lessons: list[GuidanceEntry] = []
+    reference_targets: tuple[tuple[str, str], ...] = ()
     tokens: tuple[int, int] | None = None
 
     try:
@@ -193,6 +195,8 @@ def _run_claimed_job(
             lessons = lesson_store.verified_lesson_entries(
                 session, record_types={record_type for record_type, _ in offered_refs_from_context(context)}
             )
+            if reference_enthalpy_configured(settings_obj):
+                reference_targets = reference_enthalpy_targets(session, offered_refs_from_context(context))
             job = session.get_one(MachineReviewJob, job_id)
             job.context_hash = _context_hash(context)
             jobs.append_event(
@@ -217,7 +221,9 @@ def _run_claimed_job(
                         session_factory, settings_obj, selected, context, job_id
                     )
                 elif isinstance(selected, LocalMachineReviewProvider):
-                    agent = _run_agent(session_factory, settings_obj, selected, context, summaries, job_id, lessons)
+                    agent = _run_agent(
+                        session_factory, settings_obj, selected, context, summaries, job_id, lessons, reference_targets
+                    )
                     result, reason, parse_failed, tokens = agent.result, agent.reason, agent.parse_failed, agent.tokens
                     if agent.budget_exhausted:
                         with session_factory() as session:
@@ -374,6 +380,7 @@ def _run_agent(
     summaries: dict[tuple[str, str], Any],
     job_id: int,
     lessons: Sequence[GuidanceEntry] = (),
+    reference_targets: Sequence[tuple[str, str]] = (),
 ) -> _AgentRun:
     """Run the tool loop with one short transaction per event; no session is open during a model call."""
     offered = offered_refs_from_context(context)
@@ -388,6 +395,7 @@ def _run_agent(
             if reference_enthalpy_configured(settings_obj)
             else None
         ),
+        reference_enthalpy_targets=reference_targets,
     )
     budget = RunBudget.from_settings(settings_obj)
     seen = {"turns": 0}

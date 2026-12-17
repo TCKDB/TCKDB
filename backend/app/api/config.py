@@ -305,7 +305,7 @@ class Settings(BaseSettings):
     llm_precheck_thinking_budget_tokens: int = Field(1024, ge=0)
     # Local reviewer only: model calls per review, including the final answer.
     llm_precheck_max_steps: int = Field(6, ge=2)
-    # Local reviewer only: tool calls per review.
+    # Local reviewer only: tool calls per review; TCKDB's own reference lookups before the first turn are not counted.
     llm_precheck_max_tool_calls: int = Field(10, ge=0)
     # Local reviewer only: seconds one review may take in all.
     llm_precheck_run_wall_seconds: int = Field(900, ge=1)

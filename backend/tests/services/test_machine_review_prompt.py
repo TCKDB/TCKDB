@@ -184,20 +184,38 @@ def test_user_message_carries_records_warnings_and_the_omission_note():
     assert "records" not in payload["submission"] and "omitted" not in payload["submission"]
 
 
-#: SHA-256 of the tool schemas, the tool instructions, the guidance preamble and the final-turn instruction: the words the
+#: SHA-256 of the tool schemas, the tool instructions, the guidance preamble, the reference comparison texts and the final-turn instruction: the words the
 #: agent loop adds to a review. They are versioned apart from the system prompt, which the single-shot providers send alone.
-_AGENT_WORDS_SHA256 = "52f9ead653b006595dbc97c4459ad5588b72742e6f879b03e1cfb9977f0f0c6c"
+_AGENT_WORDS_SHA256 = "7131885767218feec74c478593e91c19111c5f847fa1e3bf96f29434530d2909"
 
 
 def test_the_agent_words_are_pinned_and_ascii():
     from app.services.machine_review.agent.guidance import GuidanceEntry, GuidanceIndex
     from app.services.machine_review.agent.loop import FINAL_TURN_INSTRUCTION
-    from app.services.machine_review.agent.tools import GUIDANCE_PREAMBLE, ToolRegistry
+    from app.services.machine_review.agent.tools import (
+        GUIDANCE_PREAMBLE,
+        REFERENCE_NONE_AVAILABLE,
+        REFERENCE_PREAMBLE,
+        REFERENCE_PREFETCH_LIMIT,
+        ToolRegistry,
+    )
 
     guidance = GuidanceIndex([GuidanceEntry(source_key="k", kind="check", title="t", text="x")])
+    targets = tuple(("thermo", str(i)) for i in range(REFERENCE_PREFETCH_LIMIT + 1))
     registry = ToolRegistry(
-        frozenset(), {}, guidance=guidance, reference_enthalpy=lambda record_type, record_ref: ("ok", {})
+        frozenset(targets),
+        {},
+        guidance=guidance,
+        reference_enthalpy=lambda record_type, record_ref: ("ok", {}),
+        reference_enthalpy_targets=targets,
     )
-    words = json.dumps(registry.schemas(), sort_keys=True) + registry.instructions() + GUIDANCE_PREAMBLE + FINAL_TURN_INSTRUCTION
+    words = (
+        json.dumps(registry.schemas(), sort_keys=True)
+        + registry.instructions()
+        + GUIDANCE_PREAMBLE
+        + REFERENCE_PREAMBLE
+        + REFERENCE_NONE_AVAILABLE
+        + FINAL_TURN_INSTRUCTION
+    )
     assert words.isascii()
     assert hashlib.sha256(words.encode("utf-8")).hexdigest() == _AGENT_WORDS_SHA256

@@ -17,9 +17,9 @@ from app.db.models.common import (
     SubmissionRecordType,
 )
 from app.services.machine_review.agent import reference_table
-from app.services.machine_review.agent.reference_enthalpy import reference_enthalpy_payload
+from app.services.machine_review.agent.reference_enthalpy import reference_enthalpy_payload, reference_enthalpy_targets
 from app.services.machine_review.agent.reference_table import HEADER, load_reference_table
-from app.services.machine_review.agent.tools import TOOL_RESULT_MAX_BYTES, ToolRegistry
+from app.services.machine_review.agent.tools import REFERENCE_PREFETCH_LIMIT, TOOL_RESULT_MAX_BYTES, ToolRegistry
 from tests._ci_dependency import require_module
 from tests.services.scientific_read._factories import (
     attach_thermo_nasa,
@@ -161,14 +161,25 @@ def test_only_gas_rows_in_kj_per_mol_with_a_readable_number_are_indexed(table):
 
 
 def _registry(provider, offered=frozenset({("thermo", "1")})):
-    return ToolRegistry(offered=offered, summaries={}, reference_enthalpy=provider)
+    """A registry that offers the tool: more targets than TCKDB looks up itself leaves it to the model."""
+    fillers = frozenset(("thermo", str(900 + i)) for i in range(REFERENCE_PREFETCH_LIMIT + 1))
+    targets = tuple(sorted(offered | fillers))
+    return ToolRegistry(
+        offered=offered | fillers, summaries={}, reference_enthalpy=provider, reference_enthalpy_targets=targets
+    )
 
 
-def test_the_tool_is_registered_and_described_only_when_a_provider_is_given():
+def test_the_tool_is_registered_and_described_only_when_a_provider_is_given_and_targets_exceed_the_prefetch():
     plain = ToolRegistry(offered=frozenset(), summaries={})
     assert [t["function"]["name"] for t in plain.schemas()] == ["get_record"]
     assert plain.known_name("reference_enthalpy") is None
-    registry = _registry(lambda record_type, record_ref: ("ok", {}))
+    many = tuple(("thermo", str(i)) for i in range(1, 12))
+    registry = ToolRegistry(
+        offered=frozenset(many),
+        summaries={},
+        reference_enthalpy=lambda record_type, record_ref: ("ok", {}),
+        reference_enthalpy_targets=many,
+    )
     tool = registry.schemas()[-1]["function"]
     assert tool["name"] == "reference_enthalpy"
     assert tool["description"].isascii()
@@ -604,3 +615,39 @@ def test_the_tool_is_configured_only_when_the_path_and_the_source_are_both_set(p
 
     settings_obj = SimpleNamespace(reference_enthalpy_table_path=path, reference_enthalpy_table_source=source)
     assert reference_enthalpy_configured(settings_obj) is expected
+
+
+# --- the targets TCKDB looks up itself ----------------------------------------------------------------------------
+
+
+def test_one_target_is_named_per_species_entry_and_a_bare_species_entry_only_when_no_thermo_of_it_is_offered(db_session):
+    entry_a = entry_for(db_session, "C1CC1")
+    a1, a2 = thermo_for(db_session, entry_a, 13.5), thermo_for(db_session, entry_a, 14.5)
+    entry_b = entry_for(db_session, "CC")
+    b1 = thermo_for(db_session, entry_b, 1.0)
+    entry_c = entry_for(db_session, "O")
+    entry_d = entry_for(db_session, "C")
+    thermo_for(db_session, entry_d, 2.0)  # not offered
+    offered = frozenset(
+        {
+            ("thermo", str(a2.id)),
+            ("thermo", str(a1.id)),
+            ("thermo", str(b1.id)),
+            ("species_entry", str(entry_a.id)),
+            ("species_entry", str(entry_c.id)),
+            ("calculation", "1"),
+            ("thermo", "not-a-number"),
+            ("species_entry", "nope"),
+            ("thermo", "999999999"),
+        }
+    )
+    assert reference_enthalpy_targets(db_session, offered) == (
+        ("thermo", str(min(a1.id, a2.id))),
+        ("thermo", str(b1.id)),
+        ("species_entry", str(entry_c.id)),
+    )
+
+
+def test_no_targets_without_offered_thermo_or_species_entry(db_session):
+    assert reference_enthalpy_targets(db_session, frozenset()) == ()
+    assert reference_enthalpy_targets(db_session, frozenset({("calculation", "1")})) == ()
