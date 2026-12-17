@@ -4,6 +4,7 @@ import type { ThermoRecord } from "../api/thermoApi"
 import type { TransportRecord } from "../api/transportApi"
 import { baseLabel, inlineQualifiers, levelKey, levelLine, qualifierSignature, type LevelFields, type LevelKey, type Qualifier } from "./levelLabel"
 import type { ProductLevels } from "./productLevels"
+import { typeLabel } from "./calculationTypeFormat"
 import { words } from "./provenanceFormat"
 
 /** What a record's method is made of: each stage's level with the program that ran it, never one flat list. */
@@ -31,7 +32,7 @@ export type MethodSummary = {
     levelsFromProvenance: boolean
     energySource: string | null
     /** `stages`: energy, geometry and frequency. `calculations`: one role per source calculation. */
-    style: "stages" | "calculations"
+    style: "stages" | "calculations" | "calculation"
 }
 
 export const NO_LEVEL_TEXT = "No level of theory recorded"
@@ -141,6 +142,43 @@ export function transportMethod(record: TransportRecord): MethodSummary {
 }
 
 // ---------------------------------------------------------------------------
+// One calculation
+// ---------------------------------------------------------------------------
+
+/**
+ * The method of one calculation: its level and the program that ran it, as one role named for the kind of calculation.
+ * The workflow tool is a column of its own, so the summary holds none; nothing fitted a calculation.
+ */
+export function calculationMethod({ ref, type, level, programName, programVersion }: {
+    ref: string | null
+    type: string
+    level: LevelOfTheory | null
+    programName: string | null
+    programVersion: string | null
+}): MethodSummary {
+    const program: Program | null = programName ? { name: programName, version: programVersion, ref: null } : null
+    return {
+        roles: level ? [{ role: typeLabel(type), level, program, programState: program ? "recorded" : "not_on_record", calculationRef: ref, calculationType: type }] : [],
+        fitting: null, tool: null, composite: null, levelsFromProvenance: false, energySource: null, style: "calculation",
+    }
+}
+
+/** The method of a calculation a record lists (a source calculation, an observation's calculation) from its wire row. */
+export function calculationMethodFromWire(row: {
+    calculation_ref?: string | null
+    calculation_type?: string | null
+    type?: string | null
+    level_of_theory?: LevelOfTheory | null
+    software_release?: unknown
+}): MethodSummary {
+    const program = programOf(row.software_release)
+    return calculationMethod({
+        ref: row.calculation_ref ?? null, type: row.calculation_type ?? row.type ?? "", level: row.level_of_theory ?? null,
+        programName: program?.name ?? null, programVersion: program?.version ?? null,
+    })
+}
+
+// ---------------------------------------------------------------------------
 // Names and the level line
 // ---------------------------------------------------------------------------
 
@@ -193,6 +231,7 @@ function levelPart(level: LevelOfTheory): LinePart {
 export function methodLineParts(summary: MethodSummary): LinePart[] {
     const roles = summary.roles
     if (roles.length === 0) return [{ type: "text", text: NO_LEVEL_TEXT }]
+    if (summary.style === "calculation") return [levelPart(roles[0].level)]
     const byRole = (name: string) => roles.find((item) => item.role === name)?.level ?? null
     const energy = byRole("energy")
     const geometry = byRole("geometry")

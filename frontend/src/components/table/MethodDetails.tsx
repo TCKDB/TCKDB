@@ -68,10 +68,12 @@ export function MethodDetails({ summary, recordName }: { summary: MethodSummary;
                         </tbody>
                     </table>
                 )}
-            <p className="method-details-line">
-                {fitting ? <>Fitted with <span className="t-preserve-case">{fitting}</span>.</> : "Fitting program not recorded."}{" "}
-                {tool ? <>Workflow tool <span className="t-preserve-case">{tool}</span>.</> : "Workflow tool not recorded."}
-            </p>
+            {summary.style !== "calculation" && (
+                <p className="method-details-line">
+                        {fitting ? <>Fitted with <span className="t-preserve-case">{fitting}</span>.</> : "Fitting program not recorded."}{" "}
+                    {tool ? <>Workflow tool <span className="t-preserve-case">{tool}</span>.</> : "Workflow tool not recorded."}
+                </p>
+            )}
         </div>
     )
 }
