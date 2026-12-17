@@ -19,7 +19,7 @@ const FACETS: FacetDef<Row>[] = [{
     id: "kind", label: "Kind", chipLabel: "Kind", values: (row) => [row.kind],
     options: (rows) => [...new Set(rows.map((row) => row.kind))].map((kind) => ({ id: kind, tokens: [kind], label: kind })),
 }]
-const GROUPINGS: GroupingDef<Row>[] = [{ id: "kind", label: "Kind", key: (row) => row.kind, heading: (rows) => rows[0].kind }]
+const GROUPINGS: GroupingDef<Row>[] = [{ id: "kind", label: "Kind", key: (row) => row.kind, heading: (rows) => rows[0].kind, summary: (rows) => `sum ${rows.reduce((total, row) => total + row.value, 0)}` }]
 
 function show({ start = "/", noun, groupRange, complete = true }: { start?: string; noun?: typeof NOUN; groupRange?: false; complete?: boolean } = {}) {
     return render(
@@ -80,5 +80,15 @@ describe("the range of a group", () => {
     it("is left out when no numeric column offers one", () => {
         show({ start: "/?t.group=kind", groupRange: false })
         expect(screen.queryByText("Range in this group")).toBeNull()
+    })
+})
+
+describe("the summary of a group", () => {
+    it("is drawn under the group's button, outside it, in the table", () => {
+        show({ start: "/?t.group=kind" })
+        const summary = screen.getByText("sum 3")
+        expect(summary.closest("button")).toBeNull()
+        expect(summary.closest("th")).toHaveAttribute("scope", "rowgroup")
+        expect(screen.getByText("sum 3")).toBeVisible()
     })
 })

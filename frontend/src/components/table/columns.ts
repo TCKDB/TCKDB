@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 import type { ColumnDef, Row } from "@tanstack/react-table"
 
 /** The kinds of column a record table draws; the kind says how its values sort. */
-export type ColumnType = "record" | "status" | "method" | "program" | "tool" | "quantity" | "range" | "enum" | "text"
+export type ColumnType = "record" | "status" | "method" | "program" | "tool" | "quantity" | "range" | "enum" | "text" | "links"
 
 /** What a sort reads: a number, or words; null when the record has no value, which always sorts last. */
 export type SortValue = number | string | null
@@ -12,6 +12,8 @@ export type CellContext = {
     detailOpen: boolean; detailId: string; toggleDetail: () => void; compact: boolean
     /** The cell is drawn in a list of records, where the record has one More button and no cell opens the details itself. */
     list?: boolean
+    /** The cell is drawn on the one row standing for this many identical rows, so it stands for all of them. */
+    collapsed?: number
 }
 
 export type RecordColumn<R> = {
@@ -63,6 +65,8 @@ export type GroupingDef<R> = {
     label: string
     key: (row: R) => string
     heading: (rows: R[]) => ReactNode
+    /** Lines under the heading, outside its button: what the rows of the group say together (a spread). */
+    summary?: (rows: R[]) => ReactNode
 }
 
 export function recordColumn<R>(column: Omit<RecordColumn<R>, "type" | "rowHeader" | "id"> & { id?: string }): RecordColumn<R> {

@@ -16,6 +16,7 @@ import {
 import { formatQuantity } from "../domain/quantityFormat"
 import { JOULES_PER_CALORIE } from "../domain/thermoNasa"
 import { legendStatuses, reviewWord } from "../domain/reviewWords"
+import { Dash } from "./table/Absent"
 import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
 import { methodColumn, recordColumn, valueColumn, type CellContext, type FacetDef, type GroupingDef, type RecordColumn, type Shown } from "./table/columns"
@@ -36,16 +37,6 @@ const KIND_WORDS: Record<NumberKind, string> = {
 export function PointGroup({ value }: { value: string }) {
     const { symbol, subscript } = pointGroupParts(value)
     return <span className="t-preserve-case">{symbol}{subscript && <sub>{subscript}</sub>}</span>
-}
-
-/** A value the record does not state: a muted dash, and the words for a screen reader. */
-function Dash() {
-    return (
-        <>
-            <span className="record-table-absent-dash" aria-hidden="true">–</span>
-            <span className="record-table-visually-hidden">Not recorded</span>
-        </>
-    )
 }
 
 function ValueCell({ value, to, unit = true }: { value: NumberValue | undefined; to: string | null; unit?: boolean }) {

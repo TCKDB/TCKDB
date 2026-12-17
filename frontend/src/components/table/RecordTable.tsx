@@ -444,7 +444,7 @@ export function RecordTable<R>({
         const first = members[0]
         const key = rowId(first)
         const isOpen = opened.has(key)
-        const context = contextFor(`${key}~same`)
+        const context = { ...contextFor(`${key}~same`), collapsed: members.length }
         const text = collapsedRecord?.(members, { compact })
         return (
             <Fragment key={`${key}~same`}>
@@ -709,6 +709,7 @@ export function RecordTable<R>({
                                     <GroupHeader
                                         columns={visible.length}
                                         label={grouping.heading(group.rows)}
+                                        summary={grouping.summary?.(group.rows)}
                                         count={group.rows.length}
                                         open={isOpen}
                                         bodyId={bodyId}

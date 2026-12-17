@@ -49,16 +49,17 @@ export function RecordList<R>({
     const Title = `h${recordLevel}` as Heading
     const GroupTitle = `h${headingLevel}` as Heading
 
-    const contextFor = (key: string): CellContext => ({
+    const contextFor = (key: string, collapsed?: number): CellContext => ({
         detailOpen: openRow === key, detailId: `${domId}-${key}`, toggleDetail: () => onOpenRow(openRow === key ? null : key), compact: false, list: true,
+        ...(collapsed ? { collapsed } : {}),
     })
 
     /** A value as a header and value pair; the unit follows the number, as the table's header would give it, and is left off a dash. */
-    const pair = (column: RecordColumn<R>, row: R, key: string) => (
+    const pair = (column: RecordColumn<R>, row: R, key: string, collapsed?: number) => (
         <div key={column.id}>
             <dt>{column.header}</dt>
             <dd>
-                {column.cell(row, contextFor(key))}
+                {column.cell(row, contextFor(key, collapsed))}
                 {column.unit && !column.unitInCell && (column.value ? column.value(row) != null : true) && <span className="record-list-unit t-preserve-case"> {column.unit}</span>}
             </dd>
         </div>
@@ -83,7 +84,7 @@ export function RecordList<R>({
                 </button>
                 {open && (
                     <div id={panelId} className="record-list-panel">
-                        {rest.length > 0 && <dl className="record-list-rest">{rest.map((column) => pair(column, row, key))}</dl>}
+                        {rest.length > 0 && <dl className="record-list-rest">{rest.map((column) => pair(column, row, key, members.length))}</dl>}
                         {detail?.(row, members, { compact: false })}
                     </div>
                 )}
@@ -93,8 +94,8 @@ export function RecordList<R>({
 
     const body = (key: string, row: R, members: readonly R[], name: string) => (
         <>
-            {lead.length > 0 && <dl className="record-list-values">{lead.map((column) => pair(column, row, key))}</dl>}
-            {method && <div className="record-list-method">{method.cell(row, contextFor(key))}</div>}
+            {lead.length > 0 && <dl className="record-list-values">{lead.map((column) => pair(column, row, key, members.length))}</dl>}
+            {method && <div className="record-list-method">{method.cell(row, contextFor(key, members.length))}</div>}
             {more(key, row, members, name)}
         </>
     )
@@ -171,6 +172,7 @@ export function RecordList<R>({
                         <GroupTitle id={`${bodyId}-title`} className="record-list-group-title">
                             <GroupToggle label={grouping.heading(group.rows)} count={group.rows.length} open={isOpen} bodyId={bodyId} onToggle={() => onToggleGroup(groupKey)} noun={noun} />
                         </GroupTitle>
+                        {grouping.summary && <div className="record-list-group-summary">{grouping.summary(group.rows)}</div>}
                         {group.rows.length >= 2 && numeric.length > 0 && (
                             <div className="record-list-range">
                                 <p className="record-list-range-title">Range in this group</p>

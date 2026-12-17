@@ -170,6 +170,8 @@ export function calculationMethodFromWire(row: {
     type?: string | null
     level_of_theory?: LevelOfTheory | null
     software_release?: unknown
+    /** Not part of the summary: the workflow tool has a column of its own. */
+    workflow_tool_release?: unknown
 }): MethodSummary {
     const program = programOf(row.software_release)
     return calculationMethod({

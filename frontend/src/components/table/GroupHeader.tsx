@@ -32,7 +32,9 @@ export function GroupToggle({ label, count, open, onToggle, bodyId, noun = RECOR
  * The row is a `rowgroup` header in the same `tbody` as the group's rows, so a screen reader ties each row to its group.
  * `bodyId` names that `tbody`; the button points at it only while the rows are shown.
  */
-export function GroupHeader({ columns, label, count, open, onToggle, bodyId, noun = RECORDS }: {
+export function GroupHeader({ columns, label, count, open, onToggle, bodyId, noun = RECORDS, summary }: {
+    /** Under the button, inside the heading cell. */
+    summary?: ReactNode
     columns: number
     label: ReactNode
     count: number
@@ -45,6 +47,7 @@ export function GroupHeader({ columns, label, count, open, onToggle, bodyId, nou
         <tr className="record-table-group">
             <th scope="rowgroup" colSpan={columns}>
                 <GroupToggle label={label} count={count} open={open} onToggle={onToggle} bodyId={bodyId} noun={noun} />
+                {summary && <div className="record-table-group-summary">{summary}</div>}
             </th>
         </tr>
     )
