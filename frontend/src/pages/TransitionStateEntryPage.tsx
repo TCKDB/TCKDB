@@ -53,6 +53,8 @@ import { useTransitionStateSiblings } from "../hooks/useTransitionStateSiblings"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { ReactionFamilyNote, ReactionFamilyValue } from "../components/ReactionFamilyValue"
 import { TableScroll } from "../components/TableScroll"
+import { recordColumn, valueColumn } from "../components/table/columns"
+import { RecordTable } from "../components/table/RecordTable"
 
 const statusLabel = (status: string) => status.replaceAll("_", " ")
 const isoDate = (value?: string | null) => (value ? value.slice(0, 10) : "not recorded")
@@ -829,48 +831,46 @@ function SectionEmptyMessage({ availability, emptyText, contradicted }: {
     )
 }
 
+const CALCULATION_COLUMNS = [
+    recordColumn<Calculation>({ header: "Stage", priority: 1, cell: (calculation) => calculation.type }),
+    valueColumn<Calculation>({
+        id: "level", header: "Level of theory", numeric: false, priority: 1,
+        cell: (calculation) => (calculation.level_of_theory ? <LevelLabel levelOfTheory={calculation.level_of_theory} /> : "not recorded"),
+    }),
+    valueColumn<Calculation>({
+        id: "software", header: "Software / workflow", numeric: false, priority: 2,
+        cell: (calculation) => {
+            const tool = toolReleaseLabel(calculation.workflow_tool_release)
+            return <>{softwareCellText(calculation.software_release) ?? "not recorded"}{tool ? ` · ${tool}` : ""}</>
+        },
+    }),
+    valueColumn<Calculation>({
+        id: "energy", header: "Energy", numeric: false, priority: 1,
+        cell: (calculation) => (calculation.energy && calculation.energy.energy_hartree != null
+            ? <>{formatEnergyForDisplay(calculation.energy.energy_hartree, "hartree")} ({energyKindLabel(calculation.energy.energy_kind)})</>
+            : "not recorded"),
+    }),
+    valueColumn<Calculation>({
+        id: "review", header: "Review", numeric: false, priority: 2,
+        cell: (calculation) => (calculation.review ? statusLabel(calculation.review.status) : "not recorded"),
+    }),
+    valueColumn<Calculation>({
+        id: "record", header: "Record", numeric: false, priority: 1,
+        cell: (calculation) => <RecordLink kind="calculation" to={`/calculations/${calculation.calculation_ref}`} label={calculationWords(calculation.type)} />,
+    }),
+]
+
 function CalculationTable({ calculations }: { calculations: Calculation[] }) {
     return (
-        <TableScroll always label="Calculations of this transition state" className="tse-scroll tse-calc-scroll">
-        <table className="data-table" aria-label="Calculations of this transition state">
-            <thead>
-                <tr>
-                    <th scope="col">Stage</th>
-                    <th scope="col">Level of theory</th>
-                    <th scope="col">Software / workflow</th>
-                    <th scope="col">Energy</th>
-                    <th scope="col">Review</th>
-                    <th scope="col">Record</th>
-                </tr>
-            </thead>
-            <tbody>
-                {calculations.map((calculation) => (
-                    <tr key={calculation.calculation_ref}>
-                        <td data-label="Stage">{calculation.type}</td>
-                        <td data-label="Level of theory">
-                            {calculation.level_of_theory ? <LevelLabel levelOfTheory={calculation.level_of_theory} /> : "not recorded"}
-                        </td>
-                        <td data-label="Software / workflow">
-                            {softwareCellText(calculation.software_release) ?? "not recorded"}
-                            {toolReleaseLabel(calculation.workflow_tool_release)
-                                ? ` · ${toolReleaseLabel(calculation.workflow_tool_release)}`
-                                : ""}
-                        </td>
-                        <td data-label="Energy">
-                            {calculation.energy && calculation.energy.energy_hartree != null
-                                ? <>{formatEnergyForDisplay(calculation.energy.energy_hartree, "hartree")} ({energyKindLabel(calculation.energy.energy_kind)})</>
-                                : "not recorded"}
-                        </td>
-                        <td data-label="Review">
-                            {calculation.review ? statusLabel(calculation.review.status) : "not recorded"}
-                        </td>
-                        <td data-label="Record">
-                            <RecordLink kind="calculation" to={`/calculations/${calculation.calculation_ref}`} label={calculationWords(calculation.type)} />
-                        </td>
-                    </tr>
-                ))}
-            </tbody>
-        </table>
-        </TableScroll>
+        <RecordTable<Calculation>
+            rows={calculations}
+            columns={CALCULATION_COLUMNS}
+            rowId={(calculation) => `tse-calculation-${calculation.calculation_ref}`}
+            caption="Calculations of this transition state"
+            label="Calculations of this transition state"
+            nameOf={(calculation) => calculationWords(calculation.type)}
+            listHeading={4}
+            complete
+        />
     )
 }

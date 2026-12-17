@@ -3,8 +3,12 @@ import { cleanup, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import type { ReactionTransitionStateInFull } from "../api/reactionEntryApi"
 import { ReactionTransitionStatesSection } from "./ReactionTransitionStatesSection"
+import { matchNarrow, resetMatchMedia } from "../test/matchMedia"
 
-afterEach(cleanup)
+afterEach(() => {
+    cleanup()
+    resetMatchMedia()
+})
 
 /**
  * The subject lives ON the centre node itself
@@ -144,5 +148,23 @@ describe("ReactionTransitionStatesSection — calculations-by-stage table has no
         expect(table.textContent).not.toMatch(/\/full/)
         expect(screen.queryByText(/not served by/)).toBeNull()
         expect(screen.queryByText(/structurally absent from this view/)).toBeNull()
+    })
+})
+
+describe("ReactionTransitionStatesSection — the stage table is a record table", () => {
+    it("is the shared record table at a desktop width, with a row per stage in stage order", () => {
+        renderSection()
+        const table = screen.getByRole("table", { name: "Calculations for transition state" })
+        expect(table).toHaveClass("record-table")
+        expect(within(table).getAllByRole("rowheader").map((header) => header.textContent)).toEqual(["opt", "freq", "irc"])
+    })
+
+    it("is a list of one article per stage at a phone width, with the record link kept", () => {
+        matchNarrow(true)
+        renderSection()
+        expect(screen.queryByRole("table", { name: "Calculations for transition state" })).toBeNull()
+        const list = document.querySelector(".record-list") as HTMLElement
+        expect(within(list).getAllByRole("article")).toHaveLength(3)
+        expect(within(list).getAllByRole("link", { name: /calculation/i }).map((link) => link.getAttribute("href"))).toEqual(["/calculations/calc_opt1", "/calculations/calc_freq1", "/calculations/calc_irc1"])
     })
 })

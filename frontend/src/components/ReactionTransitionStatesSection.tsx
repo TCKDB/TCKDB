@@ -10,7 +10,8 @@ import { ReviewChip } from "./ReviewChip"
 import { deriveProductLevelsFromSourceCalculations } from "../domain/productLevels"
 import { buildCalculationsByRef } from "../domain/reactionKineticsLevels"
 import { softwareLabel } from "../domain/provenanceFormat"
-import { TableScroll } from "./TableScroll"
+import { recordColumn, valueColumn } from "./table/columns"
+import { RecordTable } from "./table/RecordTable"
 
 const STAGE_ORDER = ["ts_opt", "ts_freq", "ts_sp", "ts_irc", "ts_guess"]
 const STAGE_LABEL: Record<string, string> = {
@@ -20,6 +21,29 @@ const STAGE_LABEL: Record<string, string> = {
     ts_irc: "irc",
     ts_guess: "guess",
 }
+
+/** One calculation of a transition state's stages, with what the entry's own calculation list says of it. */
+type StageRow = {
+    key: string
+    slot: ReactionTransitionStateInFull["calculations"][string]
+    evidence: ReactionFullCalculationEvidence | undefined
+}
+
+const STAGE_COLUMNS = [
+    recordColumn<StageRow>({ header: "Stage", priority: 1, cell: (row) => STAGE_LABEL[row.key] ?? row.slot.type }),
+    valueColumn<StageRow>({
+        id: "level", header: "Level of theory", numeric: false, priority: 1,
+        cell: (row) => (row.evidence?.level_of_theory ? <LevelLabel levelOfTheory={row.evidence.level_of_theory} /> : "not recorded"),
+    }),
+    valueColumn<StageRow>({
+        id: "software", header: "Software / workflow", numeric: false, priority: 1,
+        cell: (row) => (row.evidence?.software ? (softwareLabel(row.evidence.software) ?? "not recorded") : "not recorded"),
+    }),
+    valueColumn<StageRow>({
+        id: "record", header: "Record", numeric: false, priority: 1,
+        cell: (row) => <RecordLink kind="calculation" to={`/calculations/${row.slot.calculation_ref}`} label={calculationWords(row.key.replace("ts_", ""))} />,
+    }),
+]
 
 const ENTRY_STATUS_WORDS: Readonly<Record<string, string>> = { guess: "Guess", optimized: "Optimized", validated: "Validated", rejected: "Rejected" }
 
@@ -90,6 +114,8 @@ function TransitionStateBlock({ ts, words, calculationsByRef }: {
         .filter((key) => ts.calculations[key])
         .map((key) => ({ key, slot: ts.calculations[key] }))
 
+    const stageRows: StageRow[] = stageEntries.map(({ key, slot }) => ({ key, slot, evidence: calculationsByRef.get(slot.calculation_ref) }))
+
     const levels = deriveProductLevelsFromSourceCalculations(
         stageEntries.map(({ key, slot }) => ({
             role: key === "ts_opt" ? "opt" : key === "ts_freq" ? "freq" : key === "ts_sp" ? "sp" : "",
@@ -137,35 +163,16 @@ function TransitionStateBlock({ ts, words, calculationsByRef }: {
             <p className="reaction-ts-picture-link"><Link to={`/transition-state-entries/${ts.transition_state_entry_ref}`}>Picture and 3D view{" "}<span className="reaction-ts-picture-link-for">of {words.toLowerCase()}</span></Link></p>
 
             <p className="t-label reaction-ts-stage-label">Calculations by stage</p>
-            <TableScroll label={`Calculations for ${words.toLowerCase()}`}>
-                <table className="data-table" aria-label={`Calculations for ${words.toLowerCase()}`}>
-                    <thead>
-                        <tr>
-                            <th scope="col">Stage</th>
-                            <th scope="col">Level of theory</th>
-                            <th scope="col">Software / workflow</th>
-                            <th scope="col">Record</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {stageEntries.map(({ key, slot }) => {
-                            const evidence = calculationsByRef.get(slot.calculation_ref)
-                            return (
-                                <tr key={key}>
-                                    <td data-label="Stage">{STAGE_LABEL[key] ?? slot.type}</td>
-                                    <td data-label="Level of theory">
-                                        {evidence?.level_of_theory ? <LevelLabel levelOfTheory={evidence.level_of_theory} /> : "not recorded"}
-                                    </td>
-                                    <td data-label="Software / workflow">
-                                        {evidence?.software ? (softwareLabel(evidence.software) ?? "not recorded") : "not recorded"}
-                                    </td>
-                                    <td data-label="Record"><RecordLink kind="calculation" to={`/calculations/${slot.calculation_ref}`} label={calculationWords(key.replace("ts_", ""))} /></td>
-                                </tr>
-                            )
-                        })}
-                    </tbody>
-                </table>
-            </TableScroll>
+            <RecordTable<StageRow>
+                rows={stageRows}
+                columns={STAGE_COLUMNS}
+                rowId={(row) => `ts-stage-${ts.transition_state_entry_ref}-${row.key}`}
+                caption={`Calculations for ${words.toLowerCase()}`}
+                label={`Calculations for ${words.toLowerCase()}`}
+                nameOf={(row) => STAGE_LABEL[row.key] ?? row.slot.type}
+                listHeading={4}
+                complete
+            />
 
             <dl className="kv-list reaction-product-levels">
                 <ProductLevelsFact levels={levels} />
