@@ -202,6 +202,9 @@ def _level_with(basis: str | None = None, functional: str | None = None) -> dict
         ("321g", "3-21g"),
         ("sto3g", "sto-3g"),
         ("6-31g*", "6-31g*"),
+        ("631gs", "6-31g*"),
+        ("631+gss", "6-31+g**"),
+        ("6311++gss", "6-311++g**"),
     ],
 )
 def test_a_basis_pyscf_spelled_without_its_hyphens_is_read_in_the_catalogue_spelling(printed, catalogue):

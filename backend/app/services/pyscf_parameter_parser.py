@@ -233,7 +233,8 @@ def _reference_spin_treatments(blocks: _Blocks) -> tuple[str, ...] | None:
 #: and underscores dropped (``ccpvdz``, ``631g*``) and a libxc functional with underscores (``wb97x_d``).
 _PYSCF_DIFFUSE_PREFIX = re.compile(r"^(heavy-?aug|d-?aug|aug|jun|may|apr)-?(?=cc-?p)")
 _DIFFUSE_SPELLING = {"heavyaug": "heavy-aug", "daug": "d-aug"}
-_POPLE_BASIS = re.compile(r"^(321|631|6311)(\+{0,2})g(\*{0,2}|\([a-z,]+\))$")
+#: PySCF also spells a Pople polarisation star as ``s`` (``631gs`` is 6-31G*, ``631+gss`` is 6-31+G**).
+_POPLE_BASIS = re.compile(r"^(321|631|6311)(\+{0,2})g(\*{0,2}|s{1,2}|\([a-z,]+\))$")
 _POPLE_HYPHENATED = {"321": "3-21", "631": "6-31", "6311": "6-311"}
 _KNOWN_BASIS_FORM = re.compile(
     r"^(?:"
@@ -282,7 +283,7 @@ def _catalogue_basis(token: str) -> str | None:
     name = (basis_identity_key(name) or "").replace("sto3g", "sto-3g")
     pople = _POPLE_BASIS.match(name)
     if pople is not None:
-        name = f"{_POPLE_HYPHENATED[pople.group(1)]}{pople.group(2)}g{pople.group(3)}"
+        name = f"{_POPLE_HYPHENATED[pople.group(1)]}{pople.group(2)}g{pople.group(3).replace('s', '*')}"
     return name if _KNOWN_BASIS_FORM.match(name) else None
 
 
