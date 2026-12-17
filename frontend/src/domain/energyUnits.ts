@@ -75,6 +75,10 @@ export function convertEnergyForDisplay(valueHartree: number, unit: EnergyDispla
  * has no "value only" mode.
  */
 export function formatEnergyForDisplay(valueHartree: number, unit: EnergyDisplayUnit): string {
-    const converted = convertEnergyForDisplay(valueHartree, unit)
-    return `${converted.toFixed(DISPLAY_DIGITS[unit])} ${energyUnitLabel(unit)}`
+    return `${formatEnergyValue(valueHartree, unit)} ${energyUnitLabel(unit)}`
+}
+
+/** The number of `formatEnergyForDisplay` alone, for a column whose header names the unit. */
+export function formatEnergyValue(valueHartree: number, unit: EnergyDisplayUnit): string {
+    return convertEnergyForDisplay(valueHartree, unit).toFixed(DISPLAY_DIGITS[unit])
 }
