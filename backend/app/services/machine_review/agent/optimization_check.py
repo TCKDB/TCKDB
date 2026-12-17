@@ -36,7 +36,6 @@ from app.db.models.calculation import (
     Calculation,
     CalculationDependency,
     CalculationGeometryValidation,
-    CalculationInputGeometry,
     CalculationOptResult,
     CalculationOutputGeometry,
 )
