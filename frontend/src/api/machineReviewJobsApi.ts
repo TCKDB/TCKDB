@@ -1,10 +1,12 @@
 import { AuthApiError, throwForFailedResponse } from "./authApi"
 import {
+    AdminJobDetailSchema,
     JobDetailSchema,
     JobPageSchema,
     JobSchema,
     MachineReviewSettingsSchema,
     ProvidersSchema,
+    type AdminJobDetail,
     type Job,
     type JobDetail,
     type MachineReviewSettings,
@@ -12,7 +14,7 @@ import {
 } from "../types/machineReviewJob"
 
 /**
- * Client for `/api/v1/machine-review/*` and `/api/v1/admin/machine-review/settings`
+ * Client for `/api/v1/machine-review/*` and `/api/v1/admin/machine-review/{settings,jobs/{id}}`
  * (`backend/app/api/routes/machine_review_jobs.py`).
  *
  * Session-cookie contract as elsewhere: `credentials: "include"` on every call. The server decides who may request,
@@ -21,11 +23,17 @@ import {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "")
 const BASE = `${API_BASE}/api/v1/machine-review`
-const SETTINGS = `${API_BASE}/api/v1/admin/machine-review/settings`
+const ADMIN = `${API_BASE}/api/v1/admin/machine-review`
+const SETTINGS = `${ADMIN}/settings`
 
 /** The query key of one job's progress. */
 export function jobQueryKey(jobId: number) {
     return ["machine-review-job", jobId] as const
+}
+
+/** The query key of one job's steps with their stored details (admin). */
+export function adminJobQueryKey(jobId: number) {
+    return ["machine-review-job-steps", jobId] as const
 }
 
 /** The query key of a submission's job list. */
@@ -51,6 +59,11 @@ export async function listProviders(): Promise<Provider[]> {
 
 export async function getJob(jobId: number, afterSeq = 0): Promise<JobDetail> {
     return JobDetailSchema.parse(await send(`${BASE}/jobs/${jobId}?after_seq=${afterSeq}`, { method: "GET" }))
+}
+
+/** One job with what each step was asked and returned, for the steps after `afterSeq` (admin only). */
+export async function getAdminJob(jobId: number, afterSeq = 0): Promise<AdminJobDetail> {
+    return AdminJobDetailSchema.parse(await send(`${ADMIN}/jobs/${jobId}?after_seq=${afterSeq}`, { method: "GET" }))
 }
 
 /** The submission's jobs, newest first, so an open job is the first item. */

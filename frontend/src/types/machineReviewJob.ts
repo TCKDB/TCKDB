@@ -11,7 +11,8 @@ import { z } from "zod"
  * strict enum because the page branches on it (open or ended); the failure code, availability, provider key and
  * event kind are display words, so they stay strings and an unfamiliar token is shown as itself.
  *
- * Reads carry no transcript and no failure text, and none is declared here.
+ * The curator reads (`JobDetailSchema` and the rest above the admin block) carry no transcript and no failure text,
+ * and none is declared there. Only the admin job read carries what each step was asked and returned.
  */
 
 export const JOB_STATUSES = ["queued", "running", "succeeded", "failed", "cancelled"] as const
@@ -51,6 +52,29 @@ export type Job = z.infer<typeof JobSchema>
 
 export const JobDetailSchema = JobSchema.extend({ events: z.array(JobEventSchema) })
 export type JobDetail = z.infer<typeof JobDetailSchema>
+
+/**
+ * The admin job read (`MachineReviewJobAdminDetailRead`): each step with what full-context storage kept for it.
+ *
+ * `detail` is `{name, arguments}` for a tool call and `{name, output}` for a tool result, both JSON text; a model
+ * turn carries its messages. `detail_stored` is false when nothing was kept for that step, and `details_stored` is
+ * false when nothing was kept for any step of the job.
+ */
+export const AdminJobEventSchema = JobEventSchema.extend({
+    detail_stored: z.boolean(),
+    detail: z.record(z.string(), z.unknown()).nullable().default(null),
+})
+export type AdminJobEvent = z.infer<typeof AdminJobEventSchema>
+
+export const RecordLocationSchema = z.object({ container_type: z.string(), container_ref: z.string() })
+export type RecordLocationRead = z.infer<typeof RecordLocationSchema>
+
+export const AdminJobDetailSchema = JobSchema.extend({
+    events: z.array(AdminJobEventSchema),
+    details_stored: z.boolean(),
+    record_locations: z.record(z.string(), RecordLocationSchema).default({}),
+})
+export type AdminJobDetail = z.infer<typeof AdminJobDetailSchema>
 
 export const JobPageSchema = z.object({ items: z.array(JobSchema) })
 

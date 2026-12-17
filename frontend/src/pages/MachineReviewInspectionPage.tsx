@@ -657,6 +657,44 @@ function RunsSection({ runs, submissionId }: { runs: AdminMachineReviewRun[]; su
     )
 }
 
+/** Every machine-review job of the submission, so a finished, failed or cancelled one can be opened to its steps (admin). */
+function JobsSection({ submissionId }: { submissionId: number }) {
+    const jobs = useQuery({ queryKey: submissionJobsKey(submissionId), queryFn: () => listSubmissionJobs(submissionId) })
+    return (
+        <section aria-labelledby="jobs-heading">
+            <h2 id="jobs-heading">Review jobs</h2>
+            {jobs.isError ? (
+                <p className="auth-error" role="alert">The review jobs could not be loaded.</p>
+            ) : jobs.data === undefined ? (
+                <p role="status">Loading the review jobs…</p>
+            ) : jobs.data.length === 0 ? (
+                <p>No review has been requested for this submission.</p>
+            ) : (
+                <ul className="admin-plain-list">
+                    {jobs.data.map((job) => (
+                        <li key={job.id} className="card">
+                            <p>
+                                {adminDateTime(job.created_at) || <span className="admin-absent">no date</span>} ·{" "}
+                                {wordLabel("jobStatus", job.status)}
+                                {wordsFor("providerKey", job.provider_key).known && <> · {wordLabel("providerKey", job.provider_key)}</>}
+                                {job.failure_code !== null && <> · {wordLabel("jobFailure", job.failure_code)}</>}
+                            </p>
+                            <p>
+                                <Link to={`/admin/machine-review-jobs/${job.id}`}>
+                                    Steps of this review
+                                    <span className="admin-visually-hidden">
+                                        {" "}requested {adminDateTime(job.created_at) || "at an unknown time"}, {wordLabel("jobStatus", job.status)}
+                                    </span>
+                                </Link>
+                            </p>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </section>
+    )
+}
+
 function ReviewHeadline({ review }: { review: AdminMachineReviewRecordReview }) {
     return (
         <p>
@@ -865,6 +903,7 @@ function SubmissionInspection({ submissionId, isAdmin }: { submissionId: number;
                     </section>
 
                     <RunsSection runs={data.runs} submissionId={data.submission_id} />
+                    {isAdmin && <JobsSection submissionId={data.submission_id} />}
 
                     <section aria-labelledby="records-heading">
                         <h2 id="records-heading">Records</h2>

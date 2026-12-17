@@ -22,6 +22,7 @@ export type WordKind =
     | "jobFailure"
     | "availability"
     | "jobEventKind"
+    | "toolStatus"
     | "providerKey"
 
 export type Words = { label: string; meaning: string; known: boolean }
@@ -163,6 +164,14 @@ const TABLES: Record<Exclude<WordKind, "recordType">, Table> = {
         final_output: ["writing the answer", ""],
         parse_failed: ["the answer could not be read", ""],
         finished: ["finished", ""],
+    },
+    toolStatus: {
+        ok: ["returned", ""],
+        refused: ["refused", ""],
+        not_available: ["no value available", ""],
+        truncated: ["result cut to size", ""],
+        invalid_arguments: ["arguments not understood", ""],
+        unknown_tool: ["unknown tool", ""],
     },
     providerKey: {
         fake: ["test reviewer", "A scripted reviewer that makes no model call."],

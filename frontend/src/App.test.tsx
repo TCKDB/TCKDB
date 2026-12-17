@@ -998,6 +998,7 @@ describe("every route sets a title and renders exactly one h1", () => {
         ["/no/such/page", "Page not found · TCKDB"],
         ["/species-entries/spe_abc/not-a-tab", "Page not found · TCKDB"],
         ["/admin/machine-review-inspection", "Machine review inspection · TCKDB"],
+        ["/admin/machine-review-jobs/1", "Machine review steps · TCKDB"],
     ]
 
     it.each(NON_RECORD_ROUTES)("%s is titled %s", async (path, title) => {

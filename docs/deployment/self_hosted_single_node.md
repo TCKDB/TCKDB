@@ -142,6 +142,15 @@ with `backend/scripts/ops/tckdb_deploy.sh`, mount the file with
 `TCKDB_READONLY_MOUNTS=/srv/tckdb/reference/table.csv:/reference/table.csv` and set
 `REFERENCE_ENTHALPY_TABLE_PATH=/reference/table.csv`.
 
+### Optional: keep what each review step asked and returned
+
+| Variable | Value | Why |
+|---|---|---|
+| `LLM_PRECHECK_STORE_FULL_CONTEXT` | `true` to keep, `false` (the default) to drop | Keeps each model turn's messages and each tool call's arguments and result with the review job. Only administrators can read them: `GET /api/v1/admin/machine-review/jobs/{job_id}` and the page `/admin/machine-review-jobs/{job_id}`. Curators and the public never receive them. Left off, the page says the instance does not keep review details. |
+
+A reference-enthalpy result kept this way holds the one reference value the tool cited for that run, never the table.
+Turning the setting on affects reviews that run afterwards; steps already recorded stay without details.
+
 ## Trusted proxy header
 
 The rate limiter keys on the client's IP address. Behind a tunnel or proxy,

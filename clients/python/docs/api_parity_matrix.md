@@ -13,8 +13,8 @@ Every operation in the backend's OpenAPI document (`backend/tests/api/golden/ope
 |---|---|
 | typed | 139 |
 | raw_only | 111 |
-| not_applicable | 83 |
-| **total** | **333** |
+| not_applicable | 84 |
+| **total** | **334** |
 
 ## Typed coverage
 
@@ -405,6 +405,7 @@ Admin, auth, and curator-internal surface that a producer/consumer client is not
 | `POST /api/v1/admin/machine-review/curator-tasks/{task_id}/reopen` | yes | — | — | — | — |
 | `POST /api/v1/admin/machine-review/curator-tasks/{task_id}/resolve` | yes | — | — | — | — |
 | `POST /api/v1/admin/machine-review/curator-tasks/{task_id}/start-review` | yes | — | — | — | — |
+| `GET /api/v1/admin/machine-review/jobs/{job_id}` | yes | — | — | — | — |
 | `GET /api/v1/admin/machine-review/lessons` | yes | — | — | — | — |
 | `PATCH /api/v1/admin/machine-review/lessons/{lesson_id}` | yes | — | — | — | — |
 | `POST /api/v1/admin/machine-review/lessons/{lesson_id}/retire` | yes | — | — | — | — |
