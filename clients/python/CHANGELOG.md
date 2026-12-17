@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.298.0
+
+No client behaviour changed. The coverage ledger lists the new administrator-only route `GET /api/v1/admin/machine-review/jobs/{job_id}` as not applicable to the client. Depends on `tckdb-schemas>=0.231,<0.232`, unchanged. No migration and no new environment variable.
+
 ## 0.297.0
 
 No client behaviour changed. Depends on `tckdb-schemas>=0.231,<0.232`, under which a frequency on a conformer whose primary optimisation states `constraints` is no longer refused as contradicting a minimum. No migration and no new environment variable.
