@@ -114,6 +114,13 @@ standard enthalpy of formation at 298.15 K and its stated uncertainty, from a ta
 ships no such table and never copies, exports or serves one: the file is used for comparison only, and each call
 returns the single value that matches the species.
 
+With the table configured, TCKDB does not wait for the local reviewer to call the tool. Before the reviewer's first turn
+it looks the comparison up itself, once for each species entry with offered thermo records (or the species entry when
+none of its thermo is offered), for up to 6 species entries, and gives the answers to the reviewer in one message. The
+tool is offered to the reviewer only for entries beyond those 6. These lookups are not counted in
+`LLM_PRECHECK_MAX_TOOL_CALLS`. Each one is stored as a `tool_call` and a `tool_result` event with
+`initiated_by` set to `tckdb` in its detail.
+
 | Variable | Value | Why |
 |---|---|---|
 | `REFERENCE_ENTHALPY_TABLE_PATH` | Absolute path of a CSV on the host, readable by the process that runs the machine-review worker | Unset, and the reviewer is not offered the tool. A missing or unreadable file makes the tool answer `not_available`. Nothing else changes. |
