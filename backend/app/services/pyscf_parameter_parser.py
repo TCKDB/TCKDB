@@ -275,8 +275,7 @@ def _catalogue_basis(token: str) -> str | None:
     """The basis as the catalogue spells it (``ccpvdz`` is ``cc-pvdz``, ``631g*`` is ``6-31g*``); ``None`` when unknown.
 
     Only the spellings PySCF itself shortens are rewritten: the family hyphens of Dunning, Karlsruhe def2 and Pople
-    names. A basis that is not one of those forms is left unread rather than compared under a spelling that may not
-    be the declared one.
+    names. A basis that is not one of those forms has no catalogue spelling here; :func:`_log_basis` keys it instead.
     """
     name = token.strip().lower().replace("_", "-")
     name = _PYSCF_DIFFUSE_PREFIX.sub(lambda m: _DIFFUSE_SPELLING.get(m.group(1), m.group(1)) + "-", name)
@@ -287,13 +286,37 @@ def _catalogue_basis(token: str) -> str | None:
     return name if _KNOWN_BASIS_FORM.match(name) else None
 
 
+def is_known_basis_spelling(name: str) -> bool:
+    """Whether ``name`` is a basis in the spelling :func:`_catalogue_basis` returns (a Dunning, def2, STO-3G or Pople form)."""
+    return _KNOWN_BASIS_FORM.match(name.strip().lower()) is not None
+
+
+#: A basis token that is a file path or a data structure rather than a name: PySCF loads a basis from a file and
+#: prints whatever it was given, so a path or a repr can stand where a name does.
+_NOT_A_BASIS_NAME = re.compile(r"[/\\'\"{}\[\]:=.]")
+
+
+def _log_basis(token: str) -> str | None:
+    """The basis the log printed, comparable with a declared one; ``None`` for a path or a data structure.
+
+    A known spelling is returned in the catalogue's form. Any other name is returned under the identity key every
+    program compares basis names by (:func:`app.chemistry.basis_set_names.basis_identity_key`).
+    """
+    known = _catalogue_basis(token)
+    if known is not None:
+        return known
+    if _NOT_A_BASIS_NAME.search(token):
+        return None
+    return basis_identity_key(token.strip())
+
+
 def parse_method_basis(text: str) -> dict | None:
     """``{"method", "methods", "basis", ...}`` of the SCF the log ran; ``None`` when no functional and basis are settled.
 
     The functional is the ``XC functionals`` line every SCF block repeats and the basis the one ``basis =`` line, each a
-    single token, written in the catalogue's spelling. A functional or basis whose spelling is not a known one is left
-    out (``method`` ``None``, ``methods`` empty, or ``basis`` ``None``), and a log in which neither is known gives
-    ``None``. The SCF reference comes from ``method = RKS`` or ``UKS`` (a ``_Scanner`` suffix is the optimiser's own
+    single token, written in the catalogue's spelling. A functional that is not a known method is left out (``method``
+    ``None``, ``methods`` empty). A basis outside the known spellings is read under its identity key; a basis that is a
+    file path or a data structure is left out (``basis`` ``None``), and a log in which neither is read gives ``None``. The SCF reference comes from ``method = RKS`` or ``UKS`` (a ``_Scanner`` suffix is the optimiser's own
     wrapper); any other method gives no reference.
     """
     text = _normalised(text)
@@ -301,7 +324,7 @@ def parse_method_basis(text: str) -> dict | None:
     printed_functional, printed_basis = _functional(blocks), _basis(text)
     if printed_functional is None or printed_basis is None:
         return None
-    functional, basis = _functional_without_dispersion(printed_functional, text), _catalogue_basis(printed_basis)
+    functional, basis = _functional_without_dispersion(printed_functional, text), _log_basis(printed_basis)
     if functional is None and basis is None:
         return None
     return {

@@ -505,7 +505,7 @@ def test_a_basis_outside_the_known_spellings_that_differs_is_a_disagreement(clie
 
 def _basis_warning(resp) -> dict:
     (warning,) = [w for w in resp.json()["warnings"] if w["code"] == LEVEL_CODE and w["context"]["component"] == "basis"]
-    return warning["context"]
+    return warning["context"]["depositor_supplied"]
 
 
 def test_an_uncatalogued_basis_the_declared_one_contradicts_is_warned(client) -> None:
