@@ -20,3 +20,12 @@
     margin-left: 0.5rem;
     vertical-align: middle;
 }
+
+/* The expanded table must not stretch the other facts of the grid row it sits in. */
+.kv-list > .rate-treatment {
+    grid-column: 1 / -1;
+}
+
+.rate-treatment-points th {
+    white-space: nowrap;
+}

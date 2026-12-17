@@ -241,6 +241,7 @@ describe("rows", () => {
             { kind: "absent", words: "No barrierless treatment stated" },
             { kind: "value", value: { label: "Rate treatment", kind: "text", value: "Barrierless: phase space theory, V(r) = −C/rⁿ with n = 6", unit: null } },
         ])
+        expect(row(groups, "rate-treatment")?.wrap).toBe(true)
         expect(row(groupsOf(entry("a"), entry("c")), "rate-treatment")).toBeUndefined()
     })
 

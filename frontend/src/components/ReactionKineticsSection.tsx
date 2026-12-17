@@ -204,7 +204,7 @@ export function ReferenceKineticsCard({ record, position, participants }: {
     participants: readonly EquationParticipantInput[]
 }) {
     return (
-        <ReferenceCard id={`kinetics-reported-${record.kinetics_ref}`} heading={`Reported kinetics value ${position}`} facts={record} license={record.license}>
+        <ReferenceCard id={`kinetics-reported-${record.kinetics_ref}`} heading={`Reported kinetics value ${position}`} marker={record.barrierless ? <BarrierlessMarker /> : undefined} facts={record} license={record.license}>
             <KineticsRecordBody
                 record={record}
                 participants={participants}

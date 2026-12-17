@@ -295,7 +295,7 @@ export function reactionRows(groups: readonly KineticsGroup[], speciesLabels: Re
         { key: "rate-of", label: "Rate of", unit: null, compare: "exact", cells: cells(rateCell) },
         { key: "reversible", label: "Reversible", unit: null, compare: "exact", cells: cells(reversibleCell) },
         { key: "model", label: "Model kind", unit: null, compare: "exact", cells: cells((c) => wordCell("Model kind", c.record.model_kind, modelKindWord)) },
-        ...(hasTreatment ? [{ key: "rate-treatment", label: "Rate treatment", unit: null, compare: "exact" as const, cells: cells(treatmentCell) }] : []),
+        ...(hasTreatment ? [{ key: "rate-treatment", label: "Rate treatment", unit: null, compare: "exact" as const, wrap: true, cells: cells(treatmentCell) }] : []),
         { key: "pressure-context", label: "Pressure context", unit: null, compare: "exact", cells: cells((c) => wordCell("Pressure context", c.record.pressure_context, pressureContextWord, "Not stated")) },
         { key: "pressure", label: "Pressure", unit: "bar", compare: "exact", cells: cells((c) => (c.record.pressure_bar == null ? absent("Not stated") : numberCell("Pressure", "thermo_reference_pressure_bar", c.record.pressure_bar))) },
         { key: "degeneracy", label: "Reaction-path degeneracy g", unit: null, compare: "exact", cells: cells((c) => (c.record.reaction_path_degeneracy ? plainNumber("g", c.record.reaction_path_degeneracy.value) : absent("Not stated"))) },

@@ -20,7 +20,7 @@ export function RateTreatmentFact({ record }: { record: RateTreatmentSource }) {
                 {text.details.length > 0 && (
                     <ul className="rate-treatment-details">
                         {text.details.map((detail) => (
-                            <li key={detail.label}>{detail.label}: <span className="t-preserve-case">{detail.value}</span></li>
+                            <li key={detail.label}>{detail.label}: {detail.code ? <code className="data">{detail.value}</code> : <span className="t-preserve-case">{detail.value}</span>}</li>
                         ))}
                     </ul>
                 )}

@@ -5,12 +5,14 @@ import { captureModelWord, prefactorSourceWord, pstTstLevelWord, rateTreatmentWo
 /** What the wording needs of a kinetics record: its `barrierless` block, absent for a rate through a transition state. */
 export type RateTreatmentSource = { barrierless?: BarrierlessTreatment | null }
 
-export type RateTreatmentDetail = { label: string; value: string }
+export type RateTreatmentDetail = { label: string; value: string; /** The value is an identifier, shown as code. */ code?: boolean }
 
 export type RateTreatmentPathPoint = {
     ordinal: number
     /** The coordinate at the point, in Å, as written. */
     distance: string
+    /** The same coordinate as a number. */
+    value: number
     /** The point's own calculation; null when the read did not name it. */
     calculationRef: string | null
 }
@@ -42,7 +44,10 @@ function pathText(block: BarrierlessTreatment, points: RateTreatmentPathPoint[])
         : (rateTreatmentWord(block.method) ?? block.method)
     if (points.length === 0) return `${method}, no path points shown`
     if (points.length === 1) return `${method}, 1 path point at ${points[0].distance} Å`
-    return `${method}, ${points.length} path points from ${points[0].distance} to ${points[points.length - 1].distance} Å`
+    const distances = points.map((point) => point.value)
+    const low = distance(Math.min(...distances))
+    const high = distance(Math.max(...distances))
+    return `${method}, ${points.length} path points from ${low} to ${high} Å`
 }
 
 function symmetryNumbers(block: BarrierlessTreatment): RateTreatmentDetail[] {
@@ -87,7 +92,7 @@ export function rateTreatmentText(record: RateTreatmentSource): RateTreatmentTex
     if (!block) return null
     const pathPoints = [...block.path_points]
         .sort((a, b) => a.ordinal - b.ordinal)
-        .map((point) => ({ ordinal: point.ordinal, distance: distance(point.coordinate_angstrom), calculationRef: point.calculation_ref ?? null }))
+        .map((point) => ({ ordinal: point.ordinal, distance: distance(point.coordinate_angstrom), value: point.coordinate_angstrom, calculationRef: point.calculation_ref ?? null }))
     const name = rateTreatmentWord(block.method) ?? block.method
     switch (block.method) {
         case "variational_tst_scan":
@@ -109,7 +114,9 @@ export function rateTreatmentText(record: RateTreatmentSource): RateTreatmentTex
         case "inverse_laplace_transform":
             return {
                 summary: `Barrierless: ${name}`,
-                details: [{ label: "Starts from the rate", value: block.high_pressure_kinetics_ref ?? "not shown" }],
+                details: block.high_pressure_kinetics_ref
+                    ? [{ label: "Starts from the high-pressure-limit rate", value: block.high_pressure_kinetics_ref, code: true }]
+                    : [{ label: "Starts from the high-pressure-limit rate", value: "not shown" }],
                 pathPoints: [],
             }
         default:

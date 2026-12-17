@@ -96,7 +96,7 @@ export function CompareTable({ caption, label, groups, rows, groupNoun = "versio
                                     <td className="compare-unit-col t-preserve-case">{row.unit}</td>
                                     {groups.flatMap((group, groupIndex) => {
                                         const cells = group.columns.map((column, index) => (
-                                            <td key={column.key} className={index === 0 ? `compare-cell${edge(groupIndex)}` : "compare-cell"}>
+                                            <td key={column.key} className={`compare-cell${row.wrap ? " compare-cell-wrap" : ""}${index === 0 ? edge(groupIndex) : ""}`}>
                                                 <CompareCellView cell={row.cells[starts[groupIndex] + index]} to={column.to} showUnit={row.unit === null} />
                                             </td>
                                         ))

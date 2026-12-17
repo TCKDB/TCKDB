@@ -37,6 +37,13 @@ describe("rateTreatmentText", () => {
         )
     })
 
+    it("words the range of a scan that runs from long to short by its smallest and largest distance", () => {
+        const descending = points(4).map((point, index, all) => ({ ...point, ordinal: index + 1, coordinate_angstrom: all[all.length - 1 - index].coordinate_angstrom }))
+        const text = rateTreatmentText(block("variational_tst_scan", { path_coordinate_atom_indices: [1, 5], path_points: descending }))
+        expect(text?.summary).toBe("Barrierless: variational transition state theory along the distance between atoms 1 and 5, 4 path points from 1.6 to 4.0 Å")
+        expect(text?.pathPoints.map((point) => point.distance)).toEqual(["4.0", "3.2", "2.4", "1.6"])
+    })
+
     it("words a variational rate whose coordinate is not stated", () => {
         const text = rateTreatmentText(block("variational_tst_scan", { path_coordinate_atom_indices: null, path_points: points(3) }))
         expect(text?.summary).toBe("Barrierless: variational transition state theory along a scanned path, 3 path points from 1.6 to 4.0 Å")
@@ -124,9 +131,9 @@ describe("rateTreatmentText", () => {
     it("words an inverse Laplace transform by the rate it starts from", () => {
         const cited = rateTreatmentText(block("inverse_laplace_transform", { potential_basis: "inherited", high_pressure_kinetics_ref: "kin_cited" }))
         expect(cited?.summary).toBe("Barrierless: inverse Laplace transform of a high-pressure-limit rate")
-        expect(cited?.details).toEqual([{ label: "Starts from the rate", value: "kin_cited" }])
+        expect(cited?.details).toEqual([{ label: "Starts from the high-pressure-limit rate", value: "kin_cited", code: true }])
         const withheld = rateTreatmentText(block("inverse_laplace_transform", { high_pressure_kinetics_ref: null }))
-        expect(withheld?.details).toEqual([{ label: "Starts from the rate", value: "not shown" }])
+        expect(withheld?.details).toEqual([{ label: "Starts from the high-pressure-limit rate", value: "not shown" }])
     })
 
     it("shows a method it has no words for as code, and never borrows another method's words", () => {

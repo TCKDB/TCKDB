@@ -12,6 +12,8 @@ export type CompareRow = {
     label: string
     unit: string | null
     compare: "exact" | "continuous"
+    /** Cells hold a sentence, so they wrap instead of keeping one line. */
+    wrap?: boolean
     cells: CompareCell[]
     /** Per group, the difference its own two records give for this row; used only where a group closes with a difference column. */
     deltas?: (CompareCell | null)[]
