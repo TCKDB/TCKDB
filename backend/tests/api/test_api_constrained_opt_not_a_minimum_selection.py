@@ -45,7 +45,7 @@ def _bundle() -> dict:
     payload = _path_bundle(constrained=True, imaginary_on=())
     adduct = next(sp for sp in payload["species"] if sp["key"] == "ch4")
     conformers = {c["key"]: c for c in adduct["conformers"]}
-    for key, opt in (("ch4-conf", "ch4-opt"), ("ch4-conf-pt1", "ch4-opt-pt1")):
+    for key in ("ch4-conf", "ch4-conf-pt1"):
         calculation = conformers[key]["calculation"]
         # A converged optimisation with an energy: held back by nothing but its constraint rows.
         calculation["opt_converged"] = True
