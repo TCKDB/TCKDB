@@ -40,7 +40,7 @@ const STAGE_COLUMNS = [
         cell: (row) => (row.evidence?.software ? (softwareLabel(row.evidence.software) ?? "not recorded") : "not recorded"),
     }),
     valueColumn<StageRow>({
-        id: "record", header: "Record", numeric: false, priority: 1,
+        id: "calculation", header: "Record", numeric: false, priority: 1,
         cell: (row) => <RecordLink kind="calculation" to={`/calculations/${row.slot.calculation_ref}`} label={calculationWords(row.key.replace("ts_", ""))} />,
     }),
 ]
@@ -170,7 +170,7 @@ function TransitionStateBlock({ ts, words, calculationsByRef }: {
                 caption={`Calculations for ${words.toLowerCase()}`}
                 label={`Calculations for ${words.toLowerCase()}`}
                 nameOf={(row) => STAGE_LABEL[row.key] ?? row.slot.type}
-                listHeading={4}
+                listHeading={3}
                 complete
             />
 

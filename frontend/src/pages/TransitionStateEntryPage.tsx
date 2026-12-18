@@ -838,11 +838,12 @@ const CALCULATION_COLUMNS = [
         cell: (calculation) => (calculation.level_of_theory ? <LevelLabel levelOfTheory={calculation.level_of_theory} /> : "not recorded"),
     }),
     valueColumn<Calculation>({
-        id: "software", header: "Software / workflow", numeric: false, priority: 2,
-        cell: (calculation) => {
-            const tool = toolReleaseLabel(calculation.workflow_tool_release)
-            return <>{softwareCellText(calculation.software_release) ?? "not recorded"}{tool ? ` · ${tool}` : ""}</>
-        },
+        id: "software", header: "Program", numeric: false, priority: 2,
+        cell: (calculation) => softwareCellText(calculation.software_release) ?? "not recorded",
+    }),
+    valueColumn<Calculation>({
+        id: "workflow_tool", header: "Workflow tool", numeric: false, priority: 2,
+        cell: (calculation) => toolReleaseLabel(calculation.workflow_tool_release) ?? "not recorded",
     }),
     valueColumn<Calculation>({
         id: "energy", header: "Energy", numeric: false, priority: 1,
@@ -855,7 +856,7 @@ const CALCULATION_COLUMNS = [
         cell: (calculation) => (calculation.review ? statusLabel(calculation.review.status) : "not recorded"),
     }),
     valueColumn<Calculation>({
-        id: "record", header: "Record", numeric: false, priority: 1,
+        id: "calculation", header: "Record", numeric: false, priority: 1,
         cell: (calculation) => <RecordLink kind="calculation" to={`/calculations/${calculation.calculation_ref}`} label={calculationWords(calculation.type)} />,
     }),
 ]
@@ -869,7 +870,7 @@ function CalculationTable({ calculations }: { calculations: Calculation[] }) {
             caption="Calculations of this transition state"
             label="Calculations of this transition state"
             nameOf={(calculation) => calculationWords(calculation.type)}
-            listHeading={4}
+            listHeading={3}
             complete
         />
     )

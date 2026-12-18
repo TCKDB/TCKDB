@@ -319,6 +319,12 @@
     color: var(--muted);
 }
 
+/* A unit printed in each cell goes under its number, so a column of mixed units stays narrow. */
+.record-table-unit-line {
+    display: block;
+    color: var(--muted);
+}
+
 /* On a phone every control is a 44px target. */
 @media (max-width: 40rem) {
     .record-table-facet-button,
@@ -356,6 +362,12 @@
     .method-details-table td {
         display: block;
         width: auto;
+    }
+
+    .method-details-table caption {
+        display: block;
+        width: auto;
+        text-align: start;
     }
 
     .method-details-table thead {

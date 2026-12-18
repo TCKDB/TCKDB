@@ -30,6 +30,7 @@ import {
     UNAVAILABLE_WORDS,
 } from "../domain/energyProfile"
 import { recordWords } from "../domain/recordWords"
+import { lotLabel } from "../api/scientificSchemas"
 import { words } from "../domain/provenanceFormat"
 import { useOverflows } from "../hooks/useOverflows"
 import { useScientificRecord } from "../hooks/useScientificRecord"
@@ -398,6 +399,15 @@ function CitedEnergies({ read, labels, recordNumbers, recordsAt }: { read: Energ
     })))
     if (rows.length === 0) return null
     const recordName = (item: CitedItem) => (item.position ? recordWords(item.position) : recordsAt ? `A record of ${recordsAt.version ?? "this version"}` : recordWords(1))
+    // A record that cites the same role twice needs the level to tell the two apart by name.
+    const citesOf = new Map<string, number>()
+    for (const item of rows) citesOf.set(`${item.keyRef}|${item.calculation.role}`, (citesOf.get(`${item.keyRef}|${item.calculation.role}`) ?? 0) + 1)
+    const nameOf = (item: CitedItem) => {
+        const base = `${recordName(item)}, ${roleWord(item.calculation.role)}`
+        if ((citesOf.get(`${item.keyRef}|${item.calculation.role}`) ?? 0) < 2) return base
+        const level = item.calculation.level_of_theory
+        return `${base}, ${level ? lotLabel(level) : "level not recorded"}`
+    }
     return (
         <div className="energy-profile-cited">
             <h3 className="t-heading-2">Energies a record cites</h3>
@@ -408,7 +418,7 @@ function CitedEnergies({ read, labels, recordNumbers, recordsAt }: { read: Energ
                 rowId={(item) => item.id}
                 caption="Calculations cited by each record on this entry"
                 label="Energies cited by records"
-                nameOf={(item) => `${recordName(item)}, ${roleWord(item.calculation.role)}`}
+                nameOf={nameOf}
                 listHeading={4}
                 complete
             />

@@ -25,7 +25,7 @@ export function RecordList<R>({
     rowId: (row: R) => string
     /** The record's name, for the name of its More button. */
     nameOf: (row: R) => string
-    detail?: (row: R, members: readonly R[], context: { compact: boolean }) => ReactNode
+    detail?: (row: R, members: readonly R[], context: { compact: boolean; list?: boolean }) => ReactNode
     collapsedRecord?: (rows: readonly R[], context: { compact: boolean }) => { names: string; shared: ReactNode }
     domId: string
     /** The level of a record's heading; a group's heading takes this level and its records the next. */
@@ -81,7 +81,7 @@ export function RecordList<R>({
                 {open && (
                     <div id={panelId} className="record-list-panel">
                         {rest.length > 0 && <dl className="record-list-rest">{rest.map((column) => pair(column, row, key))}</dl>}
-                        {detail?.(row, members, { compact: false })}
+                        {detail?.(row, members, { compact: false, list: true })}
                     </div>
                 )}
             </>

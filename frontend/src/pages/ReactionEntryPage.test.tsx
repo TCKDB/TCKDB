@@ -21,6 +21,7 @@ import { ADVERSARIAL, expectDepositorTextOnlyInNotes, expectNoAdversarialText, e
 import { titleHasKind } from "../test/routeTitleKinds"
 import { CALC_REF, restsOnNotApproved, restsOnWithdrawn } from "../test/restsOnFixtures"
 import { formatArrheniusValue } from "../domain/kineticsTable"
+import { aUnitsWord } from "../domain/kineticsWords"
 import { rankingWords, textOf } from "../test/rankingWords"
 import { expectNoAxeViolations } from "../test/axe"
 
@@ -778,6 +779,24 @@ describe("ReactionEntryPage -- kinetics card evidence prose and k(T) table forma
         expect(links.map((link) => link.textContent)).toContain("Single-point energy")
         expect(container.textContent).toContain("not among the calculations this reaction entry's transition-state graph itself lists")
     })
+
+    // The energy level then comes from the record's primary level, which is not the single point's own: the method cell
+    // and its details say so, and the details do not link the single point as the source of that level.
+    it("says the energy level stands in when the cited single point is not among the calculations", async () => {
+        const payload = mockFull()
+        payload.kinetics[0].provenance.ts_sp_calculation_ref = "calc_unlinked_sp"
+        // An older read carries no `levels` of its own, so the page derives them from the calculations it has.
+        delete (payload.kinetics[0] as { levels?: unknown }).levels
+        handleFull(payload)
+        const { container } = page()
+        await screen.findAllByText("Model kind")
+        const kinetics = container.querySelector('section[aria-labelledby="kinetics-heading"]') as HTMLElement
+        expect(within(kinetics).getAllByText(/energy level stands in/).length).toBeGreaterThan(0)
+        const details = kinetics.querySelector(".method-details") as HTMLElement
+        expect(details).not.toBeNull()
+        expect(details).toHaveTextContent("its single point is not among the calculations of this page")
+        expect(details.querySelector('a[href="/calculations/calc_unlinked_sp"]')).toBeNull()
+    })
 })
 
 // The Ref column is separate from the "Species" column: the identity cell
@@ -1474,16 +1493,14 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         const section = container.querySelector('section[aria-labelledby="kinetics-heading"]') as HTMLElement
         const dd = (label: string) => Array.from(section.querySelectorAll(".record-table-detail dt")).filter((dt) => dt.textContent === label).map((dt) => dt.nextElementSibling)
         await user.click(screen.getByRole("button", { name: /^Method of Record 1(?!\d).*details$/ }))
-        // The table's own columns say the same words.
-        expect(screen.getByRole("table", { name: /Rate records of this entry/ })).toHaveTextContent("Troe falloff")
+        // Model kind is a column the reader turns on; the model kind filter and the detail say it by default.
+        expect(within(screen.getByRole("table", { name: /Rate records of this entry/ })).queryByRole("columnheader", { name: /^Model kind/ })).toBeNull()
         expect(dd("Model kind")[0]).toHaveTextContent("Troe falloff")
         expect(dd("Origin")[0]).toHaveTextContent("estimated")
         expect(dd("Tunnelling model")[0]).toHaveTextContent("small-curvature")
         await user.click(screen.getByRole("button", { name: /^Method of Record 2(?!\d).*details$/ }))
         expect(dd("Model kind")).toHaveLength(1)
         expect(dd("Model kind")[0]?.querySelector("code")).toHaveTextContent("new_kind")
-        // The unknown code is also the table's own Model kind cell, beside the one in the open detail.
-        expect(within(screen.getByRole("table", { name: /Rate records of this entry/ })).getAllByText("new_kind", { selector: "code" })).toHaveLength(2)
         expect(section.textContent).not.toContain("modified_arrhenius")
     })
 
@@ -1826,7 +1843,7 @@ describe("ReactionEntryPage -- the rate records table", () => {
         expect(within(table).getByRole("columnheader", { name: /^Rate treatment/ })).toBeInTheDocument()
         const free = rowOf(table, "Record 2")
         expect(within(free).getByText("Barrierless")).toBeInTheDocument()
-        expect(free).toHaveTextContent("variational transition state theory along a scanned path")
+        expect(free).toHaveTextContent("Variational transition state theory along a scanned path")
         expect(within(rowOf(table, "Record 1")).queryByText("Barrierless")).toBeNull()
         await user.click(methodButton("Record 2"))
         const detail = document.querySelector(".record-table-detail") as HTMLElement
@@ -1848,6 +1865,77 @@ describe("ReactionEntryPage -- the rate records table", () => {
         const detail = document.querySelector(".record-table-detail") as HTMLElement
         expect(within(detail).getByText("The 2 identical records")).toBeInTheDocument()
         expect(within(detail).getAllByRole("listitem").map((item) => item.textContent)).toEqual(expect.arrayContaining(["Record 1", "Record 2"]))
+    })
+
+    it("prints the unit of A in each cell, and gives A no sort, when the records do not share one", async () => {
+        const perSecond = { ...recordA(), parameters: { A: 8.2e5, A_units: "per_s", n: 0, Ea_kj_mol: 10 } }
+        handleFull(mockFull({ kinetics: [perSecond, recordB()] }))
+        page()
+        const table = await rateTable()
+        const header = within(table).getByRole("columnheader", { name: /^A\b/ })
+        expect(within(header).queryByRole("button")).toBeNull()
+        expect(header).not.toHaveTextContent(aUnitsWord("per_s"))
+        expect(rowOf(table, "Record 1")).toHaveTextContent(aUnitsWord("per_s"))
+        expect(rowOf(table, "Record 2")).toHaveTextContent(aUnitsWord("cm3_mol_s"))
+    })
+
+    it("puts the one shared unit of A in the header, and keeps A sortable", async () => {
+        handleFull(mockFull({ kinetics: [recordA(), { ...recordB(), parameters: { A: 1.5e10, A_units: "cm3_mol_s", n: 0, Ea_kj_mol: 20.5 } }] }))
+        page()
+        const table = await rateTable()
+        const header = within(table).getByRole("columnheader", { name: /^A\b/ })
+        expect(header).toHaveTextContent(aUnitsWord("cm3_mol_s"))
+        expect(within(header).getByRole("button")).toBeInTheDocument()
+        expect(rowOf(table, "Record 1")).not.toHaveTextContent(aUnitsWord("cm3_mol_s"))
+    })
+
+    it("heads the pressure with its unit, and keeps its words on the left", async () => {
+        handleFull(two())
+        page()
+        const table = await rateTable()
+        const header = within(table).getByRole("columnheader", { name: /^Pressure\b/ })
+        expect(header).toHaveTextContent("Pressure (bar)")
+        const cell = within(rowOf(table, "Record 2")).getByText("High-pressure limit").closest("td") as HTMLElement
+        expect(cell.className).not.toContain("record-table-num")
+    })
+
+    it("lands on the record a link names: its row is scrolled to and has focus, with the detail open", async () => {
+        const scroll = vi.fn()
+        Element.prototype.scrollIntoView = scroll
+        try {
+            handleFull(two())
+            page(ENTRY_REF, "#kinetics-kin_b")
+            const table = await rateTable()
+            const row = rowOf(table, "Record 2")
+            await waitFor(() => expect(row).toHaveFocus())
+            expect(row.id).toBe("kinetics-kin_b")
+            expect(scroll.mock.contexts).toContain(row)
+            expect(methodButton("Record 2")).toHaveAttribute("aria-expanded", "true")
+        } finally {
+            delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+        }
+    })
+
+    it("clears the filters that hide a linked record, keeps the link, and opens that record", async () => {
+        handleFull(two())
+        page(ENTRY_REF, "?kin.model=modified_arrhenius#kinetics-kin_b")
+        const table = await rateTable()
+        await waitFor(() => expect(within(table).getByRole("rowheader", { name: /^Record 2(?!\d)/ })).toBeInTheDocument())
+        expect(within(table).getByRole("rowheader", { name: /^Record 1(?!\d)/ })).toBeInTheDocument()
+        expect(screen.queryByText("Showing 1 of 2 records")).toBeNull()
+        await waitFor(() => expect(methodButton("Record 2")).toHaveAttribute("aria-expanded", "true"))
+    })
+
+    it("has no duplicate column key, which React reports on the console", async () => {
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+        try {
+            handleFull(two())
+            page()
+            await rateTable()
+            expect(errors.mock.calls.filter((call) => String(call[0]).includes("same key"))).toEqual([])
+        } finally {
+            errors.mockRestore()
+        }
     })
 
     it("has no rate treatment column when every record goes through a transition state", async () => {

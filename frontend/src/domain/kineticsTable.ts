@@ -231,8 +231,8 @@ function recordFingerprint(record: ReactionKineticsRecord): string {
 
 export function kineticsRows(records: readonly ReactionKineticsRecord[], context: KineticsRowContext): KineticsRow[] {
     return records.map((record) => {
-        const { levels } = resolveKineticsLevels(record, context.calculationsByRef, context.dependencyEdgesByChildRef)
-        const method = kineticsMethod(record, levels, context.calculationsByRef, context.dependencyEdgesByChildRef)
+        const { levels, energyFallbackNote } = resolveKineticsLevels(record, context.calculationsByRef, context.dependencyEdgesByChildRef)
+        const method = kineticsMethod(record, levels, context.calculationsByRef, context.dependencyEdgesByChildRef, energyFallbackNote !== null)
         const min = record.temperature_coverage?.record_min_k
         const max = record.temperature_coverage?.record_max_k
         return {

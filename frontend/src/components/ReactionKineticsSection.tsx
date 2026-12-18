@@ -72,6 +72,11 @@ function WordOrCode({ word, code }: { word: string | null; code: string }) {
     return word ?? <code className="t-preserve-case">{code}</code>
 }
 
+/** A word that opens a table cell starts with a capital, as its neighbours do. */
+function startingUpper(word: string | null): string | null {
+    return word ? word.charAt(0).toUpperCase() + word.slice(1) : word
+}
+
 function formatUncertainty(u: ReactionKineticsRecord["uncertainty"]): string | null {
     const parts: string[] = []
     if (u.A_uncertainty != null) {
@@ -114,6 +119,12 @@ export function ReactionKineticsSection({ kinetics, participants, calculations, 
     /** Every network that admits this entry, used only when `networksStatus === "populated"`. */
     networkRefs?: string[]
 }) {
+    const calculationsByRef = useMemo(() => buildCalculationsByRef(calculations), [calculations])
+    const dependencyEdgesByChildRef = useMemo(() => buildDependencyEdgesByChildRef(transitionStates), [transitionStates])
+    const numbers = useMemo(
+        () => recordNumbers ?? new Map(kinetics.map((record, index) => [record.kinetics_ref, index + 1] as const)),
+        [recordNumbers, kinetics],
+    )
     if (kinetics.length === 0) {
         if (networksStatus === "populated" && networkRefs && networkRefs.length > 0) {
             return (
@@ -137,10 +148,6 @@ export function ReactionKineticsSection({ kinetics, participants, calculations, 
         return <p className="empty-projection">No rate coefficient has been deposited for this reaction entry.</p>
     }
 
-    const calculationsByRef = buildCalculationsByRef(calculations)
-    const dependencyEdgesByChildRef = buildDependencyEdgesByChildRef(transitionStates)
-    const numbers = recordNumbers ?? new Map(kinetics.map((record, index) => [record.kinetics_ref, index + 1] as const))
-
     return (
         <>
             <OrderNote order="Listed approved first, then newest deposited first." />
@@ -160,7 +167,7 @@ export function ReactionKineticsSection({ kinetics, participants, calculations, 
                 one unit selector; only a genuine dimensional difference,
                 like per_s beside cm3_mol_s, still gets two panels)
                 spanning every deposited kinetics record, ABOVE its own k(T)
-                table equivalent -- both after the per-record cards. A PLOG/
+                table equivalent -- both after the rate records table. A PLOG/
                 Chebyshev/falloff/third-body record is listed there by ref
                 and reason, never plotted. */}
             <ArrheniusChart kinetics={kinetics} recordNumbers={numbers} />
@@ -232,7 +239,7 @@ function RateRecordsTable({ kinetics, participants, calculationsByRef, dependenc
                         const absence = rateAbsence(row.record)
                         return absence ? <span className="entry-numbers-absent">{absence}</span> : <AbsentDash />
                     }
-                    return <code className="data">{text}{mixed && <> {aUnitsWord(row.aUnits)}</>}</code>
+                    return <code className="data">{text}{mixed && <> <span className="record-table-unit-line">{aUnitsWord(row.aUnits)}</span></>}</code>
                 },
             }),
             ...(hasN ? [valueColumn<KineticsRow>({
@@ -249,15 +256,15 @@ function RateRecordsTable({ kinetics, participants, calculationsByRef, dependenc
                 cell: (row) => (row.coverage ? <code className="data">{bound(row.coverage[0])}–{bound(row.coverage[1])}</code> : <AbsentDash />),
             }),
             valueColumn<KineticsRow>({
-                id: "pressure_bar", header: "Pressure", numeric: true, priority: 2, value: (row) => row.pressure.bar,
-                bound: (value) => `${value} bar`, cell: (row) => pressureText(row.record),
+                id: "pressure_bar", header: "Pressure", unit: "bar", numeric: true, align: "start", priority: 2, value: (row) => row.pressure.bar,
+                bound: (value) => `${value} bar`, cell: (row) => pressureText(row.record).replace(/ bar$/, ""),
             }),
             valueColumn<KineticsRow>({
                 id: "tunnelling_model", header: "Tunnelling", numeric: false, priority: 2,
                 cell: (row) => (row.record.tunneling_model ? <WordOrCode word={tunnellingWord(row.record.tunneling_model)} code={row.record.tunneling_model} /> : <AbsentDash />),
             }),
             valueColumn<KineticsRow>({
-                id: "model_kind", header: "Model kind", numeric: false, priority: 2,
+                id: "model_kind", header: "Model kind", numeric: false, priority: 3,
                 cell: (row) => <WordOrCode word={modelKindWord(row.record.model_kind)} code={row.record.model_kind} />,
             }),
             valueColumn<KineticsRow>({
@@ -267,7 +274,7 @@ function RateRecordsTable({ kinetics, participants, calculationsByRef, dependenc
             ...(barrierless ? [valueColumn<KineticsRow>({
                 id: "rate_treatment", header: "Rate treatment", numeric: false, priority: 2,
                 cell: (row) => (row.record.barrierless
-                    ? <WordOrCode word={rateTreatmentWord(row.record.barrierless.method)} code={row.record.barrierless.method} />
+                    ? <WordOrCode word={startingUpper(rateTreatmentWord(row.record.barrierless.method))} code={row.record.barrierless.method} />
                     : "Through a transition state"),
             })] : []),
             methodColumn<KineticsRow>({
@@ -323,9 +330,10 @@ function RateRecordsTable({ kinetics, participants, calculationsByRef, dependenc
                 names: recordRuns("kinetics", members.map((member) => numbers.get(member.ref) ?? rows.indexOf(member) + 1)),
                 shared: <span className="entry-numbers-review">{compact ? <ReviewMark status={members[0].review} /> : <ReviewChip status={members[0].review} explain={false} />}</span>,
             })}
-            detail={(row, members) => (
+            detail={(row, members, context) => (
                 <KineticsRecordDetail
                     row={row}
+                    titled={!context.list}
                     members={members}
                     name={nameOf(row)}
                     memberName={nameOf}
@@ -344,8 +352,10 @@ function RateRecordsTable({ kinetics, participants, calculationsByRef, dependenc
  * showed it, with the list of every trust check left closed. For a row standing for several identical records, each of
  * them is named; their values are shared, their trust is the first record's own.
  */
-function KineticsRecordDetail({ row, members, name, memberName, participants, calculationsByRef, dependencyEdgesByChildRef, evidence }: {
+function KineticsRecordDetail({ row, titled, members, name, memberName, participants, calculationsByRef, dependencyEdgesByChildRef, evidence }: {
     row: KineticsRow
+    /** The detail opens under the table, not under a list heading that already names the record. */
+    titled: boolean
     members: readonly KineticsRow[]
     name: string
     memberName: (row: KineticsRow) => string
@@ -357,6 +367,7 @@ function KineticsRecordDetail({ row, members, name, memberName, participants, ca
     const { record } = row
     return (
         <>
+            {titled && <h3 className="t-label">{name}</h3>}
             {record.license && licenceWords(record.license.identifier) && <p className="note"><LicenceLabel license={record.license} /></p>}
             <MethodDetails summary={row.method} recordName={name} />
             {members.length > 0 && (

@@ -21,6 +21,8 @@ export type MethodRole = {
     programState: "recorded" | "not_on_record"
     calculationRef: string | null
     calculationType: string | null
+    /** The level is the record's primary level, put in because the calculation it cites is not among the known ones. */
+    standsIn?: boolean
 }
 
 export type MethodSummary = {
@@ -204,6 +206,7 @@ export function methodLineParts(summary: MethodSummary): LinePart[] {
         if (levelKey(geometry) !== levelKey(energy)) parts.push({ type: "text", text: " // " }, levelPart(geometry))
         if (summary.levelsFromProvenance) parts.push({ type: "text", text: " (stage not recorded)" })
         else if (!sameMethodAndBasis(frequency, geometry)) parts.push({ type: "text", text: " (freq: " }, levelPart(frequency), { type: "text", text: ")" })
+        if (roles.some((item) => item.standsIn)) parts.push({ type: "text", text: " (energy level stands in)" })
         return parts
     }
     const distinct: { level: LevelOfTheory; roles: string[] }[] = []
@@ -217,6 +220,7 @@ export function methodLineParts(summary: MethodSummary): LinePart[] {
         if (index > 0) parts.push({ type: "text", text: " · " })
         parts.push(levelPart(entry.level), { type: "text", text: ` (${entry.roles.join(", ")})` })
     })
+    if (roles.some((item) => item.standsIn)) parts.push({ type: "text", text: " (energy level stands in)" })
     return parts
 }
 
@@ -366,7 +370,7 @@ const fingerprintProgram = (program: Program | null) => (program ? [program.name
  */
 export function methodFingerprint(summary: MethodSummary): string {
     return JSON.stringify({
-        roles: summary.roles.map((item) => [item.role, levelKey(item.level), fingerprintProgram(item.program), item.programState]),
+        roles: summary.roles.map((item) => [item.role, levelKey(item.level), fingerprintProgram(item.program), item.programState, item.standsIn ?? false]),
         fitting: fingerprintProgram(summary.fitting),
         tool: fingerprintProgram(summary.tool),
         composite: summary.composite ? [summary.composite.name, summary.composite.ref] : null,
@@ -394,6 +398,8 @@ export function kineticsMethod(
     levels: ProductLevels,
     calculationsByRef: ReadonlyMap<string, ReactionFullCalculationEvidence>,
     dependencyEdgesByChildRef: ReadonlyMap<string, DependencyEdgeInfo>,
+    /** The energy level is the record's primary level, put in for a single point that is not among the calculations. */
+    energyStandsIn = false,
 ): MethodSummary {
     const provenance = record.provenance
     const optimisation = (childRef: string | null | undefined, edgeRole: string): string | null => {
@@ -417,6 +423,7 @@ export function kineticsMethod(
         stages.push({
             role: stage, level, program, programState: program ? "recorded" : "not_on_record",
             calculationRef: ref, calculationType: evidence?.calculation_type ?? CALCULATION_ROLE[stage],
+            ...(stage === "energy" && energyStandsIn && { standsIn: true }),
         })
     }
     const sampled: MethodRole[] = stages.length > 0 ? [] : [

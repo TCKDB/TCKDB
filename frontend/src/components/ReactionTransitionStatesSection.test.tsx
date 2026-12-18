@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import type { ReactionTransitionStateInFull } from "../api/reactionEntryApi"
@@ -82,6 +82,18 @@ describe("ReactionTransitionStatesSection — centre node link", () => {
         const centreNode = screen.getByTestId("dep-node-centre-calc_opt1")
         const calcLink = within(centreNode).getByRole("link", { name: "Optimisation" })
         expect(calcLink).toHaveAttribute("href", "/calculations/calc_opt1")
+    })
+})
+
+describe("ReactionTransitionStatesSection — stage table keys", () => {
+    it("gives every column its own key", () => {
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+        try {
+            renderSection()
+            expect(errors.mock.calls.filter((call) => String(call[0]).includes("same key"))).toEqual([])
+        } finally {
+            errors.mockRestore()
+        }
     })
 })
 

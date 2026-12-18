@@ -777,6 +777,23 @@ describe("TransitionStateEntryPage", () => {
         expect(links.map((link) => link.getAttribute("href"))).toEqual(["/calculations/calc_opt", "/calculations/calc_freq", "/calculations/calc_sp", "/calculations/calc_irc"])
     })
 
+    it("calculation table: names the program and the workflow tool in columns of their own, with no duplicate column key", async () => {
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+        try {
+            server.use(http.get(`/api/v1/scientific/transition-state-entries/${ENTRY_REF}`, () => HttpResponse.json({ record: mockRecord() })))
+            page()
+            await screen.findByRole("heading", { level: 1, name: /^Transition state of/ })
+            const table = screen.getByRole("table", { name: "Calculations of this transition state" })
+            const headers = within(table).getAllByRole("columnheader").map((header) => header.textContent)
+            expect(headers).toEqual(expect.arrayContaining(["Program", "Workflow tool", "Record"]))
+            expect(headers).not.toContain("Software / workflow")
+            expect(table.textContent).not.toContain(" · ")
+            expect(errors.mock.calls.filter((call) => String(call[0]).includes("same key"))).toEqual([])
+        } finally {
+            errors.mockRestore()
+        }
+    })
+
     it("calculation table: is the shared record table, and a list of articles at a phone width", async () => {
         server.use(http.get(`/api/v1/scientific/transition-state-entries/${ENTRY_REF}`, () => HttpResponse.json({ record: mockRecord() })))
         page()

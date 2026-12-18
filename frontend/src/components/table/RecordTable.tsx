@@ -7,6 +7,7 @@ import { useLocation } from "react-router-dom"
 import { useAnnounce } from "../../hooks/useAnnounce"
 import { RECORD_LIST_QUERY, useMediaQuery } from "../../hooks/useMediaQuery"
 import { useOverflows } from "../../hooks/useOverflows"
+import { SUPPRESS_SCROLL_SPY_EVENT } from "../../hooks/useScrollToHash"
 import { alignmentPads, alignmentPoints } from "../../domain/quantityFormat"
 import "../../record-table.css"
 import {
@@ -76,7 +77,7 @@ export function RecordTable<R>({
     /** Show the layout controls (group by, collapse, columns, density), even without a table id. */
     views?: boolean
     /** What a row's detail row holds; the row's method cell opens it. `members` is every row of a collapsed row, else empty. */
-    detail?: (row: R, members: readonly R[], context: { compact: boolean }) => ReactNode
+    detail?: (row: R, members: readonly R[], context: { compact: boolean; list?: boolean }) => ReactNode
     /** What a collapsed row's record cell says: its members' names, and what is shared by them (status, version). */
     collapsedRecord?: (rows: readonly R[], context: { compact: boolean }) => { names: string; shared: ReactNode }
     /** A line shown above the table while the rows are compact; `shown` is every row passing the filters. */
@@ -326,7 +327,9 @@ export function RecordTable<R>({
     )
 
     // A link to a record that sits inside a collapsed row or a closed group opens that row or group, so the row exists to land on.
+    // A record the filters hide is brought back by clearing them, with the link kept; the page then lands on it.
     const handled = useRef("")
+    const [landing, setLanding] = useState<string | null>(null)
     useEffect(() => {
         const token = `${location.key}:${location.hash}`
         if (!location.hash || handled.current === token) return
@@ -347,11 +350,53 @@ export function RecordTable<R>({
         }
         if (found) {
             handled.current = token
-            if (openOnHash && detail) setOpenRow(id)
+            if (openOnHash && detail) {
+                setOpenRow(id)
+                setLanding(id)
+            }
+        } else if (openOnHash && detail && filtered) {
+            const hidden = rows.find((row) => rowId(row) === id)
+            if (hidden !== undefined) {
+                announce(`Filters cleared to show ${nameOf ? nameOf(hidden) : "the linked record"}`)
+                url.clearAll({ keepHash: true })
+            }
         }
     // The state read here is the state being changed; `handled` stops a second pass.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [location.key, location.hash, layout])
+
+    // Once the linked row and its detail are drawn, the page scrolls to the row and focuses it, at once: a smooth scroll
+    // started while the rest of the page is still loading stops short. Content that loads above the row afterwards moves it,
+    // so the scroll is repeated as the page grows, until the reader scrolls or presses a key, or a few seconds pass.
+    const settle = useRef<(() => void) | null>(null)
+    useEffect(() => () => settle.current?.(), [])
+    useEffect(() => {
+        if (landing === null) return
+        if (openRow !== landing) { setLanding(null); return }
+        const target = document.getElementById(landing)
+        if (!target) return
+        setLanding(null)
+        settle.current?.()
+        if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1")
+        const reach = () => {
+            window.dispatchEvent(new Event(SUPPRESS_SCROLL_SPY_EVENT))
+            target.scrollIntoView?.({ block: "start", behavior: "instant" })
+        }
+        target.focus({ preventScroll: true })
+        reach()
+        const events = ["wheel", "touchstart", "keydown", "pointerdown"] as const
+        const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reach)
+        observer?.observe(document.body)
+        const stop = () => {
+            observer?.disconnect()
+            window.clearTimeout(timer)
+            for (const name of events) window.removeEventListener(name, stop, true)
+            settle.current = null
+        }
+        const timer = window.setTimeout(stop, 3000)
+        for (const name of events) window.addEventListener(name, stop, true)
+        settle.current = stop
+    }, [landing, openRow, layout, opened, closedGroups])
 
     // Decimal points line up by a pad after the last digit of each cell; no digit is added to the text.
     const pads = useMemo(() => {
@@ -387,7 +432,7 @@ export function RecordTable<R>({
     })
 
     const dataCell = (column: RecordColumn<R>, row: R, context: CellContext) => {
-        const numeric = column.type === "quantity" || column.type === "range"
+        const numeric = (column.type === "quantity" || column.type === "range") && column.align !== "start"
         const { pad = 0, point = false } = pads.get(column.id)?.get(row) ?? {}
         const words = column.type === "text" || column.type === "enum"
         return (
@@ -672,7 +717,7 @@ export function RecordTable<R>({
                                         <th
                                             scope="col"
                                             key={column.id}
-                                            className={[column.rowHeader ? "record-table-sticky" : "", column.align === "end" || column.type === "quantity" || column.type === "range" ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}
+                                            className={[column.rowHeader ? "record-table-sticky" : "", column.align === "end" || ((column.type === "quantity" || column.type === "range") && column.align !== "start") ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}
                                             aria-sort={interactive && column.value ? (sorted ? (state.sort?.desc ? "descending" : "ascending") : "none") : undefined}
                                         >
                                             {interactive && column.value

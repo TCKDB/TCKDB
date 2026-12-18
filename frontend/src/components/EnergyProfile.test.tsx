@@ -326,6 +326,28 @@ describe("EnergyProfile", () => {
         expect(cited.querySelector("tbody tr td .level-label-cell")).not.toBeNull()
     })
 
+    it("tells apart two energies of one role in one record by their level, in the name of each More button", async () => {
+        matchNarrow(true)
+        try {
+            mount(read({
+                cited_by_kinetics: [{
+                    kinetics_ref: "kin_x",
+                    calculations: [
+                        { role: "ts_energy", calculation_ref: "calc_a", review_status: "approved", transition_state_entry_ref: "tse_one", level_of_theory_ref: "lot_a", level_of_theory: lot("lot_a", "wb97xd"), energy_type: "single_point", electronic_energy_hartree: -1.5, software: software("16") },
+                        { role: "ts_energy", calculation_ref: "calc_b", review_status: "approved", transition_state_entry_ref: "tse_one", level_of_theory_ref: "lot_c", level_of_theory: lot("lot_c", "ccsdt"), energy_type: "single_point", electronic_energy_hartree: -1.6, software: software("16") },
+                    ],
+                }],
+            }))
+            await loaded()
+            const list = screen.getByText("Energies a record cites").closest(".energy-profile-cited") as HTMLElement
+            const names = within(list).getAllByRole("button", { name: /^More about/ }).map((button) => button.getAttribute("aria-label") ?? button.textContent)
+            expect(names).toHaveLength(2)
+            expect(new Set(names).size).toBe(2)
+        } finally {
+            resetMatchMedia()
+        }
+    })
+
     it("is a list of one article per cited calculation at a phone width", async () => {
         matchNarrow(true)
         try {
