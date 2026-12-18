@@ -16,7 +16,7 @@
       "2": "44a302253f1e6feafb815df4bcc75d96eebeabf906c336140e5819890bd415c5"
     },
     "computed_transition_state": {
-      "3": "affd5f56ffd4bf79f0fae1649e4a32fc569640fa3c165e8018dee0f41a2a3dfc"
+      "3": "d87aec525b60f68a65384aeda5017be08efa1f1f900df9988d8144d2689504f2"
     },
     "computed_transport": {
       "2": "7972ce92bb9231aef30e6719579538580add188a52929b2f39016efd53ab0449"
@@ -1181,7 +1181,7 @@
     {
       "name": "computed_transition_state",
       "version": 3,
-      "reason": "The structure assessment blocks a local_minimum claim whose energy optimisation states constraints; the transition-state scoped assessment asks first_order_saddle only, so no transition-state verdict changes."
+      "reason": "The structure assessment blocks a local_minimum claim whose energy or geometry optimisation states constraints and ends at the evaluated geometry; the transition-state scoped assessment asks first_order_saddle only, so no transition-state verdict changes."
     }
   ]
 }

@@ -975,11 +975,13 @@ def assess_candidate(
             ev, pinned, request, subject, f, roles_used=roles_used, lift_findings=lift_findings
         )
     if needs_curvature and pinned is not None and _curvature_claim(request) is ValidationClaim.local_minimum:
-        # An absolute energy taken from an optimisation that held a coordinate describes a constrained point, not the
-        # minimum of the basin the model pins.
-        energy_calcs = (world.usable(ref) for ref in ev.energy)
+        # A pinned geometry produced by an optimisation that held a coordinate is a constrained point, not the minimum
+        # of the basin the model pins, whether that optimisation also gave the absolute energy or only the geometry.
+        optimisations = (
+            world.usable(ref) for ref in (*ev.energy, *ev.geometry_sources) if not ref.startswith("literature:")
+        )
         if any(
-            c is not None and is_constrained_optimization(c) and pinned in c.output_geometry_refs for c in energy_calcs
+            c is not None and is_constrained_optimization(c) and pinned in c.output_geometry_refs for c in optimisations
         ):
             f.add(CONSTRAINED_OPTIMIZATION_IS_NOT_A_MINIMUM)
     for calc_ref in ev.geometry_sources:

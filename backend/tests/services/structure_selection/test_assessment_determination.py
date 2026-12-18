@@ -231,16 +231,23 @@ def test_a_constrained_energy_optimisation_does_not_block_a_saddle_claim():
     assert CONSTRAINED not in a.blocking
 
 
+def test_a_constrained_geometry_optimisation_blocks_a_minimum_claim_on_its_endpoint_whatever_gave_the_energy():
+    # The usual path-point record: the geometry comes from a constrained optimisation, the energy from a single point
+    # and the curvature from a frequency job on that geometry, which can report no imaginary mode at a held point.
+    constrained_geometry = calc("calc_o", type="opt", constraint_rows=1, output_geometry_refs=(G1,))
+    a = assess(det(), constrained_geometry, calc("calc_a", type="sp"), freq("calc_f"))
+    assert a.blocking == (CONSTRAINED,) and not a.physically_eligible and a.energy is None
+
+
 def test_constraints_on_a_calculation_that_is_not_the_energy_optimisation_do_not_block():
     # A single point carrying constraint rows is not an optimisation.
     sp_with_rows = assess(det(), opt(), calc("calc_a", type="sp", constraint_rows=1), freq("calc_f"))
     assert CONSTRAINED not in sp_with_rows.blocking and sp_with_rows.physically_eligible
-    # A constrained optimisation that only supplies the geometry (the energy is a single point) is not the energy
-    # optimisation, whether it ends at the evaluated geometry or elsewhere.
-    for geometry in (G1, G2):
-        geometry_only = calc("calc_o", type="opt", constraint_rows=1, output_geometry_refs=(geometry,))
-        a = assess(det(), geometry_only, calc("calc_a", type="sp"), freq("calc_f"))
-        assert CONSTRAINED not in a.blocking and a.physically_eligible
+    # A constrained optimisation that only supplies a geometry other than the evaluated one (a pre-optimisation the
+    # evaluated geometry does not come from).
+    elsewhere_geometry = calc("calc_o", type="opt", constraint_rows=1, output_geometry_refs=(G2,))
+    a = assess(det(), elsewhere_geometry, calc("calc_a", type="sp"), freq("calc_f"))
+    assert CONSTRAINED not in a.blocking and a.physically_eligible
     # A constrained energy optimisation that ended at another geometry than the evaluated one.
     request = StructureRequest(
         Grain.conformer, Intent.qualify_evidence, quantity=None, validation_claim=ValidationClaim.local_minimum

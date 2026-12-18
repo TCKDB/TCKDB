@@ -94,12 +94,13 @@ _NON_ROLE_KINDS = frozenset(
 
 #: Blocking: the determination states a quantity and every energy source was removed by a deletion.
 REQUIRED_SOURCE_DELETED = "required_source_deleted"
-#: Blocking: a minimum claim whose energy source is an optimisation that states constraints, ending at the evaluated
-#: geometry. The optimisation held a coordinate, so its endpoint is not a stationary point.
+#: Blocking: a minimum claim whose energy or geometry-optimisation source is an optimisation that states constraints,
+#: ending at the evaluated geometry. The optimisation held a coordinate, so its endpoint is not a stationary point,
+#: whichever calculation then supplied the energy.
 CONSTRAINED_OPTIMIZATION_IS_NOT_A_MINIMUM = "constrained_optimization_is_not_a_minimum"
 
 #: The determination roles whose optimisation decides the minimum claim above.
-_MINIMUM_CLAIM_ENERGY_ROLES: tuple[str, ...] = ("energy",)
+_MINIMUM_CLAIM_ENERGY_ROLES: tuple[str, ...] = ("energy", "geometry_optimization")
 
 
 def is_constrained_optimization(c: NormalizedCalculation) -> bool:
@@ -573,7 +574,8 @@ def _witness_support(
 
 
 def _constrained_energy_optimizations(d: NormalizedDetermination, roles: _Roles) -> list[NormalizedCalculation]:
-    """The usable energy-role sources that are constrained optimisations ending at the evaluated geometry."""
+    """The usable energy and geometry-optimisation sources that are constrained optimisations ending at the evaluated
+    geometry."""
     return [
         c
         for role in _MINIMUM_CLAIM_ENERGY_ROLES

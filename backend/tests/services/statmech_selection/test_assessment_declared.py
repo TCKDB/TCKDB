@@ -156,6 +156,14 @@ def test_an_unconstrained_absolute_energy_optimisation_is_unchanged():
     assert a.applicability is A and "constrained_optimization_is_not_a_minimum" not in codes(a), codes(a)
 
 
+def test_a_constrained_geometry_optimisation_cannot_support_a_basin_minimum():
+    # The pinned geometry comes from an optimisation that held a coordinate; no absolute energy is involved.
+    calcs = approved_calcs()
+    calcs["calc_o"] = calc("calc_o", type="opt", energy=-76.4, constraint_rows=1)
+    a = assess(declared(), calcs=calcs)
+    assert a.applicability is INC and "constrained_optimization_is_not_a_minimum" in codes(a)
+
+
 def test_constraints_on_a_calculation_that_is_not_the_energy_optimisation_do_not_count():
     constrained_freq = approved_calcs()
     constrained_freq["calc_f"] = freq("calc_f", n_imag=0, constraint_rows=1)
