@@ -16,7 +16,7 @@ type Heading = ElementType<{ id?: string; className?: string; children?: ReactNo
  */
 export function RecordList<R>({
     layout, columns, grouping, rowId, nameOf, detail, collapsedRecord, domId, headingLevel,
-    openRow, onOpenRow, opened, onToggleSame, closedGroups, onToggleGroup,
+    openRow, onOpenRow, opened, onToggleSame, closedGroups, onToggleGroup, select,
 }: {
     layout: readonly LayoutGroup<R>[]
     /** The columns shown, in order. */
@@ -36,6 +36,12 @@ export function RecordList<R>({
     onToggleSame: (key: string) => void
     closedGroups: ReadonlySet<string>
     onToggleGroup: (key: string) => void
+    /** The checkbox of a record, drawn on line 1 beside its heading, with the words naming a record and a row of identical ones. */
+    select?: {
+        box: (id: string, name: string) => ReactNode
+        rowName: (row: R) => string
+        sameName: (members: readonly R[], names: string | undefined) => string
+    }
 }) {
     const rowHeader = columns.find((column) => column.rowHeader)
     const method = columns.find((column) => column.type === "method")
@@ -96,7 +102,7 @@ export function RecordList<R>({
         </>
     )
 
-    const article = (key: string, id: string | undefined, className: string, title: ReactNode, content: ReactNode, escapeKey: string) => {
+    const article = (key: string, id: string | undefined, className: string, title: ReactNode, content: ReactNode, escapeKey: string, box?: ReactNode) => {
         const headId = `${domId}-${key}-title`
         return (
             <li key={key}>
@@ -111,7 +117,9 @@ export function RecordList<R>({
                         document.getElementById(`${domId}-${escapeKey}-more`)?.focus()
                     }}
                 >
-                    <Title id={headId} className="record-list-title">{title}</Title>
+                    {box
+                        ? <div className="record-list-head"><Title id={headId} className="record-list-title">{title}</Title>{box}</div>
+                        : <Title id={headId} className="record-list-title">{title}</Title>}
                     {content}
                 </article>
             </li>
@@ -122,7 +130,7 @@ export function RecordList<R>({
         const key = rowId(row)
         return article(
             key, key, member ? "record-list-item record-list-member" : "record-list-item",
-            rowHeader?.cell(row, contextFor(key)), body(key, row, [], nameOf(row)), key,
+            rowHeader?.cell(row, contextFor(key)), body(key, row, [], nameOf(row)), key, select?.box(key, select.rowName(row)),
         )
     }
 
@@ -149,7 +157,7 @@ export function RecordList<R>({
             </>
         )
         return [
-            article(sameKey, undefined, "record-list-item record-list-same", title, body(sameKey, first, members, text?.names ?? `the ${members.length} identical records`), sameKey),
+            article(sameKey, undefined, "record-list-item record-list-same", title, body(sameKey, first, members, text?.names ?? `the ${members.length} identical records`), sameKey, select?.box(key, select.sameName(members, text?.names))),
             ...(isOpen ? members.map((member) => record(member, true)) : []),
         ]
     }

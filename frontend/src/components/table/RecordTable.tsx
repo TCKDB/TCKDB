@@ -37,6 +37,16 @@ export const TALL_ROWS = 12
 /** What a table's columns may depend on: the unit the reader chose. */
 export type TableView = { unit: string }
 
+/** Rows the reader ticks to compare: the ids ticked, what a tick does, how a row is named and how many a comparison holds. */
+export type RecordSelection<R> = {
+    selected: ReadonlySet<string>
+    onToggle: (rowId: string, on: boolean) => void
+    /** The record's name, for its checkbox: "Select <name> to compare". */
+    label: (row: R) => string
+    /** No more than this many may be ticked; the unticked boxes are disabled and a note says so. */
+    limit?: number
+}
+
 const NO_FACETS: readonly FacetDef<never>[] = []
 const NO_GROUPINGS: readonly GroupingDef<never>[] = []
 const NO_UNITS: readonly UnitChoice[] = []
@@ -54,7 +64,7 @@ const BOUND_NOTE = "Records that do not state a value for a filtered column are 
 export function RecordTable<R>({
     rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groupings = NO_GROUPINGS as readonly GroupingDef<R>[],
     identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, legend, footnote, complete = false,
-    nameOf, listHeading = 4,
+    nameOf, listHeading = 4, selection,
 }: {
     /** Every row of the list, in the archive's order. */
     rows: readonly R[]
@@ -89,6 +99,8 @@ export function RecordTable<R>({
     nameOf?: (row: R) => string
     /** The heading level of a record in the list; a page puts it one below its own heading of the table. */
     listHeading?: 3 | 4 | 5
+    /** A checkbox in each record's header cell (and on line 1 of its list entry); a collapsed row of identical records has one that ticks its first member. */
+    selection?: RecordSelection<R>
 }) {
     const domId = useId()
     const boxRef = useRef<HTMLDivElement | null>(null)
@@ -374,6 +386,24 @@ export function RecordTable<R>({
         return { pad: alignmentPads(cells)[at], point: alignmentPoints(cells)[at] }
     }
 
+    const atLimit = selection?.limit !== undefined && selection.selected.size >= selection.limit
+    const selectBox = selection ? (id: string, name: string) => {
+        const ticked = selection.selected.has(id)
+        return (
+            <input
+                type="checkbox"
+                className="record-table-pick"
+                aria-label={`Select ${name} to compare`}
+                checked={ticked}
+                disabled={atLimit && !ticked}
+                onChange={(event) => selection.onToggle(id, event.target.checked)}
+            />
+        )
+    } : undefined
+    const identicalName = (members: readonly R[], names: string | undefined) => `${names ?? `${members.length} identical records`} (identical)`
+    /** A header cell's content with the record's checkbox before it. */
+    const withSelect = (box: ReactNode, content: ReactNode) => (box ? <div className="record-table-record-cell">{box}<div>{content}</div></div> : content)
+
     const compact = density === "compact"
     const contextFor = (key: string): CellContext => ({
         detailOpen: openRow === key, detailId: `${domId}-${key}`, toggleDetail: () => setOpenRow(openRow === key ? null : key), compact,
@@ -430,7 +460,7 @@ export function RecordTable<R>({
             <Fragment key={id}>
                 <tr id={id} className={member ? "record-table-member" : undefined}>
                     {visible.map((column) => (column.rowHeader
-                        ? <th scope="row" key={column.id} className="record-table-sticky">{column.cell(row, context)}</th>
+                        ? <th scope="row" key={column.id} className="record-table-sticky">{withSelect(selectBox?.(id, selection?.label(row) ?? id), column.cell(row, context))}</th>
                         : dataCell(column, row, context)))}
                 </tr>
                 {detailRow(id, row, [])}
@@ -450,22 +480,26 @@ export function RecordTable<R>({
                     {visible.map((column) => (column.rowHeader
                         ? (
                             <th scope="row" key={column.id} className="record-table-sticky">
-                                <button
-                                    type="button"
-                                    className="record-table-same-toggle"
-                                    aria-expanded={isOpen}
-                                    aria-controls={isOpen ? members.map(rowId).join(" ") : undefined}
-                                    onClick={() => setOpened((current) => {
-                                        const next = new Set(current)
-                                        if (!next.delete(key)) next.add(key)
-                                        return next
-                                    })}
-                                >
-                                    <span className="record-table-group-mark" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>{" "}
-                                    {members.length} identical records
-                                </button>
-                                {text?.shared}
-                                {text && <span className="record-table-same-names">{text.names}</span>}
+                                {withSelect(selectBox?.(key, identicalName(members, text?.names)), (
+                                    <>
+                                        <button
+                                            type="button"
+                                            className="record-table-same-toggle"
+                                            aria-expanded={isOpen}
+                                            aria-controls={isOpen ? members.map(rowId).join(" ") : undefined}
+                                            onClick={() => setOpened((current) => {
+                                                const next = new Set(current)
+                                                if (!next.delete(key)) next.add(key)
+                                                return next
+                                            })}
+                                        >
+                                            <span className="record-table-group-mark" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>{" "}
+                                            {members.length} identical records
+                                        </button>
+                                        {text?.shared}
+                                        {text && <span className="record-table-same-names">{text.names}</span>}
+                                    </>
+                                ))}
                             </th>
                         )
                         : dataCell(column, first, context)))}
@@ -593,6 +627,7 @@ export function RecordTable<R>({
             )}
             {compact && legend && shownRows.length > 0 && <p className="note record-table-legend">{legend(shownRows)}</p>}
             {grouping && <p className="note record-table-group-note">{NOT_RANKED_NOTE}</p>}
+            {selection && atLimit && <p className="note">{selection.selected.size} selected, the most a comparison holds.</p>}
             {sortText && (
                 <p className="note record-table-sorted">
                     {sortText}{" "}
@@ -614,6 +649,7 @@ export function RecordTable<R>({
                             grouping={grouping}
                             rowId={rowId}
                             nameOf={nameOf ?? rowId}
+                            select={selectBox && selection ? { box: selectBox, rowName: selection.label, sameName: identicalName } : undefined}
                             detail={detail}
                             collapsedRecord={collapsedRecord}
                             domId={domId}

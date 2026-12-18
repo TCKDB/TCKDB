@@ -1072,3 +1072,32 @@
         min-height: 44px;
     }
 }
+
+/* The box that picks a record for a comparison, before the record's name in its header cell or after its heading in the list. */
+.record-table-record-cell {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s-2);
+}
+
+.record-table-pick {
+    flex: none;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    margin: .15rem 0 0;
+    accent-color: var(--accent);
+}
+
+.record-list-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s-3);
+}
+
+@media (max-width: 40rem) {
+    .record-table-pick {
+        inline-size: 1.5rem;
+        block-size: 1.5rem;
+    }
+}
