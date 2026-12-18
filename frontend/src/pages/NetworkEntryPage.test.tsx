@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw"
+import { cellsUnder } from "../test/tableCells"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -364,9 +365,9 @@ describe("NetworkEntryPage -- channel_key never reaches the DOM", () => {
         handleEverything()
         const { container } = page()
         await screen.findByRole("heading", { name: "Pressure-dependent network" })
-        const channelCells = Array.from(container.querySelectorAll('td[data-label="Channel"]'))
+        const channelCells = cellsUnder(screen.getByRole("table", { name: "Channels in this network" }), "Channel")
         expect(channelCells.length).toBeGreaterThan(0)
-        expect(channelCells.every((cell) => /^\d+$/.test(cell.textContent ?? ""))).toBe(true)
+        expect(channelCells.every((cell) => /^\d+$/.test(cell ?? ""))).toBe(true)
         expect(container.innerHTML).not.toContain("channel_1")
     })
 })
@@ -668,7 +669,7 @@ describe("NetworkEntryPage -- barrier table numbering", () => {
         })
         page()
         const table = await screen.findByRole("table", { name: "Solve-internal channel barriers" })
-        expect(table.querySelector('td[data-label="Channel"]')!.textContent).toBe("2")
+        expect(cellsUnder(table, "Channel")).toEqual(["2"])
     })
 })
 
@@ -1004,7 +1005,7 @@ describe("NetworkEntryPage -- which solve the energies came from, and the order 
         page()
         expect(await screen.findByText(/Rows are listed from the lowest relative energy to the highest/)).toBeInTheDocument()
         const table = screen.getByRole("table", { name: "Solve-internal state energies" })
-        const cells = Array.from(table.querySelectorAll('td[data-label="Relative energy"]')).map((cell) => cell.textContent)
+        const cells = cellsUnder(table, "Relative energy")
         // Served highest first; shown lowest first.
         expect(cells[0]).toMatch(/^0\b/)
     })

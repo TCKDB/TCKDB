@@ -36,7 +36,8 @@ import { reviewPillClass } from "../domain/reviewPillFormat"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { LiteratureCitation } from "../components/LiteratureCitation"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
-import { TableScroll } from "../components/TableScroll"
+import { RecordTable } from "../components/table/RecordTable"
+import { nameColumn, numberColumn, wordsColumn } from "../components/table/plainColumns"
 import { LicenceLabel } from "../components/LicenceLabel"
 import { LicenceNoticesFor } from "../components/LicenceNotices"
 import { licenceWords } from "../domain/licenceWords"
@@ -346,6 +347,28 @@ function channelNumber(channels: NetworkChannel[], channelKey: string): ReactNod
     return index < 0 ? <span className="record-identity-absent-inline">not on a listed channel</span> : <code className="data">{index + 1}</code>
 }
 
+type StateEnergyRow = NonNullable<NetworkFullRecord["stateEnergies"]>[number]
+type ChannelBarrierRow = NonNullable<NetworkFullRecord["channelBarriers"]>[number]
+
+const sourceCalculation = (ref: string | null | undefined) => (
+    ref
+        ? <RecordLink kind="calculation" to={`/calculations/${ref}`} label="Calculation" />
+        : <span className="record-identity-absent-inline">not recorded</span>
+)
+
+const stateEnergyColumns = (labels: ReadonlyMap<string, string>) => [
+    nameColumn<StateEnergyRow>("State", (row) => labels.get(row.state_composition_hash) || "unresolved state"),
+    numberColumn<StateEnergyRow>("Relative energy", (row) => formatKjMol(row.energy_kj_mol), { id: "energy" }),
+    wordsColumn<StateEnergyRow>("Source calculation", (row) => sourceCalculation(row.source_calculation_ref), { id: "source" }),
+]
+
+const channelBarrierColumns = (channels: NetworkChannel[]) => [
+    nameColumn<ChannelBarrierRow>("Channel", (row) => channelNumber(channels, row.channel_key)),
+    numberColumn<ChannelBarrierRow>("Forward barrier", (row) => formatKjMol(row.forward_barrier_kj_mol), { id: "forward" }),
+    numberColumn<ChannelBarrierRow>("Reverse barrier", (row) => formatKjMol(row.reverse_barrier_kj_mol), { id: "reverse" }),
+    wordsColumn<ChannelBarrierRow>("Source calculation", (row) => sourceCalculation(row.source_calculation_ref), { id: "source" }),
+]
+
 function EnergyCoverageCard({ record }: { record: NetworkFullRecord }) {
     const speciesCoverage = computeSpeciesEnergyCoverage(record.speciesEntryRefs, record.speciesThermoPresence)
     const stateEnergies = record.stateEnergies ?? []
@@ -378,48 +401,29 @@ function EnergyCoverageCard({ record }: { record: NetworkFullRecord }) {
                         <>
                             <p className="t-heading-2" style={{ font: "var(--type-heading-2-font)", margin: "0 0 .5rem" }}>{`States — ${stateEnergies.length} of ${stateTotal}`}</p>
                             <p className="note state-energy-order-note">{STATE_ENERGY_ORDER_NOTE}</p>
-                            <TableScroll label="Solve-internal state energies">
-                                <table className="data-table" aria-label="Solve-internal state energies">
-                                    <thead><tr><th scope="col">State</th><th scope="col">Relative energy</th><th scope="col">Source calculation</th></tr></thead>
-                                    <tbody>
-                                        {sortedStateEnergies.map((row) => (
-                                            <tr key={row.state_composition_hash}>
-                                                <td data-label="State">{stateLabelByHash.get(row.state_composition_hash) || "unresolved state"}</td>
-                                                <td className="num" data-label="Relative energy">{formatKjMol(row.energy_kj_mol)}</td>
-                                                <td data-label="Source calculation">
-                                                    {row.source_calculation_ref
-                                                        ? <RecordLink kind="calculation" to={`/calculations/${row.source_calculation_ref}`} label="Calculation" />
-                                                        : <span className="record-identity-absent-inline">not recorded</span>}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </TableScroll>
+                            <RecordTable<StateEnergyRow>
+                                rows={sortedStateEnergies}
+                                columns={stateEnergyColumns(stateLabelByHash)}
+                                rowId={(row) => `state-energy-${sortedStateEnergies.indexOf(row)}`}
+                                caption="Solve-internal state energies"
+                                label="Solve-internal state energies"
+                                nameOf={(row) => stateLabelByHash.get(row.state_composition_hash) || "unresolved state"}
+                                listHeading={4}
+                            />
                         </>
                     )}
                     {channelBarriers.length > 0 && (
                         <>
                             <p className="t-heading-2" style={{ font: "var(--type-heading-2-font)", margin: "1.1rem 0 .5rem" }}>{`Channel barriers — ${channelBarriers.length} of ${channelTotal}`}</p>
-                            <TableScroll label="Solve-internal channel barriers">
-                                <table className="data-table" aria-label="Solve-internal channel barriers">
-                                    <thead><tr><th scope="col">Channel</th><th scope="col">Forward barrier</th><th scope="col">Reverse barrier</th><th scope="col">Source calculation</th></tr></thead>
-                                    <tbody>
-                                        {channelBarriers.map((row) => (
-                                            <tr key={row.channel_key}>
-                                                <td data-label="Channel">{channelNumber(record.channels, row.channel_key)}</td>
-                                                <td className="num" data-label="Forward barrier">{formatKjMol(row.forward_barrier_kj_mol)}</td>
-                                                <td className="num" data-label="Reverse barrier">{formatKjMol(row.reverse_barrier_kj_mol)}</td>
-                                                <td data-label="Source calculation">
-                                                    {row.source_calculation_ref
-                                                        ? <RecordLink kind="calculation" to={`/calculations/${row.source_calculation_ref}`} label="Calculation" />
-                                                        : <span className="record-identity-absent-inline">not recorded</span>}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </TableScroll>
+                            <RecordTable<ChannelBarrierRow>
+                                rows={channelBarriers}
+                                columns={channelBarrierColumns(record.channels)}
+                                rowId={(row) => `channel-barrier-${channelBarriers.indexOf(row)}`}
+                                caption="Solve-internal channel barriers"
+                                label="Solve-internal channel barriers"
+                                nameOf={(row) => `channel ${record.channels.findIndex((channel) => channel.channel_key === row.channel_key) + 1}`}
+                                listHeading={4}
+                            />
                         </>
                     )}
                 </>
@@ -442,6 +446,25 @@ type ReactionRow = {
     reactionEntryRef: string
     entry: ReactionEntryLite | undefined
 }
+
+const REACTION_COLUMNS = [
+    nameColumn<ReactionRow>("Equation (as deposited)", (row) => (
+        row.entry ? <code className="data">{writtenEquation(row.entry.equation)}</code> : <span className="record-identity-absent-inline">not recorded</span>
+    ), { id: "equation" }),
+    wordsColumn<ReactionRow>("Channel", (row) => <code className="data">{row.channelNumber}</code>),
+    wordsColumn<ReactionRow>("Path kind", (row) => statusLabel(row.pathKind), { id: "path-kind" }),
+    wordsColumn<ReactionRow>("Transition state", (row) => (
+        row.transitionStateEntryRef
+            ? <RecordLink kind="transition-state" to={`/transition-state-entries/${row.transitionStateEntryRef}`} label="Transition state" context={`channel ${row.channelNumber}`} />
+            : <span className="record-identity-absent-inline">{row.pathKind === "barrierless" ? "none — barrierless" : "not recorded"}</span>
+    ), { id: "ts" }),
+    wordsColumn<ReactionRow>("Review", (row) => (
+        row.entry
+            ? <span className={reviewPillClass(row.entry.review.status)}>{statusLabel(row.entry.review.status)}</span>
+            : <span className="record-identity-absent-inline">not recorded</span>
+    )),
+    wordsColumn<ReactionRow>("Entry", (row) => <RecordLink kind="reaction-entry" to={`/reaction-entries/${row.reactionEntryRef}`} label="Reaction entry" context={`channel ${row.channelNumber}`} />),
+]
 
 function buildReactionRows(channels: NetworkChannel[], reactionEntries: Record<string, ReactionEntryLite>): ReactionRow[] {
     return channels.flatMap((channel, channelIndex) => channel.microreactions.map((micro) => ({
@@ -473,44 +496,15 @@ function ReactionsSection({ channels, reactionEntries, totalChannels }: {
             <p className="t-body section-intro">
                 {`${channelsWithReaction} of ${totalChannels} channels name a deposited reaction; ${barrierlessCount} are barrierless.${withoutReaction > 0 ? ` ${withoutReaction} name none.` : ""}`}
             </p>
-            <TableScroll label="Reaction entries admitted to this network">
-                <table className="data-table" aria-label="Reaction entries admitted to this network">
-                    <thead>
-                        <tr>
-                            <th scope="col">Equation (as deposited)</th>
-                            <th scope="col">Channel</th>
-                            <th scope="col">Path kind</th>
-                            <th scope="col">Transition state</th>
-                            <th scope="col">Review</th>
-                            <th scope="col">Entry</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map((row) => (
-                            <tr key={`${row.channelKey ?? "unkeyed"}-${row.reactionEntryRef}`} id={`reaction-row-${row.reactionEntryRef}`}>
-                                <td data-label="Equation">
-                                    {row.entry ? <code className="data">{writtenEquation(row.entry.equation)}</code> : <span className="record-identity-absent-inline">not recorded</span>}
-                                </td>
-                                <td data-label="Channel">
-                                    <code className="data">{row.channelNumber}</code>
-                                </td>
-                                <td data-label="Path kind">{statusLabel(row.pathKind)}</td>
-                                <td data-label="Transition state">
-                                    {row.transitionStateEntryRef
-                                        ? <RecordLink kind="transition-state" to={`/transition-state-entries/${row.transitionStateEntryRef}`} label="Transition state" context={`channel ${row.channelNumber}`} />
-                                        : <span className="record-identity-absent-inline">{row.pathKind === "barrierless" ? "none — barrierless" : "not recorded"}</span>}
-                                </td>
-                                <td data-label="Review">
-                                    {row.entry
-                                        ? <span className={reviewPillClass(row.entry.review.status)}>{statusLabel(row.entry.review.status)}</span>
-                                        : <span className="record-identity-absent-inline">not recorded</span>}
-                                </td>
-                                <td data-label="Entry"><RecordLink kind="reaction-entry" to={`/reaction-entries/${row.reactionEntryRef}`} label="Reaction entry" context={`channel ${row.channelNumber}`} /></td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </TableScroll>
+            <RecordTable<ReactionRow>
+                rows={rows}
+                columns={REACTION_COLUMNS}
+                rowId={(row) => `reaction-row-${rows.indexOf(row)}`}
+                caption="Reaction entries admitted to this network"
+                label="Reaction entries admitted to this network"
+                nameOf={(row) => `channel ${row.channelNumber}`}
+                listHeading={4}
+            />
         </>
     )
 }
