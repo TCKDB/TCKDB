@@ -618,6 +618,7 @@ def _optimization_payload(ref: str = "5", **over) -> dict:
         "converged": True,
         "rmsd_angstrom": 0.21,
         "rmsd_source": "computed",
+        "input_is_output": False,
         "large_change_threshold_angstrom": 1.0,
         "threshold_source": "default",
         "input_geometry_source": "deposited",

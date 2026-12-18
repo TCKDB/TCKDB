@@ -604,6 +604,7 @@ export function optimizationCheckOutput(over: Json = {}): Json {
         converged: true,
         rmsd_angstrom: 0.0002,
         rmsd_source: "computed",
+        input_is_output: false,
         large_change_threshold_angstrom: 1,
         threshold_source: "default",
         input_geometry_source: "deposited",

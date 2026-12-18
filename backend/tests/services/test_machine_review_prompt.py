@@ -186,7 +186,7 @@ def test_user_message_carries_records_warnings_and_the_omission_note():
 
 #: SHA-256 of the tool schemas, the tool instructions, the guidance preamble, the reference comparison and optimisation check texts and the final-turn instruction: the words the
 #: agent loop adds to a review. They are versioned apart from the system prompt, which the single-shot providers send alone.
-_AGENT_WORDS_SHA256 = "0761fd3efa97ee291366153b078f4fa98a755b8fdc0d631d8b2df8903e15ace0"
+_AGENT_WORDS_SHA256 = "9c492e212aa2b39ac89895c5b55d935fb8fa9e1df4344f15954902e6678af252"
 
 
 def test_the_agent_words_are_pinned_and_ascii():

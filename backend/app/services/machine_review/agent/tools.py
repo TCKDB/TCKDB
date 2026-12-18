@@ -124,8 +124,10 @@ _OPTIMIZATION_CHECK_DESCRIPTION = (
     "threshold above which a change counts as large, the calculation that produced the input geometry when known "
     "(input_from), and a verdict computed by TCKDB: not_converged, large_change, already_optimized_start (very few "
     "steps and almost no change, as when the input was already optimised), ok, or unknown. For unknown, "
-    "unknown_because lists what is missing. A value that was never recorded is null. Only a calculation listed in "
-    "offered_record_refs can be checked."
+    "unknown_because lists what is missing; input_is_output true means the stored input geometry is the output "
+    "itself, so no RMSD was computed. The large-change threshold was set for species optimisations: a large change "
+    "on a transition state optimisation, which starts from a guess, is not by itself a defect. A value that was "
+    "never recorded is null. Only a calculation listed in offered_record_refs can be checked."
 )
 
 _INSTRUCTIONS_HEADER = "Tools in this run. Call them before you answer, then give the review with no tool call."
@@ -186,8 +188,9 @@ OPTIMIZATION_PREAMBLE = (
     "Optimisation checks TCKDB already ran, one for each opt calculation listed below. TCKDB computed every value and "
     "the verdict from the stored rows. Cite verdict, n_steps, converged and rmsd_angstrom as given; do not recompute "
     "them. For a verdict of unknown, name what unknown_because lists and say nothing more about convergence or "
-    "geometry change for that calculation. Say nothing about convergence or geometry change for an opt calculation "
-    "that no check covers."
+    "geometry change for that calculation. The large-change threshold was set for species optimisations, so a large "
+    "change on a transition state optimisation is not by itself a defect. Say nothing about convergence or geometry "
+    "change for an opt calculation that no check covers."
 )
 
 OPTIMIZATION_NONE_AVAILABLE = (

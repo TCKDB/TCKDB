@@ -94,12 +94,18 @@ def test_missing_facts_give_unknown_and_name_what_is_missing():
     assert (verdict, because) == ("unknown", ["convergence_not_recorded"])
 
 
-def test_an_input_that_is_the_output_row_only_counts_when_the_step_count_already_shows_a_stationary_start():
-    assert _classify(n_steps=1, rmsd_angstrom=0.0, input_is_output=True) == ("already_optimized_start", [])
-    verdict, because = _classify(n_steps=15, rmsd_angstrom=0.0, input_is_output=True)
-    assert verdict == "unknown" and because == ["input_is_output"]
+def test_an_input_that_is_the_output_row_is_a_placeholder_whatever_the_step_count():
+    for steps in (1, 15):
+        verdict, because = _classify(n_steps=steps, rmsd_angstrom=0.0, input_is_output=True)
+        assert verdict == "unknown" and because == ["input_is_output"]
     verdict, because = _classify(n_steps=None, rmsd_angstrom=0.0, input_is_output=True)
-    assert verdict == "unknown" and "input_is_output" in because and "n_steps_not_recorded" in because
+    assert verdict == "unknown" and because == ["n_steps_not_recorded", "input_is_output"]
+    assert _classify(n_steps=1, converged=False, rmsd_angstrom=0.0, input_is_output=True)[0] == "not_converged"
+
+
+def test_a_short_opt_that_never_recorded_convergence_is_not_an_already_optimised_start():
+    verdict, because = _classify(n_steps=1, converged=None, rmsd_angstrom=0.0002)
+    assert (verdict, because) == ("unknown", ["convergence_not_recorded"])
 
 
 # --- rows --------------------------------------------------------------------------------------------
@@ -201,6 +207,22 @@ def test_a_producing_calculation_is_found_from_a_shared_geometry_only_when_it_wa
     assert shown["input_from"]["public_ref"] == producer.public_ref
     assert shown["input_from"]["link"] == "output_geometry"
     assert shown["input_from"]["record_ref"] == str(producer.id)
+
+
+def test_a_shared_geometry_names_the_opt_that_produced_it_before_a_freq_that_re_emitted_it(db_session):
+    freq = _owned(db_session, CalculationType.freq)
+    producer = _opt(db_session, n_steps=7)
+    shared = _geometry(db_session)
+    attach_output_geometry(db_session, calculation=freq, geometry=shared)
+    attach_output_geometry(db_session, calculation=producer, geometry=shared, role=CalculationGeometryRole.initial)
+    child = _opt(db_session, n_steps=5)
+    attach_input_geometry(db_session, calculation=child, geometry=shared)
+    attach_output_geometry(db_session, calculation=child, geometry=_geometry(db_session, _shifted(0.2)))
+    offered = frozenset({("calculation", str(c.id)) for c in (child, producer, freq)})
+
+    _, payload = _check(db_session, child, offered)
+
+    assert payload["input_from"]["public_ref"] == producer.public_ref and payload["input_from"]["type"] == "opt"
 
 
 def test_a_non_converged_opt_is_not_converged(db_session):
@@ -312,13 +334,22 @@ def test_a_declared_input_that_is_the_output_row_is_a_placeholder_and_not_an_opt
     attach_output_geometry(db_session, calculation=calc, geometry=same)
     _, payload = _check(db_session, calc)
     assert payload["verdict"] == "unknown" and payload["unknown_because"] == ["input_is_output"]
-    assert payload["rmsd_angstrom"] is None
+    assert payload["rmsd_angstrom"] is None and payload["rmsd_source"] is None
+    assert payload["input_is_output"] is True
 
     short = _opt(db_session, n_steps=1)
     other = _geometry(db_session)
     attach_input_geometry(db_session, calculation=short, geometry=other)
     attach_output_geometry(db_session, calculation=short, geometry=other)
-    assert _check(db_session, short)[1]["verdict"] == "already_optimized_start"
+    _, short_payload = _check(db_session, short)
+    assert short_payload["verdict"] == "unknown" and short_payload["unknown_because"] == ["input_is_output"]
+    assert short_payload["rmsd_angstrom"] is None and short_payload["rmsd_source"] is None
+    assert short_payload["input_is_output"] is True
+
+    distinct = _opt(db_session, n_steps=9)
+    attach_input_geometry(db_session, calculation=distinct, geometry=_geometry(db_session, _shifted(0.2)))
+    attach_output_geometry(db_session, calculation=distinct, geometry=_geometry(db_session))
+    assert _check(db_session, distinct)[1]["input_is_output"] is False
 
 
 def test_the_input_geometry_source_is_reported(db_session):

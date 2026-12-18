@@ -137,6 +137,7 @@ const OptimizationOkSchema = z.object({
     converged: z.boolean().nullable().default(null),
     rmsd_angstrom: NumberOrNull,
     rmsd_source: z.string().nullable().default(null),
+    input_is_output: z.boolean().default(false),
     large_change_threshold_angstrom: NumberOrNull,
     threshold_source: z.string().nullable().default(null),
     input_geometry_source: z.string().nullable().default(null),

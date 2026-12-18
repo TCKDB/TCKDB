@@ -38,6 +38,7 @@ function convergedWords(converged: boolean | null): string {
 }
 
 function rmsdWords(check: OptimizationCheck): string {
+    if (check.input_is_output) return "not computed (the stored input geometry is the output itself)"
     if (check.rmsd_angstrom === null) return "not available"
     return `${check.rmsd_angstrom.toFixed(3)} Å (${words(SOURCE_WORDS, check.rmsd_source)})`
 }
@@ -109,7 +110,10 @@ export function OptimizationCheckResult({ result }: { result: ParsedOptimization
                 </div>
                 <div>
                     <dt>Input geometry</dt>
-                    <dd>{check.input_geometry_source === null ? "none stored" : words(INPUT_SOURCE_WORDS, check.input_geometry_source)}</dd>
+                    <dd>
+                        {check.input_geometry_source === null ? "none stored" : words(INPUT_SOURCE_WORDS, check.input_geometry_source)}
+                        {check.input_is_output && " (same row as the output, a placeholder)"}
+                    </dd>
                 </div>
                 <div>
                     <dt>Input from</dt>

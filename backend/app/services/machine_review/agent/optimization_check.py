@@ -14,13 +14,14 @@ nothing. The check holds:
 - the threshold the ``large_change`` verdict used and where it came from (``threshold_source``): the stored validation
   threshold when there is one, else :data:`LARGE_CHANGE_DEFAULT_RMSD_ANGSTROM`.
 - ``input_from``: the calculation that produced the input geometry, when it can be named: the ``optimized_from`` parent,
-  or else another calculation of this review that output the same (deduplicated) geometry row. A calculation that is not
+  or else another calculation of this review that output the same (deduplicated) geometry row, an opt calculation before any other type. A calculation that is not
   one of the offered refs is named by ``public_ref`` only, so it cannot be cited as a finding's ``record_ref``.
 - ``verdict``: one of :data:`OPTIMIZATION_VERDICTS`, decided by :func:`classify_optimization`.
 
 A declared input geometry that is the very row of the output is a placeholder: the producer had no second structure to
-declare. Its RMSD is exactly zero whatever the optimiser did, so it is used only when the step count alone already shows
-a start at a stationary point.
+declare. Nothing was compared, so ``rmsd_angstrom`` and ``rmsd_source`` are ``null``, ``input_is_output`` is ``true``, and
+the verdict is ``unknown`` (``input_is_output``) unless the optimisation did not converge: a step count alone cannot show
+that the input was already optimised.
 """
 
 from __future__ import annotations
@@ -92,10 +93,6 @@ REASON_RMSD = "rmsd_not_available"
 _RMSD_DIGITS = 4
 
 
-def _stationary_by_steps(n_steps: int | None) -> bool:
-    return n_steps is not None and n_steps <= ALREADY_OPTIMIZED_MAX_STEPS
-
-
 def classify_optimization(
     *,
     n_steps: int | None,
@@ -108,19 +105,22 @@ def classify_optimization(
     """``(verdict, unknown_because)`` for one optimisation; ``unknown_because`` is empty unless the verdict is ``unknown``.
 
     Precedence: ``not_converged``, then ``large_change`` (RMSD known and above the threshold), then
-    ``already_optimized_start`` (at most :data:`ALREADY_OPTIMIZED_MAX_STEPS` steps and an RMSD of at most
-    :data:`ALREADY_OPTIMIZED_MAX_RMSD_ANGSTROM`), then ``ok`` (converged, with a step count and an RMSD), else
-    ``unknown``. ``rmsd_unknown_reason`` says why the RMSD is missing. With ``input_is_output`` the RMSD is a placeholder
-    and counts only when the step count alone shows a start at a stationary point.
+    ``already_optimized_start`` (converged in at most :data:`ALREADY_OPTIMIZED_MAX_STEPS` steps, with an RMSD of at
+    most :data:`ALREADY_OPTIMIZED_MAX_RMSD_ANGSTROM`; a job that never recorded convergence could have died after its
+    first gradient, so it does not count), then ``ok`` (converged, with a step count and an RMSD), else ``unknown``.
+    ``rmsd_unknown_reason`` says why the RMSD is missing. With ``input_is_output`` the RMSD is a placeholder and is
+    treated as missing.
     """
-    if input_is_output and not _stationary_by_steps(n_steps):
+    if input_is_output:
         rmsd_angstrom, rmsd_unknown_reason = None, REASON_INPUT_IS_OUTPUT
     if converged is False:
         return VERDICT_NOT_CONVERGED, []
     if rmsd_angstrom is not None and rmsd_angstrom > large_change_threshold_angstrom:
         return VERDICT_LARGE_CHANGE, []
     if (
-        _stationary_by_steps(n_steps)
+        converged is True
+        and n_steps is not None
+        and n_steps <= ALREADY_OPTIMIZED_MAX_STEPS
         and rmsd_angstrom is not None
         and rmsd_angstrom <= ALREADY_OPTIMIZED_MAX_RMSD_ANGSTROM
     ):
@@ -180,11 +180,13 @@ def _input_source(
         if candidates:
             source_id = session.scalar(
                 select(CalculationOutputGeometry.calculation_id)
+                .join(Calculation, Calculation.id == CalculationOutputGeometry.calculation_id)
                 .where(
                     CalculationOutputGeometry.geometry_id == input_geometry_id,
                     CalculationOutputGeometry.calculation_id.in_(candidates),
                 )
                 .order_by(
+                    case((Calculation.type == CalculationType.opt, 0), else_=1),
                     case((CalculationOutputGeometry.role == CalculationGeometryRole.final, 0), else_=1),
                     CalculationOutputGeometry.calculation_id,
                 )
@@ -241,7 +243,7 @@ def optimization_check_payload(
     elif output_id is None:
         reason = REASON_NO_OUTPUT
     elif input_is_output:
-        rmsd, rmsd_source = 0.0, "computed"
+        reason = REASON_INPUT_IS_OUTPUT
     elif (
         validation is not None
         and validation.rmsd is not None
@@ -261,8 +263,6 @@ def optimization_check_payload(
         rmsd_unknown_reason=reason,
         input_is_output=input_is_output,
     )
-    if input_is_output and not _stationary_by_steps(n_steps):
-        rmsd, rmsd_source = None, None
     return STATUS_OK, {
         "record_type": "calculation",
         "record_ref": str(calculation.id),
@@ -273,6 +273,7 @@ def optimization_check_payload(
         "converged": converged,
         "rmsd_angstrom": round(rmsd, _RMSD_DIGITS) if rmsd is not None else None,
         "rmsd_source": rmsd_source,
+        "input_is_output": input_is_output,
         "large_change_threshold_angstrom": threshold,
         "threshold_source": threshold_source,
         "input_geometry_source": input_link.source.value if input_link is not None else None,

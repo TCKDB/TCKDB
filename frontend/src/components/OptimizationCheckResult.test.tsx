@@ -80,6 +80,21 @@ describe("OptimizationCheckResult", () => {
         expect(row("Input from")).toHaveTextContent("not linked")
     })
 
+    it("says the input was a placeholder and no RMSD was computed", () => {
+        show(
+            fx.optimizationCheckOutput({
+                verdict: "unknown",
+                unknown_because: ["input_is_output"],
+                rmsd_angstrom: null,
+                rmsd_source: null,
+                input_is_output: true,
+            }),
+        )
+        expect(row("RMSD, input to output")).toHaveTextContent("not computed (the stored input geometry is the output itself)")
+        expect(row("Input geometry")).toHaveTextContent("same row as the output, a placeholder")
+        expect(row("Verdict")).toHaveTextContent("input is output")
+    })
+
     it("lists what is missing for an unknown verdict and says 'not recorded' for each missing value", () => {
         show(
             fx.optimizationCheckOutput({
