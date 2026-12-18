@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import axe from "axe-core"
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { useEffect } from "react"
 import { methodColumn, recordColumn, valueColumn, type FacetDef } from "./columns"
 import { listOptions } from "./facetOptions"
 import { Announcer } from "../Announcer"
@@ -136,11 +137,15 @@ describe("a linked row hidden by the filters", () => {
         options: () => listOptions([["a", "Kind A"], ["b", "Kind B"]]),
     }
 
-    let navigateBy: (delta: number) => void = () => undefined
+    // The router's navigate, handed out of the render tree after commit (never assigned during render).
+    const router: { navigate: (delta: number) => void } = { navigate: () => undefined }
+    const navigateBy = (delta: number) => router.navigate(delta)
     function Probe() {
         const location = useLocation()
         const navigate = useNavigate()
-        navigateBy = (delta) => navigate(delta)
+        useEffect(() => {
+            router.navigate = (delta) => navigate(delta)
+        }, [navigate])
         return <output data-testid="where">{location.pathname}{location.search}{location.hash}</output>
     }
 

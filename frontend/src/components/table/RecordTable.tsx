@@ -9,6 +9,7 @@ import { RECORD_LIST_QUERY, useMediaQuery } from "../../hooks/useMediaQuery"
 import { useOverflows } from "../../hooks/useOverflows"
 import { SUPPRESS_SCROLL_SPY_EVENT } from "../../hooks/useScrollToHash"
 import { alignmentPads, alignmentPoints } from "../../domain/quantityFormat"
+import "../../entry-numbers.css" // the entry-numbers-* classes this table emits
 import "../../record-table.css"
 import {
     boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, filterOf, rangeColumnId, sortColumn,
