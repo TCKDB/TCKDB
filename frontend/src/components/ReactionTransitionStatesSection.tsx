@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom"
 import { RecordLink } from "./RecordLink"
-import { calculationWords, transitionStateWords } from "../domain/recordWords"
+import { calculationWords, stageWords, transitionStateWords } from "../domain/recordWords"
 import type { CalculationDependency } from "../api/calculationApi"
 import type { ReactionFullCalculationEvidence, ReactionTransitionStateInFull } from "../api/reactionEntryApi"
 import { CalculationDependencyGraph, type CentreSubject } from "./CalculationDependencyGraph"
@@ -14,13 +14,9 @@ import { recordColumn, valueColumn } from "./table/columns"
 import { RecordTable } from "./table/RecordTable"
 
 const STAGE_ORDER = ["ts_opt", "ts_freq", "ts_sp", "ts_irc", "ts_guess"]
-const STAGE_LABEL: Record<string, string> = {
-    ts_opt: "opt",
-    ts_freq: "freq",
-    ts_sp: "sp",
-    ts_irc: "irc",
-    ts_guess: "guess",
-}
+
+/** A stage row's name: its key's stage when the key is a known one, else the calculation's own type. */
+const stageOf = (row: { key: string; slot: { type: string } }): string => stageWords(STAGE_ORDER.includes(row.key) ? row.key.replace("ts_", "") : row.slot.type)
 
 /** One calculation of a transition state's stages, with what the entry's own calculation list says of it. */
 type StageRow = {
@@ -30,7 +26,7 @@ type StageRow = {
 }
 
 const STAGE_COLUMNS = [
-    recordColumn<StageRow>({ header: "Stage", priority: 1, cell: (row) => STAGE_LABEL[row.key] ?? row.slot.type }),
+    recordColumn<StageRow>({ header: "Stage", priority: 1, cell: (row) => stageOf(row) }),
     valueColumn<StageRow>({
         id: "level", header: "Level of theory", numeric: false, priority: 1,
         cell: (row) => (row.evidence?.level_of_theory ? <LevelLabel levelOfTheory={row.evidence.level_of_theory} /> : "not recorded"),
@@ -169,7 +165,7 @@ function TransitionStateBlock({ ts, words, calculationsByRef }: {
                 rowId={(row) => `ts-stage-${ts.transition_state_entry_ref}-${row.key}`}
                 caption={`Calculations for ${words.toLowerCase()}`}
                 label={`Calculations for ${words.toLowerCase()}`}
-                nameOf={(row) => STAGE_LABEL[row.key] ?? row.slot.type}
+                nameOf={stageOf}
                 listHeading={3}
                 complete
             />

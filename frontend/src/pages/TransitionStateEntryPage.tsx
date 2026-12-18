@@ -1,5 +1,5 @@
 import { GuideLink } from "../components/GuideLink"
-import { calculationWords, versionWords } from "../domain/recordWords"
+import { calculationWords, stageWords, versionWords } from "../domain/recordWords"
 import { numberRefs } from "../domain/recordNumbers"
 import { transitionStateWords } from "../domain/recordWords"
 import { RecordLink } from "../components/RecordLink"
@@ -832,7 +832,7 @@ function SectionEmptyMessage({ availability, emptyText, contradicted }: {
 }
 
 const CALCULATION_COLUMNS = [
-    recordColumn<Calculation>({ header: "Stage", priority: 1, cell: (calculation) => calculation.type }),
+    recordColumn<Calculation>({ header: "Stage", priority: 1, cell: (calculation) => stageWords(calculation.type) }),
     valueColumn<Calculation>({
         id: "level", header: "Level of theory", numeric: false, priority: 1,
         cell: (calculation) => (calculation.level_of_theory ? <LevelLabel levelOfTheory={calculation.level_of_theory} /> : "not recorded"),

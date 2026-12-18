@@ -1,9 +1,11 @@
-import { cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import axe from "axe-core"
-import { MemoryRouter } from "react-router-dom"
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { methodColumn, recordColumn, valueColumn } from "./columns"
+import { methodColumn, recordColumn, valueColumn, type FacetDef } from "./columns"
+import { listOptions } from "./facetOptions"
+import { Announcer } from "../Announcer"
 import { RecordTable } from "./RecordTable"
 
 type Row = { id: string; name: string; value: number }
@@ -117,5 +119,94 @@ describe("a row opened by the address", () => {
         matchNarrow(true)
         show(ROWS, { openOnHash: true }, "/#row-c")
         expect(screen.getByRole("button", { name: "More about Record 3" })).toHaveAttribute("aria-expanded", "true")
+    })
+})
+
+// A link that names a record the filters hide clears them; the clear takes the place of the link's own history entry.
+describe("a linked row hidden by the filters", () => {
+    const FILTERED: Row[] = [
+        { id: "row-a", name: "Record 1", value: 1 },
+        { id: "row-b", name: "Record 2", value: 2 },
+    ]
+    const KIND: FacetDef<Row> = {
+        id: "kind",
+        label: "Kind",
+        chipLabel: "Kind",
+        values: (row) => [row.id === "row-a" ? "a" : "b"],
+        options: () => listOptions([["a", "Kind A"], ["b", "Kind B"]]),
+    }
+
+    let navigateBy: (delta: number) => void = () => undefined
+    function Probe() {
+        const location = useLocation()
+        const navigate = useNavigate()
+        navigateBy = (delta) => navigate(delta)
+        return <output data-testid="where">{location.pathname}{location.search}{location.hash}</output>
+    }
+
+    function showFiltered(entries: string[], index?: number) {
+        return render(
+            <MemoryRouter initialEntries={entries} initialIndex={index}>
+                <Announcer />
+                <Probe />
+                <RecordTable<Row>
+                    rows={FILTERED}
+                    columns={COLUMNS}
+                    rowId={(row) => row.id}
+                    caption="Rows"
+                    label="Rows table"
+                    tableId="t"
+                    facets={[KIND]}
+                    complete
+                    nameOf={(row) => row.name}
+                    detail={(row) => <p>Detail of {row.name}</p>}
+                    openOnHash
+                />
+            </MemoryRouter>,
+        )
+    }
+    const where = () => screen.getByTestId("where").textContent
+
+    it("clears the filters, keeps the link and opens the record", () => {
+        showFiltered(["/prev", "/?t.kind=a#row-b"])
+        expect(where()).toBe("/#row-b")
+        expect(screen.getByText("Detail of Record 2")).toBeVisible()
+    })
+
+    it("lets Back leave the entry it cleared, without clearing again", () => {
+        showFiltered(["/prev", "/?t.kind=a#row-b"])
+        expect(where()).toBe("/#row-b")
+        act(() => navigateBy(-1))
+        expect(where()).toBe("/prev")
+    })
+
+    it("returns to the filtered view after an in-page link, then to the page before it", () => {
+        showFiltered(["/prev", "/?t.kind=a", "/?t.kind=a#row-b"], 1)
+        expect(where()).toBe("/?t.kind=a")
+        act(() => navigateBy(1))
+        expect(where()).toBe("/#row-b")
+        act(() => navigateBy(-1))
+        expect(where()).toBe("/?t.kind=a")
+        act(() => navigateBy(-1))
+        expect(where()).toBe("/prev")
+    })
+
+    it("opens the record again on coming back to its link", async () => {
+        const user = userEvent.setup()
+        showFiltered(["/", "/#row-b"], 1)
+        expect(screen.getByText("Detail of Record 2")).toBeVisible()
+        await user.click(screen.getByRole("button", { name: "Method of Record 2" }))
+        expect(screen.queryByText("Detail of Record 2")).toBeNull()
+        act(() => navigateBy(-1))
+        expect(where()).toBe("/")
+        act(() => navigateBy(1))
+        expect(where()).toBe("/#row-b")
+        expect(screen.getByText("Detail of Record 2")).toBeVisible()
+    })
+
+    it("says why the filters went and how many records show, in one message", async () => {
+        showFiltered(["/?t.kind=a#row-b"])
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 120)) })
+        expect(document.querySelector(".announcer")).toHaveTextContent("Filters cleared to show Record 2. All 2 records shown")
     })
 })

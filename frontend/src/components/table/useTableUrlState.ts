@@ -167,9 +167,10 @@ export type TableStateApi = {
     setUnit: (unit: string | null) => void
     /**
      * Clears the filters, ranges and coverage; the sort and the view (group, columns, unit) stay. With `keepHash` the
-     * link's `#fragment` stays, for a clear made to bring a linked row back into view.
+     * link's `#fragment` stays, for a clear made to bring a linked row back into view; with `replace` the clear takes
+     * the place of the current history entry instead of adding one, so Back does not return to the entry it cleared.
      */
-    clearAll: (options?: { keepHash?: boolean }) => void
+    clearAll: (options?: { keepHash?: boolean; replace?: boolean }) => void
     /**
      * Checks what the link brought, once per page load for this table and path: values of an older format are
      * translated, and (when the list is whole) values no record has, a sort on a column the table does not have and
@@ -234,8 +235,8 @@ export function useTableUrlState(tableId: string | null, facets: readonly FacetS
     const setIdentical = useCallback((collapsed: boolean) => apply((current) => ({ next: { ...current, identical: collapsed } })), [apply])
     const setColumns = useCallback((cols: ColumnChoices) => apply((current) => ({ next: { ...current, cols } })), [apply])
     const setUnit = useCallback((unit: string | null) => apply((current) => ({ next: { ...current, unit } })), [apply])
-    const clearAll = useCallback((options?: { keepHash?: boolean }) => apply((current) => ({
-        next: { ...current, filters: {}, ranges: {}, covers: null }, keepHash: options?.keepHash ?? false,
+    const clearAll = useCallback((options?: { keepHash?: boolean; replace?: boolean }) => apply((current) => ({
+        next: { ...current, filters: {}, ranges: {}, covers: null }, keepHash: options?.keepHash ?? false, replace: options?.replace ?? false,
     })), [apply])
     const reconcileLink = useCallback((check: LinkCheck): Dropped | null => {
         const checkedKey = `${location.pathname}|${tableId ?? ""}`

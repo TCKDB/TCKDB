@@ -59,7 +59,7 @@ describe("the kinetics facets", () => {
     })
 
     it("lists the tunnelling models, an unknown code as its code and a record that states none as not stated", () => {
-        expect(counts("tunnelling", ROWS)).toEqual([["Eckart", 1], ["future model", 1], ["not stated", 1], ["Wigner", 1]])
+        expect(counts("tunnelling", ROWS)).toEqual([["Eckart", 1], ["Future model", 1], ["not stated", 1], ["Wigner", 1]])
     })
 
     it("filters the level and the program of the record's stages, as the species tables do", () => {

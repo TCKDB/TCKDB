@@ -54,6 +54,17 @@ export function calculationWords(type: string | null | undefined): string {
     return Object.hasOwn(CALC_TYPE_LABELS, type) ? `${CALC_TYPE_LABELS[type]} calculation` : "Calculation"
 }
 
+/** A calculation's stage in a stage column, by short words: "Optimisation", "Frequencies", "Single point", "IRC". */
+const STAGE_WORDS: Readonly<Record<string, string>> = {
+    opt: "Optimisation",
+    freq: "Frequencies",
+    sp: "Single point",
+    irc: "IRC",
+    guess: "Guess",
+}
+
+export const stageWords = (type: string | null | undefined): string => (type && Object.hasOwn(STAGE_WORDS, type) ? STAGE_WORDS[type] : calculationWords(type))
+
 /** "Geometry, 12 atoms". */
 export function geometryWords(atomCount: number | null | undefined): string {
     if (atomCount === null || atomCount === undefined) return "Geometry"

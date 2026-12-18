@@ -1,4 +1,4 @@
-import { modelKindWord, pressureContextWord, rateTreatmentWord, tunnellingWord } from "../../domain/kineticsWords"
+import { modelKindWord, pressureContextWord, rateTreatmentWord, startingUpper, tunnellingWord } from "../../domain/kineticsWords"
 import type { KineticsRow } from "../../domain/kineticsTable"
 import { NONE_VALUE, type FacetDef } from "./columns"
 import { listOptions } from "./facetOptions"
@@ -45,7 +45,7 @@ const tunnelling: FacetDef<KineticsRow> = {
     values: (row) => [row.record.tunneling_model ?? NONE_VALUE],
     options: (rows) => listOptions(rows.map((row) => {
         const code = row.record.tunneling_model
-        return code ? [code, tunnellingWord(code) ?? codeWords(code)] as const : [NONE_VALUE, "not stated"] as const
+        return code ? [code, startingUpper(tunnellingWord(code)) ?? startingUpper(codeWords(code))] as const : [NONE_VALUE, "not stated"] as const
     })),
 }
 

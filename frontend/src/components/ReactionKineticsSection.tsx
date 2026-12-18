@@ -11,7 +11,7 @@ import { ProductLevelsFact } from "./ProductLevels"
 import { buildCalculationsByRef, buildDependencyEdgesByChildRef, resolveKineticsLevels } from "../domain/reactionKineticsLevels"
 import { softwareLabel, toolReleaseLabel } from "../domain/provenanceFormat"
 import { lotLabel } from "../api/scientificSchemas"
-import { aUnitsWord, modelKindWord, originWord, rateTreatmentWord, tunnellingWord } from "../domain/kineticsWords"
+import { aUnitsWord, modelKindWord, originWord, rateTreatmentWord, startingUpper, tunnellingWord } from "../domain/kineticsWords"
 import { OrderNote } from "./OrderNote"
 import { RateOrientationFacts } from "./RateOrientationFacts"
 import type { EquationParticipantInput } from "../domain/reactionEquation"
@@ -70,11 +70,6 @@ function evidenceLabel(key: string): string {
 
 function WordOrCode({ word, code }: { word: string | null; code: string }) {
     return word ?? <code className="t-preserve-case">{code}</code>
-}
-
-/** A word that opens a table cell starts with a capital, as its neighbours do. */
-function startingUpper(word: string | null): string | null {
-    return word ? word.charAt(0).toUpperCase() + word.slice(1) : word
 }
 
 function formatUncertainty(u: ReactionKineticsRecord["uncertainty"]): string | null {
@@ -261,7 +256,7 @@ function RateRecordsTable({ kinetics, participants, calculationsByRef, dependenc
             }),
             valueColumn<KineticsRow>({
                 id: "tunnelling_model", header: "Tunnelling", numeric: false, priority: 2,
-                cell: (row) => (row.record.tunneling_model ? <WordOrCode word={tunnellingWord(row.record.tunneling_model)} code={row.record.tunneling_model} /> : <AbsentDash />),
+                cell: (row) => (row.record.tunneling_model ? <WordOrCode word={startingUpper(tunnellingWord(row.record.tunneling_model))} code={row.record.tunneling_model} /> : <AbsentDash />),
             }),
             valueColumn<KineticsRow>({
                 id: "model_kind", header: "Model kind", numeric: false, priority: 3,
@@ -269,7 +264,7 @@ function RateRecordsTable({ kinetics, participants, calculationsByRef, dependenc
             }),
             valueColumn<KineticsRow>({
                 id: "origin", header: "Origin", numeric: false, priority: 3,
-                cell: (row) => <WordOrCode word={originWord(row.record.scientific_origin)} code={row.record.scientific_origin} />,
+                cell: (row) => <WordOrCode word={startingUpper(originWord(row.record.scientific_origin))} code={row.record.scientific_origin} />,
             }),
             ...(barrierless ? [valueColumn<KineticsRow>({
                 id: "rate_treatment", header: "Rate treatment", numeric: false, priority: 2,

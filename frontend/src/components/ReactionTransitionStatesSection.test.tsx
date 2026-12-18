@@ -168,7 +168,7 @@ describe("ReactionTransitionStatesSection — the stage table is a record table"
         renderSection()
         const table = screen.getByRole("table", { name: "Calculations for transition state" })
         expect(table).toHaveClass("record-table")
-        expect(within(table).getAllByRole("rowheader").map((header) => header.textContent)).toEqual(["opt", "freq", "irc"])
+        expect(within(table).getAllByRole("rowheader").map((header) => header.textContent)).toEqual(["Optimisation", "Frequencies", "IRC"])
     })
 
     it("is a list of one article per stage at a phone width, with the record link kept", () => {

@@ -748,8 +748,8 @@ describe("TransitionStateEntryPage", () => {
         expect(screen.queryByRole("heading", { name: "Levels of theory by stage" })).not.toBeInTheDocument()
 
         const calcTable = screen.getByRole("table", { name: "Calculations of this transition state" })
-        const optRow = within(calcTable).getByText("opt").closest("tr")
-        const ircRow = within(calcTable).getByText("irc").closest("tr")
+        const optRow = within(calcTable).getByRole("rowheader", { name: "Optimisation" }).closest("tr")
+        const ircRow = within(calcTable).getByRole("rowheader", { name: "IRC" }).closest("tr")
         expect(optRow).not.toBeNull()
         expect(ircRow).not.toBeNull()
         expect(within(optRow as HTMLElement).getByText("b3lyp/def2tzvp")).toBeVisible()

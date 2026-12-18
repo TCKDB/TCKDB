@@ -210,7 +210,7 @@ function ChooserDocument({ reactionRef, headerRecord, revealed, firstPageEntries
                         columns={ENTRY_COLUMNS}
                         rowId={(record) => `reaction-entry-${record.reaction_entry_ref}`}
                         caption="Reaction entries"
-                        label="Reaction entries"
+                        label="Entries of this reaction"
                         nameOf={(record) => versionWords(record.deposit_position)}
                         listHeading={3}
                         complete

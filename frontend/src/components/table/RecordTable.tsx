@@ -261,9 +261,16 @@ export function RecordTable<R>({
 
     const filtered = chips.length > 0
     const wasFiltered = useRef(false)
+    /** The record a link-driven clear was made for, until the count announcement that follows says so. */
+    const clearedFor = useRef<string | null>(null)
     useEffect(() => {
         if (filtered) announce(`${shownRows.length} of ${rows.length} records shown`)
-        else if (wasFiltered.current) announce(`All ${rows.length} records shown`)
+        else if (wasFiltered.current) {
+            // One message: a second one would replace the reason for the clear before it is spoken.
+            const reason = clearedFor.current === null ? "" : `Filters cleared to show ${clearedFor.current}. `
+            clearedFor.current = null
+            announce(`${reason}All ${rows.length} records shown`)
+        }
         wasFiltered.current = filtered
     }, [filtered, shownRows.length, rows.length, announce])
 
@@ -332,7 +339,9 @@ export function RecordTable<R>({
     const [landing, setLanding] = useState<string | null>(null)
     useEffect(() => {
         const token = `${location.key}:${location.hash}`
-        if (!location.hash || handled.current === token) return
+        // Leaving the hash forgets it, so coming back to the same entry opens the record again.
+        if (!location.hash) { handled.current = ""; return }
+        if (handled.current === token) return
         const id = decodeURIComponent(location.hash.slice(1))
         let found = false
         const nextOpened = new Set(opened)
@@ -357,8 +366,9 @@ export function RecordTable<R>({
         } else if (openOnHash && detail && filtered) {
             const hidden = rows.find((row) => rowId(row) === id)
             if (hidden !== undefined) {
-                announce(`Filters cleared to show ${nameOf ? nameOf(hidden) : "the linked record"}`)
-                url.clearAll({ keepHash: true })
+                clearedFor.current = nameOf ? nameOf(hidden) : "the linked record"
+                // The clear replaces the entry that named the record, so Back leaves it rather than clearing again.
+                url.clearAll({ keepHash: true, replace: true })
             }
         }
     // The state read here is the state being changed; `handled` stops a second pass.
@@ -378,9 +388,11 @@ export function RecordTable<R>({
         setLanding(null)
         settle.current?.()
         if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1")
+        let reached = 0
         const reach = () => {
             window.dispatchEvent(new Event(SUPPRESS_SCROLL_SPY_EVENT))
             target.scrollIntoView?.({ block: "start", behavior: "instant" })
+            reached = window.scrollY
         }
         target.focus({ preventScroll: true })
         reach()
@@ -391,10 +403,14 @@ export function RecordTable<R>({
             observer?.disconnect()
             window.clearTimeout(timer)
             for (const name of events) window.removeEventListener(name, stop, true)
+            window.removeEventListener("scroll", moved)
             settle.current = null
         }
+        // A scroll this effect did not make (a dragged scrollbar) ends it as well.
+        const moved = () => { if (Math.abs(window.scrollY - reached) > 2) stop() }
         const timer = window.setTimeout(stop, 3000)
         for (const name of events) window.addEventListener(name, stop, true)
+        window.addEventListener("scroll", moved, { passive: true })
         settle.current = stop
     }, [landing, openRow, layout, opened, closedGroups])
 
