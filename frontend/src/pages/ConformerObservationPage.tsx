@@ -298,7 +298,7 @@ function ObservationDetail({ observation }: { observation: ConformerObservation 
                             rows={reviewHistory.map((entry, index) => ({ entry, index }))}
                             columns={REVIEW_COLUMNS}
                             rowId={(row) => `review-entry-${row.index}`}
-                            caption="Review history"
+                            caption="Review events of this observation"
                             label="Table of review history"
                             nameOf={(row) => `review ${row.index + 1}`}
                             listHeading={3}

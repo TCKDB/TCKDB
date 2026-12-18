@@ -26,7 +26,11 @@ function floorOf(ticked: readonly string[]): string | null {
     return FLOORS.find((entry) => entry.statuses.length === set.size && entry.statuses.every((status) => set.has(status)))?.floor ?? null
 }
 
-/** The ref of the one level a family token stands for among the loaded rows; null when it stands for several or none. */
+/**
+ * The ref of the one level a family token stands for among the loaded rows; null when it stands for several or none.
+ * The token leaves spin out, so it can stand for a second ref among records that were not loaded: the check covers the
+ * loaded sample only, and the server then answers for the ref it was given.
+ */
 function levelRef(token: string, rows: readonly FilterableRow[]): string | null {
     const refs = new Set<string>()
     for (const row of rows) {

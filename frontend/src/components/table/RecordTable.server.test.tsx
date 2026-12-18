@@ -18,7 +18,7 @@ const FACETS: FacetDef<Row>[] = [{
     options: (rows) => [...new Set(rows.map((row) => row.kind))].map((kind) => ({ id: kind, tokens: [kind], label: kind })),
 }]
 
-function show(server?: { total: number }, tableId: string | undefined = "t") {
+function show(server?: { total: number; localOnly?: readonly string[] }, tableId: string | undefined = "t") {
     return render(
         <MemoryRouter>
             <RecordTable<Row> rows={ROWS} columns={COLUMNS} rowId={(row) => row.id} caption="Things" label="Things table" tableId={tableId} facets={FACETS} server={server} tableDomId="things-table" />
@@ -29,7 +29,12 @@ function show(server?: { total: number }, tableId: string | undefined = "t") {
 describe("RecordTable: a list the server cut off", () => {
     it("says the filters search every record on the server, with the count", () => {
         show({ total: 1234 })
-        expect(screen.getByText("Filters below search all 1,234 records on the server.")).toBeInTheDocument()
+        expect(screen.getByText("The filters above search all 1,234 records on the server.")).toBeInTheDocument()
+    })
+
+    it("names the filters only the loaded rows answer", () => {
+        show({ total: 1234, localOnly: ["kind"] })
+        expect(screen.getByText("The filters above search the 1,234 records on the server, except Kind, which apply only to the records loaded.")).toBeInTheDocument()
     })
 
     it("says nothing when the list is whole", () => {

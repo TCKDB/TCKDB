@@ -399,7 +399,7 @@ function EnergyCoverageCard({ record }: { record: NetworkFullRecord }) {
                     {solveSource && <p className="t-body" style={{ margin: "0 0 .6rem" }}>{solveSource}</p>}
                     {stateEnergies.length > 0 && (
                         <>
-                            <p className="t-heading-2" style={{ font: "var(--type-heading-2-font)", margin: "0 0 .5rem" }}>{`States — ${stateEnergies.length} of ${stateTotal}`}</p>
+                            <h3 className="t-heading-2" style={{ font: "var(--type-heading-2-font)", margin: "0 0 .5rem" }}>{`States — ${stateEnergies.length} of ${stateTotal}`}</h3>
                             <p className="note state-energy-order-note">{STATE_ENERGY_ORDER_NOTE}</p>
                             <RecordTable<StateEnergyRow>
                                 rows={sortedStateEnergies}
@@ -414,7 +414,7 @@ function EnergyCoverageCard({ record }: { record: NetworkFullRecord }) {
                     )}
                     {channelBarriers.length > 0 && (
                         <>
-                            <p className="t-heading-2" style={{ font: "var(--type-heading-2-font)", margin: "1.1rem 0 .5rem" }}>{`Channel barriers — ${channelBarriers.length} of ${channelTotal}`}</p>
+                            <h3 className="t-heading-2" style={{ font: "var(--type-heading-2-font)", margin: "1.1rem 0 .5rem" }}>{`Channel barriers — ${channelBarriers.length} of ${channelTotal}`}</h3>
                             <RecordTable<ChannelBarrierRow>
                                 rows={channelBarriers}
                                 columns={channelBarrierColumns(record.channels)}
@@ -503,7 +503,7 @@ function ReactionsSection({ channels, reactionEntries, totalChannels }: {
                 caption="Reaction entries admitted to this network"
                 label="Reaction entries admitted to this network"
                 nameOf={(row) => `channel ${row.channelNumber}`}
-                listHeading={4}
+                listHeading={3}
             />
         </>
     )

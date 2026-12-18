@@ -73,6 +73,8 @@ import { LiteratureCitation } from "../components/LiteratureCitation"
 import { PathSearchPath } from "../components/PathSearchPath"
 import { IrcPath, ScanPath } from "../components/PathCalculationSection"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { listOptions } from "../components/table/facetOptions"
+import type { FacetDef } from "../components/table/columns"
 import { RecordTable } from "../components/table/RecordTable"
 import { nameColumn, numberColumn, wordsColumn } from "../components/table/plainColumns"
 
@@ -1096,7 +1098,7 @@ function ReviewHistorySection({ entries, availability }: {
                     rows={rows.map((entry, index) => ({ entry, index }))}
                     columns={REVIEW_COLUMNS}
                     rowId={(row) => `review-${row.index}`}
-                    caption="Review history"
+                    caption="Review events of this calculation"
                     label="Review history table"
                     nameOf={(row) => `review ${row.index + 1}`}
                     listHeading={3}
@@ -1443,7 +1445,7 @@ type ParameterRow = { row: CalculationParameter; index: number }
 // `unit` are strings the producer wrote (house rule). The statement is a closed label from the row's source, artifact
 // and statement kind.
 const PARAMETER_COLUMNS = [
-    nameColumn<ParameterRow>("Key", (item) => item.row.canonical_key ?? "unrecognised parameter"),
+    nameColumn<ParameterRow>("Key", (item) => item.row.canonical_key ?? "unrecognised parameter", { value: (item) => item.row.canonical_key ?? "unrecognised parameter" }),
     wordsColumn<ParameterRow>("Value", (item) => (item.row.canonical_key ? parameterValueText(item.row.canonical_key, item.row.canonical_value, publicParameterValue) : "not shown")),
     wordsColumn<ParameterRow>("Statement", (item) => {
         const statement = parameterStatement(item.row)
@@ -1453,6 +1455,23 @@ const PARAMETER_COLUMNS = [
             </span>
         )
     }),
+]
+
+const parameterKey = (item: ParameterRow): string => item.row.canonical_key ?? "unrecognised parameter"
+const parameterStatementLabel = (item: ParameterRow): string => parameterStatement(item.row).label
+
+// A real log yields dozens of parsed parameters, so the table filters by the key and by where the statement came from.
+const PARAMETER_FACETS: readonly FacetDef<ParameterRow>[] = [
+    {
+        id: "key", label: "Key", chipLabel: "Key",
+        values: (item) => [parameterKey(item)],
+        options: (items) => listOptions(items.map((item) => [parameterKey(item), parameterKey(item)] as const)),
+    },
+    {
+        id: "statement", label: "Statement", chipLabel: "Statement",
+        values: (item) => [parameterStatementLabel(item)],
+        options: (items) => listOptions(items.map((item) => [parameterStatementLabel(item), parameterStatementLabel(item)] as const)),
+    },
 ]
 
 function ParametersSection({ calculationRef, available }: { calculationRef: string; available: boolean }) {
@@ -1471,6 +1490,9 @@ function ParametersSection({ calculationRef, available }: { calculationRef: stri
                                 rowId={(item) => `parsed-parameter-${item.index}`}
                                 caption="Parsed execution parameters"
                                 label="Parsed execution parameters table"
+                                tableId="param"
+                                facets={PARAMETER_FACETS}
+                                complete
                                 nameOf={(item) => item.row.canonical_key ?? "unrecognised parameter"}
                                 listHeading={3}
                             />

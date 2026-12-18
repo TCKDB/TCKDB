@@ -259,5 +259,5 @@ function VocabTable({ state, nameLabel, tableId, emptyText }: { state: LoadState
     if (state.status === "error") return <p className="empty-projection" role="alert">The archive service could not load this list. Try again later.</p>
     const rows = state.data
     if (rows.length === 0) return <p className="empty-projection">{emptyText}</p>
-    return <RecordTable<VocabEntry> rows={rows} columns={columns} rowId={(row) => `vocab-${row.value}`} caption={nameLabel} label={`${nameLabel} table`} tableId={tableId} complete nameOf={(row) => row.display_name ?? row.value} listHeading={3} />
+    return <RecordTable<VocabEntry> rows={rows} columns={columns} rowId={(row) => `vocab-${row.value}`} caption={`${nameLabel} used in this archive`} label={`${nameLabel} table`} tableId={tableId} complete nameOf={(row) => row.display_name ?? row.value} listHeading={3} />
 }

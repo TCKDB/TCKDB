@@ -606,7 +606,7 @@ describe("LevelOfTheoryPage: its tables are the shared record table", () => {
         const table = await screen.findByRole("table", { name: "Calculations at this level of theory" })
         expect(within(table).getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/calculations/"))).toHaveLength(3)
         await user.click(screen.getAllByRole("button", { name: /^Type/ })[0])
-        await user.click(screen.getByRole("checkbox", { name: /^sp/ }))
+        await user.click(screen.getByRole("checkbox", { name: /^Single-point/ }))
         expect(within(table).getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/calculations/"))).toHaveLength(1)
     })
 

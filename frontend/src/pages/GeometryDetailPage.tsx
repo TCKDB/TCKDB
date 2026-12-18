@@ -188,6 +188,7 @@ function GeometryDetail({ geometry }: { geometry: GeometryRecord }) {
 
                 <ProvenanceSection
                     title="Produced by"
+                    caption="Calculations that produced this geometry"
                     description={`${countLead(producedByAvailability, producedBy.length)} ${producedByAvailability === "absent" ? "that produced" : "produced"} this geometry.`}
                     links={producedBy}
                     availability={producedByAvailability}
@@ -197,6 +198,7 @@ function GeometryDetail({ geometry }: { geometry: GeometryRecord }) {
 
                 <ProvenanceSection
                     title="Used as input by"
+                    caption="Calculations that used this geometry as input"
                     description={`${countLead(usedAsInputByAvailability, usedAsInputBy.length)} ${usedAsInputByAvailability === "absent" ? "that used" : "used"} it as input. Listed separately from Produced by.`}
                     links={usedAsInputBy}
                     availability={usedAsInputByAvailability}
@@ -380,9 +382,11 @@ const PROVENANCE_COLUMNS_WITH_ROLE = (title: string) => [
     wordsColumn<ProvenanceRow>("Role", (row) => (row.link.role ? statusLabel(row.link.role) : "not recorded")),
 ]
 
-function ProvenanceSection({ title, description, links, availability, showRole, emptyText }: {
+function ProvenanceSection({ title, description, caption, links, availability, showRole, emptyText }: {
     title: string
     description: string
+    /** What the table lists, as a phrase of its own; the heading above it already says `title`. */
+    caption: string
     links: GeometryProvenanceCalcLink[]
     availability: SectionAvailability
     showRole: boolean
@@ -397,7 +401,7 @@ function ProvenanceSection({ title, description, links, availability, showRole, 
                     rows={links.map((link, index) => ({ link, index }))}
                     columns={showRole ? PROVENANCE_COLUMNS_WITH_ROLE(title) : PROVENANCE_COLUMNS(title)}
                     rowId={(row) => `${headingId}-${row.index}`}
-                    caption={`${title} for this geometry`}
+                    caption={caption}
                     label={`Table of ${title.toLowerCase()}`}
                     nameOf={(row) => `${calculationWords(row.link.calculation_type)} ${row.index + 1}`}
                     listHeading={3}

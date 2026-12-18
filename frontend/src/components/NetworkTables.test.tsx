@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter } from "react-router-dom"
+import { Link, MemoryRouter, useNavigate } from "react-router-dom"
 import { afterEach, describe, expect, it } from "vitest"
 import type { NetworkChannel, NetworkState } from "../api/networkEntryApi"
 import { LocationProbe } from "../test/LocationProbe"
@@ -38,6 +38,11 @@ function show(search = "") {
             <Announcer />
         </MemoryRouter>,
     )
+}
+
+function BackButton() {
+    const navigate = useNavigate()
+    return <button type="button" onClick={() => navigate(-1)}>Go back</button>
 }
 
 const channelsTable = () => screen.getByRole("table", { name: "Channels in this network" })
@@ -78,6 +83,7 @@ describe("NetworkChannelsTable: filters", () => {
         await user.click(screen.getByRole("button", { name: /Clear all/ }))
         await tick(user, /^To/, /^well B/)
         expect(rows()).toEqual(["channel-row-0"])
+        expect(screen.getByTestId("location-search")).toHaveTextContent("chan.to=h_b")
         await tick(user, /^From/, /^well A/)
         await tick(user, /^Kind/, /^isomerization/)
         expect(rows()).toEqual(["channel-row-0"])
@@ -121,6 +127,33 @@ describe("NetworkChannelsTable: a link to a row the filters hide", () => {
         await waitFor(() => expect(document.getElementById("channel-row-0")).not.toBeNull())
         expect(rows()).toHaveLength(4)
         expect(screen.getByTestId("location-search")).not.toHaveTextContent("chan.kind")
+    })
+
+    it("announces the clearing with the row's name", async () => {
+        show("?chan.kind=association#channel-row-0")
+        await waitFor(() => expect(document.getElementById("channel-row-0")).not.toBeNull())
+        expect(await screen.findByText("Filters cleared to show channel 1")).toBeInTheDocument()
+    })
+
+    it("lets Back return to the filtered list from an in-page link, and does not clear the filters again", async () => {
+        const user = userEvent.setup()
+        render(
+            <MemoryRouter initialEntries={["/?chan.kind=association"]}>
+                <Link to={{ search: "?chan.kind=association", hash: "#channel-row-0" }}>Show channel 1</Link>
+                <BackButton />
+                <NetworkChannelsTable channels={CHANNELS} states={STATES} />
+                <LocationProbe />
+                <Announcer />
+            </MemoryRouter>,
+        )
+        expect(rows()).toEqual(["channel-row-2"])
+        await user.click(screen.getByRole("link", { name: "Show channel 1" }))
+        await waitFor(() => expect(rows()).toHaveLength(4))
+        await user.click(screen.getByRole("button", { name: "Go back" }))
+        await waitFor(() => expect(rows()).toEqual(["channel-row-2"]))
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        expect(rows()).toEqual(["channel-row-2"])
+        expect(screen.getByTestId("location-search")).toHaveTextContent("chan.kind=association")
     })
 
     it("leaves the filters alone for a link to a row they show", async () => {

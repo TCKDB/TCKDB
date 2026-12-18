@@ -1,4 +1,5 @@
 import { useId, useState } from "react"
+import { typeLabel } from "../domain/calculationTypeFormat"
 import { calculationWords } from "../domain/recordWords"
 import { baseLabel, inlineText, levelKey, levelLine, qualifiersOf } from "../domain/levelLabel"
 import { RecordLink } from "../components/RecordLink"
@@ -437,7 +438,7 @@ function FrequencyScaleFactorSection({ groups, available }: { groups: LevelOfThe
                                 caption={`Frequency scale factor provenance for ${deposited(group.value)?.value ?? group.value}`}
                                 label={`Frequency scale factor provenance for ${deposited(group.value)?.value ?? group.value} table`}
                                 nameOf={(item) => item.frequency_scale_factor_ref}
-                                listHeading={5}
+                                listHeading={3}
                             />
                         </Disclosure>
                     </div>
@@ -458,14 +459,14 @@ type UsageRow = LevelOfTheoryUsage & { position: number }
 
 const USAGE_COLUMNS = [
     nameColumn<UsageRow>("Calculation", (row) => <RecordLink kind="calculation" to={`/calculations/${row.calculation_ref}`} label={`${calculationWords(row.type)} ${row.position + 1}`} />),
-    wordsColumn<UsageRow>("Type", (row) => words(row.type), { kind: "enum", value: (row) => words(row.type) ?? "" }),
+    wordsColumn<UsageRow>("Type", (row) => typeLabel(row.type), { kind: "enum", value: (row) => typeLabel(row.type) }),
     wordsColumn<UsageRow>("Owner", (row) => (row.record_ref && row.record_type ? <OwnerRecord type={row.record_type} recordRef={row.record_ref} /> : "not recorded")),
 ]
 
 const USAGE_FACETS: readonly FacetDef<UsageRow>[] = [{
     id: "type", label: "Type", chipLabel: "Type",
     values: (row) => [row.type],
-    options: (rows) => listOptions(rows.map((row) => [row.type, words(row.type) ?? row.type] as const)),
+    options: (rows) => listOptions(rows.map((row) => [row.type, typeLabel(row.type)] as const)),
 }]
 
 function UsageSection({ rows, available, total }: { rows: LevelOfTheoryUsage[] | null; available: boolean; total: number }) {

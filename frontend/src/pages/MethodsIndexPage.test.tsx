@@ -69,9 +69,9 @@ describe("MethodsIndexPage: loads and renders the three provenance-vocabulary ta
         expect(lotLink).toHaveAttribute("href", "/methods/lot_one")
         const lotTable = screen.getByRole("table", { name: "Levels of theory" })
         expect(within(lotTable).getByText("416")).toBeVisible()
-        const softwareTable = await screen.findByRole("table", { name: "Software" })
+        const softwareTable = await screen.findByRole("table", { name: "Software used in this archive" })
         expect(within(softwareTable).getByText("Gaussian")).toBeVisible()
-        const workflowTable = await screen.findByRole("table", { name: "Workflow tool" })
+        const workflowTable = await screen.findByRole("table", { name: "Workflow tool used in this archive" })
         expect(within(workflowTable).getByText("ARC")).toBeVisible()
     })
 

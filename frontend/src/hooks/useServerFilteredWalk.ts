@@ -9,7 +9,7 @@ import { useWalked } from "./useWalked"
 export type ServerFilteredList<T> = {
     list: AllPages<T>
     /** Set while the list is the server's answer to the table's filters; the table says so. `total` is the whole list's. */
-    server?: { total: number }
+    server?: { total: number; localOnly: string[] }
     /** The ticked facets the server was not asked, which the table applies to the rows it holds. */
     keptLocal: string[]
 }
@@ -41,7 +41,7 @@ export function useServerFilteredWalk<T>({ ref, tableId, facets, unfiltered, row
     // An empty ref is "no second walk"; the wrapper answers it without a request.
     const walked = useWalked<AllPages<T> | null>(filteredRef ?? "", (walkRef, control) => (walkRef === "" ? Promise.resolve(null) : load(walkRef, control)))
     if (filteredRef !== null && walked.status === "ready" && walked.data) {
-        return { list: walked.data, server: { total: unfiltered.total }, keptLocal: asked?.keptLocal ?? [] }
+        return { list: walked.data, server: { total: unfiltered.total, localOnly: asked?.keptLocal ?? [] }, keptLocal: asked?.keptLocal ?? [] }
     }
     return { list: unfiltered, keptLocal: asked?.keptLocal ?? [] }
 }

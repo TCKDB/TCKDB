@@ -21,7 +21,7 @@ import { nameColumn, numberColumn } from "./table/plainColumns"
  * Bond/Value table; a component-keyed scheme (`bac_melius`, not yet
  * deposited anywhere) renders ONE table split into its own
  * `component_kind` groups (`atom_corr`/`bond_corr_length`/
- * `bond_corr_neighbor`/`mol_corr`), each its own `<h4>` sub-heading, since
+ * `bond_corr_neighbor`/`mol_corr`), each its own `<h3>` sub-heading, since
  * the four sub-types are not comparable rows of one flat table.
  *
  * Every row renders — never summarised, truncated, or paginated.
@@ -37,8 +37,18 @@ export function CorrectionSchemeTable({ corrections, units }: {
 
     return (
         <>
-            {atomRows.length > 0 && <ParamTable heading="Element" caption="Element correction parameters" rows={atomRows} unitLabel={unitLabel} />}
-            {bondRows.length > 0 && <ParamTable heading="Bond" caption="Bond correction parameters" rows={bondRows} unitLabel={unitLabel} />}
+            {atomRows.length > 0 && (
+                <div className="correction-component-group">
+                    <h3 className="t-heading-2">Element corrections</h3>
+                    <ParamTable heading="Element" caption="Element correction parameters" rows={atomRows} unitLabel={unitLabel} />
+                </div>
+            )}
+            {bondRows.length > 0 && (
+                <div className="correction-component-group">
+                    <h3 className="t-heading-2">Bond corrections</h3>
+                    <ParamTable heading="Bond" caption="Bond correction parameters" rows={bondRows} unitLabel={unitLabel} />
+                </div>
+            )}
             {componentRows.length > 0 && <ComponentParamTables rows={componentRows} unitLabel={unitLabel} />}
         </>
     )
@@ -71,7 +81,7 @@ function ParamTable({ heading, caption, rows, unitLabel }: { heading: string; ca
             caption={caption}
             label={`${caption} table`}
             nameOf={(row) => publicChemistryKey(row.target)}
-            listHeading={5}
+            listHeading={4}
         />
     )
 }
@@ -95,7 +105,7 @@ function ComponentParamTables({ rows, unitLabel }: { rows: CorrectionTerm[]; uni
         <>
             {[...byKind.entries()].map(([kind, kindRows]) => (
                 <div key={kind} className="correction-component-group">
-                    <h4 className="t-heading-2">{COMPONENT_KIND_LABELS[kind] ?? kind.replaceAll("_", " ")}</h4>
+                    <h3 className="t-heading-2">{COMPONENT_KIND_LABELS[kind] ?? kind.replaceAll("_", " ")}</h3>
                     <ParamTable heading="Target" caption={`${COMPONENT_KIND_LABELS[kind] ?? kind} correction parameters`} rows={kindRows} unitLabel={unitLabel} />
                 </div>
             ))}

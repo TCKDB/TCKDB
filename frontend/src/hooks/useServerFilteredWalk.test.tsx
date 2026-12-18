@@ -39,7 +39,15 @@ describe("useServerFilteredWalk", () => {
         await waitFor(() => expect(result.current.list.total).toBe(40))
         expect(load).toHaveBeenCalledTimes(1)
         expect(load.mock.calls[0][0]).toBe("spe_1?min_review_status=approved")
-        expect(result.current.server).toEqual({ total: 2000 })
+        expect(result.current.server).toEqual({ total: 2000, localOnly: [] })
+    })
+
+    it("names the filters the server was not asked, so the note can say they cover the loaded rows only", async () => {
+        const load = loader(async () => pages(false, 40))
+        const { result } = run(true, "?thermo.status=approved&thermo.version=1.0", load)
+        await waitFor(() => expect(result.current.list.total).toBe(40))
+        expect(result.current.server).toEqual({ total: 2000, localOnly: ["version"] })
+        expect(result.current.keptLocal).toEqual(["version"])
     })
 
     it("keeps the unfiltered rows, and claims no server search, until the answer is in or if it fails", async () => {

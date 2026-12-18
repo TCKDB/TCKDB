@@ -72,7 +72,7 @@ describe("a capped list with a filter the server can answer", () => {
     it("asks the server with the filter and says the filters search all the records there", async () => {
         const asked = serve()
         show("?thermo.status=approved")
-        expect(await screen.findByText("Filters below search all 10 records on the server.")).toBeInTheDocument()
+        expect(await screen.findByText("The filters above search all 10 records on the server.")).toBeInTheDocument()
         const filtered = asked.filter((url) => url.searchParams.get("min_review_status") === "approved")
         expect(filtered.length).toBeGreaterThan(0)
         expect(screen.getByText("t_ok")).toBeInTheDocument()

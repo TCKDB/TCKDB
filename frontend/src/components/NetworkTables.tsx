@@ -46,7 +46,8 @@ const STATE_FACETS: readonly FacetDef<NetworkState>[] = [{
 export function NetworkStatesTable({ states }: { states: NetworkState[] }) {
     // The map and the diagram link to a state row by `#state-row-<hash>`, even while the filters hide it.
     const ids = useMemo(() => new Set(states.map((state) => stateRowId(state.composition_hash))), [states])
-    useRevealLinkedRow("state", FACET_IDS.states, ids)
+    const names = useMemo(() => new Map(states.map((state) => [stateRowId(state.composition_hash), stateLabelOf(state)])), [states])
+    useRevealLinkedRow("state", FACET_IDS.states, ids, (id) => names.get(id) ?? "the state")
     return (
         <Disclosure summary="States" count={states.length} defaultOpen>
             <RecordTable<NetworkState>
@@ -69,10 +70,12 @@ export function NetworkStatesTable({ states }: { states: NetworkState[] }) {
 /** One channel with its position (the number a reader sees and a link names) and the words of its two ends. */
 type ChannelRow = { channel: NetworkChannel; index: number; from: string; to: string }
 
+const channelName = (index: number): string => `Channel ${index + 1}`
+
 const rateText = (row: ChannelRow): string => (row.channel.has_kinetics ? "deposited" : "not deposited")
 
 const CHANNEL_COLUMNS = [
-    nameColumn<ChannelRow>("Channel", (row) => <code className="data">{row.index + 1}</code>, { value: (row) => row.index }),
+    nameColumn<ChannelRow>("Channel", (row) => channelName(row.index), { value: (row) => row.index }),
     wordsColumn<ChannelRow>("Kind", (row) => <span className="value-pill">{row.channel.kind}</span>, { kind: "enum", value: (row) => row.channel.kind }),
     wordsColumn<ChannelRow>("Mechanism", (row) => row.channel.mechanism, { kind: "enum", value: (row) => row.channel.mechanism }),
     wordsColumn<ChannelRow>("From", (row) => row.from, { kind: "enum", value: (row) => row.from }),
@@ -84,17 +87,20 @@ const CHANNEL_COLUMNS = [
     ), { kind: "enum", value: rateText }),
 ]
 
-const channelFacet = (id: string, label: string, text: (row: ChannelRow) => string): FacetDef<ChannelRow> => ({
+/** A facet over a channel's words; `token` is what the URL holds (the words themselves unless a ref is given). */
+const channelFacet = (
+    id: string, label: string, text: (row: ChannelRow) => string, token: (row: ChannelRow) => string = text,
+): FacetDef<ChannelRow> => ({
     id, label, chipLabel: label,
-    values: (row) => [text(row)],
-    options: (rows) => listOptions(rows.map((row) => [text(row), text(row)] as const)),
+    values: (row) => [token(row)],
+    options: (rows) => listOptions(rows.map((row) => [token(row), text(row)] as const)),
 })
 
 const CHANNEL_FACETS: readonly FacetDef<ChannelRow>[] = [
     channelFacet("kind", "Kind", (row) => row.channel.kind),
     channelFacet("mechanism", "Mechanism", (row) => row.channel.mechanism),
-    channelFacet("from", "From", (row) => row.from),
-    channelFacet("to", "To", (row) => row.to),
+    channelFacet("from", "From", (row) => row.from, (row) => row.channel.source_state_composition_hash),
+    channelFacet("to", "To", (row) => row.to, (row) => row.channel.sink_state_composition_hash),
     channelFacet("rate", "Rate", rateText),
 ]
 
@@ -109,7 +115,10 @@ export function NetworkChannelsTable({ channels, states }: { channels: NetworkCh
     }, [channels, states])
     // The map, the diagram and the heatmap link to a channel row by `#channel-row-<n>`, even while the filters hide it.
     const ids = useMemo(() => new Set(rows.map((row) => channelRowId(row.index))), [rows])
-    useRevealLinkedRow("chan", FACET_IDS.channels, ids)
+    useRevealLinkedRow("chan", FACET_IDS.channels, ids, (id) => {
+        const row = rows.find((candidate) => channelRowId(candidate.index) === id)
+        return row ? channelName(row.index).toLowerCase() : "the channel"
+    })
     return (
         <Disclosure summary="Channels" count={channels.length} defaultOpen>
             <RecordTable<ChannelRow>
@@ -122,7 +131,7 @@ export function NetworkChannelsTable({ channels, states }: { channels: NetworkCh
                 tableId="chan"
                 tableDomId={CHANNELS_TABLE_ID}
                 complete
-                nameOf={(row) => `channel ${row.index + 1}`}
+                nameOf={(row) => channelName(row.index).toLowerCase()}
                 listHeading={4}
             />
         </Disclosure>

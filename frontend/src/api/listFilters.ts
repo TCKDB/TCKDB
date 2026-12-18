@@ -32,5 +32,11 @@ export function applyServerFilters(query: URLSearchParams, filters: ServerFilter
 export const FILTERS_OF_PROVENANCE_LISTS: ReadonlySet<string> = new Set(["level_of_theory_ref", "software", "workflow_tool", "min_review_status"])
 /** What the statmech search takes: no level. */
 export const FILTERS_OF_STATMECH_SEARCH: ReadonlySet<string> = new Set(["software", "workflow_tool", "min_review_status"])
-/** What a species entry's own statmech and transport lists take: only the floor. */
+/** What a species entry's own transport list (and its own statmech endpoint) takes: only the floor. */
 export const FILTERS_OF_ENTRY_LISTS: ReadonlySet<string> = new Set(["min_review_status"])
+/**
+ * What a table over a species entry's statmech list may ask for. The entry's own endpoint takes only the floor, but
+ * `loadEntryStatmech` reads the statmech search, with the entry as a filter, when it is sent a program or a workflow
+ * tool; so the table passes this set, the same as the search takes.
+ */
+export const FILTERS_OF_ENTRY_STATMECH: ReadonlySet<string> = FILTERS_OF_STATMECH_SEARCH

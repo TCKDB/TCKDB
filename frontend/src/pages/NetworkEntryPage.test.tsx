@@ -367,7 +367,7 @@ describe("NetworkEntryPage -- channel_key never reaches the DOM", () => {
         await screen.findByRole("heading", { name: "Pressure-dependent network" })
         const channelCells = cellsUnder(screen.getByRole("table", { name: "Channels in this network" }), "Channel")
         expect(channelCells.length).toBeGreaterThan(0)
-        expect(channelCells.every((cell) => /^\d+$/.test(cell ?? ""))).toBe(true)
+        expect(channelCells.every((cell) => /^Channel \d+$/.test(cell ?? ""))).toBe(true)
         expect(container.innerHTML).not.toContain("channel_1")
     })
 })

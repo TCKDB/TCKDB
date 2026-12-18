@@ -43,6 +43,14 @@ const NO_UNITS: readonly UnitChoice[] = []
 const NOT_RANKED_NOTE = "Groups follow the order their first record has in the archive's list. The order is not a ranking."
 const BOUND_NOTE = "Records that do not state a value for a filtered column are hidden."
 
+/** What a capped list says of its filters: the ones above search the server's records, bar those only the loaded rows can answer. */
+function serverNote<R>(server: { total: number; localOnly?: readonly string[] }, facets: readonly FacetDef<R>[]): string {
+    const total = server.total.toLocaleString("en-US")
+    const local = (server.localOnly ?? []).map((id) => facets.find((facet) => facet.id === id)?.label ?? id)
+    if (local.length === 0) return `The filters above search all ${total} records on the server.`
+    return `The filters above search the ${total} records on the server, except ${local.join(", ")}, which apply only to the records loaded.`
+}
+
 /**
  * The one table of the archive's record lists: a native table in a focusable scroll box, with a sticky header and
  * record column, sort buttons and, when it has an id, filters above it whose state lives in the URL. With `views` it
@@ -91,8 +99,8 @@ export function RecordTable<R>({
     listHeading?: 3 | 4 | 5
     /** The id of the `<table>` (of the list of records on a phone), for a link or a description that points at it. */
     tableDomId?: string
-    /** The list is cut short of this many records; its filters were sent to the server and search all of them. */
-    server?: { total: number }
+    /** The list is cut short of this many records; its filters were sent to the server and search all of them, except the facets in `localOnly` (ids), which apply to the loaded rows only. */
+    server?: { total: number; localOnly?: readonly string[] }
 }) {
     const domId = useId()
     const boxRef = useRef<HTMLDivElement | null>(null)
@@ -596,7 +604,7 @@ export function RecordTable<R>({
                 </div>
             )}
             {interactive && server && (
-                <p className="note record-table-server">Filters below search all {server.total.toLocaleString("en-US")} records on the server.</p>
+                <p className="note record-table-server">{serverNote(server, activeFacets)}</p>
             )}
             {compact && legend && shownRows.length > 0 && <p className="note record-table-legend">{legend(shownRows)}</p>}
             {grouping && <p className="note record-table-group-note">{NOT_RANKED_NOTE}</p>}
