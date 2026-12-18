@@ -18,6 +18,9 @@ const pages = (capped: boolean, total = capped ? 2000 : 3): AllPages<FilterableR
 const ALL = new Set(["level_of_theory_ref", "software", "workflow_tool", "min_review_status"])
 const FACETS = ["status", "level", "program", "fitting", "tool", "version"]
 
+type Load = (ref: string, control: WalkControl) => Promise<AllPages<FilterableRow>>
+const loader = (answer: () => Promise<AllPages<FilterableRow>>) => vi.fn<Load>(answer)
+
 function wrapper(search: string) {
     return ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={[`/${search}`]}>{children}</MemoryRouter>
 }
@@ -31,7 +34,7 @@ function run(capped: boolean, search: string, load: (ref: string, control: WalkC
 
 describe("useServerFilteredWalk", () => {
     it("walks the list again with the filters when the first walk was capped", async () => {
-        const load = vi.fn(async (_ref: string, _control: WalkControl) => pages(false, 40))
+        const load = loader(async () => pages(false, 40))
         const { result } = run(true, "?thermo.status=approved", load)
         await waitFor(() => expect(result.current.list.total).toBe(40))
         expect(load).toHaveBeenCalledTimes(1)
@@ -40,7 +43,7 @@ describe("useServerFilteredWalk", () => {
     })
 
     it("keeps the unfiltered rows, and claims no server search, until the answer is in or if it fails", async () => {
-        const load = vi.fn(async (_ref: string, _control: WalkControl): Promise<AllPages<FilterableRow>> => { throw new Error("down") })
+        const load = loader(async () => { throw new Error("down") })
         const { result } = run(true, "?thermo.status=approved", load)
         await waitFor(() => expect(load).toHaveBeenCalledTimes(1))
         expect(result.current.server).toBeUndefined()
@@ -48,7 +51,7 @@ describe("useServerFilteredWalk", () => {
     })
 
     it("asks nothing more when the list came whole, and offers no note", () => {
-        const load = vi.fn(async (_ref: string, _control: WalkControl) => pages(false))
+        const load = loader(async () => pages(false))
         const { result } = run(false, "?thermo.status=approved", load)
         expect(load).not.toHaveBeenCalled()
         expect(result.current.server).toBeUndefined()
@@ -56,7 +59,7 @@ describe("useServerFilteredWalk", () => {
     })
 
     it("asks nothing more when no filter can be sent, and offers no note", () => {
-        const load = vi.fn(async (_ref: string, _control: WalkControl) => pages(false))
+        const load = loader(async () => pages(false))
         const { result } = run(true, "?thermo.status=not_reviewed", load)
         expect(load).not.toHaveBeenCalled()
         expect(result.current.server).toBeUndefined()
@@ -64,7 +67,7 @@ describe("useServerFilteredWalk", () => {
     })
 
     it("asks nothing more when nothing is filtered", () => {
-        const load = vi.fn(async (_ref: string, _control: WalkControl) => pages(false))
+        const load = loader(async () => pages(false))
         run(true, "", load)
         expect(load).not.toHaveBeenCalled()
     })
