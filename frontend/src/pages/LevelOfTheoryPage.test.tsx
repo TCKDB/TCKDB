@@ -572,3 +572,49 @@ describe("LevelOfTheoryPage: wording, links and counts", () => {
         expect(screen.getAllByRole("link", { name: "82 entries" })[0]).toHaveAttribute("href", expect.stringContaining("#ecs-usage-heading"))
     })
 })
+
+describe("LevelOfTheoryPage: its tables are the shared record table", () => {
+    const usage = [
+        { calculation_ref: "calc_u1", endpoint: "x", type: "opt" },
+        { calculation_ref: "calc_u2", endpoint: "x", type: "opt" },
+        { calculation_ref: "calc_u3", endpoint: "x", type: "sp" },
+    ]
+    const serve = (record: Record<string, unknown>) => server.use(http.get("/api/v1/scientific/level-of-theories/lot_b3lyp", () => HttpResponse.json(mockResponse(record))))
+    const whole = () => {
+        const record = baseRecord({ used_by: usage })
+        return { ...record, evidence_summary: { ...record.evidence_summary, calculation_usage_count: 3 } }
+    }
+
+    it("filters the observed software and workflow tools by kind", async () => {
+        serve(baseRecord())
+        const user = userEvent.setup()
+        page()
+        const table = await screen.findByRole("table", { name: "Software and workflow tools observed at this level of theory" })
+        expect(within(table).getByText("Gaussian")).toBeVisible()
+        expect(within(table).getByText("ARC")).toBeVisible()
+        await user.click(screen.getAllByRole("button", { name: /^Kind/ })[0])
+        await user.click(screen.getByRole("checkbox", { name: /^Workflow tool/ }))
+        expect(within(table).queryByText("Gaussian")).toBeNull()
+        expect(within(table).getByText("ARC")).toBeVisible()
+        expect(screen.getByText("Showing 1 of 2 records")).toBeInTheDocument()
+    })
+
+    it("offers a type filter on the calculations when the list is whole", async () => {
+        serve(whole())
+        const user = userEvent.setup()
+        page()
+        const table = await screen.findByRole("table", { name: "Calculations at this level of theory" })
+        expect(within(table).getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/calculations/"))).toHaveLength(3)
+        await user.click(screen.getAllByRole("button", { name: /^Type/ })[0])
+        await user.click(screen.getByRole("checkbox", { name: /^sp/ }))
+        expect(within(table).getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/calculations/"))).toHaveLength(1)
+    })
+
+    it("offers no filter on a list of calculations shorter than the level's own total", async () => {
+        serve(baseRecord({ used_by: usage }))
+        page()
+        await screen.findByRole("table", { name: "Calculations at this level of theory" })
+        expect(screen.queryByRole("button", { name: /^Type/ })).toBeNull()
+    })
+})
+
