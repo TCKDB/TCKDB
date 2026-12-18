@@ -1,11 +1,12 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { resetAllRequestCaches } from "../api/requestCache"
 import { expectNoAxeViolations } from "../test/axe"
+import { LocationProbe } from "../test/LocationProbe"
 import { EntryNumbers } from "./EntryNumbers"
 import "../design-system.css"
 
@@ -51,10 +52,11 @@ function serve(records: { thermo: unknown[]; statmech: unknown[] }) {
 const THERMO = [thermo("thm_a", 100, "ccsdt"), thermo("thm_b", 110, "mp2"), thermo("thm_c", 120, "ccsd")]
 const STATMECH = [statmech("stm_a", 2), statmech("stm_b", 6)]
 
-function page(extra: { speciesRef?: string; compact?: boolean } = { speciesRef }) {
+function page(extra: { speciesRef?: string; compact?: boolean } = { speciesRef }, at = "/") {
     return render(
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[at]}>
             <EntryNumbers entryRef={entryRef} entryPath={`/species-entries/${entryRef}`} conformerQuery="" conformers={[]} {...extra} />
+            <LocationProbe />
         </MemoryRouter>,
     )
 }
@@ -87,7 +89,7 @@ describe("the select column and tray on the entry page", () => {
         expect(within(tray).queryByRole("link")).toBeNull()
         await user.click(screen.getByRole("checkbox", { name: "Select Thermo record 1 to compare" }))
         expect(tray).toHaveTextContent("2 selected: Thermo records 3 and 1")
-        expect(within(tray).getByRole("link", { name: "Compare 2 thermo records" })).toHaveAttribute("href", `/species/${speciesRef}/compare?kind=thermo&ids=thm_c%2Cthm_a`)
+        expect(within(tray).getByRole("link", { name: "Compare 2 thermo records" })).toHaveAttribute("href", `/species/${speciesRef}/compare?kind=thermo&ids=thm_c,thm_a`)
     })
 
     it("offers a link per kind that has two ticked records", async () => {
@@ -142,5 +144,74 @@ describe("the select column and tray on the entry page", () => {
         await user.click(await box("Select Thermo record 1 to compare"))
         await user.click(screen.getByRole("checkbox", { name: "Select Thermo record 2 to compare" }))
         await expectNoAxeViolations(container)
+    })
+
+    it("keeps the ticks in the address, beside the table's own keys, so Back and a reload bring them back", async () => {
+        const user = userEvent.setup()
+        serve({ thermo: THERMO, statmech: STATMECH })
+        page({ speciesRef }, "/?selection=default&conformer=cgr_1")
+        await user.click(await box("Select Thermo record 3 to compare"))
+        await user.click(screen.getByRole("checkbox", { name: "Select Thermo record 1 to compare" }))
+        const params = new URLSearchParams(screen.getByTestId("location-search").textContent ?? "")
+        expect(params.get("pick.thermo")).toBe("thm_c,thm_a")
+        expect(params.get("selection")).toBe("default")
+        expect(params.get("conformer")).toBe("cgr_1")
+        expect(screen.getByTestId("location-search").textContent).toContain("pick.thermo=thm_c,thm_a")
+    })
+
+    it("opens with the records named in the address already ticked and the tray showing, ignoring a ref this entry does not list", async () => {
+        serve({ thermo: THERMO, statmech: STATMECH })
+        page({ speciesRef }, "/?pick.thermo=thm_c,thm_nope,thm_a&pick.statmech=stm_b")
+        await box("Select Thermo record 3 to compare")
+        expect(screen.getByRole("checkbox", { name: "Select Thermo record 3 to compare" })).toBeChecked()
+        expect(screen.getByRole("checkbox", { name: "Select Thermo record 1 to compare" })).toBeChecked()
+        expect(screen.getByRole("checkbox", { name: "Select Thermo record 2 to compare" })).not.toBeChecked()
+        expect(screen.getByRole("checkbox", { name: "Select Statmech record 2 to compare" })).toBeChecked()
+        const tray = screen.getByRole("region", { name: "Records chosen for comparison" })
+        expect(tray).toHaveTextContent("3 selected: Thermo records 3 and 1 · Statmech record 2")
+        expect(within(tray).getByRole("link", { name: "Compare 2 thermo records" })).toHaveAttribute("href", `/species/${speciesRef}/compare?kind=thermo&ids=thm_c,thm_a`)
+    })
+
+    it("removes the ticks from the address on Clear and moves focus to the section's heading", async () => {
+        const user = userEvent.setup()
+        serve({ thermo: THERMO, statmech: STATMECH })
+        page({ speciesRef }, "/?pick.thermo=thm_a")
+        await box("Select Thermo record 1 to compare")
+        await user.click(screen.getByRole("button", { name: "Clear" }))
+        expect(screen.getByTestId("location-search").textContent).toBe("")
+        expect(screen.getByRole("heading", { name: "Numbers for this entry" })).toHaveFocus()
+    })
+
+    it("announces the tray through a status line that is there before anything is ticked", async () => {
+        const user = userEvent.setup()
+        serve({ thermo: THERMO, statmech: STATMECH })
+        page()
+        await box("Select Thermo record 1 to compare")
+        const status = screen.getAllByRole("status").find((node) => node.className.includes("compare-visually-hidden"))
+        expect(status).toBeDefined()
+        expect(status).toHaveTextContent("")
+        await user.click(screen.getByRole("checkbox", { name: "Select Thermo record 1 to compare" }))
+        expect(status).toHaveTextContent("1 selected: Thermo record 1")
+    })
+
+    it("scrolls a control that takes focus under the tray up clear of it, and leaves one above it alone", async () => {
+        const user = userEvent.setup()
+        serve({ thermo: THERMO, statmech: STATMECH })
+        page()
+        await user.click(await box("Select Thermo record 1 to compare"))
+        const tray = screen.getByRole("region", { name: "Records chosen for comparison" })
+        const at = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 10, width: 10, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+        tray.getBoundingClientRect = () => at(800, 880)
+        const scrollBy = vi.fn()
+        window.scrollBy = scrollBy as unknown as typeof window.scrollBy
+        const target = screen.getByRole("checkbox", { name: "Select Thermo record 2 to compare" })
+        target.getBoundingClientRect = () => at(820, 840)
+        target.focus()
+        expect(scrollBy).toHaveBeenCalledWith({ top: 48, behavior: "instant" })
+        scrollBy.mockClear()
+        target.blur()
+        target.getBoundingClientRect = () => at(400, 420)
+        target.focus()
+        expect(scrollBy).not.toHaveBeenCalled()
     })
 })

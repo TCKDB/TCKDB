@@ -16,14 +16,16 @@ export function ReferenceControl({ columns, reference, onChange }: {
     return (
         <fieldset className="compare-reference">
             <legend>Differences relative to</legend>
-            <label className="compare-reference-option">
-                <input type="radio" name={name} checked={reference === null} onChange={() => onChange(null)} /> (none)
-            </label>
-            {columns.map(({ letter }) => (
-                <label key={letter} className="compare-reference-option">
-                    <input type="radio" name={name} checked={reference === letter} onChange={() => onChange(letter)} /> {letter}
+            <div className="compare-reference-options">
+                <label className="compare-reference-option">
+                    <input type="radio" name={name} checked={reference === null} onChange={() => onChange(null)} /> (none)
                 </label>
-            ))}
+                {columns.map(({ letter }) => (
+                    <label key={letter} className="compare-reference-option">
+                        <input type="radio" name={name} checked={reference === letter} onChange={() => onChange(letter)} /> {letter}
+                    </label>
+                ))}
+            </div>
             <p className="note compare-reference-note">
                 Differences are plain arithmetic between deposited values. Picking a reference does not make it the better record.
             </p>

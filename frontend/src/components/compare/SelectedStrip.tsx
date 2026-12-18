@@ -30,7 +30,7 @@ export function SelectedStrip({ columns, implicit, onRemove }: {
     columns: readonly LetteredColumn[]
     /** Nothing was picked: every record of a short list is shown, lettered in the archive's order. */
     implicit: boolean
-    onRemove: (ref: string) => void
+    onRemove: (ref: string, index: number) => void
 }) {
     const summaries = columns.map((entry) => entry.column.row.method)
     const inline = inlineForSummaries(summaries)
@@ -38,7 +38,7 @@ export function SelectedStrip({ columns, implicit, onRemove }: {
     return (
         <div className="compare-strip">
             <ul className="compare-strip-list" aria-label="Records being compared">
-                {columns.map((entry) => {
+                {columns.map((entry, index) => {
                     const { column, letter } = entry
                     const programs = programLine(column.row.method, label)
                     const { to } = valueRecordLinks({ ...column.row, entryRef: column.entryRef })
@@ -53,7 +53,7 @@ export function SelectedStrip({ columns, implicit, onRemove }: {
                             <LicenceLabel license={column.row.license} />
                             {to && <Link className="compare-strip-link" to={to} aria-label={`Open record ${letter}`}>Open record</Link>}
                             {!implicit && (
-                                <button type="button" className="compare-strip-remove" aria-label={`Remove ${letter} from the comparison`} onClick={() => onRemove(column.ref)}>
+                                <button type="button" className="compare-strip-remove" aria-label={`Remove ${letter} from the comparison`} onClick={() => onRemove(column.ref, index)}>
                                     <span aria-hidden="true">✕</span>
                                 </button>
                             )}

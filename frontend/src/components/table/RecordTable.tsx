@@ -41,6 +41,8 @@ export type TableView = { unit: string }
 export type RecordSelection<R> = {
     selected: ReadonlySet<string>
     onToggle: (rowId: string, on: boolean) => void
+    /** Ticks or unticks every record of a row of identical records at once; falls back to `onToggle` for each. */
+    onToggleMany?: (rowIds: string[], on: boolean) => void
     /** The record's name, for its checkbox: "Select <name> to compare". */
     label: (row: R) => string
     /** No more than this many may be ticked; the unticked boxes are disabled and a note says so. */
@@ -387,19 +389,29 @@ export function RecordTable<R>({
     }
 
     const atLimit = selection?.limit !== undefined && selection.selected.size >= selection.limit
-    const selectBox = selection ? (id: string, name: string) => {
-        const ticked = selection.selected.has(id)
+    /** One box for one record, or for a row of identical records: ticked when every one is, half-ticked when only some are. */
+    const selectBox = selection ? (ids: string[], name: string) => {
+        const have = ids.filter((id) => selection.selected.has(id))
+        const ticked = have.length === ids.length
+        const room = selection.limit === undefined || selection.selected.size + ids.length - have.length <= selection.limit
         return (
             <input
                 type="checkbox"
                 className="record-table-pick"
                 aria-label={`Select ${name} to compare`}
                 checked={ticked}
-                disabled={atLimit && !ticked}
-                onChange={(event) => selection.onToggle(id, event.target.checked)}
+                ref={(box) => { if (box) box.indeterminate = have.length > 0 && !ticked }}
+                disabled={!ticked && !room}
+                onChange={(event) => {
+                    if (selection.onToggleMany) selection.onToggleMany(ids, event.target.checked)
+                    else for (const id of ids) selection.onToggle(id, event.target.checked)
+                }}
             />
         )
     } : undefined
+    const rowIds = new Set(rows.map(rowId))
+    const shownIds = new Set(shownRows.map(rowId))
+    const hiddenTicked = selection ? [...selection.selected].filter((id) => rowIds.has(id) && !shownIds.has(id)).length : 0
     const identicalName = (members: readonly R[], names: string | undefined) => `${names ?? `${members.length} identical records`} (identical)`
     /** A header cell's content with the record's checkbox before it. */
     const withSelect = (box: ReactNode, content: ReactNode) => (box ? <div className="record-table-record-cell">{box}<div>{content}</div></div> : content)
@@ -460,7 +472,7 @@ export function RecordTable<R>({
             <Fragment key={id}>
                 <tr id={id} className={member ? "record-table-member" : undefined}>
                     {visible.map((column) => (column.rowHeader
-                        ? <th scope="row" key={column.id} className="record-table-sticky">{withSelect(selectBox?.(id, selection?.label(row) ?? id), column.cell(row, context))}</th>
+                        ? <th scope="row" key={column.id} className="record-table-sticky">{withSelect(selectBox?.([id], selection?.label(row) ?? id), column.cell(row, context))}</th>
                         : dataCell(column, row, context)))}
                 </tr>
                 {detailRow(id, row, [])}
@@ -480,7 +492,7 @@ export function RecordTable<R>({
                     {visible.map((column) => (column.rowHeader
                         ? (
                             <th scope="row" key={column.id} className="record-table-sticky">
-                                {withSelect(selectBox?.(key, identicalName(members, text?.names)), (
+                                {withSelect(selectBox?.(members.map(rowId), identicalName(members, text?.names)), (
                                     <>
                                         <button
                                             type="button"
@@ -628,6 +640,7 @@ export function RecordTable<R>({
             {compact && legend && shownRows.length > 0 && <p className="note record-table-legend">{legend(shownRows)}</p>}
             {grouping && <p className="note record-table-group-note">{NOT_RANKED_NOTE}</p>}
             {selection && atLimit && <p className="note">{selection.selected.size} selected, the most a comparison holds.</p>}
+            {hiddenTicked > 0 && <p className="note">{hiddenTicked} selected {hiddenTicked === 1 ? "record is" : "records are"} hidden by the filter.</p>}
             {sortText && (
                 <p className="note record-table-sorted">
                     {sortText}{" "}

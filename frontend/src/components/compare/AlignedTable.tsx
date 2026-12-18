@@ -80,7 +80,7 @@ export function AlignedTable({ kind, columns, reference, label }: {
                 <ul className="compare-guards">
                     {guards.flatMap((reason, index) => (reason ? [(
                         <li key={columns[index].letter}>
-                            {columns[index].letter} and {columns[resolvedReference].letter}: {reason}; no differences are formed for {columns[index].letter}.
+                            {columns[index].letter} ({reason.other}) and {columns[resolvedReference].letter}, the reference ({reason.reference}): different {reason.name}; no differences are formed for {columns[index].letter}.
                         </li>
                     )] : []))}
                 </ul>

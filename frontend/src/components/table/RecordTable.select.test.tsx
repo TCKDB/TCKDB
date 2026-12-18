@@ -41,13 +41,13 @@ function record(ref: string, h: number, energy: LevelOfTheory): ThermoRecord {
 // t1 and t2 are identical records; t3 differs.
 const RECORDS = [record("t1", 10, E1), record("t2", 10, E1), record("t3", -5, E2)]
 
-type Select = { selected: ReadonlySet<string>; onToggle: (ref: string, on: boolean) => void; limit?: number }
+type Select = { selected: ReadonlySet<string>; onToggle: (ref: string, on: boolean) => void; onToggleMany?: (refs: string[], on: boolean) => void; limit?: number }
 
-function show({ narrow = false, selection, tableId = true }: { narrow?: boolean; selection?: Select; tableId?: boolean } = {}) {
+function show({ narrow = false, selection, tableId = true, at = "/" }: { narrow?: boolean; selection?: Select; tableId?: boolean; at?: string } = {}) {
     matchWidth(narrow)
     const rows = RECORDS.map(thermoRow)
     return render(
-        <MemoryRouter initialEntries={["/"]}>
+        <MemoryRouter initialEntries={[at]}>
             <NumbersTable
                 rows={rows} caption="Values" label="Values table" groupLabels={new Map()}
                 hrefs={() => ({ to: null, entryPath: null })}
@@ -89,14 +89,39 @@ describe("the select column of a record table", () => {
         expect(screen.getByRole("checkbox", { name: "Select Thermo record 3 to compare" })).toBeChecked()
     })
 
-    it("gives a collapsed row of identical records one checkbox that says which records it stands for, and selects the first", async () => {
+    it("gives a collapsed row of identical records one checkbox that says which records it stands for, and ticks every one of them", async () => {
+        const user = userEvent.setup()
+        const onToggleMany = vi.fn()
+        show({ selection: noSelection({ onToggleMany }) })
+        const box = screen.getByRole("checkbox", { name: "Select Thermo records 1 and 2 (identical) to compare" })
+        await user.click(box)
+        expect(onToggleMany).toHaveBeenCalledWith(["t1", "t2"], true)
+        expect(screen.getAllByRole("checkbox", { name: /^Select/ })).toHaveLength(2)
+    })
+
+    it("ticks each member through onToggle when no bulk callback is given", async () => {
         const user = userEvent.setup()
         const onToggle = vi.fn()
         show({ selection: noSelection({ onToggle }) })
+        await user.click(screen.getByRole("checkbox", { name: "Select Thermo records 1 and 2 (identical) to compare" }))
+        expect(onToggle.mock.calls).toEqual([["t1", true], ["t2", true]])
+    })
+
+    it("unticks every member of a ticked collapsed row", async () => {
+        const user = userEvent.setup()
+        const onToggleMany = vi.fn()
+        show({ selection: noSelection({ onToggleMany, selected: new Set(["t1", "t2"]) }) })
         const box = screen.getByRole("checkbox", { name: "Select Thermo records 1 and 2 (identical) to compare" })
+        expect(box).toBeChecked()
         await user.click(box)
-        expect(onToggle).toHaveBeenCalledWith("t1", true)
-        expect(screen.getAllByRole("checkbox", { name: /^Select/ })).toHaveLength(2)
+        expect(onToggleMany).toHaveBeenCalledWith(["t1", "t2"], false)
+    })
+
+    it("shows a collapsed row as half-ticked when only some of its records are selected", () => {
+        show({ selection: noSelection({ selected: new Set(["t2"]) }) })
+        const box = screen.getByRole("checkbox", { name: "Select Thermo records 1 and 2 (identical) to compare" }) as HTMLInputElement
+        expect(box.checked).toBe(false)
+        expect(box.indeterminate).toBe(true)
     })
 
     it("gives the opened members of an identical row a checkbox each", async () => {
@@ -108,9 +133,10 @@ describe("the select column of a record table", () => {
     })
 
     it("disables the unticked boxes at the limit and says why, leaving the ticked ones free to untick", () => {
-        show({ selection: noSelection({ selected: new Set(["t1", "t3"]), limit: 2 }) })
+        show({ selection: noSelection({ selected: new Set(["t1", "t2"]), limit: 2 }) })
+        expect(screen.getByRole("checkbox", { name: "Select Thermo records 1 and 2 (identical) to compare" })).toBeEnabled()
         expect(screen.getByRole("checkbox", { name: "Select Thermo records 1 and 2 (identical) to compare" })).toBeChecked()
-        expect(screen.getByRole("checkbox", { name: "Select Thermo record 3 to compare" })).toBeEnabled()
+        expect(screen.getByRole("checkbox", { name: "Select Thermo record 3 to compare" })).toBeDisabled()
         expect(screen.getByText("2 selected, the most a comparison holds.")).toBeVisible()
     })
 
@@ -118,6 +144,15 @@ describe("the select column of a record table", () => {
         show({ selection: noSelection({ selected: new Set(["t3"]), limit: 1 }) })
         expect(screen.getByRole("checkbox", { name: "Select Thermo records 1 and 2 (identical) to compare" })).toBeDisabled()
         expect(screen.getByRole("checkbox", { name: "Select Thermo record 3 to compare" })).toBeEnabled()
+    })
+
+    it("says how many selected records a filter hides, and nothing when none is hidden", () => {
+        show({ selection: noSelection({ selected: new Set(["t1", "t2"]) }), at: "/?thermo.level=lot_e2.energy" })
+        expect(screen.queryAllByRole("checkbox", { name: /^Select Thermo records? 1/ })).toHaveLength(0)
+        expect(screen.getByText("2 selected records are hidden by the filter.")).toBeVisible()
+        cleanup()
+        show({ selection: noSelection({ selected: new Set(["t1", "t2"]) }) })
+        expect(screen.queryByText(/selected records? (is|are) hidden by the filter/)).toBeNull()
     })
 
     it("adds no column to the Columns menu and nothing to the URL", async () => {
@@ -143,12 +178,12 @@ describe("the select checkbox of the phone list", () => {
         expect(heading.parentElement).toBe(box.parentElement)
     })
 
-    it("gives the collapsed identical article one box, and calls back with the first member", async () => {
+    it("gives the collapsed identical article one box, and calls back with every member", async () => {
         const user = userEvent.setup()
-        const onToggle = vi.fn()
-        show({ narrow: true, selection: noSelection({ onToggle }) })
+        const onToggleMany = vi.fn()
+        show({ narrow: true, selection: noSelection({ onToggleMany }) })
         await user.click(screen.getByRole("checkbox", { name: "Select Thermo records 1 and 2 (identical) to compare" }))
-        expect(onToggle).toHaveBeenCalledWith("t1", true)
+        expect(onToggleMany).toHaveBeenCalledWith(["t1", "t2"], true)
     })
 
     it("draws no checkbox without a selection", () => {

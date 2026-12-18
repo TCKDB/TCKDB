@@ -164,6 +164,19 @@ function full(ref: string, h: number | null, extra: Record<string, unknown> = {}
     }))
 }
 
+describe("sentence-valued statmech rows", () => {
+    it("wrap their cells, so a long treatment never pushes the next column off a phone", () => {
+        const columns = [0, 1].map((index) => {
+            const row = statmechRow({ statmech: { statmech_ref: `s${index}`, statmech_treatment: "rrho_1d_hr", rigid_rotor_kind: "asymmetric_top", point_group: "C2v", review: { status: "approved" } } } as never)
+            return { key: `s${index}`, kind: "statmech" as const, ref: `s${index}`, entryRef: null, row, thermo: null }
+        })
+        const rows = alignedRows("statmech", columns)
+        const wrapped = rows.filter((row) => row.wrap).map((row) => row.label)
+        expect(wrapped).toEqual(expect.arrayContaining(["Treatment", "Rigid-rotor kind"]))
+        expect(rows.find((row) => row.label === "Point group")?.wrap).toBeUndefined()
+    })
+})
+
 describe("lettered", () => {
     const columns = ["a", "b", "c", "d"].map((ref) => column(record(ref, [])))
 
@@ -171,14 +184,19 @@ describe("lettered", () => {
         expect(lettered(columns, ["c", "a"]).map((entry) => [entry.letter, entry.column.ref])).toEqual([["A", "c"], ["B", "a"]])
     })
 
+    it("picks nothing from an emptied selection, where a selection never touched compares a short list whole", () => {
+        expect(lettered(columns, [])).toEqual([])
+        expect(lettered(columns, null)).toHaveLength(4)
+    })
+
     it("skips an id no record has", () => {
         expect(lettered(columns, ["zz", "b"]).map((entry) => [entry.letter, entry.column.ref])).toEqual([["A", "b"]])
     })
 
     it("compares a short list whole, in the archive's order, when nothing was picked, and waits for a pick on a long one", () => {
-        expect(lettered(columns, []).map((entry) => entry.column.ref)).toEqual(["a", "b", "c", "d"])
+        expect(lettered(columns, null).map((entry) => entry.column.ref)).toEqual(["a", "b", "c", "d"])
         const long = Array.from({ length: 7 }, (_unused, index) => column(record(`r${index}`, [])))
-        expect(lettered(long, [])).toEqual([])
+        expect(lettered(long, null)).toEqual([])
     })
 })
 
@@ -197,6 +215,19 @@ describe("differences against a reference the reader chose", () => {
         expect(grid[h].map((entry) => (entry ? `${entry.sign}${entry.text}` : null))).toEqual(["+2.70", null, "+8.85"])
         const against = differences(rows, 0, none)
         expect(against[h].map((entry) => (entry ? `${entry.sign}${entry.text}` : null))).toEqual([null, "−2.70", "+6.15"])
+    })
+
+    it("prints every difference of one unit to the same digits, whatever digits the values themselves print", () => {
+        const withCp = [
+            column(record("a", [[300, 68.5582], [600, 114.163], [800, 137.756]], 10, [300, 800])),
+            column(record("b", [[300, 74.9418], [600, 121.579], [800, 145.456]], 11, [300, 800])),
+        ]
+        const cp = alignedRows("thermo", withCp).filter((row) => row.label.startsWith("Heat capacity"))
+        expect(cp.length).toBeGreaterThan(1)
+        const grid = differences(cp, 0, [null, null])
+        const decimals = grid.map((cells) => cells[1]?.text.split(".")[1]?.length)
+        expect(new Set(decimals).size).toBe(1)
+        expect(decimals[0]).toBe(2)
     })
 
     it("reads the stored numbers, not the rounded text", () => {
@@ -222,7 +253,7 @@ describe("differences against a reference the reader chose", () => {
     })
 
     it("forms none for a guarded column and still forms them for the others", () => {
-        const guards = [null, null, "different phase (gas, liquid)"]
+        const guards = [null, null, { name: "phase", reference: "gas", other: "liquid" }]
         const grid = differences(rows, 0, guards)
         const h = rows.findIndex((row) => row.label === "Enthalpy of formation, 298 K")
         expect(grid[h][1]).not.toBeNull()
@@ -248,20 +279,25 @@ describe("guards on a pair", () => {
         expect(pairGuard(reference, full("b", 11))).toBeNull()
     })
 
+    it("gives each value with the record it belongs to: the reference's first, then the other record's", () => {
+        const guard = pairGuard(full("a", 10, { phase: "liquid" }), full("b", 11))
+        expect(guard).toEqual({ name: "phase", reference: "liquid", other: "gas" })
+    })
+
     it("names the phase when it differs", () => {
-        expect(pairGuard(reference, full("b", 11, { phase: "liquid" }))).toBe("different phase (gas, liquid)")
+        expect(pairGuard(reference, full("b", 11, { phase: "liquid" }))).toEqual({ name: "phase", reference: "gas", other: "liquid" })
     })
 
     it("names the reference pressure when it differs", () => {
-        expect(pairGuard(reference, full("b", 11, { reference_pressure_bar: 1.01325 }))).toBe("different reference pressure (1 bar, 1.01325 bar)")
+        expect(pairGuard(reference, full("b", 11, { reference_pressure_bar: 1.01325 }))).toEqual({ name: "reference pressure", reference: "1 bar", other: "1.01325 bar" })
     })
 
     it("names the enthalpy reference when one record does not state it", () => {
-        expect(pairGuard(reference, full("b", 11, { enthalpy_reference_kind: null }))).toBe("different enthalpy reference (formation from the elements, 298 K, not stated)")
+        expect(pairGuard(reference, full("b", 11, { enthalpy_reference_kind: null }))).toEqual({ name: "enthalpy reference", reference: "formation from the elements, 298 K", other: "not stated" })
     })
 
     it("gives one reason, in the fixed order: phase first", () => {
-        expect(pairGuard(reference, full("b", 11, { phase: "solid", reference_pressure_bar: 5, enthalpy_reference_kind: null }))).toBe("different phase (gas, solid)")
+        expect(pairGuard(reference, full("b", 11, { phase: "solid", reference_pressure_bar: 5, enthalpy_reference_kind: null }))).toEqual({ name: "phase", reference: "gas", other: "solid" })
     })
 
     it("has no guard between statistical mechanics records", () => {
@@ -272,7 +308,7 @@ describe("guards on a pair", () => {
 
     it("gives each column its own reason against the reference", () => {
         const columns = [reference, full("b", 11), full("c", 12, { phase: "liquid" })]
-        expect(guardsFor(columns, 0)).toEqual([null, null, "different phase (gas, liquid)"])
+        expect(guardsFor(columns, 0)).toEqual([null, null, { name: "phase", reference: "gas", other: "liquid" }])
         expect(guardsFor(columns, null)).toEqual([null, null, null])
     })
 })

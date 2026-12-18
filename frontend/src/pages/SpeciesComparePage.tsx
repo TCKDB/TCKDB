@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 import "../compare.css"
 import "../data-table.css"
@@ -78,8 +78,9 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
     const navigate = useNavigate()
     const phone = useMediaQuery(RECORD_LIST_QUERY)
     const notice = noticeOf(location.state)
-    const [partner, setPartner] = useState<string | null>(null)
-    const [copied, setCopied] = useState(false)
+    const [copy, setCopy] = useState<{ search: string; text: string } | null>(null)
+    const refocus = useRef<number | null>(null)
+    const pageRef = useRef<HTMLElement | null>(null)
 
     const columnsByKind = useMemo(() => (data ? compareColumns(data) : null), [data])
     const defaultKind = defaultCompareKind({ thermo: data?.thermo.records.length ?? 0, statmech: data?.statmech.records.length ?? 0 })
@@ -110,23 +111,34 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
     const known = useMemo(() => new Set(loadedRefs), [loadedRefs])
     const ids = useMemo(() => parsed.ids.filter((id) => known.has(id)).slice(0, MAX_SELECTED), [parsed.ids, known])
     const unverified = complete ? 0 : parsed.ids.filter((id) => !known.has(id)).length
-    const selected = useMemo(() => lettered(columns, ids), [columns, ids])
-    const implicit = ids.length === 0 && selected.length > 0
+    const selected = useMemo(() => lettered(columns, parsed.explicit ? ids : null), [columns, parsed.explicit, ids])
+    const implicit = !parsed.explicit && selected.length > 0
     const reference = parsed.ref !== null ? (selected.find((entry) => entry.column.ref === parsed.ref)?.letter ?? null) : null
 
-    const choose = (refs: string[], ref: string | null, replace = false) => {
-        update({ kind, ids: refs, ref: ref !== null && refs.includes(ref) ? ref : null }, replace)
+    /** What the link names, kept as it is when the reader changes only the reference or the phone's second record. */
+    const named: CompareState = { ...parsed, kind }
+    const refOf = (letter: string | null) => (letter === null ? null : (selected.find((entry) => entry.letter === letter)?.column.ref ?? null))
+    const choose = (refs: string[], ref: string | null) => {
+        update({ ...named, explicit: true, ids: refs, ref: ref !== null && refs.includes(ref) ? ref : null, vs: parsed.vs !== null && refs.includes(parsed.vs) ? parsed.vs : null })
     }
-    const toggle = (ref: string, on: boolean) => {
-        const base = complete ? ids : parsed.ids
-        const current = base.length > 0 ? base : (implicit ? selected.map((entry) => entry.column.ref) : [])
-        const next = on ? (current.includes(ref) ? current : [...current, ref].slice(0, MAX_SELECTED)) : current.filter((id) => id !== ref)
+    /** The records now picked: what the link names, or, before the reader has picked, what the page compares. */
+    const current = () => (parsed.explicit ? (complete ? ids : parsed.ids) : selected.map((entry) => entry.column.ref))
+    const toggleMany = (refs: readonly string[], on: boolean) => {
+        const now = current()
+        const next = on ? [...now, ...refs.filter((ref) => !now.includes(ref))].slice(0, MAX_SELECTED) : now.filter((id) => !refs.includes(id))
         choose(next, parsed.ref)
     }
-    const referenceRef = (letter: string | null) => (letter === null ? null : (selected.find((entry) => entry.letter === letter)?.column.ref ?? null))
+    const toggle = (ref: string, on: boolean) => toggleMany([ref], on)
+    const remove = (ref: string, index: number) => {
+        refocus.current = index
+        toggle(ref, false)
+    }
     const switchKind = (next: CompareKind) => {
-        setPartner(null)
-        update({ kind: next, ids: [], ref: null })
+        const kept = { ...parsed.kept }
+        kept[kind] = parsed.explicit || parsed.ref !== null ? { ids: parsed.explicit ? parsed.ids : null, ref: parsed.ref } : undefined
+        const back = kept[next]
+        delete kept[next]
+        update({ kind: next, explicit: back?.ids != null, ids: back?.ids ?? [], ref: back?.ref ?? null, vs: null, kept })
     }
 
     const name = <SpeciesFace smiles={species.canonical_smiles} />
@@ -136,12 +148,27 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
     // The phone shows two records: the reference (or the first letter) and one other, chosen by the reader.
     const left = reference ?? selected[0]?.letter ?? null
     const others = selected.filter((entry) => entry.letter !== left)
-    const right = others.find((entry) => entry.letter === partner)?.letter ?? others[0]?.letter ?? null
+    const right = others.find((entry) => entry.column.ref === parsed.vs)?.letter ?? others[0]?.letter ?? null
     const shown = phone && left !== null && right !== null ? selected.filter((entry) => entry.letter === left || entry.letter === right) : selected
 
     const copyLink = () => {
-        void navigator.clipboard?.writeText(window.location.href).then(() => setCopied(true), () => setCopied(false))
+        const say = (text: string) => setCopy({ search: location.search, text })
+        const failed = () => say("The link could not be copied. Copy it from the address bar.")
+        if (!navigator.clipboard) { failed(); return }
+        void navigator.clipboard.writeText(window.location.href).then(() => say("Link copied."), failed)
     }
+    // A copied link says nothing once the selection it was copied from has changed.
+    const copyStatus = copy?.search === location.search ? copy.text : ""
+    // After a record is taken out, focus stays in the strip, or on the picker's heading when no strip is left.
+    useEffect(() => {
+        const index = refocus.current
+        if (index === null) return
+        refocus.current = null
+        const buttons = pageRef.current?.querySelectorAll<HTMLElement>(".compare-strip-remove") ?? []
+        const target = buttons.length > 0 ? buttons[Math.min(index, buttons.length - 1)] : document.getElementById("compare-pick")
+        if (target && buttons.length === 0) target.tabIndex = -1
+        target?.focus()
+    }, [selected])
     const kindCount = (which: CompareKind) => data?.[which].records.length ?? 0
 
     const message = (() => {
@@ -154,7 +181,7 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
     const comparing = selected.length >= 2
 
     return (
-        <section className="species-overview">
+        <section className="species-overview" ref={pageRef}>
             <PageShell
                 identity={<>
                     <Breadcrumbs crumbs={[
@@ -211,7 +238,7 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                                         hrefs={valueRecordLinks}
                                         tableIds={{ [kind]: kind }}
                                         listComplete={{ [kind]: complete }}
-                                        selection={{ [kind]: { selected: new Set(selected.map((entry) => entry.column.ref)), onToggle: toggle, limit: MAX_SELECTED } }}
+                                        selection={{ [kind]: { selected: new Set(selected.map((entry) => entry.column.ref)), onToggle: toggle, onToggleMany: toggleMany, limit: MAX_SELECTED } }}
                                         versionName={(row) => (row.entryRef ? rowNames.get(row.entryRef) ?? "Another version" : "Version not stated by the archive")}
                                         version={(row) => (row.entryRef
                                             ? <Link to={`/species-entries/${row.entryRef}`}>{rowNames.get(row.entryRef) ?? "Another version"}</Link>
@@ -225,11 +252,11 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                             <>
                                 <section aria-labelledby="compare-selected">
                                     <SectionHeading id="compare-selected">Selected records</SectionHeading>
-                                    <SelectedStrip columns={selected} implicit={implicit} onRemove={(ref) => toggle(ref, false)} />
-                                    <ReferenceControl columns={selected} reference={reference} onChange={(letter) => choose(ids.length > 0 ? ids : selected.map((entry) => entry.column.ref), referenceRef(letter))} />
+                                    <SelectedStrip columns={selected} implicit={implicit} onRemove={remove} />
+                                    <ReferenceControl columns={selected} reference={reference} onChange={(letter) => update({ ...named, ref: refOf(letter) })} />
                                     <p className="compare-share">
                                         <button type="button" className="compare-link-button" onClick={copyLink}>Copy link to this comparison</button>
-                                        {copied && <span role="status"> Link copied.</span>}
+                                        <span role="status">{copyStatus}</span>
                                     </p>
                                 </section>
                                 <section>
@@ -239,7 +266,7 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                                     >
                                         {`${KIND_WORDS[kind]} compared`}
                                     </SectionHeading>
-                                    {phone && left !== null && right !== null && <PairChooser columns={selected} left={left} right={right} onRight={setPartner} />}
+                                    {phone && left !== null && right !== null && <PairChooser columns={selected} left={left} right={right} onRight={(letter) => update({ ...named, vs: refOf(letter) }, true)} />}
                                     <AlignedTable kind={kind} columns={shown} reference={reference !== null && shown.some((entry) => entry.letter === reference) ? reference : null} label={`${KIND_WORDS[kind]} compared`} />
                                 </section>
                                 <section aria-labelledby="compare-differs">

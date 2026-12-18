@@ -38,7 +38,7 @@ export function RecordList<R>({
     onToggleGroup: (key: string) => void
     /** The checkbox of a record, drawn on line 1 beside its heading, with the words naming a record and a row of identical ones. */
     select?: {
-        box: (id: string, name: string) => ReactNode
+        box: (ids: string[], name: string) => ReactNode
         rowName: (row: R) => string
         sameName: (members: readonly R[], names: string | undefined) => string
     }
@@ -130,7 +130,7 @@ export function RecordList<R>({
         const key = rowId(row)
         return article(
             key, key, member ? "record-list-item record-list-member" : "record-list-item",
-            rowHeader?.cell(row, contextFor(key)), body(key, row, [], nameOf(row)), key, select?.box(key, select.rowName(row)),
+            rowHeader?.cell(row, contextFor(key)), body(key, row, [], nameOf(row)), key, select?.box([key], select.rowName(row)),
         )
     }
 
@@ -157,7 +157,7 @@ export function RecordList<R>({
             </>
         )
         return [
-            article(sameKey, undefined, "record-list-item record-list-same", title, body(sameKey, first, members, text?.names ?? `the ${members.length} identical records`), sameKey, select?.box(key, select.sameName(members, text?.names))),
+            article(sameKey, undefined, "record-list-item record-list-same", title, body(sameKey, first, members, text?.names ?? `the ${members.length} identical records`), sameKey, select?.box(members.map(rowId), select.sameName(members, text?.names))),
             ...(isOpen ? members.map((member) => record(member, true)) : []),
         ]
     }

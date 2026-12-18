@@ -40,6 +40,9 @@ export type CompareColumn = {
 export const NOT_RECORDED = "Not recorded"
 export const OUTSIDE_RANGE = "Outside its range"
 
+/** Rows whose value is a sentence; their cells wrap instead of keeping one line. */
+const SENTENCE_LABELS: ReadonlySet<string> = new Set(["Treatment", "Rigid-rotor kind"])
+
 const EXACT_LABELS: ReadonlySet<string> = new Set([
     "Treatment", "Rigid-rotor kind", "Point group", "External symmetry number", "Optical isomers", "Linear molecule",
     "Projected frequencies used", "Frequency scale factor", "Phase", "Reference pressure",
@@ -80,7 +83,7 @@ export function valueRows(columns: readonly CompareColumn[], labels: readonly st
         .map((label) => {
             const cells = columns.map((column) => valueCell(column.row.values.find((value) => value.label === label)))
             const unit = cells.flatMap((cell) => (cell.kind === "value" && cell.value.unit ? [cell.value.unit] : []))[0] ?? null
-            return { key: label, label, unit, compare: EXACT_LABELS.has(label) ? "exact" : "continuous", cells }
+            return { key: label, label, unit, compare: EXACT_LABELS.has(label) ? "exact" : "continuous", ...(SENTENCE_LABELS.has(label) && { wrap: true }), cells }
         })
 }
 
@@ -180,11 +183,12 @@ export const letterOf = (index: number): string => String.fromCharCode(65 + inde
 
 /**
  * The records to compare, each with its letter. Letters follow the order the reader picked, A first; they say nothing
- * about the records. With no ids and `IMPLICIT_MAX` or fewer records the whole list is compared, letters in the
- * archive's order. An id no column has is skipped.
+ * about the records. With `ids` null (the reader has picked nothing yet) and `IMPLICIT_MAX` or fewer records the whole
+ * list is compared, letters in the archive's order; an empty list of ids is a reader who emptied the selection.
+ * An id no column has is skipped.
  */
-export function lettered(columns: readonly CompareColumn[], ids: readonly string[]): LetteredColumn[] {
-    const picked = ids.length > 0
+export function lettered(columns: readonly CompareColumn[], ids: readonly string[] | null): LetteredColumn[] {
+    const picked = ids !== null
         ? ids.flatMap((id) => columns.find((column) => column.ref === id) ?? [])
         : (columns.length <= IMPLICIT_MAX ? [...columns] : [])
     return picked.slice(0, MAX_SELECTED).map((column, index) => ({ letter: letterOf(index), column }))
@@ -224,12 +228,15 @@ const enthalpyReferenceText = (record: ThermoRecord | null): string => {
     return kind ? (Object.hasOwn(ENTHALPY_REFERENCE_WORDS, kind) ? ENTHALPY_REFERENCE_WORDS[kind] : kind) : NOT_STATED
 }
 
+/** Why no difference is formed between two records: what differs, and the value each of the two states. */
+export type Guard = { name: string; reference: string; other: string }
+
 /**
  * Why no difference is formed between two records, or null when they can be set against each other. Checked in a fixed
  * order, the first that fails is the one reason given: phase, reference pressure, then the reference every enthalpy
  * carries (formation from the elements or not stated). Statistical mechanics has no such guard.
  */
-export function pairGuard(reference: CompareColumn, other: CompareColumn): string | null {
+export function pairGuard(reference: CompareColumn, other: CompareColumn): Guard | null {
     if (reference.kind !== "thermo" || other.kind !== "thermo") return null
     const checks: [string, (record: ThermoRecord | null) => string][] = [
         ["phase", phaseText], ["reference pressure", pressureText], ["enthalpy reference", enthalpyReferenceText],
@@ -237,13 +244,13 @@ export function pairGuard(reference: CompareColumn, other: CompareColumn): strin
     for (const [name, read] of checks) {
         const a = read(reference.thermo)
         const b = read(other.thermo)
-        if (a !== b) return `different ${name} (${a}, ${b})`
+        if (a !== b) return { name, reference: a, other: b }
     }
     return null
 }
 
 /** For each column, the reason it cannot be set against the reference, or null; the reference itself has none. */
-export function guardsFor(columns: readonly CompareColumn[], referenceIndex: number | null): (string | null)[] {
+export function guardsFor(columns: readonly CompareColumn[], referenceIndex: number | null): (Guard | null)[] {
     if (referenceIndex === null) return columns.map(() => null)
     return columns.map((column, index) => (index === referenceIndex ? null : pairGuard(columns[referenceIndex], column)))
 }
@@ -261,7 +268,10 @@ function storedNumber(row: CompareRow, cell: CompareCell): number | null {
     return typeof cell.value.raw === "number" && Number.isFinite(cell.value.raw) ? cell.value.raw : null
 }
 
-/** The digits after the decimal point the row's own values print, and whether any of them carries an exponent. */
+/** Quantities that print the same digits in every row of their unit, so a difference reads alike down the column. */
+const UNIT_DECIMALS: Readonly<Record<string, number>> = { "kJ/mol": 2, "J/mol·K": 2 }
+
+/** The digits after the decimal point a row's differences print: fixed for its unit, else the row's own values' digits; and whether any value carries an exponent. */
 function rowPrecision(row: CompareRow): { decimals: number; exponent: boolean } {
     let decimals = 0
     let exponent = false
@@ -271,6 +281,7 @@ function rowPrecision(row: CompareRow): { decimals: number; exponent: boolean } 
         const mantissa = cell.value.value.replace(/\s*±.*$/, "")
         decimals = Math.max(decimals, mantissa.split(".")[1]?.length ?? 0)
     }
+    if (!exponent && row.unit !== null && Object.hasOwn(UNIT_DECIMALS, row.unit)) decimals = UNIT_DECIMALS[row.unit]
     return { decimals, exponent }
 }
 
@@ -299,7 +310,7 @@ function formatDifference(delta: number, precision: { decimals: number; exponent
  * empty, for a column the guards rule out and for a row that is a setting. It reads the stored numbers, never the
  * rounded text. No reference gives no difference anywhere.
  */
-export function differences(rows: readonly CompareRow[], referenceIndex: number | null, guards: readonly (string | null)[]): (Difference | null)[][] {
+export function differences(rows: readonly CompareRow[], referenceIndex: number | null, guards: readonly (Guard | null)[]): (Difference | null)[][] {
     return rows.map((row) => {
         const precision = rowPrecision(row)
         const base = referenceIndex === null ? null : storedNumber(row, row.cells[referenceIndex])

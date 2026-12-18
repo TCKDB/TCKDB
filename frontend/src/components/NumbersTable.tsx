@@ -140,7 +140,13 @@ export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupL
 }
 
 /** The records ticked for a comparison, by record ref. */
-export type RecordRefSelection = { selected: ReadonlySet<string>; onToggle: (ref: string, on: boolean) => void; limit?: number }
+export type RecordRefSelection = {
+    selected: ReadonlySet<string>
+    onToggle: (ref: string, on: boolean) => void
+    /** Ticks or unticks several records in one step, for a row of identical records; without it each goes through `onToggle`. */
+    onToggleMany?: (refs: string[], on: boolean) => void
+    limit?: number
+}
 
 /** "Thermo records 1 to 6", "Thermo records 1 to 3 and 5": the records' names, consecutive ones as a run. */
 function memberNames(kind: NumberKind, positions: readonly number[]): string {
@@ -317,6 +323,9 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
         return {
             selected: new Set([...selection.selected].map((ref) => numberAnchor(kind, ref))),
             onToggle: (id, on) => { const row = byId.get(id); if (row) selection.onToggle(row.ref, on) },
+            onToggleMany: selection.onToggleMany
+                ? (ids, on) => selection.onToggleMany?.(ids.flatMap((id) => byId.get(id)?.ref ?? []), on)
+                : undefined,
             label: (row) => (versionName ? `${nameOf(row)} (${versionName(row)})` : nameOf(row)),
             limit: selection.limit,
         }

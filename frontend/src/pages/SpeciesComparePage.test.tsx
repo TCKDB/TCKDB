@@ -237,7 +237,11 @@ describe("picking records", () => {
         expect(a).toHaveTextContent("reference (your choice)")
         expect(a).toHaveTextContent("not reviewed")
         expect(b).not.toHaveTextContent("reference (your choice)")
-        expect(cellsOf(table, /Enthalpy of formation, 298/).map((cell) => cell.textContent?.replace(/\s+/g, " "))).toEqual(["150.05 ± 0.50", "143.90 ± 0.50−6.15Difference from A: "].map((text) => expect.stringContaining(text.split("−")[0])))
+        const [cellA, cellB] = cellsOf(table, /Enthalpy of formation, 298/)
+        expect(cellA).toHaveTextContent("150.05 ± 0.50")
+        expect(cellA.querySelector(".compare-difference")).toBeNull()
+        expect(cellB).toHaveTextContent("143.90 ± 0.50")
+        expect(cellB.querySelector(".compare-difference")).toHaveTextContent("Difference from A: −6.15")
         expect(screen.getByRole("radio", { name: "A" })).toBeChecked()
     })
 
@@ -262,6 +266,108 @@ describe("picking records", () => {
         const same = [thermo({ ref: "thm_x", h: 80 }), thermo({ ref: "thm_y", h: 80 }), thermo({ ref: "thm_z", h: 90 })]
         await open({ thermo: thermoRows(same) })
         expect(await screen.findByRole("button", { name: /2 identical records/ })).toBeVisible()
+    })
+
+    it("lets the reader empty the selection: every box off, nothing compared, and no record ticks itself again", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare`)
+        await aligned()
+        const boxes = () => screen.getAllByRole("checkbox", { name: /^Select Thermo record/ })
+        expect(boxes().every((box) => (box as HTMLInputElement).checked)).toBe(true)
+        for (const box of boxes()) await user.click(box)
+        expect(search().get("ids")).toBe("")
+        expect(boxes().every((box) => !(box as HTMLInputElement).checked)).toBe(true)
+        expect(screen.queryByRole("region", { name: "Thermochemistry compared" })).toBeNull()
+        expect(screen.getByText("Pick two or more records to compare.")).toBeVisible()
+        await user.click(boxes()[1])
+        expect(search().get("ids")).toBe("thm_two")
+        expect(boxes().map((box) => (box as HTMLInputElement).checked)).toEqual([false, true, false])
+    })
+
+    it("keeps comparing the short list whole, in the archive's order, when a reference is chosen without any pick", async () => {
+        const user = userEvent.setup()
+        await open()
+        await aligned()
+        await user.click(screen.getByRole("radio", { name: "B" }))
+        expect(search().get("ref")).toBe("thm_two")
+        expect(search().has("ids")).toBe(false)
+        expect(screen.getByText(/No records were picked, so all are shown/)).toBeVisible()
+        expect(screen.queryByText(/Letters follow the order you picked/)).toBeNull()
+        expect(heads(await aligned())).toHaveLength(3)
+    })
+
+    it("ticks and unticks every member of a collapsed row of identical records at once", async () => {
+        const user = userEvent.setup()
+        const same = [thermo({ ref: "thm_x", h: 80 }), thermo({ ref: "thm_y", h: 80 }), thermo({ ref: "thm_z", h: 90 })]
+        await open({ thermo: thermoRows(same) })
+        await aligned()
+        const box = await screen.findByRole("checkbox", { name: /identical\) to compare$/ })
+        expect(box).toBeChecked()
+        await user.click(box)
+        expect(search().get("ids")).toBe("thm_z")
+        expect(box).not.toBeChecked()
+        await user.click(box)
+        expect(search().get("ids")).toBe("thm_z,thm_x,thm_y")
+        expect(box).toBeChecked()
+    })
+
+    it("shows a collapsed row as half-ticked when only one of its records is selected", async () => {
+        const same = [thermo({ ref: "thm_x", h: 80 }), thermo({ ref: "thm_y", h: 80 }), thermo({ ref: "thm_z", h: 90 })]
+        await open({ thermo: thermoRows(same) }, `/species/${speciesRef}/compare?kind=thermo&ids=thm_y,thm_z`)
+        const box = await screen.findByRole("checkbox", { name: /identical\) to compare$/ }) as HTMLInputElement
+        expect(box.indeterminate).toBe(true)
+        expect(box.checked).toBe(false)
+    })
+
+    it("keeps each kind's picks and reference when the reader switches kind and back", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare?kind=thermo&ids=thm_two,thm_one&ref=thm_two`)
+        await aligned()
+        await user.click(screen.getByRole("button", { name: /Statistical mechanics/ }))
+        expect(await region("Statistical mechanics compared")).toBeVisible()
+        expect(search().get("kind")).toBe("statmech")
+        expect(search().has("ids")).toBe(false)
+        await user.click(screen.getByRole("radio", { name: "B" }))
+        expect(search().get("ref")).toBe("stm_two")
+        await user.click(screen.getByRole("button", { name: /Thermochemistry/ }))
+        await aligned()
+        expect(search().get("ids")).toBe("thm_two,thm_one")
+        expect(search().get("ref")).toBe("thm_two")
+        expect(screen.getByRole("radio", { name: "A" })).toBeChecked()
+        await user.click(screen.getByRole("button", { name: /Statistical mechanics/ }))
+        await region("Statistical mechanics compared")
+        expect(search().get("ref")).toBe("stm_two")
+        expect(screen.getByRole("radio", { name: "B" })).toBeChecked()
+    })
+
+    it("moves focus to the next remove button after a record is taken out, and to the picker's heading when no strip is left", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare${IDS}`)
+        await aligned()
+        const strip = screen.getByRole("list", { name: "Records being compared" })
+        await user.click(within(strip).getByRole("button", { name: "Remove A from the comparison" }))
+        await waitFor(() => expect(search().get("ids")).toBe("thm_two,thm_three"))
+        expect(screen.getByRole("button", { name: "Remove A from the comparison" })).toHaveFocus()
+        await user.click(screen.getByRole("button", { name: "Remove B from the comparison" }))
+        await waitFor(() => expect(search().get("ids")).toBe("thm_two"))
+        expect(screen.getByRole("heading", { name: "Records" })).toHaveFocus()
+    })
+
+    it("says that a link was copied in a status line that is always present, and says when it could not be", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare${IDS}`)
+        await aligned()
+        const writeText = vi.fn().mockResolvedValue(undefined)
+        Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+        const statuses = () => screen.getAllByRole("status").map((node) => node.textContent)
+        expect(statuses().some((text) => text?.includes("Link copied."))).toBe(false)
+        await user.click(screen.getByRole("button", { name: "Copy link to this comparison" }))
+        await waitFor(() => expect(statuses().some((text) => text === "Link copied.")).toBe(true))
+        await user.click(screen.getByRole("radio", { name: "A" }))
+        await waitFor(() => expect(statuses().some((text) => text?.includes("Link copied."))).toBe(false))
+        writeText.mockRejectedValue(new Error("denied"))
+        await user.click(screen.getByRole("button", { name: "Copy link to this comparison" }))
+        await waitFor(() => expect(statuses().some((text) => text?.includes("could not be copied"))).toBe(true))
     })
 
     it("switches kind, writing it to the URL and dropping the picks", async () => {
@@ -310,7 +416,7 @@ describe("differences against a reference", () => {
         await user.click(screen.getByRole("radio", { name: "A" }))
         const reasons = screen.getAllByText(/no differences are formed for/)
         expect(reasons).toHaveLength(1)
-        expect(reasons[0]).toHaveTextContent("C and A: different phase (gas, liquid); no differences are formed for C.")
+        expect(reasons[0]).toHaveTextContent("C (liquid) and A, the reference (gas): different phase; no differences are formed for C.")
         const table = await aligned()
         const [, b, c] = cellsOf(table, /Enthalpy of formation, 298/)
         expect(b.querySelector(".compare-difference")).not.toBeNull()
@@ -324,8 +430,23 @@ describe("differences against a reference", () => {
         await open({ thermo: thermoRows(records) })
         await aligned()
         await user.click(screen.getByRole("radio", { name: "A" }))
-        expect(screen.getByText(/B and A: different reference pressure \(1 bar, 1\.01325 bar\); no differences are formed for B\./)).toBeVisible()
-        expect(screen.getByText(/C and A: different enthalpy reference \(formation from the elements, 298 K, not stated\); no differences are formed for C\./)).toBeVisible()
+        expect(screen.getByText(/B \(1\.01325 bar\) and A, the reference \(1 bar\): different reference pressure; no differences are formed for B\./)).toBeVisible()
+        expect(screen.getByText(/C \(not stated\) and A, the reference \(formation from the elements, 298 K\): different enthalpy reference; no differences are formed for C\./)).toBeVisible()
+    })
+
+    it("ties each value in the reason to its own record, whichever record is the reference", async () => {
+        const user = userEvent.setup()
+        const records = [thermo({ ref: "thm_one", h: 10 }), thermo({ ref: "thm_two", h: 11 }), thermo({ ref: "thm_three", h: 12, phase: "liquid" })]
+        await open({ thermo: thermoRows(records) })
+        await aligned()
+        await user.click(screen.getByRole("radio", { name: "B" }))
+        expect(screen.getByText(/no differences are formed for C/)).toHaveTextContent("C (liquid) and B, the reference (gas): different phase")
+        await user.click(screen.getByRole("radio", { name: "C" }))
+        const reasons = screen.getAllByText(/no differences are formed for/)
+        expect(reasons.map((reason) => reason.textContent)).toEqual([
+            "A (gas) and C, the reference (liquid): different phase; no differences are formed for A.",
+            "B (gas) and C, the reference (liquid): different phase; no differences are formed for B.",
+        ])
     })
 
     it("folds the quantities that are the same in every selected record behind a count, and shows them on request", async () => {
@@ -415,6 +536,25 @@ describe("the phone view", () => {
         expect(chooser).toHaveValue("C")
         expect(within(await aligned()).getAllByRole("columnheader")[2]).toHaveTextContent("C")
         expect(screen.getByRole("button", { name: "Next record" })).toBeDisabled()
+    })
+
+    it("keeps the second record in the link, so a reload and a copied link open on the same pair", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare`, true)
+        await aligned()
+        await user.click(screen.getByRole("combobox", { name: "Record compared with A" }))
+        await user.selectOptions(screen.getByRole("combobox", { name: "Record compared with A" }), "C")
+        expect(search().get("vs")).toBe("thm_three")
+        cleanup(); resetAllRequestCaches()
+        await open({}, `/species/${speciesRef}/compare${window.location.search}`, true)
+        await aligned()
+        expect(screen.getByRole("combobox", { name: "Record compared with A" })).toHaveValue("C")
+    })
+
+    it("drops a second record that is not among the selected records", async () => {
+        await open({}, `/species/${speciesRef}/compare?kind=thermo&ids=thm_one,thm_two&vs=thm_three`, true)
+        await aligned()
+        expect(screen.getByRole("combobox", { name: "Record compared with A" })).toHaveValue("B")
     })
 
     it("shows the difference under the other record's value when A is the reference", async () => {

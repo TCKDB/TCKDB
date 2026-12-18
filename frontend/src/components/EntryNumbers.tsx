@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react"
-import { Link } from "react-router-dom"
+import { useCallback, useMemo } from "react"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import "../data-table.css"
 import "../entry-numbers.css"
 import type { ConformerProjection } from "../api/speciesEntryApi"
@@ -11,10 +11,11 @@ import { useSpeciesOverview } from "../hooks/useSpeciesOverview"
 import { useScrollToHash } from "../hooks/useScrollToHash"
 import { SectionHeading } from "./PageSections"
 import { OrderNote } from "./OrderNote"
-import { MAX_SELECTED, type CompareKind } from "../domain/compareState"
+import { MAX_SELECTED, NOTHING_PICKED, parsePicked, writePicked, type CompareKind, type PickedRecords } from "../domain/compareState"
 import { RECORD_KIND_NOUN } from "../domain/recordWords"
 import { ListNotes, NumbersTable, WalkStatus } from "./NumbersTable"
 import { CompareTray, type TrayKind } from "./compare/CompareTray"
+import { baseSearch, recordSearch } from "./table/pendingSearch"
 
 /** The tables of this page that carry a filter toolbar, each under its own prefix in the query string. */
 const TABLE_IDS = { thermo: "thermo", statmech: "statmech", transport: "transport" } as const
@@ -31,6 +32,11 @@ function CompareLink({ speciesRef, entryRef, thermo, statmech }: { speciesRef: s
 }
 
 const PICKED_KINDS: readonly CompareKind[] = ["thermo", "statmech"]
+
+/** The refs after ticking or unticking some, in the order ticked and no more than a comparison holds. */
+function tick(current: readonly string[], refs: readonly string[], on: boolean): string[] {
+    return on ? [...current, ...refs.filter((ref) => !current.includes(ref))].slice(0, MAX_SELECTED) : current.filter((ref) => !refs.includes(ref))
+}
 
 /** "Thermo records 3 and 1": the records' places in their list, in the order they were ticked. */
 function pickedNames(kind: CompareKind, refs: readonly string[], listed: readonly string[]): string {
@@ -62,21 +68,39 @@ export function EntryNumbers({ entryRef, entryPath, conformerQuery, conformers, 
     const shownRows = compact ? rows.slice(0, PREVIEW_ROWS) : rows
     const totalRecords = data ? data.thermo.total + data.statmech.total + data.transport.total : 0
     const groupLabels = useMemo(() => new Map(conformers.map((conformer) => [conformer.conformer_group.conformer_group_ref, conformerLabel(conformer)])), [conformers])
-    const [picked, setPicked] = useState<Record<CompareKind, string[]>>({ thermo: [], statmech: [] })
+    const location = useLocation()
+    const navigate = useNavigate()
     const pickable = !compact && Boolean(speciesRef)
+    // The records ticked live in the query string (`pick.thermo`, `pick.statmech`), so Back and a reload keep them.
+    const picked = useMemo<PickedRecords>(() => {
+        const named = parsePicked(location.search)
+        const listed = (kind: CompareKind) => new Set(rows.filter((row) => row.kind === kind).map((row) => row.ref))
+        return { thermo: named.thermo.filter((ref) => listed("thermo").has(ref)), statmech: named.statmech.filter((ref) => listed("statmech").has(ref)) }
+    }, [location.search, rows])
+    const pick = useCallback((change: (current: PickedRecords) => PickedRecords) => {
+        const base = baseSearch(location.search)
+        const search = writePicked(base, change(parsePicked(base)))
+        recordSearch(location.search, search)
+        navigate({ pathname: location.pathname, search, hash: "" }, { replace: true })
+    }, [location.pathname, location.search, navigate])
     const selection = useMemo(() => (pickable
         ? Object.fromEntries(PICKED_KINDS.map((kind) => [kind, {
             selected: new Set(picked[kind]),
             limit: MAX_SELECTED,
-            onToggle: (ref: string, on: boolean) => setPicked((current) => ({
-                ...current,
-                [kind]: on ? (current[kind].includes(ref) ? current[kind] : [...current[kind], ref]) : current[kind].filter((entry) => entry !== ref),
-            })),
+            onToggle: (ref: string, on: boolean) => pick((current) => ({ ...current, [kind]: tick(current[kind], [ref], on) })),
+            onToggleMany: (refs: string[], on: boolean) => pick((current) => ({ ...current, [kind]: tick(current[kind], refs, on) })),
         }]))
-        : undefined), [pickable, picked])
+        : undefined), [pickable, picked, pick])
     const trayKinds: TrayKind[] = PICKED_KINDS.map((kind) => ({
         kind, refs: picked[kind], names: pickedNames(kind, picked[kind], rows.filter((row) => row.kind === kind).map((row) => row.ref)),
     }))
+    const clearPicked = () => {
+        pick(() => NOTHING_PICKED)
+        // The bar that held focus goes; focus moves to the section's heading rather than to the top of the page.
+        const heading = document.getElementById("entry-numbers")
+        heading?.setAttribute("tabindex", "-1")
+        heading?.focus()
+    }
     const tabPath = (kind: NumberKind) => `${entryPath.replace(/\/(geometry|sp|statmech|thermo|transport)$/, "")}/${kind}`
     return (
         <section className="entry-numbers" aria-labelledby="entry-numbers">
@@ -124,7 +148,7 @@ export function EntryNumbers({ entryRef, entryPath, conformerQuery, conformers, 
                             return { to: `${tabPath(row.kind)}${query}#${row.kind}-heading-${row.ref}`, entryPath }
                         }}
                     />
-                    {pickable && speciesRef && <CompareTray speciesRef={speciesRef} kinds={trayKinds} onClear={() => setPicked({ thermo: [], statmech: [] })} />}
+                    {pickable && speciesRef && <CompareTray speciesRef={speciesRef} kinds={trayKinds} onClear={clearPicked} />}
                 </>
             )}
         </section>
