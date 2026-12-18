@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import "../data-table.css"
 import "../entry-numbers.css"
@@ -11,7 +11,10 @@ import { useSpeciesOverview } from "../hooks/useSpeciesOverview"
 import { useScrollToHash } from "../hooks/useScrollToHash"
 import { SectionHeading } from "./PageSections"
 import { OrderNote } from "./OrderNote"
+import { MAX_SELECTED, type CompareKind } from "../domain/compareState"
+import { RECORD_KIND_NOUN } from "../domain/recordWords"
 import { ListNotes, NumbersTable, WalkStatus } from "./NumbersTable"
+import { CompareTray, type TrayKind } from "./compare/CompareTray"
 
 /** The tables of this page that carry a filter toolbar, each under its own prefix in the query string. */
 const TABLE_IDS = { thermo: "thermo", statmech: "statmech", transport: "transport" } as const
@@ -25,6 +28,17 @@ function CompareLink({ speciesRef, entryRef, thermo, statmech }: { speciesRef: s
         || (statmech >= 1 && others.some((entry) => entry.availability.has_statmech))
     if (!offered) return null
     return <p><Link className="compare-link" to={`/species/${speciesRef}/compare`}>Compare these values</Link></p>
+}
+
+const PICKED_KINDS: readonly CompareKind[] = ["thermo", "statmech"]
+
+/** "Thermo records 3 and 1": the records' places in their list, in the order they were ticked. */
+function pickedNames(kind: CompareKind, refs: readonly string[], listed: readonly string[]): string {
+    const noun = RECORD_KIND_NOUN[kind]
+    const places = refs.map((ref) => listed.indexOf(ref) + 1).filter((place) => place > 0)
+    if (places.length < 2 || listed.length < 2) return places.length === 1 && listed.length > 1 ? `${noun} ${places[0]}` : noun
+    const text = places.length > 1 ? `${places.slice(0, -1).join(", ")} and ${places.at(-1)}` : String(places[0])
+    return `${noun}s ${text}`
 }
 
 /** Every thermo, statmech and transport record of this entry with its values, levels, programs and review status. */
@@ -48,6 +62,21 @@ export function EntryNumbers({ entryRef, entryPath, conformerQuery, conformers, 
     const shownRows = compact ? rows.slice(0, PREVIEW_ROWS) : rows
     const totalRecords = data ? data.thermo.total + data.statmech.total + data.transport.total : 0
     const groupLabels = useMemo(() => new Map(conformers.map((conformer) => [conformer.conformer_group.conformer_group_ref, conformerLabel(conformer)])), [conformers])
+    const [picked, setPicked] = useState<Record<CompareKind, string[]>>({ thermo: [], statmech: [] })
+    const pickable = !compact && Boolean(speciesRef)
+    const selection = useMemo(() => (pickable
+        ? Object.fromEntries(PICKED_KINDS.map((kind) => [kind, {
+            selected: new Set(picked[kind]),
+            limit: MAX_SELECTED,
+            onToggle: (ref: string, on: boolean) => setPicked((current) => ({
+                ...current,
+                [kind]: on ? (current[kind].includes(ref) ? current[kind] : [...current[kind], ref]) : current[kind].filter((entry) => entry !== ref),
+            })),
+        }]))
+        : undefined), [pickable, picked])
+    const trayKinds: TrayKind[] = PICKED_KINDS.map((kind) => ({
+        kind, refs: picked[kind], names: pickedNames(kind, picked[kind], rows.filter((row) => row.kind === kind).map((row) => row.ref)),
+    }))
     const tabPath = (kind: NumberKind) => `${entryPath.replace(/\/(geometry|sp|statmech|thermo|transport)$/, "")}/${kind}`
     return (
         <section className="entry-numbers" aria-labelledby="entry-numbers">
@@ -87,6 +116,7 @@ export function EntryNumbers({ entryRef, entryPath, conformerQuery, conformers, 
                         caption="Numbers for this entry, one row per record"
                         label="Table of numbers"
                         groupLabels={groupLabels}
+                        selection={selection}
                         tableIds={compact ? undefined : TABLE_IDS}
                         listComplete={{ thermo: !data.thermo.capped, statmech: !data.statmech.capped, transport: !data.transport.capped }}
                         hrefs={(row) => {
@@ -94,6 +124,7 @@ export function EntryNumbers({ entryRef, entryPath, conformerQuery, conformers, 
                             return { to: `${tabPath(row.kind)}${query}#${row.kind}-heading-${row.ref}`, entryPath }
                         }}
                     />
+                    {pickable && speciesRef && <CompareTray speciesRef={speciesRef} kinds={trayKinds} onClear={() => setPicked({ thermo: [], statmech: [] })} />}
                 </>
             )}
         </section>
