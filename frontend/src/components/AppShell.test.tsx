@@ -3,6 +3,7 @@ import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import axe from "axe-core"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { BROWSE_KINDS, BROWSE_KIND_PATHS, RELATED_BROWSE_KIND, type BrowseKind } from "../api/browseApi"
 import shellCss from "../app-shell.css?raw"
@@ -53,7 +54,7 @@ describe("primary navigation", () => {
         renderShell()
         await screen.findByRole("link", { name: "Sign in" })
         await user.tab(); expect(screen.getByText("Skip to content")).toHaveFocus()
-        await user.tab(); expect(screen.getByRole("link", { name: "TCKDB home" })).toHaveFocus()
+        await user.tab(); expect(screen.getByRole("link", { name: "TCKDB" })).toHaveFocus()
         for (const name of ["Molecules", "Reactions", "Methods", "Guide"]) {
             await user.tab(); expect(screen.getByRole("link", { name })).toHaveFocus()
         }
@@ -79,6 +80,39 @@ describe("primary navigation", () => {
         for (const name of ["Molecules", "Methods", "Guide"]) {
             expect(nav.getByRole("link", { name })).not.toHaveAttribute("aria-current")
         }
+    })
+})
+
+/** The link's text as a sighted user reads it: text nodes outside `aria-hidden` subtrees, whitespace collapsed. */
+function visibleText(node: Node): string {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? ""
+    if (node instanceof Element && node.getAttribute("aria-hidden") === "true") return ""
+    return [...node.childNodes].map(visibleText).join("")
+}
+
+describe("wordmark link", () => {
+    it("is named by its visible text and hides the decorative tile from assistive technology", () => {
+        renderShell()
+        const brand = screen.getByRole("link", { name: /^TCKDB/ })
+        expect(brand).toHaveAttribute("href", "/")
+        expect(brand).not.toHaveAttribute("aria-label")
+        expect(brand).not.toHaveAttribute("aria-labelledby")
+        expect(brand.querySelector("span")).toHaveAttribute("aria-hidden", "true")
+        const visible = visibleText(brand).replace(/\s+/g, " ").trim()
+        expect(visible).toBe("TCKDB")
+        // The accessible name begins with the visible text (WCAG 2.5.3); the lookup is by name, so a longer name fails here too.
+        expect(screen.getByRole("link", { name: new RegExp(`^${visible}`, "i") })).toBe(brand)
+        expect(screen.getByRole("link", { name: "TCKDB" })).toBe(brand)
+    })
+
+    it.each([["wide", false], ["phone", true]])("has no label-content-name-mismatch violation in the %s shell", async (_name, phone) => {
+        mockPhone(phone)
+        const { container } = renderShell()
+        await screen.findByRole("link", { name: "Sign in" })
+        const result = await axe.run(container, { runOnly: { type: "rule", values: ["label-content-name-mismatch"] }, rules: { "label-content-name-mismatch": { enabled: true } } })
+        // jsdom cannot settle the rule for a link whose label differs from its text, so it reports that link as incomplete, not as a violation.
+        const flagged = [...result.violations, ...result.incomplete]
+        expect(flagged.map((v) => v.nodes.map((n) => n.html).join(" | "))).toEqual([])
     })
 })
 
