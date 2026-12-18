@@ -1,4 +1,4 @@
-/* Site bar (`components/AppShell.tsx`): wordmark, primary links, search, theme and sign in; below 680px a bottom tab bar. */
+/* Site bar (`components/AppShell.tsx`): wordmark, primary links, search, theme and sign in; below 680px a bottom tab bar, and the page scroll keeps focus clear of it. */
 
 .site-bar {
     display: flex;
@@ -144,6 +144,7 @@
 }
 
 @media (max-width: 680px) {
+    html { scroll-padding-bottom: var(--tab-bar-height); }
     .site-search input,
     .site-bar .auth-status-link,
     .more-menu-panel .theme-toggle-option {

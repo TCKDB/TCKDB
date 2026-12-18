@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import shellCss from "./app-shell.css?raw"
 import browseCss from "./browse.css?raw"
+import { PHONE_QUERY } from "./hooks/useMediaQuery"
 
 // Every link and control the shell adds must draw the 3px focus ring; a new one that does not fails here.
 const RING = /outline:\s*3px solid var\(--focus-ring\)/
@@ -48,5 +49,29 @@ describe("shell links and controls keep the focus ring", () => {
         expect(block).toMatch(/\.site-bar \{[^}]*flex-wrap: wrap/)
         expect(block).toMatch(/\.site-search \{[^}]*flex: 1 0 100%/)
         expect(block).toMatch(/\.site-search input \{[^}]*width: 100%/)
+    })
+})
+
+describe("phone tab bar keeps focus clear of the page scroll", () => {
+    const phoneBlock = (() => {
+        const start = shellCss.indexOf(`@media ${PHONE_QUERY}`)
+        return start < 0 ? "" : shellCss.slice(start, shellCss.indexOf("\n}\n", start))
+    })()
+
+    it("pads the page scroll by the tab bar's height on the phone breakpoint only", () => {
+        expect(phoneBlock).not.toBe("")
+        expect(phoneBlock).toMatch(/html \{\s*scroll-padding-bottom:\s*var\(--tab-bar-height\);?\s*\}/)
+        expect(shellCss.replace(phoneBlock, "")).not.toMatch(/scroll-padding/)
+    })
+
+    it("declares the tab bar height once", () => {
+        const sheets = import.meta.glob("./*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>
+        const declarations = Object.values(sheets).flatMap((source) => source.match(/--tab-bar-height\s*:/g) ?? [])
+        expect(declarations).toHaveLength(1)
+    })
+
+    it("adds no bottom padding to main and no safe-area inset", () => {
+        expect(shellCss).not.toMatch(/main\s*\{[^}]*padding-bottom/)
+        expect(shellCss).not.toMatch(/safe-area-inset/)
     })
 })
