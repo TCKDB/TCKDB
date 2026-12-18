@@ -37,7 +37,7 @@ export function ProvenanceDiff({ columns, asList = false }: { columns: readonly 
     return (
         <>
             {differing.length === 0 && <p className="note">These records are the same in every row listed here.</p>}
-            {asList ? (
+            {shown.length === 0 ? null : asList ? (
                 <ul id={sameId} className="compare-diff-list" aria-label="What differs between the selected records">
                     {shown.map((row) => (
                         <li key={row.key} className="compare-diff-item">

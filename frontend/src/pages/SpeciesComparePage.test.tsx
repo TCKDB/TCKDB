@@ -268,6 +268,17 @@ describe("picking records", () => {
         expect(await screen.findByRole("button", { name: /2 identical records/ })).toBeVisible()
     })
 
+    it("draws no empty 'What differs' table when the selected records are the same in every row", async () => {
+        const user = userEvent.setup()
+        const same = [thermo({ ref: "thm_x", h: 80 }), thermo({ ref: "thm_y", h: 80 })]
+        await open({ thermo: thermoRows(same) }, `/species/${speciesRef}/compare?kind=thermo&ids=thm_x,thm_y`)
+        expect(await screen.findByText("These records are the same in every row listed here.")).toBeVisible()
+        expect(screen.queryByRole("table", { name: /What differs between the selected records/ })).toBeNull()
+        await user.click(screen.getByRole("button", { name: /^Show the \d+ rows? that (is|are) the same$/ }))
+        const table = await screen.findByRole("table", { name: /What differs between the selected records/ })
+        expect(within(table).getAllByRole("row").length).toBeGreaterThan(1)
+    })
+
     it("lets the reader empty the selection: every box off, nothing compared, and no record ticks itself again", async () => {
         const user = userEvent.setup()
         await open({}, `/species/${speciesRef}/compare`)
