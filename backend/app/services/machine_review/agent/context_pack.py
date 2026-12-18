@@ -244,7 +244,8 @@ def _release_label(name: str, version: str | None) -> str:
     return _clip(f"{name} {version}" if version else name, _MAX_LABEL_CHARS)
 
 
-def _level_label(lot: LevelOfTheory) -> str:
+def level_label(lot: LevelOfTheory) -> str:
+    """``lot`` written as the pack writes every level, clipped to the label limit."""
     return _clip(
         render_level_label(
             method=lot.method,
@@ -273,7 +274,7 @@ def _referenced_labels(
     has_literature = False
     for key, target, ident in _foreign_keys(row):
         if target == "level_of_theory" and ident in provenance.levels:
-            levels[key] = _level_label(provenance.levels[ident])
+            levels[key] = level_label(provenance.levels[ident])
         elif target == "software_release" and ident in provenance.software:
             release = provenance.software[ident]
             software[key] = _release_label(release.software.name, release.version)
@@ -561,4 +562,4 @@ def _largest_fitting(high: int, fits: Any) -> int:
     return low
 
 
-__all__ = ["build_review_context_bundle", "build_review_context_pack", "estimate_input_tokens"]
+__all__ = ["build_review_context_bundle", "build_review_context_pack", "estimate_input_tokens", "level_label"]

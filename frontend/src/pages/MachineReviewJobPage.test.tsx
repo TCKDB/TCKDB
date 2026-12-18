@@ -74,6 +74,38 @@ describe("the job steps page", () => {
         expect(screen.getByText(/Step 6: writing the answer/)).toBeInTheDocument()
     })
 
+    it("shows an optimisation check as labelled facts with a link to the source calculation, not as JSON", async () => {
+        serveSteps(
+            storedJob({
+                events: fx.toolStepEvents(
+                    "optimization_check",
+                    { record_type: "calculation", record_ref: "7" },
+                    fx.optimizationCheckOutput(),
+                    1,
+                ),
+            }),
+        )
+        renderPage()
+        const card = (await screen.findByRole("heading", { level: 2, name: /looking something up \(optimization_check\)/ })).closest("li") as HTMLElement
+        expect(within(card).getByText("Verdict", { selector: "dt" })).toBeInTheDocument()
+        const link = within(card).getByRole("link", { name: new RegExp(fx.CALCULATION_REF_SOURCE) })
+        expect(link).toHaveAttribute("href", `/calculations/${fx.CALCULATION_REF_SOURCE}`)
+        expect(within(card).queryByText("Result", { selector: "summary" })).toBeNull()
+        expect(document.body.textContent).not.toContain(fx.CALCULATION_ID_INTERNAL)
+    })
+
+    it("falls back to the JSON disclosure for an optimisation check that does not parse", async () => {
+        serveSteps(
+            storedJob({
+                events: fx.toolStepEvents("optimization_check", { record_type: "calculation", record_ref: "7" }, { verdict: "ok", n_steps: "x" }, 1),
+            }),
+        )
+        renderPage()
+        const card = (await screen.findByRole("heading", { level: 2, name: /optimization_check/ })).closest("li") as HTMLElement
+        expect(within(card).getByText("Result", { selector: "summary" })).toBeInTheDocument()
+        expect(within(card).queryByText("Verdict", { selector: "dt" })).toBeNull()
+    })
+
     it("shows another tool's output as formatted JSON in a disclosure that starts closed", async () => {
         const user = userEvent.setup()
         serveSteps(storedJob())

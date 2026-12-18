@@ -8,11 +8,12 @@ out of the history sent back to the model. When tools are sent, the system messa
 rejects ``tools`` gets one single-shot structured call on the original messages, with no mention of tools, preceded by
 the registry's up-front guidance message when it has one.
 
-Before the first model turn the loop looks up the reference comparisons itself, once for each target the registry names,
-through the registry's ``execute`` so the result is validated and clipped like a model call. The calls are reported as
-``tool_call`` and ``tool_result`` events whose detail carries ``initiated_by: "tckdb"``, and the answers reach the model as
-one user message after the context. They do not count against ``max_tool_calls``; the registry caps how many there are.
-The fallback sends the same message, so nothing is looked up twice.
+Before the first model turn the loop looks up the reference comparisons and then the optimisation checks itself, once for
+each target the registry names, through the registry's ``execute`` so the result is validated and clipped like a model
+call. The calls are reported as ``tool_call`` and ``tool_result`` events whose detail carries ``initiated_by: "tckdb"``, and
+the answers reach the model as one user message per tool after the context, the reference message first. They do not count
+against ``max_tool_calls``; the registry caps how many there are. The fallback sends the same messages, so nothing is
+looked up twice.
 
 Steps, tool calls and wall time are all bounded; running out raises :class:`ReviewBudgetExhausted`.
 
@@ -28,7 +29,7 @@ from datetime import datetime, timezone
 from typing import Any, Protocol
 
 from app.db.models.common import MachineReviewJobEventKind as Kind
-from app.services.machine_review.agent.tools import REFERENCE_ENTHALPY, ToolOutcome, ToolRegistry
+from app.services.machine_review.agent.tools import OPTIMIZATION_CHECK, REFERENCE_ENTHALPY, ToolOutcome, ToolRegistry
 from app.services.machine_review.providers.interface import MachineReviewProviderTimeoutError
 from app.services.machine_review.providers.openai_transport import (
     ChatTurn,
@@ -233,8 +234,15 @@ def run_review_loop(
         return LoopResult(turn.content, state["steps"], state["tokens_in"], state["tokens_out"])
 
     try:
-        reference = _prefetch_reference(registry, emit, check_live, clock)
-        original = [*messages, reference] if reference is not None else list(messages)
+        reference = _prefetch(
+            registry, emit, check_live, clock, REFERENCE_ENTHALPY,
+            registry.reference_prefetch_arguments(), registry.reference_message,
+        )
+        optimization = _prefetch(
+            registry, emit, check_live, clock, OPTIMIZATION_CHECK,
+            registry.optimization_prefetch_arguments(), registry.optimization_message,
+        )
+        original = [*messages, *(m for m in (reference, optimization) if m is not None)]
         history[:] = _with_instructions(original, registry) if budget.max_tool_calls > 0 else list(original)
         return _drive(call, result, history, original, budget, registry, emit, check_live, clock, state)
     except (ReviewBudgetExhausted, ModelContextExceededError) as exc:
@@ -277,22 +285,21 @@ def _run_tool(
     return outcome
 
 
-def _prefetch_reference(registry: ToolRegistry, emit: Emit, check_live, clock) -> dict[str, str] | None:
-    """Make TCKDB's own reference lookups and return the message that carries their answers, or ``None``."""
+def _prefetch(
+    registry: ToolRegistry,
+    emit: Emit,
+    check_live,
+    clock,
+    name: str,
+    arguments: tuple[str, ...],
+    message_for: Callable[[list[ToolOutcome]], dict[str, str] | None],
+) -> dict[str, str] | None:
+    """Make TCKDB's own lookups of one tool and return the message that carries their answers, or ``None``."""
     outcomes = [
-        _run_tool(
-            registry,
-            emit,
-            check_live,
-            clock,
-            REFERENCE_ENTHALPY,
-            arguments,
-            tool_name=REFERENCE_ENTHALPY,
-            initiated_by=INITIATED_BY_TCKDB,
-        )
-        for arguments in registry.reference_prefetch_arguments()
+        _run_tool(registry, emit, check_live, clock, name, call_arguments, tool_name=name, initiated_by=INITIATED_BY_TCKDB)
+        for call_arguments in arguments
     ]
-    return registry.reference_message(outcomes)
+    return message_for(outcomes)
 
 
 def _drive(call, result, history, original, budget, registry, emit, check_live, clock, state) -> LoopResult:

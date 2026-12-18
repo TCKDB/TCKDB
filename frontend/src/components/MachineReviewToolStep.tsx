@@ -1,7 +1,8 @@
 import { JsonDisclosure } from "./JsonDisclosure"
+import { OptimizationCheckResult } from "./OptimizationCheckResult"
 import { ReferenceEnthalpyResult } from "./ReferenceEnthalpyResult"
 import { stepDuration, stepWords } from "../domain/machineReviewJob"
-import { parseReferenceEnthalpy, parseToolJson, type ToolStep } from "../domain/machineReviewToolSteps"
+import { parseOptimizationCheck, parseReferenceEnthalpy, parseToolJson, type ToolStep } from "../domain/machineReviewToolSteps"
 import { wordLabel, wordsFor } from "../domain/machineReviewWords"
 import type { RecordLocationRead } from "../types/machineReviewJob"
 
@@ -10,7 +11,7 @@ function statusWords(code: string | null): string {
     return wordsFor("toolStatus", code).known ? wordLabel("toolStatus", code) : code.replace(/_/g, " ")
 }
 
-/** The result of a step: a table for the reference enthalpy tool, formatted JSON for every other. */
+/** The result of a step: a table for the reference enthalpy tool, facts for the optimisation check, formatted JSON for every other. */
 function StepResult({ step, locations }: { step: ToolStep; locations: Record<string, RecordLocationRead> }) {
     const parsed = parseToolJson(step.result?.detail?.output)
     if (parsed === null) return null
@@ -21,6 +22,17 @@ function StepResult({ step, locations }: { step: ToolStep; locations: Record<str
                 <div>
                     <h3>Result</h3>
                     <ReferenceEnthalpyResult result={reference} locations={locations} />
+                </div>
+            )
+        }
+    }
+    if (step.name === "optimization_check" && parsed.ok) {
+        const check = parseOptimizationCheck(parsed.value)
+        if (check !== null) {
+            return (
+                <div>
+                    <h3>Result</h3>
+                    <OptimizationCheckResult result={check} />
                 </div>
             )
         }
