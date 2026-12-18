@@ -166,24 +166,6 @@
 
 .tse-siblings-list code { font: var(--type-data-font); color: var(--muted-2); }
 
-/* At 1100px the Energy column would squeeze Stage into "STAG / E"
-   and rows into "fre / q" -- `.data-table th`/`td`'s shared
-   `overflow-wrap: anywhere` (`design-system.css`) breaks a short
-   token mid-word once five columns share the width.
-   Scoped to `.tse-page` (this page's own root class) rather than edited
-   on the shared `.data-table` rule itself -- `ConformerObservationPage`/
-   `ConformerGroupPage` also render `.data-table` now (item 7), but their
-   own first column ("Stage") is shorter and denser (up to 4 short rows
-   in `ConformerGroupPage`'s per-observation tables) and may legitimately
-   still need to wrap at a narrow width; a global `nowrap` there was never
-   measured and risks a different, unverified regression on those two
-   pages. This fix stays scoped to the one page and the one column width
-   it was actually measured on. */
-.tse-page .tse-calc-scroll .data-table th:first-child,
-.tse-page .tse-calc-scroll .data-table td:first-child {
-    white-space: nowrap;
-}
-
 /* Tables that scroll sideways inside their own labelled box, never the page. */
 .tse-scroll {
     border: 1px solid var(--line-2);

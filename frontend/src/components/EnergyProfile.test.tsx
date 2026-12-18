@@ -5,6 +5,7 @@ import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import "../design-system.css"
+import { matchNarrow, resetMatchMedia } from "../test/matchMedia"
 import { EnergyProfile } from "./EnergyProfile"
 import { UNAVAILABLE_WORDS } from "../domain/energyProfile"
 import { rankingWords, textOf } from "../test/rankingWords"
@@ -318,11 +319,55 @@ describe("EnergyProfile", () => {
         }))
         await loaded()
         const cited = screen.getByRole("table", { name: /Calculations cited by each record/ })
-        const [known, unknown] = [...cited.querySelectorAll("tbody tr")].map((row) => row.querySelector('[data-label="Level of theory"]')?.textContent)
+        const [known, unknown] = [...cited.querySelectorAll("tbody tr")].map((row) => row.querySelectorAll("td")[2]?.textContent)
         expect(known).toContain("b3lyp/def2tzvp")
         expect(unknown).toBe("not recorded")
-        expect(cited.querySelector("tbody tr th")).toHaveClass("energy-profile-record")
-        expect(cited.querySelector('[data-label="Level of theory"] .level-label-cell')).not.toBeNull()
+        expect(cited).toHaveClass("record-table")
+        expect(cited.querySelector("tbody tr td .level-label-cell")).not.toBeNull()
+    })
+
+    it("tells apart two energies of one role in one record by their level, in the name of each More button", async () => {
+        matchNarrow(true)
+        try {
+            mount(read({
+                cited_by_kinetics: [{
+                    kinetics_ref: "kin_x",
+                    calculations: [
+                        { role: "ts_energy", calculation_ref: "calc_a", review_status: "approved", transition_state_entry_ref: "tse_one", level_of_theory_ref: "lot_a", level_of_theory: lot("lot_a", "wb97xd"), energy_type: "single_point", electronic_energy_hartree: -1.5, software: software("16") },
+                        { role: "ts_energy", calculation_ref: "calc_b", review_status: "approved", transition_state_entry_ref: "tse_one", level_of_theory_ref: "lot_c", level_of_theory: lot("lot_c", "ccsdt"), energy_type: "single_point", electronic_energy_hartree: -1.6, software: software("16") },
+                    ],
+                }],
+            }))
+            await loaded()
+            const list = screen.getByText("Energies a record cites").closest(".energy-profile-cited") as HTMLElement
+            const names = within(list).getAllByRole("button", { name: /^More about/ }).map((button) => button.getAttribute("aria-label") ?? button.textContent)
+            expect(names).toHaveLength(2)
+            expect(new Set(names).size).toBe(2)
+        } finally {
+            resetMatchMedia()
+        }
+    })
+
+    it("is a list of one article per cited calculation at a phone width", async () => {
+        matchNarrow(true)
+        try {
+            mount(read({
+                cited_by_kinetics: [{
+                    kinetics_ref: "kin_x",
+                    calculations: [
+                        { role: "ts_energy", calculation_ref: "calc_one", review_status: "approved", transition_state_entry_ref: "tse_one", energy_type: "single_point", electronic_energy_hartree: -115.19 },
+                        { role: "reactant_energy", calculation_ref: "calc_two", review_status: "approved", species_entry_ref: "spe_a", energy_type: "single_point", electronic_energy_hartree: -40.5 },
+                    ],
+                }],
+            }))
+            await loaded()
+            expect(screen.queryByRole("table", { name: /Calculations cited by each record/ })).toBeNull()
+            const list = screen.getByText("Energies a record cites").closest(".energy-profile-cited") as HTMLElement
+            expect(within(list).getAllByRole("article")).toHaveLength(2)
+            expect(within(list).getByRole("link", { name: /115\.19/ })).toHaveAttribute("href", "/calculations/calc_one")
+        } finally {
+            resetMatchMedia()
+        }
     })
 
     it("numbers the cited records by the page's numbering when it is given, and by the cited order when it is not", async () => {

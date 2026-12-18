@@ -218,6 +218,11 @@
     max-width: 28rem;
 }
 
+/* Beside the numbers, the method column gives up some width, so a grouped table with its range rows still fits a laptop. */
+.entry-numbers-table.record-table td.record-table-method {
+    min-width: 14rem;
+}
+
 .method-cell {
     position: relative;
     display: block;
@@ -319,6 +324,12 @@
     color: var(--muted);
 }
 
+/* A unit printed in each cell goes under its number, so a column of mixed units stays narrow. */
+.record-table-unit-line {
+    display: block;
+    color: var(--muted);
+}
+
 /* On a phone every control is a 44px target. */
 @media (max-width: 40rem) {
     .record-table-facet-button,
@@ -356,6 +367,12 @@
     .method-details-table td {
         display: block;
         width: auto;
+    }
+
+    .method-details-table caption {
+        display: block;
+        width: auto;
+        text-align: start;
     }
 
     .method-details-table thead {
@@ -621,6 +638,8 @@
 .record-table td.record-table-num {
     text-align: end;
     font-variant-numeric: tabular-nums;
+    /* The pad stays on the number's line, so a zero is not left alone above it. */
+    white-space: nowrap;
 }
 
 /* Digit widths a number is padded by after its last digit; each padded cell sets its own. */

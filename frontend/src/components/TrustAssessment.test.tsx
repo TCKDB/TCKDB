@@ -61,6 +61,24 @@ describe("TrustAssessment", () => {
         expect(document.querySelector("details")).not.toHaveAttribute("open")
     })
 
+    it("keeps the checks closed when the caller says so, even with a missing check or a hard failure, and keeps the verdict lines", () => {
+        const failed = { ...TRUST, trust_status: "hard_failed", evidence: { ...TRUST.evidence, hard_fail_reason: "calculation_missing" } }
+        render(<TrustAssessment trust={failed} headingId="trust-x" checksOpen={false} />)
+        expect(document.querySelector("details")).not.toHaveAttribute("open")
+        expect(document.querySelector('[data-component="trust-hard-fail"]')).not.toBeNull()
+        expect(screen.getByText("2 of 4 weighted checks passed")).toBeVisible()
+        expect(screen.getByText("Every check")).toBeInTheDocument()
+    })
+
+    it("opens the checks when the caller says so, and decides by the verdict when it says nothing", () => {
+        const complete = { ...TRUST, trust_status: "well_supported", evidence: { ...TRUST.evidence, checks: { arrhenius_parameters_complete: "passed" } } }
+        const { unmount } = render(<TrustAssessment trust={complete} headingId="trust-x" checksOpen />)
+        expect(document.querySelector("details")).toHaveAttribute("open")
+        unmount()
+        render(<TrustAssessment trust={TRUST} headingId="trust-y" checksOpen={undefined} />)
+        expect(document.querySelector("details")).toHaveAttribute("open")
+    })
+
     it("puts a hard failure before the badge and opens the checks", () => {
         render(<TrustAssessment trust={{ ...TRUST, trust_status: "hard_failed", evidence: { ...TRUST.evidence, hard_fail_reason: "calculation_missing" } }} headingId="trust-x" />)
         const note = document.querySelector('[data-component="trust-hard-fail"]')!

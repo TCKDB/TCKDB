@@ -1,5 +1,5 @@
 import { ROUNDED_NOTE } from "./QuantityValue"
-import { conformerGroupWords, RECORD_KIND_NOUN } from "../domain/recordWords"
+import { conformerGroupWords, RECORD_KIND_NOUN, recordRuns } from "../domain/recordWords"
 import { useMemo, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import "../entry-numbers.css"
@@ -8,14 +8,12 @@ import {
     inThermoUnit, numberAnchor, numberColumnPriority, numberColumns, pointGroupParts, valueId,
     type Describes, type NumberKind, type NumberRow, type NumberValue, type ThermoUnit,
 } from "../domain/entryNumbers"
-import { inlineQualifiers, levelKey, levelLine } from "../domain/levelLabel"
-import {
-    displayLevel, familyToken, fullProgram, inlineForSummaries, methodLineParts, NO_LEVEL_TEXT, programLabeler, programLine, shortLine,
-    type MethodSummary,
-} from "../domain/methodSummary"
+import { familyToken, inlineForSummaries, methodLineParts, programLabeler, shortLine } from "../domain/methodSummary"
 import { formatQuantity } from "../domain/quantityFormat"
 import { JOULES_PER_CALORIE } from "../domain/thermoNasa"
 import { legendStatuses, reviewWord } from "../domain/reviewWords"
+import { methodGroupings } from "./table/methodGroupings"
+import { AbsentDash as Dash } from "./table/AbsentDash"
 import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
 import { methodColumn, recordColumn, valueColumn, type CellContext, type FacetDef, type GroupingDef, type RecordColumn, type Shown } from "./table/columns"
@@ -36,16 +34,6 @@ const KIND_WORDS: Record<NumberKind, string> = {
 export function PointGroup({ value }: { value: string }) {
     const { symbol, subscript } = pointGroupParts(value)
     return <span className="t-preserve-case">{symbol}{subscript && <sub>{subscript}</sub>}</span>
-}
-
-/** A value the record does not state: a muted dash, and the words for a screen reader. */
-function Dash() {
-    return (
-        <>
-            <span className="record-table-absent-dash" aria-hidden="true">–</span>
-            <span className="record-table-visually-hidden">Not recorded</span>
-        </>
-    )
 }
 
 function ValueCell({ value, to, unit = true }: { value: NumberValue | undefined; to: string | null; unit?: boolean }) {
@@ -146,20 +134,6 @@ export type RecordRefSelection = {
     /** Ticks or unticks several records in one step, for a row of identical records; without it each goes through `onToggle`. */
     onToggleMany?: (refs: string[], on: boolean) => void
     limit?: number
-}
-
-/** "Thermo records 1 to 6", "Thermo records 1 to 3 and 5": the records' names, consecutive ones as a run. */
-function memberNames(kind: NumberKind, positions: readonly number[]): string {
-    const sorted = [...positions].sort((a, b) => a - b)
-    const runs: [number, number][] = []
-    for (const position of sorted) {
-        const last = runs.at(-1)
-        if (last && position === last[1] + 1) last[1] = position
-        else runs.push([position, position])
-    }
-    const words = runs.map(([from, to]) => (from === to ? String(from) : to === from + 1 ? `${from} and ${to}` : `${from} to ${to}`))
-    const joined = words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]
-    return `${RECORD_KIND_NOUN[kind]}s ${joined}`
 }
 
 /** The number of a value as the table prints it, for aligning decimals and for a group's range. */
@@ -268,40 +242,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
 
     const withVersion = versionName !== undefined && rows.some((row) => (row as { entryRef?: string | null }).entryRef !== undefined)
     const groupings: GroupingDef<R>[] = useMemo(() => {
-        const energyLevel = (row: R) => row.method.roles.find((item) => item.role === "energy")?.level ?? null
-        const line = (summary: MethodSummary) => shortLine(summary, inline)
-        const list: GroupingDef<R>[] = [
-            {
-                id: "level", label: "Level of theory",
-                key: (row) => methodLineParts(row.method).map((part) => (part.type === "text" ? part.text : levelKey(part.level))).join(""),
-                heading: (members) => line(members[0].method),
-            },
-            {
-                id: "energy", label: "Energy level",
-                key: (row) => { const level = energyLevel(row); return level ? levelKey(level) : NO_LEVEL_TEXT },
-                heading: (members) => { const level = energyLevel(members[0]); return level ? levelLine(displayLevel(level), inlineQualifiers(rows.flatMap((row) => row.method.roles.map((item) => displayLevel(item.level))))) : NO_LEVEL_TEXT },
-            },
-            {
-                id: "method", label: "Method, any basis",
-                key: (row) => { const level = energyLevel(row); return level ? displayLevel(level).method.trim().toLowerCase() : NO_LEVEL_TEXT },
-                heading: (members) => { const level = energyLevel(members[0]); return level ? displayLevel(level).method : NO_LEVEL_TEXT },
-            },
-            {
-                id: "programs", label: "Programs",
-                key: (row) => programLine(row.method, labelOf),
-                heading: (members) => programLine(members[0].method, labelOf) || "No program recorded",
-            },
-            {
-                id: "tool", label: "Workflow tool",
-                key: (row) => (row.method.tool ? fullProgram(row.method.tool) : ""),
-                heading: (members) => (members[0].method.tool ? labelOf(members[0].method.tool) : "No workflow tool recorded"),
-            },
-            {
-                id: "status", label: "Review status",
-                key: (row) => row.review,
-                heading: (members) => reviewWord(members[0].review),
-            },
-        ]
+        const list = methodGroupings(rows, inline, labelOf)
         if (withVersion) list.push({ id: "version", label: "Version", key: (row) => (row as { entryRef?: string | null }).entryRef ?? "", heading: (members) => versionName?.(members[0]) })
         return list
     // `labelOf` and `inline` follow `rows`; `version` is the page's own render function.
@@ -363,7 +304,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                     </>
                 )}
                 collapsedRecord={(members, { compact: tight }) => ({
-                    names: memberNames(kind, members.flatMap((member) => positions.get(member) ?? [])),
+                    names: recordRuns(kind, members.flatMap((member) => positions.get(member) ?? [])),
                     shared: (
                         <>
                             {reviewOf(members[0].review, tight)}

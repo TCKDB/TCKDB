@@ -16,6 +16,7 @@ function ProgramCell({ item }: { item: MethodRole }) {
 }
 
 function FromCell({ item }: { item: MethodRole }) {
+    if (item.standsIn) return <span className="record-table-absent">the record&apos;s primary level; its single point is not among the calculations of this page</span>
     if (!item.calculationRef) return <span className="record-table-absent">not on this record</span>
     const kind = item.calculationType ? `${typeLabel(item.calculationType)} calculation` : "Calculation"
     return <Link to={`/calculations/${encodeURIComponent(item.calculationRef)}`}>{kind}</Link>

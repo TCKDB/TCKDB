@@ -1,4 +1,8 @@
-import type { ReactionKineticsRecord } from "../api/reactionEntryApi"
+import type { ReactionFullCalculationEvidence, ReactionKineticsRecord } from "../api/reactionEntryApi"
+import { aUnitsWord, pressureContextWord } from "./kineticsWords"
+import { kineticsMethod, methodFingerprint, type MethodSummary } from "./methodSummary"
+import { formatQuantity } from "./quantityFormat"
+import { resolveKineticsLevels, type DependencyEdgeInfo } from "./reactionKineticsLevels"
 
 /** R in kJ mol⁻¹ K⁻¹. */
 export const GAS_CONSTANT_KJ_MOL_K = 8.314462618e-3
@@ -155,3 +159,95 @@ export function formatArrheniusValue(value: number): string {
     }
     return String(value)
 }
+
+// ---------------------------------------------------------------------------
+// The rows of the rate table on the reaction entry
+// ---------------------------------------------------------------------------
+
+/** One rate record as the table's columns, filters and groups read it. */
+export type KineticsRow = {
+    ref: string
+    record: ReactionKineticsRecord
+    review: string
+    method: MethodSummary
+    /** The fitted temperature range [min, max] in K; null when the record states none. */
+    coverage: [number, number] | null
+    aUnits: string | null
+    pressure: { context: string | null; bar: number | null }
+    /** `ts` for a rate through a transition state, else the code of the barrierless method. */
+    treatment: string
+    /** Equal for two records with the same values, review status and method; the table collapses records that share it. */
+    identity: string
+}
+
+/** A and its text as the card printed it; null when the record states no A. */
+export function aCellText(record: Pick<ReactionKineticsRecord, "parameters">): string | null {
+    const value = record.parameters.A
+    return value == null ? null : formatArrheniusValue(value)
+}
+
+/** Why a record has no single A, n and Ea, in a word or two; null for a record with one set of them. */
+export function rateAbsence(record: Pick<ReactionKineticsRecord, "multi_arrhenius" | "plog_entries" | "chebyshev" | "falloff" | "parameters">): string | null {
+    if (record.multi_arrhenius && record.multi_arrhenius.length > 0) return `${record.multi_arrhenius.length} ${record.multi_arrhenius.length === 1 ? "term" : "terms"}`
+    if (record.plog_entries && record.plog_entries.length > 0) return `PLOG, ${record.plog_entries.length} ${record.plog_entries.length === 1 ? "pressure" : "pressures"}`
+    if (record.chebyshev) return "Chebyshev"
+    if (record.falloff) return "Falloff"
+    return null
+}
+
+/** The unit of A every record with an A shares; null when two differ, or when no record has an A. */
+export function sharedAUnits(rows: readonly Pick<KineticsRow, "aUnits" | "record">[]): string | null {
+    const units = new Set(rows.filter((row) => row.record.parameters.A != null).map((row) => row.aUnits ?? ""))
+    if (units.size !== 1) return null
+    const [only] = units
+    return only === "" ? null : only
+}
+
+/** What the record says about pressure, in words; a stated pressure in bar. */
+export function pressureText(record: Pick<ReactionKineticsRecord, "pressure_context" | "pressure_bar">): string {
+    const bar = record.pressure_bar == null ? null : formatQuantity("thermo_reference_pressure_bar", record.pressure_bar)
+    const context = record.pressure_context
+    if (context === "apparent_at_pressure" && bar) return `${bar.value} bar`
+    if (context) return pressureContextWord(context) ?? context.replaceAll("_", " ")
+    return bar ? `${bar.value} bar` : "Not stated"
+}
+
+export const treatmentToken = (record: Pick<ReactionKineticsRecord, "barrierless">): string => record.barrierless?.method ?? "ts"
+
+export type KineticsRowContext = {
+    calculationsByRef: Map<string, ReactionFullCalculationEvidence>
+    dependencyEdgesByChildRef: Map<string, DependencyEdgeInfo>
+}
+
+/** Every field a reader can see or tell two rate records apart by; two records equal in all of them are the same record shown twice. */
+function recordFingerprint(record: ReactionKineticsRecord): string {
+    return JSON.stringify([
+        record.model_kind, record.scientific_origin, record.parameters, record.uncertainty, record.multi_arrhenius ?? null, record.plog_entries ?? null,
+        record.chebyshev ?? null, record.falloff ?? null, record.is_third_body, record.tunneling_model ?? null, record.pressure_context ?? null,
+        record.pressure_bar ?? null, record.temperature_coverage ? [record.temperature_coverage.record_min_k ?? null, record.temperature_coverage.record_max_k ?? null] : null,
+        record.direction ?? null, record.reversible ?? null, record.reaction_path_degeneracy ?? null, record.barrierless ?? null,
+    ])
+}
+
+export function kineticsRows(records: readonly ReactionKineticsRecord[], context: KineticsRowContext): KineticsRow[] {
+    return records.map((record) => {
+        const { levels, energyFallbackNote } = resolveKineticsLevels(record, context.calculationsByRef, context.dependencyEdgesByChildRef)
+        const method = kineticsMethod(record, levels, context.calculationsByRef, context.dependencyEdgesByChildRef, energyFallbackNote !== null)
+        const min = record.temperature_coverage?.record_min_k
+        const max = record.temperature_coverage?.record_max_k
+        return {
+            ref: record.kinetics_ref,
+            record,
+            review: record.review.status,
+            method,
+            coverage: min != null && max != null ? [min, max] : null,
+            aUnits: record.parameters.A_units ?? null,
+            pressure: { context: record.pressure_context ?? null, bar: record.pressure_bar ?? null },
+            treatment: treatmentToken(record),
+            identity: JSON.stringify([recordFingerprint(record), record.review.status, methodFingerprint(method)]),
+        }
+    })
+}
+
+/** The unit of a record's A, typeset; empty when it has none. */
+export const aUnitsOf = (row: Pick<KineticsRow, "aUnits">): string => aUnitsWord(row.aUnits)

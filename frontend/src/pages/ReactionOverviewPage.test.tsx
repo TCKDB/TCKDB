@@ -6,12 +6,20 @@ import { Link, MemoryRouter, Route, Routes } from "react-router-dom"
 import ReactionOverviewPage from "./ReactionOverviewPage"
 import { ADVERSARIAL, expectNoAdversarialText, expectNoDepositorText, expectPlanted, plantSentinels, setAt } from "../test/depositorSentinel"
 import { titleHasKind } from "../test/routeTitleKinds"
+import { matchNarrow, resetMatchMedia } from "../test/matchMedia"
+
+/** The cell of `row` under the column headed `header`: the table keeps no per-cell label, so it is found by the header's place. */
+function cellOf(row: Element, header: string): Element | null {
+    const headers = [...(row.closest("table") as HTMLTableElement).querySelectorAll("thead th")].map((th) => th.textContent)
+    return row.children[headers.indexOf(header)] ?? null
+}
 
 const REACTION_REF = "rxn_naeqmg4l5wyqex5cl5tir2vt2y"
 const server = setupServer()
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
 afterEach(() => {
+    resetMatchMedia()
     server.resetHandlers()
     cleanup()
 })
@@ -164,12 +172,12 @@ describe("ReactionOverviewPage", () => {
         // for "no") -- and the two rows are DELIBERATELY given opposite
         // flags in the fixture above, so a swap between the has-kinetics
         // and has-TS columns (or between the two rows) is caught.
-        expect(rows[0].querySelector('td[data-label="Has kinetics"]')?.textContent).toBe("no")
-        expect(rows[0].querySelector('td[data-label="Has TS"]')?.textContent).toBe("yes")
-        expect(rows[0].querySelector('td[data-label="Kinetics count"]')?.textContent).toBe("0")
-        expect(rows[1].querySelector('td[data-label="Has kinetics"]')?.textContent).toBe("yes")
-        expect(rows[1].querySelector('td[data-label="Has TS"]')?.textContent).toBe("no")
-        expect(rows[1].querySelector('td[data-label="Kinetics count"]')?.textContent).toBe("3")
+        expect(cellOf(rows[0], "Has kinetics")?.textContent).toBe("no")
+        expect(cellOf(rows[0], "Has TS")?.textContent).toBe("yes")
+        expect(cellOf(rows[0], "Kinetics count")?.textContent).toBe("0")
+        expect(cellOf(rows[1], "Has kinetics")?.textContent).toBe("yes")
+        expect(cellOf(rows[1], "Has TS")?.textContent).toBe("no")
+        expect(cellOf(rows[1], "Kinetics count")?.textContent).toBe("3")
 
         // Review, across all entries.
         expect(screen.getByText("Not reviewed").closest("div")?.textContent).toContain("4")
@@ -187,13 +195,29 @@ describe("ReactionOverviewPage", () => {
         expect(h1.textContent).not.toMatch(/ = /)
     })
 
+    it("is the shared record table, with no toolbar of its own, and a list of one article per entry at a phone width", async () => {
+        server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(searchResponse())))
+        page(REACTION_REF)
+        await screen.findByRole("link", { name: "Reaction entry: Version 1" })
+        const table = screen.getByRole("table", { name: "Reaction entries" })
+        expect(table).toHaveClass("record-table")
+        expect(within(table).getAllByRole("rowheader")).toHaveLength(2)
+        expect(document.querySelector(".record-table-toolbar")).toBeNull()
+        cleanup()
+        matchNarrow(true)
+        page(REACTION_REF)
+        await screen.findByRole("link", { name: "Reaction entry: Version 1" })
+        expect(screen.queryByRole("table", { name: "Reaction entries" })).toBeNull()
+        expect(within(document.querySelector(".record-list") as HTMLElement).getAllByRole("article")).toHaveLength(2)
+    })
+
     it("marks an entry's family outside TCKDB's own as the depositor's, and reads not recorded only for none at all", async () => {
         const response = searchResponse()
         Object.assign(response.records[0], { depositor_supplied: { reaction_family: "My Own family", reaction_family_source_note: "named in our group notes" } })
         server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(response)))
         page(REACTION_REF)
         await screen.findByRole("link", { name: "Reaction entry: Version 1" })
-        const cells = screen.getAllByRole("row").slice(1).map((row) => row.querySelector('td[data-label="Family"]') as HTMLElement)
+        const cells = screen.getAllByRole("row").slice(1).map((row) => cellOf(row, "Family") as HTMLElement)
         expect(cells[0].querySelector(".depositor-stated")?.textContent).toBe("Stated by the depositor: My Own family")
         expect(cells[0].textContent).not.toMatch(/not recorded/)
         expect(cells[1].textContent).toBe("not recorded")
@@ -207,8 +231,8 @@ describe("ReactionOverviewPage", () => {
         page(REACTION_REF)
         await screen.findByRole("link", { name: "Reaction entry: Version 1" })
         const rows = screen.getAllByRole("row").slice(1)
-        expect(rows[0].querySelector('td[data-label="Family"]')?.textContent).toBe("H Abstraction")
-        expect(rows[1].querySelector('td[data-label="Family"]')?.textContent).toBe("Disproportionation")
+        expect(cellOf(rows[0], "Family")?.textContent).toBe("H Abstraction")
+        expect(cellOf(rows[1], "Family")?.textContent).toBe("Disproportionation")
         const header = document.querySelector(".record-identity-facts") as HTMLElement
         expect(within(header).queryByText("Family")).not.toBeInTheDocument()
         expect(within(header).queryByText("Reversible")).not.toBeInTheDocument()
@@ -239,7 +263,7 @@ describe("ReactionOverviewPage", () => {
         page(REACTION_REF)
         await screen.findByRole("link", { name: "Reaction entry: Version 1" })
         const rows = screen.getAllByRole("row").slice(1)
-        const productsCell = rows[0].querySelector('td[data-label="Right side as written"]')!
+        const productsCell = cellOf(rows[0], "Right side as written")!
         const lines = productsCell.querySelectorAll("ul.participant-lines > li")
         expect(lines).toHaveLength(2)
         expect(productsCell.textContent).not.toContain("·")
