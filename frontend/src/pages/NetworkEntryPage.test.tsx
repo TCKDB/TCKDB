@@ -1170,4 +1170,3 @@ describe("NetworkEntryPage -- the channels can be filtered", () => {
         await waitFor(() => expect(document.getElementById("channel-row-0")).not.toBeNull())
     })
 })
-

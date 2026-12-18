@@ -617,4 +617,3 @@ describe("LevelOfTheoryPage: its tables are the shared record table", () => {
         expect(screen.queryByRole("button", { name: /^Type/ })).toBeNull()
     })
 })
-
