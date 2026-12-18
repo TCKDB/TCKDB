@@ -640,6 +640,11 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* A row header that is a number reads at the size of the numbers beside it, not at the header size. */
+.record-table tbody th.record-table-num {
+    font-size: inherit;
+}
+
 /* Digit widths a number is padded by after its last digit; each padded cell sets its own. */
 :root {
     --pad: 0;

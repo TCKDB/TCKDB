@@ -189,6 +189,19 @@ describe("ShapeEnergies as one record table", () => {
     })
 })
 
+describe("ShapeEnergies names", () => {
+    it("tells calculations of one kind apart by their place in the kind, for a screen reader in the table and in words in the list", () => {
+        show([{ observationRef: "co_1", foundBy: [calculation("c_o1"), calculation("c_o2", { levelRef: "lot_b", level: level("lot_b", "cc-pvtz") })], energies: [] }])
+        const heads = [...document.querySelectorAll("tbody th[scope='row']")]
+        expect(heads.map((head) => head.textContent)).toEqual(["Optimisation 1", "Optimisation 2"])
+        expect(heads.every((head) => head.querySelector(".record-table-visually-hidden"))).toBe(true)
+        cleanup()
+        matchWidth(true)
+        show([{ observationRef: "co_1", foundBy: [calculation("c_o1"), calculation("c_o2", { levelRef: "lot_b", level: level("lot_b", "cc-pvtz") })], energies: [] }])
+        expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Optimisation 1", "Optimisation 2"])
+    })
+})
+
 describe("ShapeEnergies grouped by level", () => {
     it("has one group per level, program and workflow tool, in the order of the first calculation, each with its count", () => {
         show(SHAPE, { start: "/?shape.group=level" })
@@ -198,8 +211,16 @@ describe("ShapeEnergies grouped by level", () => {
         expect(headers[0]).toContain("Gaussian 16")
         expect(headers[0]).toContain("2 calculations")
         expect(headers[1]).toContain("b3lyp/cc-pvtz")
-        expect(headers[1]).toContain("ORCA 6.0.0")
+        expect(headers[1]).toContain("ORCA 6")
         expect(headers[1]).toContain("3 calculations")
+    })
+
+    it("names the program in a group header as the method cells of the group's rows name it", () => {
+        show([{ observationRef: "co_1", foundBy: [], energies: [energy("c1", -40.1, { program: "ORCA 6.0.0", programName: "ORCA", programVersion: "6.0.0" })] }], { start: "/?shape.group=level" })
+        const program = document.querySelector("tbody .method-cell-programs")?.textContent
+        expect(program).toBe("ORCA 6")
+        expect(groupHeaders()[0]).toContain(String(program))
+        expect(groupHeaders()[0]).not.toContain("6.0.0")
     })
 
     it("names the workflow tool in the group header and keeps a tool's calculations apart", () => {

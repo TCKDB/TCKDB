@@ -6,3 +6,4 @@
 - The values on a molecule's page have the filter toolbar; their filters and grouping are kept in the address.
 - The software and workflow tool of an identical-record row are part of its method cell. Where an energy comes from (a single point, a composite recipe, something that is no calculation) is in the row's details.
 - Value tables inside one record (NASA polynomials, evaluated points, group additivity, electronic levels, transport history) stay as they are.
+- A calculation with no recorded level of theory still names its program. Numbers in a record table's row-header column sit under their header, and a torsion in the phone list is headed "Torsion 1". Source-calculation tables carry their record's name, and their role column says what the calculation supplied (energy, geometry, frequencies).

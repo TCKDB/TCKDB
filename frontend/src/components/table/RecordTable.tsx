@@ -383,9 +383,10 @@ export function RecordTable<R>({
     })
 
     const dataCell = (column: RecordColumn<R>, row: R, context: CellContext) => {
-        const numeric = column.type === "quantity" || column.type === "range"
+        // The header's rule: a column that ends its cells on the right is numeric to the eye, whatever its type.
+        const numeric = column.type === "quantity" || column.type === "range" || column.align === "end"
         const { pad = 0, point = false } = pads.get(column.id)?.get(row) ?? {}
-        const words = column.type === "text" || column.type === "enum"
+        const words = (column.type === "text" || column.type === "enum") && column.align !== "end"
         return (
             <td
                 key={column.id}
@@ -404,7 +405,7 @@ export function RecordTable<R>({
 
     // A compact row cuts its words cells short, so its details list their whole text.
     const wordsList = (row: R, context: CellContext) => {
-        const wordsColumns = visible.filter((column) => column.type === "text" || column.type === "enum")
+        const wordsColumns = visible.filter((column) => (column.type === "text" || column.type === "enum") && column.align !== "end")
         if (!compact || wordsColumns.length === 0) return null
         return (
             <dl className="record-table-detail-words">
@@ -433,7 +434,7 @@ export function RecordTable<R>({
             <Fragment key={id}>
                 <tr id={id} className={member ? "record-table-member" : undefined}>
                     {visible.map((column) => (column.rowHeader
-                        ? <th scope="row" key={column.id} className="record-table-sticky">{column.cell(row, context)}</th>
+                        ? <th scope="row" key={column.id} className={column.align === "end" ? "record-table-sticky record-table-num" : "record-table-sticky"}>{column.cell(row, context)}</th>
                         : dataCell(column, row, context)))}
                 </tr>
                 {detailRow(id, row, [])}

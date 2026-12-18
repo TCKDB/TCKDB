@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react"
 import axe from "axe-core"
 import { MemoryRouter } from "react-router-dom"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import type { StatmechRecord } from "../api/statmechApi"
 import { TorsionsTable } from "./StatmechTorsionsTable"
 
@@ -15,6 +15,34 @@ const rows = [
 const show = (ownerRef = "stm_1") => render(<MemoryRouter><TorsionsTable rows={rows} ownerRef={ownerRef} /></MemoryRouter>)
 
 describe("TorsionsTable", () => {
+    it("aligns a body cell as its header is aligned, so the numbers sit under their headers", () => {
+        show()
+        const table = screen.getByRole("table", { name: "Torsions" })
+        const heads = [...table.querySelectorAll("thead th")] as HTMLElement[]
+        const cells = [...(table.querySelector("tbody tr") as HTMLElement).querySelectorAll("th, td")] as HTMLElement[]
+        for (const name of ["Index", "Dimension", "Symmetry number"]) {
+            const at = heads.findIndex((head) => head.textContent === name)
+            expect(heads[at], name).toHaveClass("record-table-num")
+            expect(cells[at], name).toHaveClass("record-table-num")
+            expect(cells[at], name).not.toHaveClass("record-table-text")
+        }
+        const treatment = heads.findIndex((head) => head.textContent === "Treatment")
+        expect(heads[treatment]).not.toHaveClass("record-table-num")
+        expect(cells[treatment]).not.toHaveClass("record-table-num")
+    })
+
+    it("names each torsion in the phone list by its number in words", () => {
+        window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+            matches: query === "(max-width: 40rem)", media: query, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false, onchange: null,
+        })) as unknown as typeof window.matchMedia
+        try {
+            show()
+            expect(screen.getAllByRole("heading", { level: 4 }).map((heading) => heading.textContent)).toEqual(["Torsion 1", "Torsion 2"])
+        } finally {
+            delete (window as { matchMedia?: unknown }).matchMedia
+        }
+    })
+
     it("is a record table with one row per torsion, headed Index, Treatment, Dimension, Symmetry number, Source scan, Invalidated", () => {
         show()
         const table = screen.getByRole("table", { name: "Torsions" })

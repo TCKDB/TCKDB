@@ -16,6 +16,10 @@ import "../entry-numbers.css"
 
 const statusLabel = (status: string) => status.replaceAll("_", " ")
 
+/** What the calculation supplied to the record, in words: the stage it stands for, not the code of its type. */
+const ROLE_WORDS: Readonly<Record<string, string>> = { sp: "Energy", opt: "Geometry", freq: "Frequencies" }
+const roleWords = (role: string): string => (Object.hasOwn(ROLE_WORDS, role) ? ROLE_WORDS[role] : statusLabel(role))
+
 /**
  * The `source_calculations` row shape is structurally identical between
  * `StatmechSourceCalculationSummary` (`api/statmechApi.ts`) and
@@ -58,13 +62,13 @@ export function SourceCalculationsTable({ rows, ownerRef = "" }: { rows: SourceC
     if (!rows || rows.length === 0) {
         return <p className="empty-projection">The archive returned no source-calculation rows.</p>
     }
-    const nameOf = (entry: Entry) => `${calculationWords(entry.row.calculation_type)}, ${statusLabel(entry.row.role)}`
+    const nameOf = (entry: Entry) => `${calculationWords(entry.row.calculation_type)}, ${roleWords(entry.row.role).toLowerCase()}`
     const columns: RecordColumn<Entry>[] = [
         recordColumn<Entry>({
             id: "calculation", header: "Calculation", priority: 1,
-            cell: ({ row }) => <RecordLink kind="calculation" to={`/calculations/${row.calculation_ref}`} label={calculationWords(row.calculation_type)} context={statusLabel(row.role)} />,
+            cell: ({ row }) => <RecordLink kind="calculation" to={`/calculations/${row.calculation_ref}`} label={calculationWords(row.calculation_type)} context={roleWords(row.role).toLowerCase()} />,
         }),
-        valueColumn<Entry>({ id: "role", header: "Role", numeric: false, priority: 1, cell: ({ row }) => statusLabel(row.role) }),
+        valueColumn<Entry>({ id: "role", header: "Role", numeric: false, priority: 1, cell: ({ row }) => roleWords(row.role) }),
         methodColumn<Entry>({
             header: "Method", priority: 1,
             cell: (entry, context) => (
@@ -89,7 +93,7 @@ export function SourceCalculationsTable({ rows, ownerRef = "" }: { rows: SourceC
                 rows={entries}
                 columns={columns}
                 rowId={({ row, index }) => `src-${ownerRef}-${row.calculation_ref}-${index}`}
-                caption="Source calculations"
+                caption={owner ? `Source calculations, ${owner}` : "Source calculations"}
                 label={owner ? `Source calculations, ${owner}` : "Source calculations"}
                 views
                 nameOf={nameOf}

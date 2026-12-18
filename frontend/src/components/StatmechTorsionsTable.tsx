@@ -30,10 +30,11 @@ export function TorsionsTable({ rows, ownerRef = "" }: { rows: StatmechRecord["t
     }
     type Row = NonNullable<StatmechRecord["torsions"]>[number]
     const columns: RecordColumn<Row>[] = [
-        recordColumn<Row>({ id: "index", header: "Index", priority: 1, align: "end", cell: (row) => row.torsion_index }),
+        // A record in the phone list is headed by its cell, so there the number reads as the torsion's name.
+        recordColumn<Row>({ id: "index", header: "Index", priority: 1, align: "end", cell: (row, context) => (context.list ? `Torsion ${row.torsion_index}` : row.torsion_index) }),
         { id: "treatment", header: "Treatment", type: "text", priority: 1, cell: (row) => (row.treatment_kind ? statusLabel(row.treatment_kind) : <Dash />) },
-        { id: "dimension", header: "Dimension", type: "text", priority: 2, align: "end", cell: (row) => row.dimension },
-        { id: "symmetry", header: "Symmetry number", type: "text", priority: 2, align: "end", cell: (row) => row.symmetry_number ?? <Dash /> },
+        { id: "dimension", header: "Dimension", type: "text", priority: 1, align: "end", cell: (row) => row.dimension },
+        { id: "symmetry", header: "Symmetry number", type: "text", priority: 1, align: "end", cell: (row) => row.symmetry_number ?? <Dash /> },
         {
             id: "scan", header: "Source scan", type: "links", priority: 2,
             cell: (row) => (row.source_scan_calculation_ref
@@ -47,7 +48,7 @@ export function TorsionsTable({ rows, ownerRef = "" }: { rows: StatmechRecord["t
             rows={rows}
             columns={columns}
             rowId={(row) => `torsion-${ownerRef}-${row.torsion_index}`}
-            caption="Torsions"
+            caption={owner ? `Torsions, ${owner}` : "Torsions"}
             label={owner ? `Torsions, ${owner}` : "Torsions"}
             nameOf={(row) => `Torsion ${row.torsion_index}`}
             listHeading={4}

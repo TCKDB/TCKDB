@@ -4,6 +4,7 @@ import axe from "axe-core"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { SourceCalculationsTable, type SourceCalculationRow } from "./SourceCalculationsTable"
+import { TableRegionOwnerContext } from "./tableRegionOwnerContext"
 
 afterEach(cleanup)
 
@@ -50,7 +51,22 @@ describe("SourceCalculationsTable", () => {
         const link = screen.getAllByRole("link", { name: /calculation/i })[0]
         expect(link).toHaveAttribute("href", "/calculations/calc_opt")
         expect(link.getAttribute("aria-label")).not.toContain("calc_opt")
-        expect(document.getElementById("src-stm_1-calc_opt-0")?.textContent).toContain("opt")
+        const first = [...(document.getElementById("src-stm_1-calc_opt-0") as HTMLElement).querySelectorAll("th, td")].map((cell) => cell.textContent ?? "")
+        const second = [...(document.getElementById("src-stm_1-calc_sp-1") as HTMLElement).querySelectorAll("th, td")].map((cell) => cell.textContent ?? "")
+        expect([first[1], second[1]]).toEqual(["Geometry", "Energy"])
+    })
+
+    it("names each record's table by the record when the owner is known, so two tables never share a name", () => {
+        render(
+            <MemoryRouter>
+                <TableRegionOwnerContext.Provider value="computed statmech record 1"><SourceCalculationsTable rows={rows} ownerRef="stm_1" /></TableRegionOwnerContext.Provider>
+                <TableRegionOwnerContext.Provider value="computed statmech record 2"><SourceCalculationsTable rows={rows} ownerRef="stm_2" /></TableRegionOwnerContext.Provider>
+            </MemoryRouter>,
+        )
+        expect(screen.getAllByRole("table").map((table) => table.querySelector("caption")?.textContent)).toEqual([
+            "Source calculations, computed statmech record 1", "Source calculations, computed statmech record 2",
+        ])
+        expect(screen.getByRole("table", { name: "Source calculations, computed statmech record 2" })).toBeInTheDocument()
     })
 
     it("opens a calculation's details from its method cell", async () => {

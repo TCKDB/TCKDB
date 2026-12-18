@@ -31,6 +31,8 @@ export type MethodSummary = {
     /** One provenance level stands in for every stage. */
     levelsFromProvenance: boolean
     energySource: string | null
+    /** The program that ran a calculation with no recorded level: it has no role to hang on, but is still named. */
+    unleveled?: Program | null
     /** `stages`: energy, geometry and frequency. `calculations`: one role per source calculation. */
     style: "stages" | "calculations" | "calculation"
 }
@@ -159,6 +161,7 @@ export function calculationMethod({ ref, type, level, programName, programVersio
     const program: Program | null = programName ? { name: programName, version: programVersion, ref: null } : null
     return {
         roles: level ? [{ role: typeLabel(type), level, program, programState: program ? "recorded" : "not_on_record", calculationRef: ref, calculationType: type }] : [],
+        unleveled: level ? null : program,
         fitting: null, tool: null, composite: null, levelsFromProvenance: false, energySource: null, style: "calculation",
     }
 }
@@ -356,7 +359,7 @@ export function versionOptionLabel(program: Program): string {
 }
 
 function programsOfSummary(summary: MethodSummary): Program[] {
-    return [...summary.roles.flatMap((item) => (item.program ? [item.program] : [])), ...(summary.fitting ? [summary.fitting] : []), ...(summary.tool ? [summary.tool] : [])]
+    return [...summary.roles.flatMap((item) => (item.program ? [item.program] : [])), ...(summary.unleveled ? [summary.unleveled] : []), ...(summary.fitting ? [summary.fitting] : []), ...(summary.tool ? [summary.tool] : [])]
 }
 
 /** A program with its full version, or the words saying the record leaves the version out. */
@@ -373,6 +376,7 @@ export function structurePrograms(summary: MethodSummary): Program[] {
     for (const item of summary.roles) {
         if (item.program && !out.some((existing) => programId(existing) === programId(item.program as Program))) out.push(item.program)
     }
+    if (summary.unleveled && !out.some((existing) => programId(existing) === programId(summary.unleveled as Program))) out.push(summary.unleveled)
     return out
 }
 
@@ -406,6 +410,7 @@ const fingerprintProgram = (program: Program | null) => (program ? [program.name
 export function methodFingerprint(summary: MethodSummary): string {
     return JSON.stringify({
         roles: summary.roles.map((item) => [item.role, levelKey(item.level), fingerprintProgram(item.program), item.programState]),
+        unleveled: fingerprintProgram(summary.unleveled ?? null),
         fitting: fingerprintProgram(summary.fitting),
         tool: fingerprintProgram(summary.tool),
         composite: summary.composite ? [summary.composite.name, summary.composite.ref] : null,

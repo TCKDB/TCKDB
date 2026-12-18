@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event"
 import App from "../App"
 import { resetAllRequestCaches } from "../api/requestCache"
+import { numberAnchor } from "../domain/entryNumbers"
 import { bySummaryText } from "../test/disclosureQueries"
 import { titleHasKind } from "../test/routeTitleKinds"
 import { expectDepositorTextOnlyInNotes } from "../test/depositorSentinel"
@@ -1192,6 +1193,21 @@ describe("species-entry page: selecting a conformer scopes geometry, single-poin
         expect(within(noLink).getByText("thm_two")).toBeInTheDocument()
         expect(within(noLink).queryByText("thm_one")).not.toBeInTheDocument()
         expect(within(noLink).queryByText("thm_three")).not.toBeInTheDocument()
+    })
+
+    it("gives every id on the page once, and numberAnchor names the row of the Numbers table", async () => {
+        server.use(...handlers())
+        window.history.replaceState({}, "", `/species-entries/${entryRef}/thermo`)
+        render(<App />)
+        await within(await screen.findByRole("tabpanel")).findByText("thm_one")
+        // The shape's calculations table is on the page beside the thermo records.
+        await waitFor(() => expect(document.querySelector('tr[id^="calc-"]')).not.toBeNull())
+        const ids = [...document.querySelectorAll("[id]")].map((node) => node.id)
+        expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([])
+        const row = document.getElementById(numberAnchor("thermo", "thm_one"))
+        expect(row?.tagName).toBe("TR")
+        expect(row?.closest("table")).toHaveClass("record-table")
+        expect(row?.closest("tbody")).not.toBeNull()
     })
 
     // `SpeciesEntryPage.tsx` has exactly ONE `<h2>` in its own file -- a

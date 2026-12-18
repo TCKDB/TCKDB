@@ -6,7 +6,7 @@ import {
     calculationLinkNames, energyText, groupKey, groupSpreads, kindWords, memberDates, KIND_ORDER, shapeIdentity, shapeItems, shapeTableItems, USUAL_ENERGY_KIND,
     type ShapeTableItem,
 } from "../domain/shapeTable"
-import { displayLevel, inlineForSummaries, programLabeler, shortLine } from "../domain/methodSummary"
+import { displayLevel, inlineForSummaries, programLabeler, shortLine, structurePrograms, type Program } from "../domain/methodSummary"
 import { words } from "../domain/provenanceFormat"
 import type { SinglePointsState } from "../hooks/useSpeciesSinglePoints"
 import { LevelLabel, LevelLabelScope } from "./LevelLabel"
@@ -28,10 +28,11 @@ const CALCULATIONS = { one: "calculation", many: "calculations" }
 const NO_ROWS: readonly ShapeRow[] = []
 
 /** The kind of calculation; for an energy, the archive's own kind is added when it is not the usual one for the calculation's type. */
-function kindText(item: ShapeTableItem) {
+function kindText(item: ShapeTableItem, ordinal: string, list: boolean) {
     const energy = item.energy
     const unusual = energy?.energyKind && energy.energyKind !== USUAL_ENERGY_KIND[energy.kind] ? words(energy.energyKind) : null
-    return <>{kindWords(item.type)}{unusual && <> ({unusual})</>}</>
+    // The place among calculations of one kind tells two rows of one heading apart; the table leaves it to a screen reader.
+    return <>{kindWords(item.type)}{ordinal && <span className={list ? undefined : "record-table-visually-hidden"}>{ordinal}</span>}{unusual && <> ({unusual})</>}</>
 }
 
 function Spread({ line }: { line: SpreadLine }) {
@@ -44,25 +45,27 @@ function Spread({ line }: { line: SpreadLine }) {
 }
 
 /** Level, program and workflow tool of a group, as one run of text; a missing part is said, never filled in. */
-function Where({ item }: { item: ShapeTableItem }) {
+function Where({ item, label }: { item: ShapeTableItem; label: (program: Program) => string }) {
+    // The program is named as the method cells of the table name it.
+    const programs = structurePrograms(item.method).map(label)
     return (
         <>
             {item.level ? <LevelLabel levelOfTheory={displayLevel(item.level)} link={false} plain /> : "level not recorded"}
             {" · "}
-            {item.program ? <span className="t-preserve-case">{item.program}</span> : "program not recorded"}
+            {programs.length > 0 ? <span className="t-preserve-case">{programs.join(" · ")}</span> : "program not recorded"}
             {item.workflowTool && <>{" · "}<span className="t-preserve-case">{item.workflowTool}</span></>}
         </>
     )
 }
 
 /** Group by where the calculations ran: level, program and workflow tool together, so a spread never runs across any of them. */
-const LEVEL_GROUPING: GroupingDef<ShapeTableItem> = {
+const levelGrouping = (label: (program: Program) => string): GroupingDef<ShapeTableItem> => ({
     id: "level",
     label: "Level of theory",
     key: groupKey,
-    heading: (members) => <Where item={members[0]} />,
+    heading: (members) => <Where item={members[0]} label={label} />,
     summary: (members) => groupSpreads(members).map((line) => <Spread key={`${line.kind}-${line.energyKind}`} line={line} />),
-}
+})
 
 const kindRank = (type: string): number => {
     const known = KIND_ORDER.indexOf(type)
@@ -86,6 +89,7 @@ export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimis
     const facets = useMemo(() => shapeFacetsFor(others) as readonly FacetDef<ShapeTableItem>[], [others])
     const linkNames = useMemo(() => calculationLinkNames(items, items.flatMap((item) => (item.level ? [item.level] : []))), [items])
     const labelOf = useMemo(() => programLabeler(items.map((item) => item.method)), [items])
+    const groupings = useMemo(() => [levelGrouping(labelOf)], [labelOf])
     const inline = useMemo(() => inlineForSummaries(items.map((item) => item.method)), [items])
     // A calculation's name among those of its kind, for the name of its method button.
     const names = useMemo(() => {
@@ -131,7 +135,7 @@ export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimis
             )
         }
         return [
-            recordColumn<ShapeTableItem>({ id: "kind", header: "Kind", priority: 1, value: (item) => kindRank(item.type), cell: (item) => kindText(item) }),
+            recordColumn<ShapeTableItem>({ id: "kind", header: "Kind", priority: 1, value: (item) => kindRank(item.type), cell: (item, context) => kindText(item, nameOf(item).slice(kindWords(item.type).length), Boolean(context.list)) }),
             valueColumn<ShapeTableItem>({
                 id: "energy", header: "Energy", unit: "hartree", numeric: true, priority: 1, filter: false, groupRange: false,
                 value: (item) => item.energy?.hartree ?? null,
@@ -174,7 +178,7 @@ export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimis
                     label="Calculations on this geometry"
                     tableId="shape"
                     facets={facets}
-                    groupings={[LEVEL_GROUPING]}
+                    groupings={groupings}
                     identity={shapeIdentity}
                     views
                     noun={CALCULATIONS}

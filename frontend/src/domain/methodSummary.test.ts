@@ -361,6 +361,14 @@ describe("a calculation's method", () => {
         expect(programLine(summary, programLabeler([summary]))).toBe("")
     })
 
+    it("keeps the program of a calculation that has no level, so the cell still names it", () => {
+        const summary = calculationMethod({ ref: "calc_2", type: "sp", level: null, programName: "ORCA", programVersion: "6.0.0" })
+        expect(summary.roles).toHaveLength(0)
+        expect(shortLine(summary)).toBe("No level of theory recorded")
+        expect(programLine(summary, programLabeler([summary]))).toBe("ORCA 6")
+        expect(methodFingerprint(summary)).not.toBe(methodFingerprint(calculationMethod({ ref: "calc_2", type: "sp", level: null, programName: null, programVersion: null })))
+    })
+
     it("keeps a level with no program as a role that says the program is not on the record", () => {
         const summary = calculationMethod({ ref: "calc_3", type: "sp", level: b3lyp, programName: null, programVersion: null })
         expect(summary.roles[0]).toMatchObject({ program: null, programState: "not_on_record" })

@@ -361,6 +361,8 @@ export function shapeRows(
                 levelLabel: own.levelLabel ?? fromRecord?.levelLabel ?? null,
                 level: own.level ?? fromRecord?.level ?? null,
                 program: own.program ?? fromRecord?.program ?? null,
+                programName: own.programName ?? fromRecord?.programName ?? null,
+                programVersion: own.programVersion ?? fromRecord?.programVersion ?? null,
                 createdAt: own.createdAt ?? fromRecord?.createdAt ?? null,
                 energyKind: record?.energy?.energy_kind ?? null,
                 hartree: record?.energy?.energy_hartree ?? null,

@@ -1262,7 +1262,7 @@ function ConformerAndReviewSection({ records, conformersState, reviewState, onOp
                     caption="Conformer context and review history"
                     label="Conformer context and review history"
                     nameOf={({ record, index }) => recordWords(numbers.get(record.statmech.statmech_ref) ?? index + 1)}
-                    listHeading={4}
+                    listHeading={3}
                     noun={{ one: "record", many: "records" }}
                 />
             )}
