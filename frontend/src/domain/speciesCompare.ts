@@ -1,7 +1,13 @@
 import type { ThermoRecord } from "../api/thermoApi"
 import type { SpeciesValues } from "../api/speciesValuesApi"
 import { statmechRow, thermoRow, type NumberRow, type NumberValue } from "./entryNumbers"
+import { MAX_SELECTED } from "./compareState"
+import { levelLine } from "./levelLabel"
+import { licenceWords } from "./licenceWords"
+import { levelOfTheoryPath } from "./methodsLinks"
+import { depositedAs, displayLevel, fullProgram, inlineForSummaries, type MethodSummary } from "./methodSummary"
 import { formatQuantity } from "./quantityFormat"
+import { reviewWord } from "./reviewWords"
 
 /** A cell is a recorded value, or the words saying why there is none. Nothing is ever filled in from another record. */
 export type CompareCell = { kind: "value"; value: NumberValue; /** A line under the value, for what it does not include. */ note?: string } | { kind: "absent"; words: string }
@@ -27,12 +33,12 @@ export type CompareColumn = {
     entryRef: string | null
     row: NumberRow
     thermo: ThermoRecord | null
+    /** When the record was deposited, as the archive stated it; null or absent when it states none. */
+    depositedAt?: string | null
 }
 
 export const NOT_RECORDED = "Not recorded"
 export const OUTSIDE_RANGE = "Outside its range"
-/** Columns shown per version group; the list below the tables keeps every record. */
-export const MAX_COLUMNS_PER_VERSION = 12
 
 const EXACT_LABELS: ReadonlySet<string> = new Set([
     "Treatment", "Rigid-rotor kind", "Point group", "External symmetry number", "Optical isomers", "Linear molecule",
@@ -49,28 +55,14 @@ export function compareColumns(values: SpeciesValues): { thermo: CompareColumn[]
     return {
         thermo: values.thermo.records.map(({ entryRef, record }) => {
             const row = thermoRow(record)
-            return { key: `thermo-${row.ref}`, kind: "thermo" as const, ref: row.ref, entryRef, row, thermo: record }
+            const created = (record as { created_at?: unknown }).created_at
+            return { key: `thermo-${row.ref}`, kind: "thermo" as const, ref: row.ref, entryRef, row, thermo: record, depositedAt: typeof created === "string" ? created : null }
         }),
         statmech: values.statmech.records.map(({ entryRef, record }) => {
             const row = statmechRow(record)
-            return { key: `statmech-${row.ref}`, kind: "statmech" as const, ref: row.ref, entryRef, row, thermo: null }
+            return { key: `statmech-${row.ref}`, kind: "statmech" as const, ref: row.ref, entryRef, row, thermo: null, depositedAt: record.statmech.created_at ?? null }
         }),
     }
-}
-
-export type VersionGroup = { key: string; entryRef: string | null; columns: CompareColumn[] }
-
-/** Columns grouped by version in the molecule's version order, versions the listing does not name after them; archive order inside a group. */
-export function groupByVersion(columns: readonly CompareColumn[], versionOrder: readonly string[]): VersionGroup[] {
-    const groups = new Map<string, VersionGroup>()
-    for (const column of columns) {
-        const key = column.entryRef ?? "none"
-        const group = groups.get(key) ?? { key, entryRef: column.entryRef, columns: [] }
-        group.columns.push(column)
-        groups.set(key, group)
-    }
-    const rank = (group: VersionGroup) => (group.entryRef && versionOrder.includes(group.entryRef) ? versionOrder.indexOf(group.entryRef) : versionOrder.length)
-    return [...groups.values()].sort((a, b) => rank(a) - rank(b))
 }
 
 function valueCell(value: NumberValue | undefined): CompareCell {
@@ -132,7 +124,7 @@ export function cpRows(columns: readonly CompareColumn[]): CompareRow[] {
             const cells = columns.map((column): CompareCell => {
                 const point = pointsInRange(column.thermo).find((candidate) => candidate.temperature_k === temperature)
                 const quantity = formatQuantity("thermo_cp_j_mol_k", point?.cp_j_mol_k)
-                if (quantity) return { kind: "value", value: { label, kind: "number", value: quantity.value.replace("-", "−"), unit: quantity.unit, exponent: quantity.exponent, full: quantity.full } }
+                if (quantity) return { kind: "value", value: { label, kind: "number", value: quantity.value.replace("-", "−"), unit: quantity.unit, raw: point?.cp_j_mol_k ?? null, exponent: quantity.exponent, full: quantity.full } }
                 const range = column.thermo ? rangeOf(column.thermo) : null
                 return { kind: "absent", words: range && (temperature < range[0] || temperature > range[1]) ? OUTSIDE_RANGE : NOT_RECORDED }
             })
@@ -172,4 +164,238 @@ export function sortNumber(cell: CompareCell): number | null {
     const exponent = (cell.value.exponent ?? "").replace("−", "-")
     const parsed = exponent ? Number(`${mantissa}e${exponent}`) : Number.parseFloat(mantissa)
     return Number.isFinite(parsed) ? parsed : null
+}
+
+// ---------------------------------------------------------------------------
+// Choosing and aligning records
+// ---------------------------------------------------------------------------
+
+/** With no records picked, a list this short is compared whole; a longer one waits for a pick. */
+export const IMPLICIT_MAX = 6
+
+/** A selected record with the letter it holds on the page. */
+export type LetteredColumn = { letter: string; column: CompareColumn }
+
+export const letterOf = (index: number): string => String.fromCharCode(65 + index)
+
+/**
+ * The records to compare, each with its letter. Letters follow the order the reader picked, A first; they say nothing
+ * about the records. With no ids and `IMPLICIT_MAX` or fewer records the whole list is compared, letters in the
+ * archive's order. An id no column has is skipped.
+ */
+export function lettered(columns: readonly CompareColumn[], ids: readonly string[]): LetteredColumn[] {
+    const picked = ids.length > 0
+        ? ids.flatMap((id) => columns.find((column) => column.ref === id) ?? [])
+        : (columns.length <= IMPLICIT_MAX ? [...columns] : [])
+    return picked.slice(0, MAX_SELECTED).map((column, index) => ({ letter: letterOf(index), column }))
+}
+
+/** The rows of the aligned table for the records selected: thermo values and heat capacity, or the statmech values. */
+export function alignedRows(kind: "thermo" | "statmech", columns: readonly CompareColumn[]): CompareRow[] {
+    return kind === "thermo" ? [...thermoValueRows(columns), ...cpRows(columns)] : valueRows(columns)
+}
+
+/** A row is the same when every selected record states it and the stored values are equal. */
+function isIdentical(row: CompareRow): boolean {
+    if (row.cells.length < 2) return false
+    const texts = row.cells.map(cellText)
+    return texts.every((text) => text !== null) && new Set(texts).size === 1
+}
+
+/** The rows that are not the same in every selected record, and the rows that are, each in its own order. */
+export function foldIdenticalRows(rows: readonly CompareRow[]): { differing: CompareRow[]; same: CompareRow[] } {
+    const differing: CompareRow[] = []
+    const same: CompareRow[] = []
+    for (const row of rows) (isIdentical(row) ? same : differing).push(row)
+    return { differing, same }
+}
+
+// ---------------------------------------------------------------------------
+// Differences against a reference the reader chose
+// ---------------------------------------------------------------------------
+
+const NOT_STATED = "not stated"
+const ENTHALPY_REFERENCE_WORDS: Readonly<Record<string, string>> = { formation_298k: "formation from the elements, 298 K" }
+
+const phaseText = (record: ThermoRecord | null): string => record?.phase ?? NOT_STATED
+const pressureText = (record: ThermoRecord | null): string => (record?.reference_pressure_bar == null ? NOT_STATED : `${record.reference_pressure_bar} bar`)
+const enthalpyReferenceText = (record: ThermoRecord | null): string => {
+    const kind = record?.enthalpy_reference_kind
+    return kind ? (Object.hasOwn(ENTHALPY_REFERENCE_WORDS, kind) ? ENTHALPY_REFERENCE_WORDS[kind] : kind) : NOT_STATED
+}
+
+/**
+ * Why no difference is formed between two records, or null when they can be set against each other. Checked in a fixed
+ * order, the first that fails is the one reason given: phase, reference pressure, then the reference every enthalpy
+ * carries (formation from the elements or not stated). Statistical mechanics has no such guard.
+ */
+export function pairGuard(reference: CompareColumn, other: CompareColumn): string | null {
+    if (reference.kind !== "thermo" || other.kind !== "thermo") return null
+    const checks: [string, (record: ThermoRecord | null) => string][] = [
+        ["phase", phaseText], ["reference pressure", pressureText], ["enthalpy reference", enthalpyReferenceText],
+    ]
+    for (const [name, read] of checks) {
+        const a = read(reference.thermo)
+        const b = read(other.thermo)
+        if (a !== b) return `different ${name} (${a}, ${b})`
+    }
+    return null
+}
+
+/** For each column, the reason it cannot be set against the reference, or null; the reference itself has none. */
+export function guardsFor(columns: readonly CompareColumn[], referenceIndex: number | null): (string | null)[] {
+    if (referenceIndex === null) return columns.map(() => null)
+    return columns.map((column, index) => (index === referenceIndex ? null : pairGuard(columns[referenceIndex], column)))
+}
+
+/** A signed difference as printed: the sign (empty for zero), the number and the exponent that follows `× 10`. */
+export type Difference = { sign: "+" | "−" | ""; text: string; exponent?: string; /** The unrounded number, for a title. */ full: string }
+
+/** Rows whose number is a span or a count of settings, which has no meaningful difference. */
+const NO_DIFFERENCE: ReadonlySet<string> = new Set(["Temperature range covered"])
+
+/** The stored number behind a cell, or null for words, absent cells and rows that are settings or spans. */
+function storedNumber(row: CompareRow, cell: CompareCell): number | null {
+    if (row.compare !== "continuous" || NO_DIFFERENCE.has(row.label)) return null
+    if (cell.kind !== "value" || cell.value.kind !== "number") return null
+    return typeof cell.value.raw === "number" && Number.isFinite(cell.value.raw) ? cell.value.raw : null
+}
+
+/** The digits after the decimal point the row's own values print, and whether any of them carries an exponent. */
+function rowPrecision(row: CompareRow): { decimals: number; exponent: boolean } {
+    let decimals = 0
+    let exponent = false
+    for (const cell of row.cells) {
+        if (cell.kind !== "value" || cell.value.kind !== "number" || cell.value.value === null) continue
+        if (cell.value.exponent !== undefined) exponent = true
+        const mantissa = cell.value.value.replace(/\s*±.*$/, "")
+        decimals = Math.max(decimals, mantissa.split(".")[1]?.length ?? 0)
+    }
+    return { decimals, exponent }
+}
+
+function formatDifference(delta: number, precision: { decimals: number; exponent: boolean }): Difference {
+    const size = Math.abs(delta)
+    let text: string
+    let exponent: string | undefined
+    if (!precision.exponent) {
+        text = size.toFixed(precision.decimals)
+    } else if (size === 0) {
+        text = "0"
+    } else if (size >= 0.01 && size < 1e5) {
+        text = String(Number(size.toPrecision(3)))
+    } else {
+        const [mantissa, power] = size.toExponential(2).split("e")
+        text = mantissa
+        exponent = power.replace("+", "").replace("-", "−")
+    }
+    const zero = !/[1-9]/.test(text)
+    return { sign: zero ? "" : delta < 0 ? "−" : "+", text, ...(exponent !== undefined && { exponent }), full: String(delta) }
+}
+
+/**
+ * For every row and every column, the signed difference of the column's stored number from the reference's, in the
+ * row's own unit and printed to the digits the row prints; null for the reference, for a cell either side leaves
+ * empty, for a column the guards rule out and for a row that is a setting. It reads the stored numbers, never the
+ * rounded text. No reference gives no difference anywhere.
+ */
+export function differences(rows: readonly CompareRow[], referenceIndex: number | null, guards: readonly (string | null)[]): (Difference | null)[][] {
+    return rows.map((row) => {
+        const precision = rowPrecision(row)
+        const base = referenceIndex === null ? null : storedNumber(row, row.cells[referenceIndex])
+        return row.cells.map((cell, index) => {
+            if (referenceIndex === null || index === referenceIndex || base === null || guards[index]) return null
+            const own = storedNumber(row, cell)
+            return own === null ? null : formatDifference(own - base, precision)
+        })
+    })
+}
+
+// ---------------------------------------------------------------------------
+// What differs: provenance
+// ---------------------------------------------------------------------------
+
+/** One record's entry in a provenance row: the words, where they link, the spelling the level was deposited under, and whether the record states it at all. */
+export type ProvenanceCell = { text: string; to: string | null; depositedAs: string | null; absent: boolean }
+
+export type ProvenanceRow = {
+    key: string
+    label: string
+    cells: ProvenanceCell[]
+    /** The words are not the same in every selected record. */
+    differs: boolean
+}
+
+export const NO_PROGRAM_TEXT = "program not on this record"
+const STAGES = ["energy", "geometry", "frequency"] as const
+
+const plain = (text: string): ProvenanceCell => ({ text, to: null, depositedAs: null, absent: false })
+const absentCell = (text: string): ProvenanceCell => ({ text, to: null, depositedAs: null, absent: true })
+
+function valueText(column: CompareColumn, id: string): string | null {
+    const value = column.row.values.find((candidate) => (candidate.id ?? candidate.label) === id)
+    if (!value || value.value === null) return null
+    const number = value.exponent ? `${value.value} × 10^${value.exponent}` : value.value
+    return value.unit ? `${number} ${value.unit}` : number
+}
+
+const capitalised = (word: string) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`
+
+/**
+ * The rows that say why two records' numbers differ: each stage's level in the catalogue's spelling (with the
+ * qualifiers that tell two levels of this selection apart), the program that ran each stage with its full version
+ * (never one program for all three), the program that fitted the record and the workflow tool, then the settings of the
+ * kind, the review status, the licence and the deposit date. A row is flagged when its words are not the same in every
+ * selected record. Nothing is taken from another record or another stage.
+ */
+export function provenanceRows(columns: readonly CompareColumn[]): ProvenanceRow[] {
+    if (columns.length === 0) return []
+    const summaries: MethodSummary[] = columns.map((column) => column.row.method)
+    const inline = inlineForSummaries(summaries)
+    const cellsOf = (read: (column: CompareColumn) => ProvenanceCell): ProvenanceCell[] => columns.map(read)
+    const levelRow = (stage: (typeof STAGES)[number]): ProvenanceRow => ({
+        key: `${stage}-level`, label: `${capitalised(stage)} level`, differs: false,
+        cells: cellsOf((column) => {
+            const item = column.row.method.roles.find((candidate) => candidate.role === stage)
+            if (!item) return absentCell("level not on this record")
+            const ref = item.level.level_of_theory_ref
+            return { text: levelLine(displayLevel(item.level), inline), to: ref ? levelOfTheoryPath(ref) : null, depositedAs: depositedAs(item.level), absent: false }
+        }),
+    })
+    const programRow = (stage: (typeof STAGES)[number]): ProvenanceRow => ({
+        key: `${stage}-program`, label: `${capitalised(stage)} program`, differs: false,
+        cells: cellsOf((column) => {
+            const item = column.row.method.roles.find((candidate) => candidate.role === stage)
+            return item?.program ? plain(fullProgram(item.program)) : absentCell(NO_PROGRAM_TEXT)
+        }),
+    })
+    const named = (label: string, key: string, read: (column: CompareColumn) => string | null, none: string): ProvenanceRow => ({
+        key, label, differs: false,
+        cells: cellsOf((column) => { const text = read(column); return text === null ? absentCell(none) : plain(text) }),
+    })
+    const rows: ProvenanceRow[] = [
+        ...STAGES.map(levelRow),
+        ...STAGES.map(programRow),
+        named("Fitting program", "fitting", (column) => (column.row.method.fitting ? fullProgram(column.row.method.fitting) : null), "not recorded"),
+        named("Workflow tool", "tool", (column) => (column.row.method.tool ? fullProgram(column.row.method.tool) : null), "not recorded"),
+    ]
+    if (columns[0].kind === "statmech") {
+        rows.push(
+            named("Frequency scale factor", "fsf", (column) => valueText(column, "fsf"), "not recorded"),
+            named("Treatment", "treatment", (column) => valueText(column, "treatment"), "not recorded"),
+            named("Rigid-rotor kind", "rotor", (column) => valueText(column, "rotor"), "not recorded"),
+            named("External symmetry number", "sym", (column) => valueText(column, "sym"), "not recorded"),
+        )
+    } else {
+        rows.push(
+            named("Form of the model", "model", (column) => valueText(column, "model"), "not recorded"),
+            named("Temperature range covered", "trange", (column) => valueText(column, "trange"), "not recorded"),
+        )
+    }
+    rows.push(
+        named("Review status", "review", (column) => reviewWord(column.row.review), "not recorded"),
+        named("Licence", "licence", (column) => (column.row.license ? (licenceWords(column.row.license.identifier)?.label ?? column.row.license.identifier) : null), "not stated"),
+        named("Deposit date", "deposited", (column) => (column.depositedAt ? column.depositedAt.slice(0, 10) : null), "not sent by the archive"),
+    )
+    return rows.map((row) => ({ ...row, differs: new Set(row.cells.map((cell) => `${cell.text}\u0000${cell.depositedAs ?? ""}`)).size > 1 }))
 }
