@@ -100,7 +100,7 @@ describe("wordmark link", () => {
         expect(brand.querySelector("span")).toHaveAttribute("aria-hidden", "true")
         const visible = visibleText(brand).replace(/\s+/g, " ").trim()
         expect(visible).toBe("TCKDB")
-        // The accessible name begins with the visible text (WCAG 2.5.3); the lookup is by name, so a longer name fails here too.
+        // The accessible name begins with the visible text (WCAG 2.5.3); the exact lookup below rejects a longer name.
         expect(screen.getByRole("link", { name: new RegExp(`^${visible}`, "i") })).toBe(brand)
         expect(screen.getByRole("link", { name: "TCKDB" })).toBe(brand)
     })

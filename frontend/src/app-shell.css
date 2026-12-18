@@ -144,7 +144,7 @@
 }
 
 @media (max-width: 680px) {
-    html { scroll-padding-bottom: var(--tab-bar-height); }
+    html { scroll-padding-bottom: calc(var(--tab-bar-height) + 0.5rem); } /* room for the focus ring above the bar */
     .site-search input,
     .site-bar .auth-status-link,
     .more-menu-panel .theme-toggle-option {

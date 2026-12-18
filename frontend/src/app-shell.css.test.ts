@@ -60,7 +60,7 @@ describe("phone tab bar keeps focus clear of the page scroll", () => {
 
     it("pads the page scroll by the tab bar's height on the phone breakpoint only", () => {
         expect(phoneBlock).not.toBe("")
-        expect(phoneBlock).toMatch(/html \{\s*scroll-padding-bottom:\s*var\(--tab-bar-height\);?\s*\}/)
+        expect(phoneBlock).toMatch(/html \{\s*scroll-padding-bottom:\s*calc\(var\(--tab-bar-height\) \+ [\d.]+rem\);?\s*\}/)
         expect(shellCss.replace(phoneBlock, "")).not.toMatch(/scroll-padding/)
     })
 
