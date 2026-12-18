@@ -30,7 +30,8 @@ import { observationLede } from "../domain/conformerLede"
 import { useConformerObservation } from "../hooks/useConformerObservation"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { useSpeciesOptimisations, useSpeciesSinglePoints } from "../hooks/useSpeciesSinglePoints"
-import { TableScroll } from "../components/TableScroll"
+import { RecordTable } from "../components/table/RecordTable"
+import { nameColumn, wordsColumn } from "../components/table/plainColumns"
 
 const statusLabel = (status: string) => status.replaceAll("_", " ")
 const isoDate = (value?: string | null) => (value ? value.slice(0, 10) : "not recorded")
@@ -61,6 +62,14 @@ export default function ConformerObservationPage() {
         />
     )
 }
+
+type ReviewRow = { entry: NonNullable<ConformerObservation["review_history"]>[number]; index: number }
+
+const REVIEW_COLUMNS = [
+    nameColumn<ReviewRow>("Status", (row) => statusLabel(row.entry.status)),
+    wordsColumn<ReviewRow>("Reviewed at", (row) => isoDate(row.entry.reviewed_at), { id: "reviewed-at" }),
+    wordsColumn<ReviewRow>("Note", (row) => row.entry.note ?? "not recorded"),
+]
 
 function ObservationDetail({ observation }: { observation: ConformerObservation }) {
     useDocumentTitle("Conformer observation", observation.species?.canonical_smiles)
@@ -285,26 +294,15 @@ function ObservationDetail({ observation }: { observation: ConformerObservation 
                         Review history
                     </SectionHeading>
                     {showReviewTable ? (
-                        <TableScroll always label="Table of review history">
-                            <table className="data-table" aria-label="Review history">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Status</th>
-                                        <th scope="col">Reviewed at</th>
-                                        <th scope="col">Note</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {reviewHistory.map((entry, index) => (
-                                        <tr key={`review-entry-${index}`}>
-                                            <td data-label="Status">{statusLabel(entry.status)}</td>
-                                            <td data-label="Reviewed at">{isoDate(entry.reviewed_at)}</td>
-                                            <td data-label="Note">{entry.note ?? "not recorded"}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </TableScroll>
+                        <RecordTable<ReviewRow>
+                            rows={reviewHistory.map((entry, index) => ({ entry, index }))}
+                            columns={REVIEW_COLUMNS}
+                            rowId={(row) => `review-entry-${row.index}`}
+                            caption="Review history"
+                            label="Table of review history"
+                            nameOf={(row) => `review ${row.index + 1}`}
+                            listHeading={3}
+                        />
                     ) : (
                         <SectionEmptyMessage
                             availability={reviewAvailability === "populated" ? "empty" : reviewAvailability}
