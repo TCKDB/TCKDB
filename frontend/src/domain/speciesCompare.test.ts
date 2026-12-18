@@ -317,6 +317,14 @@ describe("provenance rows", () => {
         expect(cell?.absent).toBe(true)
     })
 
+    it("leaves a geometry or frequency program empty when only the energy program is recorded", () => {
+        const onlyEnergy = full("d", 10, {}, undefined, { geometry_software_release: null, frequency_software_release: null, energy_software_release: orca })
+        const rows = provenanceRows([orcaRecord, onlyEnergy])
+        expect(byKey(rows, "geometry-program")?.cells[1].text).toBe(NO_PROGRAM_TEXT)
+        expect(byKey(rows, "frequency-program")?.cells[1].text).toBe(NO_PROGRAM_TEXT)
+        expect(byKey(rows, "energy-program")?.cells[1].text).toBe("ORCA 6.0.0")
+    })
+
     it("writes the energy level in the catalogue's spelling, links it, and keeps the deposited spelling for the details", () => {
         const catalogued = full("a", 10, {}, { energy: lot("lot_e", "wb97xd", "def2tzvp", { method_name: "ωB97X-D", basis_name: "def2-TZVP" }) })
         const [cell] = byKey(provenanceRows([catalogued, gaussianRecord]), "energy-level")?.cells ?? []
