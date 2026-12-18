@@ -4,6 +4,7 @@ import { levelOfTheorySchema, productLevelsSchema } from "./scientificSchemas"
 import { roleCalculationSettingsSchema } from "./effectiveSettingsSchema"
 import { listRequestEchoSchema, paginationSchema, withReferenceList } from "./listEnvelope"
 import { firstPageRequest, pageQuery, parsePagedRef, referencePageQuery, type PageRequest } from "../domain/paging"
+import { applyServerFilters, FILTERS_OF_ENTRY_LISTS, FILTERS_OF_STATMECH_SEARCH, splitServerFilters, type ServerFilterParams } from "./listFilters"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { pickDepositWarnings, depositWarningsEnvelopeSchema, type DepositWarnings } from "./depositWarningsSchema"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
@@ -296,11 +297,20 @@ export type StatmechSupersession = z.infer<typeof supersessionSchema>
 export type StatmechAvailableSections = z.infer<typeof availableSectionsSchema>
 export type StatmechListResponse = z.infer<typeof statmechListResponseSchema>
 
-function buildEndpoint(entryRef: string, tokens: readonly string[], request?: PageRequest | null): string {
+function buildEndpoint(entryRef: string, tokens: readonly string[], request?: PageRequest | null, filters: ServerFilterParams = {}): string {
     const base = `/api/v1/scientific/species-entries/${encodeURIComponent(entryRef)}/statmech`
     const query = request ? pageQuery(request) : new URLSearchParams()
+    applyServerFilters(query, filters, FILTERS_OF_ENTRY_LISTS)
     for (const token of tokens) query.append("include", token)
     return query.size === 0 ? base : `${base}?${query}`
+}
+
+function searchEndpoint(entryRef: string, filters: ServerFilterParams, tokens: readonly string[], request?: PageRequest | null): string {
+    const query = request ? pageQuery(request) : new URLSearchParams()
+    applyServerFilters(query, filters, FILTERS_OF_STATMECH_SEARCH)
+    query.set("species_entry_ref", entryRef)
+    for (const token of tokens) query.append("include", token)
+    return `/api/v1/scientific/statmech/search?${query}`
 }
 
 /**
@@ -316,8 +326,15 @@ export async function loadEntryStatmech(
 ): Promise<StatmechListResponse> {
     // `entryRef` may be a paged ref (`entryRef#offset:limit`, see `domain/paging.ts`) naming one page of the list;
     // a plain ref names the first page.
-    const { ref, request } = parsePagedRef(entryRef)
-    const payload = await requestScientificJson(buildEndpoint(ref, ["trust", "assessments"], request), signal, onRateLimited)
+    const { ref: filteredRef, request } = parsePagedRef(entryRef)
+    const { ref, filters } = splitServerFilters(filteredRef)
+    // The entry's own list takes only a review floor; a program or a workflow tool is asked of the search, which
+    // takes the entry as a filter and the same include tokens.
+    const searched = Boolean(filters.software || filters.workflow_tool)
+    const endpoint = searched
+        ? searchEndpoint(ref, filters, ["trust", "assessments"], request)
+        : buildEndpoint(ref, ["trust", "assessments"], request, filters)
+    const payload = await requestScientificJson(endpoint, signal, onRateLimited)
     return parseScientificResponse(statmechListResponseSchema, payload, "statmech")
 }
 
