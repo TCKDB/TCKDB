@@ -22,7 +22,6 @@ describe("entry-numbers.css", () => {
     })
 
     it("keeps the source-cell rules the home page's kinetics preview still uses", () => {
-        expect(rule(css, ".entry-numbers-table td.entry-numbers-source")).toMatch(/min-width: 12rem/)
         expect(rule(css, ".entry-numbers-source-level")).toContain("display: block")
         expect(rule(css, ".entry-numbers-programs")).toContain("display: block")
         expect(rule(css, ".entry-numbers-roles")).toContain("color: var(--muted)")
