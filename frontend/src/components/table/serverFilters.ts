@@ -37,6 +37,12 @@ function levelRef(token: string, rows: readonly FilterableRow[]): string | null 
     return refs.size === 1 ? [...refs][0] : null
 }
 
+/** Whether a loaded row names this program (`tool`: workflow tool) by that name; a token from an older link names none. */
+const named = (rows: readonly FilterableRow[], token: string, which: "program" | "tool"): boolean =>
+    rows.some((row) => (which === "tool"
+        ? row.method.tool?.name === token
+        : row.method.roles.some((role) => role.program?.name === token)))
+
 /**
  * The query parameters that ask the server exactly the question the table's filters ask of a complete list.
  *
@@ -72,9 +78,9 @@ export function serverFilterParams(
     const level = ticked("level")
     send("level", "level_of_theory_ref", level.length === 1 ? levelRef(level[0], rows) : null)
     const program = ticked("program")
-    send("program", "software", program.length === 1 ? program[0] : null)
+    send("program", "software", program.length === 1 && named(rows, program[0], "program") ? program[0] : null)
     const tool = ticked("tool")
-    send("tool", "workflow_tool", tool.length === 1 && tool[0] !== NONE_VALUE ? tool[0] : null)
+    send("tool", "workflow_tool", tool.length === 1 && tool[0] !== NONE_VALUE && named(rows, tool[0], "tool") ? tool[0] : null)
 
     const keptLocal = Object.keys(filters).filter((id) => ticked(id).length > 0 && !sent.includes(id))
     return { params, sent, keptLocal }

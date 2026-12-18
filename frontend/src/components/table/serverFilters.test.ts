@@ -19,6 +19,8 @@ function row(level: LevelOfTheory, extra: Partial<MethodSummary> = {}): Filterab
     }
 }
 
+const arc: Program = { name: "ARC", version: null, ref: null }
+const ORCA_ARC = [row(E1, { tool: arc })]
 const ALL = new Set(["level_of_theory_ref", "software", "workflow_tool", "min_review_status"])
 const STATMECH = new Set(["software", "workflow_tool", "min_review_status"])
 const STATUS_ONLY = new Set(["min_review_status"])
@@ -62,9 +64,14 @@ describe("serverFilterParams: level, program and tool", () => {
     })
 
     it("sends one program, or one tool, by name", () => {
-        expect(serverFilterParams({ program: ["ORCA"] }, [], ALL).params).toEqual({ software: "ORCA" })
-        expect(serverFilterParams({ tool: ["ARC"] }, [], ALL).params).toEqual({ workflow_tool: "ARC" })
-        expect(serverFilterParams({ program: ["ORCA", "Gaussian"] }, [], ALL).params).toEqual({})
+        expect(serverFilterParams({ program: ["ORCA"] }, ORCA_ARC, ALL).params).toEqual({ software: "ORCA" })
+        expect(serverFilterParams({ tool: ["ARC"] }, ORCA_ARC, ALL).params).toEqual({ workflow_tool: "ARC" })
+        expect(serverFilterParams({ program: ["ORCA", "Gaussian"] }, ORCA_ARC, ALL).params).toEqual({})
+    })
+
+    it("sends nothing for a name no loaded row has, such as a token from an older link", () => {
+        expect(serverFilterParams({ program: ["s_orca.energy"] }, ORCA_ARC, ALL).params).toEqual({})
+        expect(serverFilterParams({ tool: ["Other"] }, ORCA_ARC, ALL).params).toEqual({})
     })
 
     it("never sends 'none recorded' as a tool", () => {
@@ -80,7 +87,7 @@ describe("serverFilterParams: level, program and tool", () => {
     })
 
     it("asks the server for one provenance parameter only, the level first, and keeps the others in the browser", () => {
-        const result = serverFilterParams({ level: [familyToken(E1)], program: ["ORCA"], tool: ["ARC"], status: ["approved"] }, [row(E1)], ALL)
+        const result = serverFilterParams({ level: [familyToken(E1)], program: ["ORCA"], tool: ["ARC"], status: ["approved"] }, ORCA_ARC, ALL)
         expect(result.params).toEqual({ level_of_theory_ref: "lot_e1", min_review_status: "approved" })
         expect(result.sent).toEqual(["status", "level"])
         expect(result.keptLocal).toEqual(["program", "tool"])
