@@ -558,10 +558,15 @@
         display: none;
     }
 
+    .compare-aligned th,
+    .compare-aligned td {
+        padding: var(--s-2);
+    }
+
     .compare-aligned .compare-aligned-quantity {
         min-width: 0;
-        width: 7rem;
-        max-width: 7rem;
+        width: 6rem;
+        max-width: 6rem;
     }
 
     .compare-aligned-head {
@@ -569,6 +574,7 @@
     }
 
     .compare-tray {
+        inset-block-end: var(--tab-bar-height, 0px);
         padding: var(--s-2) var(--s-3);
     }
 }

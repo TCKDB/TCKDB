@@ -224,7 +224,7 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                         {comparing && (
                             <>
                                 <section aria-labelledby="compare-selected">
-                                    <SectionHeading id="compare-selected" intro="Letters follow the order you picked; they are not a ranking.">Selected records</SectionHeading>
+                                    <SectionHeading id="compare-selected">Selected records</SectionHeading>
                                     <SelectedStrip columns={selected} implicit={implicit} onRemove={(ref) => toggle(ref, false)} />
                                     <ReferenceControl columns={selected} reference={reference} onChange={(letter) => choose(ids.length > 0 ? ids : selected.map((entry) => entry.column.ref), referenceRef(letter))} />
                                     <p className="compare-share">
@@ -237,7 +237,7 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                                         id="compare-values"
                                         intro={kind === "thermo" ? "As deposited. Heat capacity only where two records have a point, inside each record's range." : "Scalar values only; frequencies and torsions are on each record's page."}
                                     >
-                                        {KIND_WORDS[kind]} compared
+                                        {`${KIND_WORDS[kind]} compared`}
                                     </SectionHeading>
                                     {phone && left !== null && right !== null && <PairChooser columns={selected} left={left} right={right} onRight={setPartner} />}
                                     <AlignedTable kind={kind} columns={shown} reference={reference !== null && shown.some((entry) => entry.letter === reference) ? reference : null} label={`${KIND_WORDS[kind]} compared`} />

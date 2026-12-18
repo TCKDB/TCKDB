@@ -46,7 +46,7 @@ export function AlignedTable({ kind, columns, reference, label }: {
     const grid = useMemo(() => differences(rows, resolvedReference, guards), [rows, resolvedReference, guards])
     const gridOf = (row: CompareRow) => grid[rows.indexOf(row)]
     const inline = useMemo(() => inlineForSummaries(records.map((record) => record.row.method)), [records])
-    const hasSettings = rows.some((row) => row.compare === "exact")
+    const hasSettings = rows.some((row) => rowDiffers(row, [columns.length]))
     const referenceLetter = resolvedReference === null ? null : columns[resolvedReference].letter
 
     const bodyRow = (row: CompareRow) => {
