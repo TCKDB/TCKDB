@@ -21,9 +21,9 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
-function page(ref = NETWORK_REF) {
+function page(ref = NETWORK_REF, suffix = "") {
     return render(
-        <MemoryRouter initialEntries={[`/networks/${ref}`]}>
+        <MemoryRouter initialEntries={[`/networks/${ref}${suffix}`]}>
             <Routes>
                 <Route path="/networks/:networkRef" element={<NetworkEntryPage />} />
             </Routes>
@@ -1143,3 +1143,30 @@ describe("NetworkEntryPage deposit warnings", () => {
         expect(screen.queryByText("Deposit warnings")).toBeNull()
     })
 })
+
+describe("NetworkEntryPage -- the channels can be filtered", () => {
+    const channel = (kind: string, from: string, to: string) => ({
+        channel_key: `k_${kind}`, kind, mechanism: "elementary", source_state_composition_hash: from, sink_state_composition_hash: to, has_kinetics: true, microreactions: [],
+    })
+    const twoKinds = { channels: [channel("isomerization", "hash_bim", "hash_well"), channel("association", "hash_well", "hash_bim")] }
+
+    it("filters the channels to one kind and keeps the numbers and ids a map link names", async () => {
+        const user = userEvent.setup()
+        handleEverything({ record: twoKinds })
+        page()
+        const table = await screen.findByRole("table", { name: "Channels in this network" })
+        expect(table).toHaveAttribute("id", "network-channels-table")
+        await user.click(screen.getAllByRole("button", { name: /^Kind/ }).filter((button) => !button.closest("table"))[1])
+        await user.click(screen.getByRole("checkbox", { name: /^association/ }))
+        expect(Array.from(table.querySelectorAll("tbody tr")).map((row) => row.id)).toEqual(["channel-row-1"])
+        expect(screen.getByText("Showing 1 of 2 records")).toBeInTheDocument()
+    })
+
+    it("a link to a channel row the filter hides clears the filter, and the row is there", async () => {
+        handleEverything({ record: twoKinds })
+        page(NETWORK_REF, "?chan.kind=association#channel-row-0")
+        await screen.findByRole("table", { name: "Channels in this network" })
+        await waitFor(() => expect(document.getElementById("channel-row-0")).not.toBeNull())
+    })
+})
+
