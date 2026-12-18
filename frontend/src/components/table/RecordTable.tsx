@@ -54,7 +54,7 @@ const BOUND_NOTE = "Records that do not state a value for a filtered column are 
 export function RecordTable<R>({
     rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groupings = NO_GROUPINGS as readonly GroupingDef<R>[],
     identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, legend, footnote, complete = false,
-    nameOf, listHeading = 4,
+    nameOf, listHeading = 4, tableDomId, server,
 }: {
     /** Every row of the list, in the archive's order. */
     rows: readonly R[]
@@ -89,6 +89,10 @@ export function RecordTable<R>({
     nameOf?: (row: R) => string
     /** The heading level of a record in the list; a page puts it one below its own heading of the table. */
     listHeading?: 3 | 4 | 5
+    /** The id of the `<table>` (of the list of records on a phone), for a link or a description that points at it. */
+    tableDomId?: string
+    /** The list is cut short of this many records; its filters were sent to the server and search all of them. */
+    server?: { total: number }
 }) {
     const domId = useId()
     const boxRef = useRef<HTMLDivElement | null>(null)
@@ -591,6 +595,9 @@ export function RecordTable<R>({
                     )}
                 </div>
             )}
+            {interactive && server && (
+                <p className="note record-table-server">Filters below search all {server.total.toLocaleString("en-US")} records on the server.</p>
+            )}
             {compact && legend && shownRows.length > 0 && <p className="note record-table-legend">{legend(shownRows)}</p>}
             {grouping && <p className="note record-table-group-note">{NOT_RANKED_NOTE}</p>}
             {sortText && (
@@ -608,6 +615,7 @@ export function RecordTable<R>({
                         </div>
                     )}
                     {shownRows.length > 0 && (
+                        <div id={tableDomId}>
                         <RecordList<R>
                             layout={layout}
                             columns={visible}
@@ -633,6 +641,7 @@ export function RecordTable<R>({
                                 return next
                             })}
                         />
+                        </div>
                     )}
                 </>
             ) : (
@@ -649,7 +658,7 @@ export function RecordTable<R>({
                         if (event.key === "Escape" && openRow !== null) { event.stopPropagation(); closeDetail() }
                     }}
                 >
-                    <table className="data-table entry-numbers-table record-table" data-density={density}>
+                    <table id={tableDomId} className="data-table entry-numbers-table record-table" data-density={density}>
                         <caption className="entry-numbers-caption">{caption}</caption>
                         <thead>
                             <tr>
