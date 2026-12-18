@@ -1,19 +1,24 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import App from "../App"
 import { resetAllRequestCaches } from "../api/requestCache"
 import { rankingWords, textOf } from "../test/rankingWords"
+import { expectNoAxeViolations } from "../test/axe"
 import { ADVERSARIAL, expectDepositorTextOnlyInNotes, expectNoDepositorText, expectPlanted, plantSentinels } from "../test/depositorSentinel"
 import { titleHasKind } from "../test/routeTitleKinds"
 
 const speciesRef = "spc_atp56uqux2ajao7hvckx7gx7ca"
 const entryA = "spe_bcbdjwkip75yoziblpntwzblzu"
 const entryB = "spe_abcdefghijklmnopqrstuvwxyz"
-const lotA = { method: "wb97xd", basis: "def2tzvp", display: "wb97xd/def2tzvp", level_of_theory_ref: "lot_a" }
-const lotB = { method: "ccsdt", basis: "ccpvtz", display: "ccsdt/ccpvtz", level_of_theory_ref: "lot_b" }
+const lotG = { method: "wb97xd", basis: "def2tzvp", display: "wb97xd/def2tzvp", level_of_theory_ref: "lot_g", method_name: "ωB97X-D", basis_name: "def2-TZVP" }
+const lotCc = { method: "dlpno-ccsd(t)-f12", basis: "cc-pvtz-f12", display: "dlpno-ccsd(t)-f12/cc-pvtz-f12", level_of_theory_ref: "lot_cc" }
+const lotDft = { method: "b3lyp", basis: "def2tzvp", display: "b3lyp/def2tzvp", level_of_theory_ref: "lot_b3" }
+const orca = { software_release_ref: "s_orca", software: "ORCA", version: "6.0.0" }
+const gaussian = { software_release_ref: "s_g16", software: "Gaussian", version: "16 Rev C.01" }
+const arkane = { software_release_ref: "srel", software: "Arkane", version: "4.0.0" }
 const summary = { approved: 0, under_review: 0, not_reviewed: 0, deprecated: 0, rejected: 0, total: 0 }
 const sortEcho = { sort: { keys: [{ key: "review_rank", direction: "asc", meaning: "review status" }, { key: "created_at", direction: "desc", meaning: "newest deposited" }] } }
 const server = setupServer(http.get("/api/v1/auth/me", () => new HttpResponse(null, { status: 401 })))
@@ -30,39 +35,51 @@ const speciesPayload = () => ({
     }],
 })
 
-function thermo(ref: string, lot: typeof lotA, h298: number | null, points: [number, number][], review = "not_reviewed", range?: [number, number]) {
+type Spec = {
+    ref: string; h: number | null; energy?: typeof lotCc; energyProgram?: object | null; review?: string; phase?: string; pressure?: number
+    kind?: string | null; points?: [number, number][]; range?: [number, number]; s?: number
+}
+
+function thermo(spec: Spec) {
+    const energy = spec.energy ?? lotCc
     return {
-        thermo_ref: ref, scientific_origin: "computed", model_kind: "nasa", review: { status: review },
-        h298_kj_mol: h298, h298_uncertainty_kj_mol: 0.5, s298_j_mol_k: 190.25, enthalpy_reference_kind: "formation_298k",
-        thermodynamic_target: null, phase: "gas", reference_pressure_bar: 1,
-        levels: { geometry: lot, frequency: lot, energy: lot, energy_source: "opt" },
-        provenance: { software_release: { software_release_ref: "srel", software: "Arkane", version: "1.1.0" } },
-        points: points.map(([temperature_k, cp_j_mol_k]) => ({ temperature_k, cp_j_mol_k })),
-        temperature_coverage: range ? { record_min_k: range[0], record_max_k: range[1], covers_requested_range: true, extrapolation_distance_k: 0 } : null,
+        thermo_ref: spec.ref, scientific_origin: "computed", model_kind: "nasa", review: { status: spec.review ?? "not_reviewed" },
+        h298_kj_mol: spec.h, h298_uncertainty_kj_mol: 0.5, s298_j_mol_k: spec.s ?? 190.25,
+        enthalpy_reference_kind: spec.kind === undefined ? "formation_298k" : spec.kind,
+        thermodynamic_target: null, phase: spec.phase ?? "gas", reference_pressure_bar: spec.pressure ?? 1,
+        levels: {
+            geometry: lotG, frequency: lotG, energy, energy_source: "sp",
+            geometry_software_release: gaussian, frequency_software_release: gaussian,
+            energy_software_release: spec.energyProgram === undefined ? orca : spec.energyProgram,
+        },
+        provenance: { software_release: arkane },
+        points: (spec.points ?? [[300, 30], [500, 40]]).map(([temperature_k, cp_j_mol_k]) => ({ temperature_k, cp_j_mol_k })),
+        temperature_coverage: { record_min_k: spec.range?.[0] ?? 300, record_max_k: spec.range?.[1] ?? 500, covers_requested_range: true, extrapolation_distance_k: 0 },
         note: "typed by the depositor",
     }
 }
 
 const thermoRows = (rows: ReturnType<typeof thermo>[]) => rows.map((record, index) => ({ species: { species_ref: speciesRef, species_entry_ref: index === 2 ? entryB : entryA }, thermo: record }))
 
-function statmech(ref: string, entry: string, symmetry: number, core: Record<string, unknown> = {}) {
+function statmech(ref: string, entryRef: string, symmetry: number, core: Record<string, unknown> = {}) {
     return {
         statmech: {
             statmech_ref: ref, scientific_origin: "computed", statmech_treatment: "rrho", rigid_rotor_kind: "asymmetric_top",
             point_group: "C2v", external_symmetry: symmetry, ...core, created_at: "2026-07-29T08:26:29", review: { status: "approved" }, note: "typed by the depositor",
         },
-        species: { species_ref: speciesRef, species_entry_ref: entry },
+        species: { species_ref: speciesRef, species_entry_ref: entryRef },
         software_release: { software_release_ref: "srel_g", software: "Gaussian", version: "16" },
-        levels: { geometry: lotA, frequency: lotA, energy: lotB, energy_source: "sp" },
+        levels: { geometry: lotG, frequency: lotG, energy: lotDft, energy_source: "sp" },
         evidence_summary: { source_calculation_count: 3, has_opt_calculation: true, has_freq_calculation: true, has_sp_calculation: true, has_rotor_scans: false, torsion_count: 0, has_frequency_scale_factor: false, has_conformer_context: false },
         available_sections: { has_source_calculations: true, has_torsions: false, has_electronic_levels: false, has_frequencies: true, has_conformers: false, has_review: true },
     }
 }
 
+/** A: ORCA energy, B: Gaussian energy at the DFT level, C: ORCA energy. Three versions of the same molecule's numbers. */
 const THERMO = () => [
-    thermo("thm_one", lotA, 143.9, [[300, 30], [500, 40]], "not_reviewed", [300, 500]),
-    thermo("thm_two", lotB, 141.2, [[300, 31], [500, 41]], "approved", [300, 500]),
-    thermo("thm_three", lotB, 141.2, [[300, 32], [350, 33]], "not_reviewed", [300, 400]),
+    thermo({ ref: "thm_one", h: 143.9, points: [[300, 30], [500, 40]] }),
+    thermo({ ref: "thm_two", h: 141.2, energy: lotDft, energyProgram: gaussian, review: "approved", points: [[300, 31], [500, 41]] }),
+    thermo({ ref: "thm_three", h: 150.05, points: [[300, 32], [350, 33]], range: [300, 400] }),
 ]
 const STATMECH = () => [statmech("stm_one", entryA, 6), statmech("stm_two", entryA, 6)]
 
@@ -84,28 +101,40 @@ function handlers(values: Values = {}) {
     ]
 }
 
+function matchWidth(narrow: boolean) {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: narrow && query === "(max-width: 40rem)", media: query, addEventListener: () => {}, removeEventListener: () => {},
+        addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false, onchange: null,
+    })) as unknown as typeof window.matchMedia
+}
+
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
-afterEach(() => { server.resetHandlers(); cleanup(); resetAllRequestCaches(); window.history.replaceState({}, "", "/") })
+afterEach(() => {
+    server.resetHandlers(); cleanup(); resetAllRequestCaches(); window.history.replaceState({}, "", "/")
+    delete (window as { matchMedia?: unknown }).matchMedia
+})
 afterAll(() => server.close())
 
-async function open(values: Values = {}, path = `/species/${speciesRef}/compare`) {
+async function open(values: Values = {}, path = `/species/${speciesRef}/compare`, narrow = false) {
     server.use(...handlers(values))
     window.history.replaceState({}, "", path)
+    if (narrow) matchWidth(true)
     render(<App />)
 }
 
 const region = (name: string) => screen.findByRole("region", { name })
-const rowCells = (table: HTMLElement, label: RegExp) => within(within(table).getByRole("row", { name: label })).getAllByRole("cell")
-
-
-const thermoTable = () => region("Thermochemistry compared")
-const statmechTable = () => region("Statistical mechanics compared")
-const ids = (list: HTMLElement) => within(list).getAllByRole("rowheader").map((cell) => cell.textContent)
+const aligned = () => region("Thermochemistry compared")
+const differs = () => region("What differs between the selected records")
+const search = () => new URLSearchParams(window.location.search)
+const rowOf = (table: HTMLElement, label: RegExp) => within(table).getByRole("row", { name: label })
+const cellsOf = (table: HTMLElement, label: RegExp) => within(rowOf(table, label)).getAllByRole("cell")
+const heads = (table: HTMLElement) => within(table).getAllByRole("columnheader").slice(1)
+const IDS = "?kind=thermo&ids=thm_one,thm_two,thm_three"
 
 describe("molecule compare page", () => {
-    it("titles the tab, heads the page and says what the page does not do", async () => {
+    it("titles the tab, heads the page and says what it does and does not do", async () => {
         await open()
-        await thermoTable()
+        await aligned()
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Compare values for [CH3]")
         await waitFor(() => expect(document.title).toBe("[CH3] · Compare · TCKDB"))
@@ -114,133 +143,492 @@ describe("molecule compare page", () => {
         expect(crumbs.getByRole("link", { name: "Molecules" })).toHaveAttribute("href", "/species")
         expect(crumbs.getByRole("link", { name: "[CH3]" })).toHaveAttribute("href", `/species/${speciesRef}`)
         expect(document.querySelector(".breadcrumbs [aria-current='page']")).toHaveTextContent("Compare")
-        expect(screen.getByRole("note")).toHaveTextContent("Side by side, not ranked")
-        expect(screen.getByRole("note")).toHaveTextContent("not ranked. No differences across levels or programs; nothing is filled in from another record")
-        expect(document.body.textContent).toContain("Columns are grouped by version; within a version, the archive's display order.")
+        expect(screen.getByText(/Side by side, not ranked\. Pick a reference to see differences; none is picked for you\./)).toBeVisible()
+        expect(document.body.textContent).not.toContain("No differences across levels or programs")
     })
 
-    it("groups the records by version, in the molecule's version order, each column headed by its levels, programs, review word and link", async () => {
+    it("compares a short list whole when nothing was picked, lettered in the archive's order, with no reference and no difference", async () => {
         await open()
-        const table = await thermoTable()
-        const groups = within(table).getAllByRole("columnheader").filter((header) => header.getAttribute("scope") === "colgroup")
-        expect(groups.map((group) => group.getAttribute("colspan"))).toEqual(["2", "1"])
-        expect(groups[0]).toHaveTextContent("minimum · ground state")
-        expect(groups[0]).not.toHaveTextContent(entryA)
-        expect(within(groups[0]).getByRole("link", { name: "Species entry" })).toHaveAttribute("href", `/species-entries/${entryA}`)
-        expect(groups[1]).toHaveTextContent("minimum · excited state · 3B1")
-        const headers = within(table).getAllByRole("columnheader").filter((header) => header.className.includes("compare-record"))
-        expect(headers.map((header) => header.textContent?.match(/^Record \d+/)?.[0])).toEqual(["Record 1", "Record 2", "Record 3"])
-        for (const header of headers) expect(header).toHaveTextContent("Thermochemistry")
+        const table = await aligned()
+        expect(heads(table).map((head) => head.textContent?.match(/^[A-C]/)?.[0])).toEqual(["A", "B", "C"])
+        expect(screen.getByRole("radio", { name: "(none)" })).toBeChecked()
+        expect(document.querySelector(".compare-difference")).toBeNull()
+        expect(document.body.textContent).not.toContain("Difference from")
+        expect(document.body.textContent).not.toContain("reference (your choice)")
+        expect(search().has("ref")).toBe(false)
+        expect(screen.getByText(/No records were picked, so all are shown/)).toBeVisible()
+    })
+
+    it("heads each narrow column with its letter, the first line of its method in the catalogue's spelling and its status", async () => {
+        await open()
+        const table = await aligned()
+        const [a, b] = heads(table)
+        expect(a).toHaveTextContent("dlpno-ccsd(t)-f12/cc-pvtz-f12")
+        expect(a).toHaveTextContent("ωB97X-D/def2-TZVP")
+        expect(a).toHaveTextContent("not reviewed")
+        expect(b).toHaveTextContent("b3lyp/def2tzvp")
+        expect(b).toHaveTextContent("approved")
+        expect(a.textContent).not.toMatch(/ORCA|Gaussian|Arkane/)
         expect(table.textContent).not.toMatch(/thm_/)
-        expect(headers[0]).toHaveTextContent("wb97xd/def2tzvp")
-        expect(headers[0]).not.toHaveTextContent("def2tzvp · Arkane")
-        expect(headers[0]).not.toHaveTextContent("(geometry")
-        expect(headers[0]).toHaveTextContent("│ Arkane 1")
-        expect(headers[1]).toHaveTextContent("ccsdt/ccpvtz")
-        expect(headers[1]).toHaveTextContent("approved")
-        expect(headers[0]).toHaveTextContent("not reviewed")
-        expect(within(headers[0]).getByRole("link", { name: "Thermo record: Record 1" })).toHaveAttribute("href", `/species-entries/${entryA}/thermo#thermo-heading-thm_one`)
     })
 
-    it("tells two versions of one program apart in the column heads, by the first part that differs", async () => {
-        const records = THERMO()
-        records[1].provenance = { software_release: { software_release_ref: "srel2", software: "Arkane", version: "1.2.0" } }
-        await open({ thermo: thermoRows(records) })
-        const table = await thermoTable()
-        const headers = within(table).getAllByRole("columnheader").filter((header) => header.className.includes("compare-record"))
-        expect(headers[0]).toHaveTextContent("│ Arkane 1.1")
-        expect(headers[1]).toHaveTextContent("│ Arkane 1.2")
-        expect(headers[2]).toHaveTextContent("│ Arkane 1.1")
-    })
-
-    it("lists enthalpy, entropy and uncertainties with units, and marks no measured row", async () => {
+    it("lists enthalpy and entropy with the unit under the quantity, and marks no measured row", async () => {
         await open()
-        const table = await thermoTable()
-        const h = rowCells(table, /Enthalpy of formation, 298/)
-        expect(h[0]).toHaveTextContent("kJ/mol")
-        expect(h.slice(1).map((cell) => cell.textContent)).toEqual(["143.90 ± 0.50", "141.20 ± 0.50", "141.20 ± 0.50"])
-        expect(within(table).getByRole("link", { name: "143.90 ± 0.50" }).getAttribute("href")).toContain(`/species-entries/${entryA}/thermo`)
+        const table = await aligned()
+        const h = cellsOf(table, /Enthalpy of formation, 298/)
+        expect(rowOf(table, /Enthalpy of formation, 298/)).toHaveTextContent("kJ/mol")
+        expect(h.map((cell) => cell.textContent)).toEqual(["143.90 ± 0.50", "141.20 ± 0.50", "150.05 ± 0.50"])
         expect(within(table).getAllByRole("rowheader").some((header) => /Not the same/.test(header.textContent ?? ""))).toBe(false)
-        expect(within(table).getByRole("row", { name: /Phase/ })).toBeVisible()
-        expect(within(table).getByRole("row", { name: /Reference pressure/ })).toBeVisible()
-        expect(within(table).getByRole("row", { name: /Temperature range covered/ })).toBeVisible()
     })
 
     it("shows heat capacity only at shared temperatures, inside each record's own range, never borrowed", async () => {
         await open()
-        const table = await thermoTable()
+        const table = await aligned()
         expect(within(table).queryByRole("row", { name: /Heat capacity at 350/ })).not.toBeInTheDocument()
-        expect(rowCells(table, /Heat capacity at 300/).slice(1).map((cell) => cell.textContent)).toEqual(["30", "31", "32"])
-        const at500 = rowCells(table, /Heat capacity at 500/)
-        expect(at500.slice(1).map((cell) => cell.textContent)).toEqual(["40", "41", "Outside its range"])
+        expect(cellsOf(table, /Heat capacity at 300/).map((cell) => cell.textContent)).toEqual(["30", "31", "32"])
+        expect(cellsOf(table, /Heat capacity at 500/).map((cell) => cell.textContent)).toEqual(["40", "41", "Outside its range"])
     })
 
-    it("marks a setting that is not the same in every record of a version, in the row header, and leaves a measured row alone", async () => {
-        await open({ statmech: [statmech("stm_one", entryA, 6), statmech("stm_two", entryA, 12), statmech("stm_three", entryB, 6, { rotational_constant_a_cm1: 0.00123 })] })
-        const table = await statmechTable()
-        const symmetry = within(within(table).getByRole("row", { name: /External symmetry number/ })).getByRole("rowheader")
-        expect(symmetry).toHaveTextContent("≠ Not the same within a version")
-        expect(within(within(table).getByRole("row", { name: /Treatment/ })).getByRole("rowheader")).not.toHaveTextContent("Not the same")
-        expect(within(within(table).getByRole("row", { name: /Rotational constant A/ })).getByRole("rowheader")).not.toHaveTextContent("Not the same")
-        expect(within(table.parentElement as HTMLElement).getByText(/a setting that is not the same within one version; not a verdict\./)).toBeVisible()
-    })
-
-    it("subscripts the point group and keeps exponents in both the comparison and the list, and sorts the list by the true value", async () => {
-        const user = userEvent.setup()
-        await open({ statmech: [statmech("stm_one", entryA, 6, { rotational_constant_a_cm1: 9.5 }), statmech("stm_two", entryA, 6, { rotational_constant_a_cm1: 0.00123 })] })
-        const table = await statmechTable()
-        const list = await region("Statistical mechanics records as a list")
-        for (const box of [table, list]) {
-            expect(box.querySelectorAll("sub")).toHaveLength(2)
-            expect(box.querySelector("sub")).toHaveTextContent("2v")
-            expect(box.querySelector("sup")).toHaveTextContent("−3")
-            expect(box).toHaveTextContent("1.23 × 10−3")
-        }
-        await user.click(within(list).getByRole("button", { name: /^Rotational constant A/ }))
-        expect(ids(list)).toEqual(["Record 2", "Record 1"])
-        await user.click(within(list).getByRole("button", { name: /^Rotational constant A/ }))
-        expect(ids(list)).toEqual(["Record 1", "Record 2"])
-    })
-
-    it("lists the records grouped by version with one row each, headers carrying their units, and never sorts by value by default", async () => {
-        const user = userEvent.setup()
-        await open()
-        const list = await region("Thermochemistry records as a list")
-        expect(ids(list)).toEqual(["Record 1", "Record 2", "Record 3"])
-        expect(within(list).queryByText(/sorted by you/i)).not.toBeInTheDocument()
-        const header = within(list).getByRole("button", { name: /^Enthalpy of formation, 298.K kJ\/mol sort/ })
-        expect(header.querySelector(".data-table-unit")).toHaveTextContent("kJ/mol")
-        await user.click(header)
-        expect(screen.getAllByText(/Sorted by you: Enthalpy of formation, 298 K, ascending\. This is not a recommendation\./)).toHaveLength(1)
-        expect(ids(list)).toEqual(["Record 2", "Record 3", "Record 1"])
-        await user.click(screen.getByRole("button", { name: "Back to the archive's order" }))
-        expect(header).toHaveFocus()
-        expect(ids(list)).toEqual(["Record 1", "Record 2", "Record 3"])
-    })
-
-    it("says per table when a kind has one record, and what it is when none is deposited", async () => {
+    it("says per kind when one record is deposited and when none is", async () => {
         await open({ thermo: thermoRows(THERMO()).slice(0, 1), statmech: [] })
         expect(await screen.findByText("Only one thermochemistry record is deposited, so there is nothing to compare it with.")).toBeVisible()
-        expect(screen.getByText("No statistical mechanics records are deposited for this molecule.")).toBeVisible()
-        cleanup()
-        resetAllRequestCaches()
+        cleanup(); resetAllRequestCaches()
+        await open({ thermo: thermoRows(THERMO()).slice(0, 1), statmech: [] }, `/species/${speciesRef}/compare?kind=statmech`)
+        expect(await screen.findByText("No statistical mechanics records are deposited for this molecule.")).toBeVisible()
+        cleanup(); resetAllRequestCaches()
         await open({ thermo: [], statmech: [] })
         expect(await screen.findByText("No thermochemistry or statistical mechanics records are deposited for this molecule.")).toBeVisible()
     })
+})
 
-    it("shows at most 12 columns per version, says so, and keeps every record in the list", async () => {
-        const many = Array.from({ length: 14 }, (_unused, index) => ({ species: { species_ref: speciesRef, species_entry_ref: entryA }, thermo: thermo(`thm_m${String(index).padStart(2, "0")}`, lotA, 100 + index, [[300, 30]], "not_reviewed", [300, 500]) }))
+describe("picking records", () => {
+    it("asks for a pick when the list is longer than six and nothing was picked", async () => {
+        const many = Array.from({ length: 8 }, (_unused, index) => ({ species: { species_ref: speciesRef, species_entry_ref: entryA }, thermo: thermo({ ref: `thm_m${index}`, h: 100 + index }) }))
         await open({ thermo: many, statmech: [] })
-        const table = await thermoTable()
-        expect(within(table).getAllByRole("columnheader").filter((header) => header.className.includes("compare-record"))).toHaveLength(12)
-        expect(screen.getByText("Showing the first 12 records of each version here. The list below has every record.")).toBeVisible()
-        expect(ids(await region("Thermochemistry records as a list"))).toHaveLength(14)
+        expect(await screen.findByText("Pick two or more records to compare.")).toBeVisible()
+        expect(screen.queryByRole("region", { name: "Thermochemistry compared" })).toBeNull()
     })
 
-    it("uses no ranking word as a judgement, no literal double hyphen, and the guard does catch one", async () => {
+    it("letters the records in the order they were picked and writes kind and ids to the URL, one history entry each", async () => {
+        const user = userEvent.setup()
+        const many = Array.from({ length: 8 }, (_unused, index) => ({ species: { species_ref: speciesRef, species_entry_ref: entryA }, thermo: thermo({ ref: `thm_m${index}`, h: 100 + index }) }))
+        await open({ thermo: many, statmech: [] })
+        await screen.findByText("Pick two or more records to compare.")
+        await user.click(screen.getAllByRole("checkbox", { name: /^Select Thermo record 5/ })[0])
+        await user.click(screen.getAllByRole("checkbox", { name: /^Select Thermo record 2/ })[0])
+        expect(search().get("kind")).toBe("thermo")
+        expect(search().get("ids")).toBe("thm_m4,thm_m1")
+        const table = await aligned()
+        expect(heads(table).map((head) => head.textContent?.match(/^[A-C]/)?.[0])).toEqual(["A", "B"])
+        const strip = screen.getByRole("list", { name: "Records being compared" })
+        expect(within(strip).getAllByRole("listitem")).toHaveLength(2)
+        expect(screen.getByText("Letters follow the order you picked; they are not a ranking.", { selector: ".compare-strip-note" })).toBeVisible()
+        await user.click(within(strip).getByRole("button", { name: "Remove A from the comparison" }))
+        expect(search().get("ids")).toBe("thm_m1")
+        expect(await screen.findByText("Pick one more record to compare.")).toBeVisible()
+        window.history.back()
+        await waitFor(() => expect(search().get("ids")).toBe("thm_m4,thm_m1"))
+    })
+
+    it("restores the same letters, order and reference from a link", async () => {
+        await open({}, `/species/${speciesRef}/compare?kind=thermo&ids=thm_three,thm_one&ref=thm_three`)
+        const table = await aligned()
+        const [a, b] = heads(table)
+        expect(a).toHaveTextContent("reference (your choice)")
+        expect(a).toHaveTextContent("not reviewed")
+        expect(b).not.toHaveTextContent("reference (your choice)")
+        const [cellA, cellB] = cellsOf(table, /Enthalpy of formation, 298/)
+        expect(cellA).toHaveTextContent("150.05 ± 0.50")
+        expect(cellA.querySelector(".compare-difference")).toBeNull()
+        expect(cellB).toHaveTextContent("143.90 ± 0.50")
+        expect(cellB.querySelector(".compare-difference")).toHaveTextContent("Difference from A: −6.15")
+        expect(screen.getByRole("radio", { name: "A" })).toBeChecked()
+    })
+
+    it("keeps the record table's own keys when records are picked", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare?thermo.status=not_reviewed`)
+        await aligned()
+        await user.click(screen.getAllByRole("checkbox", { name: /^Select Thermo record \(Version 2/ })[0])
+        expect(search().get("thermo.status")).toBe("not_reviewed")
+        expect(search().get("ids")).toBeTruthy()
+    })
+
+    it("drops an id no record has from the URL and says so", async () => {
+        await open({}, `/species/${speciesRef}/compare?kind=thermo&ids=thm_one,thm_nope,thm_two`)
+        await aligned()
+        expect(await screen.findByText(/1 record from the link is not among this molecule's records/)).toBeVisible()
+        await waitFor(() => expect(search().get("ids")).toBe("thm_one,thm_two"))
+        expect(heads(await aligned())).toHaveLength(2)
+    })
+
+    it("opens with identical records collapsed in the picker, the count shown", async () => {
+        const same = [thermo({ ref: "thm_x", h: 80 }), thermo({ ref: "thm_y", h: 80 }), thermo({ ref: "thm_z", h: 90 })]
+        await open({ thermo: thermoRows(same) })
+        expect(await screen.findByRole("button", { name: /2 identical records/ })).toBeVisible()
+    })
+
+    it("draws no empty 'What differs' table when the selected records are the same in every row", async () => {
+        const user = userEvent.setup()
+        const same = [thermo({ ref: "thm_x", h: 80 }), thermo({ ref: "thm_y", h: 80 })]
+        await open({ thermo: thermoRows(same) }, `/species/${speciesRef}/compare?kind=thermo&ids=thm_x,thm_y`)
+        expect(await screen.findByText("These records are the same in every row listed here.")).toBeVisible()
+        expect(screen.queryByRole("table", { name: /What differs between the selected records/ })).toBeNull()
+        await user.click(screen.getByRole("button", { name: /^Show the \d+ rows? that (is|are) the same$/ }))
+        const table = await screen.findByRole("table", { name: /What differs between the selected records/ })
+        expect(within(table).getAllByRole("row").length).toBeGreaterThan(1)
+    })
+
+    it("lets the reader empty the selection: every box off, nothing compared, and no record ticks itself again", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare`)
+        await aligned()
+        const boxes = () => screen.getAllByRole("checkbox", { name: /^Select Thermo record/ })
+        expect(boxes().every((box) => (box as HTMLInputElement).checked)).toBe(true)
+        for (const box of boxes()) await user.click(box)
+        expect(search().get("ids")).toBe("")
+        expect(boxes().every((box) => !(box as HTMLInputElement).checked)).toBe(true)
+        expect(screen.queryByRole("region", { name: "Thermochemistry compared" })).toBeNull()
+        expect(screen.getByText("Pick two or more records to compare.")).toBeVisible()
+        await user.click(boxes()[1])
+        expect(search().get("ids")).toBe("thm_two")
+        expect(boxes().map((box) => (box as HTMLInputElement).checked)).toEqual([false, true, false])
+    })
+
+    it("keeps comparing the short list whole, in the archive's order, when a reference is chosen without any pick", async () => {
+        const user = userEvent.setup()
         await open()
-        await thermoTable()
-        await statmechTable()
+        await aligned()
+        await user.click(screen.getByRole("radio", { name: "B" }))
+        expect(search().get("ref")).toBe("thm_two")
+        expect(search().has("ids")).toBe(false)
+        expect(screen.getByText(/No records were picked, so all are shown/)).toBeVisible()
+        expect(screen.queryByText(/Letters follow the order you picked/)).toBeNull()
+        expect(heads(await aligned())).toHaveLength(3)
+    })
+
+    it("ticks and unticks every member of a collapsed row of identical records at once", async () => {
+        const user = userEvent.setup()
+        const same = [thermo({ ref: "thm_x", h: 80 }), thermo({ ref: "thm_y", h: 80 }), thermo({ ref: "thm_z", h: 90 })]
+        await open({ thermo: thermoRows(same) })
+        await aligned()
+        const box = await screen.findByRole("checkbox", { name: /identical\) to compare$/ })
+        expect(box).toBeChecked()
+        await user.click(box)
+        expect(search().get("ids")).toBe("thm_z")
+        expect(box).not.toBeChecked()
+        await user.click(box)
+        expect(search().get("ids")).toBe("thm_z,thm_x,thm_y")
+        expect(box).toBeChecked()
+    })
+
+    it("shows a collapsed row as half-ticked when only one of its records is selected", async () => {
+        const same = [thermo({ ref: "thm_x", h: 80 }), thermo({ ref: "thm_y", h: 80 }), thermo({ ref: "thm_z", h: 90 })]
+        await open({ thermo: thermoRows(same) }, `/species/${speciesRef}/compare?kind=thermo&ids=thm_y,thm_z`)
+        const box = await screen.findByRole("checkbox", { name: /identical\) to compare$/ }) as HTMLInputElement
+        expect(box.indeterminate).toBe(true)
+        expect(box.checked).toBe(false)
+    })
+
+    it("keeps each kind's picks and reference when the reader switches kind and back", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare?kind=thermo&ids=thm_two,thm_one&ref=thm_two`)
+        await aligned()
+        await user.click(screen.getByRole("button", { name: /Statistical mechanics/ }))
+        expect(await region("Statistical mechanics compared")).toBeVisible()
+        expect(search().get("kind")).toBe("statmech")
+        expect(search().has("ids")).toBe(false)
+        await user.click(screen.getByRole("radio", { name: "B" }))
+        expect(search().get("ref")).toBe("stm_two")
+        await user.click(screen.getByRole("button", { name: /Thermochemistry/ }))
+        await aligned()
+        expect(search().get("ids")).toBe("thm_two,thm_one")
+        expect(search().get("ref")).toBe("thm_two")
+        expect(screen.getByRole("radio", { name: "A" })).toBeChecked()
+        await user.click(screen.getByRole("button", { name: /Statistical mechanics/ }))
+        await region("Statistical mechanics compared")
+        expect(search().get("ref")).toBe("stm_two")
+        expect(screen.getByRole("radio", { name: "B" })).toBeChecked()
+    })
+
+    it("moves focus to the next remove button after a record is taken out, and to the picker's heading when no strip is left", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare${IDS}`)
+        await aligned()
+        const strip = screen.getByRole("list", { name: "Records being compared" })
+        await user.click(within(strip).getByRole("button", { name: "Remove A from the comparison" }))
+        await waitFor(() => expect(search().get("ids")).toBe("thm_two,thm_three"))
+        expect(screen.getByRole("button", { name: "Remove A from the comparison" })).toHaveFocus()
+        await user.click(screen.getByRole("button", { name: "Remove B from the comparison" }))
+        await waitFor(() => expect(search().get("ids")).toBe("thm_two"))
+        expect(screen.getByRole("heading", { name: "Records" })).toHaveFocus()
+    })
+
+    it("says that a link was copied in a status line that is always present, and says when it could not be", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare${IDS}`)
+        await aligned()
+        const writeText = vi.fn().mockResolvedValue(undefined)
+        Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+        const statuses = () => screen.getAllByRole("status").map((node) => node.textContent)
+        expect(statuses().some((text) => text?.includes("Link copied."))).toBe(false)
+        await user.click(screen.getByRole("button", { name: "Copy link to this comparison" }))
+        await waitFor(() => expect(statuses().some((text) => text === "Link copied.")).toBe(true))
+        await user.click(screen.getByRole("radio", { name: "A" }))
+        await waitFor(() => expect(statuses().some((text) => text?.includes("Link copied."))).toBe(false))
+        writeText.mockRejectedValue(new Error("denied"))
+        await user.click(screen.getByRole("button", { name: "Copy link to this comparison" }))
+        await waitFor(() => expect(statuses().some((text) => text?.includes("could not be copied"))).toBe(true))
+    })
+
+    it("switches kind, writing it to the URL and dropping the picks", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare${IDS}`)
+        await aligned()
+        await user.click(screen.getByRole("button", { name: /Statistical mechanics/ }))
+        expect(search().get("kind")).toBe("statmech")
+        expect(search().has("ids")).toBe(false)
+        expect(await region("Statistical mechanics compared")).toBeVisible()
+    })
+})
+
+describe("differences against a reference", () => {
+    it("forms the difference of every other column from the one chosen, signed and in the row's unit, and labels the reference", async () => {
+        const user = userEvent.setup()
+        await open()
+        await aligned()
+        await user.click(screen.getByRole("radio", { name: "B" }))
+        expect(search().get("ref")).toBe("thm_two")
+        const table = await aligned()
+        const [a, b, c] = heads(table)
+        expect(b).toHaveTextContent("reference (your choice)")
+        expect(a).not.toHaveTextContent("reference (your choice)")
+        expect(c).not.toHaveTextContent("reference (your choice)")
+        const [cellA, cellB, cellC] = cellsOf(table, /Enthalpy of formation, 298/)
+        expect(cellA).toHaveTextContent("+2.70")
+        expect(cellC).toHaveTextContent("+8.85")
+        expect(cellB.querySelector(".compare-difference")).toBeNull()
+        expect(cellA.querySelector(".compare-difference")).toHaveTextContent("Difference from B: +2.70")
+        await user.click(screen.getByRole("radio", { name: "A" }))
+        const next = cellsOf(await aligned(), /Enthalpy of formation, 298/)
+        expect(next[1]).toHaveTextContent("−2.70")
+        expect(next[2]).toHaveTextContent("+6.15")
+        await user.click(screen.getByRole("radio", { name: "(none)" }))
+        expect(document.querySelector(".compare-difference")).toBeNull()
+        expect(search().has("ref")).toBe(false)
+    })
+
+    it("says once, above the table, why a pair gets no difference, and forms none for it while the others keep theirs", async () => {
+        const user = userEvent.setup()
+        const records = THERMO()
+        records[2] = thermo({ ref: "thm_three", h: 150.05, phase: "liquid", points: [[300, 32]] })
+        await open({ thermo: thermoRows(records) })
+        await aligned()
+        await user.click(screen.getByRole("radio", { name: "A" }))
+        const reasons = screen.getAllByText(/no differences are formed for/)
+        expect(reasons).toHaveLength(1)
+        expect(reasons[0]).toHaveTextContent("C (liquid) and A, the reference (gas): different phase; no differences are formed for C.")
+        const table = await aligned()
+        const [, b, c] = cellsOf(table, /Enthalpy of formation, 298/)
+        expect(b.querySelector(".compare-difference")).not.toBeNull()
+        expect(c.querySelector(".compare-difference")).toBeNull()
+        expect(within(table).queryAllByText(/no differences are formed/)).toHaveLength(0)
+    })
+
+    it("names a different reference pressure and a different enthalpy reference the same way", async () => {
+        const user = userEvent.setup()
+        const records = [thermo({ ref: "thm_one", h: 10 }), thermo({ ref: "thm_two", h: 11, pressure: 1.01325 }), thermo({ ref: "thm_three", h: 12, kind: null })]
+        await open({ thermo: thermoRows(records) })
+        await aligned()
+        await user.click(screen.getByRole("radio", { name: "A" }))
+        expect(screen.getByText(/B \(1\.01325 bar\) and A, the reference \(1 bar\): different reference pressure; no differences are formed for B\./)).toBeVisible()
+        expect(screen.getByText(/C \(not stated\) and A, the reference \(formation from the elements, 298 K\): different enthalpy reference; no differences are formed for C\./)).toBeVisible()
+    })
+
+    it("ties each value in the reason to its own record, whichever record is the reference", async () => {
+        const user = userEvent.setup()
+        const records = [thermo({ ref: "thm_one", h: 10 }), thermo({ ref: "thm_two", h: 11 }), thermo({ ref: "thm_three", h: 12, phase: "liquid" })]
+        await open({ thermo: thermoRows(records) })
+        await aligned()
+        await user.click(screen.getByRole("radio", { name: "B" }))
+        expect(screen.getByText(/no differences are formed for C/)).toHaveTextContent("C (liquid) and B, the reference (gas): different phase")
+        await user.click(screen.getByRole("radio", { name: "C" }))
+        const reasons = screen.getAllByText(/no differences are formed for/)
+        expect(reasons.map((reason) => reason.textContent)).toEqual([
+            "A (gas) and C, the reference (liquid): different phase; no differences are formed for A.",
+            "B (gas) and C, the reference (liquid): different phase; no differences are formed for B.",
+        ])
+    })
+
+    it("folds the quantities that are the same in every selected record behind a count, and shows them on request", async () => {
+        const user = userEvent.setup()
+        await open()
+        const table = await aligned()
+        const note = within(table).getByText(/quantities are identical in all selected records/)
+        const count = Number(/^(\d+)/.exec(note.textContent ?? "")?.[1])
+        expect(count).toBeGreaterThanOrEqual(2)
+        expect(within(table).queryByRole("row", { name: /Entropy, 298/ })).toBeNull()
+        await user.click(within(note.closest("td") as HTMLElement).getByRole("button", { name: "Show" }))
+        expect(within(table).getByRole("row", { name: /Entropy, 298/ })).toBeVisible()
+        expect(within(table).getByRole("row", { name: /Phase/ })).toBeVisible()
+    })
+
+    it("marks a setting that is not the same in every record, and no measured row, with a legend that says it is not a verdict", async () => {
+        await open({ statmech: [statmech("stm_one", entryA, 6), statmech("stm_two", entryA, 12), statmech("stm_three", entryB, 6, { rotational_constant_a_cm1: 0.00123 })] }, `/species/${speciesRef}/compare?kind=statmech`)
+        const table = await region("Statistical mechanics compared")
+        expect(within(rowOf(table, /External symmetry number/)).getByRole("rowheader")).toHaveTextContent("≠ Not the same in every record")
+        expect(within(table).queryByRole("row", { name: /Treatment/ })).toBeNull()
+        await userEvent.setup().click(within(table).getByRole("button", { name: "Show" }))
+        expect(within(rowOf(table, /Treatment/)).queryByText(/Not the same/)).toBeNull()
+        expect(within(table.parentElement as HTMLElement).getByText(/a setting that is not the same in every selected record; not a verdict\./)).toBeVisible()
+    })
+
+    it("subscripts the point group and keeps exponents", async () => {
+        await open({ statmech: [statmech("stm_one", entryA, 6, { rotational_constant_a_cm1: 9.5 }), statmech("stm_two", entryA, 6, { rotational_constant_a_cm1: 0.00123, point_group: "D2h" })] }, `/species/${speciesRef}/compare?kind=statmech`)
+        const table = await region("Statistical mechanics compared")
+        expect(table.querySelector("sub")).toHaveTextContent("2v")
+        expect(table.querySelector("sup")).toHaveTextContent("−3")
+        expect(table).toHaveTextContent("1.23 × 10−3")
+    })
+})
+
+describe("what differs", () => {
+    it("lists only the rows that differ, with energy level and energy program for B, and offers the rest", async () => {
+        const user = userEvent.setup()
+        await open()
+        const table = await differs()
+        const labels = within(table).getAllByRole("rowheader").map((header) => header.textContent)
+        expect(labels).toContain("Energy level")
+        expect(labels).toContain("Energy program")
+        expect(labels).not.toContain("Geometry program")
+        expect(labels).not.toContain("Geometry level")
+        const level = within(within(table).getByRole("row", { name: /Energy level/ })).getAllByRole("cell")
+        expect(level[1]).toHaveTextContent("b3lyp/def2tzvp")
+        expect(level[0]).toHaveTextContent("dlpno-ccsd(t)-f12/cc-pvtz-f12")
+        const program = within(within(table).getByRole("row", { name: /Energy program/ })).getAllByRole("cell")
+        expect(program.map((cell) => cell.textContent)).toEqual(["ORCA 6.0.0", "Gaussian 16 Rev C.01", "ORCA 6.0.0"])
+        await user.click(screen.getByRole("button", { name: /^Show the \d+ rows? that (is|are) the same$/ }))
+        const geometry = within(within(table).getByRole("row", { name: /Geometry program/ })).getAllByRole("cell")
+        expect(geometry.map((cell) => cell.textContent)).toEqual(["Gaussian 16 Rev C.01", "Gaussian 16 Rev C.01", "Gaussian 16 Rev C.01"])
+    })
+
+    it("says a role has no program instead of showing another role's", async () => {
+        const records = THERMO()
+        records[1] = thermo({ ref: "thm_two", h: 141.2, energy: lotDft, energyProgram: null })
+        await open({ thermo: thermoRows(records) })
+        const table = await differs()
+        const program = within(within(table).getByRole("row", { name: /Energy program/ })).getAllByRole("cell")
+        expect(program[1]).toHaveTextContent("program not on this record")
+        expect(program[1]).not.toHaveTextContent("ORCA")
+    })
+
+    it("links a level to its page and shows the spelling it was deposited under", async () => {
+        const records = THERMO()
+        records[0] = thermo({ ref: "thm_one", h: 143.9, energy: lotG })
+        await open({ thermo: thermoRows(records) })
+        const table = await differs()
+        const link = within(table).getAllByRole("link", { name: "ωB97X-D/def2-TZVP" })[0]
+        expect(link).toHaveAttribute("href", "/methods/lot_g")
+        expect(within(table).getAllByText(/deposited as/)[0]).toHaveTextContent("deposited as wb97xd/def2tzvp")
+    })
+})
+
+describe("the phone view", () => {
+    it("shows A vs B with a chooser, three columns and no sideways scroll to reach them", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare`, true)
+        const table = await aligned()
+        expect(within(table).getAllByRole("columnheader")).toHaveLength(3)
+        expect(screen.getByText("vs", { exact: false }).closest("p")).toHaveTextContent("A vs")
+        const chooser = screen.getByRole("combobox", { name: "Record compared with A" })
+        expect(chooser).toHaveValue("B")
+        expect(screen.getByRole("button", { name: "Previous record" })).toBeDisabled()
+        await user.click(screen.getByRole("button", { name: "Next record" }))
+        expect(chooser).toHaveValue("C")
+        expect(within(await aligned()).getAllByRole("columnheader")[2]).toHaveTextContent("C")
+        expect(screen.getByRole("button", { name: "Next record" })).toBeDisabled()
+    })
+
+    it("keeps the second record in the link, so a reload and a copied link open on the same pair", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare`, true)
+        await aligned()
+        await user.click(screen.getByRole("combobox", { name: "Record compared with A" }))
+        await user.selectOptions(screen.getByRole("combobox", { name: "Record compared with A" }), "C")
+        expect(search().get("vs")).toBe("thm_three")
+        cleanup(); resetAllRequestCaches()
+        await open({}, `/species/${speciesRef}/compare${window.location.search}`, true)
+        await aligned()
+        expect(screen.getByRole("combobox", { name: "Record compared with A" })).toHaveValue("C")
+    })
+
+    it("drops a second record that is not among the selected records", async () => {
+        await open({}, `/species/${speciesRef}/compare?kind=thermo&ids=thm_one,thm_two&vs=thm_three`, true)
+        await aligned()
+        expect(screen.getByRole("combobox", { name: "Record compared with A" })).toHaveValue("B")
+    })
+
+    it("shows the difference under the other record's value when A is the reference", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare`, true)
+        await aligned()
+        await user.click(screen.getByRole("radio", { name: "A" }))
+        const [, a, b] = cellsOf(await aligned(), /Enthalpy of formation, 298/).length === 2 ? [null, ...cellsOf(await aligned(), /Enthalpy of formation, 298/)] : []
+        expect(a?.querySelector(".compare-difference")).toBeNull()
+        expect(b).toHaveTextContent("−2.70")
+    })
+
+    it("lists what differs as row, A value, B value", async () => {
+        await open({}, `/species/${speciesRef}/compare`, true)
+        await aligned()
+        const list = await screen.findByRole("list", { name: "What differs between the selected records" })
+        const item = within(list).getAllByRole("listitem").find((entry) => entry.textContent?.startsWith("Energy program"))
+        expect(item).toBeDefined()
+        expect(item).toHaveTextContent("A")
+        expect(item).toHaveTextContent("ORCA 6.0.0")
+        expect(item).toHaveTextContent("Gaussian 16 Rev C.01")
+        expect(document.querySelector(".compare-diff-table")).toBeNull()
+    })
+})
+
+describe("no ranking", () => {
+    /** The text of every th and td and every class attribute on the page: where a cell, header or class could mark a value. */
+    function marks(): string[] {
+        const cells = Array.from(document.querySelectorAll("th, td")).map((cell) => textOf(cell))
+        const classes = Array.from(document.querySelectorAll("[class]")).map((node) => node.getAttribute("class") ?? "")
+        return [...cells, ...classes]
+    }
+    const BANNED = /\b(best|top|recommended|winner|preferred|lowest|highest|newest|worst|oldest|most)\b|(?<![a-z])(best|top|lowest|highest|newest|preferred)(?![a-z])/i
+    const offending = (list: string[]) => list.filter((text) => BANNED.test(text.replace(/\b(symmetric|asymmetric|spherical) top\b/gi, "")))
+
+    it("marks no best, lowest or newest value in a cell, a header or a class, with a reference chosen and every fold open", async () => {
+        const user = userEvent.setup()
+        await open()
+        await aligned()
+        await user.click(screen.getByRole("radio", { name: "B" }))
+        await user.click(screen.getByRole("button", { name: "Show" }))
+        await user.click(screen.getByRole("button", { name: /^Show the \d+ rows? that (is|are) the same$/ }))
+        expect(offending(marks())).toEqual([])
+        expect(rankingWords(textOf(document.body.querySelector("table") as HTMLElement))).toEqual([])
+    })
+
+    it("catches a planted cell and a planted class", async () => {
+        await open()
+        await aligned()
+        const cell = document.createElement("td")
+        cell.textContent = "lowest"
+        document.body.append(cell)
+        const node = document.createElement("span")
+        node.className = "compare-newest-mark"
+        document.body.append(node)
+        expect(offending(marks())).toEqual(["lowest", "compare-newest-mark"])
+        cell.remove()
+        node.remove()
+    })
+
+    it("uses no ranking word as a judgement and no literal double hyphen anywhere in the page text but its order note", async () => {
+        await open()
+        await aligned()
         const text = textOf(document.body)
         expect(rankingWords(text)).toEqual([])
         expect(text).not.toContain("--")
@@ -248,19 +636,49 @@ describe("molecule compare page", () => {
         planted.textContent = "Best"
         document.body.append(planted)
         expect(rankingWords(textOf(document.body))).toEqual(["Best"])
+        planted.remove()
     })
+})
 
+describe("accessibility", () => {
+    it("has no axe violations with a reference chosen and the folds open", async () => {
+        const user = userEvent.setup()
+        await open({}, `/species/${speciesRef}/compare${IDS}&ref=thm_two`)
+        const table = await aligned()
+        await user.click(within(table).getByRole("button", { name: "Show" }))
+        await user.click(screen.getByRole("button", { name: /^Show the \d+ rows? that (is|are) the same$/ }))
+        // The shell's contents list is a complementary landmark inside the app's main; the page's own content is what is checked.
+        await expectNoAxeViolations(document.querySelector(".page-shell-content") as HTMLElement)
+    })
+})
+
+describe("depositor text and licences", () => {
     it("prints depositor text nowhere, and a point group that is not one as Not shown without dropping the row", async () => {
         const thermoPlanted = plantSentinels({ records: thermoRows(THERMO()) } as never, ["note"])
         const statmechPlanted = plantSentinels({ records: [statmech("stm_one", entryA, 6, { point_group: ADVERSARIAL.pointGroup }), statmech("stm_two", entryA, 6)] } as never, ["note"])
         expectPlanted(thermoPlanted)
         expectPlanted(statmechPlanted)
-        await open({ thermo: (thermoPlanted.value as { records: unknown[] }).records, statmech: (statmechPlanted.value as { records: unknown[] }).records })
-        const table = await statmechTable()
+        await open({ thermo: (thermoPlanted.value as { records: unknown[] }).records, statmech: (statmechPlanted.value as { records: unknown[] }).records }, `/species/${speciesRef}/compare?kind=statmech`)
+        const table = await region("Statistical mechanics compared")
         expect(within(within(table).getByRole("row", { name: /Point group/ })).getByText("Not shown")).toBeVisible()
         expectNoDepositorText()
         expectDepositorTextOnlyInNotes()
         expect(document.body.innerHTML).not.toContain("PISS")
+    })
+
+    const KEY = "orca-eula-2025-06"
+    const NC = { identifier: "CC-BY-NC-4.0", notice_key: KEY, derived_from_programs: ["ORCA"] }
+    const BY = { identifier: "CC-BY-4.0", notice_key: null, derived_from_programs: [] }
+
+    it("shows each record's own licence in the strip and the ORCA notice once", async () => {
+        const rows = thermoRows(THERMO()).map((row, index) => ({ ...row, thermo: { ...row.thermo, license: index === 0 ? BY : NC } }))
+        await open({ thermo: rows, notices: { [KEY]: "This record contains data from the ORCA quantum chemistry program.\n\nCommercial use needs a separate licence." } })
+        await aligned()
+        const strip = screen.getByRole("list", { name: "Records being compared" })
+        expect(within(strip).getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(1)
+        expect(within(strip).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(2)
+        expect(within(strip).getAllByRole("link", { name: "Contains ORCA data" })).toHaveLength(2)
+        expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })
 
@@ -282,8 +700,7 @@ describe("molecule compare page and the reference tier", () => {
         server.events.on("request:start", ({ request }) => { urls.push(new URL(request.url)) })
         try {
             await open()
-            await thermoTable()
-            await statmechTable()
+            await aligned()
         } finally {
             server.events.removeAllListeners()
         }
@@ -292,22 +709,6 @@ describe("molecule compare page and the reference tier", () => {
         for (const url of urls) {
             expect(url.search).not.toMatch(/include_reference|reference_(offset|limit|cursor)/)
         }
-    })
-})
-
-describe("molecule compare page licences", () => {
-    const KEY = "orca-eula-2025-06"
-    const NC = { identifier: "CC-BY-NC-4.0", notice_key: KEY, derived_from_programs: ["ORCA"] }
-    const BY = { identifier: "CC-BY-4.0", notice_key: null, derived_from_programs: [] }
-
-    it("heads each column with its own licence and shows the ORCA notice once", async () => {
-        const rows = thermoRows(THERMO()).map((row, index) => ({ ...row, thermo: { ...row.thermo, license: index === 0 ? BY : NC } }))
-        await open({ thermo: rows, notices: { [KEY]: "This record contains data from the ORCA quantum chemistry program.\n\nCommercial use needs a separate licence." } })
-        const table = await thermoTable()
-        expect(within(table).getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(1)
-        expect(within(table).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(2)
-        expect(within(table).getAllByRole("link", { name: "Contains ORCA data" })).toHaveLength(2)
-        expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })
 
