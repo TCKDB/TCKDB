@@ -137,7 +137,7 @@ function CorrectionSchemeDetail({ record }: { record: EnergyCorrectionSchemeReco
 
 const APPLICATION_COLUMNS = [
     nameColumn<EnergyCorrectionSchemeUsage>("Record", (row) => <UsageRecord type={row.record_type} recordRef={row.record_ref} />, { value: (row) => words(row.record_type) ?? "" }),
-    wordsColumn<EnergyCorrectionSchemeUsage>("Role", (row) => words(row.application_role), { kind: "enum", value: (row) => words(row.application_role) ?? "" }),
+    wordsColumn<EnergyCorrectionSchemeUsage>("Role", (row) => roleWords(row.application_role), { kind: "enum", value: (row) => roleWords(row.application_role) ?? "" }),
     numberColumn<EnergyCorrectionSchemeUsage>("Applied value", (row) => <QuantityValue value={deposited(row.applied_value, unitText(row.applied_value_unit))} />, { id: "applied-value", filter: false }),
     wordsColumn<EnergyCorrectionSchemeUsage>("Source calculation", (row) => (
         row.source_calculation_ref
@@ -155,9 +155,25 @@ const APPLICATION_FACETS: readonly FacetDef<EnergyCorrectionSchemeUsage>[] = [
     {
         id: "role", label: "Role", chipLabel: "Role",
         values: (row) => [row.application_role],
-        options: (rows) => listOptions(rows.map((row) => [row.application_role, words(row.application_role) ?? row.application_role] as const)),
+        options: (rows) => listOptions(rows.map((row) => [row.application_role, roleWords(row.application_role) ?? row.application_role] as const)),
     },
 ]
+
+// Roles whose words carry an acronym or need more than the token's own words; the rest read as their token.
+const APPLICATION_ROLE_WORDS: Record<string, string> = {
+    zpe: "ZPE",
+    thermal_correction_gibbs: "thermal correction to Gibbs energy",
+    thermal_correction_energy: "thermal correction to energy",
+    thermal_correction_enthalpy: "thermal correction to enthalpy",
+    bac_total: "BAC total",
+    aec_total: "AEC total",
+    soc_total: "SOC total",
+}
+
+function roleWords(role: string | null | undefined): string | null {
+    if (!role) return words(role)
+    return APPLICATION_ROLE_WORDS[role] ?? words(role)
+}
 
 function UsageSection({ rows, available, total }: { rows: EnergyCorrectionSchemeUsage[]; available: boolean; total: number }) {
     return (

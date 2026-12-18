@@ -71,7 +71,7 @@ describe("MethodsIndexPage: loads and renders the three provenance-vocabulary ta
         expect(within(lotTable).getByText("416")).toBeVisible()
         const softwareTable = await screen.findByRole("table", { name: "Software used in this archive" })
         expect(within(softwareTable).getByText("Gaussian")).toBeVisible()
-        const workflowTable = await screen.findByRole("table", { name: "Workflow tool used in this archive" })
+        const workflowTable = await screen.findByRole("table", { name: "Workflow tools used in this archive" })
         expect(within(workflowTable).getByText("ARC")).toBeVisible()
     })
 

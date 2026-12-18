@@ -115,7 +115,7 @@ export default function MethodsIndexPage() {
                     <SectionHeading id="methods-workflow-heading">
                         Workflow tools
                     </SectionHeading>
-                    <VocabTable state={workflowToolState} nameLabel="Workflow tool" tableId="wt" emptyText="No workflow-tool usage is recorded in this archive." />
+                    <VocabTable state={workflowToolState} nameLabel="Workflow tool" pluralLabel="Workflow tools" tableId="wt" emptyText="No workflow-tool usage is recorded in this archive." />
                 </section>
             </PageShell>
         </section>
@@ -253,11 +253,11 @@ function uncataloguedName(item: UncataloguedKey): string {
     return item.kind === "dispersion_correction" ? `${name} (dispersion correction)` : name
 }
 
-function VocabTable({ state, nameLabel, tableId, emptyText }: { state: LoadState<VocabEntry[]>; nameLabel: string; tableId: string; emptyText: string }) {
+function VocabTable({ state, nameLabel, pluralLabel = nameLabel, tableId, emptyText }: { state: LoadState<VocabEntry[]>; nameLabel: string; pluralLabel?: string; tableId: string; emptyText: string }) {
     const columns = useMemo(() => vocabColumns(nameLabel), [nameLabel])
     if (state.status === "loading") return <p className="note" role="status">Loading…</p>
     if (state.status === "error") return <p className="empty-projection" role="alert">The archive service could not load this list. Try again later.</p>
     const rows = state.data
     if (rows.length === 0) return <p className="empty-projection">{emptyText}</p>
-    return <RecordTable<VocabEntry> rows={rows} columns={columns} rowId={(row) => `vocab-${row.value}`} caption={`${nameLabel} used in this archive`} label={`${nameLabel} table`} tableId={tableId} complete nameOf={(row) => row.display_name ?? row.value} listHeading={3} />
+    return <RecordTable<VocabEntry> rows={rows} columns={columns} rowId={(row) => `vocab-${row.value}`} caption={`${pluralLabel} used in this archive`} label={`${nameLabel} table`} tableId={tableId} complete nameOf={(row) => row.display_name ?? row.value} listHeading={3} />
 }
