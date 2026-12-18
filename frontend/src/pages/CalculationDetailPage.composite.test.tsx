@@ -135,11 +135,20 @@ describe("composite calculation page", () => {
     it("numbers terms from 1 and links each input calculation", async () => {
         await load(record({}, ASSEMBLED))
         const terms = screen.getByRole("table", { name: "Recipe terms of this composite calculation" })
-        expect(within(terms).getAllByRole("row").slice(1).map((r) => r.querySelector("td")?.textContent)).toEqual(["1", "2"])
+        expect(within(terms).getAllByRole("row").slice(1).map((r) => r.querySelector("th, td")?.textContent)).toEqual(["1", "2"])
         const inputs = screen.getByRole("table", { name: "Calculations this composite is built from" })
-        expect(within(inputs).getAllByRole("row").slice(1).map((r) => r.querySelector("td")?.textContent)).toEqual(["1", "2"])
+        expect(within(inputs).getAllByRole("row").slice(1).map((r) => r.querySelector("th, td")?.textContent)).toEqual(["1", "2"])
         expect(within(inputs).getByRole("link", { name: "Calculation, term 1" })).toHaveAttribute("href", "/calculations/calc_in_a")
         expect(within(inputs).getByText("high side")).toBeInTheDocument()
+    })
+
+    it("draws the recipe terms and the inputs with the shared record table, each named by its caption", async () => {
+        await load(record({}, ASSEMBLED))
+        for (const name of ["Recipe terms of this composite calculation", "Calculations this composite is built from"]) {
+            const table = screen.getByRole("table", { name })
+            expect(table).toHaveClass("record-table")
+            expect(table.querySelector("caption")).toHaveTextContent(name)
+        }
     })
 
     it("links the recipe once, as 'view recipe'", async () => {
