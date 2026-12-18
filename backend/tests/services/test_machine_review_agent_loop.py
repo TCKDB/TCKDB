@@ -15,6 +15,9 @@ from app.services.machine_review.agent.loop import (
     run_review_loop,
 )
 from app.services.machine_review.agent.tools import (
+    OPTIMIZATION_NONE_AVAILABLE,
+    OPTIMIZATION_PREAMBLE,
+    OPTIMIZATION_PREFETCH_LIMIT,
     REFERENCE_NONE_AVAILABLE,
     REFERENCE_PREAMBLE,
     REFERENCE_PREFETCH_LIMIT,
@@ -640,3 +643,130 @@ def test_a_wall_clock_overrun_during_the_prefetch_is_budget_exhausted_with_zero_
             clock=clock,
         )
     assert info.value.tokens == (0, 0) and client.requests == []
+
+
+# --- optimisation checks TCKDB runs before the first turn ---------------------------------------------
+
+_OPT_PAYLOAD = {"verdict": "already_optimized_start", "n_steps": 1, "converged": True, "rmsd_angstrom": 0.0002}
+
+
+class OptProvider:
+    def __init__(self, status="ok"):
+        self.calls: list[tuple[str, str]] = []
+        self.status = status
+
+    def __call__(self, record_type, record_ref):
+        self.calls.append((record_type, record_ref))
+        if self.status == "ok":
+            return "ok", {**_OPT_PAYLOAD, "record_ref": record_ref}
+        return "not_available", {"error": "not_available", "reason": "not_an_optimization"}
+
+
+def _opt_registry(provider, targets, *, reference=None, reference_targets=()):
+    return ToolRegistry(
+        offered=frozenset({*targets, *reference_targets}),
+        summaries={},
+        reference_enthalpy=reference,
+        reference_enthalpy_targets=tuple(reference_targets),
+        optimization_check=provider,
+        optimization_check_targets=tuple(targets),
+    )
+
+
+def test_a_model_that_never_calls_tools_still_gets_the_optimisation_checks_and_the_events_show_tckdb_made_them():
+    provider = OptProvider()
+    targets = [("calculation", "4"), ("calculation", "8")]
+    client = FakeClient([answer_turn("x"), answer_turn(FINAL)])
+    _, events, _ = _reference_run(_opt_registry(provider, targets), client)
+
+    assert provider.calls == targets
+    kinds = [k for k, *_ in events.items]
+    assert kinds[:5] == ["tool_call", "tool_result", "tool_call", "tool_result", "model_turn"]
+    steps = _tool_events(events)
+    assert [(k, name, outcome) for k, name, outcome, _ in steps] == [
+        ("tool_call", "optimization_check", "ok"),
+        ("tool_result", "optimization_check", "ok"),
+        ("tool_call", "optimization_check", "ok"),
+        ("tool_result", "optimization_check", "ok"),
+    ]
+    for _, _, _, detail in steps:
+        assert detail["name"] == "optimization_check" and detail["initiated_by"] == "tckdb"
+    assert json.loads(steps[0][3]["arguments"]) == {"record_type": "calculation", "record_ref": "4"}
+    assert json.loads(steps[1][3]["output"])["verdict"] == "already_optimized_start"
+
+    first = client.requests[0]["messages"]
+    assert [m["role"] for m in first] == ["system", "user", "user"]
+    assert first[2]["content"].startswith(OPTIMIZATION_PREAMBLE)
+    assert first[2]["content"].count("already_optimized_start") == 2
+    assert all(request["messages"][2] == first[2] for request in client.requests)
+
+
+def test_the_reference_message_comes_before_the_optimisation_message():
+    reference = Provider()
+    reg = _opt_registry(
+        OptProvider(), [("calculation", "4")], reference=reference, reference_targets=[("thermo", "1")]
+    )
+    client = FakeClient([answer_turn("x"), answer_turn(FINAL)])
+    _, events, _ = _reference_run(reg, client)
+    first = client.requests[0]["messages"]
+    assert [m["role"] for m in first] == ["system", "user", "user", "user"]
+    assert first[2]["content"].startswith(REFERENCE_PREAMBLE) and first[3]["content"].startswith(OPTIMIZATION_PREAMBLE)
+    assert [name for _, name, *_ in _tool_events(events)] == ["reference_enthalpy"] * 2 + ["optimization_check"] * 2
+
+
+def test_the_optimisation_prefetch_does_not_use_the_tool_budget_and_runs_with_none():
+    provider = OptProvider()
+    client = FakeClient([answer_turn(FINAL)])
+    _reference_run(_opt_registry(provider, [("calculation", "4")]), client, max_tool_calls=0)
+    assert provider.calls == [("calculation", "4")]
+    assert "tools" not in client.requests[0]
+    assert client.requests[0]["messages"][2]["content"].startswith(OPTIMIZATION_PREAMBLE)
+
+    client = FakeClient([answer_turn("x"), answer_turn(FINAL)])
+    _reference_run(_opt_registry(OptProvider(), [("calculation", "4")]), client, max_tool_calls=3)
+    assert client.requests[0]["tools"]
+
+
+def test_the_optimisation_fallback_carries_both_messages_and_does_not_look_up_again():
+    provider = OptProvider()
+    reg = _opt_registry(provider, [("calculation", "4")])
+    client = FakeClient([ToolsUnsupportedError("no tools"), answer_turn()])
+    _, events, messages = _reference_run(reg, client)
+    assert provider.calls == [("calculation", "4")]
+    first, second = (r["messages"] for r in client.requests)
+    assert second == [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}, first[2]]
+    assert "optimization_check" not in json.dumps(second)
+    assert messages == [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]
+
+
+def test_a_failed_optimisation_check_gives_the_fixed_sentence_and_no_reason():
+    client = FakeClient([answer_turn("x"), answer_turn(FINAL)])
+    _reference_run(_opt_registry(OptProvider("not_available"), [("calculation", "4")]), client)
+    content = client.requests[0]["messages"][2]["content"]
+    assert content == OPTIMIZATION_NONE_AVAILABLE and "not_an_optimization" not in content
+
+
+def test_targets_up_to_the_limit_are_all_prefetched_and_the_tool_is_withdrawn():
+    targets = [("calculation", str(i)) for i in range(1, OPTIMIZATION_PREFETCH_LIMIT + 1)]
+    provider = OptProvider()
+    client = FakeClient([answer_turn("x"), answer_turn(FINAL)])
+    _reference_run(_opt_registry(provider, targets), client)
+    assert provider.calls == targets
+    assert [t["function"]["name"] for t in client.requests[0]["tools"]] == ["get_record"]
+
+
+def test_a_cancel_during_the_optimisation_prefetch_stops_before_any_chat_request_or_check():
+    provider = OptProvider()
+    client = FakeClient([answer_turn()])
+    with pytest.raises(MachineReviewCancelled):
+        run_review_loop(
+            client,
+            model="m",
+            messages=[{"role": "system", "content": "S"}, {"role": "user", "content": "U"}],
+            registry=_opt_registry(provider, [("calculation", "4")]),
+            budget=budget(),
+            response_format=RESPONSE_FORMAT,
+            emit=Events(),
+            cancelled=lambda: True,
+        )
+    assert client.requests == [] and provider.calls == []

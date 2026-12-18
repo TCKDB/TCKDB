@@ -1,0 +1,596 @@
+/* Comparing records: the tray that leads to the compare page, the records picked, the table that lines them up, the
+   differences read against a reference and the rows that explain them. Tokens only. */
+
+.compare-record a:focus-visible,
+.compare-group a:focus-visible,
+.compare-strip-link:focus-visible,
+.compare-link-button:focus-visible,
+.compare-kind-button:focus-visible,
+.compare-tray-link:focus-visible,
+.compare-tray-clear:focus-visible,
+.compare-strip-remove:focus-visible,
+.compare-pair-select:focus-visible,
+.compare-reference-option input:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+/* Sticks to the bottom of the viewport while its section is on screen, then rests at the section's end, so the
+   footer is never under it. */
+.compare-tray {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+    padding: var(--s-3) var(--s-4);
+    background: var(--surface);
+    border-top: 1px solid var(--control-border);
+}
+
+/* The tray's own height, set from its size while it is shown; a focused control scrolls clear of it. */
+:root {
+    --compare-tray-height: 5rem;
+}
+
+html:has(.compare-tray) {
+    scroll-padding-bottom: calc(var(--compare-tray-height) + var(--s-3));
+}
+
+.compare-tray-text {
+    margin: 0;
+}
+
+.compare-tray-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-3);
+}
+
+.compare-tray-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-underline);
+    text-underline-offset: .15em;
+}
+
+.compare-tray-clear {
+    min-height: 44px;
+    padding: 0 var(--s-3);
+    border: 1px solid var(--control-border);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+}
+
+.compare-table {
+    min-width: 36rem;
+}
+
+.compare-table th.compare-record {
+    min-width: 12rem;
+    max-width: 18rem;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+
+.compare-table th.compare-group {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    border-left: 3px solid var(--control-border);
+}
+
+.compare-table td.compare-corner {
+    color: var(--ink-2);
+}
+
+.compare-table .compare-group-start {
+    border-left: 3px solid var(--control-border);
+}
+
+.compare-cell-note {
+    display: block;
+    color: var(--ink-2);
+}
+
+.compare-table .compare-delta {
+    border-left: 1px solid var(--control-border);
+}
+
+.compare-table tbody th[scope="row"] {
+    min-width: 11rem;
+    background: var(--surface);
+}
+
+.compare-row-unit {
+    display: none;
+    font-weight: 400;
+    color: var(--ink-2);
+}
+
+.compare-head {
+    display: grid;
+    gap: var(--s-1);
+}
+
+.compare-head-key {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.compare-head-direction {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.compare-head a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-underline);
+    text-underline-offset: .15em;
+}
+
+/* Positioned so the off-screen text stays inside the scroll box instead of widening the page. */
+.compare-cell {
+    position: relative;
+    white-space: nowrap;
+}
+
+/* A cell that holds a sentence: it wraps within a readable width instead of widening the table. */
+.compare-cell.compare-cell-wrap {
+    white-space: normal;
+    min-width: 16ch;
+    max-width: 30ch;
+}
+
+.compare-differs {
+    display: block;
+    margin-top: var(--s-1);
+    color: var(--ink-2);
+    font-weight: 400;
+}
+
+.compare-absent {
+    color: var(--muted);
+    white-space: normal;
+}
+
+.compare-legend {
+    margin: 0 0 var(--s-3);
+    color: var(--muted);
+    font: var(--type-note-font);
+}
+
+/* ---- the kind switch ---- */
+
+.compare-kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    margin: var(--s-3) 0;
+}
+
+.compare-kind-button {
+    min-height: 44px;
+    padding: 0 var(--s-3);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font: var(--type-ui-font);
+    cursor: pointer;
+}
+
+.compare-kind-button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-50);
+    font-weight: 600;
+}
+
+.compare-kind-count {
+    color: var(--ink-2);
+    font-weight: 400;
+}
+
+/* ---- the records picked ---- */
+
+.compare-strip-list {
+    display: grid;
+    gap: var(--s-2);
+    margin: var(--s-3) 0;
+    padding: 0;
+    list-style: none;
+}
+
+.compare-strip-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-3);
+    padding: var(--s-2) var(--s-3);
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-sm);
+}
+
+.compare-strip-method {
+    display: grid;
+    flex: 1 1 14rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.compare-strip-level {
+    color: var(--ink);
+}
+
+.compare-strip-programs {
+    color: var(--muted);
+}
+
+.compare-strip-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-underline);
+    text-underline-offset: .15em;
+}
+
+.compare-strip-remove {
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+}
+
+.compare-strip-note {
+    margin: 0;
+}
+
+/* A record's letter: its colour and its dash together, so the letter is never told by colour alone. */
+.compare-letter {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    white-space: nowrap;
+}
+
+.compare-swatch {
+    flex: none;
+}
+
+.compare-letter-text {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+/* ---- the reference the reader chooses ---- */
+
+.compare-reference {
+    min-width: 0;
+    margin: var(--s-3) 0;
+    padding: 0;
+    border: 0;
+}
+
+.compare-reference legend {
+    padding: 0;
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.compare-reference-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-4);
+}
+
+.compare-reference-option {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: 44px;
+}
+
+.compare-reference-option input {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    accent-color: var(--accent);
+}
+
+.compare-reference-note {
+    margin: 0;
+}
+
+.compare-share {
+    margin: var(--s-3) 0;
+}
+
+.compare-link-button {
+    min-height: 44px;
+    padding: 0 var(--s-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--accent-underline);
+    text-underline-offset: .15em;
+    cursor: pointer;
+}
+
+.compare-link-button:disabled {
+    color: var(--muted);
+    cursor: default;
+    text-decoration: none;
+}
+
+.compare-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+/* ---- the aligned table: one narrow column per letter ---- */
+
+.compare-aligned-scroll {
+    width: fit-content;
+    max-width: 100%;
+    margin: var(--s-3) 0;
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-sm);
+}
+
+.compare-aligned {
+    width: auto;
+    max-width: 100%;
+    border-collapse: collapse;
+}
+
+.compare-aligned th,
+.compare-aligned td {
+    padding: var(--s-2) var(--s-3);
+    border-bottom: 1px solid var(--line-2);
+    text-align: left;
+    vertical-align: top;
+}
+
+.compare-aligned thead th {
+    background: var(--surface-sunken);
+    color: var(--ink);
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.compare-aligned tbody th[scope="row"] {
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--ink);
+}
+
+.compare-aligned-caption {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+/* The quantity column stays in view while the records scroll past it. */
+.compare-aligned .compare-aligned-quantity {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 9rem;
+    background: var(--surface);
+}
+
+.compare-aligned thead .compare-aligned-quantity {
+    background: var(--surface-sunken);
+}
+
+.compare-aligned-head {
+    min-width: 8rem;
+    max-width: 12rem;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+
+.compare-aligned-head > * {
+    display: block;
+    margin-top: var(--s-1);
+}
+
+.compare-aligned-head > .compare-letter {
+    display: inline-flex;
+}
+
+.compare-aligned-method {
+    font-weight: 400;
+}
+
+.compare-reference-mark {
+    color: var(--ink-2);
+    font-weight: 400;
+}
+
+.compare-aligned-unit {
+    display: block;
+    color: var(--ink-2);
+    font-weight: 400;
+}
+
+.compare-aligned-cell {
+    white-space: nowrap;
+}
+
+.compare-aligned-cell.compare-cell-wrap {
+    white-space: normal;
+    min-width: 12ch;
+    max-width: 24ch;
+}
+
+.compare-difference {
+    display: block;
+    margin-top: var(--s-1);
+    color: var(--ink-2);
+}
+
+.compare-guards {
+    margin: var(--s-3) 0;
+    padding-inline-start: var(--s-4);
+    color: var(--ink);
+}
+
+.compare-guards:empty {
+    display: none;
+}
+
+.compare-aligned-fold td {
+    background: var(--surface-sunken);
+    color: var(--ink-2);
+}
+
+/* ---- the phone's two records ---- */
+
+.compare-pair {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2) var(--s-3);
+    margin: var(--s-3) 0;
+}
+
+.compare-pair-title {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    margin: 0;
+}
+
+.compare-pair-select {
+    min-height: 44px;
+    padding: 0 var(--s-2);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font: var(--type-ui-font);
+}
+
+.compare-pair-buttons {
+    display: flex;
+    gap: var(--s-2);
+}
+
+/* ---- what differs ---- */
+
+.compare-diff-toggle {
+    margin: var(--s-2) 0 var(--s-3);
+}
+
+.compare-diff-list {
+    display: grid;
+    gap: var(--s-3);
+    margin: var(--s-3) 0;
+    padding: 0;
+    list-style: none;
+}
+
+.compare-diff-item {
+    display: grid;
+    gap: var(--s-1);
+    padding-bottom: var(--s-3);
+    border-bottom: 1px solid var(--line-2);
+}
+
+.compare-diff-label {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.compare-diff-pair {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s-3);
+}
+
+.compare-diff-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+    /* The first column stays in view while the records scroll past it; its unit sits under the label. */
+    .compare-table tbody th[scope="row"] {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        min-width: 0;
+        width: 8rem;
+        max-width: 8rem;
+    }
+
+    .compare-table thead tr > :first-child {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+    }
+
+    .compare-row-unit {
+        display: block;
+    }
+
+    .compare-unit-col {
+        display: none;
+    }
+
+    .compare-aligned th,
+    .compare-aligned td {
+        padding: var(--s-2);
+    }
+
+    .compare-aligned .compare-aligned-quantity {
+        min-width: 0;
+        width: 6rem;
+        max-width: 6rem;
+    }
+
+    .compare-aligned-head {
+        min-width: 0;
+    }
+
+    .compare-tray {
+        inset-block-end: var(--tab-bar-height, 0px);
+        padding: var(--s-2) var(--s-3);
+    }
+
+    html:has(.compare-tray) {
+        scroll-padding-bottom: calc(var(--compare-tray-height) + var(--tab-bar-height, 0rem) + var(--s-3));
+    }
+}

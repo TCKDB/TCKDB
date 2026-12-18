@@ -61,11 +61,13 @@ from app.services.statmech_selection.vocabulary import (
     Task,
 )
 from app.services.structure_selection.assessment import (
+    CONSTRAINED_OPTIMIZATION_IS_NOT_A_MINIMUM,
     CURVATURE_SIDE,
     _apply_finding,
     _coherence,
     _Findings,
     _witness_support,
+    is_constrained_optimization,
     live_findings,
 )
 from app.services.structure_selection.models import (
@@ -972,6 +974,16 @@ def assess_candidate(
         evidence["curvature"] = _judge_curvature(
             ev, pinned, request, subject, f, roles_used=roles_used, lift_findings=lift_findings
         )
+    if needs_curvature and pinned is not None and _curvature_claim(request) is ValidationClaim.local_minimum:
+        # A pinned geometry produced by an optimisation that held a coordinate is a constrained point, not the minimum
+        # of the basin the model pins, whether that optimisation also gave the absolute energy or only the geometry.
+        optimisations = (
+            world.usable(ref) for ref in (*ev.energy, *ev.geometry_sources) if not ref.startswith("literature:")
+        )
+        if any(
+            c is not None and is_constrained_optimization(c) and pinned in c.output_geometry_refs for c in optimisations
+        ):
+            f.add(CONSTRAINED_OPTIMIZATION_IS_NOT_A_MINIMUM)
     for calc_ref in ev.geometry_sources:
         calc = world.calculations.get(calc_ref)
         if calc is not None:

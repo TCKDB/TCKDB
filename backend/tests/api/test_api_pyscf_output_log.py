@@ -497,10 +497,59 @@ def test_a_clearly_different_known_basis_still_warns(client) -> None:
     assert "basis" in _level_components(resp)
 
 
-def test_a_basis_spelling_that_is_not_a_known_form_is_not_a_disagreement(client) -> None:
+def test_a_basis_outside_the_known_spellings_that_differs_is_a_disagreement(client) -> None:
     calc_id = _make(client, level={"method": "B3LYP", "basis": "cc-pVTZ"})
     resp = _attach_edited(client, calc_id, OPT_LOG, (BASIS_LINE, "basis = mybasis"))
-    assert "basis" not in _level_components(resp)
+    assert "basis" in _level_components(resp)
+
+
+def _basis_warning(resp) -> dict:
+    (warning,) = [w for w in resp.json()["warnings"] if w["code"] == LEVEL_CODE and w["context"]["component"] == "basis"]
+    return warning["context"]["depositor_supplied"]
+
+
+def test_an_uncatalogued_basis_the_declared_one_contradicts_is_warned(client) -> None:
+    calc_id = _make(client, level={"method": "B3LYP", "basis": "def2-SVP"})
+    resp = _attach_edited(client, calc_id, OPT_LOG, (BASIS_LINE, "basis = lanl2dz"))
+    context = _basis_warning(resp)
+    assert context["declared_value"] == "def2-SVP" and context["observed_value"] == "lanl2dz"
+
+
+def test_an_uncatalogued_basis_that_agrees_counts_as_a_level_check(client) -> None:
+    calc_id = _make(
+        client, calc_type="sp", xyz=OH_XYZ, smiles="[OH]", multiplicity=2, level={"method": "B3LYP", "basis": "LANL2DZ"}
+    )
+    resp = _attach_edited(
+        client,
+        calc_id,
+        "success_open_shell_freq.pyscf.log",
+        ("XC functionals = b3lyp", "XC functionals = notafunctional"),
+        (BASIS_LINE, "basis = lanl2dz"),
+    )
+    assert LEVEL_CODE not in _codes(resp)
+    unread = next((w["context"]["not_read"] for w in resp.json()["warnings"] if w["code"] == CODE), [])
+    assert "level_of_theory_check" not in unread
+
+
+def test_a_declared_uncatalogued_basis_against_a_known_one_warns(client) -> None:
+    calc_id = _make(client, release=RELEASE, level={"method": "B3LYP", "basis": "lanl2dz"})
+    resp = _attach(client, calc_id, "no_disp.pyscf.log")
+    assert "basis" in _level_components(resp)
+
+
+@pytest.mark.parametrize(
+    ("printed", "declared"), [("pcseg1", "pcseg-1"), ("madef2svp", "ma-def2-SVP"), ("ccpvdzf12", "cc-pVDZ-F12")]
+)
+def test_an_uncatalogued_basis_pyscf_spells_without_hyphens_agrees(client, printed, declared) -> None:
+    calc_id = _make(client, level={"method": "B3LYP", "basis": declared})
+    resp = _attach_edited(client, calc_id, OPT_LOG, (BASIS_LINE, f"basis = {printed}"))
+    assert LEVEL_CODE not in _codes(resp)
+
+
+def test_a_per_element_basis_is_still_not_compared(client) -> None:
+    calc_id = _make(client, level={"method": "B3LYP", "basis": "cc-pVTZ"})
+    resp = _attach_edited(client, calc_id, OPT_LOG, (BASIS_LINE, "basis = {'O': 'sto-3g', 'H': '6-31g'}"))
+    assert LEVEL_CODE not in _codes(resp)
 
 
 def test_a_functional_that_is_not_a_known_method_is_not_a_disagreement(client) -> None:

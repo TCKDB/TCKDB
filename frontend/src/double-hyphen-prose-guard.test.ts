@@ -288,6 +288,7 @@ const ALLOWLISTED_DOUBLE_HYPHENS: Record<string, string[]> = {
     // The name of a CSS custom property set as an inline style, never rendered as text.
     "components/table/rangeText.tsx": ["--pad"],
     "components/table/RecordTable.tsx": ["--pad"],
+    "components/compare/CompareTray.tsx": ["--compare-tray-height"],
 }
 
 describe("no literal `--` renders anywhere outside the reviewed allowlist", () => {

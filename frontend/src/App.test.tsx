@@ -82,7 +82,7 @@ describe("public archive shell", () => {
         const user = userEvent.setup(); render(<App />)
         expect(await screen.findByRole("heading", { name: "Thermochemistry and kinetics" })).toBeVisible()
         await user.tab(); expect(screen.getByText("Skip to content")).toHaveFocus()
-        await user.tab(); expect(screen.getByRole("link", { name: "TCKDB home" })).toHaveFocus()
+        await user.tab(); expect(screen.getByRole("link", { name: "TCKDB" })).toHaveFocus()
         await user.tab(); expect(screen.getAllByRole("link", { name: "Molecules" })[0]).toHaveFocus()
         expect(screen.queryByText(/Machine-Review Inspection/)).not.toBeInTheDocument()
     })

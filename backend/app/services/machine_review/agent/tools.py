@@ -21,6 +21,13 @@ targets beyond that limit, and the tool's instruction line then says it is for t
 The offer is decided when the registry is built, so ``schemas``, ``instructions`` and ``known_name`` never change during a
 run.
 
+``optimization_check`` reads one offered ``opt`` calculation: its step count and convergence, the input-to-output RMSD, the
+calculation that produced the input geometry, and a verdict code (``not_converged``, ``large_change``,
+``already_optimized_start``, ``ok`` or ``unknown``), all computed by TCKDB in
+:mod:`app.services.machine_review.agent.optimization_check`. It is built like ``reference_enthalpy``: TCKDB runs it itself
+before the first model turn for the first ``OPTIMIZATION_PREFETCH_LIMIT`` targets (``optimization_message`` carries the
+answers) and offers it to the model only for targets beyond that limit.
+
 ``ToolRegistry.instructions`` is the short block the agent loop adds to its system message so the model knows which of
 these tools this run offers and when to use each. It is built from the same list as ``schemas`` and ``known_name``, so
 the words and the offered tools cannot disagree. The single-shot providers never send it.
@@ -109,6 +116,20 @@ _REFERENCE_ENTHALPY_DESCRIPTION = (
     "species, or a stereo-specific row)."
 )
 
+OPTIMIZATION_CHECK = "optimization_check"
+
+_OPTIMIZATION_CHECK_DESCRIPTION = (
+    "Check one offered opt calculation. Returns n_steps and converged as stored, the RMSD in Angstrom between its "
+    "input and output geometry (rmsd_angstrom, with rmsd_source saying whether it was stored or computed) and the "
+    "threshold above which a change counts as large, the calculation that produced the input geometry when known "
+    "(input_from), and a verdict computed by TCKDB: not_converged, large_change, already_optimized_start (very few "
+    "steps and almost no change, as when the input was already optimised), ok, or unknown. For unknown, "
+    "unknown_because lists what is missing; input_is_output true means the stored input geometry is the output "
+    "itself, so no RMSD was computed. The large-change threshold was set for species optimisations: a large change "
+    "on a transition state optimisation, which starts from a guess, is not by itself a defect. A value that was "
+    "never recorded is null. Only a calculation listed in offered_record_refs can be checked."
+)
+
 _INSTRUCTIONS_HEADER = "Tools in this run. Call them before you answer, then give the review with no tool call."
 
 _INSTRUCTION_LINES = {
@@ -127,6 +148,13 @@ _INSTRUCTION_LINES = {
         "ok, for each record marked comparable name the source label and difference_kj_mol (kJ/mol), and the "
         "difference in u when difference_in_u is not null; for a record that is not comparable give its reason. "
         "When it returns not_available, say nothing about a reference."
+    ),
+    OPTIMIZATION_CHECK: (
+        "- optimization_check: TCKDB already checked the optimisations in its optimisation checks message. Before "
+        "you judge the convergence or the geometry change of another opt calculation, call it once for that "
+        "calculation. When it returns ok, cite verdict, n_steps, converged and rmsd_angstrom as TCKDB computed them; "
+        "for a verdict of unknown, name what unknown_because lists and say nothing more about it. When it returns "
+        "not_available, say nothing about that optimisation."
     ),
 }
 
@@ -151,14 +179,43 @@ REFERENCE_NONE_AVAILABLE = (
     " Say nothing about a reference for a record that no reference comparison covers."
 )
 
+#: Most optimisation checks TCKDB makes for the reviewer before its first turn; targets beyond it are left to the tool.
+#: An ARC deposit carries one or two optimisations per species or transition state (coarse and fine), so a reaction of
+#: three species and a transition state has about eight; each answer is under 600 bytes, so twelve add about 2k tokens.
+OPTIMIZATION_PREFETCH_LIMIT = 12
+
+OPTIMIZATION_PREAMBLE = (
+    "Optimisation checks TCKDB already ran, one for each opt calculation listed below. TCKDB computed every value and "
+    "the verdict from the stored rows. Cite verdict, n_steps, converged and rmsd_angstrom as given; do not recompute "
+    "them. For a verdict of unknown, name what unknown_because lists and say nothing more about convergence or "
+    "geometry change for that calculation. The large-change threshold was set for species optimisations, so a large "
+    "change on a transition state optimisation is not by itself a defect. Say nothing about convergence or geometry "
+    "change for an opt calculation that no check covers."
+)
+
+OPTIMIZATION_NONE_AVAILABLE = (
+    f"TCKDB checked up to {OPTIMIZATION_PREFETCH_LIMIT} opt calculations of this review and no check is available for "
+    "them. Say nothing about convergence or geometry change for an opt calculation that no check covers."
+)
+
 #: Looks up one pair: ``(record_type, record_ref)`` to ``(status, payload)``, status ``ok`` or ``not_available``.
 ReferenceEnthalpyProvider = Callable[[str, str], tuple[str, dict[str, Any]]]
+
+#: Checks one calculation pair the same way; the pair's type is always ``calculation``.
+OptimizationCheckProvider = Callable[[str, str], tuple[str, dict[str, Any]]]
 
 
 class ReferenceEnthalpyArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     record_type: Literal["thermo", "species_entry"]
+    record_ref: str = Field(min_length=1, max_length=256)
+
+
+class OptimizationCheckArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    record_type: Literal["calculation"]
     record_ref: str = Field(min_length=1, max_length=256)
 
 
@@ -278,6 +335,20 @@ def _truncate_records(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+def _truncate_optimization(payload: dict[str, Any]) -> dict[str, Any]:
+    """Cut an optimisation check to the byte cap: the producing calculation goes first, then all but the verdict."""
+    payload = dict(payload)
+    payload["truncated"] = True
+    payload.pop("input_from", None)
+    if not _fits(payload):
+        payload = {
+            k: payload[k]
+            for k in ("record_type", "record_ref", "verdict", "unknown_because", "n_steps", "converged", "truncated")
+            if k in payload
+        }
+    return payload
+
+
 def _cut_text(text: str) -> str:
     """The text cut at the last space within the cap (or hard when that keeps under half), marked with '...'."""
     head = text[: GUIDANCE_TEXT_MAX_CHARS - 3]
@@ -345,6 +416,11 @@ _TOOL_SCHEMA_PARTS: dict[str, tuple[str, dict[str, Any], list[str]]] = {
         {"record_type": {"type": "string", "enum": ["thermo", "species_entry"]}, "record_ref": {"type": "string"}},
         ["record_type", "record_ref"],
     ),
+    OPTIMIZATION_CHECK: (
+        _OPTIMIZATION_CHECK_DESCRIPTION,
+        {"record_type": {"type": "string", "enum": ["calculation"]}, "record_ref": {"type": "string"}},
+        ["record_type", "record_ref"],
+    ),
 }
 
 
@@ -361,6 +437,8 @@ class ToolRegistry:
         lessons: GuidanceIndex | None = None,
         reference_enthalpy: ReferenceEnthalpyProvider | None = None,
         reference_enthalpy_targets: Sequence[tuple[str, str]] = (),
+        optimization_check: OptimizationCheckProvider | None = None,
+        optimization_check_targets: Sequence[tuple[str, str]] = (),
     ) -> None:
         self._offered = offered
         self._summaries = summaries
@@ -372,6 +450,10 @@ class ToolRegistry:
             dict.fromkeys(
                 pair for pair in reference_enthalpy_targets if pair in offered and pair[0] in _REFERENCE_TARGET_TYPES
             )
+        )
+        self._optimization_check = optimization_check
+        self._optimization_targets = tuple(
+            dict.fromkeys(pair for pair in optimization_check_targets if pair in offered and pair[0] == "calculation")
         )
         self._returned: set[str] = set()
 
@@ -394,6 +476,8 @@ class ToolRegistry:
             names.append(SEARCH_GUIDANCE)
         if self._reference_enthalpy is not None and len(self._reference_targets) > REFERENCE_PREFETCH_LIMIT:
             names.append(REFERENCE_ENTHALPY)
+        if self._optimization_check is not None and len(self._optimization_targets) > OPTIMIZATION_PREFETCH_LIMIT:
+            names.append(OPTIMIZATION_CHECK)
         return names
 
     def instructions(self) -> str:
@@ -413,6 +497,8 @@ class ToolRegistry:
             return self._search_guidance(arguments_text)
         if name == REFERENCE_ENTHALPY and self._reference_enthalpy is not None:
             return self._reference(arguments_text)
+        if name == OPTIMIZATION_CHECK and self._optimization_check is not None:
+            return self._optimization(arguments_text)
         if name != GET_RECORD:
             return _fixed(STATUS_UNKNOWN_TOOL)
         try:
@@ -449,6 +535,26 @@ class ToolRegistry:
         if _fits(payload) and not payload.get("truncated"):
             return ToolOutcome(STATUS_OK, _dump(payload))
         return ToolOutcome(STATUS_TRUNCATED, _dump(_truncate_records(payload)))
+
+    def _optimization(self, arguments_text: str) -> ToolOutcome:
+        try:
+            args = OptimizationCheckArgs.model_validate_json(arguments_text)
+        except (ValidationError, ValueError):
+            return _fixed(STATUS_INVALID_ARGUMENTS)
+        if (args.record_type, args.record_ref) not in self._offered:
+            return _fixed(STATUS_REFUSED)
+        provider = self._optimization_check
+        if provider is None:
+            return _fixed(STATUS_UNKNOWN_TOOL)
+        try:
+            status, payload = provider(args.record_type, args.record_ref)
+        except Exception:
+            return _fixed(STATUS_NOT_AVAILABLE)
+        if status != STATUS_OK:
+            return ToolOutcome(STATUS_NOT_AVAILABLE, _dump(payload if _fits(payload) else {"error": STATUS_NOT_AVAILABLE}))
+        if _fits(payload) and not payload.get("truncated"):
+            return ToolOutcome(STATUS_OK, _dump(payload))
+        return ToolOutcome(STATUS_TRUNCATED, _dump(_truncate_optimization(payload)))
 
     def _deliver(self, entries: list[GuidanceEntry]) -> ToolOutcome:
         payload, cut = _guidance_payload(entries)
@@ -501,6 +607,32 @@ class ToolRegistry:
             return {"role": "user", "content": REFERENCE_NONE_AVAILABLE}
         return {"role": "user", "content": "\n".join([REFERENCE_PREAMBLE, *answers])}
 
+    def optimization_prefetch_arguments(self) -> tuple[str, ...]:
+        """The arguments text of each ``optimization_check`` call TCKDB makes before the first turn.
+
+        One per target, the first ``OPTIMIZATION_PREFETCH_LIMIT`` of them; empty without a provider. Run each through
+        ``execute`` like a model call and pass the outcomes to ``optimization_message``.
+        """
+        if self._optimization_check is None:
+            return ()
+        return tuple(
+            _dump({"record_type": record_type, "record_ref": record_ref})
+            for record_type, record_ref in self._optimization_targets[:OPTIMIZATION_PREFETCH_LIMIT]
+        )
+
+    def optimization_message(self, outcomes: Sequence[ToolOutcome]) -> dict[str, str] | None:
+        """The user message carrying the checks' answers, or ``None`` when there were no checks.
+
+        Only ``ok`` and ``truncated`` results are shown. When none of them is, the message is the fixed
+        ``OPTIMIZATION_NONE_AVAILABLE`` sentence and carries no reason code.
+        """
+        if not outcomes:
+            return None
+        answers = [o.content for o in outcomes if o.status_code in (STATUS_OK, STATUS_TRUNCATED)]
+        if not answers:
+            return {"role": "user", "content": OPTIMIZATION_NONE_AVAILABLE}
+        return {"role": "user", "content": "\n".join([OPTIMIZATION_PREAMBLE, *answers])}
+
     def prefetch_guidance_message(self) -> dict[str, str] | None:
         """A user message with the guidance for the seeded warning codes, for a server that takes no tools."""
         if self._guidance is None or not self._guidance_seed:
@@ -517,6 +649,10 @@ __all__ = [
     "GUIDANCE_PREAMBLE",
     "LESSON_KIND",
     "LESSON_RESULT_LIMIT",
+    "OPTIMIZATION_CHECK",
+    "OPTIMIZATION_NONE_AVAILABLE",
+    "OPTIMIZATION_PREAMBLE",
+    "OPTIMIZATION_PREFETCH_LIMIT",
     "REFERENCE_ENTHALPY",
     "REFERENCE_NONE_AVAILABLE",
     "REFERENCE_PREAMBLE",
@@ -525,6 +661,8 @@ __all__ = [
     "TOOL_RESULT_MAX_BYTES",
     "TOOL_STATUS_CODES",
     "GetRecordArgs",
+    "OptimizationCheckArgs",
+    "OptimizationCheckProvider",
     "ReferenceEnthalpyArgs",
     "ReferenceEnthalpyProvider",
     "SearchGuidanceArgs",

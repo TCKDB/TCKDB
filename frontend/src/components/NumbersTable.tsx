@@ -18,7 +18,7 @@ import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
 import { methodColumn, recordColumn, valueColumn, type CellContext, type FacetDef, type GroupingDef, type RecordColumn, type Shown } from "./table/columns"
 import { FACETS_BY_KIND } from "./table/numberFacets"
-import { RecordTable, type TableView } from "./table/RecordTable"
+import { RecordTable, type RecordSelection, type TableView } from "./table/RecordTable"
 import { hiddenByDefaultNote } from "../domain/paging"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { ReviewChip } from "./ReviewChip"
@@ -80,7 +80,7 @@ const THERMO_UNITS = [
  * the filter toolbar, whose state is kept in the URL under that id; `listComplete` says that kind's list is whole.
  * Outside the short form every table also offers grouping, collapse of identical records, columns and density.
  */
-export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupLabels, hrefs, version, versionName, compact = false, tableIds, listComplete }: {
+export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupLabels, hrefs, version, versionName, compact = false, tableIds, listComplete, selection }: {
     rows: readonly R[]
     caption: string
     label: string
@@ -93,6 +93,8 @@ export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupL
     compact?: boolean
     tableIds?: Partial<Record<NumberKind, string>>
     listComplete?: Partial<Record<NumberKind, boolean>>
+    /** A kind named here gets a checkbox on each record, to pick records for a comparison; refs, not row ids. */
+    selection?: Partial<Record<NumberKind, RecordRefSelection>>
 }) {
     const positions = useMemo(() => recordPositions(rows), [rows])
     const kinds = useMemo(() => [...new Set(rows.map((row) => row.kind))], [rows])
@@ -117,11 +119,21 @@ export function NumbersTable<R extends NumberRow>({ rows, caption, label, groupL
                     positions={positions}
                     tableId={tableIds?.[kind]}
                     complete={listComplete?.[kind] ?? false}
+                    selection={selection?.[kind]}
                 />
             ))}
             {rows.some((row) => row.values.some((value) => value.full !== undefined)) && <p className="note">{ROUNDED_NOTE}</p>}
         </>
     )
+}
+
+/** The records ticked for a comparison, by record ref. */
+export type RecordRefSelection = {
+    selected: ReadonlySet<string>
+    onToggle: (ref: string, on: boolean) => void
+    /** Ticks or unticks several records in one step, for a row of identical records; without it each goes through `onToggle`. */
+    onToggleMany?: (refs: string[], on: boolean) => void
+    limit?: number
 }
 
 /** The number of a value as the table prints it, for aligning decimals and for a group's range. */
@@ -130,7 +142,7 @@ function shownOf(value: NumberValue | undefined): Shown | null {
     return { text: value.value, ...(value.exponent !== undefined && { exponent: value.exponent }) }
 }
 
-function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, groupLabels, hrefs, version, versionName, positions, tableId, complete }: {
+function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, groupLabels, hrefs, version, versionName, positions, tableId, complete, selection }: {
     kind: NumberKind
     rows: readonly R[]
     caption: string
@@ -143,6 +155,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
     positions: Map<R, number>
     tableId?: string
     complete: boolean
+    selection?: RecordRefSelection
 }) {
     const columns = useMemo(() => numberColumns(rows), [rows])
     const hidden = columns.filter((column) => column.allAbsent)
@@ -245,6 +258,21 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
             return !value || (value.value === null && value.absent === undefined)
         })
     )) && <p className="note record-table-dash-legend">A dash (–) means the record does not state the value.</p>
+    const rowSelection = useMemo<RecordSelection<R> | undefined>(() => {
+        if (!selection) return undefined
+        const byId = new Map(rows.map((row) => [numberAnchor(row.kind, row.ref), row]))
+        return {
+            selected: new Set([...selection.selected].map((ref) => numberAnchor(kind, ref))),
+            onToggle: (id, on) => { const row = byId.get(id); if (row) selection.onToggle(row.ref, on) },
+            onToggleMany: selection.onToggleMany
+                ? (ids, on) => selection.onToggleMany?.(ids.flatMap((id) => byId.get(id)?.ref ?? []), on)
+                : undefined,
+            label: (row) => (versionName ? `${nameOf(row)} (${versionName(row)})` : nameOf(row)),
+            limit: selection.limit,
+        }
+    // `nameOf` follows `rows` and `positions`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selection, rows, kind, positions])
     const Heading = compact ? "h4" : "h3"
     return (
         <div className="entry-numbers-kind-block">
@@ -263,6 +291,7 @@ function KindTable<R extends NumberRow>({ kind, rows, caption, label, compact, g
                 identity={compact ? undefined : (row) => row.identity}
                 units={convertible ? THERMO_UNITS : undefined}
                 nameOf={nameOf}
+                selection={rowSelection}
                 listHeading={compact ? 5 : 4}
                 footnote={dashLegend}
                 unitNotes={convertible ? { kcal: "Converted from kJ/mol and J/mol·K for display; each record's details give the deposited values." } : undefined}
