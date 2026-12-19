@@ -726,8 +726,7 @@ class InputGeometryOutcomeKind(str, Enum):
     #: nothing was inspected or changed.
     already_distinct = "already_distinct"
     #: A starting geometry was parsed, and it hashes identically to the
-    #: calculation's own output geometry: the run started at its final
-    #: geometry. The output row is linked as the input, with
+    #: calculation's own stored output geometry. The output row is linked as the input, with
     #: ``source='extracted_from_artifact'``; no geometry row is minted.
     identical_to_output = "identical_to_output"
     #: The calculation has zero or more than one output-geometry row, so

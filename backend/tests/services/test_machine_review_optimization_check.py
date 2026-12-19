@@ -530,7 +530,8 @@ def test_a_read_start_that_equals_the_output_still_yields_not_converged_and_the_
 
     long_run, _ = _water_opt_started_at_its_output(db_session, n_steps=5)
     _read_the_log(db_session, long_run)
-    assert _check(db_session, long_run)[1]["verdict"] == "ok"
+    payload = _check(db_session, long_run)[1]
+    assert payload["verdict"] == "unknown" and payload["unknown_because"] == ["start_equals_output_after_steps"]
 
     unrecorded, _ = _water_opt_started_at_its_output(db_session, n_steps=None)
     _read_the_log(db_session, unrecorded)

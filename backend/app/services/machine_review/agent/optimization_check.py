@@ -24,9 +24,10 @@ the verdict is ``unknown`` (``input_is_output``) unless the optimisation did not
 that the input was already optimised.
 
 A starting geometry that TCKDB read from the calculation's own input file or log (source ``extracted_from_artifact``)
-and that is the output row is not a placeholder: the run did start at its final geometry. It is compared like any other
-input, with an RMSD of 0, so a converged optimisation of at most :data:`ALREADY_OPTIMIZED_MAX_STEPS` steps is an
-``already_optimized_start``.
+and that is the output row is not a placeholder: the starting geometry read from the file is the stored output geometry.
+It is compared like any other input, with an RMSD of 0, so a converged optimisation of at most
+:data:`ALREADY_OPTIMIZED_MAX_STEPS` steps is an ``already_optimized_start``. A longer converged run whose start equals its
+stored output is ``unknown`` (``start_equals_output_after_steps``): the stored output is the likelier error.
 """
 
 from __future__ import annotations
@@ -99,6 +100,7 @@ REASON_ATOMS_DIFFER = "atoms_differ"
 REASON_ATOMS_NOT_STORED = "atoms_not_stored"
 REASON_INPUT_IS_OUTPUT = "input_is_output"
 REASON_RMSD = "rmsd_not_available"
+REASON_START_EQUALS_OUTPUT = "start_equals_output_after_steps"
 
 _RMSD_DIGITS = 4
 
@@ -111,6 +113,7 @@ def classify_optimization(
     large_change_threshold_angstrom: float,
     rmsd_unknown_reason: str | None = None,
     input_is_output: bool = False,
+    start_read_equals_output: bool = False,
 ) -> tuple[str, list[str]]:
     """``(verdict, unknown_because)`` for one optimisation; ``unknown_because`` is empty unless the verdict is ``unknown``.
 
@@ -119,7 +122,10 @@ def classify_optimization(
     most :data:`ALREADY_OPTIMIZED_MAX_RMSD_ANGSTROM`; a job that never recorded convergence could have died after its
     first gradient, so it does not count), then ``ok`` (converged, with a step count and an RMSD), else ``unknown``.
     ``rmsd_unknown_reason`` says why the RMSD is missing. With ``input_is_output`` the RMSD is a placeholder and is
-    treated as missing.
+    treated as missing. With ``start_read_equals_output`` (the start read from the calculation's own file is the stored
+    output row), a converged run of more than :data:`ALREADY_OPTIMIZED_MAX_STEPS` steps is ``unknown``
+    (``start_equals_output_after_steps``): an optimiser that moved for several steps does not end where it began, so
+    the stored output is more likely wrong than the zero change.
     """
     if input_is_output:
         rmsd_angstrom, rmsd_unknown_reason = None, REASON_INPUT_IS_OUTPUT
@@ -135,6 +141,8 @@ def classify_optimization(
         and rmsd_angstrom <= ALREADY_OPTIMIZED_MAX_RMSD_ANGSTROM
     ):
         return VERDICT_ALREADY_OPTIMIZED_START, []
+    if start_read_equals_output and converged is True and n_steps is not None and n_steps > ALREADY_OPTIMIZED_MAX_STEPS:
+        return VERDICT_UNKNOWN, [REASON_START_EQUALS_OUTPUT]
     if converged is True and n_steps is not None and rmsd_angstrom is not None:
         return VERDICT_OK, []
     because: list[str] = []
@@ -278,6 +286,7 @@ def optimization_check_payload(
         large_change_threshold_angstrom=threshold,
         rmsd_unknown_reason=reason,
         input_is_output=input_is_output,
+        start_read_equals_output=input_id is not None and input_id == output_id and not input_is_output,
     )
     return STATUS_OK, {
         "record_type": "calculation",
