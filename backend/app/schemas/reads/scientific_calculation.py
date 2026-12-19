@@ -794,7 +794,9 @@ class CalculationGeometryLinkSummary(BaseModel):
     ``app.services.input_geometry_extraction`` re-derived a coarse
     ``opt`` calculation's starting geometry from its own artifacts
     because the depositor recorded none (or recorded the converged
-    output as a stand-in for it). See
+    output as a stand-in for it); such a row can name the output
+    geometry itself when the artifact's starting geometry is the output.
+    See
     ``app.db.models.common.CalculationInputGeometrySource``.
 
     ``geometry_id`` is subject to the internal-ID visibility

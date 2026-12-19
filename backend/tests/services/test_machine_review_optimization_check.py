@@ -6,15 +6,24 @@ import json
 
 import pytest
 
-from app.db.models.calculation import CalculationGeometryValidation, CalculationOptResult
+from app.db.models.calculation import CalculationGeometryValidation, CalculationInputGeometry, CalculationOptResult
 from app.db.models.common import (
+    ArtifactKind,
     CalculationDependencyRole,
     CalculationGeometryRole,
     CalculationInputGeometrySource,
     CalculationType,
     ValidationStatus,
 )
+from app.schemas.fragments.geometry import GeometryPayload
+from app.services.geometry_resolution import resolve_geometry_payload
 from app.services.geometry_validation import DEFAULT_RMSD_WARNING_THRESHOLD
+from app.services.input_geometry_extraction import (
+    InputGeometryOutcomeKind,
+    _atoms_to_xyz_text,
+    extract_and_link_input_geometry,
+    extract_input_geometry,
+)
 from app.services.machine_review.agent import optimization_check as oc
 from app.services.machine_review.agent.optimization_check import (
     ALREADY_OPTIMIZED_MAX_RMSD_ANGSTROM,
@@ -33,6 +42,7 @@ from tests.services.scientific_read._factories import (
     make_calculation,
     make_geometry,
     make_lot,
+    make_software_release,
     make_species,
     make_species_entry,
 )
@@ -434,3 +444,96 @@ def test_a_payload_stays_small_and_ascii(db_session):
         "unknown",
     )
     assert payload["verdict"] in oc.OPTIMIZATION_VERDICTS
+
+
+# A Gaussian optimisation log whose first ("Input orientation") geometry is the water below.
+_WATER_LOG = """\
+ Entering Gaussian System, Link 0=g16
+                          Input orientation:
+ ---------------------------------------------------------------------
+ Center     Atomic      Atomic             Coordinates (Angstroms)
+ Number     Number       Type             X           Y           Z
+ ---------------------------------------------------------------------
+      1          8           0        0.000000    0.000000    0.118351
+      2          1           0        0.000000    0.761187   -0.469725
+      3          1           0        0.000000   -0.761187   -0.469725
+ ---------------------------------------------------------------------
+"""
+
+
+def _water_opt_started_at_its_output(session, *, n_steps, converged=True, deposited_placeholder=False):
+    """An opt whose stored output geometry is exactly the first geometry of ``_WATER_LOG``."""
+    species = make_species(session, smiles="O")
+    entry = make_species_entry(session, species)
+    release = make_software_release(session, name="Gaussian", version="16")
+    calc = make_calculation(
+        session, type=CalculationType.opt, species_entry_id=entry.id, software_release_id=release.id
+    )
+    session.add(CalculationOptResult(calculation_id=calc.id, converged=converged, n_steps=n_steps))
+    parsed = extract_input_geometry(
+        software="gaussian", artifact_kind=ArtifactKind.output_log, text=_WATER_LOG
+    )
+    output = resolve_geometry_payload(session, GeometryPayload(xyz_text=_atoms_to_xyz_text(parsed.atoms)))
+    attach_output_geometry(session, calculation=calc, geometry=output)
+    if deposited_placeholder:
+        attach_input_geometry(session, calculation=calc, geometry=output)
+    session.flush()
+    return calc, output
+
+
+def _read_the_log(session, calc):
+    return extract_and_link_input_geometry(session, calc, candidates=[(ArtifactKind.output_log, _WATER_LOG)])
+
+
+def test_a_start_read_from_the_log_that_equals_the_output_is_an_already_optimised_start(db_session):
+    calc, output = _water_opt_started_at_its_output(db_session, n_steps=1)
+    assert _check(db_session, calc)[1]["unknown_because"] == ["no_input_geometry"]
+
+    assert _read_the_log(db_session, calc).kind is InputGeometryOutcomeKind.identical_to_output
+
+    _, payload = _check(db_session, calc)
+    assert payload["verdict"] == "already_optimized_start" and payload["unknown_because"] == []
+    assert payload["input_is_output"] is False
+    assert payload["rmsd_angstrom"] == 0.0 and payload["rmsd_source"] == "computed"
+    assert payload["input_geometry_source"] == "extracted_from_artifact"
+    links = db_session.query(CalculationInputGeometry).filter_by(calculation_id=calc.id).all()
+    assert [(link.geometry_id, link.input_order) for link in links] == [(output.id, 1)]
+
+
+def test_reading_the_log_turns_a_deposited_placeholder_into_an_extracted_start(db_session):
+    calc, output = _water_opt_started_at_its_output(db_session, n_steps=2, deposited_placeholder=True)
+    before = _check(db_session, calc)[1]
+    assert before["verdict"] == "unknown" and before["unknown_because"] == ["input_is_output"]
+
+    assert _read_the_log(db_session, calc).kind is InputGeometryOutcomeKind.identical_to_output
+
+    _, payload = _check(db_session, calc)
+    assert payload["verdict"] == "already_optimized_start" and payload["input_is_output"] is False
+    assert payload["input_geometry_source"] == "extracted_from_artifact"
+    links = db_session.query(CalculationInputGeometry).filter_by(calculation_id=calc.id).all()
+    assert len(links) == 1 and links[0].geometry_id == output.id
+
+
+def test_reading_the_log_twice_changes_nothing_the_second_time(db_session):
+    calc, output = _water_opt_started_at_its_output(db_session, n_steps=1)
+    assert _read_the_log(db_session, calc).kind is InputGeometryOutcomeKind.identical_to_output
+    assert _read_the_log(db_session, calc).kind is InputGeometryOutcomeKind.identical_to_output
+    links = db_session.query(CalculationInputGeometry).filter_by(calculation_id=calc.id).all()
+    assert len(links) == 1 and links[0].geometry_id == output.id
+    assert _check(db_session, calc)[1]["verdict"] == "already_optimized_start"
+
+
+def test_a_read_start_that_equals_the_output_still_yields_not_converged_and_the_step_threshold(db_session):
+    unconverged, _ = _water_opt_started_at_its_output(db_session, n_steps=1, converged=False)
+    _read_the_log(db_session, unconverged)
+    assert _check(db_session, unconverged)[1]["verdict"] == "not_converged"
+
+    long_run, _ = _water_opt_started_at_its_output(db_session, n_steps=5)
+    _read_the_log(db_session, long_run)
+    payload = _check(db_session, long_run)[1]
+    assert payload["verdict"] == "unknown" and payload["unknown_because"] == ["start_equals_output_after_steps"]
+
+    unrecorded, _ = _water_opt_started_at_its_output(db_session, n_steps=None)
+    _read_the_log(db_session, unrecorded)
+    payload = _check(db_session, unrecorded)[1]
+    assert payload["verdict"] == "unknown" and payload["unknown_because"] == ["n_steps_not_recorded"]

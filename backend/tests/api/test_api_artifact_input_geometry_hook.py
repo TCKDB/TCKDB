@@ -42,8 +42,11 @@ from app.db.models.common import (
 )
 from app.services.input_geometry_extraction import (
     InputGeometryOutcomeKind,
+    _atoms_to_xyz_text,
     extract_and_link_input_geometry,
+    extract_input_geometry,
 )
+from app.services.machine_review.agent.optimization_check import optimization_check_payload
 from app.services.record_review import ensure_record_review, set_record_review_status
 from tests.api.artifact_urls import artifacts_url
 
@@ -106,6 +109,7 @@ def _conformer_payload(
     software: str = "Gaussian",
     input_geometries: list[str] | None = None,
     multiplicity: int = 1,
+    n_steps: int | None = None,
 ) -> dict:
     calc: dict = {
         "type": calc_type,
@@ -114,6 +118,8 @@ def _conformer_payload(
     }
     if calc_type == "opt":
         calc["opt_result"] = {"converged": True}
+        if n_steps is not None:
+            calc["opt_result"]["n_steps"] = n_steps
     if input_geometries is not None:
         calc["input_geometries"] = [{"xyz_text": g} for g in input_geometries]
     return {
@@ -133,6 +139,7 @@ def _create_opt_calc(
     software: str = "Gaussian",
     input_geometries: list[str] | None = None,
     multiplicity: int = 1,
+    n_steps: int | None = None,
 ) -> int:
     resp = client.post(
         "/api/v1/uploads/conformers",
@@ -143,6 +150,7 @@ def _create_opt_calc(
             software=software,
             input_geometries=input_geometries,
             multiplicity=multiplicity,
+            n_steps=n_steps,
         ),
     )
     assert resp.status_code == 201, resp.text
@@ -375,30 +383,90 @@ class TestInputGeometryHookTypeAndKindGates:
         assert _input_links(db_session, calc_id) == []
 
 
+_WATER_GJF_XYZ = (
+    "3\nsame as gjf\n"
+    "O 0.000000 0.000000 0.118351\n"
+    "H 0.000000 0.761187 -0.469725\n"
+    "H 0.000000 -0.761187 -0.469725"
+)
+
+
+def _first_log_geometry_xyz(log: bytes) -> str:
+    parsed = extract_input_geometry(
+        software="gaussian", artifact_kind=ArtifactKind.output_log, text=log.decode("utf-8")
+    )
+    assert parsed.atoms
+    return _atoms_to_xyz_text(parsed.atoms)
+
+
 class TestInputGeometryHookIdenticalToOutput:
-    def test_extracted_geometry_identical_to_output_leaves_input_absent(
+    def test_extracted_geometry_identical_to_output_is_linked_as_extracted(
         self, client, db_session, stub_store_artifact
     ):
         # The conformer's own declared geometry IS the .gjf's geometry, so
-        # extraction succeeds but resolves to the very same Geometry row
-        # as the output -- nothing new to link.
-        calc_id = _create_opt_calc(
-            client,
-            smiles="O",
-            conformer_xyz=(
-                "3\nsame as gjf\n"
-                "O 0.000000 0.000000 0.118351\n"
-                "H 0.000000 0.761187 -0.469725\n"
-                "H 0.000000 -0.761187 -0.469725"
-            ),
-        )
+        # extraction resolves to the very same Geometry row as the output:
+        # no new row is minted, and the output row is recorded as the input.
+        calc_id = _create_opt_calc(client, smiles="O", conformer_xyz=_WATER_GJF_XYZ)
 
         resp = client.post(
             artifacts_url(client, calc_id),
             json={"artifacts": [_artifact(GAUSSIAN_GJF, kind="input", filename="input.gjf")]},
         )
         assert resp.status_code == 201, resp.text
+
+        links = _input_links(db_session, calc_id)
+        assert len(links) == 1
+        assert links[0].geometry_id == _output_geometry_id(db_session, calc_id)
+        assert links[0].input_order == 1
+        assert links[0].source is CalculationInputGeometrySource.extracted_from_artifact
+
+    def test_a_deposited_placeholder_equal_to_the_extracted_start_is_relabelled(
+        self, client, db_session, stub_store_artifact
+    ):
+        calc_id = _create_opt_calc(
+            client, smiles="O", conformer_xyz=_WATER_GJF_XYZ, input_geometries=[_WATER_GJF_XYZ]
+        )
+        before = _input_links(db_session, calc_id)
+        assert [link.source for link in before] == [CalculationInputGeometrySource.deposited]
+
+        resp = client.post(
+            artifacts_url(client, calc_id),
+            json={"artifacts": [_artifact(GAUSSIAN_GJF, kind="input", filename="input.gjf")]},
+        )
+        assert resp.status_code == 201, resp.text
+
+        after = _input_links(db_session, calc_id)
+        assert len(after) == 1 and after[0].input_order == 1  # relabelled in place, not appended
+        assert after[0].geometry_id == _output_geometry_id(db_session, calc_id)
+        assert after[0].source is CalculationInputGeometrySource.extracted_from_artifact
+
+    def test_a_log_whose_start_is_its_output_reads_as_an_already_optimised_start(
+        self, client, db_session, stub_store_artifact
+    ):
+        calc_id = _create_opt_calc(
+            client,
+            smiles=N2C3H7_SMILES,
+            conformer_xyz=_first_log_geometry_xyz(GAUSSIAN_OPT_LOG),
+            multiplicity=2,
+            n_steps=1,
+        )
         assert _input_links(db_session, calc_id) == []
+
+        resp = client.post(
+            artifacts_url(client, calc_id),
+            json={"artifacts": [_artifact(GAUSSIAN_OPT_LOG, kind="output_log", filename="opt.log")]},
+        )
+        assert resp.status_code == 201, resp.text
+
+        links = _input_links(db_session, calc_id)
+        assert [link.source for link in links] == [CalculationInputGeometrySource.extracted_from_artifact]
+        assert links[0].geometry_id == _output_geometry_id(db_session, calc_id)
+
+        status, payload = optimization_check_payload(db_session, calc_id, frozenset())
+        assert status == "ok"
+        assert payload["verdict"] == "already_optimized_start"
+        assert payload["unknown_because"] == [] and payload["input_is_output"] is False
+        assert payload["input_geometry_source"] == "extracted_from_artifact"
 
 
 class TestInputGeometryHookFrozenAfterApproval:

@@ -32,9 +32,11 @@ this backfill.
 **Idempotent by construction.** The per-calculation eligibility check
 (absent input, or one identical to the output; zero *or* more than one
 output geometry is ``ambiguous_output`` either way -- there is nothing
-well-posed to compare a candidate against) is re-evaluated on every run; a
-row this script has already fixed no longer satisfies it, so a second run
-(``--apply`` or not) finds nothing left to do for that calculation.
+well-posed to compare a candidate against) is re-evaluated on every run. A
+row this script wrote with a distinct geometry no longer satisfies it. A row
+whose starting geometry equals the output still does, so a second run
+re-reads the artifact, writes the same row, and reports
+``identical_to_output`` again without changing anything.
 
 **Safe against approved calculations.** A calculation whose evidence is
 frozen (``record_review.first_approved_at`` set) is skipped with the

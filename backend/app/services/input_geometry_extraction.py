@@ -725,8 +725,9 @@ class InputGeometryOutcomeKind(str, Enum):
     #: The calculation already carries a distinct, real input geometry --
     #: nothing was inspected or changed.
     already_distinct = "already_distinct"
-    #: A starting geometry was parsed, but it hashes identically to the
-    #: calculation's own output geometry -- there is nothing new to record.
+    #: A starting geometry was parsed, and it hashes identically to the
+    #: calculation's own stored output geometry. The output row is linked as the input, with
+    #: ``source='extracted_from_artifact'``; no geometry row is minted.
     identical_to_output = "identical_to_output"
     #: The calculation has zero or more than one output-geometry row, so
     #: "does the input equal the output" is not a well-posed question.
@@ -967,23 +968,24 @@ def _mint_and_link_extracted_geometry(
                 reason="the parsed geometry could not be stored (see the server log)",
             )
 
-        if geometry.id == state.output_geometry_id:
-            savepoint.commit()  # nothing new was minted (hash-deduped onto
-            # the output row); nothing to roll back either way.
-            return InputGeometryOutcome(kind=InputGeometryOutcomeKind.identical_to_output)
-
-        assert_calculation_geometry_composition(
-            session,
-            calc=calculation,
-            geometry_id=geometry.id,
-            field="input_geometry_extraction",
-        )
-        assert_isotopes(
-            session,
-            calc=calculation,
-            geometry_id=geometry.id,
-            field="input_geometry_extraction",
-        )
+        # A start that hashes onto the calculation's own output row is linked
+        # to that row. It is the calculation's own geometry, so the
+        # composition and isotope guards (which judge a geometry against the
+        # owner) have nothing to add.
+        identical = geometry.id == state.output_geometry_id
+        if not identical:
+            assert_calculation_geometry_composition(
+                session,
+                calc=calculation,
+                geometry_id=geometry.id,
+                field="input_geometry_extraction",
+            )
+            assert_isotopes(
+                session,
+                calc=calculation,
+                geometry_id=geometry.id,
+                field="input_geometry_extraction",
+            )
         if state.existing_input_link is not None:
             state.existing_input_link.geometry_id = geometry.id
             state.existing_input_link.source = (
@@ -1014,7 +1016,13 @@ def _mint_and_link_extracted_geometry(
             reason="the geometry could not be minted/linked (see the server log)",
         )
     savepoint.commit()
-    return InputGeometryOutcome(kind=InputGeometryOutcomeKind.extracted)
+    return InputGeometryOutcome(
+        kind=(
+            InputGeometryOutcomeKind.identical_to_output
+            if identical
+            else InputGeometryOutcomeKind.extracted
+        )
+    )
 
 
 def extract_and_link_input_geometry(
@@ -1032,8 +1040,11 @@ def extract_and_link_input_geometry(
     links -- not on artifact content.
 
     :returns: The outcome. ``extracted`` and ``identical_to_output`` are
-        both "this calculation is now settled" states; the rest are all
-        "nothing changed, and here (roughly) is why".
+        both "this calculation is now settled" states, each with an input
+        link of source ``extracted_from_artifact`` (for
+        ``identical_to_output`` the link names the output geometry row; a
+        repeat call rewrites the same row and changes nothing); the rest are
+        all "nothing changed, and here (roughly) is why".
     """
     state = _current_state(session, calculation)
     if not state.eligible:
