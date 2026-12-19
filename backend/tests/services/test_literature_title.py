@@ -193,15 +193,17 @@ def test_normalising_twice_changes_nothing(raw: str) -> None:
 
 def test_a_title_of_forty_thousand_spaces_normalises_quickly() -> None:
     for raw in (
-        "a" + " " * 40_000 + "<i>b</i>" + " " * 40_000,
-        " " * 40_000,
-        "a\n" + " " * 40_000 + "<sub>2</sub>" + "\n" + " " * 40_000 + "b",
-        "<a" * 20_000,
-        "<" * 40_000,
+        "a" + " " * 160_000 + "<i>b</i>" + " " * 160_000,
+        " " * 160_000,
+        "a\n" + " " * 160_000 + "<sub>2</sub>" + "\n" + " " * 160_000 + "b",
+        "<a" * 80_000,
+        "<" * 160_000,
     ):
         started = time.perf_counter()
         normalize_title_markup(raw)
-        assert time.perf_counter() - started < 0.5
+        # Catches a blow-up, not runner load: linear code takes milliseconds here, a quadratic regex over this much
+        # whitespace takes tens of seconds.
+        assert time.perf_counter() - started < 2.0
 
 
 def test_tidy_title_passes_none_and_keeps_a_title_that_would_vanish() -> None:
