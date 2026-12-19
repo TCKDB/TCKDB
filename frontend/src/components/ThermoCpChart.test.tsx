@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach } from "vitest"
 import type { ConformerProjection } from "../api/speciesEntryApi"
 import type { ThermoRecord } from "../api/thermoApi"
-import { ThermoCpChart } from "./ThermoCpChart"
+import { seriesDash } from "../domain/arrheniusChartLayout"
+import { seriesColor } from "../domain/thermoCpChartLayout"
+import { ThermoCpChart, type LetteredCurves } from "./ThermoCpChart"
 
 afterEach(() => cleanup())
 
@@ -420,5 +422,110 @@ describe("ThermoCpChart — the y-axis title (Cp) is never visually uppercased i
         const xTitle = document.querySelector(".cp-chart-axis-title--x") as HTMLElement
         expect(xTitle.textContent).toBe("Temperature (K)")
         expect(getComputedStyle(xTitle).textTransform).not.toBe("none")
+    })
+})
+
+// ---------------------------------------------------------------------------
+// A comparison's curves: lettered lines, clipped to each record's range, with a difference panel only for a reference.
+// ---------------------------------------------------------------------------
+
+function compared(ref: string, extra: Record<string, unknown> = {}): ThermoRecord {
+    return {
+        ...recordAlpha(), thermo_ref: ref, h298_kj_mol: 100, provenance: { conformer_group_ref: null },
+        temperature_coverage: { record_min_k: 300, record_max_k: 1000, covers_requested_range: true, extrapolation_distance_k: 0 },
+        points: [
+            { temperature_k: 200, cp_j_mol_k: 9, h_kj_mol: 98, s_j_mol_k: 150 },
+            { temperature_k: 300, cp_j_mol_k: 10, h_kj_mol: 100.5, s_j_mol_k: 200 },
+            { temperature_k: 500, cp_j_mol_k: 20, h_kj_mol: 108, s_j_mol_k: 230 },
+            { temperature_k: 1000, cp_j_mol_k: 30, h_kj_mol: 130, s_j_mol_k: 290 },
+            { temperature_k: 2000, cp_j_mol_k: 40, h_kj_mol: 200, s_j_mol_k: 350 },
+        ],
+        ...extra,
+    } as unknown as ThermoRecord
+}
+
+const curves = (refs: string[], extra: Partial<LetteredCurves> = {}): LetteredCurves => ({
+    letters: refs.map((ref, index) => ({ ref, letter: String.fromCharCode(65 + index) })), reference: null, headingId: "curves-heading", ...extra,
+})
+
+function lettered(records: ThermoRecord[], quantity: "cp" | "dh" | "s" = "cp", extra: Partial<LetteredCurves> = {}) {
+    return render(<ThermoCpChart records={records} conformers={[]} selectedConformerGroupRef={null} quantity={quantity} curves={curves(records.map((record) => record.thermo_ref), extra)} />)
+}
+
+describe("ThermoCpChart as a comparison", () => {
+    it("draws exactly the selected records, each in the colour and dash of its letter, and names the letters in the legend", () => {
+        const second = compared("thm_second", { points: [{ temperature_k: 300, cp_j_mol_k: 12 }, { temperature_k: 500, cp_j_mol_k: 23 }] })
+        lettered([compared("thm_first"), second])
+        expect(screen.getAllByTestId(/^series-/)).toHaveLength(2)
+        expect(screen.getByTestId("series-thm_first")).toHaveAttribute("data-stroke", seriesColor(0))
+        expect(screen.getByTestId("series-thm_second")).toHaveAttribute("data-stroke", seriesColor(1))
+        const fit = screen.getByTestId("fit-low-thm_second")
+        expect(fit).toHaveAttribute("stroke", seriesColor(1))
+        expect(fit.getAttribute("stroke-dasharray")).toBe(seriesDash(1))
+        const legend = screen.getByRole("list", { name: "Selected records" })
+        expect(within(legend).getAllByRole("listitem")).toHaveLength(2)
+        expect(legend).toHaveTextContent("A")
+        expect(legend).toHaveTextContent("B")
+    })
+
+    it("draws a line only inside the record's own range", () => {
+        lettered([compared("thm_first"), compared("thm_second", { temperature_coverage: { record_min_k: 400, record_max_k: 600, covers_requested_range: true, extrapolation_distance_k: 0 } })])
+        const temperatures = (ref: string) => screen.getAllByTestId(new RegExp(`^measured-point-${ref}-`)).map((point) => Number(point.getAttribute("data-temperature")))
+        expect(temperatures("thm_first")).toEqual([300, 500, 1000])
+        expect(temperatures("thm_second")).toEqual([500])
+        for (const id of ["fit-low-thm_second", "fit-high-thm_second"]) {
+            const xs = (screen.getByTestId(id).getAttribute("points") ?? "").split(" ").map((pair) => Number(pair.split(",")[0]))
+            const all = ["thm_first", "thm_second"].flatMap((ref) => screen.getAllByTestId(new RegExp(`^measured-point-${ref}-`)).map((point) => Number(point.getAttribute("cx"))))
+            expect(Math.max(...xs)).toBeLessThanOrEqual(Math.max(...all) + 1)
+        }
+    })
+
+    it("folds identical records into one line whose legend names every letter", () => {
+        lettered([compared("thm_first"), compared("thm_second")])
+        expect(screen.getAllByTestId(/^series-/)).toHaveLength(1)
+        expect(screen.getByRole("list", { name: "Selected records" })).toHaveTextContent(/A.*B.*identical values/)
+    })
+
+    it("has no difference panel without a reference and one with it, each other record minus the reference", () => {
+        const records = [compared("thm_first"), compared("thm_second", { points: [{ temperature_k: 300, cp_j_mol_k: 11.5 }, { temperature_k: 500, cp_j_mol_k: 19 }] })]
+        const { unmount } = lettered(records)
+        expect(screen.queryByTestId("difference-B")).not.toBeInTheDocument()
+        expect(screen.queryByText(/each record minus/)).not.toBeInTheDocument()
+        unmount()
+        lettered(records, "cp", { reference: "thm_first" })
+        expect(screen.getByRole("heading", { name: "Cp: each record minus A" })).toBeInTheDocument()
+        const values = [...screen.getByTestId("difference-B").querySelectorAll("circle")].map((point) => [Number(point.getAttribute("data-x")), Number(point.getAttribute("data-y"))])
+        expect(values).toEqual([[300, 1.5], [500, -1]])
+    })
+
+    it("says why a record the page rules out has no difference line", () => {
+        lettered([compared("thm_first"), compared("thm_second")], "cp", { reference: "thm_first", blocked: { thm_second: "different phase (liquid against gas)" } })
+        expect(screen.queryByTestId("difference-B")).not.toBeInTheDocument()
+        expect(screen.getByText(/not drawn: different phase/)).toBeInTheDocument()
+    })
+
+    it("draws enthalpy change and entropy through the deposited points, titled for the quantity", () => {
+        const { unmount } = lettered([compared("thm_first"), compared("thm_second", { h298_kj_mol: 90 })], "dh")
+        expect(screen.getByText("H(T) − H(298 K) (kJ/mol)")).toBeInTheDocument()
+        expect(screen.queryByTestId("fit-low-thm_first")).not.toBeInTheDocument()
+        expect(screen.getAllByTestId(/^measured-point-thm_first-/).map((point) => Number(point.getAttribute("data-value")))).toEqual([0.5, 8, 30])
+        expect(screen.getAllByTestId(/^measured-point-thm_second-/).map((point) => Number(point.getAttribute("data-value")))).toEqual([10.5, 18, 40])
+        expect(screen.getByTestId("line-thm_first")).toBeInTheDocument()
+        expect(screen.queryByRole("group", { name: "Show" })).not.toBeInTheDocument()
+        unmount()
+        lettered([compared("thm_first")], "s")
+        expect(screen.getByText("S (J/mol·K)")).toBeInTheDocument()
+    })
+
+    it("says a record with no enthalpy at 298 K has no enthalpy curve instead of drawing one from another record", () => {
+        lettered([compared("thm_first"), compared("thm_second", { h298_kj_mol: null })], "dh")
+        expect(screen.queryByTestId("measured-point-thm_second-0")).not.toBeInTheDocument()
+        expect(screen.getByText(/B: no enthalpy at 298 K on this record/)).toBeInTheDocument()
+    })
+
+    it("draws a narrower plot on a phone at the same type size", () => {
+        const { container } = lettered([compared("thm_first")], "cp", { compact: true })
+        const svg = container.querySelector("svg.cp-chart-svg")!
+        expect(svg.getAttribute("width")).toBe("320")
     })
 })

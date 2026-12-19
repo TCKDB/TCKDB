@@ -1,111 +1,8 @@
-/* Sortable record tables and the link to a molecule's comparison. */
+/* The link to a molecule's comparison, and the touch size of the order note's links. */
 
-.data-table-scroll {
-    max-width: 100%;
-    margin: var(--s-3) 0;
-    border: 1px solid var(--line-2);
-    border-radius: var(--radius-sm);
-}
-
-.data-table-scroll:focus-visible,
-.data-table-sort:focus-visible,
-.data-table-reset:focus-visible,
 .compare-link:focus-visible {
     outline: 3px solid var(--focus-ring);
     outline-offset: 2px;
-}
-
-.data-table-grid {
-    position: relative;
-    width: 100%;
-    border-collapse: collapse;
-}
-
-.data-table-grid th,
-.data-table-grid td {
-    padding: var(--s-2) var(--s-3);
-    border-bottom: 1px solid var(--line-2);
-    text-align: left;
-    vertical-align: top;
-}
-
-.data-table-grid thead th {
-    background: var(--surface-sunken);
-    color: var(--ink);
-    font-weight: 600;
-    text-transform: none;
-    letter-spacing: 0;
-}
-
-.data-table-grid tbody th[scope="row"] {
-    font-weight: 600;
-    text-transform: none;
-    letter-spacing: 0;
-    color: var(--ink);
-}
-
-/* In the accessibility tree, off the screen. */
-.data-table-caption,
-.data-table-sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-}
-
-.data-table-sort,
-.data-table-reset {
-    min-height: 44px;
-    padding: 0 var(--s-2);
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--accent);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.data-table-sort {
-    display: inline-flex;
-    align-items: flex-start;
-    gap: var(--s-2);
-    margin-left: calc(var(--s-2) * -1);
-    padding-top: var(--s-2);
-    color: var(--ink);
-    text-align: left;
-}
-
-.data-table-sort:hover,
-.data-table-reset:hover {
-    border-color: var(--accent);
-    background: var(--accent-50);
-}
-
-.data-table-reset {
-    font-weight: 400;
-    text-decoration: underline;
-}
-
-.data-table-arrow {
-    flex: none;
-    color: var(--ink-2);
-}
-
-.data-table-head {
-    display: grid;
-    min-width: 8rem;
-    gap: var(--s-1);
-}
-
-.data-table-unit {
-    color: var(--ink-2);
-    font-weight: 400;
-    white-space: nowrap;
 }
 
 .compare-link {
@@ -122,8 +19,6 @@
 }
 
 @media (max-width: 40rem) {
-    .data-table-grid a,
-    .data-table-order a,
     .species-overview .order-note a {
         display: inline-flex;
         align-items: center;

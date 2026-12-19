@@ -64,19 +64,21 @@ export function parseCompareState(search: string): CompareState {
 /**
  * The query string with the compare keys replaced and every other key kept. A kind is written when it is not the
  * page's default or when the selection is named, because a record ref is only meaningful beside its kind. A
- * selection the reader has not touched (not explicit, no ids) writes no `ids`. Id lists keep their commas.
+ * selection the reader has not touched (not explicit, no ids) writes no `ids`. Id lists keep their commas. With a
+ * null default kind, no kind and no per-kind keys are written.
  */
-export function writeCompareState(search: string, state: CompareState, defaultKind: CompareKind): string {
+export function writeCompareState(search: string, state: CompareState, defaultKind: CompareKind | null): string {
     const params = new URLSearchParams(search)
     for (const key of ["kind", "ids", "ref", "vs", ...KINDS.flatMap((kind) => [`ids.${kind}`, `ref.${kind}`])]) params.delete(key)
-    const kind = state.kind ?? defaultKind
+    // A page with no kinds (a reaction's rate records) passes null and no kind key is ever written.
+    const kind = defaultKind === null ? null : (state.kind ?? defaultKind)
     const named = state.explicit || state.ids.length > 0
-    if (named || kind !== defaultKind) params.set("kind", kind)
+    if (kind !== null && (named || kind !== defaultKind)) params.set("kind", kind)
     if (named) params.set("ids", state.ids.join(","))
     if (state.ref !== null && (!named || state.ids.includes(state.ref))) params.set("ref", state.ref)
     if (state.vs !== null && (!named || state.ids.includes(state.vs))) params.set("vs", state.vs)
     for (const other of KINDS) {
-        const keep = other === kind ? undefined : state.kept[other]
+        const keep = kind === null || other === kind ? undefined : state.kept[other]
         if (!keep) continue
         if (keep.ids !== null) params.set(`ids.${other}`, keep.ids.join(","))
         if (keep.ref !== null && (keep.ids === null || keep.ids.includes(keep.ref))) params.set(`ref.${other}`, keep.ref)

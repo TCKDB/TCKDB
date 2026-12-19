@@ -6,14 +6,17 @@ import {
     arrheniusPanelKey,
     arrheniusPointX,
     arrheniusUnitLabel,
+    arrheniusRatioPoints,
     buildArrheniusChartData,
     computeArrheniusSeries,
+    pressureNeedWords,
     convertArrheniusSeriesUnits,
     panelLog10KDomain,
     panelTemperatureDomain,
     panelXDomain,
 } from "./arrheniusChartLayout"
 import { convertArrheniusValue } from "./arrheniusUnits"
+import { kineticsAt } from "./kineticsTable"
 
 // The SAME live values `kineticsTable.test.ts` pins (`kin_spkzatwjlvmmnja3i5im4fl7hq`,
 // A=3025.44 cm³ mol⁻¹ s⁻¹, n=3.11242, Ea=39.9711 kJ/mol, 300-3000 K) --
@@ -511,5 +514,71 @@ describe("convertArrheniusSeriesUnits -- the series-level half of the unit selec
         expect(converted.points.length).toBe(tinyPointSeries.points.length - 1)
         expect(converted.points.every((p) => Number.isFinite(p.log10k))).toBe(true)
         expect(converted.points.every((p) => p.k > 0)).toBe(true)
+    })
+})
+
+describe("fixed temperatures on the curve", () => {
+    it("passes through the exact k a table prints at each fixed temperature inside the record's range, and adds none outside it", () => {
+        const rec = record({ temperature_coverage: { record_min_k: 400, record_max_k: 1200 } })
+        const series = computeArrheniusSeries(rec, [300, 500, 1000, 1500])!
+        for (const temperature of [500, 1000]) {
+            const point = series.points.find((candidate) => candidate.temperatureK === temperature)
+            expect(point?.k).toBe(kineticsAt(rec, temperature))
+        }
+        expect(series.points.some((point) => point.temperatureK === 300 || point.temperatureK === 1500)).toBe(false)
+        expect(series.points).toHaveLength(ARRHENIUS_SAMPLE_COUNT + 2)
+        const temperatures = series.points.map((point) => point.temperatureK)
+        expect(temperatures).toEqual([...temperatures].sort((a, b) => a - b))
+    })
+
+    it("does not repeat a fixed temperature the grid already holds", () => {
+        const series = computeArrheniusSeries(record(), [300, 3000])!
+        expect(series.points).toHaveLength(ARRHENIUS_SAMPLE_COUNT)
+    })
+
+    it("changes nothing without fixed temperatures", () => {
+        expect(computeArrheniusSeries(record())).toEqual(computeArrheniusSeries(record(), []))
+    })
+})
+
+describe("arrheniusRatioPoints", () => {
+    const reference = record({ parameters: { A: 1e10, n: 0, Ea_kj_mol: 0, A_units: "cm3_mol_s" }, temperature_coverage: { record_min_k: 300, record_max_k: 2000 } })
+    const other = record({ parameters: { A: 3e10, n: 0, Ea_kj_mol: 0, A_units: "cm3_mol_s" }, temperature_coverage: { record_min_k: 500, record_max_k: 3000 } })
+
+    it("is log10 of the ratio, evaluated at each temperature, over the overlap of the two ranges only", () => {
+        const points = arrheniusRatioPoints(other, reference)
+        expect(points[0].temperatureK).toBe(500)
+        expect(points[points.length - 1].temperatureK).toBe(2000)
+        for (const point of points) {
+            expect(point.ratio).toBeCloseTo(3, 12)
+            expect(point.log10Ratio).toBeCloseTo(Math.log10(3), 12)
+        }
+    })
+
+    it("multiplies the other record's k by the unit factor, and puts the fixed temperatures on the grid", () => {
+        const points = arrheniusRatioPoints(other, reference, 1e-6, [1000])
+        expect(points.find((point) => point.temperatureK === 1000)?.ratio).toBeCloseTo(3e-6, 18)
+    })
+
+    it("follows a temperature dependence by hand: n of 1 against n of 0 gives T", () => {
+        const sloped = record({ parameters: { A: 1e10, n: 1, Ea_kj_mol: 0, A_units: "cm3_mol_s" }, temperature_coverage: { record_min_k: 300, record_max_k: 2000 } })
+        const point = arrheniusRatioPoints(sloped, reference, 1, [600])!.find((candidate) => candidate.temperatureK === 600)!
+        expect(point.ratio).toBeCloseTo(600, 9)
+    })
+
+    it("is empty when the ranges do not overlap or a record has no single k(T)", () => {
+        const far = record({ temperature_coverage: { record_min_k: 2500, record_max_k: 3000 } })
+        expect(arrheniusRatioPoints(far, reference)).toEqual([])
+        const plog = record({ model_kind: "plog", plog_entries: [{ pressure_bar: 1 }] })
+        expect(arrheniusRatioPoints(plog, reference)).toEqual([])
+        expect(arrheniusRatioPoints(reference, plog)).toEqual([])
+    })
+})
+
+describe("pressureNeedWords", () => {
+    it("says a pressure-fitted record needs a pressure and a plain one needs nothing", () => {
+        expect(pressureNeedWords({ plog_entries: [{} as never], chebyshev: null, falloff: null, is_third_body: false })).toBe("needs a pressure; this page sets none")
+        expect(pressureNeedWords({ plog_entries: null, chebyshev: {} as never, falloff: null, is_third_body: false })).toBe("needs a pressure; this page sets none")
+        expect(pressureNeedWords({ plog_entries: null, chebyshev: null, falloff: null, is_third_body: false })).toBeNull()
     })
 })

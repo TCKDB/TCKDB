@@ -4,11 +4,13 @@ import "../compare.css"
 import "../data-table.css"
 import { BROWSE_KIND_PATHS } from "../api/browseApi"
 import type { SpeciesOverview } from "../api/speciesOverviewApi"
+import type { ConformerProjection } from "../api/speciesEntryApi"
 import { AlignedTable, PairChooser } from "../components/compare/AlignedTable"
 import { ProvenanceDiff } from "../components/compare/ProvenanceDiff"
 import { ReferenceControl } from "../components/compare/ReferenceControl"
 import { SelectedStrip } from "../components/compare/SelectedStrip"
 import { Breadcrumbs } from "../components/Breadcrumbs"
+import { ThermoCpChart, type LetteredCurves } from "../components/ThermoCpChart"
 import { SpeciesFace } from "../components/Formula"
 import { HiddenRecordBanner } from "../components/HiddenRecordBanner"
 import { LicenceNoticesFor } from "../components/LicenceNotices"
@@ -24,7 +26,9 @@ import {
 import { numbersOrderSentence } from "../domain/entryNumbers"
 import { versionRowName } from "../domain/entryVersions"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
-import { compareColumns, lettered, type CompareColumn } from "../domain/speciesCompare"
+import { lettered } from "../domain/compareModel"
+import { compareColumns, guardsFor, guardWords, provenanceRows, speciesComparison, speciesSubjects, type CompareColumn } from "../domain/speciesCompare"
+import { THERMO_QUANTITY_WORDS, type ThermoQuantity } from "../domain/thermoCpSeries"
 import { speciesValueRows, valueRecordLinks, type SpeciesValueRow } from "../domain/speciesValues"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { RECORD_LIST_QUERY, useMediaQuery } from "../hooks/useMediaQuery"
@@ -33,6 +37,8 @@ import { useSpeciesValues } from "../hooks/useSpeciesValues"
 
 const KIND_WORDS: Record<CompareKind, string> = { thermo: "Thermochemistry", statmech: "Statistical mechanics" }
 const KINDS: readonly CompareKind[] = ["thermo", "statmech"]
+const QUANTITIES: readonly ThermoQuantity[] = ["cp", "dh", "s"]
+const QUANTITY_BUTTONS: Readonly<Record<ThermoQuantity, string>> = { cp: "Heat capacity Cp(T)", dh: "Enthalpy H(T) − H(298 K)", s: "Entropy S(T)" }
 
 export default function SpeciesComparePage() {
     const { speciesRef = "" } = useParams<{ speciesRef: string }>()
@@ -149,7 +155,30 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
     const left = reference ?? selected[0]?.letter ?? null
     const others = selected.filter((entry) => entry.letter !== left)
     const right = others.find((entry) => entry.column.ref === parsed.vs)?.letter ?? others[0]?.letter ?? null
-    const shown = phone && left !== null && right !== null ? selected.filter((entry) => entry.letter === left || entry.letter === right) : selected
+    const shown = useMemo(() => (phone && left !== null && right !== null ? selected.filter((entry) => entry.letter === left || entry.letter === right) : selected), [phone, left, right, selected])
+    const shownReference = reference !== null && shown.some((entry) => entry.letter === reference) ? reference : null
+    const comparison = useMemo(() => speciesComparison(kind, shown, shownReference), [kind, shown, shownReference])
+    const shownSubjects = useMemo(() => speciesSubjects(shown), [shown])
+    const selectedSubjects = useMemo(() => speciesSubjects(selected), [selected])
+    const differs = useMemo(() => provenanceRows(shown.map((entry) => entry.column)), [shown])
+
+    // Curves are drawn for every selected record, also on a phone, each only inside its own range.
+    const [quantity, setQuantity] = useState<ThermoQuantity>("cp")
+    const curveRecords = useMemo(() => (kind === "thermo" ? selected.flatMap((entry) => (entry.column.thermo ? [entry.column.thermo] : [])) : []), [kind, selected])
+    const curves = useMemo<LetteredCurves | null>(() => {
+        if (kind !== "thermo" || curveRecords.length < 2 || curveRecords.length !== selected.length) return null
+        const referenceIndex = reference === null ? -1 : selected.findIndex((entry) => entry.letter === reference)
+        const reasons = guardsFor(selected.map((entry) => entry.column), referenceIndex < 0 ? null : referenceIndex)
+        const blocked: Record<string, string> = {}
+        reasons.forEach((reason, index) => { if (reason) blocked[curveRecords[index].thermo_ref] = guardWords(reason) })
+        return {
+            letters: selected.map((entry, index) => ({ ref: curveRecords[index].thermo_ref, letter: entry.letter })),
+            reference: referenceIndex < 0 ? null : curveRecords[referenceIndex].thermo_ref,
+            blocked,
+            headingId: "compare-curves",
+            compact: phone,
+        }
+    }, [kind, curveRecords, selected, reference, phone])
 
     const copyLink = () => {
         const say = (text: string) => setCopy({ search: location.search, text })
@@ -252,8 +281,8 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                             <>
                                 <section aria-labelledby="compare-selected">
                                     <SectionHeading id="compare-selected">Selected records</SectionHeading>
-                                    <SelectedStrip columns={selected} implicit={implicit} onRemove={remove} />
-                                    <ReferenceControl columns={selected} reference={reference} onChange={(letter) => update({ ...named, ref: refOf(letter) })} />
+                                    <SelectedStrip columns={selectedSubjects} implicit={implicit} onRemove={remove} />
+                                    <ReferenceControl columns={selectedSubjects} reference={reference} onChange={(letter) => update({ ...named, ref: refOf(letter) })} />
                                     <p className="compare-share">
                                         <button type="button" className="compare-link-button" onClick={copyLink}>Copy link to this comparison</button>
                                         <span role="status">{copyStatus}</span>
@@ -266,12 +295,26 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                                     >
                                         {`${KIND_WORDS[kind]} compared`}
                                     </SectionHeading>
-                                    {phone && left !== null && right !== null && <PairChooser columns={selected} left={left} right={right} onRight={(letter) => update({ ...named, vs: refOf(letter) }, true)} />}
-                                    <AlignedTable kind={kind} columns={shown} reference={reference !== null && shown.some((entry) => entry.letter === reference) ? reference : null} label={`${KIND_WORDS[kind]} compared`} />
+                                    {phone && left !== null && right !== null && <PairChooser columns={selectedSubjects} left={left} right={right} onRight={(letter) => update({ ...named, vs: refOf(letter) }, true)} />}
+                                    <AlignedTable columns={shownSubjects} rows={comparison.rows} grid={comparison.grid} guards={comparison.guards} reference={shownReference} label={`${KIND_WORDS[kind]} compared`} />
                                 </section>
+                                {curves && (
+                                    <section aria-labelledby="compare-curves">
+                                        <SectionHeading id="compare-curves" intro="One line per selected record. Pick a reference to see the others against it.">Curves</SectionHeading>
+                                        <div className="compare-curve-tabs" role="group" aria-label="Quantity to draw">
+                                            {QUANTITIES.map((which) => (
+                                                <button key={which} type="button" className="compare-kind-button" aria-pressed={quantity === which} onClick={() => setQuantity(which)}>{QUANTITY_BUTTONS[which]}</button>
+                                            ))}
+                                        </div>
+                                        <ThermoCpChart records={curveRecords} conformers={NO_CONFORMERS} selectedConformerGroupRef={null} quantity={quantity} curves={curves} />
+                                        <p className="note">
+                                            Each line runs only inside its own record's temperature range. {THERMO_QUANTITY_WORDS[quantity]} is drawn through the deposited points{quantity === "cp" ? ", with the fitted curve where the record has one" : ""}; nothing is filled in from another record.
+                                        </p>
+                                    </section>
+                                )}
                                 <section aria-labelledby="compare-differs">
                                     <SectionHeading id="compare-differs" intro="Levels, programs and settings behind the numbers; rows that match are left out.">What differs</SectionHeading>
-                                    <ProvenanceDiff columns={shown} asList={phone} />
+                                    <ProvenanceDiff columns={shownSubjects} rows={differs} asList={phone} />
                                 </section>
                             </>
                         )}
@@ -283,3 +326,4 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
 }
 
 const NO_LABELS = new Map<string, string>()
+const NO_CONFORMERS: ConformerProjection[] = []

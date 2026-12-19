@@ -1,16 +1,20 @@
 import type { EnergyProfileRecord } from "../api/reactionEnergyProfileApi"
+import type { RecordLicense } from "../api/licenseSchema"
 import type { ReactionKineticsEntry } from "../api/reactionKineticsApi"
 import { lotLabel, type LevelOfTheory } from "../api/scientificSchemas"
 import { programText } from "./energyProfile"
 import { aUnitsWord, degeneracyWord, modelKindWord, originWord, pressureContextWord, tunnellingWord } from "./kineticsWords"
 import { rateTreatmentText } from "./rateTreatment"
 import { rateOrientationKey, rateOrientationText, reversibleWord } from "./rateOrientation"
-import { kineticsAt } from "./kineticsTable"
+import { kineticsAt, kineticsRows, pressureText } from "./kineticsTable"
+import { arrheniusUnitConversionFactor } from "./arrheniusUnits"
+import { pressureNeedWords } from "./arrheniusChartLayout"
+import type { CompareSubject } from "./compareModel"
 import { deposited, evaluated, formatQuantity, type QuantitySpecKey } from "./quantityFormat"
-import { NOT_RECORDED, type CompareCell, type CompareRow } from "./speciesCompare"
-
-/** Columns shown per group; the list below the table keeps every record. */
-export const MAX_COLUMNS_PER_GROUP = 12
+import {
+    differenceInRow, flagged, formatRatio, methodRows, NOT_RECORDED, statusRows, textRow,
+    type CompareCell, type CompareRow, type Difference, type Guard, type ProvenanceRow,
+} from "./speciesCompare"
 /** Reaction entries whose energy profile is read; the rest are named as not read. */
 export const MAX_PROFILE_ENTRIES = 6
 /** Temperatures k is offered at, each only where two or more records have it inside their own fitted range. */
@@ -21,7 +25,6 @@ export const NO_RANGE = "Fitted range not recorded"
 export const NOT_COMPUTED = "Not computed for this model kind"
 export const NEEDS_PRESSURE = "Needs a pressure"
 export const NO_UNITS = "Units not recorded"
-export const NO_DELTA = "No difference for this row"
 export const PER_TERM = "Per term, see the record"
 export const PER_PRESSURE = "Per pressure, see the record"
 
@@ -44,6 +47,22 @@ export type KineticsGroup = {
     program: { name: string; version: string | null; text: string } | null
     columns: KineticsColumn[]
     entryRefs: string[]
+}
+
+/** A rate record as a column of the comparison: its own page, status, licence and method are what the shell names it by. */
+export type KineticsCompareColumn = KineticsColumn & CompareSubject
+
+/** The rate records as columns with the words the compare shell needs. Level names are the catalogue's spelling, never the stored string. */
+export function kineticsCompareColumns(records: readonly ReactionKineticsEntry[], speciesOf: ReadonlyMap<string, string> = new Map()): KineticsCompareColumn[] {
+    const columns = kineticsColumns(records, speciesOf)
+    const rows = kineticsRows(columns.map((column) => column.record), { calculationsByRef: new Map(), dependencyEdgesByChildRef: new Map() })
+    return columns.map((column, index) => ({
+        ...column,
+        method: rows[index].method,
+        review: column.record.review.status,
+        license: (column.record as { license?: RecordLicense | null }).license ?? null,
+        to: `/reaction-entries/${column.entryRef}#kinetics-${column.ref}`,
+    }))
 }
 
 /** `speciesOf` maps a species entry ref to its species; an entry it does not hold stands for itself. */
@@ -100,19 +119,6 @@ export function levelGroups(groups: readonly KineticsGroup[]): KineticsGroup[] {
     return [...merged.values()]
 }
 
-/** What the groups differ in: methods, programs or both; null for fewer than two groups. */
-export function groupDifference(groups: readonly KineticsGroup[]): "methods" | "programs" | "both" | null {
-    if (groups.length < 2) return null
-    const methods = new Set(groups.map((group) => levelKey(group.level))).size > 1
-    const programs = new Set(groups.map((group) => (group.program ? `${group.program.name}|${group.program.version ?? ""}` : ""))).size > 1
-    return methods && programs ? "both" : methods ? "methods" : programs ? "programs" : null
-}
-
-/** The program line's label: the energy calculation's program when every record cites one, else the record's primary source calculation. */
-export function programLabel(group: KineticsGroup): string {
-    return programFromSource(group) ? "Program of the source calculation" : "Program of the energy calculation"
-}
-
 /** True when the group's program is the primary source calculation's, not the energy calculation's. */
 export const programFromSource = (group: KineticsGroup): boolean => !group.columns.every((column) => column.record.provenance.ts_sp_calculation_ref)
 
@@ -149,7 +155,7 @@ function withFull(label: string, quantity: ReturnType<typeof formatQuantity>, va
     const shown = Number(quantity.exponent ? `${quantity.value}e${quantity.exponent.replace("−", "-")}` : quantity.value)
     return {
         kind: "value",
-        value: { label, kind: "number", value: quantity.value.replace("-", "−"), unit: quantity.unit, exponent: quantity.exponent, ...(shown !== value && { full: String(value) }) },
+        value: { label, kind: "number", value: quantity.value.replace("-", "−"), unit: quantity.unit, exponent: quantity.exponent, raw: value, ...(shown !== value && { full: String(value) }) },
     }
 }
 
@@ -162,7 +168,7 @@ function numberCell(label: string, spec: QuantitySpecKey, value: number | null |
 function evaluatedCell(label: string, value: number, unit: string | null): CompareCell {
     const quantity = evaluated(value, unit)
     if (!quantity) return absent()
-    return { kind: "value", value: { label, kind: "number", value: quantity.value, unit: quantity.unit, exponent: quantity.exponent, ...(quantity.full !== undefined && { full: quantity.full }) } }
+    return { kind: "value", value: { label, kind: "number", value: quantity.value, unit: quantity.unit, exponent: quantity.exponent, raw: value, ...(quantity.full !== undefined && { full: quantity.full }) } }
 }
 
 type Form = "simple" | "multi" | "pressure" | "other"
@@ -217,48 +223,17 @@ function kRows(columns: readonly KineticsColumn[]): CompareRow[] {
         })
 }
 
-/** Why a group of two records gets no difference, or null when every setting that gives the numbers meaning matches. */
-export function deltaReason(group: KineticsGroup): string | null {
-    if (group.columns.length !== 2) return "Differences are formed only for a group of two records"
-    const [a, b] = [group.columns[0], group.columns[1]]
-    const [x, y] = [a.record, b.record]
-    // Direction is relative to each record's own entry, so the sides are compared, species first and then species entries.
-    if (!a.rate || !b.rate) return "Direction is not stated in both records"
-    if (a.rate.species !== b.rate.species) return "The records are rates of opposite directions"
-    if (a.rate.entries !== b.rate.entries) return "The records are rates between different entries of the same species"
-    if (x.model_kind !== y.model_kind) return "The records have different model kinds"
-    if (formOf(x) !== "simple") return "Differences are formed only for single-term records"
-    if ((x.parameters.T0_k ?? null) !== (y.parameters.T0_k ?? null)) return "The records have different reference temperatures"
-    if (aUnits(a) !== aUnits(b)) return "The records give A in different units"
-    if ((x.pressure_context ?? null) !== (y.pressure_context ?? null) || (x.pressure_bar ?? null) !== (y.pressure_bar ?? null)) return "The records have different pressure contexts"
-    return null
-}
-
-/** The two records a group's difference is between, second first as written "second − first"; null unless the group has exactly two. */
-export function deltaNames(group: KineticsGroup, name: (column: KineticsColumn) => string = (column) => column.ref): [string, string] | null {
-    return group.columns.length === 2 ? [name(group.columns[1]), name(group.columns[0])] : null
-}
-
-/** Signed difference of two stored numbers through a spec; null unless both are stated. */
-function difference(spec: QuantitySpecKey, first: number | null | undefined, second: number | null | undefined, label: string, unit?: string | null): CompareCell | null {
-    if (first == null || second == null) return null
-    const delta = second - first
-    const cell = numberCell(label, spec, delta, unit)
-    if (cell.kind !== "value") return null
-    return delta > 0 ? { ...cell, value: { ...cell.value, value: `+${cell.value.value}` } } : cell
-}
-
 function plainNumber(label: string, value: number | null | undefined): CompareCell {
     return value == null ? absent() : withFull(label, deposited(value), value)
 }
 
 /**
- * One row per quantity, one cell per record. Settings (origin, what the rate consumes and produces, model kind, pressure, degeneracy, tunnelling,
- * reference temperature) are the `exact` rows. A group of exactly two records closes with a difference (second minus
- * first) in Ea and n, only when the settings that give those numbers their meaning match; otherwise the cell says why
- * there is none. No difference is ever formed between records of different groups.
+ * One row per quantity, one cell per record, in the order the records are given. Settings (origin, what the rate
+ * consumes and produces, model kind, pressure, degeneracy, tunnelling, reference temperature) are the `exact` rows; the
+ * numbers carry their stored value. No comparison is formed here: that is `kineticsComparisons`, against a record the
+ * reader chose.
  */
-export function reactionRows(groups: readonly KineticsGroup[], speciesLabels: ReadonlyMap<string, string> = new Map()): CompareRow[] {
+export function reactionRows(columns: readonly KineticsColumn[], speciesLabels: ReadonlyMap<string, string> = new Map()): CompareRow[] {
     const speciesLabel = (ref: string) => speciesLabels.get(ref) ?? ref
     const rateCell = (column: KineticsColumn): CompareCell => {
         const text = rateOrientationText(column.record, speciesLabel)
@@ -267,15 +242,7 @@ export function reactionRows(groups: readonly KineticsGroup[], speciesLabels: Re
     const reversibleCell = (column: KineticsColumn): CompareCell => (column.record.reversible == null
         ? absent("Not stated")
         : { kind: "value", value: { label: "Reversible", kind: "text", value: reversibleWord(column.record.reversible), unit: null } })
-    const columns = groups.flatMap((group) => group.columns)
     const cells = (make: (column: KineticsColumn) => CompareCell) => columns.map(make)
-    const deltaOf = (read: (column: KineticsColumn) => number | null | undefined, make: (first: number | null | undefined, second: number | null | undefined) => CompareCell | null): (CompareCell | null)[] =>
-        groups.map((group) => {
-            if (group.columns.length !== 2) return null
-            const reason = deltaReason(group)
-            return reason ? absent(reason) : (make(read(group.columns[0]), read(group.columns[1])) ?? absent("Not stated in both records"))
-        })
-    const blank = groups.map((group) => (group.columns.length === 2 ? absent(NO_DELTA) : null))
     const hasT0 = columns.some((column) => column.record.parameters.T0_k != null && column.record.parameters.T0_k !== 1)
     // Shown only when a record has no saddle point: a table of ordinary rates has no row of cells that all say nothing.
     const hasTreatment = columns.some((column) => column.record.barrierless)
@@ -301,14 +268,130 @@ export function reactionRows(groups: readonly KineticsGroup[], speciesLabels: Re
         { key: "degeneracy", label: "Reaction-path degeneracy g", unit: null, compare: "exact", cells: cells((c) => (c.record.reaction_path_degeneracy ? plainNumber("g", c.record.reaction_path_degeneracy.value) : absent("Not stated"))) },
         { key: "degeneracy-in-k", label: "Degeneracy and the reported k", unit: null, compare: "exact", cells: cells((c) => wordCell("Degeneracy and the reported k", c.record.reaction_path_degeneracy?.convention, degeneracyWord, "Not stated")) },
         { key: "a", label: "Pre-exponential factor A, unit as deposited", unit: null, compare: "continuous", cells: cells((c) => parameterCell("A", "kinetics_a", c.record, c.record.parameters.A, aUnitsWord(aUnits(c)) || null)) },
-        { key: "n", label: "Temperature exponent n", unit: null, compare: "continuous", cells: cells((c) => parameterCell("n", "kinetics_n", c.record, c.record.parameters.n)), deltas: deltaOf((c) => c.record.parameters.n, (a, b) => difference("kinetics_n", a, b, "Difference in n")) },
+        { key: "n", label: "Temperature exponent n", unit: null, compare: "continuous", cells: cells((c) => parameterCell("n", "kinetics_n", c.record, c.record.parameters.n)) },
         ...(hasT0 ? [{ key: "t0", label: "Reference temperature T0", unit: "K", compare: "exact" as const, cells: cells((c) => numberCell("T0", "thermo_temperature_k", c.record.parameters.T0_k)) }] : []),
-        { key: "ea", label: "Activation energy Ea", unit: "kJ/mol", compare: "continuous", cells: cells((c) => parameterCell("Ea", "kinetics_ea_kj_mol", c.record, c.record.parameters.Ea_kj_mol)), deltas: deltaOf((c) => c.record.parameters.Ea_kj_mol, (a, b) => difference("kinetics_ea_kj_mol", a, b, "Difference in Ea")) },
+        { key: "ea", label: "Activation energy Ea", unit: "kJ/mol", compare: "continuous", cells: cells((c) => parameterCell("Ea", "kinetics_ea_kj_mol", c.record, c.record.parameters.Ea_kj_mol)) },
         { key: "range", label: "Fitted temperature range", unit: "K", compare: "continuous", cells: cells(rangeCell) },
         { key: "tunnelling", label: "Tunnelling model", unit: null, compare: "exact", cells: cells((c) => wordCell("Tunnelling model", c.record.tunneling_model, tunnellingWord)) },
         ...kRows(columns),
     ]
-    return rows.map((row) => (row.deltas ? row : { ...row, deltas: blank }))
+    return rows
 }
 
-export const DELTA_FORMULA = "Difference = second record minus first record of a group of two, in the archive's order. Ea in kJ/mol, n without a unit. It is formed only when direction, species entries, model kind, reference temperature, unit of A and pressure context match."
+
+// ---------------------------------------------------------------------------
+// Against a reference the reader chose
+// ---------------------------------------------------------------------------
+
+/** What a rate record's direction is, in words, or "not stated". */
+function directionText(column: KineticsColumn, label: (ref: string) => string): string {
+    return rateOrientationText(column.record, label) ?? "not stated"
+}
+
+/**
+ * Why no ratio or difference is formed between a record and the reference, or null when they can be set against each
+ * other. Checked in a fixed order and the first that fails is the one reason given: the direction of the rate (stated in
+ * both, the same way round, between the same species entries), then the pressure it is for, then the unit of A (the
+ * same order of unit, so that one converts to the other), then the reference temperature T0.
+ */
+export function kineticsGuard(reference: KineticsColumn, other: KineticsColumn, speciesLabels: ReadonlyMap<string, string> = new Map()): Guard | null {
+    const label = (ref: string) => speciesLabels.get(ref) ?? ref
+    if (!reference.rate || !other.rate) {
+        return { name: "direction", reference: directionText(reference, label), other: directionText(other, label), because: "the direction must be stated in both records" }
+    }
+    if (reference.rate.species !== other.rate.species) {
+        return { name: "direction", reference: directionText(reference, label), other: directionText(other, label), because: "rates of opposite directions" }
+    }
+    if (reference.rate.entries !== other.rate.entries) {
+        return { name: "species entries", reference: "the same molecules", other: "the same molecules, other versions", because: "rates between different versions of the same molecules" }
+    }
+    const [a, b] = [reference.record, other.record]
+    if ((a.pressure_context ?? null) !== (b.pressure_context ?? null) || (a.pressure_bar ?? null) !== (b.pressure_bar ?? null)) {
+        return { name: "pressure", reference: pressureText(a), other: pressureText(b) }
+    }
+    // A rate that needs a pressure has no single A to set against another; its cells say so and no ratio is formed.
+    const needsPressure = pressureNeedWords(a) !== null || pressureNeedWords(b) !== null
+    if (!needsPressure && aUnits(reference) !== aUnits(other) && (aUnits(reference) === null || aUnits(other) === null || arrheniusUnitConversionFactor(aUnits(other) as string, aUnits(reference) as string) === null)) {
+        const word = (column: KineticsColumn) => aUnitsWord(aUnits(column)) || "not recorded"
+        return { name: "unit of A", reference: word(reference), other: word(other), because: "the units of A are not of the same order" }
+    }
+    if ((a.parameters.T0_k ?? 1) !== (b.parameters.T0_k ?? 1)) {
+        const kelvin = (record: Record_) => `${record.parameters.T0_k ?? 1} K`
+        return { name: "reference temperature T0", reference: kelvin(a), other: kelvin(b) }
+    }
+    return null
+}
+
+/** The factor that turns a value in `other`'s unit of A into `reference`'s unit; 1 when the units are the same or unstated (the guards have ruled out an unstated unit that could differ). */
+function unitFactor(reference: KineticsColumn, other: KineticsColumn): number {
+    const [from, to] = [aUnits(other), aUnits(reference)]
+    return from && to ? (arrheniusUnitConversionFactor(from, to) ?? 1) : 1
+}
+
+const RATIO_ROWS = (key: string) => key === "a" || key.startsWith("k-")
+const DIFFERENCE_ROWS: ReadonlySet<string> = new Set(["n", "ea"])
+
+const rawOf = (cell: CompareCell): number | null => (cell.kind === "value" && cell.value.kind === "number" && typeof cell.value.raw === "number" && Number.isFinite(cell.value.raw) ? cell.value.raw : null)
+
+/**
+ * For every row and every column, how the column's stored number sets against the reference's: a ratio for A and for k
+ * (the other's value taken into the reference's unit of A first), a signed difference for n and for Ea; null for the
+ * reference itself, for a column the guards rule out, for a cell either side leaves empty and for every row that is a
+ * setting. It reads the stored numbers, never the rounded text. No reference gives nothing anywhere.
+ */
+export function kineticsComparisons(rows: readonly CompareRow[], columns: readonly KineticsColumn[], referenceIndex: number | null, guards: readonly (Guard | null)[]): (Difference | null)[][] {
+    return rows.map((row) => row.cells.map((cell, index) => {
+        if (referenceIndex === null || index === referenceIndex || guards[index]) return null
+        const [base, own] = [rawOf(row.cells[referenceIndex]), rawOf(cell)]
+        if (base === null || own === null) return null
+        if (RATIO_ROWS(row.key)) {
+            if (base === 0) return null
+            const ratio = (own * unitFactor(columns[referenceIndex], columns[index])) / base
+            return Number.isFinite(ratio) && ratio > 0 ? formatRatio(ratio) : null
+        }
+        return DIFFERENCE_ROWS.has(row.key) ? differenceInRow(row, own - base) : null
+    }))
+}
+
+/** When the record was deposited, as the archive stated it; null when it states none. */
+function createdAt(record: Record_): string | null {
+    const created = (record as { created_at?: unknown }).created_at
+    return typeof created === "string" ? created : null
+}
+
+const words = (text: string | null | undefined) => (text ? text.replaceAll("_", " ") : null)
+
+/**
+ * The rows that say why two rates differ: each stage's level in the catalogue's spelling and the program that ran it,
+ * the fitting program and the workflow tool, then what the rate is of, its model kind, pressure, tunnelling,
+ * degeneracy, fitted range and origin, its review status, licence and deposit date. A row is flagged when its words are
+ * not the same in every record.
+ */
+export function kineticsProvenanceRows(columns: readonly KineticsCompareColumn[], speciesLabels: ReadonlyMap<string, string> = new Map()): ProvenanceRow[] {
+    if (columns.length === 0) return []
+    const label = (ref: string) => speciesLabels.get(ref) ?? ref
+    const named = (title: string, key: string, read: (column: KineticsColumn) => string | null, none = "not stated") => textRow(title, key, columns.map(read), none)
+    const degeneracy = (column: KineticsColumn) => {
+        const value = column.record.reaction_path_degeneracy
+        return value ? `g = ${deposited(value.value)?.value ?? value.value}, ${words(degeneracyWord(value.convention)) ?? value.convention}` : null
+    }
+    const fitted = (column: KineticsColumn) => {
+        const bounds = range(column)
+        return bounds ? `${bounds[0]}–${bounds[1]} K` : null
+    }
+    return flagged([
+        ...methodRows(columns.map((column) => column.method)),
+        named("Program of the source calculation", "source-program", (column) => {
+            const software = column.record.provenance.primary_software
+            return software ? programText({ program: software.software, version: software.version }) : null
+        }, "program not on this record"),
+        named("Rate of", "rate-of", (column) => rateOrientationText(column.record, label), "direction not stated"),
+        named("Model kind", "model", (column) => modelKindWord(column.record.model_kind) ?? words(column.record.model_kind)),
+        named("Pressure context", "pressure-context", (column) => (column.record.pressure_context || column.record.pressure_bar != null ? pressureText(column.record) : null)),
+        named("Tunnelling model", "tunnelling", (column) => (column.record.tunneling_model ? (tunnellingWord(column.record.tunneling_model) ?? words(column.record.tunneling_model)) : null)),
+        named("Degeneracy", "degeneracy", degeneracy),
+        named("Fitted temperature range", "range", fitted, NO_RANGE.toLowerCase()),
+        named("Origin", "origin", (column) => originWord(column.record.scientific_origin) ?? words(column.record.scientific_origin)),
+        ...statusRows(columns.map((column) => ({ review: column.review, license: column.license, depositedAt: createdAt(column.record) }))),
+    ])
+}

@@ -1,11 +1,13 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import App from "../App"
 import { resetAllRequestCaches } from "../api/requestCache"
 import { arrheniusTermK } from "../domain/kineticsTable"
+import { seriesColor } from "../domain/thermoCpChartLayout"
+import { expectNoAxeViolations } from "../test/axe"
 import { rankingWords, textOf } from "../test/rankingWords"
 import { expectDepositorTextOnlyInNotes, expectNoDepositorText, expectPlanted, plantSentinels } from "../test/depositorSentinel"
 import { titleHasKind } from "../test/routeTitleKinds"
@@ -38,11 +40,9 @@ function kinetics(spec: Spec) {
 const K1: Spec = { ref: "kin_one", level: lotA, software: gaussian, A: 1e10, n: 1.5, Ea: 40, range: [300, 2000], tunnelling: "wigner", review: "approved" }
 const K2: Spec = { ref: "kin_two", level: lotA, software: gaussian, A: 2e10, n: 1.4, Ea: 42.5, range: [300, 1000], tunnelling: "eckart" }
 const K3: Spec = { ref: "kin_three", level: lotB, software: orca, A: 3e9, n: 0, Ea: 35, range: [500, 3000], tunnelling: "eckart" }
-const K5: Spec = { ...K1, ref: "kin_five", level: lotB, software: gaussian, tunnelling: "wigner" }
-const K6: Spec = { ...K1, ref: "kin_six", software: orca }
 const K4: Spec = { ref: "kin_four", level: null, software: null, A: 5e9, n: 0.5, Ea: 20, range: [300, 3000], tunnelling: "none" }
 
-const ENTRY_OF: Record<string, string> = { kin_one: "rxe_one", kin_two: "rxe_one", kin_three: "rxe_two", kin_four: "rxe_two", kin_five: "rxe_one", kin_six: "rxe_one" }
+const ENTRY_OF: Record<string, string> = { kin_one: "rxe_one", kin_two: "rxe_one", kin_three: "rxe_two", kin_four: "rxe_two" }
 
 const POSITION_OF: Record<string, number> = { rxe_one: 1, rxe_two: 2 }
 
@@ -111,9 +111,12 @@ async function open(options: Options = {}, path = `/reactions/${reactionRef}/com
 }
 
 const table = () => screen.findByRole("region", { name: "Rate records compared" })
-/** The record cells of a row, without its unit cell. */
-const rowCells = (grid: HTMLElement, label: RegExp) => within(within(grid).getByRole("row", { name: label })).getAllByRole("cell").slice(1)
+/** The record cells of a row, without its quantity cell. */
+const rowCells = (grid: HTMLElement, label: RegExp) => within(within(grid).getByRole("row", { name: label })).getAllByRole("cell")
 const records = (...specs: Spec[]) => specs.map(kinetics)
+const picker = () => screen.findAllByRole("checkbox", { name: /^Select Record/ })
+const search = () => window.location.search
+const BANNED = /\b(best|lowest|highest|newest|preferred|recommended)\b/i
 
 describe("reaction compare page", () => {
     it("titles the tab, heads the page and states what it does not do", async () => {
@@ -123,318 +126,208 @@ describe("reaction compare page", () => {
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/Compare rate coefficients for/)
         await waitFor(() => expect(document.title).toBe("C + [OH] → [CH3] + O · Compare · TCKDB"))
         expect(titleHasKind(document.title, "/reactions/:ref/compare")).toBe(true)
-        expect(screen.getByText(/nothing is filled in from another record/)).toBeInTheDocument()
+        expect(screen.getByText(/Side by side, not ranked/)).toBeInTheDocument()
+        expect(screen.getByText(/Nothing is filled in from another record/)).toBeInTheDocument()
         expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Reactions" })).toBeInTheDocument()
     })
 
-    it("groups columns by energy level of theory and program, each group header a colgroup th", async () => {
-        await open()
-        const grid = await table()
-        const heads = within(grid).getAllByRole("columnheader").filter((head) => head.getAttribute("scope") === "colgroup")
-        expect(heads).toHaveLength(3)
-        expect(heads[0]).toHaveTextContent("wb97xd/def2tzvp")
-        expect(heads[0]).toHaveTextContent("Gaussian 16")
-        expect(heads[1]).toHaveTextContent("ccsdt/ccpvtz")
-        expect(heads[1]).toHaveTextContent("Orca 6.0")
-        expect(heads[2]).toHaveTextContent("Energy level of theory not recorded")
-        expect(heads[2]).toHaveTextContent("Program not recorded")
-        expect(heads.map((head) => head.getAttribute("colspan"))).toEqual(["3", "1", "1"])
-        expect(grid.querySelectorAll("colgroup")).toHaveLength(4)
-    })
-
-    it("says the groups differ in method and program when there are two or more", async () => {
+    it("offers a checkbox on every rate record, at most twelve", async () => {
         await open()
         await table()
-        expect(screen.getByText("These use different methods and programs. Differences mix both effects; neither is an error.")).toBeInTheDocument()
-    })
-
-    it("says what differs: methods only, programs only", async () => {
-        await open({ records: records(K1, K5) })
-        await table()
-        expect(screen.getByText("These use different methods. Differences reflect the method; neither is an error.")).toBeInTheDocument()
+        expect(await picker()).toHaveLength(4)
+        const many = Array.from({ length: 14 }, (_unused, index) => ({ ...K1, ref: `kin_m${index}`, A: 1e10 + index }))
         cleanup(); resetAllRequestCaches(); server.resetHandlers()
-        await open({ records: records(K1, K6) })
+        await open({ records: records(...many), entryOf: Object.fromEntries(many.map((spec) => [spec.ref, "rxe_one"])) })
+        const boxes = await picker()
+        expect(boxes).toHaveLength(14)
+        const user = userEvent.setup()
+        for (const box of boxes.slice(0, 12)) if (!(box as HTMLInputElement).checked) await user.click(box)
+        await waitFor(() => expect(boxes.filter((box) => (box as HTMLInputElement).checked)).toHaveLength(12))
+        expect(boxes.slice(12).every((box) => (box as HTMLInputElement).disabled)).toBe(true)
+    })
+
+    it("letters the selected records in the strip, the table headers and the chart legend, in the order picked", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_three,kin_one`)
+        const grid = await table()
+        const strip = screen.getByRole("list", { name: "Records being compared" })
+        expect(within(strip).getAllByRole("listitem").map((item) => item.textContent?.slice(0, 1))).toEqual(["A", "B"])
+        const heads = within(grid).getAllByRole("columnheader").slice(1)
+        expect(heads[0].textContent).toMatch(/^A/)
+        expect(heads[1].textContent).toMatch(/^B/)
+        expect(search()).toContain("ids=kin_three,kin_one")
+        expect(search()).not.toContain("kind")
+    })
+
+    it("compares nothing against a reference until the reader picks one, and shows no ratio", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two`)
+        const grid = await table()
+        expect(screen.getByRole("radio", { name: "(none)" })).toBeChecked()
+        expect(grid.textContent).not.toMatch(/Ratio to|Difference from/)
+        expect(document.querySelector("[data-testid=difference-B]")).toBeNull()
+        expect(search()).not.toContain("ref=")
+    })
+
+    it("forms a ratio for A and k and a difference for n and Ea against the chosen reference", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two`)
+        const grid = await table()
+        await userEvent.setup().click(screen.getByRole("radio", { name: "A" }))
+        await waitFor(() => expect(search()).toContain("ref=kin_one"))
+        const cell = (label: RegExp) => rowCells(grid, label)[1]
+        expect(cell(/Pre-exponential/).textContent).toMatch(/Ratio to A:\s*×\s*2/)
+        expect(cell(/Temperature exponent/).textContent).toMatch(/Difference from A:\s*−0\.1/)
+        expect(cell(/Activation energy/).textContent).toMatch(/Difference from A:\s*\+2\.50/)
+        const k500 = arrheniusTermK(2e10, 1.4, 42.5, 500) / arrheniusTermK(1e10, 1.5, 40, 500)
+        expect(cell(/k at 500 K/).textContent).toMatch(new RegExp(`Ratio to A:\\s*×\\s*${Number(k500.toPrecision(3)).toString().replace(".", "\\.")}`))
+        // The reference's own cells state no comparison.
+        expect(rowCells(grid, /Pre-exponential/)[0].textContent).not.toMatch(/Ratio to/)
+        // Settings are not compared.
+        expect(cell(/Tunnelling model/).textContent).not.toMatch(/Ratio|Difference/)
+    })
+
+    it("converts a unit of A of the same order before forming the ratio", async () => {
+        await open({ records: records(K1, { ...K1, ref: "kin_m3", units: "m3_mol_s" }), entryOf: { ...ENTRY_OF, kin_m3: "rxe_one" } }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_m3&ref=kin_one`)
+        const grid = await table()
+        expect(rowCells(grid, /Pre-exponential/)[1].textContent).toMatch(/Ratio to A:\s*×\s*1\.00\s*×\s*10\s*6|Ratio to A:\s*×\s*1\.00 × 106/)
+    })
+
+    it("gives a record of the opposite direction no ratio, one stated reason, and no per-row text", async () => {
+        await open({ records: [kinetics(K1), opposite(K2)] }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two&ref=kin_one`)
+        const grid = await table()
+        const reasons = screen.getAllByText(/no ratios or differences are formed for B/)
+        expect(reasons).toHaveLength(1)
+        expect(reasons[0].textContent).toMatch(/rates of opposite directions/)
+        expect(grid.textContent).not.toMatch(/Ratio to|Difference from|No difference/)
+        expect(rowCells(grid, /Activation energy/)[1].textContent).not.toMatch(/[+−]\d/)
+    })
+
+    it("names a direction that is not stated, once, and forms no ratio for it", async () => {
+        await open({ records: [kinetics(K1), directionless(K2)] }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two&ref=kin_one`)
+        const grid = await table()
+        expect(screen.getAllByText(/no ratios or differences are formed for B/)).toHaveLength(1)
+        expect(screen.getByText(/no ratios or differences are formed for B/).textContent).toMatch(/the direction must be stated in both records/)
+        expect(grid.textContent).not.toMatch(/Ratio to|Difference from/)
+    })
+
+    it("names a pressure-dependent record in the chart legend and does not draw it", async () => {
+        const plog = { ...kinetics(K2), model_kind: "plog", parameters: {}, plog_entries: [{ pressure_bar: 1, A: 1, n: 0, Ea_kj_mol: 0 }] }
+        await open({ records: [kinetics(K1), plog] }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two`)
+        const grid = await table()
+        const chart = await screen.findByRole("region", { name: /Rate coefficient curves/i })
+        expect(within(chart).getByLabelText("Records not drawn").textContent).toMatch(/B\s*not drawn — needs a pressure; this page sets none/)
+        expect(chart.querySelector("[data-testid=arrhenius-line-kin_two]")).toBeNull()
+        expect(chart.querySelector("[data-testid=arrhenius-line-kin_one]")).not.toBeNull()
+        // Its parameter cells say they are per pressure; the table adds no unit sentence for it.
+        expect(screen.queryByText(/are formed for B/)).not.toBeInTheDocument()
+        expect(grid.textContent).toContain("Per pressure, see the record")
+    })
+
+    it("draws exactly the selected records, in the letters' colours", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two,kin_three`)
         await table()
-        expect(screen.getByText("These use different programs. Differences reflect the program; neither is an error.")).toBeInTheDocument()
+        const chart = await screen.findByRole("region", { name: /Rate coefficient curves/i })
+        await waitFor(() => expect(chart.querySelectorAll("[data-testid^=arrhenius-line-]")).toHaveLength(3))
+        const lines = Array.from(chart.querySelectorAll("[data-testid^=arrhenius-line-]"))
+        expect(lines.map((line) => line.getAttribute("data-testid"))).toEqual(["arrhenius-line-kin_one", "arrhenius-line-kin_two", "arrhenius-line-kin_three"])
+        expect(lines.map((line) => line.getAttribute("stroke"))).toEqual([0, 1, 2].map((index) => seriesColor(index)))
+        expect(chart.querySelector("[data-testid=arrhenius-line-kin_four]")).toBeNull()
     })
 
-    it("keeps one level run in two programs as two groups", async () => {
-        await open({ records: records(K1, K6) })
-        const grid = await table()
-        const heads = within(grid).getAllByRole("columnheader").filter((head) => head.getAttribute("scope") === "colgroup")
-        expect(heads).toHaveLength(2)
-        expect(heads[0]).toHaveTextContent("Gaussian 16")
-        expect(heads[1]).toHaveTextContent("Orca 6.0")
-    })
-
-    it("says nothing of the kind for a single group", async () => {
-        await open({ records: records(K1, K2) })
+    it("draws a ratio panel only with a reference, as the log of k over the reference's k", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two`)
         await table()
-        expect(screen.queryByText(/These use different methods and programs/)).not.toBeInTheDocument()
+        const chart = await screen.findByRole("region", { name: /Rate coefficient curves/i })
+        expect(chart.querySelector("[data-testid=difference-B]")).toBeNull()
+        await userEvent.setup().click(screen.getByRole("radio", { name: "A" }))
+        await waitFor(() => expect(chart.querySelector("[data-testid=difference-B]")).not.toBeNull())
+        const points = (chart.querySelector("[data-testid=difference-B] polyline")?.getAttribute("data-points") ?? "").split(" ").map((pair) => pair.split(":").map(Number))
+        expect(points.length).toBeGreaterThan(10)
+        const [x, y] = points[0]
+        // The overlap of the two ranges is 300 to 1000 K, and the panel's x is the temperature.
+        expect(x).toBe(300)
+        const t = x
+        expect(y).toBeCloseTo(Math.log10(arrheniusTermK(2e10, 1.4, 42.5, t) / arrheniusTermK(1e10, 1.5, 40, t)), 6)
     })
 
-    it("forms a difference only inside a group of exactly two records", async () => {
-        await open()
+    it("shows the k rows exactly where the chart draws its marks", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two`)
         const grid = await table()
-        const heads = within(grid).getAllByRole("columnheader").filter((head) => head.getAttribute("scope") === "col")
-        const deltas = heads.filter((head) => head.textContent?.startsWith("Δ"))
-        expect(deltas).toHaveLength(1)
-        const at = heads.indexOf(deltas[0])
-        expect(deltas[0]).toHaveTextContent("Record 2 − Record 1")
-        expect(heads[at - 1]).toHaveTextContent("Record 2")
-        expect(heads[at - 2]).toHaveTextContent("Record 1")
-        expect(heads[at + 1]).toHaveTextContent("Record 3")
-        expect(grid.textContent).not.toMatch(/kin_/)
-        expect(heads[at + 1].className).toContain("compare-group-start")
-        const ea = rowCells(grid, /Activation energy Ea/)
-        expect(ea).toHaveLength(5)
-        expect(ea[0]).toHaveTextContent("40.00")
-        expect(ea[1]).toHaveTextContent("42.50")
-        expect(ea[2]).toHaveTextContent("+2.50")
-        expect(screen.getByText(/second record minus first record of a group of two/)).toBeInTheDocument()
-        // Each rate is written from what it consumes, with the species the page's own participants name.
-        const rate = rowCells(grid, /^Rate of/)
-        expect(rate[0]).toHaveTextContent("C + [OH] → [CH3] + O")
-        expect(rowCells(grid, /^Reversible/)[0]).toHaveTextContent("Not stated")
-    })
-
-    it("never sets rates of opposite directions side by side in one group, and names each group's direction", async () => {
-        const K7: Spec = { ...K1, ref: "kin_seven" }
-        const K8: Spec = { ...K1, ref: "kin_eight" }
-        await open({ records: [kinetics(K1), opposite(K2), kinetics(K7), directionless(K8)], entryOf: { kin_one: "rxe_one", kin_two: "rxe_one", kin_seven: "rxe_one", kin_eight: "rxe_one" } })
-        const grid = await table()
-        const groups = within(grid).getAllByRole("columnheader").filter((head) => head.getAttribute("scope") === "colgroup")
-        expect(groups.map((head) => head.querySelector(".compare-head-direction")?.textContent)).toEqual([
-            "Rate of C + [OH] → [CH3] + O",
-            "Rate of [CH3] + O → C + [OH]",
-            "Direction not stated",
-        ])
-        // The two records of one direction are the pair a difference is formed for; the opposite rate is not between them.
-        expect(groups.map((head) => head.getAttribute("colspan"))).toEqual(["3", "1", "1"])
-        const heads = within(grid).getAllByRole("columnheader").filter((head) => head.getAttribute("scope") === "col")
-        expect(heads.flatMap((head) => head.textContent?.match(/Δ Record \d − Record \d|Record \d/)?.[0] ?? [])).toEqual(["Record 1", "Record 2", "Δ Record 2 − Record 1", "Record 3", "Record 4"])
-        expect(rowCells(grid, /Activation energy Ea/)[2]).toHaveTextContent("0.00")
-        expect(grid.textContent).not.toContain("⇌")
-        // One level and one program: one profile section, not one per direction.
-        expect(await screen.findAllByRole("heading", { level: 3, name: /wb97xd\/def2tzvp/ })).toHaveLength(1)
-    })
-
-    it.each([
-        ["every group has one record", [K1, K3, K4]],
-        ["a group has more than two", [K1, K2, { ...K2, ref: "kin_five" }]],
-    ])("forms no difference when %s", async (_name, specs) => {
-        await open({ records: records(...(specs as Spec[])) })
-        const grid = await table()
-        expect(within(grid).queryAllByRole("columnheader").filter((head) => head.textContent?.startsWith("Δ"))).toHaveLength(0)
-        expect(screen.queryByText(/second record minus first record of a group of two/)).not.toBeInTheDocument()
-    })
-
-    it("shows k only inside each record's own fitted range and never extrapolates", async () => {
-        await open()
-        const grid = await table()
-        const at500 = rowCells(grid, /k at 500 K/)
-        const k1 = arrheniusTermK(1e10, 1.5, 40, 500, 1)
-        const [rawMantissa, exponent] = k1.toExponential(5).split("e")
-        const mantissa = String(Number(rawMantissa))
-        expect(at500[0].textContent).toContain(mantissa)
-        expect(at500[0].textContent).toContain(`10${exponent.replace("+", "")}`)
-        expect(at500[0].textContent).toContain("cm³ mol⁻¹ s⁻¹")
-        expect(rowCells(grid, /k at 1500 K/)[1]).toHaveTextContent("Outside this fit's range")
-        expect(rowCells(grid, /k at 300 K/)[3]).toHaveTextContent("Outside this fit's range")
-        for (const label of [/k at 300 K/, /k at 1500 K/, /k at 2000 K/]) {
-            for (const cell of rowCells(grid, label)) {
-                if (/Outside/.test(cell.textContent ?? "")) expect(cell.textContent).not.toMatch(/\d/)
+        const chart = await screen.findByRole("region", { name: /Rate coefficient curves/i })
+        for (const [index, ref] of ["kin_one", "kin_two"].entries()) {
+            for (const kelvin of [300, 500, 1000]) {
+                const mark = chart.querySelector(`[data-testid="arrhenius-mark-${ref}-${kelvin}"]`)
+                expect(mark, `${ref} at ${kelvin}`).not.toBeNull()
+                const spec = ref === "kin_one" ? K1 : K2
+                expect(Number(mark?.getAttribute("data-k"))).toBeCloseTo(arrheniusTermK(spec.A, spec.n, spec.Ea, kelvin), 12)
+                expect(rowCells(grid, new RegExp(`k at ${kelvin}\\sK`))[index].textContent).toMatch(/\d/)
             }
         }
-        expect(within(grid).queryByRole("row", { name: /k at 1000 K/ })).not.toBeNull()
     })
 
-    it("states origin and review in each record's header and links each record", async () => {
-        await open()
-        const grid = await table()
-        const head = within(grid).getAllByRole("columnheader").find((cell) => cell.textContent?.startsWith("Record 1")) as HTMLElement
-        expect(head).toHaveTextContent("Origin: computed")
-        expect(head).toHaveTextContent(/approved/i)
-        expect(within(head).getByRole("link", { name: "Record 1" })).toHaveAttribute("href", "/reaction-entries/rxe_one#kinetics-kin_one")
-        expect(within(head).getByRole("link", { name: "Reaction entry: Version 1" })).toHaveAttribute("href", "/reaction-entries/rxe_one")
-        expect(within(rowCells(grid, /Tunnelling model/)[0]).getByText("Wigner")).toBeInTheDocument()
-        expect(within(grid).getByRole("row", { name: /Tunnelling model/ })).toHaveTextContent("Not the same within a group")
+    it("catalogue-spells the level in the strip and in what differs, with the deposited spelling when it differs", async () => {
+        await open({ records: [{ ...K1, level: { ...lotA, method: "wb97xd", basis: "def2tzvp" } }, K3].map(kinetics) }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_three`)
+        await table()
+        const differs = await screen.findByRole("region", { name: "What differs between the selected records" })
+        expect(differs).toHaveTextContent("Energy level")
+        expect(differs).toHaveTextContent("ccsdt/ccpvtz")
+        expect(differs).toHaveTextContent("Gaussian 16")
+        expect(differs).toHaveTextContent("Orca 6.0")
     })
 
-    it("marks a rate with no saddle point in its header and its list row, and words its treatment in a row of its own", async () => {
-        const phase = { ...kinetics(K2), barrierless: { method: "phase_space_theory", potential_exponent: 6, path_points: [] } }
-        await open({ records: [kinetics(K1), phase] })
-        const grid = await table()
-        const [first, second] = rowCells(grid, /^Rate treatment/)
-        expect(first).toHaveTextContent("No barrierless treatment stated")
-        expect(second).toHaveTextContent("Barrierless: phase space theory, V(r) = −C/rⁿ with n = 6")
-        const heads = within(grid).getAllByRole("columnheader").filter((head) => head.textContent?.includes("Origin"))
-        expect(heads.filter((head) => head.textContent?.includes("Barrierless"))).toHaveLength(1)
-        expect(screen.getAllByText("Barrierless").length).toBeGreaterThanOrEqual(2)
+    it("lists what differs between records and leaves matching rows out until opened", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two`)
+        await table()
+        const differs = await screen.findByRole("region", { name: "What differs between the selected records" })
+        expect(differs).toHaveTextContent("Tunnelling model")
+        expect(differs).toHaveTextContent("Fitted temperature range")
+        expect(differs.textContent).not.toMatch(/No difference/)
     })
 
-    it("has no rate-treatment row and no marker when no record is barrierless", async () => {
-        await open()
-        const grid = await table()
-        expect(within(grid).queryByRole("row", { name: /^Rate treatment/ })).toBeNull()
-        expect(screen.queryByText("Barrierless")).toBeNull()
-    })
-
-    it("draws one energy profile per group, from that group's own level and program, never overlaid", async () => {
-        await open()
+    it("keeps the energy profiles, one axis per level and program, for the selected records only", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two,kin_three`)
         await table()
         await waitFor(() => expect(document.querySelectorAll("svg.energy-profile-svg").length).toBe(2))
-        const sections = screen.getAllByRole("heading", { level: 3 })
-        expect(sections.map((heading) => heading.textContent)).toEqual([
-            "wb97xd/def2tzvp · Gaussian 16",
-            "ccsdt/ccpvtz · Orca 6.0",
-            "Energy level of theory not recorded",
-        ])
-        expect(document.querySelectorAll(".energy-profile-view")).toHaveLength(2)
-        expect(document.querySelectorAll(".energy-profile-picker")).toHaveLength(0)
-        const first = sections[0].parentElement as HTMLElement
-        const groupOne = Array.from(document.querySelectorAll(".energy-profile-view"))[0] as HTMLElement
-        const second = Array.from(document.querySelectorAll(".energy-profile-view"))[1] as HTMLElement
-        // Each profile sits under its own group's heading, which is where its level and program are stated.
-        expect(sections[0].compareDocumentPosition(groupOne) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(groupOne.compareDocumentPosition(sections[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(sections[1].compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(second.compareDocumentPosition(sections[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(groupOne).not.toHaveTextContent("ccsdt/ccpvtz")
-        expect(second).not.toHaveTextContent("wb97xd/def2tzvp")
-        expect(first).toBeTruthy()
-        expect(screen.getByText(/do not state both an energy level of theory and a program/)).toBeInTheDocument()
+        const sections = screen.getAllByRole("heading", { level: 3 }).filter((heading) => heading.id.startsWith("compare-profile-"))
+        expect(sections.map((heading) => heading.textContent)).toEqual(["wb97xd/def2tzvp · Gaussian 16", "ccsdt/ccpvtz · Orca 6.0"])
         expect(screen.getByText("One axis per level and program. Different levels or programs are never drawn together.")).toBeInTheDocument()
-        expect(screen.getByText("As deposited; k only within each fitted range, tunnelling only if the fit had it.")).toBeInTheDocument()
+        expect(screen.queryByText(/do not state both an energy level/)).not.toBeInTheDocument()
     })
 
-    it("makes each profile heading plain words that the contents list carries, with the level's disclosure beneath it", async () => {
-        await open()
+    it("round-trips ids, reference and the phone's second record through the link without a kind", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two&ref=kin_two`)
+        await table()
+        expect(screen.getByRole("radio", { name: "B" })).toBeChecked()
+        await userEvent.setup().click(screen.getByRole("radio", { name: "(none)" }))
+        await waitFor(() => expect(search()).not.toContain("ref="))
+        expect(search()).toContain("ids=kin_one,kin_two")
+        expect(search()).not.toMatch(/kind|ids\.|ref\./)
+    })
+
+    it("says what the link carried that no record has", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two,kin_gone`)
+        await table()
+        expect(await screen.findByText(/1 record from the link is not among this reaction's rate records/)).toBeInTheDocument()
+        expect(search()).not.toContain("kin_gone")
+    })
+
+    it("uses no ranking word anywhere on the page, with a reference chosen and every fold open", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two,kin_three&ref=kin_one`)
         await table()
         await waitFor(() => expect(document.querySelectorAll("svg.energy-profile-svg").length).toBe(2))
-        const headings = screen.getAllByRole("heading", { level: 3 })
-        for (const heading of headings) {
-            expect(heading.querySelector("details, summary, a")).toBeNull()
-            expect(heading.id).toMatch(/^compare-profile-\d$/)
-        }
-        const contents = await screen.findByRole("navigation", { name: "Sections on this page" })
-        await waitFor(() => {
-            expect(contents).toHaveTextContent("wb97xd/def2tzvp · Gaussian 16")
-            expect(contents).toHaveTextContent("ccsdt/ccpvtz · Orca 6.0")
-        })
-        expect(contents.textContent).not.toMatch(/compare-profile/)
-        const section = headings[0].parentElement as HTMLElement
-        // The heading already says the level and program: the profile does not say them again.
-        expect(within(section).queryByText("Level of theory", { selector: "dt" })).toBeNull()
-        expect(section.textContent?.match(/wb97xd\/def2tzvp/g)).toHaveLength(1)
-    })
-
-    it("puts a group's qualifier disclosure beside its heading, never inside a paragraph, without repeating the level", async () => {
-        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
-        try {
-            const qualified = { ...lotA, pno_truncation: "tight" }
-            const kinetic = records({ ...K1, level: qualified }, { ...K2, level: qualified })
-            await open({ records: kinetic, profiles: { rxe_one: [profile(qualified, "Gaussian", "tse_one")] } })
-            await table()
-            await waitFor(() => expect(document.querySelectorAll("svg.energy-profile-svg").length).toBe(1))
-            const heading = screen.getAllByRole("heading", { level: 3 })[0]
-            const details = heading.parentElement?.querySelector(".level-label-details") as HTMLElement
-            expect(details).not.toBeNull()
-            expect(details.closest("p")).toBeNull()
-            expect(within(details).getByText("tight")).toBeInTheDocument()
-            expect(heading.parentElement?.querySelector(".energy-profile-facts")?.textContent).not.toContain("Level of theory")
-            const warnings = errors.mock.calls.map((call) => call.map(String).join(" ")).filter((message) => /validateDOMNesting|cannot be a descendant|cannot contain/.test(message))
-            expect(warnings).toEqual([])
-        } finally {
-            errors.mockRestore()
-        }
-    })
-
-    it("gives the list's level cell room, and wraps long labels at word breaks only", async () => {
-        await open()
-        const list = await screen.findByRole("region", { name: "Rate records as a list" })
-        const cells = list.querySelectorAll("td .level-label-cell")
-        expect(cells.length).toBeGreaterThan(0)
-        expect(getComputedStyle(cells[0]).minWidth).toBe("30ch")
-        expect(getComputedStyle(list.querySelector(".level-label-text") as Element).overflowWrap).toBe("break-word")
-    })
-
-    it("prints the qualifier that tells two groups of one short label apart, in the heading and the contents list", async () => {
-        const frozen = { ...lotA, level_of_theory_ref: "lot_fc", core_treatment: "frozen_core" }
-        const all = { ...lotA, level_of_theory_ref: "lot_ae", core_treatment: "all_electron" }
-        await open({ records: [{ ...K1, level: frozen }, { ...K2, level: all }].map(kinetics), entryOf: ENTRY_OF, profiles: { rxe_one: [] } })
-        await table()
-        await waitFor(() => expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2))
-        expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([
-            "wb97xd/def2tzvp · frozen core · Gaussian 16",
-            "wb97xd/def2tzvp · all electron · Gaussian 16",
-        ])
-        await waitFor(() => expect(screen.getByRole("navigation", { name: "Sections on this page" })).toHaveTextContent("wb97xd/def2tzvp · all electron · Gaussian 16"))
-    })
-
-    it("says where the program came from only when it is not the energy calculation's", async () => {
-        await open({ records: [{ ...K1, spRef: "calc_sp1" }, { ...K2, spRef: "calc_sp2" }, K3].map(kinetics) })
-        const grid = await table()
-        const heads = within(grid).getAllByRole("columnheader").filter((head) => head.getAttribute("scope") === "colgroup")
-        expect(heads[0]).not.toHaveTextContent(/Program of the/)
-        expect(heads[1]).toHaveTextContent("Program of the source calculation")
-        expect(document.body.textContent).not.toContain("Program of the energy calculation")
-    })
-
-    it("names each version by the deposit position its kinetics records carry, not by the overview page", async () => {
-        const payload = overview()
-        await open({
-            overviewPayload: { ...payload, pagination: { offset: 0, limit: 50, returned: 1, total: 61 } },
-            positionOf: { rxe_one: 61, rxe_two: 60 },
-        })
-        const grid = await table()
-        const head = within(grid).getAllByRole("columnheader").find((cell) => cell.textContent?.startsWith("Record 1")) as HTMLElement
-        expect(within(head).getByRole("link", { name: "Reaction entry: Version 61" })).toBeInTheDocument()
-        const third = within(grid).getAllByRole("columnheader").find((cell) => cell.textContent?.startsWith("Record 3")) as HTMLElement
-        expect(within(third).getByRole("link", { name: "Reaction entry: Version 60" })).toBeInTheDocument()
-        const list = await screen.findByRole("region", { name: "Rate records as a list" })
-        expect(within(list).getByRole("link", { name: "Record 1, Version 61" })).toBeInTheDocument()
-        expect(within(list).getByRole("link", { name: "Record 3, Version 60" })).toBeInTheDocument()
-        expect(document.body.textContent).not.toContain("Another version")
-    })
-
-    it("names the order and offers the list view with sort buttons", async () => {
-        await open()
-        await table()
-        expect(screen.getAllByText(/Grouped by direction, level and program/).length).toBeGreaterThan(0)
-        expect(screen.getAllByText(/approved first, then newest deposited first/).length).toBeGreaterThan(0)
-        const list = await screen.findByRole("region", { name: "Rate records as a list" })
-        const button = within(list).getAllByRole("button", { name: /Activation energy/ })[0]
-        await userEvent.setup().click(button)
-        expect(button.closest("th")).toHaveAttribute("aria-sort", "ascending")
-        expect(screen.getAllByText(/sorted by you/i).length).toBeGreaterThan(0)
-    })
-
-    it("tabs through the group headers' links, then the record links, then the sort buttons", async () => {
-        await open()
-        const grid = await table()
-        const groupLinks = within(grid).getAllByRole("columnheader").filter((head) => head.getAttribute("scope") === "colgroup").flatMap((head) => within(head).queryAllByRole("link"))
-        expect(groupLinks.map((link) => link.textContent)).toEqual(["wb97xd/def2tzvp · Gaussian 16", "ccsdt/ccpvtz · Orca 6.0"])
-        const user = userEvent.setup()
-        groupLinks[0].focus()
-        const seen: Element[] = [document.activeElement as Element]
-        for (let step = 0; step < 80 && !(document.activeElement?.closest("th")?.hasAttribute("aria-sort")); step += 1) {
-            await user.tab()
-            seen.push(document.activeElement as Element)
-        }
-        const sortButton = seen[seen.length - 1]
-        expect(sortButton.closest("th")).toHaveAttribute("aria-sort")
-        expect(seen.indexOf(groupLinks[1])).toBe(1)
-        const recordLink = seen.find((element) => element.closest("th[scope='col']") && element.tagName === "A") as Element
-        expect(seen.indexOf(recordLink)).toBeGreaterThan(1)
-        expect(seen.indexOf(recordLink)).toBeLessThan(seen.length - 1)
-    })
-
-    it("uses no ranking word anywhere on the page", async () => {
-        await open()
-        await table()
-        await waitFor(() => expect(document.querySelectorAll("svg.energy-profile-svg").length).toBe(2))
+        for (const details of document.querySelectorAll("details")) details.setAttribute("open", "")
         expect(rankingWords(textOf(document.body))).toEqual([])
+        // The picker's order note describes the archive's order ("newest deposited first") and is not a label on a record.
+        const compared = document.querySelector(".page-shell-content")?.cloneNode(true) as HTMLElement
+        compared.querySelectorAll(".order-note, [id=compare-pick]").forEach((node) => node.remove())
+        expect(textOf(compared)).not.toMatch(BANNED)
+        expect(document.body.innerHTML).not.toMatch(/class="[^"]*\b(best|lowest|highest|newest|preferred)\b/)
+    })
+
+    it("has no accessibility violations with a reference chosen", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two&ref=kin_one`)
+        const grid = await table()
+        await waitFor(() => expect(document.querySelectorAll("svg.energy-profile-svg").length).toBeGreaterThan(0))
+        expect(grid).toBeInTheDocument()
+        await expectNoAxeViolations(document.querySelector(".page-shell-content") as HTMLElement)
     })
 
     it("shows no depositor-typed text", async () => {
@@ -442,7 +335,7 @@ describe("reaction compare page", () => {
         expectPlanted(planted)
         await open({ records: planted.value })
         await table()
-        await waitFor(() => expect(document.querySelectorAll("svg.energy-profile-svg").length).toBe(2))
+        await waitFor(() => expect(document.querySelectorAll("svg.energy-profile-svg").length).toBeGreaterThan(0))
         expectNoDepositorText()
         expectDepositorTextOnlyInNotes()
     })
@@ -459,21 +352,11 @@ describe("reaction compare page", () => {
         const specs = Array.from({ length: 7 }, (_unused, index) => ({ ...K1, ref: `kin_n${index}` }))
         const entryOf = Object.fromEntries(specs.map((spec, index) => [spec.ref, `rxe_n${index}`]))
         const read: string[] = []
-        await open({ records: records(...specs), entryOf, profiles: {}, onProfile: (ref) => read.push(ref) })
+        await open({ records: records(...specs), entryOf, profiles: {}, onProfile: (ref) => read.push(ref) }, `/reactions/${reactionRef}/compare?ids=${specs.map((spec) => spec.ref).join(",")}`)
         await table()
         expect(await screen.findByText(/Profiles were read for the first 6 of 7 reaction entries/)).toBeInTheDocument()
         await waitFor(() => expect(read).toHaveLength(6))
         expect(new Set(read).size).toBe(6)
-    })
-
-    it("does not sort a list column whose values carry different units", async () => {
-        await open({ records: records(K1, { ...K1, ref: "kin_m3", units: "m3_mol_s" }), entryOf: { ...ENTRY_OF, kin_m3: "rxe_one" } })
-        const list = await screen.findByRole("region", { name: "Rate records as a list" })
-        const head = within(list).getAllByRole("columnheader").find((cell) => cell.textContent?.includes("Pre-exponential")) as HTMLElement
-        expect(head).toHaveTextContent("units differ in this row")
-        expect(within(head).queryByRole("button")).toBeNull()
-        const ea = within(list).getAllByRole("columnheader").find((cell) => cell.textContent?.includes("Activation energy")) as HTMLElement
-        expect(within(ea).getByRole("button")).toBeInTheDocument()
     })
 
     it("offers no compare link from the reaction page below two records", async () => {
@@ -517,10 +400,11 @@ describe("reaction compare page licences", () => {
     it("heads each column with its own licence and shows the ORCA notice once", async () => {
         const withLicense = [K1, K2, K3].map((spec, index) => ({ ...kinetics(spec), license: index === 2 ? NC : BY }))
         await open({ records: withLicense, notices: { [KEY]: "This record contains data from the ORCA quantum chemistry program.\n\nCommercial use needs a separate licence." } })
-        const grid = await table()
-        expect(within(grid).getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(2)
-        expect(within(grid).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(1)
-        expect(within(grid).getAllByRole("link", { name: "Contains ORCA data" })).toHaveLength(1)
+        await table()
+        const strip = screen.getByRole("list", { name: "Records being compared" })
+        expect(within(strip).getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(2)
+        expect(within(strip).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(1)
+        expect(within(strip).getAllByRole("link", { name: "Contains ORCA data" })).toHaveLength(1)
         expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })
