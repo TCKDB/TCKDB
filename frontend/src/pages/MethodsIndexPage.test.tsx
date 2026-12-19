@@ -1,11 +1,12 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import MethodsIndexPage from "./MethodsIndexPage"
-import { emptyCatalogueHandlers } from "../test/catalogueFixtures"
+import { cellsUnder } from "../test/tableCells"
+import { b3lypCard, emptyCatalogueHandlers } from "../test/catalogueFixtures"
 
 const server = setupServer(...emptyCatalogueHandlers())
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
@@ -68,9 +69,9 @@ describe("MethodsIndexPage: loads and renders the three provenance-vocabulary ta
         expect(lotLink).toHaveAttribute("href", "/methods/lot_one")
         const lotTable = screen.getByRole("table", { name: "Levels of theory" })
         expect(within(lotTable).getByText("416")).toBeVisible()
-        const softwareTable = await screen.findByRole("table", { name: "Software" })
+        const softwareTable = await screen.findByRole("table", { name: "Software used in this archive" })
         expect(within(softwareTable).getByText("Gaussian")).toBeVisible()
-        const workflowTable = await screen.findByRole("table", { name: "Workflow tool" })
+        const workflowTable = await screen.findByRole("table", { name: "Workflow tools used in this archive" })
         expect(within(workflowTable).getByText("ARC")).toBeVisible()
     })
 
@@ -138,10 +139,10 @@ describe("MethodsIndexPage: loads and renders the three provenance-vocabulary ta
         expect(within(table).getByText("gas phase")).toBeVisible()
         // Dispersion and solvent are optional method choices ("none"/"gas phase"); only the
         // core and spin treatment columns, which a level may simply not state, read "not recorded".
-        expect(table.querySelector('td[data-label="Dispersion"]')?.textContent).toBe("none")
-        expect(table.querySelector('td[data-label="Solvent"]')?.textContent).toBe("gas phase")
-        expect(table.querySelector('td[data-label="Core treatment"]')?.textContent).toBe("not recorded")
-        expect(table.querySelector('td[data-label="Spin treatment"]')?.textContent).toBe("not recorded")
+        expect(cellsUnder(table, "Dispersion")[0]).toBe("none")
+        expect(cellsUnder(table, "Solvent")[0]).toBe("gas phase")
+        expect(cellsUnder(table, "Core treatment")[0]).toBe("not recorded")
+        expect(cellsUnder(table, "Spin treatment")[0]).toBe("not recorded")
     })
 })
 
@@ -270,5 +271,30 @@ describe("MethodsIndexPage: paging the levels of theory", () => {
         page()
         await screen.findByRole("link", { name: "b3lyp/def2tzvp" })
         expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument()
+    })
+})
+
+describe("MethodsIndexPage: on a phone", () => {
+    afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia })
+    it("draws the catalogue and the vocabulary as lists of records, with no table to scroll sideways", async () => {
+        window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+            matches: query === "(max-width: 40rem)", media: query, addEventListener: () => {}, removeEventListener: () => {},
+            addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false, onchange: null,
+        })) as unknown as typeof window.matchMedia
+        server.use(
+            http.get(LOT_ENDPOINT, () => HttpResponse.json({ records: [], pagination: { offset: 0, limit: 200, returned: 0, total: 0 } })),
+            http.get("/api/v1/scientific/meta/software", () => HttpResponse.json({ results: [{ value: "orca", display_name: "ORCA", count: 7 }] })),
+            http.get("/api/v1/scientific/meta/workflow-tools", () => HttpResponse.json({ results: [] })),
+            http.get("/api/v1/scientific/methods", () => HttpResponse.json({ request: { include: [] }, review_summary: {}, records: [b3lypCard()] })),
+            http.get("/api/v1/scientific/basis-sets", () => HttpResponse.json({ request: { include: [] }, review_summary: {}, records: [] })),
+        )
+        page()
+        expect(await screen.findByRole("heading", { name: "B3LYP" })).toBeInTheDocument()
+        expect(await screen.findByRole("heading", { name: "ORCA" })).toBeInTheDocument()
+        expect(screen.queryByRole("table")).toBeNull()
+        const articles = screen.getAllByRole("article")
+        expect(articles.length).toBeGreaterThanOrEqual(2)
+        expect(within(articles[0]).getByRole("link", { name: "B3LYP" })).toHaveAttribute("href", "/methods/method/b3lyp")
+        expect(within(articles[0]).getByText("416")).toBeInTheDocument()
     })
 })

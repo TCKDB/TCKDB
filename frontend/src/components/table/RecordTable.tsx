@@ -58,6 +58,14 @@ const NO_UNITS: readonly UnitChoice[] = []
 const notRankedNote = (noun: Noun) => `Groups follow the order their first ${noun.one} has in the archive's list. The order is not a ranking.`
 const BOUND_NOTE = "Records that do not state a value for a filtered column are hidden."
 
+/** What a capped list says of its filters: the ones above search the server's records, bar those only the loaded rows can answer. */
+function serverNote<R>(server: { total: number; localOnly?: readonly string[] }, facets: readonly FacetDef<R>[]): string {
+    const total = server.total.toLocaleString("en-US")
+    const local = (server.localOnly ?? []).map((id) => facets.find((facet) => facet.id === id)?.label ?? id)
+    if (local.length === 0) return `The filters above search all ${total} records on the server.`
+    return `The filters above search the ${total} records on the server, except ${local.join(", ")}, which ${local.length === 1 ? "applies" : "apply"} only to the records loaded.`
+}
+
 /**
  * The one table of the archive's record lists: a native table in a focusable scroll box, with a sticky header and
  * record column, sort buttons and, when it has an id, filters above it whose state lives in the URL. With `views` it
@@ -69,7 +77,7 @@ const BOUND_NOTE = "Records that do not state a value for a filtered column are 
 export function RecordTable<R>({
     rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groupings = NO_GROUPINGS as readonly GroupingDef<R>[],
     identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, legend, footnote, complete = false,
-    nameOf, listHeading = 4, noun = RECORDS, defaultOpenRow = null, openOnHash = false, selection,
+    nameOf, listHeading = 4, noun = RECORDS, defaultOpenRow = null, openOnHash = false, selection, tableDomId, server,
 }: {
     /** Every row of the list, in the archive's order. */
     rows: readonly R[]
@@ -112,6 +120,10 @@ export function RecordTable<R>({
     openOnHash?: boolean
     /** A checkbox in each record's header cell (and on line 1 of its list entry); a collapsed row of identical records has one that ticks its first member. */
     selection?: RecordSelection<R>
+    /** The id of the `<table>` (of the list of records on a phone), for a link or a description that points at it. */
+    tableDomId?: string
+    /** The list is cut short of this many records; its filters were sent to the server and search all of them, except the facets in `localOnly` (ids), which apply to the loaded rows only. */
+    server?: { total: number; localOnly?: readonly string[] }
 }) {
     const domId = useId()
     const boxRef = useRef<HTMLDivElement | null>(null)
@@ -712,6 +724,9 @@ export function RecordTable<R>({
                     )}
                 </div>
             )}
+            {interactive && server && (
+                <p className="note record-table-server">{serverNote(server, activeFacets)}</p>
+            )}
             {compact && legend && shownRows.length > 0 && <p className="note record-table-legend">{legend(shownRows)}</p>}
             {grouping && <p className="note record-table-group-note">{notRankedNote(noun)}</p>}
             {selection && atLimit && <p className="note">{selection.selected.size} selected, the most a comparison holds.</p>}
@@ -731,6 +746,7 @@ export function RecordTable<R>({
                         </div>
                     )}
                     {shownRows.length > 0 && (
+                        <div id={tableDomId}>
                         <RecordList<R>
                             layout={layout}
                             columns={visible}
@@ -758,6 +774,7 @@ export function RecordTable<R>({
                                 return next
                             })}
                         />
+                        </div>
                     )}
                 </>
             ) : (
@@ -774,7 +791,7 @@ export function RecordTable<R>({
                         if (event.key === "Escape" && openRow !== null) { event.stopPropagation(); closeDetail() }
                     }}
                 >
-                    <table className="data-table entry-numbers-table record-table" data-density={density}>
+                    <table id={tableDomId} className="data-table entry-numbers-table record-table" data-density={density}>
                         <caption className="entry-numbers-caption">{caption}</caption>
                         <thead>
                             <tr>

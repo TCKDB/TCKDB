@@ -19,7 +19,8 @@ describe("record-table.css", () => {
         expect(rule(".record-table thead th")).toMatch(/background:\s*var\(--surface-sunken\)/)
         expect(rule(".record-table .record-table-sticky")).toMatch(/position:\s*sticky/)
         expect(rule(".record-table .record-table-sticky")).toMatch(/left:\s*0/)
-        expect(rule(".record-table .record-table-sticky")).toMatch(/background:\s*var\(--surface\)/)
+        expect(rule(".record-table .record-table-sticky")).toMatch(/background:\s*var\(--record-table-bg\)/)
+        expect(rule(":root")).toMatch(/--record-table-bg:\s*var\(--surface\)/)
         expect(rule(".record-table thead th.record-table-sticky")).toMatch(/z-index:\s*3/)
     })
 

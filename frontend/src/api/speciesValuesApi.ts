@@ -6,6 +6,7 @@ import { statmechListResponseSchema, type StatmechRecord } from "./statmechApi"
 import { thermoRecordSchema, type ThermoRecord } from "./thermoApi"
 import { walk, type AllPages, type Loader, type WalkControl } from "./entryNumbersApi"
 import { pageQuery, parsePagedRef } from "../domain/paging"
+import { applyServerFilters, FILTERS_OF_PROVENANCE_LISTS, FILTERS_OF_STATMECH_SEARCH, splitServerFilters } from "./listFilters"
 
 const thermoSearchSchema = z.object({
     records: z.array(z.object({
@@ -23,8 +24,10 @@ export type SpeciesThermoRecord = { entryRef: string; record: ThermoRecord }
 export type SpeciesStatmechRecord = { entryRef: string | null; record: StatmechRecord }
 
 function endpoint(kind: "thermo" | "statmech", pagedRef: string): string {
-    const { ref, request } = parsePagedRef(pagedRef)
+    const { ref: filteredRef, request } = parsePagedRef(pagedRef)
+    const { ref, filters } = splitServerFilters(filteredRef)
     const query = request ? pageQuery(request) : new URLSearchParams()
+    applyServerFilters(query, filters, kind === "thermo" ? FILTERS_OF_PROVENANCE_LISTS : FILTERS_OF_STATMECH_SEARCH)
     query.set("species_ref", ref)
     return `/api/v1/scientific/${kind}/search?${query}`
 }

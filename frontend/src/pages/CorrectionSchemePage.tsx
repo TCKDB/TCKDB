@@ -23,7 +23,10 @@ import { useCorrectionScheme } from "../hooks/useCorrectionScheme"
 import type { EnergyCorrectionSchemeRecord, EnergyCorrectionSchemeUsage } from "../api/methodsApi"
 import { LiteratureCitation } from "../components/LiteratureCitation"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
-import { TableScroll } from "../components/TableScroll"
+import { RecordTable } from "../components/table/RecordTable"
+import { listOptions } from "../components/table/facetOptions"
+import type { FacetDef } from "../components/table/columns"
+import { nameColumn, numberColumn, wordsColumn } from "../components/table/plainColumns"
 
 const CORRECTION_SCHEME_LEDE = ledeText`Parameters that adjust computed energies, and the records they were applied to.`
 
@@ -132,6 +135,46 @@ function CorrectionSchemeDetail({ record }: { record: EnergyCorrectionSchemeReco
     )
 }
 
+const APPLICATION_COLUMNS = [
+    nameColumn<EnergyCorrectionSchemeUsage>("Record", (row) => <UsageRecord type={row.record_type} recordRef={row.record_ref} />, { value: (row) => words(row.record_type) ?? "" }),
+    wordsColumn<EnergyCorrectionSchemeUsage>("Role", (row) => roleWords(row.application_role), { kind: "enum", value: (row) => roleWords(row.application_role) ?? "" }),
+    numberColumn<EnergyCorrectionSchemeUsage>("Applied value", (row) => <QuantityValue value={deposited(row.applied_value, unitText(row.applied_value_unit))} />, { id: "applied-value", filter: false }),
+    wordsColumn<EnergyCorrectionSchemeUsage>("Source calculation", (row) => (
+        row.source_calculation_ref
+            ? <RecordLink kind="calculation" to={`/calculations/${row.source_calculation_ref}`} label="Calculation" />
+            : "not recorded"
+    ), { id: "source-calculation" }),
+]
+
+const APPLICATION_FACETS: readonly FacetDef<EnergyCorrectionSchemeUsage>[] = [
+    {
+        id: "type", label: "Record type", chipLabel: "Record type",
+        values: (row) => [row.record_type],
+        options: (rows) => listOptions(rows.map((row) => [row.record_type, words(row.record_type) ?? row.record_type] as const)),
+    },
+    {
+        id: "role", label: "Role", chipLabel: "Role",
+        values: (row) => [row.application_role],
+        options: (rows) => listOptions(rows.map((row) => [row.application_role, roleWords(row.application_role) ?? row.application_role] as const)),
+    },
+]
+
+// Roles whose words carry an acronym or need more than the token's own words; the rest read as their token.
+const APPLICATION_ROLE_WORDS: Record<string, string> = {
+    zpe: "ZPE",
+    thermal_correction_gibbs: "thermal correction to Gibbs energy",
+    thermal_correction_energy: "thermal correction to energy",
+    thermal_correction_enthalpy: "thermal correction to enthalpy",
+    bac_total: "BAC total",
+    aec_total: "AEC total",
+    soc_total: "SOC total",
+}
+
+function roleWords(role: string | null | undefined): string | null {
+    if (!role) return words(role)
+    return APPLICATION_ROLE_WORDS[role] ?? words(role)
+}
+
 function UsageSection({ rows, available, total }: { rows: EnergyCorrectionSchemeUsage[]; available: boolean; total: number }) {
     return (
         <section className="ledger-section" aria-labelledby="ecs-usage-heading">
@@ -142,32 +185,19 @@ function UsageSection({ rows, available, total }: { rows: EnergyCorrectionScheme
                 Applications
             </SectionHeading>
             {available && rows.length > 0 ? (
-                <TableScroll label="Applications of this correction scheme">
-                    <table className="data-table" aria-label="Applications of this correction scheme">
-                        <thead>
-                            <tr>
-                                <th scope="col">Record</th>
-                                <th scope="col">Role</th>
-                                <th scope="col">Applied value</th>
-                                <th scope="col">Source calculation</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {rows.map((row, index) => (
-                                <tr key={`${row.record_ref}-${index}`}>
-                                    <td data-label="Record"><UsageRecord type={row.record_type} recordRef={row.record_ref} /></td>
-                                    <td data-label="Role">{words(row.application_role)}</td>
-                                    <td data-label="Applied value" className="num"><QuantityValue value={deposited(row.applied_value, unitText(row.applied_value_unit))} /></td>
-                                    <td data-label="Source calculation">
-                                        {row.source_calculation_ref
-                                            ? <RecordLink kind="calculation" to={`/calculations/${row.source_calculation_ref}`} label="Calculation" />
-                                            : "not recorded"}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<EnergyCorrectionSchemeUsage>
+                    rows={rows}
+                    columns={APPLICATION_COLUMNS}
+                    facets={APPLICATION_FACETS}
+                    rowId={(row) => `application-${rows.indexOf(row)}`}
+                    caption="Applications of this correction scheme"
+                    label="Applications of this correction scheme table"
+                    // Filters speak for the whole list only when the list is whole.
+                    tableId={rows.length === total ? "app" : undefined}
+                    complete
+                    nameOf={(row) => words(row.record_type) ?? "Record"}
+                    listHeading={3}
+                />
             ) : (
                 <p className="empty-projection">No applications of this scheme are recorded.</p>
             )}

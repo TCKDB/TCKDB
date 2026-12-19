@@ -30,4 +30,16 @@ describe("the home example's kinetics table", () => {
         expect(within(rows[0]).queryByText("Barrierless")).toBeNull()
         expect(within(rows[1]).getByText("Barrierless")).toBeInTheDocument()
     })
+
+    it("draws its records with the shared record table", () => {
+        render(
+            <MemoryRouter>
+                <HomeExampleKinetics kinetics={[record("kin_a")]} path="/reaction-entries/rxe_one" />
+            </MemoryRouter>,
+        )
+        const table = screen.getByRole("table", { name: "Numbers for this entry, one row per record" })
+        expect(table).toHaveClass("record-table")
+        expect(within(table).getByRole("link", { name: "Record 1" })).toHaveAttribute("href", "/reaction-entries/rxe_one#kinetics-kin_a")
+        expect(screen.queryByRole("button", { name: /^Kind|^Status|^Level/ })).toBeNull()
+    })
 })

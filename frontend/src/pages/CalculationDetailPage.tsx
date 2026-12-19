@@ -73,7 +73,10 @@ import { LiteratureCitation } from "../components/LiteratureCitation"
 import { PathSearchPath } from "../components/PathSearchPath"
 import { IrcPath, ScanPath } from "../components/PathCalculationSection"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
-import { TableScroll } from "../components/TableScroll"
+import { listOptions } from "../components/table/facetOptions"
+import type { FacetDef } from "../components/table/columns"
+import { RecordTable } from "../components/table/RecordTable"
+import { nameColumn, numberColumn, wordsColumn } from "../components/table/plainColumns"
 
 // ---------------------------------------------------------------------------
 // Section-loading design:
@@ -760,6 +763,24 @@ function ResultBody({ results }: { results: NonNullable<CalculationRecord["resul
  * verification is the server's own (`composite_energy_verification`); a
  * calculation with none reads "not recorded", never a silent gap.
  */
+type CompositeResult = NonNullable<NonNullable<CalculationRecord["results"]>["composite"]>
+type CompositeTerm = NonNullable<CompositeResult["terms"]>[number]
+type CompositeInputRow = { input: NonNullable<CompositeResult["inputs"]>[number]; index: number }
+
+const TERM_COLUMNS = [
+    nameColumn<CompositeTerm>("Term", (term) => term.term_position + 1),
+    numberColumn<CompositeTerm>("Value", (term) => term.value_hartree, { unit: "hartree" }),
+]
+
+const INPUT_COLUMNS = [
+    nameColumn<CompositeInputRow>("Term", (row) => row.input.term_position + 1),
+    wordsColumn<CompositeInputRow>("Slot", (row) => slotLabel(row.input.slot)),
+    wordsColumn<CompositeInputRow>("Cardinal number", (row) => row.input.cardinal_number ?? "none", { id: "cardinal" }),
+    wordsColumn<CompositeInputRow>("Calculation", (row) => (
+        <RecordLink kind="calculation" to={`/calculations/${row.input.calculation_ref}`} label="Calculation" context={`term ${row.input.term_position + 1}`} />
+    )),
+]
+
 function CompositeResultDetail({ composite, compositeScheme }: {
     composite: NonNullable<NonNullable<CalculationRecord["results"]>["composite"]>
     compositeScheme: NonNullable<CalculationRecord["level_of_theory"]>["composite_scheme"]
@@ -770,21 +791,15 @@ function CompositeResultDetail({ composite, compositeScheme }: {
         <div className="composite-result">
             <h3 className="t-heading-2">Terms</h3>
             {terms.length > 0 ? (
-                <TableScroll label="Recipe terms of this composite calculation">
-                    <table className="data-table" aria-label="Recipe terms of this composite calculation">
-                        <thead>
-                            <tr><th scope="col">Term</th><th scope="col">Value (hartree)</th></tr>
-                        </thead>
-                        <tbody>
-                            {terms.map((term) => (
-                                <tr key={term.term_position}>
-                                    <td data-label="Term">{term.term_position + 1}</td>
-                                    <td data-label="Value (hartree)" className="num">{term.value_hartree}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<CompositeTerm>
+                    rows={terms}
+                    columns={TERM_COLUMNS}
+                    rowId={(term) => `recipe-term-${term.term_position}`}
+                    caption="Recipe terms of this composite calculation"
+                    label="Recipe terms of this composite calculation table"
+                    nameOf={(term) => `term ${term.term_position + 1}`}
+                    listHeading={4}
+                />
             ) : (
                 <p className="empty-projection">No term values are recorded for this calculation.</p>
             )}
@@ -793,30 +808,15 @@ function CompositeResultDetail({ composite, compositeScheme }: {
                 <>
                     <h3 className="t-heading-2">Inputs</h3>
                     {inputs.length > 0 ? (
-                        <TableScroll label="Calculations this composite is built from">
-                            <table className="data-table" aria-label="Calculations this composite is built from">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Term</th>
-                                        <th scope="col">Slot</th>
-                                        <th scope="col">Cardinal number</th>
-                                        <th scope="col">Calculation</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {inputs.map((input, index) => (
-                                        <tr key={`${input.term_position}-${input.slot}-${index}`}>
-                                            <td data-label="Term">{input.term_position + 1}</td>
-                                            <td data-label="Slot">{slotLabel(input.slot)}</td>
-                                            <td data-label="Cardinal number">{input.cardinal_number ?? "none"}</td>
-                                            <td data-label="Calculation">
-                                                <RecordLink kind="calculation" to={`/calculations/${input.calculation_ref}`} label="Calculation" context={`term ${input.term_position + 1}`} />
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </TableScroll>
+                        <RecordTable<CompositeInputRow>
+                            rows={inputs.map((input, index) => ({ input, index }))}
+                            columns={INPUT_COLUMNS}
+                            rowId={(row) => `composite-input-${row.index}`}
+                            caption="Calculations this composite is built from"
+                            label="Calculations this composite is built from table"
+                            nameOf={(row) => `input ${row.index + 1}`}
+                            listHeading={4}
+                        />
                     ) : (
                         <p className="empty-projection">No input calculations are recorded for this composite.</p>
                     )}
@@ -1070,6 +1070,14 @@ function GeometryLinkList({ title, links, emptyText, availability, contradicted 
     )
 }
 
+type ReviewRow = { entry: NonNullable<CalculationRecord["review_history"]>[number]; index: number }
+
+const REVIEW_COLUMNS = [
+    nameColumn<ReviewRow>("Status", (row) => statusLabel(row.entry.status)),
+    wordsColumn<ReviewRow>("Reviewed at", (row) => isoDate(row.entry.reviewed_at), { id: "reviewed-at" }),
+    wordsColumn<ReviewRow>("Note", (row) => row.entry.note ?? "not recorded"),
+]
+
 function ReviewHistorySection({ entries, availability }: {
     entries: CalculationRecord["review_history"]
     availability: SectionAvailability
@@ -1086,26 +1094,15 @@ function ReviewHistorySection({ entries, availability }: {
                 the call site too so this file has no dead prop left over. */}
             <SectionHeading id="review-heading">Review history</SectionHeading>
             {availability === "populated" && !neverReviewed ? (
-                <TableScroll label="Review history">
-                    <table className="data-table" aria-label="Review history">
-                        <thead>
-                            <tr>
-                                <th scope="col">Status</th>
-                                <th scope="col">Reviewed at</th>
-                                <th scope="col">Note</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {rows.map((entry, index) => (
-                                <tr key={`review-${index}`}>
-                                    <td data-label="Status">{statusLabel(entry.status)}</td>
-                                    <td data-label="Reviewed at">{isoDate(entry.reviewed_at)}</td>
-                                    <td data-label="Note">{entry.note ?? "not recorded"}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<ReviewRow>
+                    rows={rows.map((entry, index) => ({ entry, index }))}
+                    columns={REVIEW_COLUMNS}
+                    rowId={(row) => `review-${row.index}`}
+                    caption="Review events of this calculation"
+                    label="Review history table"
+                    nameOf={(row) => `review ${row.index + 1}`}
+                    listHeading={3}
+                />
             ) : availability === "populated" ? (
                 <p className="empty-projection">Not yet reviewed.</p>
             ) : (
@@ -1290,43 +1287,38 @@ function useSection<T>(calculationRef: string, token: OnDemandSectionToken) {
     return useCalculationSection<T>(calculationRef, token)
 }
 
+type CorrectionRow = { row: CalculationEnergyCorrection; index: number }
+
+const CORRECTION_COLUMNS = [
+    nameColumn<CorrectionRow>("Role", (item) => statusLabel(item.row.application_role)),
+    numberColumn<CorrectionRow>("Applied value", (item) => `${item.row.applied_value} ${item.row.applied_value_unit}`, { id: "applied-value", filter: false }),
+    wordsColumn<CorrectionRow>("Target", (item) => item.row.target_record_ref ?? "not recorded"),
+    wordsColumn<CorrectionRow>("Scheme ref", (item) => (
+        item.row.energy_correction_scheme_ref
+            ? <RecordLink kind="scheme" to={correctionSchemePath(item.row.energy_correction_scheme_ref)} label="Energy-correction scheme" />
+            : "not recorded"
+    ), { id: "scheme" }),
+    wordsColumn<CorrectionRow>("Frequency scale factor ref", (item) => (
+        item.row.frequency_scale_factor_ref
+            ? <RecordLink kind="scheme" to={frequencyScaleFactorPath(item.row.frequency_scale_factor_ref)} label="Frequency scale factor" />
+            : "not recorded"
+    ), { id: "fsf" }),
+]
+
 function EnergyCorrectionsSection({ calculationRef, available }: { calculationRef: string; available: boolean }) {
     const [state, open] = useSection<CalculationEnergyCorrection[] | null>(calculationRef, "energy_corrections")
     return (
         <LazySection id="section-energy-corrections" heading="Energy corrections" available={available} state={state} onOpen={open}>
             {(rows) => (rows?.length ? (
-                <TableScroll label="Applied energy corrections">
-                    <table className="data-table" aria-label="Applied energy corrections">
-                        <thead>
-                            <tr>
-                                <th scope="col">Role</th>
-                                <th scope="col">Applied value</th>
-                                <th scope="col">Target</th>
-                                <th scope="col">Scheme ref</th>
-                                <th scope="col">Frequency scale factor ref</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {rows.map((row, index) => (
-                                <tr key={`ec-${index}`}>
-                                    <td data-label="Role">{statusLabel(row.application_role)}</td>
-                                    <td data-label="Applied value" className="num">{row.applied_value} {row.applied_value_unit}</td>
-                                    <td data-label="Target">{row.target_record_ref ?? "not recorded"}</td>
-                                    <td data-label="Scheme ref">
-                                        {row.energy_correction_scheme_ref
-                                            ? <RecordLink kind="scheme" to={correctionSchemePath(row.energy_correction_scheme_ref)} label="Energy-correction scheme" />
-                                            : "not recorded"}
-                                    </td>
-                                    <td data-label="Frequency scale factor ref">
-                                        {row.frequency_scale_factor_ref
-                                            ? <RecordLink kind="scheme" to={frequencyScaleFactorPath(row.frequency_scale_factor_ref)} label="Frequency scale factor" />
-                                            : "not recorded"}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<CorrectionRow>
+                    rows={rows.map((row, index) => ({ row, index }))}
+                    columns={CORRECTION_COLUMNS}
+                    rowId={(item) => `energy-correction-${item.index}`}
+                    caption="Applied energy corrections"
+                    label="Applied energy corrections table"
+                    nameOf={(item) => `correction ${item.index + 1}`}
+                    listHeading={3}
+                />
             ) : <p className="empty-projection">The archive returned no correction rows.</p>)}
         </LazySection>
     )
@@ -1447,6 +1439,41 @@ function SpinDiagnosticSection({ calculationRef, available }: { calculationRef: 
     )
 }
 
+type ParameterRow = { row: CalculationParameter; index: number }
+
+// Only a key TCKDB recognised (`canonical_key`, its own vocabulary) is printed. `raw_key`, `raw_value`, `section` and
+// `unit` are strings the producer wrote (house rule). The statement is a closed label from the row's source, artifact
+// and statement kind.
+const PARAMETER_COLUMNS = [
+    nameColumn<ParameterRow>("Key", (item) => item.row.canonical_key ?? "unrecognised parameter", { value: (item) => item.row.canonical_key ?? "unrecognised parameter" }),
+    wordsColumn<ParameterRow>("Value", (item) => (item.row.canonical_key ? parameterValueText(item.row.canonical_key, item.row.canonical_value, publicParameterValue) : "not shown")),
+    wordsColumn<ParameterRow>("Statement", (item) => {
+        const statement = parameterStatement(item.row)
+        return (
+            <span className={`settings-state settings-state--${statement.pillClass}`} data-parameter-statement={statement.kind}>
+                {statement.label}
+            </span>
+        )
+    }),
+]
+
+const parameterKey = (item: ParameterRow): string => item.row.canonical_key ?? "unrecognised parameter"
+const parameterStatementLabel = (item: ParameterRow): string => parameterStatement(item.row).label
+
+// A real log yields dozens of parsed parameters, so the table filters by the key and by where the statement came from.
+const PARAMETER_FACETS: readonly FacetDef<ParameterRow>[] = [
+    {
+        id: "key", label: "Key", chipLabel: "Key",
+        values: (item) => [parameterKey(item)],
+        options: (items) => listOptions(items.map((item) => [parameterKey(item), parameterKey(item)] as const)),
+    },
+    {
+        id: "statement", label: "Statement", chipLabel: "Statement",
+        values: (item) => [parameterStatementLabel(item)],
+        options: (items) => listOptions(items.map((item) => [parameterStatementLabel(item), parameterStatementLabel(item)] as const)),
+    },
+]
+
 function ParametersSection({ calculationRef, available }: { calculationRef: string; available: boolean }) {
     const [state, open] = useSection<CalculationParametersSection>(calculationRef, "parameters")
     return (
@@ -1457,34 +1484,18 @@ function ParametersSection({ calculationRef, available }: { calculationRef: stri
                     <>
                         <EffectiveSettingsSummary settings={section?.effectiveSettings ?? null} />
                         {rows?.length ? (
-                            <TableScroll label="Parsed execution parameters">
-                                <table className="data-table" aria-label="Parsed execution parameters">
-                                    <thead><tr><th scope="col">Key</th><th scope="col">Value</th><th scope="col">Statement</th></tr></thead>
-                                    <tbody>
-                                        {rows.map((row, index) => {
-                                            const statement = parameterStatement(row)
-                                            return (
-                                                <tr key={`param-${index}`}>
-                                                    {/* Only a key TCKDB recognised (`canonical_key`, its own vocabulary) is
-                                                        printed. `raw_key`, `raw_value`, `section` and `unit` are strings the
-                                                        producer wrote (house rule). The statement
-                                                        is a closed label from the row's source, artifact and statement kind. */}
-                                                    <td data-label="Key">{row.canonical_key ?? "unrecognised parameter"}</td>
-                                                    <td data-label="Value">{row.canonical_key ? parameterValueText(row.canonical_key, row.canonical_value, publicParameterValue) : "not shown"}</td>
-                                                    <td data-label="Statement">
-                                                        <span
-                                                            className={`settings-state settings-state--${statement.pillClass}`}
-                                                            data-parameter-statement={statement.kind}
-                                                        >
-                                                            {statement.label}
-                                                        </span>
-                                                    </td>
-                                                </tr>
-                                            )
-                                        })}
-                                    </tbody>
-                                </table>
-                            </TableScroll>
+                            <RecordTable<ParameterRow>
+                                rows={rows.map((row, index) => ({ row, index }))}
+                                columns={PARAMETER_COLUMNS}
+                                rowId={(item) => `parsed-parameter-${item.index}`}
+                                caption="Parsed execution parameters"
+                                label="Parsed execution parameters table"
+                                tableId="param"
+                                facets={PARAMETER_FACETS}
+                                complete
+                                nameOf={(item) => item.row.canonical_key ?? "unrecognised parameter"}
+                                listHeading={3}
+                            />
                         ) : <p className="empty-projection">The archive returned no parameter rows.</p>}
                     </>
                 )
@@ -1493,54 +1504,65 @@ function ParametersSection({ calculationRef, available }: { calculationRef: stri
     )
 }
 
+const CONSTRAINT_COLUMNS = [
+    nameColumn<CalculationConstraint>("Kind", (row) => statusLabel(row.constraint_kind)),
+    numberColumn<CalculationConstraint>("Atoms", (row) => row.atom_indices.join(", "), { filter: false }),
+    numberColumn<CalculationConstraint>("Target value", (row) => row.target_value ?? "not recorded", { id: "target-value", filter: false }),
+]
+
 function ConstraintsSection({ calculationRef, available, applicable }: { calculationRef: string; available: boolean; applicable: boolean }) {
     const [state, open] = useSection<CalculationConstraint[] | null>(calculationRef, "constraints")
     return (
         <LazySection id="section-constraints" heading="Constraints" available={available} applicable={applicable} state={state} onOpen={open}>
             {(rows) => (rows?.length ? (
-                <TableScroll label="Calculation constraints">
-                    <table className="data-table" aria-label="Calculation constraints">
-                        <thead><tr><th scope="col">Kind</th><th scope="col">Atoms</th><th scope="col">Target value</th></tr></thead>
-                        <tbody>
-                            {rows.map((row) => (
-                                <tr key={`constraint-${row.constraint_index}`}>
-                                    <td data-label="Kind">{statusLabel(row.constraint_kind)}</td>
-                                    <td data-label="Atoms" className="num">{row.atom_indices.join(", ")}</td>
-                                    <td data-label="Target value" className="num">{row.target_value ?? "not recorded"}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<CalculationConstraint>
+                    rows={rows}
+                    columns={CONSTRAINT_COLUMNS}
+                    rowId={(row) => `constraint-${row.constraint_index}`}
+                    caption="Calculation constraints"
+                    label="Calculation constraints table"
+                    nameOf={(row) => `constraint ${row.constraint_index + 1}`}
+                    listHeading={3}
+                />
             ) : <p className="empty-projection">The archive returned no constraint rows.</p>)}
         </LazySection>
     )
 }
+
+const MODE_COLUMNS = [
+    nameColumn<CalculationFreqMode>("Mode", (row) => row.mode_index),
+    numberColumn<CalculationFreqMode>("Frequency", (row) => row.frequency_cm1, { unit: "cm⁻¹", filter: false }),
+    wordsColumn<CalculationFreqMode>("Imaginary", (row) => boolLabel(row.is_imaginary)),
+]
 
 function FreqModesSection({ calculationRef, available, applicable }: { calculationRef: string; available: boolean; applicable: boolean }) {
     const [state, open] = useSection<CalculationFreqMode[] | null>(calculationRef, "freq_modes")
     return (
         <LazySection id="section-vibrational-modes" heading="Vibrational modes" available={available} applicable={applicable} state={state} onOpen={open}>
             {(rows) => (rows?.length ? (
-                <TableScroll label="Vibrational modes">
-                    <table className="data-table" aria-label="Vibrational modes">
-                        {/* `.t-preserve-case` keeps these symbols and units in their own case. */}
-                        <thead><tr><th scope="col">Mode</th><th className="t-preserve-case" scope="col">Frequency (cm⁻¹)</th><th scope="col">Imaginary</th></tr></thead>
-                        <tbody>
-                            {rows.map((row) => (
-                                <tr key={`mode-${row.mode_index}`}>
-                                    <td data-label="Mode" className="num">{row.mode_index}</td>
-                                    <td data-label="Frequency (cm⁻¹)" className="num">{row.frequency_cm1}</td>
-                                    <td data-label="Imaginary">{boolLabel(row.is_imaginary)}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<CalculationFreqMode>
+                    rows={rows}
+                    columns={MODE_COLUMNS}
+                    rowId={(row) => `mode-${row.mode_index}`}
+                    caption="Vibrational modes"
+                    label="Vibrational modes table"
+                    nameOf={(row) => `mode ${row.mode_index}`}
+                    listHeading={3}
+                />
             ) : <p className="empty-projection">The archive returned no mode rows.</p>)}
         </LazySection>
     )
 }
+
+type ProjectionMode = NonNullable<CalculationImaginaryModeProjection["modes"]>[number]
+
+const PROJECTION_COLUMNS = [
+    nameColumn<ProjectionMode>("Mode", (mode) => mode.mode_index),
+    numberColumn<ProjectionMode>("Frequency", (mode) => mode.frequency_cm1, { unit: "cm⁻¹", filter: false }),
+    wordsColumn<ProjectionMode>("Declared", (mode) => (mode.declared_disposition ? statusLabel(mode.declared_disposition) : "not recorded")),
+    wordsColumn<ProjectionMode>("Determination", (mode) => (mode.determination ? statusLabel(mode.determination) : "not determined")),
+    wordsColumn<ProjectionMode>("Agreement", (mode) => statusLabel(mode.agreement)),
+]
 
 function ImaginaryModeProjectionsSection({ calculationRef, hessianAvailable, applicable }: { calculationRef: string; hessianAvailable: boolean; applicable: boolean }) {
     const [state, open] = useSection<CalculationImaginaryModeProjection | null>(calculationRef, "imaginary_mode_projections")
@@ -1557,33 +1579,15 @@ function ImaginaryModeProjectionsSection({ calculationRef, hessianAvailable, app
                             ["Linear molecule", boolLabel(projection.is_linear)],
                         ]} />
                         {modes.length > 0 && (
-                            <TableScroll label="Imaginary mode projections">
-                                <table className="data-table" aria-label="Imaginary mode projections">
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">Mode</th>
-                                            {/* Same "cm-1" defect the Vibrational-modes table
-                                                above fixes -- .t-preserve-case keeps it out of
-                                                .data-table th's uppercase transform. */}
-                                            <th className="t-preserve-case" scope="col">Frequency (cm⁻¹)</th>
-                                            <th scope="col">Declared</th>
-                                            <th scope="col">Determination</th>
-                                            <th scope="col">Agreement</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {modes.map((mode) => (
-                                            <tr key={`imag-${mode.mode_index}`}>
-                                                <td data-label="Mode" className="num">{mode.mode_index}</td>
-                                                <td data-label="Frequency (cm⁻¹)" className="num">{mode.frequency_cm1}</td>
-                                                <td data-label="Declared">{mode.declared_disposition ? statusLabel(mode.declared_disposition) : "not recorded"}</td>
-                                                <td data-label="Determination">{mode.determination ? statusLabel(mode.determination) : "not determined"}</td>
-                                                <td data-label="Agreement">{statusLabel(mode.agreement)}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </TableScroll>
+                            <RecordTable<ProjectionMode>
+                                rows={modes}
+                                columns={PROJECTION_COLUMNS}
+                                rowId={(mode) => `imaginary-mode-${mode.mode_index}`}
+                                caption="Imaginary mode projections"
+                                label="Imaginary mode projections table"
+                                nameOf={(mode) => `mode ${mode.mode_index}`}
+                                listHeading={4}
+                            />
                         )}
                     </>
                 )
@@ -1592,43 +1596,33 @@ function ImaginaryModeProjectionsSection({ calculationRef, hessianAvailable, app
     )
 }
 
+type ArtifactRow = { row: CalculationArtifact; index: number }
+
+// The sha256 is the artifact's identity: the storage URI (`uri`) is not a downloadable link, so this is the one stable
+// handle for the bytes a row describes.
+const ARTIFACT_COLUMNS = [
+    nameColumn<ArtifactRow>("Kind", (item) => statusLabel(item.row.kind)),
+    numberColumn<ArtifactRow>("Size", (item) => `${item.row.bytes.toLocaleString()} bytes`, { filter: false }),
+    wordsColumn<ArtifactRow>("SHA-256", (item) => <code className="data">{item.row.sha256}</code>, { id: "sha256" }),
+    wordsColumn<ArtifactRow>("File", (item) => (
+        <ArtifactDownloadButton sha256={item.row.sha256} artifactRef={item.row.artifact_ref} filename={item.row.filename} kind={item.row.kind} />
+    )),
+]
+
 function ArtifactsSection({ calculationRef, available }: { calculationRef: string; available: boolean }) {
     const [state, open] = useSection<CalculationArtifact[] | null>(calculationRef, "artifacts")
     return (
         <LazySection id="section-artifacts" heading="Artifacts" available={available} state={state} onOpen={open}>
             {(rows) => (rows?.length ? (
-                <TableScroll label="Calculation artifacts">
-                    <table className="data-table" aria-label="Calculation artifacts">
-                        <thead>
-                            <tr>
-                                <th scope="col">Kind</th>
-                                <th scope="col">Size</th>
-                                <th scope="col">SHA-256</th>
-                                <th scope="col">File</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {rows.map((row, index) => (
-                                <tr key={`artifact-${index}`}>
-                                    <td data-label="Kind">{statusLabel(row.kind)}</td>
-                                    <td data-label="Size" className="num">{row.bytes.toLocaleString()} bytes</td>
-                                    {/* The sha256 is the artifact's identity — the storage URI (row.uri)
-                                        is not a downloadable link, so this is the one stable handle for
-                                        the bytes this row describes. */}
-                                    <td data-label="SHA-256"><code className="data">{row.sha256}</code></td>
-                                    <td data-label="File">
-                                        <ArtifactDownloadButton
-                                            sha256={row.sha256}
-                                            artifactRef={row.artifact_ref}
-                                            filename={row.filename}
-                                            kind={row.kind}
-                                        />
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<ArtifactRow>
+                    rows={rows.map((row, index) => ({ row, index }))}
+                    columns={ARTIFACT_COLUMNS}
+                    rowId={(item) => `artifact-${item.index}`}
+                    caption="Calculation artifacts"
+                    label="Calculation artifacts table"
+                    nameOf={(item) => `artifact ${item.index + 1}`}
+                    listHeading={3}
+                />
             ) : <p className="empty-projection">The archive returned no artifact rows.</p>)}
         </LazySection>
     )

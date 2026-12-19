@@ -2001,7 +2001,7 @@ describe("CalculationDetailPage", () => {
         // assertion cannot see this -- the DOM text stays correctly-cased;
         // only the COMPUTED style differs -- so this asserts
         // `getComputedStyle`, per `vite.config.ts`'s `test.css: true`.
-        it("computed text-transform is none on the Vibrational-modes table's 'Frequency (cm⁻¹)' header", async () => {
+        it("computed text-transform is none on the unit of the Vibrational-modes table's 'Frequency (cm⁻¹)' header", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json({ record: mockRecord() })))
             page()
             await findLoaded("Frequency")
@@ -2009,10 +2009,12 @@ describe("CalculationDetailPage", () => {
             fireEvent.click(screen.getByText("Vibrational modes"))
             const vibTable = await screen.findByRole("table", { name: "Vibrational modes" })
             expect(getComputedStyle(within(vibTable).getByRole("columnheader", { name: "Mode" })).textTransform).not.toBe("none")
-            expect(getComputedStyle(within(vibTable).getByRole("columnheader", { name: "Frequency (cm⁻¹)" })).textTransform).toBe("none")
+            const unit = within(vibTable).getByRole("columnheader", { name: /^Frequency/ }).querySelector(".entry-numbers-unit")
+            expect(unit).toHaveTextContent("(cm⁻¹)")
+            expect(getComputedStyle(unit as Element).textTransform).toBe("none")
         })
 
-        it("computed text-transform is none on the Imaginary-mode-projections table's 'Frequency (cm⁻¹)' header", async () => {
+        it("computed text-transform is none on the unit of the Imaginary-mode-projections table's 'Frequency (cm⁻¹)' header", async () => {
             const record = mockRecord()
             server.use(http.get(ENDPOINT, () => HttpResponse.json({
                 record: {
@@ -2029,7 +2031,9 @@ describe("CalculationDetailPage", () => {
             fireEvent.click(screen.getByText("Imaginary-mode projections"))
             const section = screen.getByText("Imaginary-mode projections").closest("details") as HTMLElement
             const projTable = await within(section).findByRole("table", { name: "Imaginary mode projections" })
-            expect(getComputedStyle(within(projTable).getByRole("columnheader", { name: "Frequency (cm⁻¹)" })).textTransform).toBe("none")
+            const unit = within(projTable).getByRole("columnheader", { name: /^Frequency/ }).querySelector(".entry-numbers-unit")
+            expect(unit).toHaveTextContent("(cm⁻¹)")
+            expect(getComputedStyle(unit as Element).textTransform).toBe("none")
         })
     })
 })

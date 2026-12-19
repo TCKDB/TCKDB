@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw"
+import { cellsUnder } from "../test/tableCells"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -21,9 +22,9 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
-function page(ref = NETWORK_REF) {
+function page(ref = NETWORK_REF, suffix = "") {
     return render(
-        <MemoryRouter initialEntries={[`/networks/${ref}`]}>
+        <MemoryRouter initialEntries={[`/networks/${ref}${suffix}`]}>
             <Routes>
                 <Route path="/networks/:networkRef" element={<NetworkEntryPage />} />
             </Routes>
@@ -364,9 +365,9 @@ describe("NetworkEntryPage -- channel_key never reaches the DOM", () => {
         handleEverything()
         const { container } = page()
         await screen.findByRole("heading", { name: "Pressure-dependent network" })
-        const channelCells = Array.from(container.querySelectorAll('td[data-label="Channel"]'))
+        const channelCells = cellsUnder(screen.getByRole("table", { name: "Channels in this network" }), "Channel")
         expect(channelCells.length).toBeGreaterThan(0)
-        expect(channelCells.every((cell) => /^\d+$/.test(cell.textContent ?? ""))).toBe(true)
+        expect(channelCells.every((cell) => /^Channel \d+$/.test(cell ?? ""))).toBe(true)
         expect(container.innerHTML).not.toContain("channel_1")
     })
 })
@@ -668,7 +669,7 @@ describe("NetworkEntryPage -- barrier table numbering", () => {
         })
         page()
         const table = await screen.findByRole("table", { name: "Solve-internal channel barriers" })
-        expect(table.querySelector('td[data-label="Channel"]')!.textContent).toBe("2")
+        expect(cellsUnder(table, "Channel")).toEqual(["2"])
     })
 })
 
@@ -1004,7 +1005,7 @@ describe("NetworkEntryPage -- which solve the energies came from, and the order 
         page()
         expect(await screen.findByText(/Rows are listed from the lowest relative energy to the highest/)).toBeInTheDocument()
         const table = screen.getByRole("table", { name: "Solve-internal state energies" })
-        const cells = Array.from(table.querySelectorAll('td[data-label="Relative energy"]')).map((cell) => cell.textContent)
+        const cells = cellsUnder(table, "Relative energy")
         // Served highest first; shown lowest first.
         expect(cells[0]).toMatch(/^0\b/)
     })
@@ -1141,5 +1142,31 @@ describe("NetworkEntryPage deposit warnings", () => {
         page()
         await screen.findByRole("heading", { name: "Review" })
         expect(screen.queryByText("Deposit warnings")).toBeNull()
+    })
+})
+
+describe("NetworkEntryPage -- the channels can be filtered", () => {
+    const channel = (kind: string, from: string, to: string) => ({
+        channel_key: `k_${kind}`, kind, mechanism: "elementary", source_state_composition_hash: from, sink_state_composition_hash: to, has_kinetics: true, microreactions: [],
+    })
+    const twoKinds = { channels: [channel("isomerization", "hash_bim", "hash_well"), channel("association", "hash_well", "hash_bim")] }
+
+    it("filters the channels to one kind and keeps the numbers and ids a map link names", async () => {
+        const user = userEvent.setup()
+        handleEverything({ record: twoKinds })
+        page()
+        const table = await screen.findByRole("table", { name: "Channels in this network" })
+        expect(table).toHaveAttribute("id", "network-channels-table")
+        await user.click(screen.getAllByRole("button", { name: /^Kind/ }).filter((button) => !button.closest("table"))[1])
+        await user.click(screen.getByRole("checkbox", { name: /^association/ }))
+        expect(Array.from(table.querySelectorAll("tbody tr")).map((row) => row.id)).toEqual(["channel-row-1"])
+        expect(screen.getByText("Showing 1 of 2 records")).toBeInTheDocument()
+    })
+
+    it("a link to a channel row the filter hides clears the filter, and the row is there", async () => {
+        handleEverything({ record: twoKinds })
+        page(NETWORK_REF, "?chan.kind=association#channel-row-0")
+        await screen.findByRole("table", { name: "Channels in this network" })
+        await waitFor(() => expect(document.getElementById("channel-row-0")).not.toBeNull())
     })
 })

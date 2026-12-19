@@ -2,6 +2,8 @@ import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { cleanup, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { expectNoAxeViolations } from "../test/axe"
 import { MemoryRouter } from "react-router-dom"
 import MethodsIndexPage from "./MethodsIndexPage"
 import { auxCard, b3lypCard, def2tzvpCard, gfn2Card } from "../test/catalogueFixtures"
@@ -109,5 +111,81 @@ describe("MethodsIndexPage: the catalogue tables", () => {
         expect(await within(section).findByRole("alert")).toHaveTextContent("could not load this list")
         expect(await screen.findByText("The basis-set catalogue has no entries.")).toBeInTheDocument()
         expect(screen.getByRole("heading", { name: "Levels of theory" })).toBeInTheDocument()
+    })
+})
+
+describe("MethodsIndexPage: the catalogue tables can be sorted and filtered", () => {
+    const zero = () => gfn2Card({
+        catalogue_ref: "mcat_d3bj", key: "d3bj", keys: ["d3bj"], kind: "dispersion_correction", short_name: "D3(BJ)",
+        full_name: "Grimme D3 dispersion correction with Becke-Johnson damping", family: null,
+        usage: { level_usage_count: 0, calculation_usage_count: 0 },
+    })
+    function load() {
+        server.use(
+            ...baseHandlers(),
+            http.get("/api/v1/scientific/methods", () => HttpResponse.json({ ...ENVELOPE, records: [gfn2Card(), b3lypCard(), zero()] })),
+            http.get("/api/v1/scientific/basis-sets", () => HttpResponse.json({ ...ENVELOPE, records: [def2tzvpCard(), auxCard()] })),
+        )
+        return render(<MemoryRouter><MethodsIndexPage /></MemoryRouter>)
+    }
+    const names = (table: HTMLElement) => within(table).getAllByRole("link").map((link) => link.textContent)
+
+    it("sorts by family, then back to the server's order, and says the order is the reader's", async () => {
+        const user = userEvent.setup()
+        load()
+        const methods = await screen.findByRole("table", { name: "Method catalogue" })
+        const family = within(methods).getByRole("button", { name: "Family" })
+        await user.click(family)
+        expect(within(methods).getByRole("columnheader", { name: "Family" })).toHaveAttribute("aria-sort", "ascending")
+        // density functional, hybrid; dispersion correction; semiempirical
+        expect(names(methods)).toEqual(["B3LYP", "D3(BJ)", "GFN2-xTB"])
+        expect(screen.getAllByText(/Sorted by you: Family, ascending\. This is not a recommendation\./).length).toBeGreaterThan(0)
+        await user.click(family)
+        expect(names(methods)).toEqual(["GFN2-xTB", "D3(BJ)", "B3LYP"])
+        await user.click(family)
+        expect(within(methods).getByRole("columnheader", { name: "Family" })).toHaveAttribute("aria-sort", "none")
+        expect(names(methods)).toEqual(["GFN2-xTB", "B3LYP", "D3(BJ)"])
+    })
+
+    it("sorts the use counts as numbers", async () => {
+        const user = userEvent.setup()
+        load()
+        const methods = await screen.findByRole("table", { name: "Method catalogue" })
+        const calculations = within(methods).getByRole("button", { name: "Calculations" })
+        await user.click(calculations)
+        expect(names(methods)).toEqual(["D3(BJ)", "GFN2-xTB", "B3LYP"])
+        await user.click(calculations)
+        expect(names(methods)).toEqual(["B3LYP", "GFN2-xTB", "D3(BJ)"])
+    })
+
+    it("sorts the basis-set catalogue on its own, leaving the method catalogue as it was", async () => {
+        const user = userEvent.setup()
+        load()
+        const basis = await screen.findByRole("table", { name: "Basis-set catalogue" })
+        await user.click(within(basis).getByRole("button", { name: "Levels" }))
+        expect(names(basis)).toEqual(["aug-cc-pVTZ/C", "def2-TZVP"])
+        expect(names(screen.getByRole("table", { name: "Method catalogue" }))).toEqual(["GFN2-xTB", "B3LYP", "D3(BJ)"])
+    })
+
+    it("keeps only the entries in use when asked, and says how many are left", async () => {
+        const user = userEvent.setup()
+        const { container } = load()
+        const methods = await screen.findByRole("table", { name: "Method catalogue" })
+        await user.click(screen.getAllByRole("button", { name: /^Use/ })[0])
+        await user.click(screen.getByRole("checkbox", { name: /^in use/ }))
+        expect(names(methods)).toEqual(["GFN2-xTB", "B3LYP"])
+        expect(screen.getByText("Showing 2 of 3 records")).toBeInTheDocument()
+        await expectNoAxeViolations(container)
+        await user.click(screen.getByRole("button", { name: /Remove filter Use: in use/ }))
+        expect(names(methods)).toEqual(["GFN2-xTB", "B3LYP", "D3(BJ)"])
+    })
+
+    it("filters by family", async () => {
+        const user = userEvent.setup()
+        load()
+        const methods = await screen.findByRole("table", { name: "Method catalogue" })
+        await user.click(screen.getAllByRole("button", { name: /^Family/ })[0])
+        await user.click(screen.getByRole("checkbox", { name: /^semiempirical/ }))
+        expect(names(methods)).toEqual(["GFN2-xTB"])
     })
 })
