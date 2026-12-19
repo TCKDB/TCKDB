@@ -22,6 +22,14 @@ export function announce(next: string) {
     }, 50)
 }
 
+/** Test support: drops a pending announcement and empties the region, so one test's message cannot reach the next. */
+export function resetAnnouncer() {
+    if (pendingTimer !== null) clearTimeout(pendingTimer)
+    pendingTimer = null
+    message = ""
+    emit()
+}
+
 function subscribe(listener: Listener) {
     listeners.add(listener)
     return () => { listeners.delete(listener) }

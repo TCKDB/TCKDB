@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { IdentifierSearch } from "./IdentifierSearch"
 import { Announcer } from "./Announcer"
-import { announce } from "../hooks/useAnnounce"
+import { forbidRequests } from "../test/forbidRequests"
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
@@ -311,12 +311,12 @@ describe("SMILES/InChI search routes through structure-search (chemical identity
 
     it("leaves a no-match result to the existing status message, with no second announcement", async () => {
         server.use(http.get("/api/v1/scientific/species/structure-search", () => HttpResponse.json({ records: [] })))
-        announce("")
-        await new Promise((resolve) => setTimeout(resolve, 100))
-        const user = userEvent.setup(); page()
+        // The announcer sets its message on a short timer; fake that timer so it can be flushed instead of waited for.
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true })
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime }); page()
         await searchSpecies(user, "smiles:CCO")
         expect(await screen.findByRole("status")).toHaveTextContent(/No exact SMILES record was found/)
-        await new Promise((resolve) => setTimeout(resolve, 150))
+        act(() => { vi.runOnlyPendingTimers() })
         expect(document.querySelector(".announcer")).toBeEmptyDOMElement()
     })
 
@@ -348,21 +348,36 @@ describe("species mode no longer auto-searches reactions -- a cross-link replace
         multiplicity: 1,
     }
 
-    it("never calls the reactions/browse endpoint for a species search, structure or formula", async () => {
+    it.each([
+        {
+            kind: "structure",
+            text: "smiles:NN",
+            endpoint: "/api/v1/scientific/species/structure-search",
+            body: { records: [nn] },
+            link: /^NN/,
+        },
+        {
+            kind: "formula",
+            text: "CH3",
+            endpoint: "/api/v1/scientific/species/search",
+            body: { records: [methylRadical] },
+            link: /^\[CH3\] charge/,
+        },
+    ])("never calls the reactions/browse endpoint for a species search by $kind", async ({ text, endpoint, body, link }) => {
         server.use(
-            http.get("/api/v1/scientific/species/structure-search", () => HttpResponse.json({ records: [nn] })),
-            // Registered and would fail the test (`onUnhandledRequest: "error"`
-            // is NOT set for a handler that exists -- but any actual request
-            // here would prove the exact regression this test guards against).
-            http.get("/api/v1/scientific/reactions/browse", () => {
-                throw new Error("species mode must never call reactions/browse automatically")
-            }),
+            http.get(endpoint, () => HttpResponse.json(body)),
+            // A normal answer, so a request that did happen could not fail the test by accident.
+            reactionsBrowseHandler().handler,
         )
+        const reactionRequests = forbidRequests(server, "/api/v1/scientific/reactions/browse")
         const user = userEvent.setup(); page()
-        await searchSpecies(user, "smiles:NN")
+        await searchSpecies(user, text)
 
-        await screen.findByRole("link", { name: /^NN/ })
+        await screen.findByRole("link", { name: link })
+        // Let any request the result handler started reach the network before looking.
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
         expect(screen.queryByRole("region", { name: "Reactions found" })).not.toBeInTheDocument()
+        expect(reactionRequests).toEqual([])
     })
 
     it("offers a cross-link into reaction mode for a structure match, which switches mode and runs the search", async () => {
@@ -642,27 +657,29 @@ describe("reaction mode: a reverse match is labelled on the row itself, the same
 
 describe("reaction mode: a malformed equation is a parse failure, distinct from an empty result", () => {
     it("rejects two arrows without ever calling the archive", async () => {
-        server.use(http.get("/api/v1/scientific/reactions/browse", () => {
-            throw new Error("a parse failure must never reach the network")
-        }))
+        server.use(reactionsBrowseHandler().handler)
+        const archiveRequests = forbidRequests(server, "/api/v1/scientific/reactions/browse")
         const user = userEvent.setup(); page()
         await searchReactions(user, "NN => N => [H]")
 
         const message = await screen.findByText(/more than one reaction arrow/i)
         expect(message).toBeVisible()
         expect(screen.queryByText(/No reaction in this archive/)).not.toBeInTheDocument()
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+        expect(archiveRequests).toEqual([])
     })
 
     it("rejects a bare arrow with nothing on either side, without ever calling the archive", async () => {
-        server.use(http.get("/api/v1/scientific/reactions/browse", () => {
-            throw new Error("a parse failure must never reach the network")
-        }))
+        server.use(reactionsBrowseHandler().handler)
+        const archiveRequests = forbidRequests(server, "/api/v1/scientific/reactions/browse")
         const user = userEvent.setup(); page()
         await searchReactions(user, " <> ")
 
         const message = await screen.findByText(/at least one side/i)
         expect(message).toBeVisible()
         expect(screen.queryByText(/No reaction in this archive/)).not.toBeInTheDocument()
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+        expect(archiveRequests).toEqual([])
     })
 })
 
