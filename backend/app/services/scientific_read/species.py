@@ -110,6 +110,12 @@ from app.services.scientific_read.internal_ids import (
     filter_internal_ids_from_resolved,
 )
 from app.services.scientific_read.keyset import Page, Paging
+from app.services.scientific_read.record_energy_levels import (
+    capped_levels,
+    listed_record_ids,
+    statmech_energy_lot_ids,
+    thermo_energy_lot_ids,
+)
 from app.services.scientific_read.species_identity import (
     public_electronic_state_label,
     public_term_symbol,
@@ -1811,6 +1817,22 @@ def _listed_conformer_groups(session: Session, entry_ids: list[int]) -> _ListedC
     return _ListedConformerGroups(refs, omitted)
 
 
+def _visible_record_ids(
+    session: Session, model: Any, record_type: SubmissionRecordType, entry_ids: list[int]
+) -> dict[int, list[int]]:
+    """``{species entry id: ids of its ``model`` records the read profile's floor leaves visible}``, one statement."""
+    by_entry: dict[int, list[int]] = {}
+    for entry_id, record_id in session.execute(
+        _within_review_floor(
+            select(model.species_entry_id, model.id).where(model.species_entry_id.in_(entry_ids)).order_by(model.id),
+            model,
+            record_type,
+        )
+    ).all():
+        by_entry.setdefault(entry_id, []).append(record_id)
+    return by_entry
+
+
 def _compute_availability(
     session: Session, entries: list[SpeciesEntry], conformer_groups: _ListedConformerGroups
 ) -> dict[int, SpeciesEntryAvailability]:
@@ -1819,24 +1841,10 @@ def _compute_availability(
         return {}
     entry_ids = [e.id for e in entries]
 
-    thermo_ids = set(
-        session.scalars(
-            _within_review_floor(
-                select(Thermo.species_entry_id).where(Thermo.species_entry_id.in_(entry_ids)),
-                Thermo,
-                SubmissionRecordType.thermo,
-            )
-        ).all()
-    )
-    statmech_ids = set(
-        session.scalars(
-            _within_review_floor(
-                select(Statmech.species_entry_id).where(Statmech.species_entry_id.in_(entry_ids)),
-                Statmech,
-                SubmissionRecordType.statmech,
-            )
-        ).all()
-    )
+    # The visible records of each entry, not only whether it has any: the counts and the energy levels follow the same
+    # floor as the flags, which are the counts being non-zero.
+    thermo_by_entry = _visible_record_ids(session, Thermo, SubmissionRecordType.thermo, entry_ids)
+    statmech_by_entry = _visible_record_ids(session, Statmech, SubmissionRecordType.statmech, entry_ids)
     transport_ids = set(
         session.scalars(
             _within_review_floor(
@@ -1858,13 +1866,34 @@ def _compute_availability(
     ).all():
         calc_counts[entry_id] = count
 
+    # The levels follow the list each entry's own page opens on, which is narrower than the counts: it also leaves out
+    # what the default status filter hides. The withdrawal rule is already in the floor these ids come from.
+    thermo_listed = listed_record_ids(session, SubmissionRecordType.thermo, thermo_by_entry)
+    statmech_listed = listed_record_ids(session, SubmissionRecordType.statmech, statmech_by_entry)
+    thermo_lots = thermo_energy_lot_ids(session, {i for ids in thermo_listed.values() for i in ids})
+    statmech_lots = statmech_energy_lot_ids(session, {i for ids in statmech_listed.values() for i in ids})
+    levels = capped_levels(
+        session,
+        {
+            e.id: [
+                *(thermo_lots.get(i) for i in thermo_listed.get(e.id, [])),
+                *(statmech_lots.get(i) for i in statmech_listed.get(e.id, [])),
+            ]
+            for e in entries
+        },
+    )
+
     return {
         e.id: SpeciesEntryAvailability(
-            has_thermo=e.id in thermo_ids,
-            has_statmech=e.id in statmech_ids,
+            has_thermo=bool(thermo_by_entry.get(e.id)),
+            has_statmech=bool(statmech_by_entry.get(e.id)),
             has_transport=e.id in transport_ids,
             has_conformers=bool(conformer_groups.refs.get(e.id)),
             calculation_count=calc_counts.get(e.id, 0),
+            thermo_count=len(thermo_by_entry.get(e.id, [])),
+            statmech_count=len(statmech_by_entry.get(e.id, [])),
+            energy_levels=levels[e.id][0],
+            energy_levels_more=levels[e.id][1],
         )
         for e in entries
     }

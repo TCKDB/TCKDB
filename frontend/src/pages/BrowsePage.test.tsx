@@ -1389,7 +1389,7 @@ describe("browse page: the 'reaction' kind, end to end", () => {
         // dropdown's `display_name`, which only labels the FILTER select.
         expect(within(first).getByText("R Addition MultipleBond")).toBeVisible()
         expect(within(first).getByText("not reviewed")).toBeVisible()
-        expect(within(first).getByText("has kinetics")).toBeVisible()
+        expect(within(first).getByText("1 kinetics")).toBeVisible()
         expect(within(first).getByText("has transition state")).toBeVisible()
 
         expect(within(second).queryByText("rxn_two")).not.toBeInTheDocument()
@@ -1402,7 +1402,7 @@ describe("browse page: the 'reaction' kind, end to end", () => {
 
         // The second row must NOT show the first row's values.
         expect(within(second).queryByText("R Addition MultipleBond")).not.toBeInTheDocument()
-        expect(within(second).queryByText("has kinetics")).not.toBeInTheDocument()
+        expect(within(second).queryByText("1 kinetics")).not.toBeInTheDocument()
     })
 
     it("each row links to its OWN /reaction-entries/:ref -- not the first row's ref repeated on the second", async () => {

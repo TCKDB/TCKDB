@@ -41,6 +41,12 @@ POPULATION_KEYS = frozenset(
         "ids",
         # The transition-state and reaction counts and flags follow the floor like the species-side ones.
         "kinetics_count",
+        # An entry's record counts and energy levels are previews of its product lists, so they follow the floor too
+        # (pinned against the plain counts by tests/services/scientific_read/test_browse_record_counts.py).
+        "thermo_count",
+        "statmech_count",
+        "energy_levels",
+        "energy_levels_more",
         "has_transition_state",
         "has_path_search",
         "has_atom_map",

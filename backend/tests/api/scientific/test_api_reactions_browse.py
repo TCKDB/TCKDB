@@ -664,3 +664,35 @@ def test_max_allowed_reactant_smiles_count_is_accepted(client, db_session):
     at_cap = [f"ATCAP{i}" for i in range(MAX_PARTICIPANTS_PER_REACTION)]
     resp = client.get(_browse_url_multi(reactant_smiles=at_cap))
     assert resp.status_code == 200
+
+
+def test_a_reaction_row_names_the_energy_level_its_kinetics_cites(client, db_session):
+    """The wire shape: the row lists the level of the kinetics' energy single point under the exploratory profile."""
+    from app.db.models.common import CalculationType, KineticsCalculationRole
+    from app.db.models.kinetics import KineticsSourceCalculation
+    from tests.services.scientific_read._factories import (
+        make_calculation,
+        make_lot,
+        make_transition_state_entry,
+        stamp_not_reviewed,
+        unbacked,
+    )
+
+    entry = _entry(db_session)
+    kinetics = unbacked(make_kinetics)(db_session, reaction_entry=entry)
+    ts_entry = make_transition_state_entry(db_session, transition_state=make_transition_state(db_session, reaction_entry=entry))
+    lot = make_lot(db_session, method="rx-wire-method", basis="rx-wire-basis")
+    sp = make_calculation(db_session, type=CalculationType.sp, transition_state_entry_id=ts_entry.id, lot_id=lot.id)
+    db_session.add(KineticsSourceCalculation(kinetics_id=kinetics.id, calculation_id=sp.id, role=KineticsCalculationRole.ts_energy))
+    # A record with no review row is reference tier and not listed; a not-reviewed one is.
+    stamp_not_reviewed(db_session, SubmissionRecordType.kinetics, kinetics.id)
+    db_session.flush()
+
+    body = client.get(_browse_url(profile="exploratory", limit=200)).json()
+    exploratory = next(r for r in body["records"] if r["reaction_entry_ref"] == entry.public_ref)["availability"]
+    assert exploratory["kinetics_count"] == 1 and exploratory["energy_levels_more"] == 0
+    (level,) = exploratory["energy_levels"]
+    assert (level["method"], level["basis"], level["level_of_theory_ref"]) == ("rx-wire-method", "rx-wire-basis", lot.public_ref)
+    # Under curated the not-reviewed kinetics is withheld, so the entry has nothing left to list.
+    curated = client.get(_browse_url(profile="curated", limit=200)).json()
+    assert entry.public_ref not in {r["reaction_entry_ref"] for r in curated["records"]}

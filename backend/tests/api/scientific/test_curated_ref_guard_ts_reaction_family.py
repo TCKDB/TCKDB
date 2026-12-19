@@ -402,6 +402,9 @@ def test_reaction_availability_follows_the_floor(client, db_session, login_as):
     assert exploratory["has_kinetics"] and exploratory["has_transition_state"] and exploratory["has_path_search"]
     curated = availability("curated")
     assert curated["kinetics_count"] == 0
+    # The levels follow the records they come from: under curated a hidden kinetics names none.
+    assert curated["energy_levels"] == [] and curated["energy_levels_more"] == 0
+    assert exploratory["kinetics_count"] > 0 and isinstance(exploratory["energy_levels"], list)
     assert not (curated["has_kinetics"] or curated["has_transition_state"] or curated["has_path_search"])
 
 

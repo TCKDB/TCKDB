@@ -132,6 +132,19 @@
     overflow-wrap: anywhere;
 }
 
+/* One level moves to the next line whole when it does not fit; a level wider than the line breaks inside it. */
+.browse-entry-level {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+/* A dot after the counts sets the levels apart ("2 thermo · 1 statmech · energy ..."). It ends the counts, so when the
+   levels wrap to their own line the dot stays at the end of the first line instead of opening the second. */
+.browse-entry-records:has(+ .browse-entry-levels)::after {
+    content: " ·";
+}
+
 .browse-filter-note {
     color: var(--muted);
 }
@@ -510,6 +523,15 @@ span.browse-row-title {
 
 .browse-entry-kind-pill a {
     color: var(--accent-700);
+}
+
+/* What an entry holds: how many records of each kind and the energy levels they stand at. Plain muted text beside the
+   pills; it wraps with the chip, and a long level name breaks rather than widening the row on a narrow screen. */
+.browse-entry-records,
+.browse-entry-levels {
+    color: var(--muted);
+    font: var(--type-note-font);
+    overflow-wrap: anywhere;
 }
 
 /* TS row only: the evidence text and the ref code share one row. Flex

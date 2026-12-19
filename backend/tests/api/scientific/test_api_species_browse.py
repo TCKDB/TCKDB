@@ -461,6 +461,10 @@ def test_record_envelope_matches_search_shape(client, db_session):
         "has_transport",
         "has_conformers",
         "calculation_count",
+        "thermo_count",
+        "statmech_count",
+        "energy_levels",
+        "energy_levels_more",
     }
     assert set(entry_record["review"].keys()) == {
         "status",
@@ -598,3 +602,43 @@ def test_get_structure_filter_absent_by_default(client, db_session):
     assert species.public_ref in refs
     assert "query_smiles" not in resp.json()["request"]["filter"]
     assert "query_smarts" not in resp.json()["request"]["filter"]
+
+
+def test_an_entry_row_carries_its_record_counts_and_energy_levels(client, db_session):
+    """The wire shape: each entry's availability counts its thermo and statmech and lists the levels they stand at."""
+    from app.db.models.common import CalculationType, StatmechCalculationRole, ThermoCalculationRole
+    from app.db.models.common import SubmissionRecordType as R
+    from tests.services.scientific_read._factories import (
+        attach_statmech_source_calculation,
+        attach_thermo_source_calculation,
+        make_calculation,
+        make_lot,
+        make_statmech,
+        make_thermo_scalar,
+        stamp_not_reviewed,
+    )
+
+    species = make_species(db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("APICNT"))
+    entry = make_species_entry(db_session, species)
+    lot = make_lot(db_session, method="wire-method", basis="wire-basis")
+    thermo = make_thermo_scalar(db_session, species_entry=entry, backed=False)
+    sp = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id, lot_id=lot.id)
+    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=sp, role=ThermoCalculationRole.sp)
+    statmech = make_statmech(db_session, species_entry=entry, backed=False)
+    opt = make_calculation(db_session, type=CalculationType.opt, species_entry_id=entry.id, lot_id=lot.id)
+    attach_statmech_source_calculation(db_session, statmech=statmech, calculation=opt, role=StatmechCalculationRole.opt)
+    sm_sp = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id, lot_id=lot.id)
+    attach_statmech_source_calculation(db_session, statmech=statmech, calculation=sm_sp, role=StatmechCalculationRole.sp)
+    # The listing counts only records with calculations behind them; backing adds nothing where the links are already there.
+    stamp_not_reviewed(db_session, R.thermo, thermo.id)
+    stamp_not_reviewed(db_session, R.statmech, statmech.id)
+
+    resp = client.get(BROWSE, params={"limit": 200})
+
+    assert resp.status_code == 200, resp.text
+    (record,) = [r for r in resp.json()["records"] if r["species_ref"] == species.public_ref]
+    availability = record["entries"][0]["availability"]
+    assert (availability["thermo_count"], availability["statmech_count"]) == (1, 1)
+    assert availability["energy_levels_more"] == 0
+    (level,) = availability["energy_levels"]
+    assert (level["method"], level["basis"], level["level_of_theory_ref"]) == ("wire-method", "wire-basis", lot.public_ref)

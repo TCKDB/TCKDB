@@ -705,6 +705,9 @@ const reactionAvailabilitySchema = z.object({
     has_path_search: z.boolean().optional(),
     has_atom_map: z.boolean().optional(),
     kinetics_count: z.number().optional(),
+    // The distinct energy levels of the entry's kinetics (at most three, then a count of the rest).
+    energy_levels: z.array(levelOfTheorySchema).optional(),
+    energy_levels_more: z.number().optional(),
 }).passthrough()
 
 export const reactionBrowseRecordSchema = z.object({

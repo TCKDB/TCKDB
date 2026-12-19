@@ -202,6 +202,71 @@ describe("ReactionBrowseRow: has-kinetics / has-transition-state pills, read fro
     })
 })
 
+// The kinetics pill says how many records the entry holds when the server counts them, and the entry's energy levels
+// follow the pills. "no kinetics deposited" states an absence and stays as it is; levels never rank.
+describe("ReactionBrowseRow: kinetics count and energy levels", () => {
+    const withAvailability = (availability: Record<string, unknown>) =>
+        record({ availability: { has_kinetics: true, has_transition_state: true, ...availability } as ReactionBrowseRecord["availability"] })
+    const level = (ref: string, fields: Record<string, unknown>) => ({ level_of_theory_ref: ref, method: "m", basis: "b", ...fields })
+
+    it("counts the kinetics when there are some", () => {
+        renderRow(withAvailability({ kinetics_count: 2 }))
+        const row = document.querySelector(".reaction-browse-row") as HTMLElement
+        expect(within(row).getByText("2 kinetics")).toBeVisible()
+        expect(within(row).queryByText("has kinetics")).not.toBeInTheDocument()
+    })
+
+    it("falls back to 'has kinetics' when the server sends no count", () => {
+        renderRow(withAvailability({}))
+        expect(within(document.querySelector(".reaction-browse-row") as HTMLElement).getByText("has kinetics")).toBeVisible()
+    })
+
+    it("leaves 'no kinetics deposited' as the absence statement", () => {
+        renderRow(withAvailability({ has_kinetics: false, kinetics_count: 0 }))
+        const row = document.querySelector(".reaction-browse-row") as HTMLElement
+        expect(within(row).getByText("no kinetics deposited")).toBeVisible()
+        expect(row.textContent).not.toMatch(/0 kinetics/)
+    })
+
+    it("writes the energy levels in the catalogue spelling, with how many more there are", () => {
+        renderRow(withAvailability({
+            kinetics_count: 3,
+            energy_levels: [
+                level("lot_a", { method: "dlpno-ccsd(t)-f12", basis: "cc-pvtz-f12", method_name: "DLPNO-CCSD(T)-F12", basis_name: "cc-pVTZ-F12" }),
+                level("lot_b", { method: "wb97xd", basis: "def2tzvp", method_name: "ωB97X-D", basis_name: "def2-TZVP" }),
+            ],
+            energy_levels_more: 1,
+        }))
+        const row = document.querySelector(".reaction-browse-row") as HTMLElement
+        const levels = row.querySelector(".browse-entry-levels") as HTMLElement
+        expect(levels).toBeVisible()
+        expect(levels.textContent).toBe("energy DLPNO-CCSD(T)-F12/cc-pVTZ-F12, ωB97X-D/def2-TZVP and 1 more")
+        expect(Array.from(levels.querySelectorAll(".browse-entry-level")).map((n) => n.textContent)).toEqual([
+            "DLPNO-CCSD(T)-F12/cc-pVTZ-F12",
+            "ωB97X-D/def2-TZVP",
+        ])
+        expect(row.textContent).not.toMatch(/best|top|recommended|preferred/i)
+    })
+
+    it("shows no levels line when the entry has none", () => {
+        renderRow(withAvailability({ kinetics_count: 1, energy_levels: [], energy_levels_more: 0 }))
+        expect(document.querySelector(".browse-entry-levels")).toBeNull()
+    })
+
+    it("shows neither the count nor the levels on a reference row", () => {
+        render(
+            <MemoryRouter>
+                <ul>
+                    <ReactionBrowseRow record={withAvailability({ kinetics_count: 2, energy_levels: [level("lot_a", {})] })} reference />
+                </ul>
+            </MemoryRouter>,
+        )
+        const row = document.querySelector(".reaction-browse-row") as HTMLElement
+        expect(row.textContent).not.toMatch(/kinetics/)
+        expect(document.querySelector(".browse-entry-levels")).toBeNull()
+    })
+})
+
 // Ref + link target: the row's
 // TITLE links `/reactions/:reaction_ref` (the CHOOSER, where the reader
 // selects the relevant entry, as with species), never

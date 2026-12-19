@@ -1336,6 +1336,10 @@ _AVAILABILITY_FIELDS = {
     "has_transport",
     "has_conformers",
     "calculation_count",
+    "thermo_count",
+    "statmech_count",
+    "energy_levels",
+    "energy_levels_more",
 }
 
 #: RecordReviewBadge (app/schemas/reads/scientific_common.py) -- the one

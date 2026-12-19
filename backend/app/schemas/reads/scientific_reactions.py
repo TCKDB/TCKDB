@@ -28,6 +28,7 @@ from app.schemas.reads.scientific_common import (
     REFERENCE_ENTRIES_DESCRIPTION,
     REFERENCE_PAGINATION_DESCRIPTION,
     CursorToken,
+    LevelOfTheorySummary,
     OrderEcho,
     Pagination,
     ProfiledRequestEcho,
@@ -297,6 +298,12 @@ class ReactionAvailability(BaseModel):
     has_path_search: bool
     has_atom_map: bool = False
     kinetics_count: int
+    #: The distinct energy levels of theory of the entry's kinetics records (the ``levels.energy`` each record's own
+    #: read serves), at most ``ENERGY_LEVELS_SHOWN``, in name order. The order says nothing about which level is
+    #: better or more common. A record whose energy level cannot be derived adds none.
+    energy_levels: list[LevelOfTheorySummary] = Field(default_factory=list)
+    #: How many more distinct levels the entry holds than ``energy_levels`` lists.
+    energy_levels_more: int = 0
 
 
 class ReactionScientificRecord(BaseModel):
