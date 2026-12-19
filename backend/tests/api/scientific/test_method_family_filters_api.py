@@ -413,7 +413,10 @@ def test_calculation_searches_filter_by_the_method_family_and_rung_of_the_calcul
     bare = make_calculation(db_session, species_entry_id=entry.id)
 
     def refs(path, **params):
-        body = client.get(f"{BASE}/{path}", params=params).json()
+        response = client.get(f"{BASE}/{path}", params=params)
+        # The body, not a KeyError: a statement timeout answers 503 with no records.
+        assert response.status_code == 200, (path, params, response.status_code, response.text)
+        body = response.json()
         return {r["calculation"]["calculation_ref"] for r in body["records"]}, body
 
     for path in ("calculations/search", "species-calculations/search"):
