@@ -29,6 +29,7 @@ import {
 import { seriesDash } from "../domain/arrheniusChartLayout"
 import { JOULES_PER_CALORIE, cpUnitLabel, type CpUnit } from "../domain/thermoNasa"
 import { DifferencePanel, type DifferenceSeries, type NotDrawn } from "./compare/DifferencePanel"
+import { CurveValues, type CurveColumn } from "./compare/CurveValues"
 import { LetterMark } from "./compare/SelectedStrip"
 import { SectionHeading } from "./PageSections"
 
@@ -429,6 +430,30 @@ function absenceNoteFor(item: CpChartSeries, quantity: ThermoQuantity): string |
     return null
 }
 
+/** What the lettered lines of a comparison draw: each record's deposited points in the unit shown. */
+function drawnColumns(series: readonly CpChartSeries[], letterOf: (ref: string) => string): CurveColumn[] {
+    return series.map((item) => ({ letter: letterOf(item.thermoRef), points: item.measured.map((point) => ({ x: point.temperatureK, y: point.cpDisplay })) }))
+}
+
+/** Each other record minus the reference, at the temperatures where both deposit a point; records the page rules out, or with no shared temperature, are named. */
+function differencesOf(series: readonly CpChartSeries[], reference: CpChartSeries, curves: LetteredCurves): { drawn: DifferenceSeries[]; notDrawn: NotDrawn[] } {
+    const letterOf = (ref: string) => curves.letters.find((entry) => entry.ref === ref)?.letter ?? ref
+    const referenceLetter = letterOf(reference.thermoRef)
+    const base = reference.measured.map((point) => ({ temperatureK: point.temperatureK, value: point.cpDisplay }))
+    const drawn: DifferenceSeries[] = []
+    const notDrawn: NotDrawn[] = []
+    for (const item of series) {
+        if (item.thermoRef === reference.thermoRef) continue
+        const letter = letterOf(item.thermoRef)
+        const blocked = curves.blocked?.[item.thermoRef]
+        if (blocked) { notDrawn.push({ letter, reason: blocked }); continue }
+        const points = thermoDifferencePoints(item.measured.map((point) => ({ temperatureK: point.temperatureK, value: point.cpDisplay })), base)
+        if (points.length === 0) { notDrawn.push({ letter, reason: `no temperature at which both ${letter} and ${referenceLetter} deposit a point` }); continue }
+        drawn.push({ letter, points: points.map((point) => ({ x: point.temperatureK, y: point.value })) })
+    }
+    return { drawn, notDrawn }
+}
+
 function CompareCurves({ series, groups, plottable, quantity, unit, mode, curves, onUnit, onMode }: {
     series: CpChartSeries[]
     groups: CpChartRenderGroup[]
@@ -443,19 +468,33 @@ function CompareCurves({ series, groups, plottable, quantity, unit, mode, curves
     const letterOfRef = (ref: string) => curves.letters.find((entry) => entry.ref === ref)?.letter ?? ref
     const notes = groups.map((group) => absenceNoteFor(group.representative, quantity)).filter((note): note is string => !!note)
     const reference = curves.reference === null ? null : series.find((item) => item.thermoRef === curves.reference) ?? null
+    // Only heat capacity has a fitted curve to switch off; the other quantities always draw their points and joined line,
+    // whatever the heat-capacity control was left on.
+    const drawnMode: CpChartMode = quantity === "cp" ? mode : "both"
+    const differences = reference ? differencesOf(series, reference, curves) : null
+    const word = THERMO_QUANTITY_WORDS[quantity]
     return (
         <div className="cp-chart-compare">
             {plottable === 0 ? (
-                <p className="empty-projection">No deposited {THERMO_QUANTITY_WORDS[quantity]} points or fit are available to draw for the selected records.</p>
+                <p className="empty-projection">No deposited {word} points or fit are available to draw for the selected records.</p>
             ) : (
                 <>
                     <ChartControls mode={mode} unit={unit} onModeChange={onMode} onUnitChange={onUnit} quantity={quantity} />
                     <LetteredLegend groups={groups} letterOf={letterOfRef} />
-                    <CpPanel groups={groups} mode={mode} unit={unit} anySelected={false} quantity={quantity} curves={curves} />
+                    <CpPanel groups={groups} mode={drawnMode} unit={unit} anySelected={false} quantity={quantity} curves={curves} />
                 </>
             )}
             {notes.length > 0 && <ul className="cp-chart-absence-notes">{notes.map((note) => <li key={note} className="note">{note}</li>)}</ul>}
-            {reference && <ThermoDifference series={series} reference={reference} quantity={quantity} unit={unit} curves={curves} />}
+            {reference && differences && <ThermoDifference series={series} reference={reference} differences={differences} quantity={quantity} unit={unit} curves={curves} />}
+            <CurveValues
+                summary={`Values drawn: ${word}`}
+                label={`${word} at each deposited temperature`}
+                xHeader="Temperature (K)"
+                unit={thermoQuantityUnitLabel(quantity, unit)}
+                columns={drawnColumns(series, letterOfRef)}
+                reference={reference ? letterOfRef(reference.thermoRef) : null}
+                differences={differences?.drawn ?? []}
+            />
         </div>
     )
 }
@@ -476,40 +515,27 @@ function LetteredLegend({ groups, letterOf }: { groups: CpChartRenderGroup[]; le
     )
 }
 
-/** Each other record minus the reference, at the temperatures where both deposit a point; records the page rules out, or with no shared temperature, are named. */
-function ThermoDifference({ series, reference, quantity, unit, curves }: {
+/** The panel of each other record minus the reference, on the x axis of the curves above it. */
+function ThermoDifference({ series, reference, differences, quantity, unit, curves }: {
     series: CpChartSeries[]
     reference: CpChartSeries
+    differences: { drawn: DifferenceSeries[]; notDrawn: NotDrawn[] }
     quantity: ThermoQuantity
     unit: CpUnit
     curves: LetteredCurves
 }) {
-    const letterOf = (ref: string) => curves.letters.find((entry) => entry.ref === ref)?.letter ?? ref
-    const referenceLetter = letterOf(reference.thermoRef)
-    const base = reference.measured.map((point) => ({ temperatureK: point.temperatureK, value: point.cpDisplay }))
-    const drawn: DifferenceSeries[] = []
-    const notDrawn: NotDrawn[] = []
-    for (const item of series) {
-        if (item.thermoRef === reference.thermoRef) continue
-        const letter = letterOf(item.thermoRef)
-        const blocked = curves.blocked?.[item.thermoRef]
-        if (blocked) { notDrawn.push({ letter, reason: blocked }); continue }
-        const points = thermoDifferencePoints(item.measured.map((point) => ({ temperatureK: point.temperatureK, value: point.cpDisplay })), base)
-        if (points.length === 0) { notDrawn.push({ letter, reason: `no temperature at which both ${letter} and ${referenceLetter} deposit a point` }); continue }
-        drawn.push({ letter, points: points.map((point) => ({ x: point.temperatureK, y: point.value })) })
-    }
+    const referenceLetter = curves.letters.find((entry) => entry.ref === reference.thermoRef)?.letter ?? reference.thermoRef
     const word = THERMO_QUANTITY_WORDS[quantity]
-    const maxT = Math.max(1, ...series.flatMap((item) => item.measured.map((point) => point.temperatureK)))
     return (
         <DifferencePanel
             heading={`${word}: each record minus ${referenceLetter}`}
             headingId={`${curves.headingId}-difference`}
             reference={referenceLetter}
-            series={drawn}
-            notDrawn={notDrawn}
+            series={differences.drawn}
+            notDrawn={differences.notDrawn}
             yTitle={`Δ${word} (${thermoQuantityUnitLabel(quantity, unit)})`}
             xTitle="Temperature (K)"
-            xDomain={[0, maxT]}
+            xDomain={computeTemperatureDomain(series)}
             compact={curves.compact}
             quantity={word}
             minSpan={0.01 * Math.max(0, ...series.flatMap((item) => item.measured.map((point) => Math.abs(point.cpDisplay))))}

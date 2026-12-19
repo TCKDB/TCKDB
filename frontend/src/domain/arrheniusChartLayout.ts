@@ -480,3 +480,12 @@ export function pressureNeedWords(record: Pick<ReactionKineticsRecord, "plog_ent
     if (record.is_third_body) return "a third-body rate depends on the bath gas, not on temperature alone"
     return null
 }
+
+/**
+ * The one sentence for a reference no ratio can be formed against because it needs a pressure the page does not set,
+ * or null when the record is drawn.
+ */
+export function referenceNeedSentence(letter: string, record: Parameters<typeof pressureNeedWords>[0]): string | null {
+    const words = pressureNeedWords(record)
+    return words === null ? null : `${letter}, the reference, is not drawn (${words}), so no ratios of k are formed against it.`
+}

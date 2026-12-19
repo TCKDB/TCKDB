@@ -523,6 +523,45 @@ describe("ThermoCpChart as a comparison", () => {
         expect(screen.getByText(/B: no enthalpy at 298 K on this record/)).toBeInTheDocument()
     })
 
+    it("runs the difference panel's x axis as far as the chart above it, including a fit that reaches past the points", () => {
+        const wide = { temperature_coverage: { record_min_k: 300, record_max_k: 2500, covers_requested_range: true, extrapolation_distance_k: 0 }, nasa: { t_low: 300, t_mid: 1000, t_high: 3000, low_temperature_coefficients: [1, 0, 0, 0, 0, 0, 0], high_temperature_coefficients: [1.4, 0, 0, 0, 0, 0, 0] } }
+        const { container } = lettered([compared("thm_first", wide), compared("thm_second", wide)], "cp", { reference: "thm_first" })
+        // A tick's label and where it sits: the same temperature must sit at the same place in both plots.
+        const ticks = (selector: string) => [...container.querySelectorAll(selector)].map((node) => [node.textContent, Number(node.getAttribute("x"))])
+        const chart = ticks("svg.cp-chart-svg .cp-chart-tick-label--x")
+        expect(chart.length).toBeGreaterThan(2)
+        const panel = ticks(".compare-curve-svg .compare-curve-tick--x")
+        expect(panel).toEqual(chart)
+    })
+
+    it("draws the points and the joined line of enthalpy and entropy whichever way the heat-capacity control was left", () => {
+        const records = [compared("thm_first", { nasa: null }), compared("thm_second", { nasa: null })]
+        const letters = curves(["thm_first", "thm_second"])
+        // The control state belongs to the chart instance, so a quantity switch re-renders the same one.
+        const view = render(<ThermoCpChart records={records} conformers={[]} selectedConformerGroupRef={null} quantity="cp" curves={letters} />)
+        fireEvent.click(screen.getByRole("button", { name: "Fit" }))
+        expect(screen.queryAllByTestId(/^measured-point-thm_first-/)).toHaveLength(0)
+        view.rerender(<ThermoCpChart records={records} conformers={[]} selectedConformerGroupRef={null} quantity="s" curves={letters} />)
+        expect(screen.queryByRole("group", { name: "Show" })).not.toBeInTheDocument()
+        expect(screen.getAllByTestId(/^measured-point-thm_first-/).length).toBeGreaterThan(0)
+        expect(screen.getByTestId("line-thm_first")).toBeInTheDocument()
+    })
+
+    it("tabulates what is drawn: each record's values by temperature, and each record minus the reference only with one", () => {
+        const second = compared("thm_second", { points: [{ temperature_k: 300, cp_j_mol_k: 11.5 }, { temperature_k: 500, cp_j_mol_k: 19 }] })
+        const { unmount } = lettered([compared("thm_first"), second], "cp", { reference: "thm_first" })
+        fireEvent.click(screen.getByText(/Values drawn: Cp/))
+        const table = screen.getByRole("table", { name: "Cp at each deposited temperature" })
+        const rows = within(table).getAllByRole("row").map((row) => [...row.querySelectorAll("th, td")].map((cell) => cell.textContent?.replace(/\s+/g, " ").trim()))
+        expect(rows[0].at(-1)).toBe("B − A (J/mol·K)")
+        expect(rows.find((row) => row[0] === "300")).toEqual(["300", "10", "11.5", "1.5"])
+        expect(rows.find((row) => row[0] === "1000")?.[1]).toBe("30")
+        unmount()
+        lettered([compared("thm_first"), second])
+        fireEvent.click(screen.getByText(/Values drawn: Cp/))
+        expect(within(screen.getByRole("table", { name: "Cp at each deposited temperature" })).queryByText(/−/)).not.toBeInTheDocument()
+    })
+
     it("draws a narrower plot on a phone at the same type size", () => {
         const { container } = lettered([compared("thm_first")], "cp", { compact: true })
         const svg = container.querySelector("svg.cp-chart-svg")!

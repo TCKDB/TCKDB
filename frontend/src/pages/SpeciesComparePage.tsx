@@ -144,7 +144,7 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
         kept[kind] = parsed.explicit || parsed.ref !== null ? { ids: parsed.explicit ? parsed.ids : null, ref: parsed.ref } : undefined
         const back = kept[next]
         delete kept[next]
-        update({ kind: next, explicit: back?.ids != null, ids: back?.ids ?? [], ref: back?.ref ?? null, vs: null, kept })
+        update({ kind: next, explicit: back?.ids != null, ids: back?.ids ?? [], ref: back?.ref ?? null, vs: null, kept, curve: parsed.curve })
     }
 
     const name = <SpeciesFace smiles={species.canonical_smiles} />
@@ -163,7 +163,8 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
     const differs = useMemo(() => provenanceRows(shown.map((entry) => entry.column)), [shown])
 
     // Curves are drawn for every selected record, also on a phone, each only inside its own range.
-    const [quantity, setQuantity] = useState<ThermoQuantity>("cp")
+    const quantity: ThermoQuantity = parsed.curve ?? "cp"
+    const setQuantity = (which: ThermoQuantity) => update({ ...named, curve: which === "cp" ? null : which }, true)
     const curveRecords = useMemo(() => (kind === "thermo" ? selected.flatMap((entry) => (entry.column.thermo ? [entry.column.thermo] : [])) : []), [kind, selected])
     const curves = useMemo<LetteredCurves | null>(() => {
         if (kind !== "thermo" || curveRecords.length < 2 || curveRecords.length !== selected.length) return null

@@ -11,6 +11,7 @@ import { ProvenanceDiff } from "../components/compare/ProvenanceDiff"
 import { ReferenceControl } from "../components/compare/ReferenceControl"
 import { SelectedStrip } from "../components/compare/SelectedStrip"
 import { ArrheniusChart, type LetteredRates } from "../components/ArrheniusChart"
+import { LetterMark } from "../components/compare/SelectedStrip"
 import { Breadcrumbs } from "../components/Breadcrumbs"
 import { Profiles } from "../components/EnergyProfile"
 import { HiddenRecordBanner } from "../components/HiddenRecordBanner"
@@ -26,15 +27,17 @@ import { baseSearch, recordSearch } from "../components/table/pendingSearch"
 import { KINETICS_FACETS } from "../components/table/kineticsFacets"
 import { methodGroupings } from "../components/table/methodGroupings"
 import { MethodDetails } from "../components/table/MethodDetails"
+import { AbsentDash } from "../components/table/AbsentDash"
 import { RecordTable } from "../components/table/RecordTable"
 import { rateRecordColumns } from "../components/table/rateRecordColumns"
 import { valueColumn, type GroupingDef } from "../components/table/columns"
+import { referenceNeedSentence } from "../domain/arrheniusChartLayout"
 import { lettered } from "../domain/compareModel"
 import { MAX_SELECTED, parseCompareState, reconcileCompareState, writeCompareState, type CompareState } from "../domain/compareState"
 import { modelKindWord } from "../domain/kineticsWords"
 import { kineticsRows, type KineticsRow } from "../domain/kineticsTable"
 import { inlineQualifiers, levelLine, type LevelKey, type Qualifier } from "../domain/levelLabel"
-import { inlineForSummaries, programLabeler } from "../domain/methodSummary"
+import { depositedAs, displayLevel, inlineForSummaries, programLabeler } from "../domain/methodSummary"
 import { orderWords } from "../domain/paging"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { equationText } from "../domain/reactionEquation"
@@ -103,7 +106,7 @@ function speciesLabels(records: readonly ReactionOverviewRecord[]): Map<string, 
 /** A group's level and program as plain text, for a heading; qualifiers that tell it from another group's are inline. */
 function groupHeading(group: KineticsGroup, inline: ReadonlyMap<LevelKey, Qualifier[]>): string {
     if (!group.level) return `${NOT_STATED_LEVEL}${group.program ? ` · ${group.program.text}` : ""}`
-    return `${levelLine(group.level, inline, group.program?.text ?? null)}${group.levelDeclared ? " (declared)" : ""}`
+    return `${levelLine(displayLevel(group.level), inline, group.program?.text ?? null)}${group.levelDeclared ? " (declared)" : ""}`
 }
 
 const versionName = (versions: ReadonlyMap<string, number>, entryRef: string) => (versions.has(entryRef) ? versionWords(versions.get(entryRef)!) : "Another version")
@@ -120,6 +123,7 @@ function GroupProfiles({ group, position, reads, readRefs, labels, versions, inl
     letters: readonly string[]
 }) {
     const heading = groupHeading(group, inline)
+    const stored = group.level ? depositedAs(group.level) : null
     const unread = group.entryRefs.filter((ref) => !readRefs.includes(ref))
     const failed = group.entryRefs.filter((ref) => readRefs.includes(ref) && !reads.get(ref))
     const matching = profilesOfGroup(group, group.entryRefs.flatMap((ref) => reads.get(ref)?.profiles ?? []))
@@ -136,7 +140,8 @@ function GroupProfiles({ group, position, reads, readRefs, labels, versions, inl
         <>
             <SectionHeading id={`compare-profile-${position}`} subsection label={heading}>{heading}</SectionHeading>
             <p className="note">{letters.length === 1 ? "Record" : "Records"} {letters.join(", ")}</p>
-            {group.level && <LevelDetails levelOfTheory={group.level} program={group.program?.text ?? null} />}
+            {stored && <p className="note">Deposited as <span className="t-preserve-case">{stored}</span>.</p>}
+            {group.level && <LevelDetails levelOfTheory={displayLevel(group.level)} program={group.program?.text ?? null} />}
             {group.level && group.levelDeclared && <p className="note">The level of theory is declared by the depositor.</p>}
             {unread.length > 0 && <p className="note" role="note">Not read here: {unread.map((ref) => versionName(versions, ref)).join(", ")}. Open the entry's own page for its profile.</p>}
             {failed.length > 0 && <p className="note" role="alert">The energy profile of {failed.map((ref) => versionName(versions, ref)).join(", ")} could not be loaded.</p>}
@@ -227,13 +232,18 @@ function CompareDocument({ reactionRef, first, revealed, overview }: {
     const nameOf = useCallback((row: KineticsRow) => recordWords(positions.get(row.ref) ?? 1), [positions])
     const labelOf = useMemo(() => programLabeler(rows.map((row) => row.method)), [rows])
     const inlineMethods = useMemo(() => inlineForSummaries(rows.map((row) => row.method)), [rows])
+    const letterOfRef = useMemo(() => new Map(selected.map((entry) => [entry.column.ref, entry.letter] as const)), [selected])
     const pickerColumns = useMemo(() => [
         ...rateRecordColumns(rows, { nameOf, labelOf, trustOf: () => null }),
+        valueColumn<KineticsRow>({
+            id: "letter", header: "Compared as", numeric: false, priority: 1,
+            cell: (row) => { const letter = letterOfRef.get(row.ref); return letter ? <LetterMark letter={letter} /> : <AbsentDash /> },
+        }),
         valueColumn<KineticsRow>({
             id: "version", header: "Version", numeric: false, priority: 2,
             cell: (row) => <Link to={`/reaction-entries/${entryOf.get(row.ref)}`}>{versionName(versions, entryOf.get(row.ref) ?? "")}</Link>,
         }),
-    ], [rows, nameOf, labelOf, entryOf, versions])
+    ], [rows, nameOf, labelOf, entryOf, versions, letterOfRef])
     const groupings = useMemo<GroupingDef<KineticsRow>[]>(() => [
         ...methodGroupings(rows, inlineMethods, labelOf),
         { id: "model", label: "Model kind", key: (row) => row.record.model_kind, heading: (members) => modelKindWord(members[0].record.model_kind) ?? members[0].record.model_kind },
@@ -245,6 +255,9 @@ function CompareDocument({ reactionRef, first, revealed, overview }: {
     const right = others.find((entry) => entry.column.ref === parsed.vs)?.letter ?? others[0]?.letter ?? null
     const shown = useMemo(() => (phone && left !== null && right !== null ? selected.filter((entry) => entry.letter === left || entry.letter === right) : selected), [phone, left, right, selected])
     const shownReference = reference !== null && shown.some((entry) => entry.letter === reference) ? reference : null
+
+    const referenceRecord = reference === null ? null : selected.find((entry) => entry.letter === reference)?.column.record
+    const referenceSentence = reference !== null && referenceRecord ? referenceNeedSentence(reference, referenceRecord) : null
 
     const comparison = useMemo(() => {
         const records = shown.map((entry) => entry.column)
@@ -279,7 +292,7 @@ function CompareDocument({ reactionRef, first, revealed, overview }: {
     const entryOrder = useMemo(() => [...new Set(selected.map((entry) => entry.column.entryRef))], [selected])
     const readRefs = useMemo(() => entryOrder.slice(0, MAX_PROFILE_ENTRIES), [entryOrder])
     const profiles = useEnergyProfiles(readRefs)
-    const inlineLevels = useMemo(() => inlineQualifiers(groupsOfSelected.flatMap((group) => (group.level ? [group.level] : []))), [groupsOfSelected])
+    const inlineLevels = useMemo(() => inlineQualifiers(groupsOfSelected.flatMap((group) => (group.level ? [displayLevel(group.level)] : []))), [groupsOfSelected])
     const lettersOf = (group: KineticsGroup) => group.columns.flatMap((column) => selected.find((entry) => entry.column.ref === column.ref)?.letter ?? [])
 
     const copyLink = () => {
@@ -384,7 +397,7 @@ function CompareDocument({ reactionRef, first, revealed, overview }: {
                                             selected: new Set(selected.map((entry) => `${ROW_PREFIX}${entry.column.ref}`)),
                                             onToggle: (rowId, on) => toggle(rowId.slice(ROW_PREFIX.length), on),
                                             onToggleMany: (rowIds, on) => toggleMany(rowIds.map((rowId) => rowId.slice(ROW_PREFIX.length)), on),
-                                            label: (row) => `${nameOf(row)} (${versionName(versions, entryOf.get(row.ref) ?? "")})`,
+                                            label: (row) => `${nameOf(row)} (${versionName(versions, entryOf.get(row.ref) ?? "")}${letterOfRef.has(row.ref) ? `, compared as ${letterOfRef.get(row.ref)}` : ""})`,
                                             limit: MAX_SELECTED,
                                         }}
                                     />
@@ -407,6 +420,7 @@ function CompareDocument({ reactionRef, first, revealed, overview }: {
                                     <SectionHeading id="compare-values" intro="As deposited. k only inside each fitted range, tunnelling only if the fit had it.">Rate coefficients compared</SectionHeading>
                                     {phone && left !== null && right !== null && <PairChooser columns={selected} left={left} right={right} onRight={(letter) => update({ ...parsed, vs: refOf(letter) }, true)} />}
                                     <p className="note">A and k are compared as ratios, n and Ea as differences.</p>
+                                    {referenceSentence && <p className="note" role="note" data-testid="reference-not-formed">{referenceSentence}</p>}
                                     <AlignedTable
                                         columns={shown} rows={comparison.rows} grid={comparison.grid} guards={comparison.guards} reference={shownReference}
                                         label="Rate records compared" formed="ratios or differences"

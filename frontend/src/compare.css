@@ -276,6 +276,8 @@ html:has(.compare-tray) {
 /* ---- the aligned table: one narrow column per letter ---- */
 
 .compare-aligned-scroll {
+    /* The positioned box that clips the visually hidden words inside it; without it they sit past the page's edge. */
+    position: relative;
     width: fit-content;
     max-width: 100%;
     margin: var(--s-3) 0;
@@ -506,9 +508,22 @@ html:has(.compare-tray) {
     margin: var(--s-4) 0 0;
 }
 
+/* The plot sits where the chart above it puts its own: after the column that chart reserves for its rotated axis title,
+   so the same temperature is at the same place in both. */
+.compare-curve-panel {
+    --compare-curve-inset: calc(1.3rem + 0.3rem);
+}
+
 .compare-curve-scroll {
     overflow-x: auto;
-    max-width: 100%;
+    margin-left: var(--compare-curve-inset);
+}
+
+/* The heat-capacity chart gives that column up on a narrow page, so the panel under it does too. */
+@media (max-width: 680px) {
+    .cp-chart-compare .compare-curve-panel {
+        --compare-curve-inset: 0;
+    }
 }
 
 .compare-curve-svg {
@@ -521,7 +536,7 @@ html:has(.compare-tray) {
 }
 
 .compare-curve-axis {
-    stroke: var(--line);
+    stroke: var(--muted);
     stroke-width: 1.25;
 }
 

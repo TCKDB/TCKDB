@@ -308,10 +308,20 @@ describe("rows", () => {
     it("states the rate, pressure context and degeneracy, with the absence said when not stated", () => {
         const groups = columnsOf(entry("a", { direction: null, rate_orientation: notStated, pressure_context: "high_p_limit", reaction_path_degeneracy: { value: 2, convention: "not_applied" } }))
         expect(row(groups, "rate-of")?.cells[0]).toEqual({ kind: "absent", words: "Direction not stated" })
-        expect(row(groups, "reversible")?.cells[0]).toEqual({ kind: "absent", words: "Not stated" })
         expect(row(groups, "pressure-context")?.cells[0]).toMatchObject({ kind: "value", value: { value: "High-pressure limit" } })
         expect(row(groups, "degeneracy")?.cells[0]).toMatchObject({ kind: "value", value: { value: "2" } })
         expect(row(groups, "degeneracy-in-k")?.cells[0]).toMatchObject({ value: { value: "Not included in the reported k" } })
+    })
+
+    it("leaves out a setting no record states and keeps it, with the others' words, once one does", () => {
+        const none = columnsOf(entry("a"), entry("b"))
+        for (const key of ["reversible", "pressure-context", "pressure", "degeneracy", "degeneracy-in-k"]) expect(row(none, key), key).toBeUndefined()
+        const some = columnsOf(entry("a"), entry("b", { pressure_context: "high_p_limit", reaction_path_degeneracy: { value: 2, convention: "not_applied" } }))
+        expect(row(some, "pressure-context")?.cells[0]).toEqual({ kind: "absent", words: "Not stated" })
+        expect(row(some, "degeneracy")?.cells[0]).toEqual({ kind: "absent", words: "Not stated" })
+        expect(row(some, "reversible")).toBeUndefined()
+        // The numbers stay even when absent in both: that is a fact about the records.
+        expect(row(none, "n")).toBeDefined()
     })
 
     it("says the k excludes degeneracy where it is not applied, without changing the number", () => {

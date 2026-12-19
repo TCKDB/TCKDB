@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event"
 import App from "../App"
 import { resetAllRequestCaches } from "../api/requestCache"
 import { arrheniusTermK } from "../domain/kineticsTable"
+import { evaluated } from "../domain/quantityFormat"
 import { seriesColor } from "../domain/thermoCpChartLayout"
 import { expectNoAxeViolations } from "../test/axe"
 import { rankingWords, textOf } from "../test/rankingWords"
@@ -36,6 +37,8 @@ function kinetics(spec: Spec) {
         note: "typed by the depositor",
     }
 }
+
+const named = { ...lotA, method_name: "ωB97X-D", basis_name: "def2-TZVP" }
 
 const K1: Spec = { ref: "kin_one", level: lotA, software: gaussian, A: 1e10, n: 1.5, Ea: 40, range: [300, 2000], tunnelling: "wigner", review: "approved" }
 const K2: Spec = { ref: "kin_two", level: lotA, software: gaussian, A: 2e10, n: 1.4, Ea: 42.5, range: [300, 1000], tunnelling: "eckart" }
@@ -213,12 +216,54 @@ describe("reaction compare page", () => {
         await open({ records: [kinetics(K1), plog] }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two`)
         const grid = await table()
         const chart = await screen.findByRole("region", { name: /Rate coefficient curves/i })
-        expect(within(chart).getByLabelText("Records not drawn").textContent).toMatch(/B\s*not drawn — needs a pressure; this page sets none/)
+        // Named in the legend row, beside the drawn record's chip, in one wording.
+        expect(within(chart).getByLabelText("Kinetics record series").textContent).toMatch(/B\s*not drawn: needs a pressure; this page sets none/)
+        expect(chart.textContent?.match(/not drawn/g)).toHaveLength(1)
         expect(chart.querySelector("[data-testid=arrhenius-line-kin_two]")).toBeNull()
         expect(chart.querySelector("[data-testid=arrhenius-line-kin_one]")).not.toBeNull()
         // Its parameter cells say they are per pressure; the table adds no unit sentence for it.
         expect(screen.queryByText(/are formed for B/)).not.toBeInTheDocument()
         expect(grid.textContent).toContain("Per pressure, see the record")
+    })
+
+    it("says once why a pressure-dependent reference forms nothing, in the table and under the chart, and draws no ratio panel", async () => {
+        const plog = { ...kinetics(K2), model_kind: "plog", parameters: {}, plog_entries: [{ pressure_bar: 1, A: 1, n: 0, Ea_kj_mol: 0 }] }
+        await open({ records: [kinetics(K1), plog] }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two&ref=kin_two`)
+        const grid = await table()
+        const sentence = "B, the reference, is not drawn (needs a pressure; this page sets none), so no ratios of k are formed against it."
+        expect(screen.getByTestId("reference-not-formed")).toHaveTextContent(sentence)
+        expect(screen.getByTestId("arrhenius-reference-not-drawn")).toHaveTextContent(sentence)
+        expect(grid.textContent).not.toMatch(/Ratio to|Difference from/)
+        expect(screen.queryByRole("heading", { name: /k ratio/ })).not.toBeInTheDocument()
+        // With the drawn record as the reference the sentence is gone.
+        await userEvent.setup().click(screen.getByRole("radio", { name: "A" }))
+        await waitFor(() => expect(screen.queryByTestId("reference-not-formed")).not.toBeInTheDocument())
+        expect(screen.queryByTestId("arrhenius-reference-not-drawn")).not.toBeInTheDocument()
+    })
+
+    it("shows the letter a picked record gets in the picker, and in the name of its checkbox", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_three,kin_one`)
+        await table()
+        const boxes = await picker()
+        const named = boxes.map((box) => box.getAttribute("aria-label"))
+        expect(named.filter((name) => /compared as/.test(name ?? ""))).toHaveLength(2)
+        expect(named.find((name) => /compared as A/.test(name ?? ""))).toMatch(/^Select Record 3 /)
+        expect(named.find((name) => /compared as B/.test(name ?? ""))).toMatch(/^Select Record 1 /)
+        const picked = within(boxes[0].closest("table") as HTMLElement)
+        expect(picked.getAllByText("A").length).toBeGreaterThan(0)
+        // Taking a record out of the comparison takes the letter from its row.
+        await userEvent.setup().click(boxes.find((box) => /compared as A/.test(box.getAttribute("aria-label") ?? "")) as HTMLElement)
+        await waitFor(() => expect(screen.getAllByRole("checkbox", { name: /compared as/ })).toHaveLength(1))
+    })
+
+    it("leaves out the settings no selected record states, and keeps the numbers", async () => {
+        await open({}, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two`)
+        const grid = await table()
+        for (const label of [/Pressure context/, /^Pressure/, /Reaction-path degeneracy/, /Degeneracy and the reported k/, /Reversible/]) {
+            expect(within(grid).queryByRole("row", { name: label }), String(label)).toBeNull()
+        }
+        expect(within(grid).getByRole("row", { name: /Temperature exponent n/ })).toBeInTheDocument()
+        expect(within(grid).getByRole("row", { name: /Activation energy Ea/ })).toBeInTheDocument()
     })
 
     it("draws exactly the selected records, in the letters' colours", async () => {
@@ -258,19 +303,41 @@ describe("reaction compare page", () => {
                 expect(mark, `${ref} at ${kelvin}`).not.toBeNull()
                 const spec = ref === "kin_one" ? K1 : K2
                 expect(Number(mark?.getAttribute("data-k"))).toBeCloseTo(arrheniusTermK(spec.A, spec.n, spec.Ea, kelvin), 12)
-                expect(rowCells(grid, new RegExp(`k at ${kelvin}\\sK`))[index].textContent).toMatch(/\d/)
+                // The cell prints the very number the mark was drawn at, to the figures the table shows.
+                const printed = evaluated(Number(mark?.getAttribute("data-k")))
+                const cell = rowCells(grid, new RegExp(`k at ${kelvin}\\sK`))[index].textContent ?? ""
+                expect(cell, `${ref} at ${kelvin}`).toContain(printed?.value ?? "no value")
+                if (printed?.exponent) expect(cell).toContain(printed.exponent)
             }
         }
     })
 
-    it("catalogue-spells the level in the strip and in what differs, with the deposited spelling when it differs", async () => {
-        await open({ records: [{ ...K1, level: { ...lotA, method: "wb97xd", basis: "def2tzvp" } }, K3].map(kinetics) }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_three`)
-        await table()
+    it("catalogue-spells the level in the strip, the table header and what differs, with the deposited spelling beside it", async () => {
+        await open({ records: [{ ...K1, level: named }, K3].map(kinetics) }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_three`)
+        const grid = await table()
+        const strip = screen.getByRole("list", { name: "Records being compared" })
+        expect(within(strip).getAllByRole("listitem")[0]).toHaveTextContent("ωB97X-D/def2-TZVP")
+        expect(within(grid).getAllByRole("columnheader")[1]).toHaveTextContent("ωB97X-D/def2-TZVP")
         const differs = await screen.findByRole("region", { name: "What differs between the selected records" })
         expect(differs).toHaveTextContent("Energy level")
+        expect(differs).toHaveTextContent("ωB97X-D/def2-TZVP")
+        expect(differs).toHaveTextContent("deposited as wb97xd/def2tzvp")
+        // A level the catalogue has no names for keeps the spelling it was deposited under.
         expect(differs).toHaveTextContent("ccsdt/ccpvtz")
         expect(differs).toHaveTextContent("Gaussian 16")
         expect(differs).toHaveTextContent("Orca 6.0")
+    })
+
+    it("heads each energy profile with the catalogue's spelling of its level, in the page's own list of sections, and says what it was deposited as", async () => {
+        await open({ records: [{ ...K1, level: named }, { ...K2, level: named }, K3].map(kinetics) }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two,kin_three`)
+        await table()
+        await waitFor(() => expect(document.querySelectorAll("svg.energy-profile-svg").length).toBe(2))
+        const sections = screen.getAllByRole("heading", { level: 3 }).filter((heading) => heading.id.startsWith("compare-profile-"))
+        expect(sections.map((heading) => heading.textContent)).toEqual(["ωB97X-D/def2-TZVP · Gaussian 16", "ccsdt/ccpvtz · Orca 6.0"])
+        expect(document.body.textContent).not.toContain("wb97xd/def2tzvp · Gaussian 16")
+        expect(screen.getByText(/Deposited as/)).toHaveTextContent("Deposited as wb97xd/def2tzvp.")
+        // The page's own list of sections (the contents) names the same spelling.
+        expect(screen.getAllByText("ωB97X-D/def2-TZVP · Gaussian 16").length).toBeGreaterThan(1)
     })
 
     it("lists what differs between records and leaves matching rows out until opened", async () => {

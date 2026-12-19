@@ -275,8 +275,12 @@ export function reactionRows(columns: readonly KineticsColumn[], speciesLabels: 
         { key: "tunnelling", label: "Tunnelling model", unit: null, compare: "exact", cells: cells((c) => wordCell("Tunnelling model", c.record.tunneling_model, tunnellingWord)) },
         ...kRows(columns),
     ]
-    return rows
+    // A quantity no selected record states is left out, as on the species page; one some record states stays, with the others' words.
+    return rows.filter((row) => !(OFTEN_UNSTATED.has(row.key) && row.cells.every((cell) => cell.kind === "absent")))
 }
+
+/** Rows that are left out when every selected record leaves them unstated. */
+const OFTEN_UNSTATED: ReadonlySet<string> = new Set(["reversible", "pressure-context", "pressure", "degeneracy", "degeneracy-in-k"])
 
 
 // ---------------------------------------------------------------------------

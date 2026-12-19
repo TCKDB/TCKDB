@@ -803,7 +803,8 @@ describe("ArrheniusChart as a comparison", () => {
         rates([flat("kin_a", 1e10), plogRecord({ kinetics_ref: "kin_p" })])
         const note = screen.getByTestId("arrhenius-not-drawn-kin_p")
         expect(note).toHaveTextContent("B")
-        expect(note).toHaveTextContent("not drawn — needs a pressure; this page sets none")
+        expect(note).toHaveTextContent("not drawn: needs a pressure; this page sets none")
+        expect(note.closest("ul")).toHaveAccessibleName("Kinetics record series")
         expect(screen.queryByTestId("arrhenius-line-kin_p")).not.toBeInTheDocument()
         expect(screen.getAllByTestId(/^arrhenius-line-/)).toHaveLength(1)
     })
@@ -843,15 +844,40 @@ describe("ArrheniusChart as a comparison", () => {
         expect(screen.getAllByText(/not drawn: opposite direction/)).toHaveLength(1)
     })
 
-    it("lists a PLOG record once in the ratio panel and draws no ratio for it", () => {
+    it("names a PLOG record once, in the legend, and not again in the ratio panel", () => {
         rates([flat("kin_a", 1e10), plogRecord({ kinetics_ref: "kin_p" })], { reference: "kin_a" })
         expect(screen.queryByTestId("difference-B")).not.toBeInTheDocument()
-        expect(screen.getByText(/not drawn: needs a pressure/)).toBeInTheDocument()
+        expect(screen.getAllByText(/not drawn: needs a pressure/)).toHaveLength(1)
+        const panel = screen.getByRole("heading", { name: "k ratio: each record to A" }).closest("section") as HTMLElement
+        expect(panel.textContent).not.toMatch(/not drawn/)
+        expect(screen.getByTestId("arrhenius-not-drawn-kin_p").closest("ul")).toHaveAccessibleName("Kinetics record series")
     })
 
-    it("says nothing against a reference that is itself not drawn", () => {
+    it("says in one sentence that no ratios are formed against a reference that is itself not drawn, and draws no ratio panel", () => {
         rates([plogRecord({ kinetics_ref: "kin_p" }), flat("kin_a", 1e10)], { reference: "kin_p" })
         expect(screen.queryByRole("heading", { name: /k ratio/ })).not.toBeInTheDocument()
+        const note = screen.getByTestId("arrhenius-reference-not-drawn")
+        expect(note).toHaveTextContent("A, the reference, is not drawn (needs a pressure; this page sets none), so no ratios of k are formed against it.")
+        // The legend names it too, beside the drawn record's chip.
+        expect(screen.getByTestId("arrhenius-not-drawn-kin_p")).toHaveTextContent("A not drawn: needs a pressure")
+    })
+
+    it("says nothing extra for a reference that is drawn", () => {
+        rates([flat("kin_a", 1e10), flat("kin_b", 3e10)], { reference: "kin_b" })
+        expect(screen.queryByTestId("arrhenius-reference-not-drawn")).not.toBeInTheDocument()
+    })
+
+    it("names the plot by its letters, as everything around it does", () => {
+        rates([flat("kin_a", 1e10), flat("kin_b", 3e10)])
+        const plot = screen.getByRole("img", { name: /^Arrhenius plot/ })
+        expect(plot).toHaveAccessibleName(/2 records \(A, B\)$/)
+        expect(plot.getAttribute("aria-label")).not.toMatch(/Record \d/)
+    })
+
+    it("titles the ratio axis in words, with no code-style subscript", () => {
+        rates([flat("kin_a", 1e10), flat("kin_b", 3e10)], { reference: "kin_a" })
+        expect(screen.getByText("log₁₀(k / k of A)")).toBeInTheDocument()
+        expect(document.body.textContent).not.toMatch(/k_A/)
     })
 
     it("draws a narrower plot on a phone at the same type size", () => {
