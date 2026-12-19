@@ -50090,6 +50090,18 @@
       "ReactionAvailability": {
         "description": "Boolean availability flags + counts per L1.\n\n``has_atom_map`` says whether the record states which atom of the\nreactants and products is which atom of the transition state.\n``false`` is the ordinary state for a record deposited without an atom\nmap and for every barrierless channel; it means the record is\nincomplete, not wrong. It is here rather than only on the deep read so a\nconsumer never has to fetch a reaction to find out that it cannot answer\nthe question they came with.",
         "properties": {
+          "energy_levels": {
+            "items": {
+              "$ref": "#/components/schemas/LevelOfTheorySummary"
+            },
+            "title": "Energy Levels",
+            "type": "array"
+          },
+          "energy_levels_more": {
+            "default": 0,
+            "title": "Energy Levels More",
+            "type": "integer"
+          },
           "has_atom_map": {
             "default": false,
             "title": "Has Atom Map",
@@ -69193,6 +69205,18 @@
             "title": "Calculation Count",
             "type": "integer"
           },
+          "energy_levels": {
+            "items": {
+              "$ref": "#/components/schemas/LevelOfTheorySummary"
+            },
+            "title": "Energy Levels",
+            "type": "array"
+          },
+          "energy_levels_more": {
+            "default": 0,
+            "title": "Energy Levels More",
+            "type": "integer"
+          },
           "has_conformers": {
             "title": "Has Conformers",
             "type": "boolean"
@@ -69208,6 +69232,14 @@
           "has_transport": {
             "title": "Has Transport",
             "type": "boolean"
+          },
+          "statmech_count": {
+            "title": "Statmech Count",
+            "type": "integer"
+          },
+          "thermo_count": {
+            "title": "Thermo Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -69215,7 +69247,9 @@
           "has_statmech",
           "has_transport",
           "has_conformers",
-          "calculation_count"
+          "calculation_count",
+          "thermo_count",
+          "statmech_count"
         ],
         "title": "SpeciesEntryAvailability",
         "type": "object"

@@ -81,6 +81,7 @@ from app.services.scientific_read.named_entries import (
     slots_with_named,
 )
 from app.services.scientific_read.reaction_participants import collapse_occurrences, format_reaction_equation
+from app.services.scientific_read.record_energy_levels import capped_levels, kinetics_energy_lot_ids
 from app.services.scientific_read.species_identity import (
     ENTRY_FACET_COLUMNS,
     STEREO_DISPLAY,
@@ -1030,16 +1031,20 @@ def _compute_availability(
     # The availability flags and the kinetics count answer "what would the list show", so under
     # ``?profile=curated`` they count only the records the review floor leaves visible. With no floor every predicate is
     # ``None`` and the statements are the ones they always were.
-    kinetics_count_by_entry: dict[int, int] = dict.fromkeys(entry_ids, 0)
-    for entry_id, count in session.execute(
+    kinetics_ids_by_entry: dict[int, list[int]] = {}
+    for entry_id, kinetics_id in session.execute(
         where_visible(
-            select(Kinetics.reaction_entry_id, func.count(Kinetics.id)).where(
-                Kinetics.reaction_entry_id.in_(entry_ids)
-            ),
+            select(Kinetics.reaction_entry_id, Kinetics.id).where(Kinetics.reaction_entry_id.in_(entry_ids)),
             review_floor_predicate(Kinetics.id, SubmissionRecordType.kinetics),
-        ).group_by(Kinetics.reaction_entry_id)
+        ).order_by(Kinetics.id)
     ).all():
-        kinetics_count_by_entry[entry_id] = count
+        kinetics_ids_by_entry.setdefault(entry_id, []).append(kinetics_id)
+    kinetics_count_by_entry = {entry_id: len(ids) for entry_id, ids in kinetics_ids_by_entry.items()}
+    kinetics_lots = kinetics_energy_lot_ids(session, {i for ids in kinetics_ids_by_entry.values() for i in ids})
+    levels = capped_levels(
+        session,
+        {entry_id: [kinetics_lots.get(i) for i in kinetics_ids_by_entry.get(entry_id, [])] for entry_id in entry_ids},
+    )
 
     has_ts_set = set(
         session.scalars(
@@ -1099,6 +1104,8 @@ def _compute_availability(
             has_path_search=eid in has_path_search_set,
             has_atom_map=eid in has_atom_map_set,
             kinetics_count=kinetics_count_by_entry.get(eid, 0),
+            energy_levels=levels[eid][0],
+            energy_levels_more=levels[eid][1],
         )
         for eid in entry_ids
     }

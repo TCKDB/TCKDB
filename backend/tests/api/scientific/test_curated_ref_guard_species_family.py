@@ -348,6 +348,7 @@ def test_species_search_flags_follow_the_floor_over_http(client, db_session, log
     exploratory = availability("exploratory")
     assert exploratory["availability"]["has_thermo"] is True
     assert exploratory["availability"]["calculation_count"] == 1
+    assert (exploratory["availability"]["thermo_count"], exploratory["availability"]["statmech_count"]) == (1, 1)
     assert len(exploratory["thermo_summary"]["refs"]) == 1
     curated = availability("curated")
     assert curated["availability"] == {
@@ -356,6 +357,10 @@ def test_species_search_flags_follow_the_floor_over_http(client, db_session, log
         "has_transport": False,
         "has_conformers": False,
         "calculation_count": 0,
+        "thermo_count": 0,
+        "statmech_count": 0,
+        "energy_levels": [],
+        "energy_levels_more": 0,
     }
     assert curated["thermo_summary"]["refs"] == [] and curated["conformers_summary"]["refs"] == []
 
