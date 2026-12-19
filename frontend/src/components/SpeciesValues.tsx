@@ -12,6 +12,7 @@ import { OrderNote } from "./OrderNote"
 import { SectionHeading } from "./PageSections"
 
 const NO_LABELS = new Map<string, string>()
+const TABLE_IDS = { thermo: "thermo", statmech: "statmech" } as const
 
 /** Every thermochemistry and statistical mechanics record of every version of the molecule, each row naming its version. */
 export function SpeciesValues({ species }: { species: SpeciesOverview }) {
@@ -54,6 +55,8 @@ export function SpeciesValues({ species }: { species: SpeciesOverview }) {
                         label="Table of values for this molecule"
                         groupLabels={NO_LABELS}
                         hrefs={valueRecordLinks}
+                        tableIds={TABLE_IDS}
+                        listComplete={{ thermo: !data.thermo.capped, statmech: !data.statmech.capped }}
                         versionName={(row) => (row.entryRef ? labels.get(row.entryRef) ?? "Another version" : "Version not stated by the archive")}
                         version={(row) => (row.entryRef
                             ? <>

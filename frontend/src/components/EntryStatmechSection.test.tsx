@@ -187,9 +187,12 @@ function refValue(container: HTMLElement, label: string): string {
  * Invalidated transposed). See the identical helper in
  * `EntryThermoSection.test.tsx`.
  */
+/** The text of the cell under the header `label`, found by its column so it holds for a header row of any width. */
 function cellAt(row: HTMLElement, label: string): string {
-    const cell = row.querySelector(`td[data-label="${label}"]`)
-    if (!cell) throw new Error(`No <td data-label="${label}"> found in this row`)
+    const table = row.closest("table") as HTMLTableElement
+    const index = [...table.querySelectorAll("thead th")].findIndex((header) => header.textContent === label)
+    const cell = index < 0 ? undefined : [...row.children][index]
+    if (!cell) throw new Error(`No column headed "${label}" in this table`)
     return cell.textContent ?? ""
 }
 
@@ -210,7 +213,7 @@ function cardOf(ref: string): HTMLElement {
 
 /** The record row of a group table, found by its number. */
 function groupRow(table: HTMLElement, position: number): HTMLElement {
-    const cell = Array.from(table.querySelectorAll('td[data-label="Record"]')).find((candidate) => candidate.textContent === `Record ${position}`)
+    const cell = Array.from(table.querySelectorAll("tbody th")).find((candidate) => candidate.textContent === `Record ${position}`)
     if (!cell) throw new Error(`No row for Record ${position}`)
     return cell.closest("tr") as HTMLElement
 }
@@ -1100,35 +1103,17 @@ describe("EntryStatmechSection: identical-value records group under one card", (
         expect(refsTable.textContent).not.toMatch(/sm_g/)
     })
 
-    // An eighth column ("Workflow tool") would clip at
-    // the `.table-scroll` edge at 1920 with no scroll affordance. The structural
-    // guarantee this table keeps is "at most 10 columns (6 original, the
-    // Licence column, ALWAYS plus the three Geometry/Frequencies/Energy
-    // level-of-theory columns) -- "Record software"/"Workflow tool" render as a
-    // provenance row beneath each record's own row instead of two more
-    // columns.
-    it("keeps the group table to at most 10 columns, with software/workflow tool on a provenance row instead", async () => {
+    // The software and the workflow tool are named in the method cell, not in columns of their own, so the table stays narrow.
+    it("keeps the group table narrow: one Method column names the levels, programs and tool", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse(identicalClones()))))
         page()
         await screen.findByText("3 records with identical values")
         const refsTable = screen.getByRole("table", { name: "Records sharing these identical values" })
-        const headerCells = within(refsTable).getAllByRole("columnheader")
-        // 6 original columns + Licence + the three Geometry/Frequencies/Energy level
-        // columns, ALWAYS shown now regardless of whether this fixture's
-        // clones' own levels agree.
-        expect(headerCells.length).toBeLessThanOrEqual(10)
-        expect(headerCells.map((cell) => cell.textContent)).toEqual(expect.arrayContaining(["Geometry", "Frequencies", "Energy"]))
-        expect(headerCells.map((cell) => cell.textContent)).not.toContain("Level of theory")
-        expect(headerCells.map((cell) => cell.textContent)).not.toContain("Record software")
-        expect(headerCells.map((cell) => cell.textContent)).not.toContain("Workflow tool")
-
-        const provenanceRows = refsTable.querySelectorAll("tr.data-table-provenance-row")
-        expect(provenanceRows).toHaveLength(3)
-        provenanceRows.forEach((row) => {
-            expect(row.textContent).toMatch(/^Software: .+ · Workflow tool: .+$/)
-            // Spans every remaining column, not a 7th/8th cell of its own.
-            expect(row.querySelector("td")?.getAttribute("colspan")).toBe(String(headerCells.length))
-        })
+        const headers = within(refsTable).getAllByRole("columnheader").map((cell) => cell.textContent)
+        expect(headers.length).toBeLessThanOrEqual(10)
+        expect(headers).toContain("Method")
+        for (const gone of ["Geometry", "Frequencies", "Energy", "Level of theory", "Record software", "Workflow tool"]) expect(headers).not.toContain(gone)
+        expect(refsTable.querySelectorAll("tr.data-table-provenance-row")).toHaveLength(0)
     })
 
     it("gives each member of the group its own licence cell and no single label on the group heading", async () => {
@@ -1146,31 +1131,28 @@ describe("EntryStatmechSection: identical-value records group under one card", (
         expect(group.querySelector(":scope > .science-record-heading .licence-label")).toBeNull()
     })
 
-    // "Record
-    // software"/"Workflow tool" are not their own `<td data-label>`
-    // columns -- they sit in a `.data-table-provenance-row` spanning the
-    // row directly beneath each record's own row, so the table fits at
-    // 1920 without clipping (see `IdenticalStatmechGroupRefs`'s own
-    // comment). This finds that sibling row rather than a named cell.
-    function provenanceRowFor(recordRow: HTMLElement): HTMLElement {
-        const next = recordRow.nextElementSibling as HTMLElement | null
-        if (!next?.classList.contains("data-table-provenance-row")) {
-            throw new Error("Expected a .data-table-provenance-row immediately after this record's row")
-        }
-        return next
-    }
-
-    it("keeps provenance that differs across an identical-value group visible per ref -- six 'not recorded', one 'Arkane'", async () => {
+    it("keeps provenance that differs across an identical-value group visible per ref -- six without a fitting program, one 'Arkane'", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse(identicalClones()))))
         page()
         await screen.findByText("3 records with identical values")
         const refsTable = screen.getByRole("table", { name: "Records sharing these identical values" })
-        const rows = within(refsTable).getAllByRole("row").slice(1)
-        expect(rows.length).toBeGreaterThan(0)
-        const g1Row = groupRow(refsTable, 1)
-        const g3Row = groupRow(refsTable, 3)
-        expect(provenanceRowFor(g1Row).textContent).toContain("Software: not recorded")
-        expect(provenanceRowFor(g3Row).textContent).toContain("Software: Arkane")
+        const programs = (row: HTMLElement) => row.querySelector(".method-cell-programs")?.textContent ?? ""
+        // The method waits for the source calculations that say it, so wait for them.
+        await waitFor(() => expect(programs(groupRow(refsTable, 3))).toContain("Arkane"))
+        expect(programs(groupRow(refsTable, 1))).not.toContain("Arkane")
+    })
+
+    it("gives every element of the page one id: the group table's rows, the member cards' headings and the lists beneath", async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse(identicalClones()))))
+        page()
+        await screen.findByText("3 records with identical values")
+        fireEvent.click(screen.getByText("Conformer context & review history", { selector: "summary" }))
+        await screen.findByRole("table", { name: "Conformer context and review history" })
+        const ids = [...document.querySelectorAll("[id]")].map((node) => node.id)
+        expect(new Set(ids).size).toBe(ids.length)
+        expect(document.getElementById("identical-sm_g1")).not.toBeNull()
+        expect(document.getElementById("conformer-review-sm_g1")).not.toBeNull()
+        expect(document.getElementById("statmech-heading-sm_g1")).not.toBeNull()
     })
 
     it("show-all mounts every member's own full card, in a disclosure closed by default", async () => {
@@ -1252,7 +1234,7 @@ describe("EntryStatmechSection: identical-value records group under one card", (
         // Reachable WITHOUT expanding "Show all".
         expect(detail.contains(refsTable)).toBe(false)
 
-        await waitFor(() => expect(refsTable.querySelectorAll('td[data-label="Opt calc"] a')).toHaveLength(3))
+        await waitFor(() => expect(refsTable.querySelectorAll("tbody tr td:nth-of-type(4) a")).toHaveLength(3))
         // Each link's words come from its own calculation read, so they are waited for too.
         await waitFor(() => {
             for (const index of [1, 2, 3]) {
@@ -1565,8 +1547,7 @@ describe("EntryStatmechSection -- geometry/frequency/energy levels of theory", (
         expect(ddFor(card, "Frequencies")).toBe("b3lyp/def2tzvp")
         // The sp role landing at the SAME level as opt/freq is still a real
         // sp-sourced energy -- the note follows `energy_source === "sp"`
-        // unconditionally now, agreeing or not (see `ProductLevelsTableCells`'s
-        // own doc on why "this row's own agreement" stopped being the gate).
+        // unconditionally now, agreeing or not (this row's own agreement is not the gate).
         expect(ddFor(card, "Energy")).toContain("b3lyp/def2tzvp")
         expect(ddFor(card, "Energy")).toContain("single point on the optimised geometry")
         expect(within(card).queryByText("Level of theory", { selector: "dt" })).not.toBeInTheDocument()
@@ -1662,7 +1643,7 @@ describe("EntryStatmechSection -- geometry/frequency/energy levels of theory", (
             ]
         }
 
-        it("always shows Geometry/Frequencies/Energy columns, even when every member's own levels agree with itself", async () => {
+        it("always names the method in the table, even when every member's own levels agree with itself", async () => {
             server.use(http.get(ENDPOINT, ({ request }) => {
                 const includes = new URL(request.url).searchParams.getAll("include")
                 const records = threeIdenticalRecords().map((record) => ({
@@ -1685,11 +1666,11 @@ describe("EntryStatmechSection -- geometry/frequency/energy levels of theory", (
             // elements" failure on every retry until it times out.
             await within(refsTable).findAllByText("b3lyp/def2tzvp")
             const headers = within(refsTable).getAllByRole("columnheader").map((cell) => cell.textContent)
-            expect(headers).toEqual(expect.arrayContaining(["Geometry", "Frequencies", "Energy"]))
+            expect(headers).toContain("Method")
             expect(headers).not.toContain("Level of theory")
         })
 
-        it("shows Geometry/Frequencies/Energy columns (always) when one member's own levels disagree, and the shared body above the table shows nothing instead of guessing", async () => {
+        it("shows each member's own method when one member's levels disagree, and the shared body above the table shows nothing instead of guessing", async () => {
             server.use(http.get(ENDPOINT, ({ request }) => {
                 const includes = new URL(request.url).searchParams.getAll("include")
                 const records = threeIdenticalRecords().map((record) => ({
@@ -1712,13 +1693,11 @@ describe("EntryStatmechSection -- geometry/frequency/energy levels of theory", (
             // reading which level-of-theory column layout it settled on.
             await waitFor(() => expect(groupRow(refsTable, 3).querySelector('a[href="/calculations/calc_opt_g3"]')).not.toBeNull())
 
-            const headers = within(refsTable).getAllByRole("columnheader").map((cell) => cell.textContent)
-            expect(headers).toEqual(expect.arrayContaining(["Geometry", "Frequencies", "Energy"]))
-            expect(headers).not.toContain("Level of theory")
             const g3Row = groupRow(refsTable, 3)
-            expect(cellAt(g3Row, "Energy")).toContain("ccsd(t)/cc-pvtz")
+            expect(cellAt(g3Row, "Method")).toContain("ccsd(t)/cc-pvtz")
             const g1Row = groupRow(refsTable, 1)
-            expect(cellAt(g1Row, "Energy")).toContain("b3lyp/def2tzvp")
+            expect(cellAt(g1Row, "Method")).toContain("b3lyp/def2tzvp")
+            expect(cellAt(g1Row, "Method")).not.toContain("ccsd(t)/cc-pvtz")
 
             // The group's own shared body (everything above "Records in this
             // group", excluding the "Show all" disclosure's own nested
@@ -1730,7 +1709,7 @@ describe("EntryStatmechSection -- geometry/frequency/energy levels of theory", (
             expect(sharedDts.map((dt) => dt.textContent)).not.toContain("Level of theory")
         })
 
-        it("shows the sp note on EVERY sp-sourced row, not only the one whose own three levels happen to disagree", async () => {
+        it("shows the sp note in the details of EVERY sp-sourced row, not only the one whose own three levels happen to disagree", async () => {
             // All three cite an sp role (energy_source: "sp"); only sm_g2's
             // own energy is at a DIFFERENT level than its geometry/
             // frequency -- sm_g1 and sm_g3 are sp-derived at the SAME level
@@ -1759,18 +1738,14 @@ describe("EntryStatmechSection -- geometry/frequency/energy levels of theory", (
             const refsTable = screen.getByRole("table", { name: "Records sharing these identical values" })
             await within(refsTable).findByText("ccsd(t)/cc-pvtz")
 
-            const headers = within(refsTable).getAllByRole("columnheader").map((cell) => cell.textContent)
-            expect(headers).toEqual(expect.arrayContaining(["Geometry", "Frequencies", "Energy"]))
-
-            const g1Row = groupRow(refsTable, 1)
-            const g2Row = groupRow(refsTable, 2)
-            const g3Row = groupRow(refsTable, 3)
-            expect(cellAt(g1Row, "Energy")).toContain("single point on the optimised geometry")
-            expect(cellAt(g2Row, "Energy")).toContain("single point on the optimised geometry")
-            expect(cellAt(g3Row, "Energy")).toContain("single point on the optimised geometry")
+            // One row's details are open at a time; each sp-sourced row says so in its own.
+            for (const position of [1, 2, 3]) {
+                fireEvent.click(within(groupRow(refsTable, position)).getByRole("button", { name: new RegExp(`^Method of Record ${position}:`) }))
+                expect(within(refsTable).getAllByText("Energy: single point on the optimised geometry")).toHaveLength(1)
+            }
         })
 
-        it("shows an unrecognised energy_source as a muted pill in the table too, never 'not recorded'", async () => {
+        it("shows an unrecognised energy_source as a muted pill in the row's details", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse([
                 baseRecord({
                     statmech: { ...baseRecord().statmech, statmech_ref: "sm_g1" },
@@ -1795,9 +1770,8 @@ describe("EntryStatmechSection -- geometry/frequency/energy levels of theory", (
             await within(refsTable).findAllByText("ccsd(t)/cc-pvtz")
 
             const g1Row = groupRow(refsTable, 1)
-            const energyCell = g1Row.querySelector('td[data-label="Energy"]') as HTMLElement
-            expect(within(energyCell).getByText("ambiguous")).toHaveClass("value-pill", "value-pill--muted")
-            expect(energyCell).not.toHaveTextContent("not recorded")
+            fireEvent.click(within(g1Row).getByRole("button", { name: /^Method of Record 1:/ }))
+            expect(within(refsTable).getByText("ambiguous")).toHaveClass("value-pill", "value-pill--muted")
         })
     })
 })

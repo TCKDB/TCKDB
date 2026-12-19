@@ -12,13 +12,14 @@ import { alignmentPads, alignmentPoints } from "../../domain/quantityFormat"
 import "../../entry-numbers.css" // the entry-numbers-* classes this table emits
 import "../../record-table.css"
 import {
-    boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, filterOf, rangeColumnId, sortColumn,
+    boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, filterOf, hasGroupRange, rangeColumnId, sortColumn,
     type CellContext, type FacetDef, type FacetOptionDef, type GroupingDef, type RecordColumn, type Shown,
 } from "./columns"
 import type { FacetOption } from "./FacetMenu"
 import { FilterBar, type FacetView } from "./FilterBar"
 import { FilterSheet } from "./FilterSheet"
 import { FilterChips, FilterSummary, type FilterChip } from "./FilterSummary"
+import { RECORDS, type Noun } from "./nouns"
 import { GroupHeader, GroupRange } from "./GroupHeader"
 import { toDisplay } from "./boundFormat"
 import { CoverFilter, RangeFilter } from "./RangeFilter"
@@ -29,8 +30,8 @@ import { useTableUrlState, type Dropped, type FacetCheck, type FacetShape, type 
 import { ViewControls, type UnitChoice } from "./ViewControls"
 
 /** What a ticked token says: its option's words, or the token itself when no record has it. */
-function orphanText(options: readonly FacetOptionDef[], token: string): string {
-    return options.find((candidate) => candidate.tokens.includes(token))?.label ?? token
+function orphanText(options: readonly FacetOptionDef[], token: string, orphan?: (token: string) => string): string {
+    return options.find((candidate) => candidate.tokens.includes(token))?.label ?? orphan?.(token) ?? token
 }
 
 /** More rows than this and the box gets a height of its own, so the header can stay in view while the rows scroll. */
@@ -54,7 +55,7 @@ export type RecordSelection<R> = {
 const NO_FACETS: readonly FacetDef<never>[] = []
 const NO_GROUPINGS: readonly GroupingDef<never>[] = []
 const NO_UNITS: readonly UnitChoice[] = []
-const NOT_RANKED_NOTE = "Groups follow the order their first record has in the archive's list. The order is not a ranking."
+const notRankedNote = (noun: Noun) => `Groups follow the order their first ${noun.one} has in the archive's list. The order is not a ranking.`
 const BOUND_NOTE = "Records that do not state a value for a filtered column are hidden."
 
 /**
@@ -68,7 +69,7 @@ const BOUND_NOTE = "Records that do not state a value for a filtered column are 
 export function RecordTable<R>({
     rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groupings = NO_GROUPINGS as readonly GroupingDef<R>[],
     identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, legend, footnote, complete = false,
-    nameOf, listHeading = 4, defaultOpenRow = null, openOnHash = false, selection,
+    nameOf, listHeading = 4, noun = RECORDS, defaultOpenRow = null, openOnHash = false, selection,
 }: {
     /** Every row of the list, in the archive's order. */
     rows: readonly R[]
@@ -103,6 +104,8 @@ export function RecordTable<R>({
     nameOf?: (row: R) => string
     /** The heading level of a record in the list; a page puts it one below its own heading of the table. */
     listHeading?: 3 | 4 | 5
+    /** What a row is called in counts and notes, when it is not a record. */
+    noun?: Noun
     /** The row whose detail is open when the table first draws, as `rowId` names it (a list's More panel on a phone). */
     defaultOpenRow?: string | null
     /** A link to a row (`#<row id>`) also opens that row's detail, not only the collapsed row or group that holds it. */
@@ -218,7 +221,7 @@ export function RecordTable<R>({
         const entries = [
             ...all.filter((option) => option.ticked).map((option) => ({ key: option.id, text: option.label, tokens: [...option.tokens] })),
             ...selected.filter((token) => !covered.has(token)).map((token) => ({
-                key: token, text: orphanText(facetOptions[index], token), tokens: [token],
+                key: token, text: orphanText(facetOptions[index], token, facet.orphan), tokens: [token],
             })),
         ]
         const view: FacetView = {
@@ -279,15 +282,15 @@ export function RecordTable<R>({
     /** The record a link-driven clear was made for, until the count announcement that follows says so. */
     const clearedFor = useRef<string | null>(null)
     useEffect(() => {
-        if (filtered) announce(`${shownRows.length} of ${rows.length} records shown`)
+        if (filtered) announce(`${shownRows.length} of ${rows.length} ${noun.many} shown`)
         else if (wasFiltered.current) {
             // One message: a second one would replace the reason for the clear before it is spoken.
             const reason = clearedFor.current === null ? "" : `Filters cleared to show ${clearedFor.current}. `
             clearedFor.current = null
-            announce(`${reason}All ${rows.length} records shown`)
+            announce(`${reason}All ${rows.length} ${noun.many} shown`)
         }
         wasFiltered.current = filtered
-    }, [filtered, shownRows.length, rows.length, announce])
+    }, [filtered, shownRows.length, rows.length, announce, noun.many])
 
     const sortHeader = state.sort ? resolved.find((column) => column.id === state.sort?.id) : undefined
     const sortActive = sortHeader !== undefined && sortableIds.has(sortHeader.id)
@@ -491,9 +494,10 @@ export function RecordTable<R>({
     })
 
     const dataCell = (column: RecordColumn<R>, row: R, context: CellContext) => {
-        const numeric = (column.type === "quantity" || column.type === "range") && column.align !== "start"
+        // The header's rule: a column that ends its cells on the right is numeric to the eye, whatever its type.
+        const numeric = (column.type === "quantity" || column.type === "range" || column.align === "end") && column.align !== "start"
         const { pad = 0, point = false } = pads.get(column.id)?.get(row) ?? {}
-        const words = column.type === "text" || column.type === "enum"
+        const words = (column.type === "text" || column.type === "enum") && column.align !== "end"
         return (
             <td
                 key={column.id}
@@ -512,7 +516,7 @@ export function RecordTable<R>({
 
     // A compact row cuts its words cells short, so its details list their whole text.
     const wordsList = (row: R, context: CellContext) => {
-        const wordsColumns = visible.filter((column) => column.type === "text" || column.type === "enum")
+        const wordsColumns = visible.filter((column) => (column.type === "text" || column.type === "enum") && column.align !== "end")
         if (!compact || wordsColumns.length === 0) return null
         return (
             <dl className="record-table-detail-words">
@@ -541,7 +545,7 @@ export function RecordTable<R>({
             <Fragment key={id}>
                 <tr id={id} className={member ? "record-table-member" : undefined}>
                     {visible.map((column) => (column.rowHeader
-                        ? <th scope="row" key={column.id} className="record-table-sticky">{withSelect(selectBox?.([id], selection?.label(row) ?? id), column.cell(row, context))}</th>
+                        ? <th scope="row" key={column.id} className={column.align === "end" ? "record-table-sticky record-table-num" : "record-table-sticky"}>{withSelect(selectBox?.([id], selection?.label(row) ?? id), column.cell(row, context))}</th>
                         : dataCell(column, row, context)))}
                 </tr>
                 {detailRow(id, row, [])}
@@ -553,7 +557,7 @@ export function RecordTable<R>({
         const first = members[0]
         const key = rowId(first)
         const isOpen = opened.has(key)
-        const context = contextFor(`${key}~same`)
+        const context = { ...contextFor(`${key}~same`), collapsed: members.length }
         const text = collapsedRecord?.(members, { compact })
         return (
             <Fragment key={`${key}~same`}>
@@ -575,7 +579,7 @@ export function RecordTable<R>({
                                             })}
                                         >
                                             <span className="record-table-group-mark" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>{" "}
-                                            {members.length} identical records
+                                            {members.length} identical {noun.many}
                                         </button>
                                         {text?.shared}
                                         {text && <span className="record-table-same-names">{text.names}</span>}
@@ -666,6 +670,7 @@ export function RecordTable<R>({
             onColumnsReset={() => url.setColumns({ show: [], hide: [] })}
             density={phone ? undefined : density}
             onDensity={phone ? undefined : setDensity}
+            noun={noun.many}
         />
     )
 
@@ -699,6 +704,7 @@ export function RecordTable<R>({
                             total={rows.length}
                             chips={chips}
                             dropped={dropped}
+                            noun={noun}
                             note={bounded ? BOUND_NOTE : undefined}
                             empty={filtered && shownRows.length === 0}
                             onClear={() => { url.clearAll(); focusToolbar() }}
@@ -707,7 +713,7 @@ export function RecordTable<R>({
                 </div>
             )}
             {compact && legend && shownRows.length > 0 && <p className="note record-table-legend">{legend(shownRows)}</p>}
-            {grouping && <p className="note record-table-group-note">{NOT_RANKED_NOTE}</p>}
+            {grouping && <p className="note record-table-group-note">{notRankedNote(noun)}</p>}
             {selection && atLimit && <p className="note">{selection.selected.size} selected, the most a comparison holds.</p>}
             {hiddenTicked > 0 && <p className="note">{hiddenTicked} selected {hiddenTicked === 1 ? "record is" : "records are"} hidden by the filter.</p>}
             {sortText && (
@@ -720,7 +726,7 @@ export function RecordTable<R>({
                 <>
                     {filtered && shownRows.length === 0 && (
                         <div className="record-list-empty">
-                            <p className="record-table-empty-words">No record matches these filters.</p>
+                            <p className="record-table-empty-words">No {noun.one} matches these filters.</p>
                             <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
                         </div>
                     )}
@@ -736,6 +742,7 @@ export function RecordTable<R>({
                             collapsedRecord={collapsedRecord}
                             domId={domId}
                             headingLevel={listHeading}
+                            noun={noun}
                             openRow={openRow}
                             onOpenRow={setOpenRow}
                             opened={opened}
@@ -804,7 +811,7 @@ export function RecordTable<R>({
                                 <tr className="record-table-empty">
                                     <td colSpan={visible.length}>
                                         <div className="record-table-empty-body" style={boxInline > 0 ? { inlineSize: boxInline } : undefined}>
-                                            <p className="record-table-empty-words">No record matches these filters.</p>
+                                            <p className="record-table-empty-words">No {noun.one} matches these filters.</p>
                                             <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
                                         </div>
                                     </td>
@@ -822,16 +829,18 @@ export function RecordTable<R>({
                                     <GroupHeader
                                         columns={visible.length}
                                         label={grouping.heading(group.rows)}
+                                        summary={grouping.summary?.(group.rows)}
                                         count={group.rows.length}
                                         open={isOpen}
                                         bodyId={bodyId}
+                                        noun={noun}
                                         onToggle={() => setClosedGroups((current) => {
                                             const next = new Set(current)
                                             if (!next.delete(groupKey)) next.add(groupKey)
                                             return next
                                         })}
                                     />
-                                    {group.rows.length >= 2 && <GroupRange columns={visible} rows={group.rows} padOf={rangePad} />}
+                                    {group.rows.length >= 2 && visible.some(hasGroupRange) && <GroupRange columns={visible} rows={group.rows} padOf={rangePad} />}
                                     {isOpen && items}
                                 </tbody>
                             )
@@ -842,7 +851,7 @@ export function RecordTable<R>({
             )}
             {unitNotes?.[unitId] && <p className="note record-table-unit-note">{unitNotes[unitId]}</p>}
             {layout.some((group) => group.items.some((item) => item.kind === "same")) && (
-                <p className="note record-table-identical-note">Identical records have the same values, status and method; each is one click away.</p>
+                <p className="note record-table-identical-note">Identical {noun.many} have the same values, status and method; each is one click away.</p>
             )}
             {footnote?.(shownRows, new Set(visible.map((column) => column.id)))}
         </>

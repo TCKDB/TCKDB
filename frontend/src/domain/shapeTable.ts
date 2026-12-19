@@ -3,7 +3,7 @@ import { words } from "./provenanceFormat"
 import { formatHartree, spreadOf, type EnergyKind, type ShapeCalculation, type ShapeEnergy, type ShapeRow, type SpreadLine } from "./conformerGallery"
 import type { LevelOfTheory } from "../api/scientificSchemas"
 import { inlineQualifiers, levelLine } from "./levelLabel"
-import { displayLevel } from "./methodSummary"
+import { calculationMethod, displayLevel, type MethodSummary } from "./methodSummary"
 import { adminDate } from "./machineReviewWords"
 import { reviewWord } from "./reviewWords"
 import type { CalculationOrder } from "./shapeGrouping"
@@ -57,35 +57,12 @@ export function shapeItems(rows: readonly ShapeRow[]): ShapeItem[] {
 }
 
 /** Where a calculation ran: level (by ref, else label), program and workflow tool. */
-const groupKey = (item: ShapeCalculation): string => `${item.levelRef ?? item.levelLabel ?? "-"}\n${item.program ?? "-"}\n${item.workflowTool ?? "-"}`
-
-export type ShapeGroup = { key: string; first: ShapeItem; items: ShapeItem[] }
+export const groupKey = (item: ShapeCalculation): string => `${item.levelRef ?? item.levelLabel ?? "-"}\n${item.program ?? "-"}\n${item.workflowTool ?? "-"}`
 
 const orderOf = (order: CalculationOrder, item: ShapeCalculation): number => order.get(item.ref) ?? Number.MAX_SAFE_INTEGER
 
-/** The calculations by where they ran, in the order of each group's first calculation. Nothing is ranked. */
-export function groupShape(items: readonly ShapeItem[], order: CalculationOrder): ShapeGroup[] {
-    const groups = new Map<string, ShapeGroup>()
-    for (const item of [...items].sort((a, b) => orderOf(order, a) - orderOf(order, b))) {
-        const key = groupKey(item)
-        const group = groups.get(key) ?? { key, first: item, items: [] }
-        group.items.push(item)
-        groups.set(key, group)
-    }
-    return [...groups.values()]
-}
-
 /** The largest difference between energies of one kind among the group's calculations; never across levels, programs or tools. */
 export const groupSpreads = (items: readonly ShapeItem[]): SpreadLine[] => spreadOf(items.flatMap((item) => (item.energy ? [item.energy] : [])))
-
-export type ShapeTableRow = {
-    type: string
-    first: ShapeItem
-    /** Calculations that say the same thing, in display order; each keeps its own link. */
-    members: ShapeItem[]
-    /** Decimals of the energy; more than six only where two values of one kind in the group would read alike, and then the same for every value of that kind in the group. */
-    digits: number
-}
 
 const kindRank = (type: string): number => {
     const known = KIND_ORDER.indexOf(type)
@@ -98,28 +75,41 @@ const rowKey = (item: ShapeItem): string => {
     return `${item.type}\n${energy ? `${energy.energyKind ?? "-"}\n${energy.hartree ?? "none"}` : "-\nn/a"}\n${item.review ?? "-"}`
 }
 
-/** Identical calculations share one row; rows go by kind, then by the first calculation of the row. */
-export function shapeRowsOf(items: readonly ShapeItem[], order: CalculationOrder): ShapeTableRow[] {
-    const byKey = new Map<string, ShapeTableRow>()
-    for (const item of [...items].sort((a, b) => orderOf(order, a) - orderOf(order, b))) {
-        const key = rowKey(item)
-        const row = byKey.get(key) ?? { type: item.type, first: item, members: [], digits: 6 }
-        row.members.push(item)
-        byKey.set(key, row)
-    }
-    const rows = [...byKey.values()].sort((a, b) => kindRank(a.type) - kindRank(b.type) || orderOf(order, a.first) - orderOf(order, b.first))
-    const ofKind = new Map<string, ShapeTableRow[]>()
-    for (const row of rows) {
-        if (row.first.energy?.hartree == null) continue
-        const kind = `${row.type}\n${row.first.energy.energyKind ?? "-"}`
-        ofKind.set(kind, [...(ofKind.get(kind) ?? []), row])
-    }
-    for (const same of ofKind.values()) {
-        const digits = Math.max(...distinctDigits(same.map((row) => row.first.energy?.hartree ?? 0)))
-        for (const row of same) row.digits = digits
-    }
-    return rows
+/** A row of the calculations table: the calculation and energy, the decimals its energy prints with and its method. */
+export type ShapeTableItem = ShapeItem & {
+    /** Decimals of the energy; more than six only where two values of one kind in the table would read alike, and then the same for every value of that kind. */
+    digits: number
+    method: MethodSummary
 }
+
+/**
+ * The rows of the calculations table: every calculation once, by where it ran (level, program and workflow tool, in the
+ * order of each place's first calculation), then by kind, then in the archive's order. Nothing is ranked.
+ */
+export function shapeTableItems(items: readonly ShapeItem[], order: CalculationOrder): ShapeTableItem[] {
+    const byOrder = [...items].sort((a, b) => orderOf(order, a) - orderOf(order, b))
+    const placeRank = new Map<string, number>()
+    for (const item of byOrder) if (!placeRank.has(groupKey(item))) placeRank.set(groupKey(item), placeRank.size)
+    const sorted = byOrder
+        .map((item, index) => ({ item, index }))
+        .sort((a, b) => (placeRank.get(groupKey(a.item)) ?? 0) - (placeRank.get(groupKey(b.item)) ?? 0) || kindRank(a.item.type) - kindRank(b.item.type) || a.index - b.index)
+        .map(({ item }) => item)
+    const ofKind = new Map<string, number[]>()
+    for (const item of sorted) {
+        if (item.energy?.hartree == null) continue
+        const kind = `${item.type}\n${item.energy.energyKind ?? "-"}`
+        ofKind.set(kind, [...(ofKind.get(kind) ?? []), item.energy.hartree])
+    }
+    const digitsOfKind = new Map([...ofKind].map(([kind, values]) => [kind, Math.max(...distinctDigits(values))]))
+    return sorted.map((item) => ({
+        ...item,
+        digits: item.energy?.hartree == null ? BASE_DIGITS : (digitsOfKind.get(`${item.type}\n${item.energy.energyKind ?? "-"}`) ?? BASE_DIGITS),
+        method: calculationMethod({ ref: item.ref, type: item.type, level: item.level, programName: item.programName, programVersion: item.programVersion }),
+    }))
+}
+
+/** What makes two calculations one row: where they ran, their kind, kind of energy, value and review. Their refs and deposit dates are left out. */
+export const shapeIdentity = (item: ShapeItem): string => `${groupKey(item)}\n${rowKey(item)}`
 
 const BASE_DIGITS = 6
 const MAX_DIGITS = 12
@@ -181,19 +171,24 @@ function linkWords(item: ShapeItem, digits: number, inline: ReturnType<typeof in
 }
 
 /**
- * The accessible name of every calculation link of the rows shown, by calculation ref: "View calculation: ..." then what
- * the calculation is. Names start with the visible text. Where two would read alike they are told apart by review, then
- * deposit date, then position, so no two links share a name.
+ * The accessible name of every calculation link, by calculation ref: "View calculation: ..." then what the calculation
+ * is. Names start with the visible text. Where two would read alike they are told apart by review, then deposit date,
+ * then position, so no two links share a name. Calculations of one identity are "1 of 2", "2 of 2".
  */
-export function calculationLinkNames(rows: readonly ShapeTableRow[], levels: readonly LevelOfTheory[]): Map<string, string> {
+export function calculationLinkNames(items: readonly ShapeTableItem[], levels: readonly LevelOfTheory[]): Map<string, string> {
     const inline = inlineQualifiers(levels.map(displayLevel))
     type Entry = { ref: string; review: string | null; createdAt: string | null; text: string }
-    const entries: Entry[] = rows.flatMap((row) => row.members.map((member, index) => ({
-        ref: member.ref,
-        review: row.first.review,
-        createdAt: member.createdAt,
-        text: `${linkWords(row.first, row.digits, inline)}${row.members.length > 1 ? `, ${index + 1} of ${row.members.length}` : ""}`,
-    })))
+    const identical = new Map<string, ShapeTableItem[]>()
+    for (const item of items) identical.set(shapeIdentity(item), [...(identical.get(shapeIdentity(item)) ?? []), item])
+    const entries: Entry[] = items.map((item) => {
+        const members = identical.get(shapeIdentity(item)) ?? [item]
+        return {
+            ref: item.ref,
+            review: item.review,
+            createdAt: item.createdAt,
+            text: `${linkWords(item, item.digits, inline)}${members.length > 1 ? `, ${members.indexOf(item) + 1} of ${members.length}` : ""}`,
+        }
+    })
     const collisions = (list: readonly Entry[]): Entry[] => {
         const seen = new Map<string, number>()
         for (const entry of list) seen.set(entry.text, (seen.get(entry.text) ?? 0) + 1)

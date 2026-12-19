@@ -10,7 +10,7 @@ export type UnitChoice = { id: string; label: string }
  * the columns shown and the row height. Every control is native and labelled.
  */
 export function ViewControls({
-    groupings, group, onGroup, collapsible, collapsed, onCollapse, units, unit, onUnit, columns, columnsChanged, onColumn, onColumnsReset, density, onDensity,
+    groupings, group, onGroup, collapsible, collapsed, onCollapse, units, unit, onUnit, columns, columnsChanged, onColumn, onColumnsReset, density, onDensity, noun = "records",
 }: {
     groupings: readonly { id: string; label: string }[]
     group: string | null
@@ -28,6 +28,8 @@ export function ViewControls({
     /** The row height control; a list of records has no rows to size, so it leaves both out. */
     density?: Density
     onDensity?: (density: Density) => void
+    /** What rows are called, plural. */
+    noun?: string
 }) {
     const base = useId()
     const unitName = useId()
@@ -45,7 +47,7 @@ export function ViewControls({
             {collapsible && (
                 <label className="record-table-check">
                     <input type="checkbox" checked={collapsed} onChange={(event) => onCollapse(event.target.checked)} />
-                    Collapse identical records
+                    Collapse identical {noun}
                 </label>
             )}
             {units.length > 1 && (

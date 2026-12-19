@@ -1,9 +1,24 @@
+import { useContext, useMemo } from "react"
 import { RecordLink } from "./RecordLink"
 import { calculationWords } from "../domain/recordWords"
-import { LevelLabel } from "./LevelLabel"
-import { TableScroll } from "./TableScroll"
+import { calculationMethodFromWire, fullProgram, programLabeler, programOf } from "../domain/methodSummary"
+import { LevelLabelScope } from "./LevelLabel"
+import { ReviewChip } from "./ReviewChip"
+import { ReviewMark } from "./ReviewMark"
+import { AbsentDash as Dash } from "./table/AbsentDash"
+import { MethodCell } from "./table/MethodCell"
+import { MethodDetails } from "./table/MethodDetails"
+import { methodColumn, recordColumn, valueColumn, type RecordColumn } from "./table/columns"
+import { RecordTable } from "./table/RecordTable"
+import { TableRegionOwnerContext } from "./tableRegionOwnerContext"
+import "../record-table.css"
+import "../entry-numbers.css"
 
 const statusLabel = (status: string) => status.replaceAll("_", " ")
+
+/** What the calculation supplied to the record, in words: the stage it stands for, not the code of its type. */
+const ROLE_WORDS: Readonly<Record<string, string>> = { sp: "Energy", opt: "Geometry", freq: "Frequencies" }
+const roleWords = (role: string): string => (Object.hasOwn(ROLE_WORDS, role) ? ROLE_WORDS[role] : statusLabel(role))
 
 /**
  * The `source_calculations` row shape is structurally identical between
@@ -20,7 +35,11 @@ export interface SourceCalculationRow {
     calculation_type: string
     review: { status: string }
     level_of_theory?: { method: string; basis?: string | null; display?: string } | null
+    software_release?: { software: string; version?: string | null; [key: string]: unknown } | null
+    workflow_tool_release?: { workflow_tool: string; version?: string | null; [key: string]: unknown } | null
 }
+
+type Entry = { row: SourceCalculationRow; index: number }
 
 /**
  * Extracted into its own module (not an inline render-prop body) so it can
@@ -31,35 +50,57 @@ export interface SourceCalculationRow {
  * `GeometryDetailPage.errorBoundary.test.tsx` mocks `GeometryViewer`. An
  * inline arrow function passed as a `children` render prop cannot be
  * targeted by `vi.mock` — only a named export of its own module can.
+ *
+ * The table is drawn once per record, and one calculation can be a source of two records, so each row's id carries
+ * the owning record's ref.
  */
-export function SourceCalculationsTable({ rows }: { rows: SourceCalculationRow[] | null | undefined }) {
+export function SourceCalculationsTable({ rows, ownerRef = "" }: { rows: SourceCalculationRow[] | null | undefined; ownerRef?: string }) {
+    const owner = useContext(TableRegionOwnerContext)
+    const entries = useMemo<Entry[]>(() => (rows ?? []).map((row, index) => ({ row, index })), [rows])
+    const methods = useMemo(() => new Map(entries.map((entry) => [entry, calculationMethodFromWire(entry.row as Parameters<typeof calculationMethodFromWire>[0])] as const)), [entries])
+    const labelOf = useMemo(() => programLabeler([...methods.values()]), [methods])
     if (!rows || rows.length === 0) {
         return <p className="empty-projection">The archive returned no source-calculation rows.</p>
     }
+    const nameOf = (entry: Entry) => `${calculationWords(entry.row.calculation_type)}, ${roleWords(entry.row.role).toLowerCase()}`
+    const columns: RecordColumn<Entry>[] = [
+        recordColumn<Entry>({
+            id: "calculation", header: "Calculation", priority: 1,
+            cell: ({ row }) => <RecordLink kind="calculation" to={`/calculations/${row.calculation_ref}`} label={calculationWords(row.calculation_type)} context={roleWords(row.role).toLowerCase()} />,
+        }),
+        valueColumn<Entry>({ id: "role", header: "Role", numeric: false, priority: 1, cell: ({ row }) => roleWords(row.role) }),
+        methodColumn<Entry>({
+            header: "Method", priority: 1,
+            cell: (entry, context) => (
+                <MethodCell summary={methods.get(entry)!} recordName={nameOf(entry)} label={labelOf} open={context.detailOpen} detailId={context.detailId} onToggle={context.toggleDetail} compact={context.compact} plain={context.list} />
+            ),
+        }),
+        {
+            id: "tool", header: "Tool", type: "tool", priority: 2,
+            cell: ({ row }) => {
+                const tool = programOf(row.workflow_tool_release)
+                return tool ? <span className="t-preserve-case">{fullProgram(tool)}</span> : <Dash />
+            },
+        },
+        {
+            id: "review", header: "Review", type: "status", priority: 2,
+            cell: ({ row }, context) => (context.compact ? <ReviewMark status={row.review.status} /> : <ReviewChip status={row.review.status} explain={false} />),
+        },
+    ]
     return (
-        <TableScroll label="Source calculations" className="table-scroll--compact">
-            <table className="data-table" aria-label="Source calculations">
-                <thead>
-                    <tr>
-                        <th scope="col">Role</th>
-                        <th scope="col">Calculation</th>
-                        <th scope="col">Type</th>
-                        <th scope="col">Level of theory</th>
-                        <th scope="col">Review</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows.map((row, index) => (
-                        <tr key={`source-${row.calculation_ref}-${index}`}>
-                            <td data-label="Role">{statusLabel(row.role)}</td>
-                            <td data-label="Calculation"><RecordLink kind="calculation" to={`/calculations/${row.calculation_ref}`} label={calculationWords(row.calculation_type)} context={statusLabel(row.role)} /></td>
-                            <td data-label="Type">{statusLabel(row.calculation_type)}</td>
-                            <td data-label="Level of theory">{row.level_of_theory ? <LevelLabel levelOfTheory={row.level_of_theory} /> : "not recorded"}</td>
-                            <td data-label="Review">{statusLabel(row.review.status)}</td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </TableScroll>
+        <LevelLabelScope>
+            <RecordTable<Entry>
+                rows={entries}
+                columns={columns}
+                rowId={({ row, index }) => `src-${ownerRef}-${row.calculation_ref}-${index}`}
+                caption={owner ? `Source calculations, ${owner}` : "Source calculations"}
+                label={owner ? `Source calculations, ${owner}` : "Source calculations"}
+                views
+                nameOf={nameOf}
+                listHeading={4}
+                noun={{ one: "calculation", many: "calculations" }}
+                detail={(entry) => <MethodDetails summary={methods.get(entry)!} recordName={nameOf(entry)} />}
+            />
+        </LevelLabelScope>
     )
 }
