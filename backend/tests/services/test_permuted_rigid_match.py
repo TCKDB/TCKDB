@@ -585,8 +585,6 @@ def test_pairs_already_in_one_structure_are_not_compared_again(monkeypatch):
 
 def test_the_work_budget_caps_pairs_that_pass_the_gate(monkeypatch):
     """Copies that all pass the gate (relabelled duplicates of one 200-atom geometry) still stop at the budget."""
-    from app.services import calculation_levels as levels
-
     base = _random_atoms(np.random.default_rng(1), 200)
     geometries = []
     for g in range(30):
