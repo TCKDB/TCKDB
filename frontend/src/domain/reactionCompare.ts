@@ -378,6 +378,10 @@ export function kineticsProvenanceRows(columns: readonly KineticsCompareColumn[]
     }
     return flagged([
         ...methodRows(columns.map((column) => column.method)),
+        named("Program of the source calculation", "source-program", (column) => {
+            const software = column.record.provenance.primary_software
+            return software ? programText({ program: software.software, version: software.version }) : null
+        }, "program not on this record"),
         named("Rate of", "rate-of", (column) => rateOrientationText(column.record, label), "direction not stated"),
         named("Model kind", "model", (column) => modelKindWord(column.record.model_kind) ?? words(column.record.model_kind)),
         named("Pressure context", "pressure-context", (column) => (column.record.pressure_context || column.record.pressure_bar != null ? pressureText(column.record) : null)),

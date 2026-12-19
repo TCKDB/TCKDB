@@ -121,7 +121,7 @@ export function cpRows(columns: readonly CompareColumn[]): CompareRow[] {
 }
 
 function cellText(cell: CompareCell): string | null {
-    return cell.kind === "value" ? (cell.value.full ?? `${cell.value.value}|${cell.value.exponent ?? ""}`) : null
+    return cell.kind === "value" ? `${cell.value.full ?? `${cell.value.value}|${cell.value.exponent ?? ""}`}|${cell.value.unit ?? ""}` : null
 }
 
 /**

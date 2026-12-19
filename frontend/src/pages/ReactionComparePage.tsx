@@ -414,7 +414,7 @@ function CompareDocument({ reactionRef, first, revealed, overview }: {
                                 </section>
                                 {curves && (
                                     <section aria-labelledby="compare-curves">
-                                        <SectionHeading id="compare-curves" intro="Each line runs only inside its own fitted range; a record needing a pressure is named, not drawn.">Rate coefficient curves</SectionHeading>
+                                        <SectionHeading id="compare-curves" intro="Each line stays inside its own fitted range. A record needing a pressure is named.">Rate coefficient curves</SectionHeading>
                                         <ArrheniusChart kinetics={selected.map((entry) => entry.column.record)} curves={curves} />
                                     </section>
                                 )}
