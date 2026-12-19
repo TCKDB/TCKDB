@@ -312,12 +312,10 @@ describe("no literal `--` renders anywhere outside the reviewed allowlist", () =
         ).toEqual([])
     })
 
-    // ADVISORY ONLY, never a failing assertion -- same rationale as
-    // text-transform-scientific-guard.test.ts's own stale-entry check: a
-    // rewritten/deleted call site can only make an allowlist entry inert,
-    // never hide a genuine new violation, since the entry no longer matches
-    // anything the scan finds.
-    it("logs (never fails on) any allowlisted entry that no longer appears in the scanned sources", () => {
+    // A rewritten or deleted call site leaves an allowlist entry that matches nothing. It hides no violation, but a
+    // list nobody prunes stops saying which exceptions are real, so a stale entry fails like a stale entry in
+    // text-transform-scientific-guard.test.ts.
+    it("every allowlisted entry still appears in the scanned sources", () => {
         const flaggedKeys = new Set(flagged.map((c) => `${c.file}::${c.text}`))
         const stale: string[] = []
         for (const [file, texts] of Object.entries(ALLOWLISTED_DOUBLE_HYPHENS)) {
@@ -325,12 +323,6 @@ describe("no literal `--` renders anywhere outside the reviewed allowlist", () =
                 if (!flaggedKeys.has(`${file}::${text}`)) stale.push(`${file} :: ${text}`)
             }
         }
-        if (stale.length) {
-            console.warn(
-                "[double-hyphen-prose-guard] advisory only, not a failure -- these allowlist entries no longer " +
-                "appear in the scanned sources; safe to delete from ALLOWLISTED_DOUBLE_HYPHENS whenever convenient:\n" +
-                stale.map((s) => `  ${s}`).join("\n"),
-            )
-        }
+        expect(stale, "allowlist entries that no longer appear in the scanned sources; delete them from ALLOWLISTED_DOUBLE_HYPHENS").toEqual([])
     })
 })
