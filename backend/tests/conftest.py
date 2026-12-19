@@ -535,9 +535,12 @@ api_deps.bind_ambient_session_factory(_AMBIENT_REFUSING_ENGINE)
 
 _MARKER_PREFIX = "tckdb-test-harness"
 #: ``run=`` is optional so markers written before run tokens existed still
-#: parse, and so the sweep keeps recognising them as its own.
+#: parse, and so the sweep keeps recognising them as its own. ``probe=`` is
+#: optional too: only the harness's own lifecycle tests write it, to label a
+#: database that a sweep started by the same test may reclaim and no other
+#: sweep may (see ``_marker_is_reclaimable``).
 _MARKER_PATTERN = re.compile(
-    rf"^{re.escape(_MARKER_PREFIX)} host=(\S+) pid=(\d+)(?: run=([A-Za-z0-9]+))?$"
+    rf"^{re.escape(_MARKER_PREFIX)} host=(\S+) pid=(\d+)(?: run=([A-Za-z0-9]+))?(?: probe=([A-Za-z0-9]+))?$"
 )
 
 
@@ -565,7 +568,7 @@ def _pid_is_running(pid: int) -> bool:
     return True
 
 
-def _marker_is_reclaimable(marker: str | None) -> bool:
+def _marker_is_reclaimable(marker: str | None, probe: str | None = None) -> bool:
     """Only reclaim databases stamped by *this host* whose creator pid is gone.
 
     A missing or foreign marker means the database was not created by this
@@ -576,16 +579,24 @@ def _marker_is_reclaimable(marker: str | None) -> bool:
     pid says.  Under ``-n`` the eight workers of one run share a token, and a
     worker whose creator pid has somehow been recycled must not have a sibling
     worker's live database dropped underneath it.
+
+    A marker carrying a ``probe`` label belongs to one lifecycle test and is
+    reclaimable only by a sweep called with that same ``probe``: those tests
+    deliberately create databases that look abandoned, and a sweep started by a
+    sibling worker (its session start, or another lifecycle test) must not
+    reclaim them mid-test.
     """
     if not marker:
         return False
     match = _MARKER_PATTERN.match(marker.strip())
     if match is None:
         return False
-    host, pid, run = match.group(1), match.group(2), match.group(3)
+    host, pid, run, marker_probe = match.group(1), match.group(2), match.group(3), match.group(4)
     if host != _safe_host():
         return False
     if run is not None and run == RUN_TOKEN:
+        return False
+    if marker_probe is not None and marker_probe != probe:
         return False
     return not _pid_is_running(int(pid))
 
@@ -1305,7 +1316,7 @@ def scratch_database_name(label: str) -> str:
     return _validate_test_db_name(name)
 
 
-def _sweep_stale_test_databases(current_db_name: str) -> None:
+def _sweep_stale_test_databases(current_db_name: str, *, probe: str | None = None) -> None:
     """Drop databases this harness created but never got to drop.
 
     The fixture's ``finally`` handles every in-process failure path; this
@@ -1317,6 +1328,8 @@ def _sweep_stale_test_databases(current_db_name: str) -> None:
       longer running;
     * only names matching the isolated-test-database pattern;
     * never the database this session is about to use;
+    * a database whose marker carries a ``probe`` label only when this call
+      names the same ``probe`` (the session-start call names none);
     * the ``DROP`` is issued *without* terminating backends, so if a
       connection appears in the race window Postgres refuses and we skip —
       the server, not this code, is the final arbiter of "in use".
@@ -1348,7 +1361,7 @@ def _sweep_stale_test_databases(current_db_name: str) -> None:
                     continue
                 if not _TEST_DATABASE_NAME.fullmatch(datname):
                     continue
-                if not _marker_is_reclaimable(marker):
+                if not _marker_is_reclaimable(marker, probe):
                     continue
                 try:
                     # No pg_terminate_backend here: a database that acquired a

@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import itertools
 import threading
-import time
 
 import pytest
 from sqlalchemy import delete, select, text
@@ -57,6 +56,7 @@ from app.services.record_review import (
     ensure_record_review,
     get_record_review,
 )
+from tests._lock_wait import wait_until_blocked
 
 MARKER = "revrace"
 
@@ -272,6 +272,7 @@ class TestConcurrentDepositAgainstOneIdentity:
                     ) is None
                     session.add(Species(**_species_kwargs("-blocked")))
                     session.flush()
+                    outcome["pid"] = session.connection().exec_driver_sql("SELECT pg_backend_pid()").scalar_one()
                     loser_selected.set()
                     assert winner_inserted.wait(timeout=30)
                     # The winner now holds the uncommitted index entry; this
@@ -305,9 +306,9 @@ class TestConcurrentDepositAgainstOneIdentity:
             )
             winner_review_id = review_winner.id
             winner_inserted.set()
-            # Let the loser actually reach (and block on) its INSERT, so the
+            # Commit only once the loser is really blocked on its INSERT, so the
             # lock-wait path is the one exercised rather than a plain re-read.
-            time.sleep(1.5)
+            wait_until_blocked(db_engine, outcome["pid"])
             winner.commit()
 
         thread.join(timeout=30)

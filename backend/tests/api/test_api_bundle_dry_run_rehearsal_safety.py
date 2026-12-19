@@ -55,6 +55,7 @@ from app.workflows.contribution_bundle_submit import (
     submit_contribution_bundle,
 )
 from app.workflows.rehearsal import RehearsalCommitRefused, RehearsalContended, rehearsal
+from tests._lock_wait import wait_until_blocked
 from tests.api.test_api_bundle_dry_run_submit_parity import _example
 
 DRY_RUN = "/api/v1/bundles/dry-run"
@@ -101,22 +102,6 @@ def _committed_counts(engine) -> dict[str, int]:
 
 def _backend_pid(session: Session) -> int:
     return session.connection().exec_driver_sql("SELECT pg_backend_pid()").scalar_one()
-
-
-def _wait_until_blocked(engine, pid: int, *, timeout: float = 10.0) -> None:
-    """Return once backend ``pid`` is waiting on a heavyweight lock."""
-    deadline = time.monotonic() + timeout
-    with engine.connect() as probe:
-        while time.monotonic() < deadline:
-            waiting = probe.exec_driver_sql(
-                "SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = %s",
-                (pid,),
-            ).scalar()
-            probe.rollback()
-            if waiting:
-                return
-            time.sleep(0.005)
-    raise AssertionError(f"backend {pid} never blocked on a lock")
 
 
 class _Worker(threading.Thread):
@@ -227,7 +212,7 @@ def test_a_dry_run_waiting_first_times_out_and_the_submit_completes(
         )
     )
     dry.start()
-    _wait_until_blocked(db_engine, dry_pid)  # holds Y, waits for X
+    wait_until_blocked(db_engine, dry_pid)  # holds Y, waits for X
     # Past the rehearsal's own (10 ms) deadlock check, which found nothing:
     # from here only its lock_timeout can stop the submit being the victim.
     time.sleep(0.1)
@@ -299,7 +284,7 @@ def test_a_dry_run_that_closes_a_deadlock_is_its_victim(
         )
     )
     submit.start()
-    _wait_until_blocked(db_engine, submit_pid)  # submit waits for Y
+    wait_until_blocked(db_engine, submit_pid)  # submit waits for Y
     time.sleep(0.8)
     go_on.set()  # rehearsal asks for X: the cycle closes
     _end_the_dry_run_request(dry, dry_session)
@@ -334,34 +319,35 @@ def test_a_contended_dry_run_is_a_coded_retryable_503(prod_client, monkeypatch) 
 
 
 def test_two_dry_runs_on_one_key_do_not_queue(prod_client, monkeypatch) -> None:
-    hold = 1.5
-    real_submit = submit_module.submit_contribution_bundle
+    """Both rehearsals are inside ``submit_contribution_bundle`` at the same moment.
 
-    def _slow_submit(session, bundle, *, actor):
+    Each waits at a two-party barrier after doing its work. If the second dry run queued behind the first, the first
+    would wait alone, the barrier would time out, and the request would fail instead of returning 200.
+    """
+    real_submit = submit_module.submit_contribution_bundle
+    both_inside = threading.Barrier(2)
+
+    def _meeting_submit(session, bundle, *, actor):
         result = real_submit(session, bundle, actor=actor)
-        time.sleep(hold)  # inside the rehearsal, holding whatever it holds
+        both_inside.wait(timeout=20)  # raises BrokenBarrierError if the other dry run never arrives
         return result
 
-    monkeypatch.setattr(submit_module, "submit_contribution_bundle", _slow_submit)
+    monkeypatch.setattr(submit_module, "submit_contribution_bundle", _meeting_submit)
 
     bundles = [_thermo_bundle(_fresh_smiles()), _thermo_bundle(_fresh_smiles())]
     workers = [
         _Worker(lambda b=b: prod_client.post(DRY_RUN, json=b, headers=API_KEY))
         for b in bundles
     ]
-    start = time.monotonic()
     for worker in workers:
         worker.start()
     for worker in workers:
         worker.join(60)
-    wall = time.monotonic() - start
 
     for worker in workers:
         assert worker.error is None, worker.error
         assert worker.result.status_code == 200, worker.result.text
         assert worker.result.json()["bundle_valid"] is True
-    # Serialised, the second waits out the first's whole rehearsal.
-    assert wall < 2 * hold, f"two same-key dry runs took {wall:.2f}s: they queued"
 
 
 # ---------------------------------------------------------------------------
