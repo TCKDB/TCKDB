@@ -512,6 +512,15 @@ span.browse-row-title {
     color: var(--accent-700);
 }
 
+/* What an entry holds: how many records of each kind and the energy levels they stand at. Plain muted text beside the
+   pills; it wraps with the chip, and a long level name breaks rather than widening the row on a narrow screen. */
+.browse-entry-records,
+.browse-entry-levels {
+    color: var(--muted);
+    font: var(--type-note-font);
+    overflow-wrap: anywhere;
+}
+
 /* TS row only: the evidence text and the ref code share one row. Flex
    rather than plain inline text so the ref
    (`.browse-ref`, reused as-is for its color) can still wrap onto its own

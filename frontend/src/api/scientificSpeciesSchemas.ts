@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { recordReviewSchema } from "./scientificSchemas"
+import { levelOfTheorySchema, recordReviewSchema } from "./scientificSchemas"
 import { listRequestEchoSchema } from "./listEnvelope"
 
 export const speciesEntrySummarySchema = z.object({
@@ -25,6 +25,12 @@ export const speciesEntrySummarySchema = z.object({
         has_transport: z.boolean(),
         has_conformers: z.boolean(),
         calculation_count: z.number(),
+        // How many thermo and statmech records the entry holds, and the distinct energy levels they were computed at (at
+        // most three, then a count of the rest). Absent from a server that predates them.
+        thermo_count: z.number().optional(),
+        statmech_count: z.number().optional(),
+        energy_levels: z.array(levelOfTheorySchema).optional(),
+        energy_levels_more: z.number().optional(),
     }).passthrough(),
 }).passthrough()
 

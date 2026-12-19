@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom"
 import type { ReactionBrowseRecord } from "../api/browseApi"
+import { energyLevelsText } from "../domain/browseRecordSummary"
 import { equationText, WRITTEN_OPPOSITE_NOTE, type EquationParticipantInput } from "../domain/reactionEquation"
 import { ReactionEquation } from "./ReactionEquation"
 import { ReactionFamilyValue } from "./ReactionFamilyValue"
@@ -94,6 +95,8 @@ export function ReactionBrowseRow({ record, reference = false }: { record: React
     const entryTarget = `/reaction-entries/${record.reaction_entry_ref}`
     const reviewStatusText = token(record.review.status)
     const writtenOpposite = record.entry_orientation === "opposite"
+    const kineticsCount = record.availability.kinetics_count
+    const levels = reference ? null : energyLevelsText(record.availability.energy_levels, record.availability.energy_levels_more)
 
     return (
         <li className="browse-row card reaction-browse-row">
@@ -148,11 +151,12 @@ export function ReactionBrowseRow({ record, reference = false }: { record: React
                         pill states the absence plainly rather than omitting the
                         fact ("no kinetics deposited", not silence). */}
                     <span className={record.availability.has_kinetics ? "value-pill" : "value-pill value-pill--muted"}>
-                        {record.availability.has_kinetics ? "has kinetics" : "no kinetics deposited"}
+                        {record.availability.has_kinetics ? (kineticsCount ? `${kineticsCount} kinetics` : "has kinetics") : "no kinetics deposited"}
                     </span>
                     <span className={record.availability.has_transition_state ? "value-pill" : "value-pill value-pill--muted"}>
                         {record.availability.has_transition_state ? "has transition state" : "no transition state deposited"}
                     </span>
+                    {levels && <span className="browse-entry-levels">energy {levels}</span>}
                 </li>}
             </ul>
             <p className="browse-row-footer">
