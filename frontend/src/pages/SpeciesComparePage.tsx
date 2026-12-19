@@ -24,7 +24,8 @@ import {
 import { numbersOrderSentence } from "../domain/entryNumbers"
 import { versionRowName } from "../domain/entryVersions"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
-import { compareColumns, lettered, type CompareColumn } from "../domain/speciesCompare"
+import { lettered } from "../domain/compareModel"
+import { compareColumns, provenanceRows, speciesComparison, speciesSubjects, type CompareColumn } from "../domain/speciesCompare"
 import { speciesValueRows, valueRecordLinks, type SpeciesValueRow } from "../domain/speciesValues"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { RECORD_LIST_QUERY, useMediaQuery } from "../hooks/useMediaQuery"
@@ -149,7 +150,12 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
     const left = reference ?? selected[0]?.letter ?? null
     const others = selected.filter((entry) => entry.letter !== left)
     const right = others.find((entry) => entry.column.ref === parsed.vs)?.letter ?? others[0]?.letter ?? null
-    const shown = phone && left !== null && right !== null ? selected.filter((entry) => entry.letter === left || entry.letter === right) : selected
+    const shown = useMemo(() => (phone && left !== null && right !== null ? selected.filter((entry) => entry.letter === left || entry.letter === right) : selected), [phone, left, right, selected])
+    const shownReference = reference !== null && shown.some((entry) => entry.letter === reference) ? reference : null
+    const comparison = useMemo(() => speciesComparison(kind, shown, shownReference), [kind, shown, shownReference])
+    const shownSubjects = useMemo(() => speciesSubjects(shown), [shown])
+    const selectedSubjects = useMemo(() => speciesSubjects(selected), [selected])
+    const differs = useMemo(() => provenanceRows(shown.map((entry) => entry.column)), [shown])
 
     const copyLink = () => {
         const say = (text: string) => setCopy({ search: location.search, text })
@@ -252,8 +258,8 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                             <>
                                 <section aria-labelledby="compare-selected">
                                     <SectionHeading id="compare-selected">Selected records</SectionHeading>
-                                    <SelectedStrip columns={selected} implicit={implicit} onRemove={remove} />
-                                    <ReferenceControl columns={selected} reference={reference} onChange={(letter) => update({ ...named, ref: refOf(letter) })} />
+                                    <SelectedStrip columns={selectedSubjects} implicit={implicit} onRemove={remove} />
+                                    <ReferenceControl columns={selectedSubjects} reference={reference} onChange={(letter) => update({ ...named, ref: refOf(letter) })} />
                                     <p className="compare-share">
                                         <button type="button" className="compare-link-button" onClick={copyLink}>Copy link to this comparison</button>
                                         <span role="status">{copyStatus}</span>
@@ -266,12 +272,12 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                                     >
                                         {`${KIND_WORDS[kind]} compared`}
                                     </SectionHeading>
-                                    {phone && left !== null && right !== null && <PairChooser columns={selected} left={left} right={right} onRight={(letter) => update({ ...named, vs: refOf(letter) }, true)} />}
-                                    <AlignedTable kind={kind} columns={shown} reference={reference !== null && shown.some((entry) => entry.letter === reference) ? reference : null} label={`${KIND_WORDS[kind]} compared`} />
+                                    {phone && left !== null && right !== null && <PairChooser columns={selectedSubjects} left={left} right={right} onRight={(letter) => update({ ...named, vs: refOf(letter) }, true)} />}
+                                    <AlignedTable columns={shownSubjects} rows={comparison.rows} grid={comparison.grid} guards={comparison.guards} reference={shownReference} label={`${KIND_WORDS[kind]} compared`} />
                                 </section>
                                 <section aria-labelledby="compare-differs">
                                     <SectionHeading id="compare-differs" intro="Levels, programs and settings behind the numbers; rows that match are left out.">What differs</SectionHeading>
-                                    <ProvenanceDiff columns={shown} asList={phone} />
+                                    <ProvenanceDiff columns={shownSubjects} rows={differs} asList={phone} />
                                 </section>
                             </>
                         )}

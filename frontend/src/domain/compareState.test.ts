@@ -145,4 +145,15 @@ describe("checking a link's ids against the records loaded", () => {
         const result = reconcileCompareState(state({ explicit: true, ids: ["a", "x", "b"], vs: "x" }), ["a", "b"], true)
         expect(result.next.vs).toBeNull()
     })
+
+    it("writes no kind and no per-kind key for a page that has no kinds", () => {
+        const search = writeCompareState("?x=1", state({ kind: "thermo", explicit: true, ids: ["a", "b"], ref: "a", vs: "b", kept: { statmech: { ids: ["s"], ref: null } } }), null)
+        const params = new URLSearchParams(search)
+        expect(params.has("kind")).toBe(false)
+        expect([...params.keys()].filter((key) => key.includes("."))).toEqual([])
+        expect(params.get("ids")).toBe("a,b")
+        expect(params.get("ref")).toBe("a")
+        expect(params.get("x")).toBe("1")
+        expect(parseCompareState(search)).toMatchObject({ explicit: true, ids: ["a", "b"], ref: "a", vs: "b" })
+    })
 })

@@ -1,7 +1,9 @@
 import type { ThermoRecord } from "../api/thermoApi"
 import type { SpeciesValues } from "../api/speciesValuesApi"
 import { statmechRow, thermoRow, type NumberRow, type NumberValue } from "./entryNumbers"
-import { MAX_SELECTED } from "./compareState"
+import { IMPLICIT_MAX, letterOf, lettered, type Lettered, type LetteredSubjects } from "./compareModel"
+import { valueRecordLinks } from "./speciesValues"
+import { thermoQuantityPoints, thermoRange } from "./thermoCpSeries"
 import { levelLine } from "./levelLabel"
 import { licenceWords } from "./licenceWords"
 import { levelOfTheoryPath } from "./methodsLinks"
@@ -91,32 +93,16 @@ export function thermoValueRows(columns: readonly CompareColumn[]): CompareRow[]
     return valueRows(columns, THERMO_LABELS).filter((row) => THERMO_LABELS.includes(row.label))
 }
 
-/** The temperatures a record's own range covers: its stated coverage, else the span of its points. */
-function rangeOf(record: ThermoRecord): [number, number] | null {
-    const coverage = record.temperature_coverage
-    if (coverage?.record_min_k != null && coverage?.record_max_k != null) return [coverage.record_min_k, coverage.record_max_k]
-    const temperatures = (record.points ?? []).map((point) => point.temperature_k)
-    return temperatures.length > 0 ? [Math.min(...temperatures), Math.max(...temperatures)] : null
-}
-
-/** The record's deposited heat capacity points that lie inside its own stated range. */
-function pointsInRange(record: ThermoRecord | null): { temperature_k: number; cp_j_mol_k: number }[] {
-    if (!record) return []
-    const range = rangeOf(record)
-    return (record.points ?? []).flatMap((point) => (point.cp_j_mol_k != null && range && point.temperature_k >= range[0] && point.temperature_k <= range[1]
-        ? [{ temperature_k: point.temperature_k, cp_j_mol_k: point.cp_j_mol_k }]
-        : []))
-}
-
 /**
  * Heat capacity at each temperature at which two or more records have a deposited point inside their own range. A record
  * with no such point there says "Outside its range" when the temperature lies beyond its own range and "Not recorded"
  * otherwise; no value is interpolated, fitted or taken from another record.
  */
 export function cpRows(columns: readonly CompareColumn[]): CompareRow[] {
+    const pointsOf = (column: CompareColumn) => (column.thermo ? thermoQuantityPoints(column.thermo, "cp") : [])
     const counts = new Map<number, number>()
     for (const column of columns) {
-        for (const temperature of new Set(pointsInRange(column.thermo).map((point) => point.temperature_k))) counts.set(temperature, (counts.get(temperature) ?? 0) + 1)
+        for (const temperature of new Set(pointsOf(column).map((point) => point.temperatureK))) counts.set(temperature, (counts.get(temperature) ?? 0) + 1)
     }
     return [...counts]
         .filter(([, count]) => count >= 2)
@@ -125,10 +111,10 @@ export function cpRows(columns: readonly CompareColumn[]): CompareRow[] {
         .map((temperature) => {
             const label = `Heat capacity at ${formatQuantity("thermo_temperature_k", temperature)?.value} K`
             const cells = columns.map((column): CompareCell => {
-                const point = pointsInRange(column.thermo).find((candidate) => candidate.temperature_k === temperature)
-                const quantity = formatQuantity("thermo_cp_j_mol_k", point?.cp_j_mol_k)
-                if (quantity) return { kind: "value", value: { label, kind: "number", value: quantity.value.replace("-", "−"), unit: quantity.unit, raw: point?.cp_j_mol_k ?? null, exponent: quantity.exponent, full: quantity.full } }
-                const range = column.thermo ? rangeOf(column.thermo) : null
+                const point = pointsOf(column).find((candidate) => candidate.temperatureK === temperature)
+                const quantity = formatQuantity("thermo_cp_j_mol_k", point?.value)
+                if (quantity) return { kind: "value", value: { label, kind: "number", value: quantity.value.replace("-", "−"), unit: quantity.unit, raw: point?.value ?? null, exponent: quantity.exponent, full: quantity.full } }
+                const range = column.thermo ? thermoRange(column.thermo) : null
                 return { kind: "absent", words: range && (temperature < range[0] || temperature > range[1]) ? OUTSIDE_RANGE : NOT_RECORDED }
             })
             return { key: `cp-${temperature}`, label, unit: "J/mol·K", compare: "continuous", cells }
@@ -173,25 +159,17 @@ export function sortNumber(cell: CompareCell): number | null {
 // Choosing and aligning records
 // ---------------------------------------------------------------------------
 
-/** With no records picked, a list this short is compared whole; a longer one waits for a pick. */
-export const IMPLICIT_MAX = 6
-
 /** A selected record with the letter it holds on the page. */
-export type LetteredColumn = { letter: string; column: CompareColumn }
+export type LetteredColumn = Lettered<CompareColumn>
 
-export const letterOf = (index: number): string => String.fromCharCode(65 + index)
+export { IMPLICIT_MAX, letterOf, lettered }
 
-/**
- * The records to compare, each with its letter. Letters follow the order the reader picked, A first; they say nothing
- * about the records. With `ids` null (the reader has picked nothing yet) and `IMPLICIT_MAX` or fewer records the whole
- * list is compared, letters in the archive's order; an empty list of ids is a reader who emptied the selection.
- * An id no column has is skipped.
- */
-export function lettered(columns: readonly CompareColumn[], ids: readonly string[] | null): LetteredColumn[] {
-    const picked = ids !== null
-        ? ids.flatMap((id) => columns.find((column) => column.ref === id) ?? [])
-        : (columns.length <= IMPLICIT_MAX ? [...columns] : [])
-    return picked.slice(0, MAX_SELECTED).map((column, index) => ({ letter: letterOf(index), column }))
+/** The shell's view of the selected records: how each is named, headed and linked. */
+export function speciesSubjects(selected: readonly LetteredColumn[]): LetteredSubjects {
+    return selected.map(({ letter, column }) => ({
+        letter,
+        column: { key: column.key, ref: column.ref, method: column.row.method, review: column.row.review, license: column.row.license, to: valueRecordLinks({ ...column.row, entryRef: column.entryRef }).to },
+    }))
 }
 
 /** The rows of the aligned table for the records selected: thermo values and heat capacity, or the statmech values. */
@@ -256,7 +234,15 @@ export function guardsFor(columns: readonly CompareColumn[], referenceIndex: num
 }
 
 /** A signed difference as printed: the sign (empty for zero), the number and the exponent that follows `× 10`. */
-export type Difference = { sign: "+" | "−" | ""; text: string; exponent?: string; /** The unrounded number, for a title. */ full: string }
+export type Difference = {
+    sign: "+" | "−" | ""
+    text: string
+    exponent?: string
+    /** The unrounded number, for a title. */
+    full: string
+    /** The cell is a ratio to the reference (printed `× 1.31`), not a signed difference. */
+    ratio?: boolean
+}
 
 /** Rows whose number is a span or a count of settings, which has no meaningful difference. */
 const NO_DIFFERENCE: ReadonlySet<string> = new Set(["Temperature range covered"])
@@ -320,6 +306,16 @@ export function differences(rows: readonly CompareRow[], referenceIndex: number 
             return own === null ? null : formatDifference(own - base, precision)
         })
     })
+}
+
+/** The rows, the reasons and the differences of the selected records against the reference letter, for the aligned table. */
+export function speciesComparison(kind: "thermo" | "statmech", selected: readonly LetteredColumn[], reference: string | null): { rows: CompareRow[]; guards: (Guard | null)[]; grid: (Difference | null)[][] } {
+    const records = selected.map((entry) => entry.column)
+    const rows = alignedRows(kind, records)
+    const at = reference === null ? -1 : selected.findIndex((entry) => entry.letter === reference)
+    const referenceIndex = at < 0 ? null : at
+    const guards = guardsFor(records, referenceIndex)
+    return { rows, guards, grid: differences(rows, referenceIndex, guards) }
 }
 
 // ---------------------------------------------------------------------------

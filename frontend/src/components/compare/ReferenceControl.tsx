@@ -1,13 +1,13 @@
 import { useId } from "react"
 import "../../compare.css"
-import type { LetteredColumn } from "../../domain/speciesCompare"
+import type { LetteredSubjects } from "../../domain/compareModel"
 
 /**
  * The reader's choice of a record to read differences against. Nothing is chosen until the reader chooses; choosing
  * says nothing about the record.
  */
 export function ReferenceControl({ columns, reference, onChange }: {
-    columns: readonly LetteredColumn[]
+    columns: LetteredSubjects
     /** The letter of the reference, or null for none. */
     reference: string | null
     onChange: (letter: string | null) => void
