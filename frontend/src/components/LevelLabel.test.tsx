@@ -36,6 +36,19 @@ describe("LevelLabel", () => {
         expect(container.querySelector(".level-label-panel")).toBeNull()
     })
 
+    it("closes an open panel on a press outside the label or on Escape anywhere, but not on a press inside its panel", () => {
+        const { container } = page(<p><LevelLabel levelOfTheory={frozen} /><span>elsewhere</span></p>)
+        const toggle = screen.getByRole("button", { name: /^Details of/ })
+        fireEvent.click(toggle)
+        fireEvent.pointerDown(container.querySelector(".level-label-panel")!)
+        expect(toggle).toHaveAttribute("aria-expanded", "true")
+        fireEvent.pointerDown(screen.getByText("elsewhere"))
+        expect(toggle).toHaveAttribute("aria-expanded", "false")
+        fireEvent.click(toggle)
+        fireEvent.keyDown(document.body, { key: "Escape" })
+        expect(toggle).toHaveAttribute("aria-expanded", "false")
+    })
+
     it("keeps the label first and the program once: the toggle follows the text and the program is not repeated", () => {
         const { container } = page(<li><LevelLabel levelOfTheory={{ ...base, core_treatment: "frozen_core" }} program="ORCA 6.0.0" /></li>)
         expect(container.querySelector("li")?.textContent).toBe("dlpno-ccsd(t)-f12/cc-pvtz-f12 · ORCA 6.0.0details")
