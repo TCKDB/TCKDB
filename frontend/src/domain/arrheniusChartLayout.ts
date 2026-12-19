@@ -316,7 +316,7 @@ function modalDepositedUnit(series: readonly ArrheniusSeries[]): string {
  * shown to convert within. Panel order and series order within a panel
  * both follow the served array's own order -- never re-sorted.
  */
-export function buildArrheniusChartData(records: readonly ReactionKineticsRecord[]): ArrheniusChartData {
+export function buildArrheniusChartData(records: readonly ReactionKineticsRecord[], extraTemperatures: readonly number[] = []): ArrheniusChartData {
     const excluded: ArrheniusExclusion[] = []
     const seriesByKey = new Map<string, ArrheniusSeries[]>()
     const familyByKey = new Map<string, ArrheniusUnitFamily | null>()
@@ -328,7 +328,7 @@ export function buildArrheniusChartData(records: readonly ReactionKineticsRecord
             excluded.push({ kinetics_ref: record.kinetics_ref, reasons })
             continue
         }
-        const series = computeArrheniusSeries(record)
+        const series = computeArrheniusSeries(record, extraTemperatures)
         if (!series) {
             excluded.push({
                 kinetics_ref: record.kinetics_ref,

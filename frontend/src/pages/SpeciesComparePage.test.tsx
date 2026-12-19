@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import App from "../App"
+import type { ThermoRecord } from "../api/thermoApi"
 import { resetAllRequestCaches } from "../api/requestCache"
 import { seriesDash } from "../domain/arrheniusChartLayout"
 import { thermoQuantityPoints } from "../domain/thermoCpSeries"
@@ -814,7 +815,7 @@ describe("curves", () => {
         const rows = thermoRows(CURVED())
         await open({ thermo: rows }, `/species/${speciesRef}/compare${IDS}`)
         const table = await aligned()
-        const thermoOf = (ref: string) => (rows.find((row) => row.thermo.thermo_ref === ref) as { thermo: never }).thermo
+        const thermoOf = (ref: string) => (rows.find((row) => row.thermo.thermo_ref === ref) as unknown as { thermo: ThermoRecord }).thermo
         for (const temperature of [300, 500]) {
             const cells = within(rowOf(table, new RegExp(`Heat capacity at ${temperature}\\sK`))).getAllByRole("cell")
             ;["thm_one", "thm_two"].forEach((ref, index) => {

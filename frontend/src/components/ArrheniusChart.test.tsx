@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { ReactionKineticsRecord } from "../api/reactionEntryApi"
 import { ARRHENIUS_CHART_HEIGHT, ARRHENIUS_CHART_WIDTH } from "../domain/arrheniusChartLayout"
 import { arrheniusTermK } from "../domain/kineticsTable"
-import { ArrheniusChart } from "./ArrheniusChart"
+import { seriesDash } from "../domain/arrheniusChartLayout"
+import { seriesColor } from "../domain/thermoCpChartLayout"
+import { ArrheniusChart, type LetteredRates } from "./ArrheniusChart"
 
 afterEach(() => cleanup())
 
@@ -757,5 +759,103 @@ describe("ArrheniusChart -- the no-alternative-unit reason is compact and on-dem
     it("a bimolecular panel (real unit choice) renders no reason button at all", () => {
         render(<ArrheniusChart kinetics={[bimolecularRecord()]} />)
         expect(screen.queryByRole("button", { name: /Why this unit/ })).toBeNull()
+    })
+})
+
+// ---------------------------------------------------------------------------
+// A comparison's rate curves: lettered, with the records it cannot draw named, and a ratio panel only for a reference.
+// ---------------------------------------------------------------------------
+
+const flat = (ref: string, A: number, overrides: Record<string, unknown> = {}) => bimolecularRecord({
+    kinetics_ref: ref, parameters: { A, A_units: "cm3_mol_s", n: 0, Ea_kj_mol: 0 }, temperature_coverage: { record_min_k: 300, record_max_k: 2000 }, ...overrides,
+})
+
+function rates(records: ReactionKineticsRecord[], extra: Partial<LetteredRates> = {}) {
+    const curves: LetteredRates = { letters: records.map((record, index) => ({ ref: record.kinetics_ref, letter: String.fromCharCode(65 + index) })), reference: null, headingId: "rates", ...extra }
+    return render(<ArrheniusChart kinetics={records} curves={curves} />)
+}
+
+/** The y values of one letter's line in the ratio panel, from the points it was drawn through. */
+const ratioValues = (letter: string) => (screen.getByTestId(`difference-${letter}`).querySelector("polyline")?.getAttribute("data-points") ?? "").split(" ").filter(Boolean).map((pair) => Number(pair.split(":")[1]))
+
+describe("ArrheniusChart as a comparison", () => {
+    it("draws exactly the records given, in the colour and dash of their letters, and names each letter in the legend", () => {
+        rates([flat("kin_a", 1e10), flat("kin_b", 2e10)])
+        expect(screen.getAllByTestId(/^arrhenius-line-/)).toHaveLength(2)
+        const [a, b] = [screen.getByTestId("arrhenius-line-kin_a"), screen.getByTestId("arrhenius-line-kin_b")]
+        expect([a.getAttribute("stroke"), b.getAttribute("stroke")]).toEqual([seriesColor(0), seriesColor(1)])
+        expect(b.getAttribute("stroke-dasharray")).toBe(seriesDash(1))
+        expect(a).toHaveAttribute("data-letter", "A")
+        expect(screen.getByTestId("arrhenius-legend-kin_b")).toHaveTextContent("B")
+        expect(screen.getByTestId("arrhenius-legend-kin_b")).toHaveTextContent("deposited: cm³ mol⁻¹ s⁻¹")
+        expect(screen.queryByText(/k\(T\) table/)).not.toBeInTheDocument()
+    })
+
+    it("follows the letter, not the position in the panel, in every panel", () => {
+        const uni = unimolecularRecord({ kinetics_ref: "kin_c" })
+        rates([flat("kin_a", 1e10), uni, flat("kin_b", 2e10)])
+        expect(screen.getByTestId("arrhenius-line-kin_a").getAttribute("stroke")).toBe(seriesColor(0))
+        expect(screen.getByTestId("arrhenius-line-kin_c").getAttribute("stroke")).toBe(seriesColor(1))
+        expect(screen.getByTestId("arrhenius-line-kin_b").getAttribute("stroke")).toBe(seriesColor(2))
+    })
+
+    it("names a PLOG record in the legend by its letter, says it needs a pressure, and draws no line for it", () => {
+        rates([flat("kin_a", 1e10), plogRecord({ kinetics_ref: "kin_p" })])
+        const note = screen.getByTestId("arrhenius-not-drawn-kin_p")
+        expect(note).toHaveTextContent("B")
+        expect(note).toHaveTextContent("not drawn — needs a pressure; this page sets none")
+        expect(screen.queryByTestId("arrhenius-line-kin_p")).not.toBeInTheDocument()
+        expect(screen.getAllByTestId(/^arrhenius-line-/)).toHaveLength(1)
+    })
+
+    it("marks the fixed temperatures on each curve with the exact k its table prints, only inside the record's range", () => {
+        const narrow = flat("kin_b", 2e10, { temperature_coverage: { record_min_k: 400, record_max_k: 1200 } })
+        rates([flat("kin_a", 1e10), narrow], { fixedTemperatures: [300, 500, 1000, 1500, 2000] })
+        const marks = (ref: string) => screen.queryAllByTestId(new RegExp(`^arrhenius-mark-${ref}-`)).map((node) => Number(node.getAttribute("data-temperature")))
+        expect(marks("kin_a")).toEqual([300, 500, 1000, 1500, 2000])
+        expect(marks("kin_b")).toEqual([500, 1000])
+        expect(Number(screen.getByTestId("arrhenius-mark-kin_b-500").getAttribute("data-k"))).toBe(arrheniusTermK(2e10, 0, 0, 500))
+    })
+
+    it("has a ratio panel only with a reference, each other record over it, and none without one", () => {
+        const records = [flat("kin_a", 1e10), flat("kin_b", 3e10)]
+        const { unmount } = rates(records)
+        expect(screen.queryByTestId("difference-B")).not.toBeInTheDocument()
+        unmount()
+        rates(records, { reference: "kin_a" })
+        expect(screen.getByRole("heading", { name: "k ratio: each record to A" })).toBeInTheDocument()
+        const values = ratioValues("B")
+        expect(values.length).toBeGreaterThan(0)
+        for (const value of values) expect(value).toBeCloseTo(Math.log10(3), 12)
+    })
+
+    it("converts the other record's unit of A to the reference's within one order family", () => {
+        const si = flat("kin_b", 3e10, { parameters: { A: 3e10, A_units: "m3_mol_s", n: 0, Ea_kj_mol: 0 } })
+        rates([flat("kin_a", 1e10), si], { reference: "kin_a" })
+        const value = ratioValues("B")[0]
+        expect(value).toBeCloseTo(Math.log10(3e10 * 1e6 / 1e10), 9)
+    })
+
+    it("names a record the page rules out in the ratio panel with its one reason, and draws no line for it", () => {
+        rates([flat("kin_a", 1e10), flat("kin_b", 3e10), flat("kin_c", 4e10)], { reference: "kin_a", blocked: { kin_b: "opposite direction (reverse against forward)" } })
+        expect(screen.queryByTestId("difference-B")).not.toBeInTheDocument()
+        expect(screen.getByTestId("difference-C")).toBeInTheDocument()
+        expect(screen.getAllByText(/not drawn: opposite direction/)).toHaveLength(1)
+    })
+
+    it("lists a PLOG record once in the ratio panel and draws no ratio for it", () => {
+        rates([flat("kin_a", 1e10), plogRecord({ kinetics_ref: "kin_p" })], { reference: "kin_a" })
+        expect(screen.queryByTestId("difference-B")).not.toBeInTheDocument()
+        expect(screen.getByText(/not drawn: needs a pressure/)).toBeInTheDocument()
+    })
+
+    it("says nothing against a reference that is itself not drawn", () => {
+        rates([plogRecord({ kinetics_ref: "kin_p" }), flat("kin_a", 1e10)], { reference: "kin_p" })
+        expect(screen.queryByRole("heading", { name: /k ratio/ })).not.toBeInTheDocument()
+    })
+
+    it("draws a narrower plot on a phone at the same type size", () => {
+        const { container } = rates([flat("kin_a", 1e10)], { compact: true })
+        expect(container.querySelector("svg.arrhenius-chart-svg")?.getAttribute("width")).toBe("320")
     })
 })

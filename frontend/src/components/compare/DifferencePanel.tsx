@@ -76,6 +76,7 @@ export function DifferencePanel({ heading, headingId, reference, series, notDraw
                         {series.map((entry) => (
                             <g key={entry.letter} data-testid={`difference-${entry.letter}`}>
                                 <polyline
+                                    data-points={entry.points.map((point) => `${point.x}:${point.y}`).join(" ")}
                                     points={entry.points.map((point) => `${x(point.x)},${y(point.y)}`).join(" ")}
                                     fill="none" stroke={seriesColor(indexOf(entry.letter))} strokeWidth={1.75} strokeDasharray={seriesDash(indexOf(entry.letter)) || undefined}
                                 />
