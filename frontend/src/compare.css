@@ -594,3 +594,79 @@ html:has(.compare-tray) {
         scroll-padding-bottom: calc(var(--compare-tray-height) + var(--tab-bar-height, 0rem) + var(--s-3));
     }
 }
+
+/* The curves of the selected records and the panel that reads them against the reference. */
+.compare-curve-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    margin: 0 0 var(--s-3);
+}
+
+.compare-curve-panel {
+    margin: var(--s-4) 0 0;
+}
+
+.compare-curve-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+}
+
+.compare-curve-svg {
+    display: block;
+}
+
+.compare-curve-grid {
+    stroke: var(--line-2);
+    stroke-width: 1;
+}
+
+.compare-curve-axis {
+    stroke: var(--line);
+    stroke-width: 1.25;
+}
+
+.compare-curve-zero {
+    stroke: var(--ink-2);
+    stroke-width: 1;
+    stroke-dasharray: 2 3;
+}
+
+.compare-curve-tick {
+    fill: var(--muted);
+    font: var(--type-data-font);
+}
+
+.compare-curve-tick--y {
+    text-anchor: end;
+    dominant-baseline: middle;
+}
+
+.compare-curve-tick--x {
+    text-anchor: middle;
+    dominant-baseline: hanging;
+}
+
+.compare-curve-axis-title {
+    margin: var(--s-1) 0 0;
+    color: var(--muted);
+    font: var(--type-label-font);
+    letter-spacing: var(--type-label-tracking);
+}
+
+.compare-curve-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-4);
+    margin: var(--s-2) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.compare-curve-legend-item {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

@@ -17,8 +17,19 @@ import {
     seriesAbsenceNote,
     seriesColor,
 } from "../domain/thermoCpChartLayout"
-import { buildCpChartSeries } from "../domain/thermoCpSeries"
+import {
+    buildCpChartSeries,
+    THERMO_QUANTITY_STORED_UNIT,
+    THERMO_QUANTITY_WORDS,
+    thermoDifferencePoints,
+    thermoQuantityUnitLabel,
+    type CpChartSeries,
+    type ThermoQuantity,
+} from "../domain/thermoCpSeries"
+import { seriesDash } from "../domain/arrheniusChartLayout"
 import { JOULES_PER_CALORIE, cpUnitLabel, type CpUnit } from "../domain/thermoNasa"
+import { DifferencePanel, type DifferenceSeries, type NotDrawn } from "./compare/DifferencePanel"
+import { LetterMark } from "./compare/SelectedStrip"
 import { SectionHeading } from "./PageSections"
 
 // Visually-hidden but still in the accessible text tree — unlike a `title`
@@ -76,20 +87,52 @@ const visuallyHiddenStyle = {
 // INDEPENDENT of the fit; see `domain/thermoNasa.ts`'s own module comment.
 // ---------------------------------------------------------------------------
 
-export function ThermoCpChart({ records, conformers, selectedConformerGroupRef, partialList = false }: {
+/**
+ * A comparison's own drawing of the chart: the records picked, each with the letter, colour and dash the page gave it.
+ * Every line runs only inside its own record's range, there is no conformer highlight, and with a reference a panel
+ * reads every other record against it.
+ */
+export type LetteredCurves = {
+    /** The letters, one per record of `records`, by thermo ref. A letter's position in the alphabet is its colour and dash. */
+    letters: readonly { ref: string; letter: string }[]
+    /** The thermo ref of the reference record, or null for none; with none there is no difference panel. */
+    reference: string | null
+    /** Records that cannot be set against the reference, by thermo ref, and the one reason for each. */
+    blocked?: Readonly<Record<string, string>>
+    /** The id of the heading naming the chart, for the panel's accessible name. */
+    headingId: string
+    /** A phone: narrower plots at the same type size. */
+    compact?: boolean
+}
+
+const letterIndex = (letter: string) => letter.charCodeAt(0) - 65
+
+/** The plot's width on a phone: the whole chart still fits a 390 px page beside its axis column. */
+const COMPACT_WIDTH = 320
+
+export function ThermoCpChart({ records, conformers, selectedConformerGroupRef, partialList = false, quantity = "cp", curves }: {
     records: ThermoRecord[]
     /** The records are one page of a longer list, so the chart overlays those, not every deposited record. */
     partialList?: boolean
     conformers: ConformerProjection[]
     selectedConformerGroupRef: string | null
+    /** What is drawn against temperature; heat capacity unless a comparison asks for another. */
+    quantity?: ThermoQuantity
+    /** Given by a comparison page: lettered lines clipped to each record's range, and the difference panel. */
+    curves?: LetteredCurves
 }) {
     const [unit, setUnit] = useState<CpUnit>("j_mol_k")
     const [mode, setMode] = useState<CpChartMode>("both")
 
-    const series = useMemo(
-        () => buildCpChartSeries(records, conformers, selectedConformerGroupRef, unit),
-        [records, conformers, selectedConformerGroupRef, unit],
+    const letters = curves?.letters
+    const built = useMemo(
+        () => buildCpChartSeries(records, conformers, selectedConformerGroupRef, unit, { quantity, clip: letters !== undefined }),
+        [records, conformers, selectedConformerGroupRef, unit, quantity, letters],
     )
+    // A comparison names a line by its letter, never by a conformer or a ref.
+    const series = useMemo(() => (letters
+        ? built.map((item) => ({ ...item, label: letters.find((entry) => entry.ref === item.thermoRef)?.letter ?? item.label, isSelected: false }))
+        : built), [built, letters])
     // One rendered line/legend chip per DISTINCT plotted curve -- several
     // records can share one conformer group and one NASA-7 fit byte-for-byte
     // (see `groupIdenticalSeries`'s own doc comment); collapsing them here
@@ -99,6 +142,15 @@ export function ThermoCpChart({ records, conformers, selectedConformerGroupRef, 
 
     const plottable = series.filter((item) => item.hasUsableFit || item.hasMeasuredPoints)
     const anySelected = series.some((item) => item.isSelected)
+
+    if (curves) {
+        return (
+            <CompareCurves
+                series={series} groups={groups} plottable={plottable.length} quantity={quantity} unit={unit} mode={mode} curves={curves}
+                onUnit={setUnit} onMode={setMode}
+            />
+        )
+    }
 
     return (
         <section className="ledger-section cp-chart-section" aria-labelledby="cp-chart-heading">
@@ -128,30 +180,34 @@ export function ThermoCpChart({ records, conformers, selectedConformerGroupRef, 
     )
 }
 
-function ChartControls({ mode, unit, onModeChange, onUnitChange }: {
+function ChartControls({ mode, unit, onModeChange, onUnitChange, quantity = "cp" }: {
     mode: CpChartMode
     unit: CpUnit
     onModeChange: (mode: CpChartMode) => void
     onUnitChange: (unit: CpUnit) => void
+    quantity?: ThermoQuantity
 }) {
     return (
         <div className="cp-chart-controls">
-            <fieldset className="cp-chart-toggle">
-                <legend>Show</legend>
-                <button type="button" aria-pressed={mode === "raw"} onClick={() => onModeChange("raw")}>Points</button>
-                <button type="button" aria-pressed={mode === "fit"} onClick={() => onModeChange("fit")}>Fit</button>
-                <button type="button" aria-pressed={mode === "both"} onClick={() => onModeChange("both")}>Both</button>
-            </fieldset>
+            {/* Only heat capacity has a fitted curve to switch off. */}
+            {quantity === "cp" && (
+                <fieldset className="cp-chart-toggle">
+                    <legend>Show</legend>
+                    <button type="button" aria-pressed={mode === "raw"} onClick={() => onModeChange("raw")}>Points</button>
+                    <button type="button" aria-pressed={mode === "fit"} onClick={() => onModeChange("fit")}>Fit</button>
+                    <button type="button" aria-pressed={mode === "both"} onClick={() => onModeChange("both")}>Both</button>
+                </fieldset>
+            )}
             <fieldset className="cp-chart-toggle">
                 <legend>Units</legend>
-                <button type="button" aria-pressed={unit === "j_mol_k"} onClick={() => onUnitChange("j_mol_k")}>J/mol·K</button>
-                <button type="button" aria-pressed={unit === "cal_mol_k"} onClick={() => onUnitChange("cal_mol_k")}>cal/mol·K</button>
+                <button type="button" aria-pressed={unit === "j_mol_k"} onClick={() => onUnitChange("j_mol_k")}>{thermoQuantityUnitLabel(quantity, "j_mol_k")}</button>
+                <button type="button" aria-pressed={unit === "cal_mol_k"} onClick={() => onUnitChange("cal_mol_k")}>{thermoQuantityUnitLabel(quantity, "cal_mol_k")}</button>
             </fieldset>
             {/* Same rule the Å/bohr note follows in geometry-detail.css: names
                 the stored unit plainly rather than let the converted column
                 imply that's how the archive holds it. */}
             <p className="note cp-chart-unit-note">
-                Always stored in J/mol·K; cal/mol·K here is a display
+                Always stored in {THERMO_QUANTITY_STORED_UNIT[quantity]}; {thermoQuantityUnitLabel(quantity, "cal_mol_k")} here is a display
                 conversion only, at 1 cal = {JOULES_PER_CALORIE} J exactly.
             </p>
         </div>
@@ -241,11 +297,13 @@ function ChartAxes({ xTicks, yTicks, xScale, yScale, plotHeight, plotWidth, yTic
     )
 }
 
-function CpPanel({ groups, mode, unit, anySelected }: {
+function CpPanel({ groups, mode, unit, anySelected, quantity = "cp", curves }: {
     groups: CpChartRenderGroup[]
     mode: CpChartMode
     unit: CpUnit
     anySelected: boolean
+    quantity?: ThermoQuantity
+    curves?: LetteredCurves
 }) {
     // Domains are computed from every UNDERLYING record, not one per
     // group -- collapsing duplicate lines for drawing must never change
@@ -254,18 +312,24 @@ function CpPanel({ groups, mode, unit, anySelected }: {
     const temperatureDomain = computeTemperatureDomain(series)
     const cpDomain = computeCpValueDomain(series)
     const { top, right, bottom, left } = CHART_MARGIN
-    const plotWidth = CP_CHART_WIDTH - left - right
+    // A comparison draws at a fixed pixel size, so a phone gets a narrower plot and the same type size.
+    const width = curves ? (curves.compact ? COMPACT_WIDTH : CP_CHART_WIDTH) : CP_CHART_WIDTH
+    const plotWidth = width - left - right
     const plotHeight = CP_CHART_HEIGHT - top - bottom
     const xScale = linearScale(temperatureDomain, [left, left + plotWidth])
     const yScale = linearScale(cpDomain, [top + plotHeight, top])
+    const word = THERMO_QUANTITY_WORDS[quantity]
+    const unitWords = thermoQuantityUnitLabel(quantity, unit)
+    const letterOfSeries = (item: CpChartSeries) => curves?.letters.find((entry) => entry.ref === item.thermoRef)?.letter ?? null
 
     return (
         <div className="cp-chart-panel">
             <svg
-                viewBox={`0 0 ${CP_CHART_WIDTH} ${CP_CHART_HEIGHT}`}
+                {...(curves ? { width, height: CP_CHART_HEIGHT } : {})}
+                viewBox={`0 0 ${width} ${CP_CHART_HEIGHT}`}
                 role="img"
-                aria-label={`Heat capacity versus temperature, in ${cpUnitLabel(unit)}`}
-                className="cp-chart-svg"
+                aria-label={quantity === "cp" ? `Heat capacity versus temperature, in ${cpUnitLabel(unit)}` : `${word} versus temperature, in ${unitWords}`}
+                className={curves ? "cp-chart-svg cp-chart-svg--fixed" : "cp-chart-svg"}
             >
                 <ChartAxes
                     xTicks={niceTicks(temperatureDomain, 5)}
@@ -282,17 +346,33 @@ function CpPanel({ groups, mode, unit, anySelected }: {
                     // by construction, the same data).
                     const item = group.representative
                     const isSelected = group.members.some((member) => member.isSelected)
-                    const color = seriesColor(index)
+                    const letter = letterOfSeries(item)
+                    const colourIndex = letter === null ? index : letterIndex(letter)
+                    const color = seriesColor(colourIndex)
+                    const dash = letter === null ? undefined : (seriesDash(colourIndex) || undefined)
                     const dimmed = anySelected && !isSelected
                     const groupClassName = dimmed ? "cp-chart-series cp-chart-series--dimmed" : "cp-chart-series"
                     const strokeWidth = isSelected ? 2.6 : 1.5
+                    // With no fitted curve, a comparison joins the deposited points so the line is the record's.
+                    const joined = letter !== null && !item.fitted && item.measured.length > 1
                     return (
                         <g
                             key={item.thermoRef}
                             data-testid={`series-${item.thermoRef}`}
                             data-selected={isSelected}
+                            {...(letter !== null && { "data-letter": group.members.map((member) => letterOfSeries(member)).join(""), "data-stroke": color })}
                             className={groupClassName}
                         >
+                            {joined && (
+                                <polyline
+                                    data-testid={`line-${item.thermoRef}`}
+                                    points={item.measured.map((point) => `${xScale(point.temperatureK)},${yScale(point.cpDisplay)}`).join(" ")}
+                                    fill="none"
+                                    stroke={color}
+                                    strokeWidth={strokeWidth}
+                                    strokeDasharray={dash}
+                                />
+                            )}
                             {mode !== "raw" && item.fitted && (
                                 <>
                                     <polyline
@@ -301,6 +381,7 @@ function CpPanel({ groups, mode, unit, anySelected }: {
                                         fill="none"
                                         stroke={color}
                                         strokeWidth={strokeWidth}
+                                        strokeDasharray={dash}
                                     />
                                     <polyline
                                         data-testid={`fit-high-${item.thermoRef}`}
@@ -308,6 +389,7 @@ function CpPanel({ groups, mode, unit, anySelected }: {
                                         fill="none"
                                         stroke={color}
                                         strokeWidth={strokeWidth}
+                                        strokeDasharray={dash}
                                     />
                                 </>
                             )}
@@ -315,6 +397,8 @@ function CpPanel({ groups, mode, unit, anySelected }: {
                                 <circle
                                     key={`m-${pointIndex}`}
                                     data-testid={`measured-point-${item.thermoRef}-${pointIndex}`}
+                                    data-temperature={point.temperatureK}
+                                    data-value={point.cpDisplay}
                                     cx={xScale(point.temperatureK)}
                                     cy={yScale(point.cpDisplay)}
                                     r={isSelected ? 4.5 : 3.5}
@@ -327,9 +411,109 @@ function CpPanel({ groups, mode, unit, anySelected }: {
                     )
                 })}
             </svg>
-            <p className="cp-chart-axis-title cp-chart-axis-title--y">{`Cp (${cpUnitLabel(unit)})`}</p>
+            <p className="cp-chart-axis-title cp-chart-axis-title--y">{`${word} (${unitWords})`}</p>
             <p className="cp-chart-axis-title cp-chart-axis-title--x">Temperature (K)</p>
         </div>
     )
 }
 
+
+// ---------------------------------------------------------------------------
+// A comparison's curves
+// ---------------------------------------------------------------------------
+
+function absenceNoteFor(item: CpChartSeries, quantity: ThermoQuantity): string | null {
+    if (quantity === "cp") return seriesAbsenceNote(item)
+    if (item.absent) return `${item.label}: ${item.absent}.`
+    if (!item.hasMeasuredPoints) return `${item.label}: no deposited ${THERMO_QUANTITY_WORDS[quantity]} points inside this record's range, so nothing is drawn.`
+    return null
+}
+
+function CompareCurves({ series, groups, plottable, quantity, unit, mode, curves, onUnit, onMode }: {
+    series: CpChartSeries[]
+    groups: CpChartRenderGroup[]
+    plottable: number
+    quantity: ThermoQuantity
+    unit: CpUnit
+    mode: CpChartMode
+    curves: LetteredCurves
+    onUnit: (unit: CpUnit) => void
+    onMode: (mode: CpChartMode) => void
+}) {
+    const letterOfRef = (ref: string) => curves.letters.find((entry) => entry.ref === ref)?.letter ?? ref
+    const notes = groups.map((group) => absenceNoteFor(group.representative, quantity)).filter((note): note is string => !!note)
+    const reference = curves.reference === null ? null : series.find((item) => item.thermoRef === curves.reference) ?? null
+    return (
+        <div className="cp-chart-compare">
+            {plottable === 0 ? (
+                <p className="empty-projection">No deposited {THERMO_QUANTITY_WORDS[quantity]} points or fit are available to draw for the selected records.</p>
+            ) : (
+                <>
+                    <ChartControls mode={mode} unit={unit} onModeChange={onMode} onUnitChange={onUnit} quantity={quantity} />
+                    <LetteredLegend groups={groups} letterOf={letterOfRef} />
+                    <CpPanel groups={groups} mode={mode} unit={unit} anySelected={false} quantity={quantity} curves={curves} />
+                </>
+            )}
+            {notes.length > 0 && <ul className="cp-chart-absence-notes">{notes.map((note) => <li key={note} className="note">{note}</li>)}</ul>}
+            {reference && <ThermoDifference series={series} reference={reference} quantity={quantity} unit={unit} curves={curves} />}
+        </div>
+    )
+}
+
+function LetteredLegend({ groups, letterOf }: { groups: CpChartRenderGroup[]; letterOf: (ref: string) => string }) {
+    return (
+        <ul className="cp-chart-legend" aria-label="Selected records">
+            {groups.map((group) => {
+                const letters = group.members.map((member) => letterOf(member.thermoRef))
+                return (
+                    <li key={group.representative.thermoRef} className="cp-chart-legend-item" data-testid={`legend-${group.representative.thermoRef}`}>
+                        {letters.map((letter) => <LetterMark key={letter} letter={letter} />)}
+                        <span className="cp-chart-legend-label">
+                            {letters.length > 1 ? `${letters.slice(0, -1).join(", ")} and ${letters[letters.length - 1]}: identical values` : letters[0]}
+                        </span>
+                    </li>
+                )
+            })}
+        </ul>
+    )
+}
+
+/** Each other record minus the reference, at the temperatures where both deposit a point; records the page rules out, or with no shared temperature, are named. */
+function ThermoDifference({ series, reference, quantity, unit, curves }: {
+    series: CpChartSeries[]
+    reference: CpChartSeries
+    quantity: ThermoQuantity
+    unit: CpUnit
+    curves: LetteredCurves
+}) {
+    const letterOf = (ref: string) => curves.letters.find((entry) => entry.ref === ref)?.letter ?? ref
+    const referenceLetter = letterOf(reference.thermoRef)
+    const base = reference.measured.map((point) => ({ temperatureK: point.temperatureK, value: point.cpDisplay }))
+    const drawn: DifferenceSeries[] = []
+    const notDrawn: NotDrawn[] = []
+    for (const item of series) {
+        if (item.thermoRef === reference.thermoRef) continue
+        const letter = letterOf(item.thermoRef)
+        const blocked = curves.blocked?.[item.thermoRef]
+        if (blocked) { notDrawn.push({ letter, reason: blocked }); continue }
+        const points = thermoDifferencePoints(item.measured.map((point) => ({ temperatureK: point.temperatureK, value: point.cpDisplay })), base)
+        if (points.length === 0) { notDrawn.push({ letter, reason: `no temperature at which both ${letter} and ${referenceLetter} deposit a point` }); continue }
+        drawn.push({ letter, points: points.map((point) => ({ x: point.temperatureK, y: point.value })) })
+    }
+    const word = THERMO_QUANTITY_WORDS[quantity]
+    const maxT = Math.max(1, ...series.flatMap((item) => item.measured.map((point) => point.temperatureK)))
+    return (
+        <DifferencePanel
+            heading={`${word}: each record minus ${referenceLetter}`}
+            headingId={`${curves.headingId}-difference`}
+            reference={referenceLetter}
+            series={drawn}
+            notDrawn={notDrawn}
+            yTitle={`Δ${word} (${thermoQuantityUnitLabel(quantity, unit)})`}
+            xTitle="Temperature (K)"
+            xDomain={[0, maxT]}
+            compact={curves.compact}
+            quantity={word}
+        />
+    )
+}

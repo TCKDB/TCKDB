@@ -272,3 +272,14 @@
         grid-column: 1;
     }
 }
+
+/* A comparison draws the plot at its own pixel size, so a narrow page scrolls the chart and never shrinks its text. */
+.cp-chart-svg--fixed {
+    width: auto;
+    max-width: none;
+}
+
+.cp-chart-compare {
+    max-width: 100%;
+    overflow-x: auto;
+}
