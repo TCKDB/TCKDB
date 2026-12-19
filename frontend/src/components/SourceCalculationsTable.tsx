@@ -5,7 +5,7 @@ import { calculationMethodFromWire, fullProgram, programLabeler, programOf } fro
 import { LevelLabelScope } from "./LevelLabel"
 import { ReviewChip } from "./ReviewChip"
 import { ReviewMark } from "./ReviewMark"
-import { Dash } from "./table/Absent"
+import { AbsentDash as Dash } from "./table/AbsentDash"
 import { MethodCell } from "./table/MethodCell"
 import { MethodDetails } from "./table/MethodDetails"
 import { methodColumn, recordColumn, valueColumn, type RecordColumn } from "./table/columns"

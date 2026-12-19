@@ -184,9 +184,9 @@ def test_user_message_carries_records_warnings_and_the_omission_note():
     assert "records" not in payload["submission"] and "omitted" not in payload["submission"]
 
 
-#: SHA-256 of the tool schemas, the tool instructions, the guidance preamble, the reference comparison texts and the final-turn instruction: the words the
+#: SHA-256 of the tool schemas, the tool instructions, the guidance preamble, the reference comparison and optimisation check texts and the final-turn instruction: the words the
 #: agent loop adds to a review. They are versioned apart from the system prompt, which the single-shot providers send alone.
-_AGENT_WORDS_SHA256 = "7131885767218feec74c478593e91c19111c5f847fa1e3bf96f29434530d2909"
+_AGENT_WORDS_SHA256 = "9c492e212aa2b39ac89895c5b55d935fb8fa9e1df4344f15954902e6678af252"
 
 
 def test_the_agent_words_are_pinned_and_ascii():
@@ -194,6 +194,9 @@ def test_the_agent_words_are_pinned_and_ascii():
     from app.services.machine_review.agent.loop import FINAL_TURN_INSTRUCTION
     from app.services.machine_review.agent.tools import (
         GUIDANCE_PREAMBLE,
+        OPTIMIZATION_NONE_AVAILABLE,
+        OPTIMIZATION_PREAMBLE,
+        OPTIMIZATION_PREFETCH_LIMIT,
         REFERENCE_NONE_AVAILABLE,
         REFERENCE_PREAMBLE,
         REFERENCE_PREFETCH_LIMIT,
@@ -202,12 +205,15 @@ def test_the_agent_words_are_pinned_and_ascii():
 
     guidance = GuidanceIndex([GuidanceEntry(source_key="k", kind="check", title="t", text="x")])
     targets = tuple(("thermo", str(i)) for i in range(REFERENCE_PREFETCH_LIMIT + 1))
+    opt_targets = tuple(("calculation", str(i)) for i in range(OPTIMIZATION_PREFETCH_LIMIT + 1))
     registry = ToolRegistry(
-        frozenset(targets),
+        frozenset(targets) | frozenset(opt_targets),
         {},
         guidance=guidance,
         reference_enthalpy=lambda record_type, record_ref: ("ok", {}),
         reference_enthalpy_targets=targets,
+        optimization_check=lambda record_type, record_ref: ("ok", {}),
+        optimization_check_targets=opt_targets,
     )
     words = (
         json.dumps(registry.schemas(), sort_keys=True)
@@ -215,6 +221,8 @@ def test_the_agent_words_are_pinned_and_ascii():
         + GUIDANCE_PREAMBLE
         + REFERENCE_PREAMBLE
         + REFERENCE_NONE_AVAILABLE
+        + OPTIMIZATION_PREAMBLE
+        + OPTIMIZATION_NONE_AVAILABLE
         + FINAL_TURN_INSTRUCTION
     )
     assert words.isascii()

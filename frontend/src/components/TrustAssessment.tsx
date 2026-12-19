@@ -49,19 +49,21 @@ export function HardFailNote({ reason }: { reason: string | null | undefined }) 
 }
 
 /** One row per check the server reported, in served order: name, outcome, and what the rubric asks. */
-export function TrustChecks({ evidence, label = "Every trust check", stacked = false }: {
+export function TrustChecks({ evidence, label = "Every trust check", stacked = false, open }: {
     evidence: Evidence
     /** Names the table; a page with several records gives each its own. */
     label?: string
     /** Stack each check as label and value pairs at every width, for a card too narrow for three columns. */
     stacked?: boolean
+    /** Whether the list starts open; by default it is open when a check is missing or the record hard-failed. */
+    open?: boolean
 }) {
     const checks = Object.entries(evidence.checks ?? {})
     if (checks.length === 0) return null
     const attention = Boolean(evidence.hard_fail_reason) || checks.some(([, outcome]) => outcome === "missing")
     return (
         <div className={stacked ? "trust-checks trust-checks--stacked" : "trust-checks"}>
-            <Disclosure summary="Every check" count={checks.length} defaultOpen={attention}>
+            <Disclosure summary="Every check" count={checks.length} defaultOpen={open ?? attention}>
                 <TableScroll always label={label} className="table-scroll--compact">
                     <table className="data-table trust-checks-table">
                         <thead>
@@ -91,7 +93,7 @@ export function TrustChecks({ evidence, label = "Every trust check", stacked = f
  * count, the review status, the rubric it was judged under, and every check. `variant="block"` renders an `<h4>` for use
  * inside a record card; the default is a registered page section.
  */
-export function TrustAssessment({ trust, headingId, variant = "section", className, recordLabel, showReviewStatus = true }: {
+export function TrustAssessment({ trust, headingId, variant = "section", className, recordLabel, showReviewStatus = true, checksOpen }: {
     trust: TrustFragment
     headingId: string
     /** The record this belongs to, for the accessible names of a page that shows several ("statmech record 2"). */
@@ -99,6 +101,8 @@ export function TrustAssessment({ trust, headingId, variant = "section", classNa
     /** `false` when the card around it already shows the review status. */
     showReviewStatus?: boolean
     variant?: "section" | "block"
+    /** Whether the list of every check starts open. By default it opens when a check is missing or the record hard-failed. */
+    checksOpen?: boolean
     /** Added beside the component's own class, for the page's section spacing. */
     className?: string
 }) {
@@ -127,7 +131,7 @@ export function TrustAssessment({ trust, headingId, variant = "section", classNa
             {evidence.rubric != null && evidence.rubric_version != null && (
                 <MadeUnderLine madeUnder={liveMadeUnder(evidence.rubric, evidence.rubric_version)} />
             )}
-            <TrustChecks evidence={evidence} label={recordLabel ? `Every trust check of ${recordLabel}` : undefined} />
+            <TrustChecks evidence={evidence} label={recordLabel ? `Every trust check of ${recordLabel}` : undefined} open={checksOpen} />
         </section>
     )
 }

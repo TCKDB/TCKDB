@@ -371,6 +371,39 @@ def test_a_passing_determination_does_not_hide_a_contradicting_one_of_the_same_t
     assert complete.outcome is O.evidence_conflict and complete.selected_refs == ()
 
 
+def _energy_opt_basin(i, energy, *, geometry, constrained, obs="cobs_1"):
+    """A basin determination whose energy is the optimisation's own value, evaluated at that optimisation's output."""
+    # Rows establish "constrained"; an unconstrained optimisation must say so for its recipe to name a cohort.
+    declared = declaration() if constrained else declaration(constraints={"state": "known", "value": "unconstrained"})
+    o = calc(
+        f"o{i}", type="opt", energy=energy, output_geometry_refs=(geometry,), rank=100 + i,
+        constraint_rows=int(constrained), declared=declared,
+    )
+    f = freq(f"f{i}", geometry=geometry, rank=300 + i)
+    d = det(
+        f"sdet_{i}",
+        sources=(
+            source("geometry_optimization", o.calculation_ref, geometry),
+            source("energy", o.calculation_ref, geometry),
+            source("curvature", f.calculation_ref, geometry),
+        ),
+        evaluated_geometry_ref=geometry,
+        target_kind="conformer_basin",
+        conformer_observation_ref=obs,
+        rank=i,
+        key=f"k{i}",
+    )
+    return d, [o, f]
+
+
+def test_a_blocked_constrained_basin_does_not_contest_the_unconstrained_one():
+    constrained = _energy_opt_basin(1, -76.50, geometry=G2, constrained=True)  # lower, and a path point
+    refined = _energy_opt_basin(2, -76.40, geometry=G1, constrained=False)
+    d = decide_dets([constrained, refined], minimum_request())
+    assert d.contested_targets == ()
+    assert d.outcome is O.validated_corpus_minimum and refs(d) == ["sdet_2"]
+
+
 def test_a_failed_rerun_on_another_geometry_does_not_erase_an_older_valid_bundle():
     good = basin(1, -76.40)
     failed_elsewhere = basin(2, -76.41, geometry=G2, imaginary=1)

@@ -1,7 +1,7 @@
 import { RecordLink } from "./RecordLink"
 import type { StatmechRecord } from "../api/statmechApi"
 import { useContext } from "react"
-import { Dash } from "./table/Absent"
+import { AbsentDash as Dash } from "./table/AbsentDash"
 import { recordColumn, type RecordColumn } from "./table/columns"
 import { RecordTable } from "./table/RecordTable"
 import { TableRegionOwnerContext } from "./tableRegionOwnerContext"

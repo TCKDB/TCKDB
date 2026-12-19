@@ -341,6 +341,16 @@ def _program_basis(basis: str, program: str | None) -> str:
     return BASIS_ALIASES.get(basis.strip().lower(), basis)
 
 
+def _pyscf_basis_form(basis: str) -> str | None:
+    """A basis with the hyphens, underscores and spaces PySCF ignores when it reads a basis name dropped.
+
+    PySCF folds a basis name to lower case without hyphens, underscores and spaces (``pcseg1`` and ``pcseg-1`` load the
+    same set) and the log echoes the script's spelling, which the identity key alone keeps apart.
+    """
+    key = _basis_key(basis)
+    return None if key is None else re.sub(r"[-_ ]", "", key)
+
+
 def _jobs(method_basis: dict | None, jobs: list[dict] | None) -> list[dict]:
     """Every job's ``{"methods": [...], "basis": ...}``; the single ``method_basis`` when the parser gave no list."""
     if jobs:
@@ -630,7 +640,15 @@ def level_of_theory_warnings(
         basis = job.get("basis")
         if not basis or not lot.basis or basis.strip().lower() in _NO_BASIS:
             return True
-        return _basis_key(_program_basis(lot.basis, declared)) == _basis_key(basis)
+        declared_basis = _program_basis(lot.basis, declared)
+        if _basis_key(declared_basis) == _basis_key(basis):
+            return True
+        if declared != "pyscf":
+            return False
+        from app.services.pyscf_parameter_parser import is_known_basis_spelling
+
+        # A known spelling is judged by its key alone; any other name is read as PySCF reads it.
+        return not is_known_basis_spelling(basis) and _pyscf_basis_form(declared_basis) == _pyscf_basis_form(basis)
 
     agreeing = [job for job in all_jobs if method_ok(job) and basis_ok(job)]
     if agreeing:

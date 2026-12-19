@@ -589,6 +589,38 @@ export function referenceEnthalpyOutput(over: Json = {}): Json {
     }
 }
 
+export const CALCULATION_REF_SOURCE = "calc_4n8mq9x4ta8ndrwe5hvzcbj6y1"
+export const CALCULATION_ID_INTERNAL = "5521077"
+
+/** What the optimization_check tool returns (its `output` is this object as JSON text), on the shapes the tool emits. */
+export function optimizationCheckOutput(over: Json = {}): Json {
+    return {
+        record_type: "calculation",
+        record_ref: "7",
+        public_ref: "calc_9c2mq9x4ta8ndrwe5hvzcbj6y1",
+        verdict: "already_optimized_start",
+        unknown_because: [],
+        n_steps: 1,
+        converged: true,
+        rmsd_angstrom: 0.0002,
+        rmsd_source: "computed",
+        input_is_output: false,
+        large_change_threshold_angstrom: 1,
+        threshold_source: "default",
+        input_geometry_source: "deposited",
+        input_from: {
+            public_ref: CALCULATION_REF_SOURCE,
+            record_type: "calculation",
+            record_ref: CALCULATION_ID_INTERNAL,
+            type: "opt",
+            level: "wb97xd/def2tzvp",
+            same_level: true,
+            link: "optimized_from",
+        },
+        ...over,
+    }
+}
+
 /** A tool step's two events, as the admin read returns them with details stored. */
 export function toolStepEvents(
     name: string,

@@ -36,7 +36,8 @@ import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { equationText, writtenEquation } from "../domain/reactionEquation"
 import { ReactionFamilyValue } from "../components/ReactionFamilyValue"
-import { TableScroll } from "../components/TableScroll"
+import { recordColumn, valueColumn } from "../components/table/columns"
+import { RecordTable } from "../components/table/RecordTable"
 
 
 /**
@@ -102,6 +103,31 @@ function ReactionChooser({ reactionRef }: { reactionRef: string }) {
         />
     )
 }
+
+/** One row per deposited entry of the reaction; the page's own pager holds the list a page at a time, so there is no toolbar. */
+const ENTRY_COLUMNS = [
+    recordColumn<ReactionOverviewRecord>({
+        header: "Entry",
+        priority: 1,
+        cell: (record) => <RecordLink kind="reaction-entry" to={`/reaction-entries/${record.reaction_entry_ref}`} label={versionWords(record.deposit_position)} />,
+    }),
+    valueColumn<ReactionOverviewRecord>({
+        id: "left", header: "Left side as written", numeric: false, priority: 1,
+        cell: (record) => <ParticipantLines>{record.reactants.map((p) => <ParticipantCell key={p.species_entry_ref} participant={p} />)}</ParticipantLines>,
+    }),
+    valueColumn<ReactionOverviewRecord>({
+        id: "right", header: "Right side as written", numeric: false, priority: 1,
+        cell: (record) => <ParticipantLines>{record.products.map((p) => <ParticipantCell key={p.species_entry_ref} participant={p} />)}</ParticipantLines>,
+    }),
+    valueColumn<ReactionOverviewRecord>({
+        id: "family", header: "Family", numeric: false, priority: 1,
+        cell: (record) => <ReactionFamilyValue family={record.family} depositorSupplied={record.depositor_supplied} />,
+    }),
+    valueColumn<ReactionOverviewRecord>({ id: "review", header: "Review", numeric: false, priority: 1, cell: (record) => <ReviewChip status={record.review.status} explain={false} /> }),
+    valueColumn<ReactionOverviewRecord>({ id: "kinetics", header: "Has kinetics", numeric: false, priority: 2, cell: (record) => (record.availability.has_kinetics ? "yes" : "no") }),
+    valueColumn<ReactionOverviewRecord>({ id: "ts", header: "Has TS", numeric: false, priority: 2, cell: (record) => (record.availability.has_transition_state ? "yes" : "no") }),
+    valueColumn<ReactionOverviewRecord>({ id: "count", header: "Kinetics count", numeric: true, priority: 2, cell: (record) => record.availability.kinetics_count }),
+]
 
 function ChooserDocument({ reactionRef, headerRecord, revealed, firstPageEntries, total, kineticsTotal, records, pageStatus, reviewSummary, meta, onPage }: {
     reactionRef: string
@@ -179,48 +205,16 @@ function ChooserDocument({ reactionRef, headerRecord, revealed, firstPageEntries
                     {kineticsTotal >= 2 && <p><Link className="compare-link" to={`/reactions/${reactionRef}/compare`}>Compare these values</Link></p>}
                     {pageStatus !== "ready" && <p className="note" role="status">{pageStatus === "loading" || pageStatus === "retrying" ? "Loading this page of entries…" : "This page of entries could not be loaded."}</p>}
                     {meta && <ListPager meta={meta} noun="reaction entry" nounPlural="reaction entries" onPage={onPage} label="Reaction entries paging" />}
-                    <TableScroll label="Reaction entries">
-                        <table className="data-table reaction-entries-table" aria-label="Reaction entries">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Entry</th>
-                                    <th scope="col">Left side as written</th>
-                                    <th scope="col">Right side as written</th>
-                                    <th scope="col">Family</th>
-                                    <th scope="col">Review</th>
-                                    <th scope="col">Has kinetics</th>
-                                    <th scope="col">Has TS</th>
-                                    <th scope="col">Kinetics count</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {records.map((record) => (
-                                    <tr key={record.reaction_entry_ref}>
-                                        <td data-label="Entry"><RecordLink kind="reaction-entry" to={`/reaction-entries/${record.reaction_entry_ref}`} label={versionWords(record.deposit_position)} /></td>
-                                        <td data-label="Left side as written">
-                                            <ParticipantLines>
-                                                {record.reactants.map((p) => <ParticipantCell key={p.species_entry_ref} participant={p} />)}
-                                            </ParticipantLines>
-                                        </td>
-                                        <td data-label="Right side as written">
-                                            <ParticipantLines>
-                                                {record.products.map((p) => <ParticipantCell key={p.species_entry_ref} participant={p} />)}
-                                            </ParticipantLines>
-                                        </td>
-                                        <td data-label="Family"><ReactionFamilyValue family={record.family} depositorSupplied={record.depositor_supplied} /></td>
-                                        <td data-label="Review"><ReviewChip status={record.review.status} explain={false} /></td>
-                                        <td data-label="Has kinetics">
-                                            {record.availability.has_kinetics ? "yes" : "no"}
-                                        </td>
-                                        <td data-label="Has TS">
-                                            {record.availability.has_transition_state ? "yes" : "no"}
-                                        </td>
-                                        <td className="num" data-label="Kinetics count">{record.availability.kinetics_count}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </TableScroll>
+                    <RecordTable<ReactionOverviewRecord>
+                        rows={records}
+                        columns={ENTRY_COLUMNS}
+                        rowId={(record) => `reaction-entry-${record.reaction_entry_ref}`}
+                        caption="Reaction entries"
+                        label="Entries of this reaction"
+                        nameOf={(record) => versionWords(record.deposit_position)}
+                        listHeading={3}
+                        complete
+                    />
                 </section>
 
                 <section className="ledger-section" aria-labelledby="review-heading">

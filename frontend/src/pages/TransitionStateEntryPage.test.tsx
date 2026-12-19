@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event"
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom"
 import TransitionStateEntryPage, { CALCULATION_ROW_ORDER_NOTE } from "./TransitionStateEntryPage"
 import { bySummaryText } from "../test/disclosureQueries"
+import { matchNarrow, resetMatchMedia } from "../test/matchMedia"
 import { ADVERSARIAL, expectDepositorTextOnlyInNotes, expectNoAdversarialText, expectPlanted, plantSentinels } from "../test/depositorSentinel"
 import { rankingWords, textOf } from "../test/rankingWords"
 import { titleHasKind } from "../test/routeTitleKinds"
@@ -747,8 +748,8 @@ describe("TransitionStateEntryPage", () => {
         expect(screen.queryByRole("heading", { name: "Levels of theory by stage" })).not.toBeInTheDocument()
 
         const calcTable = screen.getByRole("table", { name: "Calculations of this transition state" })
-        const optRow = within(calcTable).getByText("opt").closest("tr")
-        const ircRow = within(calcTable).getByText("irc").closest("tr")
+        const optRow = within(calcTable).getByRole("rowheader", { name: "Optimisation" }).closest("tr")
+        const ircRow = within(calcTable).getByRole("rowheader", { name: "IRC" }).closest("tr")
         expect(optRow).not.toBeNull()
         expect(ircRow).not.toBeNull()
         expect(within(optRow as HTMLElement).getByText("b3lyp/def2tzvp")).toBeVisible()
@@ -774,6 +775,44 @@ describe("TransitionStateEntryPage", () => {
         const links = within(calcTable).getAllByRole("link")
         expect(links.map((link) => link.textContent)).toEqual(["Optimisation", "Frequency calculation", "Single-point energy", "IRC calculation"])
         expect(links.map((link) => link.getAttribute("href"))).toEqual(["/calculations/calc_opt", "/calculations/calc_freq", "/calculations/calc_sp", "/calculations/calc_irc"])
+    })
+
+    it("calculation table: names the program and the workflow tool in columns of their own, with no duplicate column key", async () => {
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+        try {
+            server.use(http.get(`/api/v1/scientific/transition-state-entries/${ENTRY_REF}`, () => HttpResponse.json({ record: mockRecord() })))
+            page()
+            await screen.findByRole("heading", { level: 1, name: /^Transition state of/ })
+            const table = screen.getByRole("table", { name: "Calculations of this transition state" })
+            const headers = within(table).getAllByRole("columnheader").map((header) => header.textContent)
+            expect(headers).toEqual(expect.arrayContaining(["Program", "Workflow tool", "Record"]))
+            expect(headers).not.toContain("Software / workflow")
+            expect(table.textContent).not.toContain(" · ")
+            expect(errors.mock.calls.filter((call) => String(call[0]).includes("same key"))).toEqual([])
+        } finally {
+            errors.mockRestore()
+        }
+    })
+
+    it("calculation table: is the shared record table, and a list of articles at a phone width", async () => {
+        server.use(http.get(`/api/v1/scientific/transition-state-entries/${ENTRY_REF}`, () => HttpResponse.json({ record: mockRecord() })))
+        page()
+        await screen.findByRole("heading", { level: 1, name: /^Transition state of/ })
+        const table = screen.getByRole("table", { name: "Calculations of this transition state" })
+        expect(table).toHaveClass("record-table")
+        const rows = within(table).getAllByRole("rowheader").length
+        expect(rows).toBeGreaterThan(1)
+        cleanup()
+        matchNarrow(true)
+        try {
+            page()
+            await screen.findByRole("heading", { level: 1, name: /^Transition state of/ })
+            expect(screen.queryByRole("table", { name: "Calculations of this transition state" })).toBeNull()
+            const list = document.querySelector(".record-list") as HTMLElement
+            expect(within(list).getAllByRole("article")).toHaveLength(rows)
+        } finally {
+            resetMatchMedia()
+        }
     })
 
     it("calculation table: shows a served calculation energy, labeled by kind", async () => {

@@ -31,8 +31,8 @@ export type RecordColumn<R> = {
     unitInCell?: boolean
     /** 1 always shown, 2 shown by default, 3 hidden until the reader turns it on. Default 2. */
     priority?: 1 | 2 | 3
-    /** Numbers line up on their right edge. */
-    align?: "end"
+    /** Numbers line up on their right edge; `start` keeps a number column's words (a pressure stated in words) on the left. */
+    align?: "end" | "start"
     /** The record's span [min, max] in the stored unit, for a column whose value is a range (a temperature range covered). */
     range?: (row: R) => [number, number] | null
     /** `range`: a min and max filter on `value`. `covers`: a temperature or span a `range` must contain. `false`: none. Default: `range` for a number column. */

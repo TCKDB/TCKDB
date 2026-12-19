@@ -1,5 +1,5 @@
 /** A value the record does not state: a muted dash, and the words for a screen reader. */
-export function Dash() {
+export function AbsentDash() {
     return (
         <>
             <span className="record-table-absent-dash" aria-hidden="true">–</span>

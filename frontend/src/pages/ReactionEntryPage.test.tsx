@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 // `design-system.css` is normally reached only via `index.css`'s `@import`
 // at the top -- the real app loads `index.css` once, globally, in
@@ -19,7 +20,10 @@ import ReactionEntryPage from "./ReactionEntryPage"
 import { ADVERSARIAL, expectDepositorTextOnlyInNotes, expectNoAdversarialText, expectNoDepositorText, expectPlanted, plantSentinels, setAt } from "../test/depositorSentinel"
 import { titleHasKind } from "../test/routeTitleKinds"
 import { CALC_REF, restsOnNotApproved, restsOnWithdrawn } from "../test/restsOnFixtures"
+import { formatArrheniusValue } from "../domain/kineticsTable"
+import { aUnitsWord } from "../domain/kineticsWords"
 import { rankingWords, textOf } from "../test/rankingWords"
+import { expectNoAxeViolations } from "../test/axe"
 
 const ENTRY_REF = "rxe_test1"
 const server = setupServer()
@@ -31,9 +35,9 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
-function page(ref = ENTRY_REF) {
+function page(ref = ENTRY_REF, suffix = "") {
     return render(
-        <MemoryRouter initialEntries={[`/reaction-entries/${ref}`]}>
+        <MemoryRouter initialEntries={[`/reaction-entries/${ref}${suffix}`]}>
             <Routes>
                 <Route path="/reaction-entries/:entryRef" element={<ReactionEntryPage />} />
             </Routes>
@@ -770,10 +774,28 @@ describe("ReactionEntryPage -- kinetics card evidence prose and k(T) table forma
         handleFull(payload)
         const { container } = page()
         await screen.findAllByText("Model kind")
-        const link = container.querySelector('a[href="/calculations/calc_unlinked_sp"]')
-        expect(link).not.toBeNull()
-        expect(link!.textContent).toBe("Single-point energy")
+        const links = [...container.querySelectorAll('a[href="/calculations/calc_unlinked_sp"]')]
+        // The record's own row of calculation links, and the link its method details give to the same calculation.
+        expect(links.map((link) => link.textContent)).toContain("Single-point energy")
         expect(container.textContent).toContain("not among the calculations this reaction entry's transition-state graph itself lists")
+    })
+
+    // The energy level then comes from the record's primary level, which is not the single point's own: the method cell
+    // and its details say so, and the details do not link the single point as the source of that level.
+    it("says the energy level stands in when the cited single point is not among the calculations", async () => {
+        const payload = mockFull()
+        payload.kinetics[0].provenance.ts_sp_calculation_ref = "calc_unlinked_sp"
+        // An older read carries no `levels` of its own, so the page derives them from the calculations it has.
+        delete (payload.kinetics[0] as { levels?: unknown }).levels
+        handleFull(payload)
+        const { container } = page()
+        await screen.findAllByText("Model kind")
+        const kinetics = container.querySelector('section[aria-labelledby="kinetics-heading"]') as HTMLElement
+        expect(within(kinetics).getAllByText(/energy level stands in/).length).toBeGreaterThan(0)
+        const details = kinetics.querySelector(".method-details") as HTMLElement
+        expect(details).not.toBeNull()
+        expect(details).toHaveTextContent("its single point is not among the calculations of this page")
+        expect(details.querySelector('a[href="/calculations/calc_unlinked_sp"]')).toBeNull()
     })
 })
 
@@ -1104,26 +1126,27 @@ describe("ReactionEntryPage -- the References disclosure names every kinetics re
     })
 
     it("numbers the cards, the cited-energies table and the chart alike when the cited order differs from the list order", async () => {
-        handleFull(mockFull({ kinetics: [kineticsWithRefs(1), kineticsWithRefs(2)] }))
+        handleFull(mockFull({ kinetics: [kineticsWithRefs(1), { ...kineticsWithRefs(2), parameters: { A: 7.5, A_units: "cm3_mol_s", n: 1, Ea_kj_mol: 3 } }] }))
         const cited = (ref: string, calc: string) => ({ kinetics_ref: ref, calculations: [{ role: "ts_energy", calculation_ref: calc, review_status: "approved", transition_state_entry_ref: "tse_test1", level_of_theory_ref: null, energy_type: "single_point", electronic_energy_hartree: -115.1 }] })
         handleSideReads({ request: {}, reaction_entry_ref: ENTRY_REF, profiles: [], unavailable: [], cited_by_kinetics: [cited("kin_multi2", "calc_c2"), cited("kin_multi1", "calc_c1")] })
         const { container } = page()
         await screen.findAllByText("Model kind")
         const table = await screen.findByRole("table", { name: /Calculations cited by each record/ })
 
-        const cards = [...container.querySelectorAll(".kinetics-record-list > .card")].map((card) => [card.id, card.querySelector("h3")?.textContent])
+        const records = await screen.findByRole("table", { name: /Rate records of this entry/ })
+        const cards = [...records.querySelectorAll("tbody tr[id]")].map((row) => [row.id, row.querySelector("th")?.textContent?.replace(/not reviewed$/, "")])
         expect(cards).toEqual([["kinetics-kin_multi1", "Record 1"], ["kinetics-kin_multi2", "Record 2"]])
         const rows = [...table.querySelectorAll("tbody th a")].map((anchor) => [anchor.getAttribute("href"), anchor.textContent])
         expect(rows).toEqual([["#kinetics-kin_multi2", "Record 2"], ["#kinetics-kin_multi1", "Record 1"]])
         expect(container.textContent).toContain("k(T) table — Record 1")
         expect(container.textContent).toContain("k(T) table — Record 2")
-        expect(container.textContent).not.toContain("Rate record")
+        expect(container.textContent).not.toMatch(/Rate record \d/)
     })
 })
 
 describe("ReactionEntryPage -- evidence regions of several kinetics records", () => {
     it("names each record's evidence regions by its own number", async () => {
-        const kin = (n: number) => ({ ...(mockFull().kinetics as Array<Record<string, unknown>>)[0], kinetics_ref: `kin_n${n}` })
+        const kin = (n: number) => ({ ...(mockFull().kinetics as Array<Record<string, unknown>>)[0], kinetics_ref: `kin_n${n}`, parameters: { A: n, A_units: "cm3_mol_s", n: 0, Ea_kj_mol: 10 } })
         const withTrust = (ref: string) => ({
             kinetics_ref: ref, scientific_origin: "computed", model_kind: "modified_arrhenius", review: { status: "not_reviewed" },
             parameters: { A: 1, A_units: "cm3_mol_s", n: 0, Ea_kj_mol: 10 }, is_third_body: false, uncertainty: {},
@@ -1132,9 +1155,13 @@ describe("ReactionEntryPage -- evidence regions of several kinetics records", ()
         })
         server.use(http.get(`/api/v1/scientific/reaction-entries/${ENTRY_REF}/kinetics`, () => HttpResponse.json({ records: [withTrust("kin_n1"), withTrust("kin_n2")], record_warnings: [] })))
         handleFull(mockFull({ kinetics: [kin(1), kin(2)] }))
+        const user = userEvent.setup()
         page()
-        await screen.findAllByText("Model kind")
+        await screen.findByRole("table", { name: /Rate records of this entry/ })
+        await user.click(screen.getByRole("button", { name: /^Method of Record 1(?!\d).*details$/ }))
         expect(await screen.findByRole("region", { name: "Trust of kinetics record 1" })).toBeInTheDocument()
+        // One detail is open at a time: opening the second closes the first.
+        await user.click(screen.getByRole("button", { name: /^Method of Record 2(?!\d).*details$/ }))
         expect(screen.getByRole("region", { name: "Trust of kinetics record 2" })).toBeInTheDocument()
     })
 })
@@ -1331,7 +1358,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         }))
         page()
         await screen.findAllByText("Model kind")
-        const card = document.getElementById("kinetics-kin_test1") as HTMLElement
+        const card = document.querySelector(".record-table-detail") as HTMLElement
         expect(fact(card, "Rate of").textContent?.replaceAll("\u00a0", " ")).toBe("O + [CH3] → C + [OH]")
         expect(fact(card, "Rate of").querySelector('[aria-label="reacts to form"]')?.textContent).toBe("→")
         expect(card.textContent).not.toContain("⇌")
@@ -1346,7 +1373,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         }))
         page()
         await screen.findAllByText("Model kind")
-        const card = document.getElementById("kinetics-kin_test1") as HTMLElement
+        const card = document.querySelector(".record-table-detail") as HTMLElement
         expect(fact(card, "Rate of").textContent?.replaceAll("\u00a0", " ")).toBe("C + [OH] → O + [CH3]")
         expect(fact(card, "Direction")).toHaveTextContent("Reverse, opposite to how this entry is written")
         expect(fact(card, "Reversible")).toHaveTextContent("No")
@@ -1359,7 +1386,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         }))
         page()
         await screen.findAllByText("Model kind")
-        const card = document.getElementById("kinetics-kin_test1") as HTMLElement
+        const card = document.querySelector(".record-table-detail") as HTMLElement
         expect(fact(card, "Rate of")).toHaveTextContent("Direction not stated")
         expect(fact(card, "Rate of").textContent).not.toMatch(/[⇌→=]/)
         expect(fact(card, "Direction")).toHaveTextContent("Not stated")
@@ -1460,14 +1487,20 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
     it("words the model kind, origin and tunnelling model, and shows an unknown code as code", async () => {
         const base = mockFull()
         handleFull(mockFull({ kinetics: [{ ...base.kinetics[0], model_kind: "troe", scientific_origin: "estimated", tunneling_model: "sct" }, { ...base.kinetics[0], kinetics_ref: "kin_test2", model_kind: "new_kind" }] }))
+        const user = userEvent.setup()
         const { container } = page()
-        await screen.findAllByText("Model kind")
+        await screen.findByRole("table", { name: /Rate records of this entry/ })
         const section = container.querySelector('section[aria-labelledby="kinetics-heading"]') as HTMLElement
-        const dd = (label: string) => Array.from(section.querySelectorAll("dt")).filter((dt) => dt.textContent === label).map((dt) => dt.nextElementSibling)
+        const dd = (label: string) => Array.from(section.querySelectorAll(".record-table-detail dt")).filter((dt) => dt.textContent === label).map((dt) => dt.nextElementSibling)
+        await user.click(screen.getByRole("button", { name: /^Method of Record 1(?!\d).*details$/ }))
+        // Model kind is a column the reader turns on; the model kind filter and the detail say it by default.
+        expect(within(screen.getByRole("table", { name: /Rate records of this entry/ })).queryByRole("columnheader", { name: /^Model kind/ })).toBeNull()
         expect(dd("Model kind")[0]).toHaveTextContent("Troe falloff")
         expect(dd("Origin")[0]).toHaveTextContent("estimated")
         expect(dd("Tunnelling model")[0]).toHaveTextContent("small-curvature")
-        expect(dd("Model kind")[1]?.querySelector("code")).toHaveTextContent("new_kind")
+        await user.click(screen.getByRole("button", { name: /^Method of Record 2(?!\d).*details$/ }))
+        expect(dd("Model kind")).toHaveLength(1)
+        expect(dd("Model kind")[0]?.querySelector("code")).toHaveTextContent("new_kind")
         expect(section.textContent).not.toContain("modified_arrhenius")
     })
 
@@ -1637,9 +1670,9 @@ describe("ReactionEntryPage -- a barrierless rate says how it was obtained", () 
 
     it("words the rate treatment and lists the path points with their calculations", async () => {
         handleFull(mockFull({ kinetics: [barrierlessRecord()] }))
-        const { container } = page()
+        page()
         await screen.findAllByText("Model kind")
-        const kinetics = section(container)
+        const kinetics = document.querySelector(".record-table-detail") as HTMLElement
         const row = within(kinetics).getByText("Rate treatment").closest("div") as HTMLElement
         expect(row).toHaveTextContent("Barrierless: variational transition state theory along the distance between atoms 1 and 5, 7 path points from 1.6 to 4.0 Å")
         const details = row.querySelector("details") as HTMLDetailsElement
@@ -1654,10 +1687,11 @@ describe("ReactionEntryPage -- a barrierless rate says how it was obtained", () 
 
     it("marks the record heading, and shows no transition-state rows as missing", async () => {
         handleFull(mockFull({ kinetics: [barrierlessRecord()] }))
-        const { container } = page()
+        page()
         await screen.findAllByText("Model kind")
-        const kinetics = section(container)
-        expect(within(kinetics).getByRole("heading", { name: "Record 1 Barrierless" })).toBeInTheDocument()
+        const table = screen.getByRole("table", { name: /Rate records of this entry/ })
+        expect(within(table.querySelector("tbody tr th") as HTMLElement).getByText("Barrierless")).toBeInTheDocument()
+        const kinetics = document.querySelector(".record-table-detail") as HTMLElement
         expect(kinetics.textContent).not.toContain("TS opt calculation")
         expect(kinetics.textContent).not.toContain("TS freq calculation")
         expect(kinetics.textContent).not.toContain("TS sp calculation")
@@ -1708,5 +1742,238 @@ describe("ReactionEntryPage -- a barrierless rate says how it was obtained", () 
         expect(kinetics.textContent).toContain("TS opt calculation")
         expect(kinetics.textContent).toContain("TS opt evidence")
         expect(kinetics.textContent).not.toContain("do not apply")
+    })
+})
+
+
+describe("ReactionEntryPage -- the rate records table", () => {
+    const KINETICS_ENDPOINT = `/api/v1/scientific/reaction-entries/${ENTRY_REF}/kinetics`
+    const base = () => (mockFull().kinetics as Array<Record<string, unknown> & { provenance: Record<string, unknown> }>)[0]
+    const recordA = () => ({ ...base(), kinetics_ref: "kin_a" })
+    const recordB = () => ({
+        ...base(), kinetics_ref: "kin_b", model_kind: "arrhenius", tunneling_model: "wigner", pressure_context: "high_p_limit",
+        parameters: { A: 1.5e10, A_units: "cm3_mol_s", n: 0, Ea_kj_mol: 20.5 }, temperature_coverage: { record_min_k: 500, record_max_k: 1500 },
+    })
+    const two = () => mockFull({ kinetics: [recordA(), recordB()] })
+    const rateTable = () => screen.findByRole("table", { name: /Rate records of this entry/ })
+    const methodButton = (name: string) => screen.getByRole("button", { name: new RegExp(`^Method of ${name}(?!\\d).*details$`) })
+    const rowOf = (table: HTMLElement, name: string) => within(table).getByRole("rowheader", { name: new RegExp(`^${name}(?!\\d)`) }).closest("tr") as HTMLElement
+
+    it("shows one row per record, with its A, n, Ea, temperature range, pressure, tunnelling and method", async () => {
+        handleFull(two())
+        page()
+        const table = await rateTable()
+        const [a, b] = [rowOf(table, "Record 1"), rowOf(table, "Record 2")]
+        expect(within(table).getAllByRole("rowheader")).toHaveLength(2)
+        for (const header of ["A", "n", "Ea", "T range", "Pressure", "Tunnelling", "Method"]) {
+            expect(within(table).getByRole("columnheader", { name: new RegExp(`^${header}\\b`) })).toBeInTheDocument()
+        }
+        for (const value of ["3025.44", "3.11242", "39.9711", "300–3000", "Not stated", "Eckart"]) expect(a).toHaveTextContent(value)
+        for (const value of [formatArrheniusValue(1.5e10), "20.5", "500–1500", "High-pressure limit", "Wigner"]) expect(b).toHaveTextContent(value)
+        expect(within(a).getByRole("button", { name: /^Method of Record 1/ })).toBeInTheDocument()
+        // The cards are gone: no record's facts are printed until its row is opened.
+        expect(document.querySelector(".kinetics-record-list")).toBeNull()
+        expect(screen.queryByText("Evidence completeness — 7 of 9")).toBeNull()
+    })
+
+    it("filters by the URL like the other tables, while the chart still draws every record", async () => {
+        handleFull(two())
+        const { container } = page(ENTRY_REF, "?kin.model=modified_arrhenius")
+        const table = await rateTable()
+        expect(screen.getByText("Showing 1 of 2 records")).toBeInTheDocument()
+        expect(within(table).getAllByRole("rowheader")).toHaveLength(1)
+        expect(within(table).queryByText("Record 2")).toBeNull()
+        expect(container.textContent).toContain("k(T) table — Record 1")
+        expect(container.textContent).toContain("k(T) table — Record 2")
+    })
+
+    it("leaves out a record whose fitted range does not cover the temperature asked for", async () => {
+        handleFull(two())
+        page(ENTRY_REF, "?kin.t=2500")
+        const table = await rateTable()
+        expect(screen.getByText("Showing 1 of 2 records")).toBeInTheDocument()
+        expect(within(table).getByRole("rowheader", { name: /^Record 1(?!\d)/ })).toBeInTheDocument()
+        expect(within(table).queryByRole("rowheader", { name: /^Record 2(?!\d)/ })).toBeNull()
+    })
+
+    it("opens a record's evidence from its method button, with the list of every trust check closed", async () => {
+        handleFull(two())
+        const trust = { review_status: "not_reviewed", trust_status: "partial", evidence: { passed_count: 1, possible_count: 3, rubric: "computed_kinetics", rubric_version: 1, checks: { arrhenius_parameters_complete: "passed", irc_evidence_present: "missing" }, hard_fail_reason: null } }
+        server.use(http.get(KINETICS_ENDPOINT, () => HttpResponse.json({ records: [{ ...recordA(), trust }, { ...recordB(), trust }], record_warnings: [] })))
+        const user = userEvent.setup()
+        page()
+        await rateTable()
+        expect(document.querySelector(".record-table-detail")).toBeNull()
+        await user.click(methodButton("Record 2"))
+        const detail = document.querySelector(".record-table-detail") as HTMLElement
+        expect(detail).not.toBeNull()
+        expect(within(detail).getByText(/^Evidence completeness/)).toBeInTheDocument()
+        expect(within(detail).getByText("Fit software")).toBeInTheDocument()
+        expect(within(detail).getByText("TS opt calculation (kinetics' own link)")).toBeInTheDocument()
+        expect(within(detail).getByText("Wigner")).toBeInTheDocument()
+        await within(detail).findByRole("region", { name: "Trust of kinetics record 2" })
+        // One check is missing, which would open the list on a card; in a row's detail it stays closed.
+        const checks = within(detail).getByText("Every check").closest("details") as HTMLDetailsElement
+        expect(checks.open).toBe(false)
+        await user.click(methodButton("Record 2"))
+        expect(document.querySelector(".record-table-detail")).toBeNull()
+    })
+
+    it("opens the detail of a lone record on load", async () => {
+        handleFull(mockFull())
+        page()
+        await rateTable()
+        expect(methodButton("Record 1")).toHaveAttribute("aria-expanded", "true")
+        expect(await screen.findByText(/^Evidence completeness/)).toBeInTheDocument()
+    })
+
+    it("opens the record a link to its anchor names, and no other", async () => {
+        handleFull(two())
+        page(ENTRY_REF, "#kinetics-kin_b")
+        await rateTable()
+        expect(methodButton("Record 2")).toHaveAttribute("aria-expanded", "true")
+        expect(methodButton("Record 1")).toHaveAttribute("aria-expanded", "false")
+    })
+
+    it("marks a barrierless record and gives it a rate treatment cell, with the how in its detail", async () => {
+        handleFull(mockFull({ kinetics: [recordA(), { ...barrierlessRecord(), kinetics_ref: "kin_free" }] }))
+        const user = userEvent.setup()
+        page()
+        const table = await rateTable()
+        expect(within(table).getByRole("columnheader", { name: /^Rate treatment/ })).toBeInTheDocument()
+        const free = rowOf(table, "Record 2")
+        expect(within(free).getByText("Barrierless")).toBeInTheDocument()
+        expect(free).toHaveTextContent("Variational transition state theory along a scanned path")
+        expect(within(rowOf(table, "Record 1")).queryByText("Barrierless")).toBeNull()
+        await user.click(methodButton("Record 2"))
+        const detail = document.querySelector(".record-table-detail") as HTMLElement
+        expect(within(detail).getByText("Rate treatment")).toBeInTheDocument()
+        expect(within(detail).getByText("Path points (7)")).toBeInTheDocument()
+    })
+
+    it("collapses identical records into one row that names them, and opens to list each", async () => {
+        handleFull(mockFull({ kinetics: [recordA(), { ...recordA(), kinetics_ref: "kin_a2" }, recordB()] }))
+        const user = userEvent.setup()
+        page()
+        const table = await rateTable()
+        expect(within(table).getAllByRole("rowheader")).toHaveLength(2)
+        // The count is always on the row, with the names of the records it stands for.
+        const collapsed = within(table).getByRole("rowheader", { name: /2 identical records/ })
+        expect(collapsed).toHaveTextContent("Records 1 and 2")
+        expect(within(table).getByRole("rowheader", { name: /^Record 3(?!\d)/ })).toBeInTheDocument()
+        await user.click(screen.getByRole("button", { name: /^Method of Record 1(?!\d).*details$/ }))
+        const detail = document.querySelector(".record-table-detail") as HTMLElement
+        expect(within(detail).getByText("The 2 identical records")).toBeInTheDocument()
+        expect(within(detail).getAllByRole("listitem").map((item) => item.textContent)).toEqual(expect.arrayContaining(["Record 1", "Record 2"]))
+    })
+
+    it("prints the unit of A in each cell, and gives A no sort, when the records do not share one", async () => {
+        const perSecond = { ...recordA(), parameters: { A: 8.2e5, A_units: "per_s", n: 0, Ea_kj_mol: 10 } }
+        handleFull(mockFull({ kinetics: [perSecond, recordB()] }))
+        page()
+        const table = await rateTable()
+        const header = within(table).getByRole("columnheader", { name: /^A\b/ })
+        expect(within(header).queryByRole("button")).toBeNull()
+        expect(header).not.toHaveTextContent(aUnitsWord("per_s"))
+        expect(rowOf(table, "Record 1")).toHaveTextContent(aUnitsWord("per_s"))
+        expect(rowOf(table, "Record 2")).toHaveTextContent(aUnitsWord("cm3_mol_s"))
+    })
+
+    it("puts the one shared unit of A in the header, and keeps A sortable", async () => {
+        handleFull(mockFull({ kinetics: [recordA(), { ...recordB(), parameters: { A: 1.5e10, A_units: "cm3_mol_s", n: 0, Ea_kj_mol: 20.5 } }] }))
+        page()
+        const table = await rateTable()
+        const header = within(table).getByRole("columnheader", { name: /^A\b/ })
+        expect(header).toHaveTextContent(aUnitsWord("cm3_mol_s"))
+        expect(within(header).getByRole("button")).toBeInTheDocument()
+        expect(rowOf(table, "Record 1")).not.toHaveTextContent(aUnitsWord("cm3_mol_s"))
+    })
+
+    it("heads the pressure with its unit, and keeps its words on the left", async () => {
+        handleFull(two())
+        page()
+        const table = await rateTable()
+        const header = within(table).getByRole("columnheader", { name: /^Pressure\b/ })
+        expect(header).toHaveTextContent("Pressure (bar)")
+        const cell = within(rowOf(table, "Record 2")).getByText("High-pressure limit").closest("td") as HTMLElement
+        expect(cell.className).not.toContain("record-table-num")
+    })
+
+    it("lands on the record a link names: its row is scrolled to and has focus, with the detail open", async () => {
+        const scroll = vi.fn()
+        Element.prototype.scrollIntoView = scroll
+        try {
+            handleFull(two())
+            page(ENTRY_REF, "#kinetics-kin_b")
+            const table = await rateTable()
+            const row = rowOf(table, "Record 2")
+            await waitFor(() => expect(row).toHaveFocus())
+            expect(row.id).toBe("kinetics-kin_b")
+            expect(scroll.mock.contexts).toContain(row)
+            expect(methodButton("Record 2")).toHaveAttribute("aria-expanded", "true")
+        } finally {
+            delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+        }
+    })
+
+    it("clears the filters that hide a linked record, keeps the link, and opens that record", async () => {
+        handleFull(two())
+        page(ENTRY_REF, "?kin.model=modified_arrhenius#kinetics-kin_b")
+        const table = await rateTable()
+        await waitFor(() => expect(within(table).getByRole("rowheader", { name: /^Record 2(?!\d)/ })).toBeInTheDocument())
+        expect(within(table).getByRole("rowheader", { name: /^Record 1(?!\d)/ })).toBeInTheDocument()
+        expect(screen.queryByText("Showing 1 of 2 records")).toBeNull()
+        await waitFor(() => expect(methodButton("Record 2")).toHaveAttribute("aria-expanded", "true"))
+    })
+
+    it("has no duplicate column key, which React reports on the console", async () => {
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+        try {
+            handleFull(two())
+            page()
+            await rateTable()
+            expect(errors.mock.calls.filter((call) => String(call[0]).includes("same key"))).toEqual([])
+        } finally {
+            errors.mockRestore()
+        }
+    })
+
+    it("has no rate treatment column when every record goes through a transition state", async () => {
+        handleFull(two())
+        page()
+        const table = await rateTable()
+        expect(within(table).queryByRole("columnheader", { name: /Rate treatment/ })).toBeNull()
+    })
+
+    it("has no axe violation with a detail open", async () => {
+        handleFull(two())
+        const user = userEvent.setup()
+        const { container } = page()
+        await rateTable()
+        await user.click(methodButton("Record 1"))
+        await screen.findByText(/^Evidence completeness/)
+        await expectNoAxeViolations(container)
+    })
+})
+
+describe("ReactionEntryPage -- the rate records on a phone", () => {
+    afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia })
+
+    it("is a list of one article per record, and its More button opens the card", async () => {
+        window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+            matches: query === "(max-width: 40rem)", media: query, addEventListener: () => {}, removeEventListener: () => {},
+            addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false, onchange: null,
+        })) as unknown as typeof window.matchMedia
+        const one = (mockFull().kinetics as Array<Record<string, unknown>>)[0]
+        handleFull(mockFull({ kinetics: [{ ...one, kinetics_ref: "kin_a" }, { ...one, kinetics_ref: "kin_b", parameters: { A: 7.5, A_units: "cm3_mol_s", n: 1, Ea_kj_mol: 3 } }] }))
+        const user = userEvent.setup()
+        page()
+        const more = await screen.findByRole("button", { name: "More about Record 2" })
+        const section = document.querySelector('section[aria-labelledby="kinetics-heading"]') as HTMLElement
+        expect(within(section).queryByRole("table", { name: /Rate records of this entry/ })).toBeNull()
+        expect([...section.querySelectorAll("article")].map((article) => article.id)).toEqual(["kinetics-kin_a", "kinetics-kin_b"])
+        await user.click(more)
+        expect(more).toHaveAttribute("aria-expanded", "true")
+        expect(await screen.findAllByText(/^Evidence completeness/)).toHaveLength(1)
     })
 })
