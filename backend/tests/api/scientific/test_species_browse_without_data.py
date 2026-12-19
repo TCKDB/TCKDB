@@ -233,6 +233,10 @@ def test_a_bare_entry_reads_as_an_entry_with_nothing(client, db_session):
         "has_transport": False,
         "has_conformers": False,
         "calculation_count": 0,
+        "thermo_count": 0,
+        "statmech_count": 0,
+        "energy_levels": [],
+        "energy_levels_more": 0,
     }
 
 

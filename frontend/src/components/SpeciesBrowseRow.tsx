@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom"
 import type { SpeciesBrowseRecord } from "../api/browseApi"
-import { energyLevelsText, recordCountsText } from "../domain/browseRecordSummary"
+import { recordCountsText } from "../domain/browseRecordSummary"
 import { chargeDisplay, spinDisplay } from "../domain/chemistryFormat"
+import { BrowseEnergyLevels } from "./BrowseEnergyLevels"
 import { SpeciesFace } from "./Formula"
 import { ReferenceChip } from "./ReferenceTier"
 
@@ -34,7 +35,6 @@ export function SpeciesBrowseRow({ record, reference = false }: { record: Specie
                     // What the entry holds, from its own availability: scientific records only, so a reference row
                     // (whose records are not counted there) says nothing, and a count of zero is left out.
                     const counts = reference ? null : recordCountsText([["thermo", entry.availability?.thermo_count], ["statmech", entry.availability?.statmech_count]])
-                    const levels = reference ? null : energyLevelsText(entry.availability?.energy_levels, entry.availability?.energy_levels_more)
                     return (
                         // Two SEPARATE pills, not one shared box -- classification
                         // (kind · state) and review status are different axes (the
@@ -52,7 +52,7 @@ export function SpeciesBrowseRow({ record, reference = false }: { record: Specie
                                 ? <ReferenceChip />
                                 : <span className="value-pill value-pill--muted browse-entry-review">{token(entry.review.status)}</span>}
                             {counts && <span className="browse-entry-records">{counts}</span>}
-                            {levels && <span className="browse-entry-levels">energy {levels}</span>}
+                            {!reference && <BrowseEnergyLevels levels={entry.availability?.energy_levels} more={entry.availability?.energy_levels_more} />}
                         </li>
                     )
                 })}

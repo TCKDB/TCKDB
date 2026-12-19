@@ -46,6 +46,7 @@ from app.services.scientific_read.reactions import _compute_availability as _com
 from app.services.scientific_read.reactions import browse_reactions
 from app.services.scientific_read.record_energy_levels import ENERGY_LEVELS_SHOWN
 from app.services.scientific_read.species import _compute_availability, _listed_conformer_groups, browse_species
+from app.services.scientific_read.species_statmech import get_species_statmech
 from app.services.scientific_read.statmech import get_statmech
 from app.services.scientific_read.thermo import get_species_thermo
 from tests._approval_sources_world import stand
@@ -75,6 +76,7 @@ make_kinetics = unbacked(make_kinetics)
 
 APPROVED = RecordReviewStatus.approved
 REJECTED = RecordReviewStatus.rejected
+DEPRECATED = RecordReviewStatus.deprecated
 UNDER_REVIEW = RecordReviewStatus.under_review
 CURATED = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)
 
@@ -478,6 +480,41 @@ def test_the_levels_equal_the_reads_after_a_supplying_calculation_is_rejected(db
     _assert_parity(db_session, [second], CURATED)
 
 
+def test_a_level_only_a_rejected_or_deprecated_record_supports_is_not_listed(db_session):
+    """The levels follow the list the entry's pages open on, which leaves rejected and deprecated records out.
+
+    The counts still name every record the profile's floor leaves visible; only the levels are narrower. Under
+    ``exploratory`` the floor is none, so the rejected thermo and the deprecated statmech count but name no level.
+    """
+    lots = {k: _lot(db_session, f"hid-{k}") for k in "abcd"}
+    entry = _entry(db_session)
+    shown = _thermo(db_session, entry, (SP, lots["a"], T.sp))
+    rejected = _thermo(db_session, entry, (SP, lots["b"], T.sp))
+    kept = _statmech(db_session, entry, (OPT, lots["c"], S.opt), (SP, lots["c"], S.sp))
+    deprecated = _statmech(db_session, entry, (OPT, lots["d"], S.opt), (SP, lots["d"], S.sp))
+    set_review(db_session, record_type=R.thermo, record_id=shown.id, status=UNDER_REVIEW)
+    set_review(db_session, record_type=R.thermo, record_id=rejected.id, status=REJECTED)
+    set_review(db_session, record_type=R.statmech, record_id=kept.id, status=UNDER_REVIEW)
+    set_review(db_session, record_type=R.statmech, record_id=deprecated.id, status=DEPRECATED)
+
+    availability = _availability(db_session, [entry])[entry.id]
+    assert (availability.thermo_count, availability.statmech_count) == (2, 2)
+    assert set(_refs(availability)) == {lots["a"].public_ref, lots["c"].public_ref}
+    assert availability.energy_levels_more == 0
+
+    # The entry's own lists, which are what the row's levels must equal.
+    def served():
+        refs = {
+            r.levels.energy.level_of_theory_ref
+            for r in get_species_thermo(db_session, species_entry_id=entry.id, request=ThermoReadRequest()).records
+            if r.levels.energy is not None
+        }
+        listed = get_species_statmech(db_session, species_entry_id=entry.id).records
+        return refs | {r.levels.energy.level_of_theory_ref for r in listed if r.levels.energy is not None}
+
+    assert _under(EXPLORATORY, served) == set(_refs(availability))
+
+
 # ---------------------------------------------------------------------------
 # Reactions
 # ---------------------------------------------------------------------------
@@ -597,6 +634,41 @@ def test_the_reaction_levels_equal_what_the_kinetics_read_serves(db_session):
         assert set(_refs(availability)) == expected == {lot.public_ref for lot in levels}
         assert availability.energy_levels_more == 0
 
+
+def test_the_reaction_levels_leave_out_a_rejected_kinetics_level(db_session):
+    a, b = (_lot(db_session, f"rh-{k}") for k in "ab")
+    entry = _reaction_entry(db_session)
+    kept, _ = _ts_kinetics(db_session, entry, opt_lot=a, freq_lot=a, sp_lot=a)
+    rejected, _ = _ts_kinetics(db_session, entry, opt_lot=b, freq_lot=b, sp_lot=b)
+    set_review(db_session, record_type=R.kinetics, record_id=kept.id, status=UNDER_REVIEW)
+    set_review(db_session, record_type=R.kinetics, record_id=rejected.id, status=REJECTED)
+
+    availability = _reaction_availability(db_session, [entry])[entry.id]
+
+    assert availability.kinetics_count == 2
+    assert _refs(availability) == [a.public_ref]
+
+
+def test_the_reaction_levels_equal_the_read_for_composite_and_single_point_only_records(db_session):
+    """A composite energy and a record citing a single point with no frequency each stand at their own level."""
+    a, b, d, e = (_lot(db_session, f"rq-{k}") for k in "abde")
+    entry = _reaction_entry(db_session)
+    k1, _ = _ts_kinetics(db_session, entry, opt_lot=b, freq_lot=b, sp_lot=a)
+    k3, _ = _ts_kinetics(db_session, entry, opt_lot=b, freq_lot=b, sp_lot=d, sp_type=COMP)
+    k4, _ = _ts_kinetics(db_session, entry, opt_lot=b, sp_lot=e)
+    for kinetics in (k1, k3):
+        set_review(db_session, record_type=R.kinetics, record_id=kinetics.id, status=APPROVED)
+    set_review(db_session, record_type=R.kinetics, record_id=k4.id, status=UNDER_REVIEW)
+
+    def served():
+        response = get_reaction_kinetics(db_session, reaction_entry_id=entry.id, request=KineticsReadRequest())
+        return {r.levels.energy.level_of_theory_ref for r in response.records if r.levels.energy is not None}
+
+    for profile, levels in ((EXPLORATORY, {a, d, e}), (CURATED, {a, d})):
+        expected = _under(profile, served)
+        availability = _reaction_availability(db_session, [entry], profile)[entry.id]
+        assert set(_refs(availability)) == expected == {lot.public_ref for lot in levels}
+        assert availability.energy_levels_more == 0
 
 def test_the_species_browse_row_carries_the_counts_and_levels(db_session):
     """Through the real browse: the entry's chip in the listing carries what the availability builder computed."""

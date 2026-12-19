@@ -238,7 +238,13 @@ describe("ReactionBrowseRow: kinetics count and energy levels", () => {
             energy_levels_more: 1,
         }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        expect(within(row).getByText("energy DLPNO-CCSD(T)-F12/cc-pVTZ-F12, ωB97X-D/def2-TZVP and 1 more")).toBeVisible()
+        const levels = row.querySelector(".browse-entry-levels") as HTMLElement
+        expect(levels).toBeVisible()
+        expect(levels.textContent).toBe("energy DLPNO-CCSD(T)-F12/cc-pVTZ-F12, ωB97X-D/def2-TZVP and 1 more")
+        expect(Array.from(levels.querySelectorAll(".browse-entry-level")).map((n) => n.textContent)).toEqual([
+            "DLPNO-CCSD(T)-F12/cc-pVTZ-F12",
+            "ωB97X-D/def2-TZVP",
+        ])
         expect(row.textContent).not.toMatch(/best|top|recommended|preferred/i)
     })
 

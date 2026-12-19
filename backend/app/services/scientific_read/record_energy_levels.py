@@ -29,7 +29,13 @@ from app.db.models.thermo import Thermo
 from app.schemas.reads.scientific_common import LevelOfTheorySummary
 from app.services.calculation_levels import RoleCalcInfo, derive_levels, withhold_levels_from_calculations
 from app.services.scientific_read.catalogue_names import catalogue_names
-from app.services.scientific_read.common import ids_withheld_as_evidence
+from app.services.scientific_read.common import (
+    fetch_review_badges,
+    ids_withheld_as_evidence,
+    shown_in_list,
+    visible_statuses,
+    without_withdrawn,
+)
 from app.services.scientific_read.composite_binding import composite_scheme_summaries
 from app.services.scientific_read.kinetics import _resolve_ts_opt_via_dependency
 from app.services.scientific_read.thermo import (
@@ -205,6 +211,25 @@ def kinetics_energy_lot_ids(session: Session, kinetics_ids: Collection[int]) -> 
         }
         out[kinetics_id] = _derived_energy_lot(roles, withheld)
     return out
+
+
+def listed_record_ids(
+    session: Session, record_type: SubmissionRecordType, ids_by_owner: Mapping[_Owner, list[int]]
+) -> dict[_Owner, list[int]]:
+    """``ids_by_owner`` without the records the owner's own default list leaves out.
+
+    The counts on a browse row follow the read profile's floor only. The levels follow the list the owner's page opens
+    on: a record whose status the default list hides (rejected, deprecated), one a withdrawn required source removes,
+    and one the reference-tier wall moves to the reference list name no level. Two statements for all owners.
+    """
+    every = sorted({i for ids in ids_by_owner.values() for i in ids})
+    if not every:
+        return {owner: [] for owner in ids_by_owner}
+    badges = fetch_review_badges(session, record_type=record_type, record_ids=every)
+    visible = visible_statuses(min_review_status=None, include_rejected=False, include_deprecated=False)
+    shown = [i for i in every if shown_in_list(badges[i], visible, record_type)]
+    listed = set(without_withdrawn(session, record_type, shown))
+    return {owner: [i for i in ids if i in listed] for owner, ids in ids_by_owner.items()}
 
 
 def _printed_name(summary: LevelOfTheorySummary) -> str:

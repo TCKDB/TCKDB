@@ -81,7 +81,7 @@ from app.services.scientific_read.named_entries import (
     slots_with_named,
 )
 from app.services.scientific_read.reaction_participants import collapse_occurrences, format_reaction_equation
-from app.services.scientific_read.record_energy_levels import capped_levels, kinetics_energy_lot_ids
+from app.services.scientific_read.record_energy_levels import capped_levels, kinetics_energy_lot_ids, listed_record_ids
 from app.services.scientific_read.species_identity import (
     ENTRY_FACET_COLUMNS,
     STEREO_DISPLAY,
@@ -1040,10 +1040,13 @@ def _compute_availability(
     ).all():
         kinetics_ids_by_entry.setdefault(entry_id, []).append(kinetics_id)
     kinetics_count_by_entry = {entry_id: len(ids) for entry_id, ids in kinetics_ids_by_entry.items()}
-    kinetics_lots = kinetics_energy_lot_ids(session, {i for ids in kinetics_ids_by_entry.values() for i in ids})
+    # The levels follow the list each entry's own page opens on, which is narrower than the count: it also leaves out
+    # what the default status filter and the withdrawal rule hide.
+    kinetics_listed = listed_record_ids(session, SubmissionRecordType.kinetics, kinetics_ids_by_entry)
+    kinetics_lots = kinetics_energy_lot_ids(session, {i for ids in kinetics_listed.values() for i in ids})
     levels = capped_levels(
         session,
-        {entry_id: [kinetics_lots.get(i) for i in kinetics_ids_by_entry.get(entry_id, [])] for entry_id in entry_ids},
+        {entry_id: [kinetics_lots.get(i) for i in kinetics_listed.get(entry_id, [])] for entry_id in entry_ids},
     )
 
     has_ts_set = set(

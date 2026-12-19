@@ -102,7 +102,11 @@ describe("SpeciesBrowseRow: record counts and energy levels", () => {
         }))
         const chip = document.querySelector(".browse-entry-chip") as HTMLElement
         expect(within(chip).getByText("2 thermo · 1 statmech")).toBeVisible()
-        expect(within(chip).getByText("energy ωB97X-D/def2-TZVP and 1 more")).toBeVisible()
+        const levels = chip.querySelector(".browse-entry-levels") as HTMLElement
+        expect(levels).toBeVisible()
+        expect(levels.textContent).toBe("energy ωB97X-D/def2-TZVP and 1 more")
+        // Each level is one unbreakable piece, so a narrow row breaks between levels and not inside a basis-set name.
+        expect(Array.from(levels.querySelectorAll(".browse-entry-level")).map((n) => n.textContent)).toEqual(["ωB97X-D/def2-TZVP"])
     })
 
     it("leaves a zero count out instead of writing 0", () => {

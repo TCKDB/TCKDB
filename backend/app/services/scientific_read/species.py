@@ -112,6 +112,7 @@ from app.services.scientific_read.internal_ids import (
 from app.services.scientific_read.keyset import Page, Paging
 from app.services.scientific_read.record_energy_levels import (
     capped_levels,
+    listed_record_ids,
     statmech_energy_lot_ids,
     thermo_energy_lot_ids,
 )
@@ -1865,14 +1866,18 @@ def _compute_availability(
     ).all():
         calc_counts[entry_id] = count
 
-    thermo_lots = thermo_energy_lot_ids(session, {i for ids in thermo_by_entry.values() for i in ids})
-    statmech_lots = statmech_energy_lot_ids(session, {i for ids in statmech_by_entry.values() for i in ids})
+    # The levels follow the list each entry's own page opens on, which is narrower than the counts: it also leaves out
+    # what the default status filter and the withdrawal rule hide.
+    thermo_listed = listed_record_ids(session, SubmissionRecordType.thermo, thermo_by_entry)
+    statmech_listed = listed_record_ids(session, SubmissionRecordType.statmech, statmech_by_entry)
+    thermo_lots = thermo_energy_lot_ids(session, {i for ids in thermo_listed.values() for i in ids})
+    statmech_lots = statmech_energy_lot_ids(session, {i for ids in statmech_listed.values() for i in ids})
     levels = capped_levels(
         session,
         {
             e.id: [
-                *(thermo_lots.get(i) for i in thermo_by_entry.get(e.id, [])),
-                *(statmech_lots.get(i) for i in statmech_by_entry.get(e.id, [])),
+                *(thermo_lots.get(i) for i in thermo_listed.get(e.id, [])),
+                *(statmech_lots.get(i) for i in statmech_listed.get(e.id, [])),
             ]
             for e in entries
         },

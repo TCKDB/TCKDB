@@ -13,15 +13,25 @@ export function recordCountsText(counts: ReadonlyArray<readonly [label: string, 
     return present.length > 0 ? present.map(([label, count]) => `${count} ${label}`).join(" · ") : null
 }
 
+/** The levels of an entry as printed, one string each, and how many more the entry holds; `null` with none to name. */
+export function energyLevelParts(
+    levels: readonly LevelOfTheory[] | null | undefined,
+    more: number | null | undefined,
+): { levels: string[]; more: number } | null {
+    if (!levels || levels.length === 0) return null
+    const printed = levels.map(displayLevel)
+    const inline = inlineQualifiers(printed)
+    return { levels: printed.map((level) => levelLine(level, inline)), more: typeof more === "number" && more > 0 ? more : 0 }
+}
+
 /**
  * "A, B and 1 more": the levels as the server listed them (catalogue spelling, a composite level under its scheme's
  * name, the qualifier that tells two otherwise alike levels apart), then how many more the entry holds.
  * `null` when there is no level to name.
  */
 export function energyLevelsText(levels: readonly LevelOfTheory[] | null | undefined, more: number | null | undefined): string | null {
-    if (!levels || levels.length === 0) return null
-    const printed = levels.map(displayLevel)
-    const inline = inlineQualifiers(printed)
-    const text = printed.map((level) => levelLine(level, inline)).join(", ")
-    return typeof more === "number" && more > 0 ? `${text} and ${more} more` : text
+    const parts = energyLevelParts(levels, more)
+    if (!parts) return null
+    const text = parts.levels.join(", ")
+    return parts.more > 0 ? `${text} and ${parts.more} more` : text
 }

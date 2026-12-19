@@ -132,6 +132,16 @@
     overflow-wrap: anywhere;
 }
 
+/* One level stays whole on a line; the line breaks between levels. A single level longer than the row still breaks. */
+.browse-entry-level {
+    white-space: nowrap;
+}
+
+/* After the counts, a dot sets the levels apart: "2 thermo · 1 statmech · energy ...", not "statmech energy ...". */
+.browse-entry-records + .browse-entry-levels::before {
+    content: "· ";
+}
+
 .browse-filter-note {
     color: var(--muted);
 }
