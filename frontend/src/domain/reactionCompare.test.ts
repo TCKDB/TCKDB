@@ -135,6 +135,16 @@ describe("the guard against a reference", () => {
         expect(found).toEqual({ name: "direction", reference: "CH4 + HO → CH3 + H2O", other: "CH3 + H2O → CH4 + HO", because: "rates of opposite directions" })
     })
 
+    it("checks the unit of A of a simple third-body rate, so a bimolecular A is never divided by a termolecular one", () => {
+        const termolecular = entry("b", { is_third_body: true, parameters: { A: 1e15, A_units: "cm6_mol2_s", n: 0, Ea_kj_mol: 0 } })
+        const found = guard(entry("a"), termolecular)
+        expect(found?.name).toBe("unit of A")
+        const columns = columnsOf(entry("a"), termolecular)
+        const rows = reactionRows(columns)
+        const grid = kineticsComparisons(rows, columns, 0, [null, kineticsGuard(columns[0], columns[1], labels)])
+        expect(grid.every((cells) => cells[1] === null)).toBe(true)
+    })
+
     it("names a direction that is not stated in either record", () => {
         const stated = { direction: null, rate_orientation: notStated }
         expect(guard(entry("a"), entry("b", stated))?.because).toBe("the direction must be stated in both records")

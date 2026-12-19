@@ -845,6 +845,12 @@ describe("ArrheniusChart as a comparison", () => {
         expect(screen.getAllByText(/not drawn: opposite direction/)).toHaveLength(1)
     })
 
+    it("draws the chart in the shared scroll box, which a keyboard can reach once the chart overflows a narrow screen", () => {
+        rates([flat("kin_a", 1e10), flat("kin_b", 3e10)], { reference: "kin_a" })
+        expect(document.querySelectorAll(".arrhenius-chart-scroll.table-scroll").length).toBeGreaterThan(0)
+        expect(document.querySelector(".arrhenius-chart-scroll:not(.table-scroll)")).toBeNull()
+    })
+
     it("names a PLOG record once, in the legend, and not again in the ratio panel", () => {
         rates([flat("kin_a", 1e10), plogRecord({ kinetics_ref: "kin_p" })], { reference: "kin_a" })
         expect(screen.queryByTestId("difference-B")).not.toBeInTheDocument()

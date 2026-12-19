@@ -611,7 +611,8 @@ function ArrheniusPanelChart({ panel, recordText, xAxisMode, selectedUnits, onSe
                     disagree about which unit is shown. There is no separate
                     panel heading restating the unit. */}
                 <p className="arrhenius-chart-axis-title arrhenius-chart-axis-title--y">{arrheniusLog10AxisTitle(displayUnits ?? null)}</p>
-                <div className="arrhenius-chart-scroll">
+                {/* A focusable region while the fixed-width chart overflows a narrow panel, so a keyboard can reach its far end. */}
+                <TableScroll label="Rate constant against temperature" className="arrhenius-chart-scroll">
                     <svg
                         width={chartWidth}
                         height={ARRHENIUS_CHART_HEIGHT}
@@ -681,7 +682,7 @@ function ArrheniusPanelChart({ panel, recordText, xAxisMode, selectedUnits, onSe
                     >
                         {xAxisMode === "temperature" ? "Temperature (K)" : "1000 / T (K⁻¹)"}
                     </p>
-                </div>
+                </TableScroll>
             </div>
             {curves && curves.reference !== null && (
                 <RatioPanel

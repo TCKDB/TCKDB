@@ -8,7 +8,6 @@ import { rateTreatmentText } from "./rateTreatment"
 import { rateOrientationKey, rateOrientationText, reversibleWord } from "./rateOrientation"
 import { kineticsAt, kineticsRows, pressureText } from "./kineticsTable"
 import { arrheniusUnitConversionFactor } from "./arrheniusUnits"
-import { pressureNeedWords } from "./arrheniusChartLayout"
 import type { CompareSubject } from "./compareModel"
 import { deposited, evaluated, formatQuantity, type QuantitySpecKey } from "./quantityFormat"
 import {
@@ -313,9 +312,10 @@ export function kineticsGuard(reference: KineticsColumn, other: KineticsColumn, 
     if ((a.pressure_context ?? null) !== (b.pressure_context ?? null) || (a.pressure_bar ?? null) !== (b.pressure_bar ?? null)) {
         return { name: "pressure", reference: pressureText(a), other: pressureText(b) }
     }
-    // A rate that needs a pressure has no single A to set against another; its cells say so and no ratio is formed.
-    const needsPressure = pressureNeedWords(a) !== null || pressureNeedWords(b) !== null
-    if (!needsPressure && aUnits(reference) !== aUnits(other) && (aUnits(reference) === null || aUnits(other) === null || arrheniusUnitConversionFactor(aUnits(other) as string, aUnits(reference) as string) === null)) {
+    // Only a record with no single A (a PLOG, Chebyshev or falloff rate) is spared the check: its cells say so and no
+    // ratio is formed. A simple third-body rate has a real A, in a unit one order higher, so it is checked like any other.
+    const singleA = (record: Record_) => typeof record.parameters.A === "number"
+    if (singleA(a) && singleA(b) && aUnits(reference) !== aUnits(other) && (aUnits(reference) === null || aUnits(other) === null || arrheniusUnitConversionFactor(aUnits(other) as string, aUnits(reference) as string) === null)) {
         const word = (column: KineticsColumn) => aUnitsWord(aUnits(column)) || "not recorded"
         return { name: "unit of A", reference: word(reference), other: word(other), because: "the units of A are not of the same order" }
     }
@@ -326,10 +326,13 @@ export function kineticsGuard(reference: KineticsColumn, other: KineticsColumn, 
     return null
 }
 
-/** The factor that turns a value in `other`'s unit of A into `reference`'s unit; 1 when the units are the same or unstated (the guards have ruled out an unstated unit that could differ). */
-function unitFactor(reference: KineticsColumn, other: KineticsColumn): number {
+/**
+ * The factor that turns a value in `other`'s unit of A into `reference`'s unit: 1 when the units are the same or unstated
+ * (the guards have ruled out an unstated unit that could differ), null when no conversion exists, so no ratio is formed.
+ */
+function unitFactor(reference: KineticsColumn, other: KineticsColumn): number | null {
     const [from, to] = [aUnits(other), aUnits(reference)]
-    return from && to ? (arrheniusUnitConversionFactor(from, to) ?? 1) : 1
+    return from && to && from !== to ? arrheniusUnitConversionFactor(from, to) : 1
 }
 
 const RATIO_ROWS = (key: string) => key === "a" || key.startsWith("k-")
@@ -350,7 +353,9 @@ export function kineticsComparisons(rows: readonly CompareRow[], columns: readon
         if (base === null || own === null) return null
         if (RATIO_ROWS(row.key)) {
             if (base === 0) return null
-            const ratio = (own * unitFactor(columns[referenceIndex], columns[index])) / base
+            const factor = unitFactor(columns[referenceIndex], columns[index])
+            if (factor === null) return null
+            const ratio = (own * factor) / base
             return Number.isFinite(ratio) && ratio > 0 ? formatRatio(ratio) : null
         }
         return DIFFERENCE_ROWS.has(row.key) ? differenceInRow(row, own - base) : null

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import { TableScroll } from "./TableScroll"
 import "../thermo-cp-chart.css"
 import type { ConformerProjection } from "../api/speciesEntryApi"
 import type { ThermoRecord } from "../api/thermoApi"
@@ -481,7 +482,10 @@ function CompareCurves({ series, groups, plottable, quantity, unit, mode, curves
                 <>
                     <ChartControls mode={mode} unit={unit} onModeChange={onMode} onUnitChange={onUnit} quantity={quantity} />
                     <LetteredLegend groups={groups} letterOf={letterOfRef} />
-                    <CpPanel groups={groups} mode={drawnMode} unit={unit} anySelected={false} quantity={quantity} curves={curves} />
+                    {/* A focusable region when the chart is wider than a narrow screen, so its far end can be reached. */}
+                    <TableScroll label={`Chart of ${word}`}>
+                        <CpPanel groups={groups} mode={drawnMode} unit={unit} anySelected={false} quantity={quantity} curves={curves} />
+                    </TableScroll>
                 </>
             )}
             {notes.length > 0 && <ul className="cp-chart-absence-notes">{notes.map((note) => <li key={note} className="note">{note}</li>)}</ul>}
