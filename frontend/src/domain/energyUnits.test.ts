@@ -7,6 +7,7 @@ import {
     convertEnergyForDisplay,
     energyUnitLabel,
     formatEnergyForDisplay,
+    formatEnergyValue,
 } from "./energyUnits"
 
 // Hand-checked constants -- these four numbers are the
@@ -87,5 +88,13 @@ describe("energyUnitLabel", () => {
         expect(energyUnitLabel("kcal_mol")).toBe("kcal/mol")
         expect(energyUnitLabel("ev")).toBe("eV")
         expect(energyUnitLabel("cm1")).toBe("cm⁻¹")
+    })
+})
+
+describe("formatEnergyValue", () => {
+    it("is the number of formatEnergyForDisplay, with no unit", () => {
+        expect(formatEnergyValue(-1, "hartree")).toBe("-1.000000")
+        expect(formatEnergyValue(-1, "kj_mol")).toBe((-KJ_MOL_PER_HARTREE).toFixed(2))
+        expect(formatEnergyForDisplay(-1, "ev")).toBe(`${formatEnergyValue(-1, "ev")} eV`)
     })
 })

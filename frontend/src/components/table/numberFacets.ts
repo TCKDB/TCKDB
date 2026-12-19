@@ -1,9 +1,12 @@
 import type { NumberRow } from "../../domain/entryNumbers"
-import { familyToken, levelFamily, versionOptionLabel, versionToken, type Program } from "../../domain/methodSummary"
+import { familyToken, levelFamily, versionOptionLabel, versionToken, type MethodSummary, type Program } from "../../domain/methodSummary"
 import { inlineQualifiers, levelKey, levelLine } from "../../domain/levelLabel"
 import { reviewWord } from "../../domain/reviewWords"
 import { NONE_VALUE, type FacetDef } from "./columns"
 import { listOptions } from "./facetOptions"
+
+/** What the method facets read: a record's method and its review status. A thermo, statmech, transport or kinetics row has both. */
+export type MethodRow = { method: MethodSummary; review: string }
 
 /** The step a role is listed under: a stage keeps its name, a transport calculation's role becomes a slug. */
 const stepOf = (role: string): string => role.trim().toLowerCase().replaceAll(/\s+/g, "-")
@@ -21,15 +24,15 @@ const oldPairToken = (value: string, step: string): string => `${value}.${step}`
 type ProgramEntry = { program: Program; step: string }
 
 /** The programs that ran a record's calculations, with the step each ran in. */
-const essEntries = (row: NumberRow): ProgramEntry[] =>
+const essEntries = (row: MethodRow): ProgramEntry[] =>
     row.method.roles.flatMap((item) => (item.program ? [{ program: item.program, step: stepOf(item.role) }] : []))
 
 /** The program that built the record from those calculations. */
-const fittingEntries = (row: NumberRow): ProgramEntry[] => (row.method.fitting ? [{ program: row.method.fitting, step: "fitting" }] : [])
+const fittingEntries = (row: MethodRow): ProgramEntry[] => (row.method.fitting ? [{ program: row.method.fitting, step: "fitting" }] : [])
 
 const unique = (tokens: readonly string[]): string[] => [...new Set(tokens)]
 
-const status: FacetDef<NumberRow> = {
+export const statusFacet: FacetDef<MethodRow> = {
     id: "status",
     label: "Status",
     chipLabel: "Status",
@@ -38,7 +41,7 @@ const status: FacetDef<NumberRow> = {
 }
 
 /** `legacyRole`: the role an old link's level was read under when it named none. */
-function levelFacet(legacyRole: string): FacetDef<NumberRow> {
+export function levelFacet(legacyRole: string): FacetDef<MethodRow> {
     return {
         id: "level",
         label: "Level of theory",
@@ -76,7 +79,7 @@ function legacyNames(entries: readonly ProgramEntry[], value: string, steps: rea
 /** The steps an older link's program role meant; null for any. */
 const stepsOfRole = (role: string | null): readonly string[] | null => (role === null || role === "any" ? null : (LEGACY_PROGRAM_STEPS[role] ?? []))
 
-const program: FacetDef<NumberRow> = {
+export const programFacet: FacetDef<MethodRow> = {
     id: "program",
     label: "Electronic structure program",
     chipLabel: "Electronic structure program",
@@ -85,21 +88,22 @@ const program: FacetDef<NumberRow> = {
     legacy: (rows, value, role) => legacyNames(rows.flatMap(essEntries), value, stepsOfRole(role)),
 }
 
-const fitting: FacetDef<NumberRow> = {
+/** The program that built the record from its calculations; `label` names it for the kind of record (Statmech program, Fit program). */
+export const fittingFacet = (label: string): FacetDef<MethodRow> => ({
     id: "fitting",
-    label: "Statmech program",
-    chipLabel: "Statmech program",
+    label,
+    chipLabel: label,
     values: (row) => fittingEntries(row).map((entry) => entry.program.name),
     options: (rows) => nameOptions(rows.flatMap(fittingEntries)),
     legacy: (rows, value, role) => legacyNames(rows.flatMap(fittingEntries), value, role === null || role === "any" || role === "fitting" ? null : []),
     adopts: "program",
     hideEmpty: true,
-}
+})
 
-const programsOf = (row: NumberRow): Program[] => [...essEntries(row), ...fittingEntries(row)].map((entry) => entry.program)
+const programsOf = (row: MethodRow): Program[] => [...essEntries(row), ...fittingEntries(row)].map((entry) => entry.program)
 
 /** One option per program name and version, over every program a record names, whichever role it had. */
-const version: FacetDef<NumberRow> = {
+export const versionFacet: FacetDef<MethodRow> = {
     id: "version",
     label: "Program version",
     chipLabel: "Program version",
@@ -113,7 +117,7 @@ const version: FacetDef<NumberRow> = {
     },
 }
 
-const tool: FacetDef<NumberRow> = {
+export const toolFacet: FacetDef<MethodRow> = {
     id: "tool",
     label: "Workflow tool",
     chipLabel: "Workflow tool",
@@ -151,10 +155,11 @@ const rotor = codeFacet("rotor", "rotor", "Rigid-rotor kind")
 /** A transport record's calculations have roles of their own (dipole, single point), so an old level link meant any of them. */
 const levelAll = levelFacet("energy")
 const levelTransport = levelFacet("any")
+const statmechProgram = fittingFacet("Statmech program")
 
 /** The filters above each kind's table, in the order the toolbar lists them; the enum filters sit under "More filters". */
-export const THERMO_FACETS: readonly FacetDef<NumberRow>[] = [status, levelAll, program, fitting, tool, version, phase, model]
-export const STATMECH_FACETS: readonly FacetDef<NumberRow>[] = [status, levelAll, program, fitting, tool, version, treatment, rotor]
-export const TRANSPORT_FACETS: readonly FacetDef<NumberRow>[] = [status, levelTransport, program, fitting, tool, version]
+export const THERMO_FACETS: readonly FacetDef<NumberRow>[] = [statusFacet, levelAll, programFacet, statmechProgram, toolFacet, versionFacet, phase, model]
+export const STATMECH_FACETS: readonly FacetDef<NumberRow>[] = [statusFacet, levelAll, programFacet, statmechProgram, toolFacet, versionFacet, treatment, rotor]
+export const TRANSPORT_FACETS: readonly FacetDef<NumberRow>[] = [statusFacet, levelTransport, programFacet, statmechProgram, toolFacet, versionFacet]
 
 export const FACETS_BY_KIND = { thermo: THERMO_FACETS, statmech: STATMECH_FACETS, transport: TRANSPORT_FACETS } as const

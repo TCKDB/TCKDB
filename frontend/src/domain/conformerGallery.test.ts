@@ -106,6 +106,19 @@ describe("shapeRows deposit time", () => {
     })
 })
 
+describe("shapeRows program", () => {
+    it("fills the program's name and version from the energy record when the observation's calculation names none", () => {
+        const record = {
+            calculation: { calculation_ref: "c_sp", calculation_type: "sp" },
+            energy: { energy_kind: "electronic_energy", energy_hartree: -1 },
+            software_release: { software_release_ref: "s_orca", software: "ORCA", version: "6.0.0" },
+            conformer: null,
+        } as unknown as SpeciesCalculationEnergyRecord
+        const [row] = shapeRows({ observations: [{ conformer_observation: { conformer_observation_ref: "co_1" }, calculations: [{ calculation_ref: "c_sp", type: "sp" }] }] }, [record], [])
+        expect(row.energies[0]).toMatchObject({ program: "ORCA 6.0.0", programName: "ORCA", programVersion: "6.0.0" })
+    })
+})
+
 describe("constrainedOmittedSentence", () => {
     it("says nothing when no constrained geometry was left out", () => {
         expect(constrainedOmittedSentence(0)).toBeNull()

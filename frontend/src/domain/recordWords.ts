@@ -54,6 +54,17 @@ export function calculationWords(type: string | null | undefined): string {
     return Object.hasOwn(CALC_TYPE_LABELS, type) ? `${CALC_TYPE_LABELS[type]} calculation` : "Calculation"
 }
 
+/** A calculation's stage in a stage column, by short words: "Optimisation", "Frequencies", "Single point", "IRC". */
+const STAGE_WORDS: Readonly<Record<string, string>> = {
+    opt: "Optimisation",
+    freq: "Frequencies",
+    sp: "Single point",
+    irc: "IRC",
+    guess: "Guess",
+}
+
+export const stageWords = (type: string | null | undefined): string => (type && Object.hasOwn(STAGE_WORDS, type) ? STAGE_WORDS[type] : calculationWords(type))
+
 /** "Geometry, 12 atoms". */
 export function geometryWords(atomCount: number | null | undefined): string {
     if (atomCount === null || atomCount === undefined) return "Geometry"
@@ -68,3 +79,17 @@ export const observationWords = (position?: number): string => (position ? `Obse
 
 /** "Transition state 2" by position, or "Transition state". */
 export const transitionStateWords = (position?: number): string => (position ? `Transition state ${position}` : "Transition state")
+
+/** "Thermo records 1 to 6", "Thermo records 1 to 3 and 5": the records' names, consecutive ones as a run. */
+export function recordRuns(kind: RecordKind, positions: readonly number[]): string {
+    const sorted = [...positions].sort((a, b) => a - b)
+    const runs: [number, number][] = []
+    for (const position of sorted) {
+        const last = runs.at(-1)
+        if (last && position === last[1] + 1) last[1] = position
+        else runs.push([position, position])
+    }
+    const words = runs.map(([from, to]) => (from === to ? String(from) : to === from + 1 ? `${from} and ${to}` : `${from} to ${to}`))
+    const joined = words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]
+    return `${RECORD_KIND_NOUN[kind]}s ${joined}`
+}

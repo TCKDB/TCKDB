@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import type { ReactionTransitionStateInFull } from "../api/reactionEntryApi"
 import { ReactionTransitionStatesSection } from "./ReactionTransitionStatesSection"
+import { matchNarrow, resetMatchMedia } from "../test/matchMedia"
 
-afterEach(cleanup)
+afterEach(() => {
+    cleanup()
+    resetMatchMedia()
+})
 
 /**
  * The subject lives ON the centre node itself
@@ -81,6 +85,18 @@ describe("ReactionTransitionStatesSection — centre node link", () => {
     })
 })
 
+describe("ReactionTransitionStatesSection — stage table keys", () => {
+    it("gives every column its own key", () => {
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+        try {
+            renderSection()
+            expect(errors.mock.calls.filter((call) => String(call[0]).includes("same key"))).toEqual([])
+        } finally {
+            errors.mockRestore()
+        }
+    })
+})
+
 describe("ReactionTransitionStatesSection — subject lives on the node, not in a caption", () => {
     it("names the optimisation's own subject ON the centre node, linking to the TS entry", () => {
         renderSection()
@@ -144,5 +160,23 @@ describe("ReactionTransitionStatesSection — calculations-by-stage table has no
         expect(table.textContent).not.toMatch(/\/full/)
         expect(screen.queryByText(/not served by/)).toBeNull()
         expect(screen.queryByText(/structurally absent from this view/)).toBeNull()
+    })
+})
+
+describe("ReactionTransitionStatesSection — the stage table is a record table", () => {
+    it("is the shared record table at a desktop width, with a row per stage in stage order", () => {
+        renderSection()
+        const table = screen.getByRole("table", { name: "Calculations for transition state" })
+        expect(table).toHaveClass("record-table")
+        expect(within(table).getAllByRole("rowheader").map((header) => header.textContent)).toEqual(["Optimisation", "Frequencies", "IRC"])
+    })
+
+    it("is a list of one article per stage at a phone width, with the record link kept", () => {
+        matchNarrow(true)
+        renderSection()
+        expect(screen.queryByRole("table", { name: "Calculations for transition state" })).toBeNull()
+        const list = document.querySelector(".record-list") as HTMLElement
+        expect(within(list).getAllByRole("article")).toHaveLength(3)
+        expect(within(list).getAllByRole("link", { name: /calculation/i }).map((link) => link.getAttribute("href"))).toEqual(["/calculations/calc_opt1", "/calculations/calc_freq1", "/calculations/calc_irc1"])
     })
 })

@@ -1,5 +1,5 @@
 import type { ReactionFullCalculationEvidence, ReactionKineticsRecord, ReactionTransitionStateInFull } from "../api/reactionEntryApi"
-import type { ProductLevels } from "./productLevels"
+import { resolveProductLevels, type ProductLevels } from "./productLevels"
 
 /** Indexes `/full`'s top-level `calculations[]` list by `calculation_ref` -- shared by the kinetics fallback below and `ReactionTransitionStatesSection`'s own "Calculations by stage" table. */
 export function buildCalculationsByRef(calculations: ReactionFullCalculationEvidence[] | null | undefined): Map<string, ReactionFullCalculationEvidence> {
@@ -146,4 +146,19 @@ export function deriveKineticsLevelsFallback(
     }
 
     return { levels: { geometry, frequency, energy, energy_source: energySource }, energyFallbackNote }
+}
+
+/**
+ * The three levels of one kinetics record: the server's own `levels` when it sent them, else the dependency-edge walk
+ * of `deriveKineticsLevelsFallback`. `resolveProductLevels` stays the one place a served `levels` is read, so a missing
+ * sub-field is `null`, never `undefined`.
+ */
+export function resolveKineticsLevels(
+    record: Pick<ReactionKineticsRecord, "levels" | "provenance">,
+    calculationsByRef: Map<string, ReactionFullCalculationEvidence>,
+    dependencyEdgesByChildRef: Map<string, DependencyEdgeInfo>,
+): KineticsLevelsFallbackResult {
+    return record.levels
+        ? { levels: resolveProductLevels(record.levels, undefined), energyFallbackNote: null }
+        : deriveKineticsLevelsFallback(record.provenance, calculationsByRef, dependencyEdgesByChildRef)
 }

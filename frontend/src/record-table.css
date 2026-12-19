@@ -219,6 +219,11 @@
     max-width: 28rem;
 }
 
+/* Beside the numbers, the method column gives up some width, so a grouped table with its range rows still fits a laptop. */
+.entry-numbers-table.record-table td.record-table-method {
+    min-width: 14rem;
+}
+
 .method-cell {
     position: relative;
     display: block;
@@ -320,6 +325,12 @@
     color: var(--muted);
 }
 
+/* A unit printed in each cell goes under its number, so a column of mixed units stays narrow. */
+.record-table-unit-line {
+    display: block;
+    color: var(--muted);
+}
+
 /* On a phone every control is a 44px target. */
 @media (max-width: 40rem) {
     .record-table-facet-button,
@@ -357,6 +368,12 @@
     .method-details-table td {
         display: block;
         width: auto;
+    }
+
+    .method-details-table caption {
+        display: block;
+        width: auto;
+        text-align: start;
     }
 
     .method-details-table thead {
@@ -557,6 +574,23 @@
     color: var(--accent);
 }
 
+/* What a group's rows say together, under its button; it stays in view, and wraps, when the box scrolls sideways. */
+.record-table-group-summary {
+    position: sticky;
+    left: var(--s-2);
+    max-inline-size: calc(100vw - 4rem);
+    margin-top: var(--s-1);
+    color: var(--ink-2);
+    font: var(--type-note-font);
+    font-weight: 400;
+}
+
+.record-list-group-summary {
+    margin: 0 0 var(--s-2);
+    color: var(--ink-2);
+    font: var(--type-note-font);
+}
+
 .record-table-group-label {
     font-weight: 600;
 }
@@ -622,6 +656,13 @@
 .record-table td.record-table-num {
     text-align: end;
     font-variant-numeric: tabular-nums;
+    /* The pad stays on the number's line, so a zero is not left alone above it. */
+    white-space: nowrap;
+}
+
+/* A row header that is a number reads at the size of the numbers beside it, not at the header size. */
+.record-table tbody th.record-table-num {
+    font-size: inherit;
 }
 
 /* `--pad`: digit widths a number is padded by after its last digit; each padded cell sets its own. */
@@ -1073,5 +1114,34 @@
     .record-table-sheet .record-table-select,
     .record-list .record-table-same-toggle {
         min-height: 44px;
+    }
+}
+
+/* The box that picks a record for a comparison, before the record's name in its header cell or after its heading in the list. */
+.record-table-record-cell {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s-2);
+}
+
+.record-table-pick {
+    flex: none;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    margin: .15rem 0 0;
+    accent-color: var(--accent);
+}
+
+.record-list-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s-3);
+}
+
+@media (max-width: 40rem) {
+    .record-table-pick {
+        inline-size: 1.5rem;
+        block-size: 1.5rem;
     }
 }

@@ -28,8 +28,8 @@ function nestingWarnings(): string[] {
     return errors.mock.calls.map((call: unknown[]) => call.map(String).join(" ")).filter((message: string) => /validateDOMNesting|cannot be a descendant|cannot contain/.test(message))
 }
 
-function inScope(children: React.ReactNode) {
-    return render(<MemoryRouter><LevelLabelScope>{children}</LevelLabelScope></MemoryRouter>)
+function inScope(children: React.ReactNode, start = "/") {
+    return render(<MemoryRouter initialEntries={[start]}><LevelLabelScope>{children}</LevelLabelScope></MemoryRouter>)
 }
 
 describe("a level's disclosure beside prose", () => {
@@ -79,15 +79,17 @@ describe("a level's disclosure beside prose", () => {
         } as unknown as ConformerProjection
         const record = (ref: string, hartree: number) => ({ calculation: { calculation_ref: ref, calculation_type: "sp" }, energy: { energy_hartree: hartree, energy_kind: "electronic" }, level_of_theory: level, software_release: { software: "Molpro", version: "1" } })
         const sp = { status: "ready", records: [record("calc_s1", -40.1), record("calc_s2", -40.2)], capped: false } as unknown as SinglePointsState
-        const { container } = inScope(<ShapeCalculations conformer={conformer} singlePoints={sp} optimisations={ready} />)
+        const { container } = inScope(<ShapeCalculations conformer={conformer} singlePoints={sp} optimisations={ready} />, "/?shape.group=level")
         const header = container.querySelector("th[scope='rowgroup']") as HTMLElement
         expect(header.textContent).toMatch(/spread of single-point energies \(electronic\): .* kJ\/mol across 2/)
         expect(container.querySelectorAll("p details")).toHaveLength(0)
         expect(nestingWarnings()).toEqual([])
-        // The label flows inline inside its cell.
+        // The label flows inline inside its cell, and nothing in the heading's button is a second button.
         expect(getComputedStyle(header.querySelector(".level-label") as Element).display).toBe("inline")
+        expect(header.querySelectorAll("button button")).toHaveLength(0)
         // The two optimisations share a row behind a toggle; each single point has its own link.
-        const rows = container.querySelectorAll("tbody tr:not(.shape-group-header)")
-        expect([...rows].map((row) => row.querySelector("td:nth-of-type(2)")?.textContent)).toEqual(["▸ 2 identical calculations", "View", "View"])
+        const rows = container.querySelectorAll("tbody tr[id], tbody tr.record-table-same")
+        expect([...rows].map((row) => row.querySelector("th")?.textContent ?? "")[0]).toContain("2 identical calculations")
+        expect(container.querySelectorAll("a[aria-label^='View calculation']")).toHaveLength(2)
     })
 })

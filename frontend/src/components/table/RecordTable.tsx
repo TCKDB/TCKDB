@@ -7,16 +7,19 @@ import { useLocation } from "react-router-dom"
 import { useAnnounce } from "../../hooks/useAnnounce"
 import { RECORD_LIST_QUERY, useMediaQuery } from "../../hooks/useMediaQuery"
 import { useOverflows } from "../../hooks/useOverflows"
+import { SUPPRESS_SCROLL_SPY_EVENT } from "../../hooks/useScrollToHash"
 import { alignmentPads, alignmentPoints } from "../../domain/quantityFormat"
+import "../../entry-numbers.css" // the entry-numbers-* classes this table emits
 import "../../record-table.css"
 import {
-    boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, filterOf, rangeColumnId, sortColumn,
+    boundColumns, columnPriority, coversColumnId, facetColumnId, facetColumns, filterOf, hasGroupRange, rangeColumnId, sortColumn,
     type CellContext, type FacetDef, type FacetOptionDef, type GroupingDef, type RecordColumn, type Shown,
 } from "./columns"
 import type { FacetOption } from "./FacetMenu"
 import { FilterBar, type FacetView } from "./FilterBar"
 import { FilterSheet } from "./FilterSheet"
 import { FilterChips, FilterSummary, type FilterChip } from "./FilterSummary"
+import { RECORDS, type Noun } from "./nouns"
 import { GroupHeader, GroupRange } from "./GroupHeader"
 import { toDisplay } from "./boundFormat"
 import { CoverFilter, RangeFilter } from "./RangeFilter"
@@ -27,8 +30,8 @@ import { useTableUrlState, type Dropped, type FacetCheck, type FacetShape, type 
 import { ViewControls, type UnitChoice } from "./ViewControls"
 
 /** What a ticked token says: its option's words, or the token itself when no record has it. */
-function orphanText(options: readonly FacetOptionDef[], token: string): string {
-    return options.find((candidate) => candidate.tokens.includes(token))?.label ?? token
+function orphanText(options: readonly FacetOptionDef[], token: string, orphan?: (token: string) => string): string {
+    return options.find((candidate) => candidate.tokens.includes(token))?.label ?? orphan?.(token) ?? token
 }
 
 /** More rows than this and the box gets a height of its own, so the header can stay in view while the rows scroll. */
@@ -37,10 +40,22 @@ export const TALL_ROWS = 12
 /** What a table's columns may depend on: the unit the reader chose. */
 export type TableView = { unit: string }
 
+/** Rows the reader ticks to compare: the ids ticked, what a tick does, how a row is named and how many a comparison holds. */
+export type RecordSelection<R> = {
+    selected: ReadonlySet<string>
+    onToggle: (rowId: string, on: boolean) => void
+    /** Ticks or unticks every record of a row of identical records at once; falls back to `onToggle` for each. */
+    onToggleMany?: (rowIds: string[], on: boolean) => void
+    /** The record's name, for its checkbox: "Select <name> to compare". */
+    label: (row: R) => string
+    /** No more than this many may be ticked; the unticked boxes are disabled and a note says so. */
+    limit?: number
+}
+
 const NO_FACETS: readonly FacetDef<never>[] = []
 const NO_GROUPINGS: readonly GroupingDef<never>[] = []
 const NO_UNITS: readonly UnitChoice[] = []
-const NOT_RANKED_NOTE = "Groups follow the order their first record has in the archive's list. The order is not a ranking."
+const notRankedNote = (noun: Noun) => `Groups follow the order their first ${noun.one} has in the archive's list. The order is not a ranking.`
 const BOUND_NOTE = "Records that do not state a value for a filtered column are hidden."
 
 /** What a capped list says of its filters: the ones above search the server's records, bar those only the loaded rows can answer. */
@@ -48,7 +63,7 @@ function serverNote<R>(server: { total: number; localOnly?: readonly string[] },
     const total = server.total.toLocaleString("en-US")
     const local = (server.localOnly ?? []).map((id) => facets.find((facet) => facet.id === id)?.label ?? id)
     if (local.length === 0) return `The filters above search all ${total} records on the server.`
-    return `The filters above search the ${total} records on the server, except ${local.join(", ")}, which apply only to the records loaded.`
+    return `The filters above search the ${total} records on the server, except ${local.join(", ")}, which ${local.length === 1 ? "applies" : "apply"} only to the records loaded.`
 }
 
 /**
@@ -62,7 +77,7 @@ function serverNote<R>(server: { total: number; localOnly?: readonly string[] },
 export function RecordTable<R>({
     rows, columns, rowId, caption, label, tableId, facets = NO_FACETS as readonly FacetDef<R>[], groupings = NO_GROUPINGS as readonly GroupingDef<R>[],
     identity, units = NO_UNITS, unitNotes, views = false, detail, collapsedRecord, legend, footnote, complete = false,
-    nameOf, listHeading = 4, tableDomId, server,
+    nameOf, listHeading = 4, noun = RECORDS, defaultOpenRow = null, openOnHash = false, selection, tableDomId, server,
 }: {
     /** Every row of the list, in the archive's order. */
     rows: readonly R[]
@@ -84,7 +99,7 @@ export function RecordTable<R>({
     /** Show the layout controls (group by, collapse, columns, density), even without a table id. */
     views?: boolean
     /** What a row's detail row holds; the row's method cell opens it. `members` is every row of a collapsed row, else empty. */
-    detail?: (row: R, members: readonly R[], context: { compact: boolean }) => ReactNode
+    detail?: (row: R, members: readonly R[], context: { compact: boolean; list?: boolean }) => ReactNode
     /** What a collapsed row's record cell says: its members' names, and what is shared by them (status, version). */
     collapsedRecord?: (rows: readonly R[], context: { compact: boolean }) => { names: string; shared: ReactNode }
     /** A line shown above the table while the rows are compact; `shown` is every row passing the filters. */
@@ -97,6 +112,14 @@ export function RecordTable<R>({
     nameOf?: (row: R) => string
     /** The heading level of a record in the list; a page puts it one below its own heading of the table. */
     listHeading?: 3 | 4 | 5
+    /** What a row is called in counts and notes, when it is not a record. */
+    noun?: Noun
+    /** The row whose detail is open when the table first draws, as `rowId` names it (a list's More panel on a phone). */
+    defaultOpenRow?: string | null
+    /** A link to a row (`#<row id>`) also opens that row's detail, not only the collapsed row or group that holds it. */
+    openOnHash?: boolean
+    /** A checkbox in each record's header cell (and on line 1 of its list entry); a collapsed row of identical records has one that ticks its first member. */
+    selection?: RecordSelection<R>
     /** The id of the `<table>` (of the list of records on a phone), for a link or a description that points at it. */
     tableDomId?: string
     /** The list is cut short of this many records; its filters were sent to the server and search all of them, except the facets in `localOnly` (ids), which apply to the loaded rows only. */
@@ -110,7 +133,7 @@ export function RecordTable<R>({
     const announce = useAnnounce()
     const location = useLocation()
     const [density, setDensity] = useTableDensity()
-    const [openRow, setOpenRow] = useState<string | null>(null)
+    const [openRow, setOpenRow] = useState<string | null>(defaultOpenRow)
     const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
     const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(new Set())
     const [boxInline, setBoxInline] = useState(0)
@@ -210,7 +233,7 @@ export function RecordTable<R>({
         const entries = [
             ...all.filter((option) => option.ticked).map((option) => ({ key: option.id, text: option.label, tokens: [...option.tokens] })),
             ...selected.filter((token) => !covered.has(token)).map((token) => ({
-                key: token, text: orphanText(facetOptions[index], token), tokens: [token],
+                key: token, text: orphanText(facetOptions[index], token, facet.orphan), tokens: [token],
             })),
         ]
         const view: FacetView = {
@@ -268,11 +291,18 @@ export function RecordTable<R>({
 
     const filtered = chips.length > 0
     const wasFiltered = useRef(false)
+    /** The record a link-driven clear was made for, until the count announcement that follows says so. */
+    const clearedFor = useRef<string | null>(null)
     useEffect(() => {
-        if (filtered) announce(`${shownRows.length} of ${rows.length} records shown`)
-        else if (wasFiltered.current) announce(`All ${rows.length} records shown`)
+        if (filtered) announce(`${shownRows.length} of ${rows.length} ${noun.many} shown`)
+        else if (wasFiltered.current) {
+            // One message: a second one would replace the reason for the clear before it is spoken.
+            const reason = clearedFor.current === null ? "" : `Filters cleared to show ${clearedFor.current}. `
+            clearedFor.current = null
+            announce(`${reason}All ${rows.length} ${noun.many} shown`)
+        }
         wasFiltered.current = filtered
-    }, [filtered, shownRows.length, rows.length, announce])
+    }, [filtered, shownRows.length, rows.length, announce, noun.many])
 
     const sortHeader = state.sort ? resolved.find((column) => column.id === state.sort?.id) : undefined
     const sortActive = sortHeader !== undefined && sortableIds.has(sortHeader.id)
@@ -334,10 +364,14 @@ export function RecordTable<R>({
     )
 
     // A link to a record that sits inside a collapsed row or a closed group opens that row or group, so the row exists to land on.
+    // A record the filters hide is brought back by clearing them, with the link kept; the page then lands on it.
     const handled = useRef("")
+    const [landing, setLanding] = useState<string | null>(null)
     useEffect(() => {
         const token = `${location.key}:${location.hash}`
-        if (!location.hash || handled.current === token) return
+        // Leaving the hash forgets it, so coming back to the same entry opens the record again.
+        if (!location.hash) { handled.current = ""; return }
+        if (handled.current === token) return
         const id = decodeURIComponent(location.hash.slice(1))
         let found = false
         const nextOpened = new Set(opened)
@@ -353,10 +387,62 @@ export function RecordTable<R>({
                 }
             }
         }
-        if (found) handled.current = token
+        if (found) {
+            handled.current = token
+            if (openOnHash && detail) {
+                setOpenRow(id)
+                setLanding(id)
+            }
+        } else if (openOnHash && detail && filtered) {
+            const hidden = rows.find((row) => rowId(row) === id)
+            if (hidden !== undefined) {
+                clearedFor.current = nameOf ? nameOf(hidden) : "the linked record"
+                // The clear replaces the entry that named the record, so Back leaves it rather than clearing again.
+                url.clearAll({ keepHash: true, replace: true })
+            }
+        }
     // The state read here is the state being changed; `handled` stops a second pass.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [location.key, location.hash, layout])
+
+    // Once the linked row and its detail are drawn, the page scrolls to the row and focuses it, at once: a smooth scroll
+    // started while the rest of the page is still loading stops short. Content that loads above the row afterwards moves it,
+    // so the scroll is repeated as the page grows, until the reader scrolls or presses a key, or a few seconds pass.
+    const settle = useRef<(() => void) | null>(null)
+    useEffect(() => () => settle.current?.(), [])
+    useEffect(() => {
+        if (landing === null) return
+        if (openRow !== landing) { setLanding(null); return }
+        const target = document.getElementById(landing)
+        if (!target) return
+        setLanding(null)
+        settle.current?.()
+        if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1")
+        let reached = 0
+        const reach = () => {
+            window.dispatchEvent(new Event(SUPPRESS_SCROLL_SPY_EVENT))
+            target.scrollIntoView?.({ block: "start", behavior: "instant" })
+            reached = window.scrollY
+        }
+        target.focus({ preventScroll: true })
+        reach()
+        const events = ["wheel", "touchstart", "keydown", "pointerdown"] as const
+        const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reach)
+        observer?.observe(document.body)
+        const stop = () => {
+            observer?.disconnect()
+            window.clearTimeout(timer)
+            for (const name of events) window.removeEventListener(name, stop, true)
+            window.removeEventListener("scroll", moved)
+            settle.current = null
+        }
+        // A scroll this effect did not make (a dragged scrollbar) ends it as well.
+        const moved = () => { if (Math.abs(window.scrollY - reached) > 2) stop() }
+        const timer = window.setTimeout(stop, 3000)
+        for (const name of events) window.addEventListener(name, stop, true)
+        window.addEventListener("scroll", moved, { passive: true })
+        settle.current = stop
+    }, [landing, openRow, layout, opened, closedGroups])
 
     // Decimal points line up by a pad after the last digit of each cell; no digit is added to the text.
     const pads = useMemo(() => {
@@ -386,15 +472,44 @@ export function RecordTable<R>({
         return { pad: alignmentPads(cells)[at], point: alignmentPoints(cells)[at] }
     }
 
+    const atLimit = selection?.limit !== undefined && selection.selected.size >= selection.limit
+    /** One box for one record, or for a row of identical records: ticked when every one is, half-ticked when only some are. */
+    const selectBox = selection ? (ids: string[], name: string) => {
+        const have = ids.filter((id) => selection.selected.has(id))
+        const ticked = have.length === ids.length
+        const room = selection.limit === undefined || selection.selected.size + ids.length - have.length <= selection.limit
+        return (
+            <input
+                type="checkbox"
+                className="record-table-pick"
+                aria-label={`Select ${name} to compare`}
+                checked={ticked}
+                ref={(box) => { if (box) box.indeterminate = have.length > 0 && !ticked }}
+                disabled={!ticked && !room}
+                onChange={(event) => {
+                    if (selection.onToggleMany) selection.onToggleMany(ids, event.target.checked)
+                    else for (const id of ids) selection.onToggle(id, event.target.checked)
+                }}
+            />
+        )
+    } : undefined
+    const rowIds = new Set(rows.map(rowId))
+    const shownIds = new Set(shownRows.map(rowId))
+    const hiddenTicked = selection ? [...selection.selected].filter((id) => rowIds.has(id) && !shownIds.has(id)).length : 0
+    const identicalName = (members: readonly R[], names: string | undefined) => `${names ?? `${members.length} identical records`} (identical)`
+    /** A header cell's content with the record's checkbox before it. */
+    const withSelect = (box: ReactNode, content: ReactNode) => (box ? <div className="record-table-record-cell">{box}<div>{content}</div></div> : content)
+
     const compact = density === "compact"
     const contextFor = (key: string): CellContext => ({
         detailOpen: openRow === key, detailId: `${domId}-${key}`, toggleDetail: () => setOpenRow(openRow === key ? null : key), compact,
     })
 
     const dataCell = (column: RecordColumn<R>, row: R, context: CellContext) => {
-        const numeric = column.type === "quantity" || column.type === "range"
+        // The header's rule: a column that ends its cells on the right is numeric to the eye, whatever its type.
+        const numeric = (column.type === "quantity" || column.type === "range" || column.align === "end") && column.align !== "start"
         const { pad = 0, point = false } = pads.get(column.id)?.get(row) ?? {}
-        const words = column.type === "text" || column.type === "enum"
+        const words = (column.type === "text" || column.type === "enum") && column.align !== "end"
         return (
             <td
                 key={column.id}
@@ -413,7 +528,7 @@ export function RecordTable<R>({
 
     // A compact row cuts its words cells short, so its details list their whole text.
     const wordsList = (row: R, context: CellContext) => {
-        const wordsColumns = visible.filter((column) => column.type === "text" || column.type === "enum")
+        const wordsColumns = visible.filter((column) => (column.type === "text" || column.type === "enum") && column.align !== "end")
         if (!compact || wordsColumns.length === 0) return null
         return (
             <dl className="record-table-detail-words">
@@ -442,7 +557,7 @@ export function RecordTable<R>({
             <Fragment key={id}>
                 <tr id={id} className={member ? "record-table-member" : undefined}>
                     {visible.map((column) => (column.rowHeader
-                        ? <th scope="row" key={column.id} className="record-table-sticky">{column.cell(row, context)}</th>
+                        ? <th scope="row" key={column.id} className={column.align === "end" ? "record-table-sticky record-table-num" : "record-table-sticky"}>{withSelect(selectBox?.([id], selection?.label(row) ?? id), column.cell(row, context))}</th>
                         : dataCell(column, row, context)))}
                 </tr>
                 {detailRow(id, row, [])}
@@ -454,7 +569,7 @@ export function RecordTable<R>({
         const first = members[0]
         const key = rowId(first)
         const isOpen = opened.has(key)
-        const context = contextFor(`${key}~same`)
+        const context = { ...contextFor(`${key}~same`), collapsed: members.length }
         const text = collapsedRecord?.(members, { compact })
         return (
             <Fragment key={`${key}~same`}>
@@ -462,22 +577,26 @@ export function RecordTable<R>({
                     {visible.map((column) => (column.rowHeader
                         ? (
                             <th scope="row" key={column.id} className="record-table-sticky">
-                                <button
-                                    type="button"
-                                    className="record-table-same-toggle"
-                                    aria-expanded={isOpen}
-                                    aria-controls={isOpen ? members.map(rowId).join(" ") : undefined}
-                                    onClick={() => setOpened((current) => {
-                                        const next = new Set(current)
-                                        if (!next.delete(key)) next.add(key)
-                                        return next
-                                    })}
-                                >
-                                    <span className="record-table-group-mark" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>{" "}
-                                    {members.length} identical records
-                                </button>
-                                {text?.shared}
-                                {text && <span className="record-table-same-names">{text.names}</span>}
+                                {withSelect(selectBox?.(members.map(rowId), identicalName(members, text?.names)), (
+                                    <>
+                                        <button
+                                            type="button"
+                                            className="record-table-same-toggle"
+                                            aria-expanded={isOpen}
+                                            aria-controls={isOpen ? members.map(rowId).join(" ") : undefined}
+                                            onClick={() => setOpened((current) => {
+                                                const next = new Set(current)
+                                                if (!next.delete(key)) next.add(key)
+                                                return next
+                                            })}
+                                        >
+                                            <span className="record-table-group-mark" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>{" "}
+                                            {members.length} identical {noun.many}
+                                        </button>
+                                        {text?.shared}
+                                        {text && <span className="record-table-same-names">{text.names}</span>}
+                                    </>
+                                ))}
                             </th>
                         )
                         : dataCell(column, first, context)))}
@@ -563,6 +682,7 @@ export function RecordTable<R>({
             onColumnsReset={() => url.setColumns({ show: [], hide: [] })}
             density={phone ? undefined : density}
             onDensity={phone ? undefined : setDensity}
+            noun={noun.many}
         />
     )
 
@@ -596,6 +716,7 @@ export function RecordTable<R>({
                             total={rows.length}
                             chips={chips}
                             dropped={dropped}
+                            noun={noun}
                             note={bounded ? BOUND_NOTE : undefined}
                             empty={filtered && shownRows.length === 0}
                             onClear={() => { url.clearAll(); focusToolbar() }}
@@ -607,7 +728,9 @@ export function RecordTable<R>({
                 <p className="note record-table-server">{serverNote(server, activeFacets)}</p>
             )}
             {compact && legend && shownRows.length > 0 && <p className="note record-table-legend">{legend(shownRows)}</p>}
-            {grouping && <p className="note record-table-group-note">{NOT_RANKED_NOTE}</p>}
+            {grouping && <p className="note record-table-group-note">{notRankedNote(noun)}</p>}
+            {selection && atLimit && <p className="note">{selection.selected.size} selected, the most a comparison holds.</p>}
+            {hiddenTicked > 0 && <p className="note">{hiddenTicked} selected {hiddenTicked === 1 ? "record is" : "records are"} hidden by the filter.</p>}
             {sortText && (
                 <p className="note record-table-sorted">
                     {sortText}{" "}
@@ -618,7 +741,7 @@ export function RecordTable<R>({
                 <>
                     {filtered && shownRows.length === 0 && (
                         <div className="record-list-empty">
-                            <p className="record-table-empty-words">No record matches these filters.</p>
+                            <p className="record-table-empty-words">No {noun.one} matches these filters.</p>
                             <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
                         </div>
                     )}
@@ -630,10 +753,12 @@ export function RecordTable<R>({
                             grouping={grouping}
                             rowId={rowId}
                             nameOf={nameOf ?? rowId}
+                            select={selectBox && selection ? { box: selectBox, rowName: selection.label, sameName: identicalName } : undefined}
                             detail={detail}
                             collapsedRecord={collapsedRecord}
                             domId={domId}
                             headingLevel={listHeading}
+                            noun={noun}
                             openRow={openRow}
                             onOpenRow={setOpenRow}
                             opened={opened}
@@ -682,7 +807,7 @@ export function RecordTable<R>({
                                         <th
                                             scope="col"
                                             key={column.id}
-                                            className={[column.rowHeader ? "record-table-sticky" : "", column.align === "end" || column.type === "quantity" || column.type === "range" ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}
+                                            className={[column.rowHeader ? "record-table-sticky" : "", column.align === "end" || ((column.type === "quantity" || column.type === "range") && column.align !== "start") ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}
                                             aria-sort={interactive && column.value ? (sorted ? (state.sort?.desc ? "descending" : "ascending") : "none") : undefined}
                                         >
                                             {interactive && column.value
@@ -703,7 +828,7 @@ export function RecordTable<R>({
                                 <tr className="record-table-empty">
                                     <td colSpan={visible.length}>
                                         <div className="record-table-empty-body" style={boxInline > 0 ? { inlineSize: boxInline } : undefined}>
-                                            <p className="record-table-empty-words">No record matches these filters.</p>
+                                            <p className="record-table-empty-words">No {noun.one} matches these filters.</p>
                                             <div className="record-table-empty-chips"><FilterChips chips={chips} onClear={() => { url.clearAll(); focusToolbar() }} /></div>
                                         </div>
                                     </td>
@@ -721,16 +846,18 @@ export function RecordTable<R>({
                                     <GroupHeader
                                         columns={visible.length}
                                         label={grouping.heading(group.rows)}
+                                        summary={grouping.summary?.(group.rows)}
                                         count={group.rows.length}
                                         open={isOpen}
                                         bodyId={bodyId}
+                                        noun={noun}
                                         onToggle={() => setClosedGroups((current) => {
                                             const next = new Set(current)
                                             if (!next.delete(groupKey)) next.add(groupKey)
                                             return next
                                         })}
                                     />
-                                    {group.rows.length >= 2 && <GroupRange columns={visible} rows={group.rows} padOf={rangePad} />}
+                                    {group.rows.length >= 2 && visible.some(hasGroupRange) && <GroupRange columns={visible} rows={group.rows} padOf={rangePad} />}
                                     {isOpen && items}
                                 </tbody>
                             )
@@ -741,7 +868,7 @@ export function RecordTable<R>({
             )}
             {unitNotes?.[unitId] && <p className="note record-table-unit-note">{unitNotes[unitId]}</p>}
             {layout.some((group) => group.items.some((item) => item.kind === "same")) && (
-                <p className="note record-table-identical-note">Identical records have the same values, status and method; each is one click away.</p>
+                <p className="note record-table-identical-note">Identical {noun.many} have the same values, status and method; each is one click away.</p>
             )}
             {footnote?.(shownRows, new Set(visible.map((column) => column.id)))}
         </>

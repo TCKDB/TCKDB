@@ -66,6 +66,11 @@ const PREFACTOR_SOURCE_WORDS: Readonly<Record<string, string>> = {
     estimated: "estimated",
 }
 
+/** A word that opens a table cell starts with a capital, as its neighbours do. */
+export function startingUpper<T extends string | null>(word: T): T {
+    return (word ? word.charAt(0).toUpperCase() + word.slice(1) : word) as T
+}
+
 const lookup = (table: Readonly<Record<string, string>>, code: string): string | null => (Object.hasOwn(table, code) ? table[code] : null)
 
 export const modelKindWord = (code: string) => lookup(MODEL_KIND_WORDS, code)

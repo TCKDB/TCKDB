@@ -34,7 +34,7 @@ describe("RecordTable: a list the server cut off", () => {
 
     it("names the filters only the loaded rows answer", () => {
         show({ total: 1234, localOnly: ["kind"] })
-        expect(screen.getByText("The filters above search the 1,234 records on the server, except Kind, which apply only to the records loaded.")).toBeInTheDocument()
+        expect(screen.getByText("The filters above search the 1,234 records on the server, except Kind, which applies only to the records loaded.")).toBeInTheDocument()
     })
 
     it("says nothing when the list is whole", () => {

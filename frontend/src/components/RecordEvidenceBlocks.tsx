@@ -14,7 +14,7 @@ import { useRecordNumbers } from "../hooks/useRecordNumbers"
  * read, made only when the reader asks (`loadWarnings`). `idBase` keeps every heading id unique on the page; `noun` and
  * `recordRef` put the record into each block's accessible name ("Trust of statmech record 2").
  */
-export function RecordEvidenceBlocks({ trust, assessments, warnings, loadWarnings, idBase, noun, recordRef, showReviewStatus = true }: {
+export function RecordEvidenceBlocks({ trust, assessments, warnings, loadWarnings, idBase, noun, recordRef, showReviewStatus = true, checksOpen }: {
     trust?: TrustFragment | null
     assessments?: Assessments | null
     warnings?: DepositWarnings | "unavailable" | null
@@ -24,12 +24,14 @@ export function RecordEvidenceBlocks({ trust, assessments, warnings, loadWarning
     recordRef?: string
     /** `false` when the card around it already shows the review status. */
     showReviewStatus?: boolean
+    /** Whether the trust block's list of every check starts open; its own rule (open when a check is missing) when absent. */
+    checksOpen?: boolean
 }) {
     const numbers = useRecordNumbers()
     const recordLabel = noun && recordRef ? numberedWords(noun, recordRef, numbers) : undefined
     return (
         <>
-            {trust && <TrustAssessment trust={trust} headingId={`trust-${idBase}`} variant="block" recordLabel={recordLabel} showReviewStatus={showReviewStatus} />}
+            {trust && <TrustAssessment trust={trust} headingId={`trust-${idBase}`} variant="block" recordLabel={recordLabel} showReviewStatus={showReviewStatus} checksOpen={checksOpen} />}
             <ReproducibilityAssessment reproducibility={assessments?.reproducibility} idBase={idBase} recordLabel={recordLabel} />
             {warnings === "unavailable" && <p className="note">Deposit warnings could not be loaded for this record.</p>}
             {warnings && warnings !== "unavailable" && (

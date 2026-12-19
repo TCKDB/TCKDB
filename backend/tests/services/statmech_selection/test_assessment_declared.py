@@ -136,6 +136,43 @@ def test_an_opt_calculation_with_a_hessian_is_a_curvature_witness_without_a_job_
     assert a.evidence["curvature"] == ("calc_o",)
 
 
+def _with_absolute_energy(energy_calc):
+    sources = (
+        src("geom", "geometry", "calc_o"),
+        src("curv", "curvature", "calc_f"),
+        src("e", "absolute_energy", "calc_e"),
+        src("fsf", "scale_factor", None, locator="scale_factor", scale_factor=FSF_ENTROPY),
+    )
+    return assess(declared(sources=sources), calcs=approved_calcs(energy_calc))
+
+
+def test_a_constrained_absolute_energy_optimisation_cannot_support_a_basin_minimum():
+    a = _with_absolute_energy(calc("calc_e", type="opt", energy=-76.4, constraint_rows=1))
+    assert a.applicability is INC and "constrained_optimization_is_not_a_minimum" in codes(a)
+
+
+def test_an_unconstrained_absolute_energy_optimisation_is_unchanged():
+    a = _with_absolute_energy(calc("calc_e", type="opt", energy=-76.4, constraint_rows=0))
+    assert a.applicability is A and "constrained_optimization_is_not_a_minimum" not in codes(a), codes(a)
+
+
+def test_a_constrained_geometry_optimisation_cannot_support_a_basin_minimum():
+    # The pinned geometry comes from an optimisation that held a coordinate; no absolute energy is involved.
+    calcs = approved_calcs()
+    calcs["calc_o"] = calc("calc_o", type="opt", energy=-76.4, constraint_rows=1)
+    a = assess(declared(), calcs=calcs)
+    assert a.applicability is INC and "constrained_optimization_is_not_a_minimum" in codes(a)
+
+
+def test_constraints_on_a_calculation_that_is_not_the_energy_optimisation_do_not_count():
+    constrained_freq = approved_calcs()
+    constrained_freq["calc_f"] = freq("calc_f", n_imag=0, constraint_rows=1)
+    a = assess(declared(), calcs=constrained_freq)
+    assert "constrained_optimization_is_not_a_minimum" not in codes(a)
+    a = _with_absolute_energy(calc("calc_e", type="sp", energy=-76.4, constraint_rows=1))
+    assert "constrained_optimization_is_not_a_minimum" not in codes(a)
+
+
 # --- the stationary-point owner and findings ----------------------------------------------------------------------------
 
 

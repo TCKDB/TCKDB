@@ -167,7 +167,8 @@ export type TableStateApi = {
     setUnit: (unit: string | null) => void
     /**
      * Clears the filters, ranges and coverage; the sort and the view (group, columns, unit) stay. With `keepHash` the
-     * link's `#fragment` stays, for a clear made to bring a linked row back into view.
+     * link's `#fragment` stays, for a clear made to bring a linked row back into view; with `replace` the clear takes
+     * the place of the current history entry instead of adding one, so Back does not return to the entry it cleared.
      */
     clearAll: (options?: { keepHash?: boolean; replace?: boolean }) => void
     /**

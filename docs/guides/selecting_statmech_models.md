@@ -63,6 +63,9 @@ display order; nothing is ranked). The tasks are `rotational_component`, `vibrat
 - **`candidates`** lists every assessed candidate by public ref: `smd_` for a declared model, `sm_` for a legacy record
   read as it was stored. Each has `applicability`, `reasons`, the `recipe` it states, the `evidence` roles it rests on, and
   its **`advisory`** list.
+  A declared basin model whose `absolute_energy` or `geometry` source is an optimisation that states constraints, ending
+  at the pinned geometry, is `incompatible` with `constrained_optimization_is_not_a_minimum`: a constrained optimisation is not a
+  stationary point, so it cannot support a minimum.
 - **`advisories` and `notices`** disclose what does not exclude a candidate but should not pass silently:
   `imported_parameters_not_revalidated:<role>` (an imported literature source stands for that role without a local job;
   the stationary-point character it was computed at is the source's own statement and was not re-judged) and

@@ -1,5 +1,6 @@
 import { MIXED_ROUNDED_NOTE } from "./QuantityValue"
 import type { ReactNode } from "react"
+import "../compare.css"
 import "../data-table.css"
 import { displayLabel, rowDiffers, type CompareCell, type CompareRow } from "../domain/speciesCompare"
 import { PointGroup } from "./NumbersTable"

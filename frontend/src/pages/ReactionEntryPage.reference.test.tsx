@@ -171,13 +171,13 @@ describe("ReactionEntryPage reference kinetics", () => {
 
     it("never lists a reference record among the record cards, the Arrhenius chart or the Compare link", async () => {
         serve({ notShown: 2, references: [referenceKinetics("kin_ref_a"), referenceKinetics("kin_ref_b")] })
-        const { container } = page()
+        page()
         const user = userEvent.setup()
         await user.click(within(await countGroup()).getByRole("button", { name: "Show" }))
         const block = await referenceBlock()
         await within(block).findAllByRole("article")
-        const list = container.querySelector(".kinetics-record-list") as HTMLElement
-        expect(list.querySelectorAll(":scope > .card")).toHaveLength(1)
+        const list = await screen.findByRole("table", { name: /Rate records of this entry/ })
+        expect(within(list).getAllByRole("rowheader")).toHaveLength(1)
         expect(list.textContent).not.toContain("kin_ref_a")
         const section = await numbersSection()
         const outsideBlock = (section.textContent ?? "").replace(block.textContent ?? "", "")

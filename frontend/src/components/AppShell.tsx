@@ -105,7 +105,7 @@ export function AppShell() {
     return <div className="archive-shell">
         <a className="skip-link" href="#main-content">Skip to content</a>
         <header className="site-bar">
-            <NavLink className="brand" to="/" aria-label="TCKDB home"><span>T</span> TCKDB</NavLink>
+            <NavLink className="brand" to="/"><span aria-hidden="true">T</span> TCKDB</NavLink>
             {!phone && <nav className="site-nav" aria-label="Primary navigation">
                 {WIDE_LINKS.map((item) => <NavItemLink key={item.to} item={item} />)}
             </nav>}

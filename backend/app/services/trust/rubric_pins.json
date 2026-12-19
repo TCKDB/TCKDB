@@ -16,7 +16,7 @@
       "2": "44a302253f1e6feafb815df4bcc75d96eebeabf906c336140e5819890bd415c5"
     },
     "computed_transition_state": {
-      "3": "41b64ea42b359198d2ce607f4d3a4c96665cca6a0d08df27f3c660009cbf49b3"
+      "3": "d87aec525b60f68a65384aeda5017be08efa1f1f900df9988d8144d2689504f2"
     },
     "computed_transport": {
       "2": "7972ce92bb9231aef30e6719579538580add188a52929b2f39016efd53ab0449"
@@ -1177,6 +1177,11 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "calculation gains the nullable output_log_absence enum column, a depositor's provenance statement that no output log was written, which joins the model graph the fingerprint walks; the reproducibility rubrics also read it through snapshot_defaults (listed as NULL, so a calculation that states nothing keeps its digest) and composite verification gains a wording reason. No check or grade changes and no verdict reads the statement."
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "The structure assessment blocks a local_minimum claim whose energy or geometry optimisation states constraints and ends at the evaluated geometry; the transition-state scoped assessment asks first_order_saddle only, so no transition-state verdict changes."
     }
   ]
 }

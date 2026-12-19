@@ -1,9 +1,12 @@
+import type { ReactionFullCalculationEvidence, ReactionKineticsRecord } from "../api/reactionEntryApi"
 import type { LevelOfTheory } from "../api/scientificSchemas"
 import type { StatmechRecord } from "../api/statmechApi"
 import type { ThermoRecord } from "../api/thermoApi"
 import type { TransportRecord } from "../api/transportApi"
 import { baseLabel, inlineQualifiers, levelKey, levelLine, qualifierSignature, type LevelFields, type LevelKey, type Qualifier } from "./levelLabel"
 import type { ProductLevels } from "./productLevels"
+import { typeLabel } from "./calculationTypeFormat"
+import type { DependencyEdgeInfo } from "./reactionKineticsLevels"
 import { words } from "./provenanceFormat"
 
 /** What a record's method is made of: each stage's level with the program that ran it, never one flat list. */
@@ -19,6 +22,8 @@ export type MethodRole = {
     programState: "recorded" | "not_on_record"
     calculationRef: string | null
     calculationType: string | null
+    /** The level is the record's primary level, put in because the calculation it cites is not among the known ones. */
+    standsIn?: boolean
 }
 
 export type MethodSummary = {
@@ -30,8 +35,10 @@ export type MethodSummary = {
     /** One provenance level stands in for every stage. */
     levelsFromProvenance: boolean
     energySource: string | null
+    /** The program that ran a calculation with no recorded level: it has no role to hang on, but is still named. */
+    unleveled?: Program | null
     /** `stages`: energy, geometry and frequency. `calculations`: one role per source calculation. */
-    style: "stages" | "calculations"
+    style: "stages" | "calculations" | "calculation"
 }
 
 export const NO_LEVEL_TEXT = "No level of theory recorded"
@@ -141,6 +148,46 @@ export function transportMethod(record: TransportRecord): MethodSummary {
 }
 
 // ---------------------------------------------------------------------------
+// One calculation
+// ---------------------------------------------------------------------------
+
+/**
+ * The method of one calculation: its level and the program that ran it, as one role named for the kind of calculation.
+ * The workflow tool is a column of its own, so the summary holds none; nothing fitted a calculation.
+ */
+export function calculationMethod({ ref, type, level, programName, programVersion }: {
+    ref: string | null
+    type: string
+    level: LevelOfTheory | null
+    programName: string | null
+    programVersion: string | null
+}): MethodSummary {
+    const program: Program | null = programName ? { name: programName, version: programVersion, ref: null } : null
+    return {
+        roles: level ? [{ role: typeLabel(type), level, program, programState: program ? "recorded" : "not_on_record", calculationRef: ref, calculationType: type }] : [],
+        unleveled: level ? null : program,
+        fitting: null, tool: null, composite: null, levelsFromProvenance: false, energySource: null, style: "calculation",
+    }
+}
+
+/** The method of a calculation a record lists (a source calculation, an observation's calculation) from its wire row. */
+export function calculationMethodFromWire(row: {
+    calculation_ref?: string | null
+    calculation_type?: string | null
+    type?: string | null
+    level_of_theory?: LevelOfTheory | null
+    software_release?: unknown
+    /** Not part of the summary: the workflow tool has a column of its own. */
+    workflow_tool_release?: unknown
+}): MethodSummary {
+    const program = programOf(row.software_release)
+    return calculationMethod({
+        ref: row.calculation_ref ?? null, type: row.calculation_type ?? row.type ?? "", level: row.level_of_theory ?? null,
+        programName: program?.name ?? null, programVersion: program?.version ?? null,
+    })
+}
+
+// ---------------------------------------------------------------------------
 // Names and the level line
 // ---------------------------------------------------------------------------
 
@@ -193,6 +240,7 @@ function levelPart(level: LevelOfTheory): LinePart {
 export function methodLineParts(summary: MethodSummary): LinePart[] {
     const roles = summary.roles
     if (roles.length === 0) return [{ type: "text", text: NO_LEVEL_TEXT }]
+    if (summary.style === "calculation") return [levelPart(roles[0].level)]
     const byRole = (name: string) => roles.find((item) => item.role === name)?.level ?? null
     const energy = byRole("energy")
     const geometry = byRole("geometry")
@@ -202,6 +250,7 @@ export function methodLineParts(summary: MethodSummary): LinePart[] {
         if (levelKey(geometry) !== levelKey(energy)) parts.push({ type: "text", text: " // " }, levelPart(geometry))
         if (summary.levelsFromProvenance) parts.push({ type: "text", text: " (stage not recorded)" })
         else if (!sameMethodAndBasis(frequency, geometry)) parts.push({ type: "text", text: " (freq: " }, levelPart(frequency), { type: "text", text: ")" })
+        if (roles.some((item) => item.standsIn)) parts.push({ type: "text", text: " (energy level stands in)" })
         return parts
     }
     const distinct: { level: LevelOfTheory; roles: string[] }[] = []
@@ -215,6 +264,7 @@ export function methodLineParts(summary: MethodSummary): LinePart[] {
         if (index > 0) parts.push({ type: "text", text: " · " })
         parts.push(levelPart(entry.level), { type: "text", text: ` (${entry.roles.join(", ")})` })
     })
+    if (roles.some((item) => item.standsIn)) parts.push({ type: "text", text: " (energy level stands in)" })
     return parts
 }
 
@@ -315,7 +365,7 @@ export function versionOptionLabel(program: Program): string {
 }
 
 function programsOfSummary(summary: MethodSummary): Program[] {
-    return [...summary.roles.flatMap((item) => (item.program ? [item.program] : [])), ...(summary.fitting ? [summary.fitting] : []), ...(summary.tool ? [summary.tool] : [])]
+    return [...summary.roles.flatMap((item) => (item.program ? [item.program] : [])), ...(summary.unleveled ? [summary.unleveled] : []), ...(summary.fitting ? [summary.fitting] : []), ...(summary.tool ? [summary.tool] : [])]
 }
 
 /** A program with its full version, or the words saying the record leaves the version out. */
@@ -332,6 +382,7 @@ export function structurePrograms(summary: MethodSummary): Program[] {
     for (const item of summary.roles) {
         if (item.program && !out.some((existing) => programId(existing) === programId(item.program as Program))) out.push(item.program)
     }
+    if (summary.unleveled && !out.some((existing) => programId(existing) === programId(summary.unleveled as Program))) out.push(summary.unleveled)
     return out
 }
 
@@ -364,7 +415,8 @@ const fingerprintProgram = (program: Program | null) => (program ? [program.name
  */
 export function methodFingerprint(summary: MethodSummary): string {
     return JSON.stringify({
-        roles: summary.roles.map((item) => [item.role, levelKey(item.level), fingerprintProgram(item.program), item.programState]),
+        roles: summary.roles.map((item) => [item.role, levelKey(item.level), fingerprintProgram(item.program), item.programState, item.standsIn ?? false]),
+        unleveled: fingerprintProgram(summary.unleveled ?? null),
         fitting: fingerprintProgram(summary.fitting),
         tool: fingerprintProgram(summary.tool),
         composite: summary.composite ? [summary.composite.name, summary.composite.ref] : null,
@@ -372,4 +424,64 @@ export function methodFingerprint(summary: MethodSummary): string {
         energySource: summary.energySource,
         style: summary.style,
     })
+}
+
+// ---------------------------------------------------------------------------
+// Kinetics
+// ---------------------------------------------------------------------------
+
+/**
+ * The method of a rate record. Each stage takes its program from the record's own per-stage release on `levels`, else
+ * from the calculation that stage cites (the single point for the energy, the frequency job for the frequencies, and for
+ * the geometry the optimisation the cited frequency or single-point job ran on). The record's primary software names no
+ * stage and is never attached to one. The fitting program and the workflow tool are the record's own.
+ *
+ * A rate with no saddle point has no stage levels; its sampling level and its correction level stand as roles of their
+ * own, drawn as calculations. They are the record's levels, not another record's.
+ */
+export function kineticsMethod(
+    record: Pick<ReactionKineticsRecord, "levels" | "provenance" | "barrierless">,
+    levels: ProductLevels,
+    calculationsByRef: ReadonlyMap<string, ReactionFullCalculationEvidence>,
+    dependencyEdgesByChildRef: ReadonlyMap<string, DependencyEdgeInfo>,
+    /** The energy level is the record's primary level, put in for a single point that is not among the calculations. */
+    energyStandsIn = false,
+): MethodSummary {
+    const provenance = record.provenance
+    const optimisation = (childRef: string | null | undefined, edgeRole: string): string | null => {
+        const edge = childRef ? dependencyEdgesByChildRef.get(childRef) : undefined
+        return edge && edge.role === edgeRole && calculationsByRef.get(edge.parentCalculationRef)?.calculation_type === "opt" ? edge.parentCalculationRef : null
+    }
+    const refs: Record<string, string | null> = {
+        energy: provenance.ts_sp_calculation_ref ?? null,
+        frequency: provenance.ts_freq_calculation_ref ?? null,
+        geometry: provenance.ts_opt_calculation_ref
+            ?? optimisation(provenance.ts_freq_calculation_ref, "freq_on")
+            ?? optimisation(provenance.ts_sp_calculation_ref, "single_point_on"),
+    }
+    const stages: MethodRole[] = []
+    for (const stage of STAGE_ROLES) {
+        const level = levels[stage]
+        if (!level) continue
+        const ref = refs[stage]
+        const evidence = ref ? calculationsByRef.get(ref) : undefined
+        const program = wireProgram(record.levels, stage) ?? programOf(evidence?.software)
+        stages.push({
+            role: stage, level, program, programState: program ? "recorded" : "not_on_record",
+            calculationRef: ref, calculationType: evidence?.calculation_type ?? CALCULATION_ROLE[stage],
+            ...(stage === "energy" && energyStandsIn && { standsIn: true }),
+        })
+    }
+    const sampled: MethodRole[] = stages.length > 0 ? [] : [
+        ["sampling", record.barrierless?.sampling_level_of_theory],
+        ["correction", record.barrierless?.correction_level_of_theory],
+    ].flatMap(([name, level]) => (level ? [{
+        role: name as string, level: level as LevelOfTheory, program: null, programState: "not_on_record" as const, calculationRef: null, calculationType: null,
+    }] : []))
+    const roles = stages.length > 0 ? stages : sampled
+    return {
+        roles, fitting: programOf(provenance.software_release), tool: programOf(provenance.workflow_tool_release),
+        composite: compositeOf(roles), levelsFromProvenance: false, energySource: levels.energy_source ?? null,
+        style: stages.length > 0 ? "stages" : "calculations",
+    }
 }

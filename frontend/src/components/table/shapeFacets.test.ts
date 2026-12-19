@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest"
 import type { LevelOfTheory } from "../../api/scientificSchemas"
 import type { ShapeCalculation, ShapeEnergy, ShapeRow } from "../../domain/conformerGallery"
 import { familyToken } from "../../domain/methodSummary"
-import { shapeItems } from "../../domain/shapeTable"
+import { shapeItems, type ShapeItem } from "../../domain/shapeTable"
 import { RESERVED_KEYS } from "./useTableUrlState"
-import { applyShapeFilters, offeredNames, optionNameKey, SHAPE_FACETS, shapeFacetViews } from "./shapeFacets"
+import type { FacetOptionDef } from "./columns"
+import { optionNameKey, orphanLabel, SHAPE_FACETS, shapeFacetsFor } from "./shapeFacets"
 
 const level = (ref: string, basis = "def2tzvp", extra: Record<string, unknown> = {}): LevelOfTheory => ({ method: "b3lyp", basis, level_of_theory_ref: ref, ...extra }) as LevelOfTheory
 
@@ -27,6 +28,14 @@ const SHAPE: ShapeRow[] = [{
 }]
 const items = shapeItems(SHAPE)
 const facet = (id: string) => SHAPE_FACETS.find((candidate) => candidate.id === id)!
+
+
+/** The calculations that have one of `tokens` for the facet: what a ticked option keeps, read from the facet's own values. */
+const keeping = (list: readonly ShapeItem[], facetId: string, tokens: readonly string[]): ShapeItem[] =>
+    list.filter((item) => facet(facetId).values(item).some((token) => tokens.includes(token)))
+
+/** How many calculations have the option, from the facet's values. */
+const countOf = (list: readonly ShapeItem[], facetId: string, option: FacetOptionDef): number => keeping(list, facetId, option.tokens).length
 
 describe("the shape facets", () => {
     it("are Kind, Level of theory, Electronic structure program, Program version and Review status, under ids no table key reserves for itself except as a facet", () => {
@@ -71,9 +80,8 @@ describe("the shape facets", () => {
             const options = facet("level").options(alike)
             expect(options).toHaveLength(1)
             expect(options[0].label).toBe("ωB97X-D3/def2-TZVP")
-            expect(applyShapeFilters(alike, { level: { values: options[0].tokens } }).map((item) => item.ref)).toEqual(["p", "q"])
-            const view = shapeFacetViews(alike, {}).find((candidate) => candidate.id === "level")!
-            expect(view.options.map((option) => [option.label, option.count])).toEqual([["ωB97X-D3/def2-TZVP", 2]])
+            expect(keeping(alike, "level", options[0].tokens).map((item) => item.ref)).toEqual(["p", "q"])
+            expect(options.map((option) => [option.label, countOf(alike, "level", option)])).toEqual([["ωB97X-D3/def2-TZVP", 2]])
         })
 
         it("lists the spin treatments of one level under one option", () => {
@@ -85,7 +93,7 @@ describe("the shape facets", () => {
             const options = facet("level").options(spins)
             expect(options).toHaveLength(1)
             expect(options[0].label).toBe("b3lyp/def2tzvp")
-            expect(applyShapeFilters(spins, { level: { values: options[0].tokens } }).map((item) => item.ref)).toEqual(["s1", "s2", "s3"])
+            expect(keeping(spins, "level", options[0].tokens).map((item) => item.ref)).toEqual(["s1", "s2", "s3"])
         })
 
         it("keeps a method spelled with a spin prefix apart from the catalogue method", () => {
@@ -123,8 +131,8 @@ describe("the shape facets", () => {
         expect(facet("version").options(releases).map((option) => option.label).sort()).toEqual(["Q-Chem (version not recorded)", "Q-Chem 5.4", "Q-Chem 6.1"])
         const [token61] = facet("version").options(releases).find((option) => option.label === "Q-Chem 6.1")!.tokens
         expect(token61).toBe("Q-Chem 6.1")
-        expect(applyShapeFilters(releases, { version: { values: [token61] } }).map((item) => item.ref)).toEqual(["c2"])
-        expect(applyShapeFilters(releases, { program: { values: ["Q-Chem"] } })).toHaveLength(3)
+        expect(keeping(releases, "version", [token61]).map((item) => item.ref)).toEqual(["c2"])
+        expect(keeping(releases, "program", ["Q-Chem"])).toHaveLength(3)
     })
 
     it("says none recorded for a missing program and a missing review", () => {
@@ -136,59 +144,45 @@ describe("the shape facets", () => {
     })
 })
 
-describe("applyShapeFilters", () => {
-    const refs = (filters: Record<string, { values: string[] }>) => applyShapeFilters(items, filters).map((item) => item.ref)
-
-    it("keeps everything with no filter", () => {
-        expect(refs({})).toEqual(["c_opt", "c_freq", "c_sp1", "c_sp2"])
-    })
+describe("what each facet's values keep", () => {
+    const refs = (facetId: string, tokens: string[]) => keeping(items, facetId, tokens).map((item) => item.ref)
 
     it("keeps an item with any ticked value of one facet", () => {
-        expect(refs({ kind: { values: ["opt", "freq"] } })).toEqual(["c_opt", "c_freq"])
+        expect(refs("kind", ["opt", "freq"])).toEqual(["c_opt", "c_freq"])
     })
 
-    it("keeps an item that has a value of every facet that has a filter", () => {
-        expect(refs({ kind: { values: ["sp"] }, level: { values: ["b3lyp/cc-pvtz"] }, status: { values: ["approved"] } })).toEqual(["c_sp1"])
-        expect(refs({ kind: { values: ["opt"] }, level: { values: ["b3lyp/cc-pvtz"] } })).toEqual([])
+    it("gives every calculation a value among the tokens its facet offers", () => {
+        for (const entry of SHAPE_FACETS) {
+            const offered = new Set(entry.options(items).flatMap((option) => option.tokens))
+            for (const item of items) for (const token of entry.values(item)) expect(offered, `${entry.id} ${item.ref}`).toContain(token)
+        }
     })
 
     it("gives a calculation with no program no version token, so a version filter never matches it", () => {
         const noProgram = items.find((item) => item.ref === "c_sp2")!
         expect(facet("version").values(noProgram)).toEqual([])
-        expect(refs({ version: { values: ["ORCA 6"] } })).toEqual(["c_sp1"])
+        expect(refs("version", ["ORCA 6"])).toEqual(["c_sp1"])
     })
 
     it("filters on a missing program by the none value", () => {
-        expect(refs({ program: { values: ["~none"] } })).toEqual(["c_sp2"])
+        expect(refs("program", ["~none"])).toEqual(["c_sp2"])
     })
 
-    it("leaves one facet out when asked, so its counts follow the other filters only", () => {
-        expect(applyShapeFilters(items, { kind: { values: ["opt"] }, level: { values: ["b3lyp/def2tzvp"] } }, "kind").map((item) => item.ref)).toEqual(["c_opt", "c_freq"])
+    it("counts the calculations of each option", () => {
+        expect(facet("kind").options(items).map((option) => [option.id, countOf(items, "kind", option)])).toEqual([["opt", 1], ["freq", 1], ["sp", 2]])
+        expect(facet("level").options(items).map((option) => [option.id, countOf(items, "level", option)]).sort()).toEqual([["b3lyp/cc-pvtz", 2], ["b3lyp/def2tzvp", 2]])
     })
 })
 
-describe("shapeFacetViews", () => {
-    it("counts calculations under the other filters and marks what is ticked", () => {
-        const views = shapeFacetViews(items, { kind: { values: ["sp"] } })
-        const kind = views.find((view) => view.id === "kind")!
-        expect(kind.options.map((option) => [option.id, option.count, option.ticked])).toEqual([["opt", 1, false], ["freq", 1, false], ["sp", 2, true]])
-        expect(kind.selected).toBe(1)
-        const levels = views.find((view) => view.id === "level")!
-        expect(levels.options.map((option) => [option.id, option.count]).sort()).toEqual([["b3lyp/cc-pvtz", 2], ["b3lyp/def2tzvp", 0]])
-    })
-
-    it("names a ticked value no calculation has by the words it was last offered with", () => {
+describe("the words of a ticked value no calculation has", () => {
+    it("are the words it was last offered with", () => {
         const names = new Map([[optionNameKey("level", "lot_gone"), "ccsd(t)/cc-pvtz"]])
-        const level = shapeFacetViews(items, { level: { values: ["lot_gone"] } }, names).find((view) => view.id === "level")!
-        expect(level.options.find((option) => option.id === "lot_gone")?.label).toBe("ccsd(t)/cc-pvtz")
-        const offered = Object.fromEntries(offeredNames(shapeFacetViews(items, {})))
-        expect(offered[optionNameKey("kind", "sp")]).toBe("Single-point energy")
+        expect(orphanLabel("level", "lot_gone", names)).toBe("ccsd(t)/cc-pvtz")
     })
 
-    it("keeps a ticked value no calculation has, ticked and with no count", () => {
-        const kind = shapeFacetViews(items, { kind: { values: ["irc"] } }).find((view) => view.id === "kind")!
-        expect(kind.options.find((option) => option.id === "irc")).toEqual(expect.objectContaining({ ticked: true, count: 0 }))
-        expect(kind.selected).toBe(1)
+    it("say the value is not on this shape, without printing a ref, when nothing named it", () => {
+        expect(orphanLabel("level", "lot_gone", new Map())).toBe("a level not on this shape")
+        expect(orphanLabel("kind", "irc", new Map())).toBe("IRC")
     })
 })
 
@@ -201,20 +195,12 @@ describe("the version facet", () => {
         energy("c5", -1, { program: "ORCA 6.1", programName: "ORCA", programVersion: "6.1" }),
         energy("c6", -1, { program: "Gaussian 16", programName: "Gaussian", programVersion: "Gaussian 16" }),
     ] }])
-    const labels = (views: ReturnType<typeof shapeFacetViews>, id: string, all = false) =>
-        views.find((view) => view.id === id)!.options.filter((option) => all || option.count > 0).map((option) => option.label).sort()
+    const labels = (id: string) => facet(id).options(releases).map((option) => option.label).sort()
 
     it("keys by name and version, so ORCA 6.1 and Q-Chem 6.1 never merge and ORCA 6.1.0 is ORCA 6.1", () => {
-        expect(labels(shapeFacetViews(releases, {}), "version")).toEqual(["Gaussian 16", "ORCA 6.1", "Q-Chem (version not recorded)", "Q-Chem 5.4", "Q-Chem 6.1"])
-        const view = shapeFacetViews(releases, {}).find((candidate) => candidate.id === "version")!
-        expect(view.options.find((option) => option.label === "ORCA 6.1")?.count).toBe(2)
-        expect(view.more).toBe(true)
-    })
-
-    it("lists only the versions of a ticked program", () => {
-        const views = shapeFacetViews(releases, { program: { values: ["ORCA"] } })
-        expect(labels(views, "version")).toEqual(["ORCA 6.1"])
-        expect(labels(shapeFacetViews(releases, { program: { values: ["Q-Chem"] } }), "version")).toEqual(["Q-Chem (version not recorded)", "Q-Chem 5.4", "Q-Chem 6.1"])
+        expect(labels("version")).toEqual(["Gaussian 16", "ORCA 6.1", "Q-Chem (version not recorded)", "Q-Chem 5.4", "Q-Chem 6.1"])
+        expect(countOf(releases, "version", facet("version").options(releases).find((option) => option.label === "ORCA 6.1")!)).toBe(2)
+        expect(facet("version").more).toBe(true)
     })
 
     it("reads an old bare version as the tokens of every program at that version", () => {
@@ -229,6 +215,41 @@ describe("the version facet", () => {
     it("rewrites an old version so it filters the same calculations", () => {
         const legacy = facet("version").legacy!
         const tokens = legacy(releases, "6.1", null)
-        expect(applyShapeFilters(releases, { version: { values: tokens } }).map((item) => item.ref)).toEqual(["c2", "c4", "c5"])
+        expect(keeping(releases, "version", tokens).map((item) => item.ref)).toEqual(["c2", "c4", "c5"])
+    })
+})
+
+describe("shapeFacetsFor", () => {
+    const other = shapeItems([{ observationRef: "co_2", foundBy: [], energies: [
+        energy("o1", -1, { levelRef: "lot_c", level: level("lot_c", "cc-pvqz", { method_name: "CCSD(T)", basis_name: "cc-pVQZ" }), levelLabel: "ccsd(t)/cc-pvqz", program: "Molpro 2022", programName: "Molpro", programVersion: "2022", review: "approved" }),
+    ] }])
+    const facets = shapeFacetsFor(other)
+    const named = (id: string) => facets.find((candidate) => candidate.id === id)!
+
+    it("are the shape facets, with the same ids, words and order", () => {
+        expect(facets.map((entry) => [entry.id, entry.label, entry.chipLabel, entry.more ?? false])).toEqual(SHAPE_FACETS.map((entry) => [entry.id, entry.label, entry.chipLabel, entry.more ?? false]))
+    })
+
+    it("list what the other shapes have beside what this shape has, in the same words", () => {
+        const levels = named("level").options(items)
+        expect(levels.map((option) => option.label).sort()).toEqual(["CCSD(T)/cc-pVQZ", "b3lyp/cc-pvtz", "b3lyp/def2tzvp"])
+        expect(named("program").options(items).map((option) => option.id).sort()).toEqual(["Gaussian", "Molpro", "ORCA", "~none"])
+    })
+
+    it("leave this shape's own rows to say which values a calculation has", () => {
+        expect(items.flatMap((item) => named("level").values(item))).toEqual(items.flatMap((item) => facet("level").values(item)))
+    })
+
+    it("read an older link's level ref against this shape and the others together", () => {
+        expect(named("level").legacy?.(items, "lot_c", null)).toEqual([familyToken(other[0].level!)])
+        expect(named("level").legacy?.(items, "lot_b", null)).toEqual(["b3lyp/cc-pvtz"])
+    })
+
+    it("name a ticked value no shape has without printing its ref", () => {
+        expect(named("level").orphan?.("lot_gone")).toBe("a level not on this shape")
+        expect(named("kind").orphan?.("irc")).toBe("IRC")
+        expect(named("status").orphan?.("under_review")).not.toContain("under_review")
+        expect(named("status").orphan?.("~none")).toBe("not recorded")
+        expect(named("program").orphan?.("~none")).toBe("none recorded")
     })
 })

@@ -30,6 +30,7 @@ import {
     UNAVAILABLE_WORDS,
 } from "../domain/energyProfile"
 import { recordWords } from "../domain/recordWords"
+import { lotLabel } from "../api/scientificSchemas"
 import { words } from "../domain/provenanceFormat"
 import { useOverflows } from "../hooks/useOverflows"
 import { useScientificRecord } from "../hooks/useScientificRecord"
@@ -41,6 +42,8 @@ import { SectionHeading } from "./PageSections"
 import { ReviewChip } from "./ReviewChip"
 import { ValueLink } from "./ValueLink"
 import { TableScroll } from "./TableScroll"
+import { recordColumn, valueColumn, type RecordColumn } from "./table/columns"
+import { RecordTable } from "./table/RecordTable"
 
 const INTRO = "kJ/mol relative to the reactants. One level and program each, spin aside; none is chosen."
 
@@ -348,63 +351,77 @@ function Unavailable({ read, single }: { read: EnergyProfileRead; single: boolea
 /** Where the kinetics records of the entry are listed, when that is not this page. */
 export type RecordsAt = { to: string; version: string | null }
 
-function CitedRow({ keyRef, position, calculation, labels, recordsAt }: { keyRef: string; position: number | undefined; calculation: EnergyProfileCitedCalculation; labels: ReadonlyMap<string, string>; recordsAt?: RecordsAt }) {
-    const subject = citedSubjectRef(calculation)
-    const subjectLabel = calculation.species_entry_ref ? labels.get(calculation.species_entry_ref) : undefined
-    return (
-        <tr>
-            {recordsAt
-                ? (
-                    <th scope="row" className={position ? "energy-profile-record" : undefined}>
-                        <Link to={`${recordsAt.to}#kinetics-${keyRef}`}>{position ? recordWords(position) : `A record of ${recordsAt.version ?? "this version"}`}</Link>
-                    </th>
-                )
-                : <th scope="row" className="energy-profile-record"><a href={`#kinetics-${keyRef}`}>{recordWords(position ?? 1)}</a></th>}
-            <td data-label="What it cites">{roleWord(calculation.role)}{subject && <>{": "}<span className="t-preserve-case">{subjectLabel ?? (calculation.species_entry_ref ? "species" : "transition state")}</span></>}</td>
-            <td data-label="Electronic energy">
-                {calculation.electronic_energy_hartree == null
-                    ? <span className="energy-profile-absent">not recorded</span>
-                    : <ValueLink value={hartreeText(calculation.electronic_energy_hartree)} unit="hartree" to={`/calculations/${calculation.calculation_ref}`} />}
-            </td>
-            <td data-label="Level of theory">
-                {calculation.level_of_theory
-                    ? <span className="level-label-cell"><LevelLabel levelOfTheory={calculation.level_of_theory} /></span>
-                    : "not recorded"}
-            </td>
-            <td data-label="Kind of energy">{energyTypeWord(calculation.energy_type)}</td>
-            <td data-label="Program">{calculation.software ? programText(calculation.software) : "not recorded"}</td>
-            <td data-label="Review"><ReviewChip status={calculation.review_status} explain={false} /></td>
-        </tr>
-    )
+/** One calculation a record cites, with the record's place among the records of its page. */
+type CitedItem = { id: string; keyRef: string; position: number | undefined; calculation: EnergyProfileCitedCalculation }
+
+function citedColumns(labels: ReadonlyMap<string, string>, recordsAt: RecordsAt | undefined, recordName: (item: CitedItem) => string): RecordColumn<CitedItem>[] {
+    return [
+        recordColumn<CitedItem>({
+            header: "Record",
+            priority: 1,
+            cell: (item) => (recordsAt
+                ? <Link to={`${recordsAt.to}#kinetics-${item.keyRef}`}>{recordName(item)}</Link>
+                : <a href={`#kinetics-${item.keyRef}`}>{recordName(item)}</a>),
+        }),
+        valueColumn<CitedItem>({
+            id: "cites", header: "What it cites", numeric: false, priority: 1,
+            cell: ({ calculation }) => {
+                const subject = citedSubjectRef(calculation)
+                const subjectLabel = calculation.species_entry_ref ? labels.get(calculation.species_entry_ref) : undefined
+                return <>{roleWord(calculation.role)}{subject && <>{": "}<span className="t-preserve-case">{subjectLabel ?? (calculation.species_entry_ref ? "species" : "transition state")}</span></>}</>
+            },
+        }),
+        valueColumn<CitedItem>({
+            id: "energy", header: "Electronic energy", numeric: true, unitInCell: true, priority: 1,
+            cell: ({ calculation }) => (calculation.electronic_energy_hartree == null
+                ? <span className="energy-profile-absent">not recorded</span>
+                : <ValueLink value={hartreeText(calculation.electronic_energy_hartree)} unit="hartree" to={`/calculations/${calculation.calculation_ref}`} />),
+        }),
+        valueColumn<CitedItem>({
+            id: "level", header: "Level of theory", numeric: false, priority: 1,
+            cell: ({ calculation }) => (calculation.level_of_theory
+                ? <span className="level-label-cell"><LevelLabel levelOfTheory={calculation.level_of_theory} /></span>
+                : "not recorded"),
+        }),
+        valueColumn<CitedItem>({ id: "kind", header: "Kind of energy", numeric: false, priority: 2, cell: ({ calculation }) => energyTypeWord(calculation.energy_type) }),
+        valueColumn<CitedItem>({ id: "program", header: "Program", numeric: false, priority: 2, cell: ({ calculation }) => (calculation.software ? programText(calculation.software) : "not recorded") }),
+        valueColumn<CitedItem>({ id: "review", header: "Review", numeric: false, priority: 2, cell: ({ calculation }) => <ReviewChip status={calculation.review_status} explain={false} /> }),
+    ]
 }
 
 function CitedEnergies({ read, labels, recordNumbers, recordsAt }: { read: EnergyProfileRead; labels: ReadonlyMap<string, string>; recordNumbers?: ReadonlyMap<string, number>; recordsAt?: RecordsAt }) {
     // Away from the page that lists the records, a number is claimed only when the list gave one.
-    const rows = read.cited_by_kinetics.flatMap((record, position) => record.calculations.map((calculation) => ({ ref: record.kinetics_ref, position: recordsAt ? recordNumbers?.get(record.kinetics_ref) : (recordNumbers?.get(record.kinetics_ref) ?? position + 1), calculation })))
+    const rows: CitedItem[] = read.cited_by_kinetics.flatMap((record, position) => record.calculations.map((calculation) => ({
+        id: `cited-${record.kinetics_ref}-${calculation.role}-${calculation.calculation_ref}`,
+        keyRef: record.kinetics_ref,
+        position: recordsAt ? recordNumbers?.get(record.kinetics_ref) : (recordNumbers?.get(record.kinetics_ref) ?? position + 1),
+        calculation,
+    })))
     if (rows.length === 0) return null
+    const recordName = (item: CitedItem) => (item.position ? recordWords(item.position) : recordsAt ? `A record of ${recordsAt.version ?? "this version"}` : recordWords(1))
+    // A record that cites the same role twice needs the level to tell the two apart by name.
+    const citesOf = new Map<string, number>()
+    for (const item of rows) citesOf.set(`${item.keyRef}|${item.calculation.role}`, (citesOf.get(`${item.keyRef}|${item.calculation.role}`) ?? 0) + 1)
+    const nameOf = (item: CitedItem) => {
+        const base = `${recordName(item)}, ${roleWord(item.calculation.role)}`
+        if ((citesOf.get(`${item.keyRef}|${item.calculation.role}`) ?? 0) < 2) return base
+        const level = item.calculation.level_of_theory
+        return `${base}, ${level ? lotLabel(level) : "level not recorded"}`
+    }
     return (
         <div className="energy-profile-cited">
             <h3 className="t-heading-2">Energies a record cites</h3>
             <p className="note">Named by the records; not combined with the profiles.</p>
-            <TableScroll always label="Energies cited by records" className="energy-profile-scroll">
-                <table className="data-table energy-profile-table">
-                    <caption className="energy-profile-caption-table">Calculations cited by each record on this entry</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">Record</th>
-                            <th scope="col">What it cites</th>
-                            <th scope="col">Electronic energy</th>
-                            <th scope="col">Level of theory</th>
-                            <th scope="col">Kind of energy</th>
-                            <th scope="col">Program</th>
-                            <th scope="col">Review</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map(({ ref, position, calculation }) => <CitedRow key={`${ref}-${calculation.role}-${calculation.calculation_ref}`} keyRef={ref} position={position} calculation={calculation} labels={labels} recordsAt={recordsAt} />)}
-                    </tbody>
-                </table>
-            </TableScroll>
+            <RecordTable<CitedItem>
+                rows={rows}
+                columns={citedColumns(labels, recordsAt, recordName)}
+                rowId={(item) => item.id}
+                caption="Calculations cited by each record on this entry"
+                label="Energies cited by records"
+                nameOf={nameOf}
+                listHeading={4}
+                complete
+            />
         </div>
     )
 }
