@@ -67,10 +67,12 @@ export function LevelLabel({ levelOfTheory, program, link = true, plain = false,
     // The method/basis never breaks; the line only wraps between its " · " pieces.
     const base = baseLabel(levelOfTheory)
     const text = <><span className="level-label-base">{base}</span>{line.slice(base.length)}</>
-    const head = link && level_of_theory_ref
-        ? <Link className="level-label-text t-preserve-case" to={levelOfTheoryPath(level_of_theory_ref)}>{text}</Link>
-        : <span className="level-label-text t-preserve-case">{text}</span>
     const pieces = plain ? [] : qualifiersOf(levelOfTheory)
+    // With a toggle after it, the text is a 24 px target even when the toggle wraps under it (see level-label.css).
+    const textClass = pieces.length > 0 ? "level-label-text level-label-text--toggled t-preserve-case" : "level-label-text t-preserve-case"
+    const head = link && level_of_theory_ref
+        ? <Link className={textClass} to={levelOfTheoryPath(level_of_theory_ref)}>{text}</Link>
+        : <span className={textClass}>{text}</span>
     if (pieces.length === 0) return <span className="level-label">{head}</span>
     return (
         <span className="level-label">

@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it } from "vitest"
 import { inlineQualifiers, levelKey, levelLine, qualifiersOf } from "../domain/levelLabel"
-import { LevelLabel, LevelLabelScope } from "./LevelLabel"
+import { installAxeCanvasStub, labelContentMismatches } from "../test/axeCanvas"
+import { LevelDetails, LevelLabel, LevelLabelScope } from "./LevelLabel"
 
 const base = { method: "dlpno-ccsd(t)-f12", basis: "cc-pvtz-f12", level_of_theory_ref: "lot_aaaaaaaaaaaaaaaaaaaaaaaaaa" }
 const frozen = { ...base, core_treatment: "frozen_core" }
@@ -153,5 +154,49 @@ describe("inlineQualifiers", () => {
     it("builds qualifiers from the structured fields only", () => {
         const wire = { method: "x", label: "x (core=frozen_core)" }
         expect(qualifiersOf(wire)).toEqual([])
+    })
+})
+
+/**
+ * jsdom has no layout, so axe's target-size rule passes every target here and says nothing. These read the stylesheet
+ * instead (it is loaded: the component imports it); the browser run of `scripts/a11y/axe-rules.mjs` measures the real
+ * boxes.
+ */
+describe("LevelLabel toggles as targets", () => {
+    // jsdom keeps the unit as written; one rem is 16 px here.
+    const pixels = (value: string) => Number.parseFloat(value || "0") * (value.endsWith("rem") ? 16 : 1)
+
+    it("gives the inline details button a 24 px tall box that takes no room in the line", () => {
+        page(<LevelLabel levelOfTheory={frozen} />)
+        const style = getComputedStyle(screen.getByRole("button", { name: /^Details of/ }))
+        expect(pixels(style.minHeight)).toBeGreaterThanOrEqual(24)
+        // The extra height comes out of the margin again, so the line it sits in does not grow.
+        expect(pixels(style.minHeight) + pixels(style.marginTop) + pixels(style.marginBottom)).toBeLessThanOrEqual(20)
+    })
+
+    it("gives the details summary a 24 px tall box that takes no room in the line", () => {
+        page(<LevelDetails levelOfTheory={frozen} />)
+        const style = getComputedStyle(screen.getByText("details"))
+        expect(pixels(style.minHeight)).toBeGreaterThanOrEqual(24)
+        expect(pixels(style.minHeight) + pixels(style.marginTop) + pixels(style.marginBottom)).toBeLessThanOrEqual(20)
+    })
+
+    it("lifts the box of the text in front of a toggle by 2 px, and leaves a text with no toggle alone", () => {
+        page(<><LevelLabel levelOfTheory={frozen} /><LevelLabel levelOfTheory={base} program="ORCA 6.0.0" /></>)
+        const [withToggle, withoutToggle] = screen.getAllByRole("link")
+        expect(withToggle).toHaveClass("level-label-text--toggled")
+        expect(pixels(getComputedStyle(withToggle).paddingTop)).toBe(2)
+        expect(withoutToggle).not.toHaveClass("level-label-text--toggled")
+        expect(pixels(getComputedStyle(withoutToggle).paddingTop)).toBe(0)
+    })
+
+    it("keeps names that start with the visible word: the toggles say 'Details of ...'", async () => {
+        const restore = installAxeCanvasStub()
+        try {
+            const { container } = page(<><LevelLabel levelOfTheory={frozen} /><LevelDetails levelOfTheory={frozen} /></>)
+            expect(await labelContentMismatches(container)).toEqual([])
+        } finally {
+            restore()
+        }
     })
 })
