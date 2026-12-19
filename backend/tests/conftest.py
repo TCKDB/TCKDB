@@ -1027,7 +1027,7 @@ def pytest_terminal_summary(terminalreporter) -> None:
 
 #: pytest options that consume the following token, so its value is not
 #: mistaken for a test path. Only the ones the gate scripts and CI use.
-_OPTIONS_TAKING_A_VALUE = frozenset({"-c", "-n", "-o", "-p", "-W", "--ignore", "--tb"})
+_OPTIONS_TAKING_A_VALUE = frozenset({"-c", "-n", "-o", "-p", "-W", "--dist", "--ignore", "--tb"})
 
 #: Options that narrow a selection. Their presence means this is not a whole
 #: gate, so no floor applies.

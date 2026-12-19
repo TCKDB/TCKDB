@@ -72,6 +72,35 @@ def _post(client, payload: dict):
     return resp
 
 
+class _Recorded:
+    """The plain status and body of a response already received (no session, no ORM state)."""
+
+    def __init__(self, resp) -> None:
+        self.status_code = resp.status_code
+        self.text = resp.text
+        self._body = resp.json()
+
+    def json(self):
+        return copy.deepcopy(self._body)
+
+
+#: Response of posting a scenario's fixture payload with no edit, by scenario. Posting the same bytes again
+#: returns the same warnings, and each post costs seconds on the real route; the tests that edit the payload
+#: still post their own.
+_UNMODIFIED_RESPONSES: dict[str, _Recorded] = {}
+
+
+#: The tests that post an unmodified payload run on one xdist worker (``--dist loadgroup``), so each scenario
+#: is posted once per run and not once per worker that happens to draw one of its tests.
+_UNMODIFIED = pytest.mark.xdist_group("monatomic_unmodified_posts")
+
+
+def _post_unmodified(client, scenario: str) -> _Recorded:
+    if scenario not in _UNMODIFIED_RESPONSES:
+        _UNMODIFIED_RESPONSES[scenario] = _Recorded(_post(client, _load(scenario)))
+    return _UNMODIFIED_RESPONSES[scenario]
+
+
 def _pairs(resp) -> set[tuple[str, str]]:
     return {(w["field"], w["code"]) for w in resp.json()["warnings"]}
 
@@ -95,13 +124,14 @@ def _soc_correction(template: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 
+@_UNMODIFIED
 @pytest.mark.parametrize("scenario", ["rotor_scan_10", "scan_1"])
 def test_real_arc_oxygen_atom_warns_about_levels_and_spin_orbit(client, scenario):
     payload = _load(scenario)
     o = _species(payload, "[O]")
     assert "electronic_levels" not in o["statmech"]  # the real ARC shape
 
-    pairs = _pairs(_post(client, payload))
+    pairs = _pairs(_post_unmodified(client, scenario))
     key = o["key"]
     assert (f"species['{key}'].statmech.electronic_levels", LEVELS_CODE) in pairs
     assert (f"species['{key}'].applied_energy_corrections", SOC_CODE) in pairs
@@ -128,10 +158,11 @@ def test_oxygen_atom_with_levels_still_owes_spin_orbit_energy(client):
     assert SOC_CODE in codes
 
 
+@_UNMODIFIED
 @pytest.mark.parametrize("scenario", ["rotor_scan_3", "rotor_scan_5", "rotor_scan_8"])
 def test_hydrogen_atom_never_warns(client, scenario):
     """H is 2S: spin multiplicity is its whole electronic partition function."""
-    resp = _post(client, _load(scenario))
+    resp = _post_unmodified(client, scenario)
     assert {w["code"] for w in resp.json()["warnings"]} & ATOMIC_CODES == set()
 
 
@@ -395,6 +426,7 @@ def test_polyatomic_without_constants_or_freq_warns(client):
     assert (f"species['{sp['key']}'].statmech.source_calculations", FREQ_CODE) in pairs
 
 
+@_UNMODIFIED
 @pytest.mark.parametrize(
     "scenario,smiles",
     [("rotor_scan_10", "[O]"), ("rotor_scan_3", "[H]"), ("scan_1", "[O]")],
@@ -405,7 +437,7 @@ def test_atoms_still_do_not_get_the_frequency_source_warning(client, scenario, s
     sp = _species(payload, smiles)
     assert "freq" not in {s["role"] for s in sp["statmech"]["source_calculations"]}
 
-    resp = _post(client, payload)
+    resp = _post_unmodified(client, scenario)
     assert FREQ_CODE not in {
         w["code"] for w in resp.json()["warnings"] if w["field"].startswith(f"species['{sp['key']}']")
     }
@@ -532,10 +564,10 @@ def test_missing_levels_message_gives_the_right_sign(client):
     assert "will be low" not in msg
 
 
+@_UNMODIFIED
 def test_spin_orbit_message_carries_the_magnitude(client):
-    payload = _load("rotor_scan_10")
-    o = _species(payload, "[O]")
-    resp = _post(client, payload)
+    o = _species(_load("rotor_scan_10"), "[O]")
+    resp = _post_unmodified(client, "rotor_scan_10")
     (msg,) = [
         w["message"]
         for w in resp.json()["warnings"]

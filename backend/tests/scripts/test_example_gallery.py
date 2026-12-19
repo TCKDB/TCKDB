@@ -1902,7 +1902,7 @@ def test_the_api_key_never_reaches_output(client, tmp_path, monkeypatch, capsys)
     openapi_file.write_text(json.dumps(client.app.openapi()))
     out = tmp_path / "out"
     code = module.main(
-        ["--base-url", "http://testserver", "--out", str(out), "--openapi-file", str(openapi_file), "--delay", "0"],
+        ["--base-url", "http://testserver", "--out", str(out), "--openapi-file", str(openapi_file), "--delay", "0", "--post-delay", "0"],
         client=client,
     )
     assert code == 0
@@ -1923,14 +1923,14 @@ def test_exit_code_is_2_without_an_openapi_document(client, tmp_path, capsys):
                 return httpx.Response(404, json={}, request=httpx.Request(method, "http://x" + url))
             return client.request(method, url, **kwargs)
 
-    code = module.main(["--base-url", "http://testserver", "--out", str(tmp_path / "a"), "--delay", "0"], client=NoOpenapi())
+    code = module.main(["--base-url", "http://testserver", "--out", str(tmp_path / "a"), "--delay", "0", "--post-delay", "0"], client=NoOpenapi())
     assert code == 2
     assert len(capsys.readouterr().err.strip().splitlines()) == 1
 
     openapi_file = tmp_path / "openapi.json"
     openapi_file.write_text(GOLDEN_OPENAPI.read_text())
     code = module.main(
-        ["--base-url", "http://testserver", "--out", str(tmp_path / "b"), "--openapi-file", str(openapi_file), "--delay", "0"],
+        ["--base-url", "http://testserver", "--out", str(tmp_path / "b"), "--openapi-file", str(openapi_file), "--delay", "0", "--post-delay", "0"],
         client=NoOpenapi(),
     )
     assert code == 0

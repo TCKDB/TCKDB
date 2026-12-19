@@ -17,12 +17,18 @@ Two directions, because either alone can pass vacuously:
 from __future__ import annotations
 
 import ast
+from functools import cache
 from pathlib import Path
+
+import pytest
 
 from tests.services._geometry_link_guard import (
     construction_sites,
     unchecked_constructions,
 )
+
+# One worker runs both guards, so the parsed app tree is built once (see ``_geometry_link_guard``).
+pytestmark = pytest.mark.xdist_group("geometry_link_guards")
 
 _APP = Path(__file__).resolve().parents[2] / "app"
 
@@ -54,6 +60,7 @@ def _calls(node: ast.AST, name: str) -> bool:
     )
 
 
+@cache
 def _functions() -> dict[str, ast.AST]:
     found: dict[str, ast.AST] = {}
     for path in sorted(_APP.rglob("*.py")):

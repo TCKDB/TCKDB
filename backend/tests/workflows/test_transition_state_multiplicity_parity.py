@@ -21,12 +21,15 @@ def test_parity_helper(electrons: int, multiplicity: int, allowed: bool) -> None
     assert multiplicity_parity_allowed(electrons, multiplicity) is allowed
 
 
-def test_network_pdep_doublet_saddle_point_is_accepted(db_conn) -> None:
-    """The HO2-elimination saddle point of ethylperoxy (C2H5O2, 33 electrons) is a doublet."""
+def test_the_canonical_network_saddle_point_is_a_doublet() -> None:
+    """The HO2-elimination saddle point of ethylperoxy (C2H5O2, 33 electrons) is a doublet.
 
-    with Session(db_conn) as session, session.begin():
-        network = persist_network_pdep_upload(session, NetworkPDepUploadRequest(**_full_payload(include_solve=False)))
-        assert network.id is not None
+    That the doublet is accepted is checked by
+    ``test_network_pdep_upload.py::test_pdep_workflow_allows_balanced_micro_reaction``,
+    which persists this same payload; the refusals below pin the parity
+    rule from the other side.
+    """
+    assert _full_payload(include_solve=False)["transition_states"][0]["multiplicity"] == 2
 
 
 @pytest.mark.parametrize("multiplicity", [1, 3])

@@ -280,8 +280,8 @@ class TestTwoFailuresWithOneCodeReportNeither:
         Asserting emptiness alone would be satisfied by a
         ``validation_detail_context`` that always returned ``{}``, so
         every assertion here is paired with
-        :meth:`test_a_single_failure_still_carries_its_facts` below,
-        which uses the same ``_failure`` builder and the same code.
+        :meth:`TestTwoCodesReportNeither.test_one_failure_is_promoted`
+        above, which uses the same ``_failure`` builder and the same code.
         """
         failures = [_failure("a_code", "alpha"), _failure("a_code", "beta")]
         assert {
@@ -292,20 +292,6 @@ class TestTwoFailuresWithOneCodeReportNeither:
             == "request_validation_error"
         )
         assert validation_detail_context(failures) == {}
-
-    def test_a_single_failure_still_carries_its_facts(self):
-        """The other direction, with the identical code and builder.
-
-        This is what makes the assertion above a statement about *two
-        failures* rather than about ``a_code`` or about the function
-        having been emptied out.
-        """
-        failures = [_failure("a_code", "alpha")]
-        assert (
-            validation_detail_code(failures, fallback="request_validation_error")
-            == "a_code"
-        )
-        assert validation_detail_context(failures) == {"field": "alpha"}
 
     def test_the_later_failures_facts_are_not_smuggled_through(self):
         """Named separately, because the failure is *specifically*

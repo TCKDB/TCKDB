@@ -312,7 +312,14 @@ def test_a_reader_that_skips_decoding_is_caught_on_every_path(client, world, mon
     """Mutation check: with decoding turned off, no path may still return the original bytes.
 
     The copy tool decodes with its own reader, so it is not subject to this one.
+
+    The integrity observation a path records for the failed decode goes into the test's own session, as in the
+    download test below; recorded through its own connection it would wait on a lock the test holds until the
+    statement timeout.
     """
+    from tests.api.scientific.test_api_scientific_artifact_download import _record_into
+
+    _record_into(monkeypatch, world.session)
     monkeypatch.setattr(artifact_storage, "_decoded_body", lambda stored, **_kw: stored)
 
     try:

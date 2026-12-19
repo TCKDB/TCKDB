@@ -151,7 +151,11 @@ def test_arc_runs_aggregate_conformer_consolidation(client, db_session) -> None:
     scenarios each in the curated fixture set, so each must end up with at
     least four observations under a single group.
 
-    Every payload is uploaded as recorded and every upload must succeed.
+    Only the scenarios whose payload carries one of the two species are uploaded
+    (picked from the payload's own SMILES, not from a list of names): the
+    observations counted below can come from no other upload. That every
+    payload uploads as recorded and succeeds is
+    ``test_arc_run_payload_uploads_cleanly`` above.
     """
     from sqlalchemy import func, select
 
@@ -163,7 +167,39 @@ def test_arc_runs_aggregate_conformer_consolidation(client, db_session) -> None:
     )
 
     assert _PAYLOAD_CASES, "no ARC run fixtures discovered"
-    for case_id, payload_file, meta_file in _PAYLOAD_CASES:
+
+    # Standard InChI keys for the two species that overlap across four
+    # scenarios in the curated fixture set. Cross-referenced in MANIFEST.yml.
+    overlap_targets = {
+        "methyl_radical": ("WCYWZMWISLQXQU-UHFFFAOYSA-N", 4),
+        "methane":        ("VNWKTOKETHGBQD-UHFFFAOYSA-N", 4),
+    }
+    target_smiles = {"methyl_radical": "[CH3]", "methane": "C"}
+
+    def _smiles_in(node) -> set[str]:
+        if isinstance(node, dict):
+            found = {v for k, v in node.items() if k == "smiles" and isinstance(v, str)}
+            return found.union(*(_smiles_in(v) for v in node.values()))
+        if isinstance(node, list):
+            return set().union(*(_smiles_in(v) for v in node))
+        return set()
+
+    selected = []
+    carriers: dict[str, int] = dict.fromkeys(overlap_targets, 0)
+    for case in _PAYLOAD_CASES:
+        smiles = _smiles_in(json.loads(case[1].read_text()))
+        hits = [label for label in overlap_targets if target_smiles[label] in smiles]
+        if hits:
+            selected.append(case)
+            for label in hits:
+                carriers[label] += 1
+    for label, (_key, expected_scenario_count) in overlap_targets.items():
+        assert carriers[label] >= expected_scenario_count, (
+            f"{label}: only {carriers[label]} fixture payloads carry it, the fixtures promise "
+            f"{expected_scenario_count}"
+        )
+
+    for case_id, payload_file, meta_file in selected:
         with meta_file.open() as fh:
             meta = json.load(fh)
         with payload_file.open() as fh:
@@ -173,13 +209,6 @@ def test_arc_runs_aggregate_conformer_consolidation(client, db_session) -> None:
         assert 200 <= resp.status_code < 300, (
             f"{case_id}: {resp.status_code}\n{resp.text[:500]}"
         )
-
-    # Standard InChI keys for the two species that overlap across four
-    # scenarios in the curated fixture set. Cross-referenced in MANIFEST.yml.
-    overlap_targets = {
-        "methyl_radical": ("WCYWZMWISLQXQU-UHFFFAOYSA-N", 4),
-        "methane":        ("VNWKTOKETHGBQD-UHFFFAOYSA-N", 4),
-    }
 
     for label, (inchi_key, expected_scenario_count) in overlap_targets.items():
         species = db_session.scalar(

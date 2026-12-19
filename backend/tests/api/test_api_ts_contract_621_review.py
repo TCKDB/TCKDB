@@ -135,6 +135,11 @@ class TestSourcesAreTheKindOfEnergyTheyClaim:
 
 class TestMixedLevelsWarn:
     def test_one_level_per_kind_raises_nothing(self, client):
+        """One level per kind raises nothing.
+
+        An E0 group at DFT and an electronic group at CCSD(T) is not mixing:
+        the two kinds are judged separately.
+        """
         result = _ok(_post_bundle(client, _bundle([_energy_ordering()])))
         assert _MIXED not in _codes(result)
 
@@ -146,11 +151,6 @@ class TestMixedLevelsWarn:
         (warning,) = [w for w in result["warnings"] if w["code"] == _MIXED]
         assert warning["field"] == "transition_state.validation_evidence[0].energies"
         assert "'electronic'" in warning["message"]
-
-    def test_the_two_kinds_are_judged_separately(self, client):
-        """An E0 group at DFT and an electronic group at CCSD(T) is not mixing."""
-        result = _ok(_post_bundle(client, _bundle([_energy_ordering()])))
-        assert _MIXED not in _codes(result)
 
 
 def _bare_proton_bundle() -> dict:

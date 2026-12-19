@@ -27,6 +27,7 @@ Stated limits, so nobody reads more into a green than is there:
 from __future__ import annotations
 
 import ast
+from functools import cache
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[2] / "app"
@@ -43,11 +44,14 @@ LINK_CLASSES = {
 }
 
 
-def _modules():
-    for path in sorted(APP.rglob("*.py")):
-        if path.name == "__init__.py" or "db/models" in path.as_posix():
-            continue
-        yield path, ast.parse(path.read_text(encoding="utf-8"))
+@cache
+def _modules() -> tuple[tuple[Path, ast.Module], ...]:
+    """Every parsed module the guards walk; parsed once per process."""
+    return tuple(
+        (path, ast.parse(path.read_text(encoding="utf-8")))
+        for path in sorted(APP.rglob("*.py"))
+        if path.name != "__init__.py" and "db/models" not in path.as_posix()
+    )
 
 
 def _parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
@@ -93,10 +97,12 @@ def _checked_before(construction: ast.Call, parents, checker: str) -> bool:
     return False
 
 
+@cache
 def construction_sites() -> dict[str, list[tuple[ast.Call, dict]]]:
     """Map ``module::function`` to ``[(construction call, parent map)]``.
 
-    The function is the innermost one enclosing the construction.
+    The function is the innermost one enclosing the construction. Computed
+    once per process: callers only read the result.
     """
 
     found: dict[str, list[tuple[ast.Call, dict]]] = {}

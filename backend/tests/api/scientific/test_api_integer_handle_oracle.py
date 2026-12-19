@@ -10,7 +10,8 @@ particular:
 - Both unknown-integer and unknown-ref responses carry the same
   stable ``code: "handle_not_found"``.
 - Wrong-prefix and malformed handles continue to return 422.
-- Valid refs and valid integer handles still resolve.
+- Valid refs and valid integer handles still resolve (checked, with the
+  body, in ``test_api_geometry_read.py``).
 """
 
 from __future__ import annotations
@@ -18,15 +19,6 @@ from __future__ import annotations
 import pytest
 
 from tests.id_leak import id_in_text
-
-
-@pytest.fixture
-def seeded_geometry(db_session):
-    """Create one geometry so valid-handle paths have something to return."""
-    from tests.services.scientific_read._factories import make_geometry
-
-    return make_geometry(db_session, natoms=2, xyz_text=None)
-
 
 # ---------------------------------------------------------------------------
 # Unknown integer handles — sanitized 404
@@ -144,18 +136,3 @@ def test_malformed_handle_returns_422_invalid_handle(client):
     r = client.get("/api/v1/scientific/geometries/!!notarealhandle!!")
     assert r.status_code == 422
     assert "invalid_handle" in r.json()["detail"]
-
-
-# ---------------------------------------------------------------------------
-# Valid handles still work
-# ---------------------------------------------------------------------------
-
-
-def test_valid_ref_handle_still_resolves(client, seeded_geometry):
-    r = client.get(f"/api/v1/scientific/geometries/{seeded_geometry.public_ref}")
-    assert r.status_code == 200
-
-
-def test_valid_integer_handle_still_resolves(client, seeded_geometry):
-    r = client.get(f"/api/v1/scientific/geometries/{seeded_geometry.id}")
-    assert r.status_code == 200

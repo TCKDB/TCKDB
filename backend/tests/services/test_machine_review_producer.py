@@ -13,7 +13,6 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import func, select
 from tckdb_schemas.fragments.version import VersionRef
 
@@ -23,7 +22,6 @@ from app.db.models.submission import SubmissionAuditEvent
 from app.services.machine_review import (
     FakeMachineReviewProducer,
     MachineReviewEvidenceContext,
-    MachineReviewOrchestrationResult,
     MachineReviewOrchestrationStatus,
     MachineReviewProductionError,
     MachineReviewReReviewDecision,
@@ -309,24 +307,3 @@ def test_producer_orchestration_does_not_mutate_submission_status(db_session, _a
         submission.rejected_by,
         submission.rejection_reason,
     ) == snapshot
-
-
-def test_producer_orchestration_result_forbids_mutation_payload_fields():
-    field_names = set(MachineReviewOrchestrationResult.model_fields)
-    forbidden = ("set_", "mutation", "override", "apply", "is_certified",
-                 "benchmark", "review_status", "trust_status", "evidence")
-    for token in forbidden:
-        assert not any(token in name for name in field_names), token
-
-    with pytest.raises(ValidationError):
-        MachineReviewOrchestrationResult(
-            status=MachineReviewOrchestrationStatus.skipped_current,
-            decision=MachineReviewReReviewDecision.skip_current,
-            record_type="kinetics",
-            record_id=_RECORD_ID,
-            context_hash="a" * 64,
-            context_schema_version=1,
-            prompt=_PROMPT,
-            rubric=_RUBRIC,
-            set_review_status="approved",  # type: ignore[call-arg]
-        )

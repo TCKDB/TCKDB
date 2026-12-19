@@ -21,11 +21,16 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
 from sqlalchemy import text
 
 from app.db import models as _models  # noqa: F401
 from app.db.base import Base
 from app.services.archive.registry import INCLUDED_TABLES
+from tests.invariants._app_ast import app_trees
+
+# One worker runs these modules together, so the parsed app tree is built once (see ``_app_ast``).
+pytestmark = pytest.mark.xdist_group("app_ast_invariants")
 
 _BACKEND = Path(__file__).resolve().parents[2]
 _APP = _BACKEND / "app"
@@ -81,8 +86,7 @@ def test_every_calculation_result_table_is_archived_and_frozen_once_accepted(db_
 
 def _calls(name: str) -> list[tuple[Path, ast.Call]]:
     out: list[tuple[Path, ast.Call]] = []
-    for path in sorted(_APP.rglob("*.py")):
-        tree = ast.parse(path.read_text())
+    for path, tree in app_trees(_APP):
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
