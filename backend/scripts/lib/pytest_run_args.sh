@@ -146,8 +146,11 @@ tckdb_pytest_run_args() {
     # ``xdist_group`` marks only bind under ``--dist loadgroup``: the tests of a
     # group run on one worker, so a module that caches an expensive setup per
     # process builds it once instead of once per worker. Tests without a group
-    # are scheduled as under ``load``. A caller's own ``--dist`` wins.
+    # are scheduled as under ``load``. A caller's own ``--dist`` wins. Under
+    # ``loadgroup`` xdist appends ``@<group>`` to the node id of every grouped
+    # test in durations, junit and shard reports; strip it when keying timings
+    # by node id.
     if [[ "$caller_args" != *" --dist"* ]]; then
-        TCKDB_PYTEST_ARGS+=("--dist" "loadgroup")
+        TCKDB_PYTEST_ARGS+=("--dist=loadgroup")
     fi
 }

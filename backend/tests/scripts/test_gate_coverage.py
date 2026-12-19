@@ -67,9 +67,6 @@ BACKEND_ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND_ROOT.parent
 WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 
-# One worker runs the module, so each workflow file is parsed once (see ``_parsed_workflow``).
-pytestmark = pytest.mark.xdist_group("gate_coverage")
-
 
 def _load_module(name: str, path: Path):
     """Import by path, without putting ``backend/scripts`` on ``sys.path``.
@@ -169,6 +166,7 @@ OPTIONS_TAKING_A_VALUE = frozenset(
         "-p",
         "-W",
         "--deselect",
+        "--dist",
         "--ignore",
         "--ignore-glob",
         "--import-mode",
