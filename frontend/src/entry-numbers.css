@@ -67,10 +67,6 @@
     white-space: nowrap;
 }
 
-.entry-numbers-table td.entry-numbers-source {
-    min-width: 12rem;
-}
-
 .entry-numbers-source-level,
 .entry-numbers-programs {
     display: block;

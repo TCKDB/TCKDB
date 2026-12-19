@@ -111,6 +111,13 @@ describe("CompositeSchemePage", () => {
         expect(screen.queryByText("Exponent")).not.toBeInTheDocument()
     })
 
+    it("draws each term's inputs with the shared record table, named by its caption", async () => {
+        await load({ composite_scheme: core(), terms: EXTRAPOLATION_TERMS, linear_in_energies: true })
+        const inputs = screen.getByRole("table", { name: "Inputs of term 2" })
+        expect(inputs).toHaveClass("record-table")
+        expect(inputs.querySelector("caption")).toHaveTextContent("Inputs of term 2")
+    })
+
     it("puts the coefficient column right after the input level", async () => {
         await load({ composite_scheme: core(), terms: EXTRAPOLATION_TERMS, linear_in_energies: true })
         const headers = within(screen.getByRole("table", { name: "Inputs of term 2" })).getAllByRole("columnheader").map((h) => h.textContent)

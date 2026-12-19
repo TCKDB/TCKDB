@@ -226,7 +226,7 @@ describe("NetworkMap: no depositor-typed text", () => {
         const barriers = typed(HYDRAZINE_BARRIERS) as NetworkChannelBarrier[]
         const { container } = renderMap(states, channels, barriers)
         expect(container.querySelectorAll("svg.net-map-svg .net-map-ts").length).toBeGreaterThan(0)
-        expect(container.querySelectorAll('td[data-label="Channel"]').length).toBe(HYDRAZINE_CHANNELS.length)
+        expect(container.querySelectorAll('tbody tr[id^="channel-row-"]').length).toBe(HYDRAZINE_CHANNELS.length)
         expectNoDepositorText()
     })
 })

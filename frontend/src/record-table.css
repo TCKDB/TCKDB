@@ -152,7 +152,8 @@
     position: sticky;
     left: 0;
     z-index: 1;
-    background: var(--surface);
+    /* Opaque so the values scroll under it; a panel that is not the page colour sets `--record-table-bg` to its own. */
+    background: var(--record-table-bg);
     border-right: 1px solid var(--line-2);
 }
 
@@ -664,9 +665,11 @@
     font-size: inherit;
 }
 
-/* Digit widths a number is padded by after its last digit; each padded cell sets its own. */
+/* `--pad`: digit widths a number is padded by after its last digit; each padded cell sets its own. */
 :root {
     --pad: 0;
+    /* The colour under the sticky record column: the page's, unless a panel the table sits in sets its own. */
+    --record-table-bg: var(--surface);
 }
 
 /* A cell with no point, in a column that has them, leaves room for the point as well as its digits. */

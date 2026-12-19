@@ -222,6 +222,8 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--surface-sunken);
+    /* A record table inside paints its sticky first cell in the panel's colour, not the page's. */
+    --record-table-bg: var(--surface-sunken);
 }
 
 .disclosure > summary {
@@ -287,6 +289,7 @@
     border-top: 1px solid var(--line-2);
     border-radius: 0;
     background: none;
+    --record-table-bg: var(--surface);
 }
 
 /* Same specificity reasoning as above, extended to the attribute + child

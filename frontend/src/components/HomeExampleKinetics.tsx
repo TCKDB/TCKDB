@@ -15,7 +15,8 @@ import { LevelLabel } from "./LevelLabel"
 import { LiteratureCitation } from "./LiteratureCitation"
 import { SectionHeading } from "./PageSections"
 import { ReviewChip } from "./ReviewChip"
-import { TableScroll } from "./TableScroll"
+import { nameColumn, wordsColumn } from "./table/plainColumns"
+import { RecordTable } from "./table/RecordTable"
 
 const ABSENT = <span className="entry-numbers-absent">Not recorded</span>
 
@@ -74,6 +75,24 @@ function Source({ record }: { record: ReactionKineticsRecord }) {
     )
 }
 
+type IndexedRecord = { record: ReactionKineticsRecord; index: number }
+
+const columnsFor = (path: string) => [
+    nameColumn<IndexedRecord>("Record", ({ record, index }) => (
+        <>
+            <span className="entry-numbers-record">
+                <Link to={`${path}#kinetics-${record.kinetics_ref}`}>{`Record ${index + 1}`}</Link>
+                {record.barrierless && <BarrierlessMarker />}
+            </span>
+            <span className="entry-numbers-review"><ReviewChip status={record.review.status} explain={false} /></span>
+        </>
+    )),
+    wordsColumn<IndexedRecord>("Rate expression", ({ record }) => <RateExpression record={record} />, { id: "rate" }),
+    wordsColumn<IndexedRecord>("Fitted T range", ({ record }) => temperatureRange(record) ?? ABSENT, { id: "range" }),
+    wordsColumn<IndexedRecord>("Level of theory", ({ record }) => <Levels record={record} />, { id: "level" }),
+    wordsColumn<IndexedRecord>("Source", ({ record }) => <Source record={record} />),
+]
+
 /**
  * The first kinetics records of the example reaction entry with the columns the reaction page gives each record: the
  * rate, the fitted temperature range, the level of theory, the source and the review status. The rest are on the entry's page.
@@ -90,37 +109,15 @@ export function HomeExampleKinetics({ kinetics, path }: { kinetics: readonly Rea
                     {kinetics.length > shown.length && (
                         <p className="note">Showing the first {shown.length} of {kinetics.length.toLocaleString("en-US")} records. <Link to={path}>All records on the reaction page</Link></p>
                     )}
-                    <TableScroll className="entry-numbers-table-box" label="Table of numbers, kinetics">
-                        <table className="data-table entry-numbers-table">
-                            <caption className="entry-numbers-caption">Numbers for this entry, one row per record</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">Record</th>
-                                    <th scope="col">Rate expression</th>
-                                    <th scope="col">Fitted T range</th>
-                                    <th scope="col">Level of theory</th>
-                                    <th scope="col">Source</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {shown.map((record, index) => (
-                                    <tr key={record.kinetics_ref}>
-                                        <th scope="row">
-                                            <span className="entry-numbers-record">
-                                                <Link to={`${path}#kinetics-${record.kinetics_ref}`}>{`Record ${index + 1}`}</Link>
-                                                {record.barrierless && <BarrierlessMarker />}
-                                            </span>
-                                            <span className="entry-numbers-review"><ReviewChip status={record.review.status} explain={false} /></span>
-                                        </th>
-                                        <td><RateExpression record={record} /></td>
-                                        <td>{temperatureRange(record) ?? ABSENT}</td>
-                                        <td className="entry-numbers-source"><Levels record={record} /></td>
-                                        <td className="entry-numbers-source"><Source record={record} /></td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </TableScroll>
+                    <RecordTable<IndexedRecord>
+                        rows={shown.map((record, index) => ({ record, index }))}
+                        columns={columnsFor(path)}
+                        rowId={(row) => `home-kinetics-${row.index}`}
+                        caption="Numbers for this entry, one row per record"
+                        label="Table of numbers, kinetics"
+                        nameOf={(row) => `Record ${row.index + 1}`}
+                        listHeading={3}
+                    />
                 </>
             )}
         </section>

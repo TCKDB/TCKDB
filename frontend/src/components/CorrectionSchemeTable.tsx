@@ -1,7 +1,9 @@
 import type { CorrectionTerm } from "../api/methodsApi"
 import { publicChemistryKey } from "../domain/publicText"
 import { ENERGY_DISPLAY_UNITS, energyUnitLabel, type EnergyDisplayUnit } from "../domain/energyUnits"
-import { TableScroll } from "./TableScroll"
+import { useId } from "react"
+import { RecordTable } from "./table/RecordTable"
+import { nameColumn, numberColumn } from "./table/plainColumns"
 
 /**
  * The one rendering of an energy-correction scheme's own parameter table --
@@ -19,7 +21,7 @@ import { TableScroll } from "./TableScroll"
  * Bond/Value table; a component-keyed scheme (`bac_melius`, not yet
  * deposited anywhere) renders ONE table split into its own
  * `component_kind` groups (`atom_corr`/`bond_corr_length`/
- * `bond_corr_neighbor`/`mol_corr`), each its own `<h4>` sub-heading, since
+ * `bond_corr_neighbor`/`mol_corr`), each its own `<h3>` sub-heading, since
  * the four sub-types are not comparable rows of one flat table.
  *
  * Every row renders — never summarised, truncated, or paginated.
@@ -35,8 +37,18 @@ export function CorrectionSchemeTable({ corrections, units }: {
 
     return (
         <>
-            {atomRows.length > 0 && <SimpleParamTable caption="Element" rows={atomRows} unitLabel={unitLabel} />}
-            {bondRows.length > 0 && <SimpleParamTable caption="Bond" rows={bondRows} unitLabel={unitLabel} />}
+            {atomRows.length > 0 && (
+                <div className="correction-component-group">
+                    <h3 className="t-heading-2">Element corrections</h3>
+                    <ParamTable heading="Element" caption="Element correction parameters" rows={atomRows} unitLabel={unitLabel} />
+                </div>
+            )}
+            {bondRows.length > 0 && (
+                <div className="correction-component-group">
+                    <h3 className="t-heading-2">Bond corrections</h3>
+                    <ParamTable heading="Bond" caption="Bond correction parameters" rows={bondRows} unitLabel={unitLabel} />
+                </div>
+            )}
             {componentRows.length > 0 && <ComponentParamTables rows={componentRows} unitLabel={unitLabel} />}
         </>
     )
@@ -52,26 +64,25 @@ function formatUnits(units?: string | null): string | null {
     return units
 }
 
-function SimpleParamTable({ caption, rows, unitLabel }: { caption: "Element" | "Bond"; rows: CorrectionTerm[]; unitLabel: string | null }) {
+/** A parameter table of one scheme: the target and its value. Row ids carry the table's own prefix, so two schemes on a page do not share one. */
+function ParamTable({ heading, caption, rows, unitLabel }: { heading: string; caption: string; rows: CorrectionTerm[]; unitLabel: string | null }) {
+    const prefix = useId().replaceAll(":", "")
+    // Ids are by position: a target is the depositor's own text and stays out of attributes.
+    const position = new Map(rows.map((row, index) => [row, index]))
+    const columns = [
+        nameColumn<CorrectionTerm>(heading, (row) => <span className="data">{publicChemistryKey(row.target)}</span>, { id: "target" }),
+        numberColumn<CorrectionTerm>("Value", (row) => row.value, { id: "value", unit: unitLabel }),
+    ]
     return (
-        <TableScroll label={`${caption} correction parameters`}>
-            <table className="data-table correction-param-table" aria-label={`${caption} correction parameters`}>
-                <thead>
-                    <tr>
-                        <th scope="col">{caption}</th>
-                        <th scope="col">{unitLabel ? `Value (${unitLabel})` : "Value"}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows.map((row) => (
-                        <tr key={`${row.correction_kind}-${row.target}`}>
-                            <td data-label={caption}><span className="data">{publicChemistryKey(row.target)}</span></td>
-                            <td data-label="Value" className="num">{row.value}</td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </TableScroll>
+        <RecordTable<CorrectionTerm>
+            rows={rows}
+            columns={columns}
+            rowId={(row) => `${prefix}-${position.get(row)}`}
+            caption={caption}
+            label={`${caption} table`}
+            nameOf={(row) => publicChemistryKey(row.target)}
+            listHeading={4}
+        />
     )
 }
 
@@ -94,25 +105,8 @@ function ComponentParamTables({ rows, unitLabel }: { rows: CorrectionTerm[]; uni
         <>
             {[...byKind.entries()].map(([kind, kindRows]) => (
                 <div key={kind} className="correction-component-group">
-                    <h4 className="t-heading-2">{COMPONENT_KIND_LABELS[kind] ?? kind.replaceAll("_", " ")}</h4>
-                    <TableScroll label={`${COMPONENT_KIND_LABELS[kind] ?? kind} correction parameters`}>
-                        <table className="data-table correction-param-table" aria-label={`${COMPONENT_KIND_LABELS[kind] ?? kind} correction parameters`}>
-                            <thead>
-                                <tr>
-                                    <th scope="col">Target</th>
-                                    <th scope="col">{unitLabel ? `Value (${unitLabel})` : "Value"}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {kindRows.map((row) => (
-                                    <tr key={`${kind}-${row.target}`}>
-                                        <td data-label="Target"><span className="data">{publicChemistryKey(row.target)}</span></td>
-                                        <td data-label="Value" className="num">{row.value}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </TableScroll>
+                    <h3 className="t-heading-2">{COMPONENT_KIND_LABELS[kind] ?? kind.replaceAll("_", " ")}</h3>
+                    <ParamTable heading="Target" caption={`${COMPONENT_KIND_LABELS[kind] ?? kind} correction parameters`} rows={kindRows} unitLabel={unitLabel} />
                 </div>
             ))}
         </>

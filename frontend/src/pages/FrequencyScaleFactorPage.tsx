@@ -18,7 +18,8 @@ import { softwareLabel, toolReleaseLabel, words } from "../domain/provenanceForm
 import { useFrequencyScaleFactor } from "../hooks/useFrequencyScaleFactor"
 import type { FrequencyScaleFactorRecord, FrequencyScaleFactorUsage } from "../api/methodsApi"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
-import { TableScroll } from "../components/TableScroll"
+import { RecordTable } from "../components/table/RecordTable"
+import { nameColumn, wordsColumn } from "../components/table/plainColumns"
 
 const FREQUENCY_SCALE_FACTOR_LEDE = ledeText`A factor that scales computed vibrational frequencies.`
 
@@ -90,6 +91,17 @@ function FrequencyScaleFactorDetail({ record }: { record: FrequencyScaleFactorRe
     )
 }
 
+type UsageRow = FrequencyScaleFactorUsage & { index: number }
+
+const USAGE_COLUMNS = [
+    nameColumn<UsageRow>("Record type", (row) => words(row.record_type), { id: "type" }),
+    wordsColumn<UsageRow>("Record", (row) => (
+        recordRoute(row.record_type, row.record_ref)
+            ? <RecordLink kind="statmech" to={recordRoute(row.record_type, row.record_ref) ?? ""} label={recordWords(row.index + 1)} />
+            : recordWords(row.index + 1)
+    )),
+]
+
 function UsageSection({ rows, available, total }: { rows: FrequencyScaleFactorUsage[]; available: boolean; total: number }) {
     return (
         <section className="ledger-section" aria-labelledby="fsf-usage-heading">
@@ -100,28 +112,15 @@ function UsageSection({ rows, available, total }: { rows: FrequencyScaleFactorUs
                 Used by
             </SectionHeading>
             {available && rows.length > 0 ? (
-                <TableScroll label="Statmech records using this frequency scale factor">
-                    <table className="data-table" aria-label="Statmech records using this frequency scale factor">
-                        <thead>
-                            <tr>
-                                <th scope="col">Record type</th>
-                                <th scope="col">Record</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {rows.map((row, index) => (
-                                <tr key={row.record_ref}>
-                                    <td data-label="Record type">{words(row.record_type)}</td>
-                                    <td data-label="Record">
-                                        {recordRoute(row.record_type, row.record_ref)
-                                            ? <RecordLink kind="statmech" to={recordRoute(row.record_type, row.record_ref) ?? ""} label={recordWords(index + 1)} />
-                                            : recordWords(index + 1)}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<UsageRow>
+                    rows={rows.map((row, index) => ({ ...row, index }))}
+                    columns={USAGE_COLUMNS}
+                    rowId={(row) => `usage-${row.index}`}
+                    caption="Statmech records using this frequency scale factor"
+                    label="Statmech records using this frequency scale factor table"
+                    nameOf={(row) => recordWords(row.index + 1)}
+                    listHeading={3}
+                />
             ) : (
                 <p className="empty-projection">No usage is recorded for this frequency scale factor.</p>
             )}

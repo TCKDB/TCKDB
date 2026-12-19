@@ -88,6 +88,7 @@ describe("CorrectionSchemePage: the standalone scheme page", () => {
 
         const appTable = screen.getByRole("table", { name: "Applications of this correction scheme" })
         expect(within(appTable).getByRole("link", { name: "species entry" })).toBeVisible()
+        expect(within(appTable).getByText("BAC total")).toBeVisible()
         const calcLink = within(appTable).getByRole("link", { name: "Calculation" })
         expect(calcLink).toHaveAttribute("href", "/calculations/calc_one")
     })
