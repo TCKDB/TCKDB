@@ -1,11 +1,12 @@
+import { Link } from "react-router-dom"
 import "../path-section.css"
+import "../record-link.css"
 import { loadPathSearchPoints } from "../api/calculationPathsApi"
 import { relativeKjText } from "../domain/energyProfile"
 import { baseLabel, type LevelFields } from "../domain/levelLabel"
 import { coordinateScale, energyScale, pathSearchProfile, type PathProfile } from "../domain/pathProfile"
 import { guessWords, methodWords, partialBandNote, pointsWords } from "../domain/pathSearchFacts"
 import { useLoaded } from "../hooks/useLoaded"
-import { RecordLink } from "./RecordLink"
 
 const W = 320
 const H = 44
@@ -73,7 +74,7 @@ export function PathSearchCard({ calculationRef, levelOfTheory }: { calculationR
                         {profile.energyMode === "none"
                             ? profile.hasCoordinate ? "No energies were deposited for this path; the points sit on one line at their stored distances. " : "No energies or distances were deposited for this path. "
                             : ""}
-                        Not part of the energy hill above. <RecordLink kind="calculation" to={`/calculations/${calculationRef}`} hash="path-heading" label="The whole path">See the whole path</RecordLink>.
+                        Not part of the energy hill above. <Link className="record-link" to={`/calculations/${calculationRef}#path-heading`}>See the whole path</Link>.
                     </p>
                 </>
             )}

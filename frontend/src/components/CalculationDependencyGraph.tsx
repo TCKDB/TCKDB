@@ -42,17 +42,15 @@ import { dependencyChildSentenceTemplate, dependencyParentSentenceTemplate, spli
  * `ReactionTransitionStatesSection.tsx` does: on the reaction entry page
  * the centre node is the transition state's own `ts_opt`, a calculation
  * the reader is NOT already viewing, so the node is linked there. When linked,
- * the pill+ref content wraps in the SAME `.dep-graph-node-link` a
+ * the pill and the words under it wrap in the SAME `.dep-graph-node-link` a
  * parent/child node uses (hover/focus/visible-affordance CSS all apply
- * unchanged) and gets an accessible name of `${pill.label} ${node.ref}`
- * (e.g. "Optimisation calc_xxx") -- the two visible text runs (the pill's
- * own text, then the ref line) concatenated in their own on-screen reading
- * order, nothing inserted between them (WCAG SC 2.5.3, Label in Name: a
- * word that never appears on screen must not sit inside the accessible
- * name). A parent/child node
- * has only ONE visible text run (its ref alone, no pill), so `${prefix}
- * ${ref}` was already safe there -- the prefix is never visible, and the
- * ref is a contiguous, unbroken tail of the name.
+ * unchanged) and gets an accessible name of `${pill.label}, ${words.toLowerCase()}`
+ * (e.g. "Optimisation, this calculation"): the two visible text runs (the
+ * pill's own text, then the words under it) in their own on-screen reading
+ * order, with a comma between them. The name begins with the visible text
+ * (WCAG SC 2.5.3, Label in Name) and carries no word that is not on screen
+ * and no ref. A parent/child node has only ONE visible text run (its words
+ * alone), so its name is exactly that text.
  *
  * Two full layouts (`computeWideLayout`/`computeNarrowLayout`,
  * `domain/dependencyGraphLayout.ts` -- see that module's own docstring
@@ -90,9 +88,8 @@ import { dependencyChildSentenceTemplate, dependencyParentSentenceTemplate, spli
  * row inside the node itself, a real `<Link>` to the TS entry (so the
  * `tse_...` ref stays reachable from the node area, not only from prose
  * above the graph) with the visible text kept short (e.g. "Transition
- * state") and the ref folded into the link's own accessible name instead
- * (`${label} ${ref}`) rather than printed twice. `CalculationDetailPage
- * .tsx` never passes this -- it has no such "whose" to report about
+ * state"); the link's accessible name is that label alone, as shown.
+ * `CalculationDetailPage.tsx` never passes this -- it has no such "whose" to report about
  * itself -- so its own centre node stays exactly two rows, unchanged.
  * `domain/dependencyGraphLayout.ts`'s `centreContentHeight`/
  * `centreNodeWidth` grow the box for the subject row at LAYOUT time (fed
@@ -110,13 +107,11 @@ import { dependencyChildSentenceTemplate, dependencyParentSentenceTemplate, spli
 export interface CentreSubject {
     /** Short, visible answer to "an optimisation (or whatever `ownType`
      * is) OF WHAT?" -- e.g. "Transition state". Deliberately NOT the raw
-     * ref (that stays reachable via the link's own accessible name and
-     * `href`, not printed a second time next to the calc ref line). */
+     * ref (that stays reachable via the link's `href`). Also the link's
+     * accessible name, as shown. */
     label: string
     /** The subject's own ref (e.g. a `tse_...` transition-state-entry
-     * ref) -- folded into the link's accessible name (`${label} ${ref}`)
-     * so the exact record stays identifiable even though the visible
-     * text is the short label alone. */
+     * ref). Not printed and not part of the accessible name. */
     ref: string
     href: string
 }
@@ -303,6 +298,8 @@ function DependencyGraphNode({ node, words, centreLinked, centreSubject }: {
                 <text x={node.x} y={pillY + pill.height / 2} className="dep-graph-node-pill-text" textAnchor="middle" dominantBaseline="middle">
                     {pill.label}
                 </text>
+                {/* A space between the two runs, so the text a link shows reads "Optimisation this calculation", not run together. */}
+                {" "}
                 <text x={node.x} y={refY} className="dep-graph-node-ref" textAnchor="middle" dominantBaseline="middle">
                     {words}
                 </text>
@@ -314,7 +311,7 @@ function DependencyGraphNode({ node, words, centreLinked, centreSubject }: {
                     ? (
                         <Link
                             to={`/calculations/${node.ref}`}
-                            aria-label={pill.label}
+                            aria-label={`${pill.label}, ${words.toLowerCase()}`}
                             className="dep-graph-node-link"
                         >
                             {content}

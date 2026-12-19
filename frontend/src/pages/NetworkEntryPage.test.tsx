@@ -586,7 +586,7 @@ describe("NetworkEntryPage -- energy diagram", () => {
         const diagramChannel = screen.getByRole("link", { name: /^Transition state of channel 1/ })
         expect(diagramChannel.getAttribute("href")).toBe(mapChannel.getAttribute("href"))
         const mapState = screen.getByRole("link", { name: "State NN, a stable molecule" })
-        const diagramState = screen.getByRole("link", { name: /^State NN, 0\.0 kJ\/mol/ })
+        const diagramState = screen.getByRole("link", { name: /^0\.0 kJ\/mol NN, state/ })
         expect(diagramState.getAttribute("href")).toBe(mapState.getAttribute("href"))
         for (const link of container.querySelectorAll(".net-pes-link")) expect(container.querySelector(link.getAttribute("href")!)).not.toBeNull()
     })

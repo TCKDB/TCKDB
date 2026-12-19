@@ -159,8 +159,10 @@
     padding-left: 1.25rem;
 }
 
+/* Links in a line that wraps are 24 px targets only when the lines sit 24 px apart. */
 .energy-profile-unavailable li {
     margin-bottom: var(--s-2);
+    line-height: 1.75;
 }
 
 .energy-profile-same {

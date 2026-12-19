@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom"
 import type { CalculationDependency } from "../api/calculationApi"
 import { buildDependencyGraphModel, CENTRE_H, CENTRE_PAD_TOP, centreContentHeight, computeNarrowLayout, computeWideLayout } from "../domain/dependencyGraphLayout"
 import { DEPENDENCY_ROLE_WORDING, dependencyEdgeLabel } from "../domain/dependencyWording"
+import { installAxeCanvasStub, labelContentMismatches } from "../test/axeCanvas"
 import { CalculationDependencyGraph, type CentreSubject } from "./CalculationDependencyGraph"
 
 afterEach(cleanup)
@@ -39,6 +40,11 @@ function renderGraph(
             />
         </MemoryRouter>,
     )
+}
+
+/** Case, punctuation and spacing do not count when a name is compared with the text it labels (the same reduction axe makes). */
+function normalised(text: string): string {
+    return text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim()
 }
 
 /** The graph's SVG: a named group, since it holds links of its own. */
@@ -140,24 +146,45 @@ describe("CalculationDependencyGraph — centreLinked opt-in", () => {
         expect(link).toHaveAttribute("href", "/calculations/calc_own_ref")
     })
 
-    it("names the linked centre node from its visible pill text, without printing the ref", () => {
+    it("names the linked centre node from its visible text, pill first and the words under it after, without the ref", () => {
         renderGraph([
             { role: "optimized_from", direction: "child", parent_calculation_ref: "calc_opt_parent", child_calculation_ref: "calc_own_ref" },
         ], "calc_own_ref", "opt", true)
         const centreNode = screen.getByTestId("dep-node-centre-calc_own_ref")
         const link = within(centreNode).getByRole("link")
-        expect(link).toHaveAccessibleName("Optimisation")
+        expect(link).toHaveAccessibleName("Optimisation, this calculation")
+        expect(link.getAttribute("aria-label")).not.toContain("calc_own_ref")
     })
 
-    it("never puts the ref in the linked centre node's accessible name, and names it exactly by the visible pill text", () => {
+    it("starts every link's accessible name with the text it shows", () => {
         renderGraph([
             { role: "optimized_from", direction: "child", parent_calculation_ref: "calc_opt_parent", child_calculation_ref: "calc_own_ref" },
-        ], "calc_own_ref", "opt", true)
-        const centreNode = screen.getByTestId("dep-node-centre-calc_own_ref")
-        const link = within(centreNode).getByRole("link")
-        const pillText = within(centreNode).getByText("Optimisation").textContent
-        expect(link).toHaveAccessibleName(pillText as string)
-        expect(link.getAttribute("aria-label")).not.toContain("calc_own_ref")
+            { role: "freq_on", direction: "parent", parent_calculation_ref: "calc_own_ref", child_calculation_ref: "calc_freq_child" },
+            { role: "freq_on", direction: "parent", parent_calculation_ref: "calc_own_ref", child_calculation_ref: "calc_freq_child_2" },
+        ], "calc_own_ref", "opt", true, SUBJECT)
+        const links = within(graphSvg()).getAllByRole("link")
+        expect(links.length).toBeGreaterThanOrEqual(5)
+        for (const link of links) {
+            const shown = normalised(link.textContent ?? "")
+            expect(shown).not.toBe("")
+            expect(normalised(link.getAttribute("aria-label") ?? "").startsWith(shown), `${shown} / ${link.getAttribute("aria-label")}`).toBe(true)
+        }
+    })
+
+    it("has no label-content-name-mismatch finding, with or without the subject row", async () => {
+        const restore = installAxeCanvasStub()
+        try {
+            for (const subject of [null, SUBJECT]) {
+                const { container, unmount } = renderGraph([
+                    { role: "optimized_from", direction: "child", parent_calculation_ref: "calc_opt_parent", child_calculation_ref: "calc_own_ref" },
+                    { role: "freq_on", direction: "parent", parent_calculation_ref: "calc_own_ref", child_calculation_ref: "calc_freq_child" },
+                ], "calc_own_ref", "opt", true, subject)
+                expect(await labelContentMismatches(container)).toEqual([])
+                unmount()
+            }
+        } finally {
+            restore()
+        }
     })
 
     it("still shows no link when centreLinked is explicitly false", () => {
@@ -194,7 +221,7 @@ describe("CalculationDependencyGraph — centreSubject opt-in", () => {
         expect(subjectLink).toHaveAccessibleName("Transition state")
         // A SEPARATE link from the calc link -- an SVG <a> cannot nest
         // inside another, and clicking each must go to a different place.
-        const calcLink = within(centreNode).getByRole("link", { name: "Optimisation" })
+        const calcLink = within(centreNode).getByRole("link", { name: "Optimisation, this calculation" })
         expect(calcLink).not.toBe(subjectLink)
         expect(calcLink).toHaveAttribute("href", "/calculations/calc_own_ref")
         expect(within(centreNode).getAllByRole("link")).toHaveLength(2)

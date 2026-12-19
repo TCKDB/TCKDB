@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { levelOfTheoryPath } from "../domain/methodsLinks"
 import { baseLabel, inlineQualifiers, levelKey, levelLine, qualifiersOf, type LevelFields, type LevelKey, type Qualifier } from "../domain/levelLabel"
@@ -58,6 +58,21 @@ export function LevelLabel({ levelOfTheory, program, link = true, plain = false,
     const register = scope?.register
     const [open, setOpen] = useState(false)
     const panelId = useId()
+    const rootRef = useRef<HTMLSpanElement>(null)
+    // An open panel floats over the rows below it, so a press anywhere outside the label, or Escape, closes it.
+    useEffect(() => {
+        if (!open) return undefined
+        const onPointerDown = (event: PointerEvent) => {
+            if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+        }
+        const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false) }
+        document.addEventListener("pointerdown", onPointerDown)
+        document.addEventListener("keydown", onKeyDown)
+        return () => {
+            document.removeEventListener("pointerdown", onPointerDown)
+            document.removeEventListener("keydown", onKeyDown)
+        }
+    }, [open])
     const { method, basis, dispersion, solvent, solvent_model, aux_basis, cabs_basis, core_treatment, spin_treatment, relativistic_hamiltonian, pno_truncation, ri_approximation, level_of_theory_ref, display } = levelOfTheory
     useEffect(() => {
         if (!register) return undefined
@@ -67,13 +82,15 @@ export function LevelLabel({ levelOfTheory, program, link = true, plain = false,
     // The method/basis never breaks; the line only wraps between its " · " pieces.
     const base = baseLabel(levelOfTheory)
     const text = <><span className="level-label-base">{base}</span>{line.slice(base.length)}</>
-    const head = link && level_of_theory_ref
-        ? <Link className="level-label-text t-preserve-case" to={levelOfTheoryPath(level_of_theory_ref)}>{text}</Link>
-        : <span className="level-label-text t-preserve-case">{text}</span>
     const pieces = plain ? [] : qualifiersOf(levelOfTheory)
+    // With a toggle after it, the text is a 24 px target even when the toggle wraps under it (see level-label.css).
+    const textClass = pieces.length > 0 ? "level-label-text level-label-text--toggled t-preserve-case" : "level-label-text t-preserve-case"
+    const head = link && level_of_theory_ref
+        ? <Link className={textClass} to={levelOfTheoryPath(level_of_theory_ref)}>{text}</Link>
+        : <span className={textClass}>{text}</span>
     if (pieces.length === 0) return <span className="level-label">{head}</span>
     return (
-        <span className="level-label">
+        <span className="level-label" ref={rootRef}>
             {head}
             <button
                 type="button"

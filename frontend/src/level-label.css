@@ -1,16 +1,19 @@
 /* LevelLabel: method/basis and program on one line, qualifiers folded behind "details". */
 .level-label { position: relative; display: inline; }
 .level-label-text { overflow-wrap: break-word; }
+/* 2 px above the link (no layout change: the padding of an inline box takes no room) moves its centre up, so a toggle wrapped under it and a link on the line above both keep 24 px clear of it. */
+.level-label-text--toggled { padding-top: 2px; }
 .level-label-base { white-space: nowrap; }
 .level-label-cell { display: inline-block; min-width: 30ch; }
 .level-label-details { display: block; margin-top: .125rem; font-size: .875em; }
-.level-label-details > summary { display: inline-block; cursor: pointer; color: var(--muted); }
+/* Both toggles are 24 px tall (WCAG 2.5.8) without growing the line: the negative margin keeps their margin box inside the text line. */
+.level-label-details > summary { display: inline-block; box-sizing: border-box; min-height: 24px; margin: -.25rem 0; padding: .125rem 0; cursor: pointer; color: var(--muted); }
 .level-label-pieces { display: grid; grid-template-columns: max-content 1fr; gap: .125rem .75rem; margin: .25rem 0 0; }
 .level-label-pieces > div { display: contents; }
 .level-label-pieces dt { color: var(--faint); }
 .level-label-pieces dd { margin: 0; overflow-wrap: anywhere; }
 /* The toggle sits in the text run; its panel hangs under the line and takes no room in it. */
-.level-label-toggle { margin-left: .4em; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: .875em; text-decoration: underline dotted; cursor: pointer; }
-.level-label-panel { position: absolute; top: 100%; left: 0; z-index: 20; display: grid; grid-template-columns: max-content 1fr; gap: .125rem .75rem; min-width: 12rem; max-width: min(24rem, 90vw); margin-top: .25rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: .875em; }
+.level-label-toggle { box-sizing: border-box; min-height: 24px; margin: 0 0 -5px .4em; padding: 0 0 5px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .875em; text-decoration: underline dotted; cursor: pointer; }
+.level-label-panel { position: absolute; top: 100%; left: 0; z-index: 20; display: grid; grid-template-columns: max-content 1fr; gap: .125rem .75rem; min-width: 12rem; max-width: min(24rem, 90vw); margin-top: calc(.25rem + 5px); padding: .5rem .75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: .875em; }
 .level-label-piece { display: contents; }
 .level-label-piece-name { color: var(--faint); }
