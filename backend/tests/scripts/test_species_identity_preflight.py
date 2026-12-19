@@ -149,15 +149,34 @@ def test_an_entry_whose_letter_cannot_be_carried_is_listed_as_blocked(scratch_db
     assert listed and listed[0]["blocked"]
 
 
-def test_preflight_and_migration_call_the_same_plan_function(scratch_db, monkeypatch):
+def test_preflight_and_migration_call_the_same_plan_function(monkeypatch):
+    from unittest.mock import MagicMock
+
     import app.services.identity_merge as identity_merge
 
     spec = __import__("importlib.util").util.spec_from_file_location("species_identity_preflight_c", SCRIPT)
     module = __import__("importlib.util").util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.plan_species_identity_key is identity_merge.plan_species_identity_key
-    assert identity_merge.merge_species_identity.__globals__["plan_species_identity_key"] is identity_merge.plan_species_identity_key
 
+    # The migration's entry point must reach the planner, with its own session, before it merges anything.
+    class _Reached(Exception):
+        pass
+
+    calls = []
+
+    def recorder(session):
+        calls.append(session)
+        raise _Reached
+
+    monkeypatch.setattr(identity_merge, "_Catalogue", lambda session: MagicMock())
+    monkeypatch.setattr(identity_merge, "_Repairs", lambda *args: MagicMock())
+    monkeypatch.setattr(identity_merge, "_plan_repairs", lambda catalogue, repairs: None)
+    monkeypatch.setattr(identity_merge, "plan_species_identity_key", recorder)
+    session = MagicMock()
+    with pytest.raises(_Reached):
+        identity_merge.merge_species_identity(session, revision="x")
+    assert calls == [session]
 
 
 def test_rows_merged_before_the_revision_are_reported_as_a_block(scratch_db):
