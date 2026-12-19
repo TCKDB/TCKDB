@@ -112,6 +112,15 @@ describe("ShapeEnergies as one record table", () => {
         expect(document.querySelectorAll("[id]").length).toBe(new Set([...document.querySelectorAll("[id]")].map((node) => node.id)).size)
     })
 
+    it("opens a linked calculation's details, so a #calc-<ref> link lands on its row", async () => {
+        show(SHAPE, { start: "/#calc-c_freq" })
+        const row = document.getElementById("calc-c_freq")
+        expect(row).not.toBeNull()
+        expect(await screen.findByRole("group", { name: /^Method of / })).toBeVisible()
+        expect(screen.getAllByRole("group", { name: /^Method of / })).toHaveLength(1)
+        expect(row?.nextElementSibling?.querySelector("[role='group']")).not.toBeNull()
+    })
+
     it("opens ungrouped, with no group header and no range row", () => {
         show(SHAPE)
         expect(groupHeaders()).toEqual([])

@@ -182,6 +182,8 @@ export function ShapeEnergies({ rows, otherRows = NO_ROWS, singlePoints, optimis
                     identity={shapeIdentity}
                     views
                     noun={CALCULATIONS}
+                    // A link to a calculation (#calc-<ref>) opens its details and lands on it, after the content above has loaded.
+                    openOnHash
                     nameOf={nameOf}
                     listHeading={3}
                     collapsedRecord={(members) => ({ names: kindWords(members[0].type), shared: null })}
