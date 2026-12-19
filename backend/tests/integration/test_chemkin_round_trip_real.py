@@ -68,6 +68,11 @@ from tests.integration.test_chemkin_round_trip import kinetics_payload_as_deposi
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
+# Persisting and exporting a real model takes minutes and is cached per process
+# (``_RUNS``). One xdist group puts the module on one worker, so under
+# ``--dist loadgroup`` each model is stored once rather than once per worker.
+pytestmark = pytest.mark.xdist_group("rmg_real_models")
+
 
 class _Case:
     """One real RMG model: where its files are and what it ships."""
@@ -859,7 +864,7 @@ def test_formic_import_reports_exactly_the_five_bad_flags(formic_round_trip):
     assert len(rt["mech_in"].reactions) == 3002
 
 
-def test_formic_reported_lines_are_the_five_flags_in_the_file(formic_round_trip):
+def test_formic_reported_lines_are_the_five_flags_in_the_file():
     lines = FORMIC.read("chem_annotated.inp").splitlines()
     equations = [
         "O(6)+CO3(212)(+M)<=>O2(2)+CO2(12)(+M)",

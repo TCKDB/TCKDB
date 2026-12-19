@@ -142,4 +142,12 @@ tckdb_pytest_run_args() {
     if [[ "$caller_args" != *" -n "* && "$caller_args" != *"-n"[0-9]* && "$caller_args" != *"--numprocesses"* ]]; then
         TCKDB_PYTEST_ARGS+=("-n" "${workers}")
     fi
+
+    # ``xdist_group`` marks only bind under ``--dist loadgroup``: the tests of a
+    # group run on one worker, so a module that caches an expensive setup per
+    # process builds it once instead of once per worker. Tests without a group
+    # are scheduled as under ``load``. A caller's own ``--dist`` wins.
+    if [[ "$caller_args" != *" --dist"* ]]; then
+        TCKDB_PYTEST_ARGS+=("--dist" "loadgroup")
+    fi
 }
