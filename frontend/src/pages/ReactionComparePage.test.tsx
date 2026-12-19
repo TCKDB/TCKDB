@@ -211,11 +211,14 @@ describe("reaction compare page", () => {
     it("names a pressure-dependent record in the chart legend and does not draw it", async () => {
         const plog = { ...kinetics(K2), model_kind: "plog", parameters: {}, plog_entries: [{ pressure_bar: 1, A: 1, n: 0, Ea_kj_mol: 0 }] }
         await open({ records: [kinetics(K1), plog] }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two`)
-        await table()
+        const grid = await table()
         const chart = await screen.findByRole("region", { name: /Rate coefficient curves/i })
         expect(within(chart).getByLabelText("Records not drawn").textContent).toMatch(/B\s*not drawn — needs a pressure; this page sets none/)
         expect(chart.querySelector("[data-testid=arrhenius-line-kin_two]")).toBeNull()
         expect(chart.querySelector("[data-testid=arrhenius-line-kin_one]")).not.toBeNull()
+        // Its parameter cells say they are per pressure; the table adds no unit sentence for it.
+        expect(screen.queryByText(/are formed for B/)).not.toBeInTheDocument()
+        expect(grid.textContent).toContain("Per pressure, see the record")
     })
 
     it("draws exactly the selected records, in the letters' colours", async () => {

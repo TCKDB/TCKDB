@@ -23,7 +23,7 @@ const indexOf = (letter: string) => letter.charCodeAt(0) - 65
  * when there is a reference. Each line runs only where both records have a value; nothing is carried past either range.
  * The size is fixed in pixels so the tick text never shrinks.
  */
-export function DifferencePanel({ heading, headingId, reference, series, notDrawn, yTitle, xTitle, xDomain, compact = false, quantity }: {
+export function DifferencePanel({ heading, headingId, reference, series, notDrawn, yTitle, xTitle, xDomain, compact = false, quantity, minSpan = 1e-6 }: {
     heading: string
     headingId: string
     /** The letter of the reference record. */
@@ -31,6 +31,8 @@ export function DifferencePanel({ heading, headingId, reference, series, notDraw
     series: readonly DifferenceSeries[]
     notDrawn: readonly NotDrawn[]
     yTitle: string
+    /** The least span of the y axis, so a difference of round-off is not drawn as a trend. */
+    minSpan?: number
     xTitle: string
     xDomain: readonly [number, number]
     /** A phone: a narrower plot, not a shrunken one. */
@@ -42,7 +44,7 @@ export function DifferencePanel({ heading, headingId, reference, series, notDraw
     const plotWidth = width - MARGIN.left - MARGIN.right
     const plotHeight = HEIGHT - MARGIN.top - MARGIN.bottom
     const values = [0, ...series.flatMap((entry) => entry.points.map((point) => point.y))]
-    const yDomain = domainWithPadding(values, 0.15)
+    const yDomain = domainWithPadding(values, 0.15, minSpan)
     const x = linearScale([xDomain[0], xDomain[1]], [MARGIN.left, MARGIN.left + plotWidth])
     const y = linearScale(yDomain, [MARGIN.top + plotHeight, MARGIN.top])
     const xTicks = niceTicks([xDomain[0], xDomain[1]], compact ? 3 : 5)
@@ -54,6 +56,7 @@ export function DifferencePanel({ heading, headingId, reference, series, notDraw
             <h3 id={headingId} className="t-heading-3">{heading}</h3>
             {series.length > 0 ? (
                 <div className="compare-curve-scroll">
+                    <p className="compare-curve-axis-title t-preserve-case">{yTitle}</p>
                     <svg
                         width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" className="compare-curve-svg"
                         aria-label={`${yTitle}: ${quantity} of ${series.map((entry) => entry.letter).join(", ")} against the reference ${reference}`}
@@ -86,7 +89,6 @@ export function DifferencePanel({ heading, headingId, reference, series, notDraw
                             </g>
                         ))}
                     </svg>
-                    <p className="compare-curve-axis-title t-preserve-case">{yTitle}</p>
                     <p className="compare-curve-axis-title">{xTitle}</p>
                 </div>
             ) : <p className="note">Nothing to draw against the reference {reference}.</p>}

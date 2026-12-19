@@ -833,7 +833,7 @@ describe("curves", () => {
         await open({ thermo: thermoRows(same) }, `/species/${speciesRef}/compare`)
         await screen.findByRole("heading", { name: "Curves" })
         expect(document.querySelectorAll('[data-testid^="series-"]')).toHaveLength(1)
-        expect(screen.getByRole("list", { name: "Selected records" })).toHaveTextContent("A and B: identical values")
+        expect(screen.getByRole("list", { name: "Selected records" })).toHaveTextContent(/A.*B.*identical values/)
         await user.click(screen.getByRole("radio", { name: "A" }))
         const zero = [...screen.getByTestId("difference-B").querySelectorAll("circle")].map((node) => Number(node.getAttribute("data-y")))
         expect(zero.every((value) => value === 0)).toBe(true)

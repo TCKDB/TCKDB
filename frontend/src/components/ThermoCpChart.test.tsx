@@ -483,7 +483,7 @@ describe("ThermoCpChart as a comparison", () => {
     it("folds identical records into one line whose legend names every letter", () => {
         lettered([compared("thm_first"), compared("thm_second")])
         expect(screen.getAllByTestId(/^series-/)).toHaveLength(1)
-        expect(screen.getByRole("list", { name: "Selected records" })).toHaveTextContent("A and B: identical values")
+        expect(screen.getByRole("list", { name: "Selected records" })).toHaveTextContent(/A.*B.*identical values/)
     })
 
     it("has no difference panel without a reference and one with it, each other record minus the reference", () => {

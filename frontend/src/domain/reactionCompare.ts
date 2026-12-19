@@ -8,6 +8,7 @@ import { rateTreatmentText } from "./rateTreatment"
 import { rateOrientationKey, rateOrientationText, reversibleWord } from "./rateOrientation"
 import { kineticsAt, kineticsRows, pressureText } from "./kineticsTable"
 import { arrheniusUnitConversionFactor } from "./arrheniusUnits"
+import { pressureNeedWords } from "./arrheniusChartLayout"
 import type { CompareSubject } from "./compareModel"
 import { deposited, evaluated, formatQuantity, type QuantitySpecKey } from "./quantityFormat"
 import {
@@ -308,7 +309,9 @@ export function kineticsGuard(reference: KineticsColumn, other: KineticsColumn, 
     if ((a.pressure_context ?? null) !== (b.pressure_context ?? null) || (a.pressure_bar ?? null) !== (b.pressure_bar ?? null)) {
         return { name: "pressure", reference: pressureText(a), other: pressureText(b) }
     }
-    if (aUnits(reference) !== aUnits(other) && (aUnits(reference) === null || aUnits(other) === null || arrheniusUnitConversionFactor(aUnits(other) as string, aUnits(reference) as string) === null)) {
+    // A rate that needs a pressure has no single A to set against another; its cells say so and no ratio is formed.
+    const needsPressure = pressureNeedWords(a) !== null || pressureNeedWords(b) !== null
+    if (!needsPressure && aUnits(reference) !== aUnits(other) && (aUnits(reference) === null || aUnits(other) === null || arrheniusUnitConversionFactor(aUnits(other) as string, aUnits(reference) as string) === null)) {
         const word = (column: KineticsColumn) => aUnitsWord(aUnits(column)) || "not recorded"
         return { name: "unit of A", reference: word(reference), other: word(other), because: "the units of A are not of the same order" }
     }

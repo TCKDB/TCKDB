@@ -165,6 +165,10 @@ describe("the guard against a reference", () => {
         expect(guard(entry("a"), entry("b", { parameters: { A: 1e10, A_units: "m3_mol_s", n: 1, Ea_kj_mol: 40 } }))).toBeNull()
     })
 
+    it("does not name a unit mismatch for a record that needs a pressure", () => {
+        expect(guard(entry("a"), entry("p", { model_kind: "plog", parameters: {}, plog_entries: [{ pressure_bar: 1, A: 1, n: 0, Ea_kj_mol: 0 }] }))).toBeNull()
+    })
+
     it("refuses a unit that is not recorded in both", () => {
         expect(guard(entry("a"), entry("b", { parameters: { A: 1e10, n: 1, Ea_kj_mol: 40 } }))?.name).toBe("unit of A")
     })

@@ -720,6 +720,7 @@ function RatioPanel({ curves, reference, panel, kinetics, excluded, xAxisMode, x
             xDomain={xDomain}
             compact={curves.compact}
             quantity="the rate coefficient"
+            minSpan={0.1}
         />
     )
 }

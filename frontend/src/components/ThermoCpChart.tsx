@@ -310,7 +310,7 @@ function CpPanel({ groups, mode, unit, anySelected, quantity = "cp", curves }: {
     // what temperature/Cp range the axes cover.
     const series = groups.flatMap((group) => group.members)
     const temperatureDomain = computeTemperatureDomain(series)
-    const cpDomain = computeCpValueDomain(series)
+    const cpDomain = computeCpValueDomain(series, curves ? 0.05 : 0)
     const { top, right, bottom, left } = CHART_MARGIN
     // A comparison draws at a fixed pixel size, so a phone gets a narrower plot and the same type size.
     const width = curves ? (curves.compact ? COMPACT_WIDTH : CP_CHART_WIDTH) : CP_CHART_WIDTH
@@ -468,9 +468,7 @@ function LetteredLegend({ groups, letterOf }: { groups: CpChartRenderGroup[]; le
                 return (
                     <li key={group.representative.thermoRef} className="cp-chart-legend-item" data-testid={`legend-${group.representative.thermoRef}`}>
                         {letters.map((letter) => <LetterMark key={letter} letter={letter} />)}
-                        <span className="cp-chart-legend-label">
-                            {letters.length > 1 ? `${letters.slice(0, -1).join(", ")} and ${letters[letters.length - 1]}: identical values` : letters[0]}
-                        </span>
+                        {letters.length > 1 && <span className="cp-chart-legend-label">identical values</span>}
                     </li>
                 )
             })}
@@ -514,6 +512,7 @@ function ThermoDifference({ series, reference, quantity, unit, curves }: {
             xDomain={[0, maxT]}
             compact={curves.compact}
             quantity={word}
+            minSpan={0.01 * Math.max(0, ...series.flatMap((item) => item.measured.map((point) => Math.abs(point.cpDisplay))))}
         />
     )
 }
