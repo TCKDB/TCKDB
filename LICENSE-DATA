@@ -12,6 +12,10 @@ The scientific data TCKDB publishes is licensed under the
     SPDX identifier:
         CC-BY-4.0
 
+Records derived from ORCA output are the exception: they are licensed
+under CC BY-NC 4.0 (SPDX `CC-BY-NC-4.0`) and carry the ORCA notice. See
+"ORCA-derived records" below.
+
 The full legal code is deliberately *not* copied into this repository.
 Creative Commons recommends marking a work with a license notice that
 names the license and links to it, rather than reproducing the text; a
