@@ -37,7 +37,8 @@ const OPEN_ALL = `(() => {
 })()`
 // A fixed bar (the phone tab bar, the sticky header) can cover or crowd a target that sits at the edge of the first screen, and axe
 // then reports it as obscured or too close to a neighbour. Each undersized target is scrolled to the middle of the screen and checked again; only a target
-// that still fails there is reported.
+// that still fails there is counted as a violation; one that passes there is counted and listed as scroll-cleared, so the
+// target a fixed bar overlaps stays visible in the output.
 const RUN_AXE = `(async () => {
     const config = {
         runOnly: { type: "rule", values: ${JSON.stringify(RULES)} },
@@ -46,7 +47,7 @@ const RUN_AXE = `(async () => {
     const result = await axe.run(document, config)
     const pick = (list) => list.flatMap((rule) => rule.nodes.map((n) => ({ rule: rule.id, target: n.target.join(" "), selector: n.target.length === 1 ? n.target[0] : null, html: n.html.slice(0, 160), why: (n.any.concat(n.all, n.none)[0] || {}).message })))
     const violations = []
-    let scrollCleared = 0
+    const cleared = []
     for (const v of pick(result.violations)) {
         const el = v.selector ? document.querySelector(v.selector) : null
         if (el && v.rule === "target-size") {
@@ -54,11 +55,11 @@ const RUN_AXE = `(async () => {
             await new Promise((r) => setTimeout(r, 100))
             const again = await axe.run(el, config)
             window.scrollTo(0, 0)
-            if (again.violations.length === 0) { scrollCleared++; continue }
+            if (again.violations.length === 0) { cleared.push(v); continue }
         }
         violations.push(v)
     }
-    return { violations, incomplete: pick(result.incomplete), scrollCleared }
+    return { violations, incomplete: pick(result.incomplete), cleared }
 })()`
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -133,12 +134,13 @@ try {
                     route, viewport: vp.name, state, opened,
                     mismatch: count("label-content-name-mismatch", found.violations), mismatchIncomplete: count("label-content-name-mismatch", found.incomplete),
                     targetSize: count("target-size", found.violations), targetSizeIncomplete: count("target-size", found.incomplete),
-                    scrollCleared: found.scrollCleared, nodes: found.violations,
+                    scrollCleared: found.cleared.length, clearedNodes: found.cleared, nodes: found.violations,
                 }
                 if (row.mismatch + row.targetSize > 0) failed = true
                 report.push(row)
                 console.log(`${row.mismatch + row.targetSize === 0 ? "ok  " : "FAIL"} ${route} @${vp.name} ${state}${state === "open" ? `(+${opened})` : ""} label-content-name-mismatch=${row.mismatch} target-size=${row.targetSize} (incomplete ${row.mismatchIncomplete}/${row.targetSizeIncomplete}, obscured only at the screen edge ${row.scrollCleared})`)
                 for (const n of found.violations) console.log(`      ${n.rule}: ${n.target}  ${n.html.replace(/\s+/g, " ")}`)
+                for (const n of found.cleared) console.log(`      scroll-cleared ${n.rule}: ${n.target}  ${n.html.replace(/\s+/g, " ")}  (${n.why ?? ""})`)
             }
         }
     }

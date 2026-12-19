@@ -226,6 +226,8 @@ export function NetworkDiagram({ states, channels, stateEnergies, channelBarrier
                                     <rect aria-hidden="true" x={level.x - energyHalf - 3} y={level.y + 6} width={energyHalf * 2 + 6} height={16} className="net-pes-backing" />
                                     <rect aria-hidden="true" x={level.x - labelHalf - 3} y={level.y + 22} width={labelHalf * 2 + 6} height={16} className="net-pes-backing" />
                                     <text x={level.x} y={level.y + 18} textAnchor="middle" className="net-pes-level-value">{energyCaption}</text>
+                                    {/* A space between the two runs, so the text the link shows reads "0.0 kJ/mol NN", not run together. */}
+                                    {" "}
                                     <text x={level.x} y={level.y + 34} textAnchor="middle" className="net-pes-level-label t-preserve-case">{level.label}</text>
                                 </a>
                             )

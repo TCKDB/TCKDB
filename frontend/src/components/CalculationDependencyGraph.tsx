@@ -44,7 +44,7 @@ import { dependencyChildSentenceTemplate, dependencyParentSentenceTemplate, spli
  * the reader is NOT already viewing, so the node is linked there. When linked,
  * the pill and the words under it wrap in the SAME `.dep-graph-node-link` a
  * parent/child node uses (hover/focus/visible-affordance CSS all apply
- * unchanged) and gets an accessible name of `${pill.label}, ${words}`
+ * unchanged) and gets an accessible name of `${pill.label}, ${words.toLowerCase()}`
  * (e.g. "Optimisation, this calculation"): the two visible text runs (the
  * pill's own text, then the words under it) in their own on-screen reading
  * order, with a comma between them. The name begins with the visible text
@@ -298,6 +298,8 @@ function DependencyGraphNode({ node, words, centreLinked, centreSubject }: {
                 <text x={node.x} y={pillY + pill.height / 2} className="dep-graph-node-pill-text" textAnchor="middle" dominantBaseline="middle">
                     {pill.label}
                 </text>
+                {/* A space between the two runs, so the text a link shows reads "Optimisation this calculation", not run together. */}
+                {" "}
                 <text x={node.x} y={refY} className="dep-graph-node-ref" textAnchor="middle" dominantBaseline="middle">
                     {words}
                 </text>

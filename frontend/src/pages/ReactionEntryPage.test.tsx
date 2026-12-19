@@ -1831,7 +1831,8 @@ describe("ReactionEntryPage -- the rate records table", () => {
         handleFull(two())
         page(ENTRY_REF, "#kinetics-kin_b")
         await rateTable()
-        expect(methodButton("Record 2")).toHaveAttribute("aria-expanded", "true")
+        // The link opens its record in an effect after the table is drawn, so the first read can come before it.
+        await waitFor(() => expect(methodButton("Record 2")).toHaveAttribute("aria-expanded", "true"))
         expect(methodButton("Record 1")).toHaveAttribute("aria-expanded", "false")
     })
 

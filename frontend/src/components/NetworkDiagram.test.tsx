@@ -395,7 +395,7 @@ describe("NetworkDiagram: link names", () => {
         const links = Array.from(container.querySelectorAll("svg.net-pes-svg a.net-pes-link")).filter((link) => link.querySelector(".net-pes-level-value"))
         expect(links).toHaveLength(ENERGIES.length)
         for (const link of links) {
-            const shown = Array.from(link.querySelectorAll("text")).map((node) => node.textContent).join(" ")
+            const shown = (link.textContent ?? "").replace(/\s+/g, " ").trim()
             expect(link.getAttribute("aria-label")?.startsWith(`${shown}, `), `${shown} / ${link.getAttribute("aria-label")}`).toBe(true)
         }
         expect(screen.getByRole("link", { name: "0.0 kJ/mol NN, state, a stable molecule" })).toHaveAttribute("href", "#state-row-hA")

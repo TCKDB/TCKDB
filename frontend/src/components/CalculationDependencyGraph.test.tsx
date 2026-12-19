@@ -165,7 +165,7 @@ describe("CalculationDependencyGraph — centreLinked opt-in", () => {
         const links = within(graphSvg()).getAllByRole("link")
         expect(links.length).toBeGreaterThanOrEqual(5)
         for (const link of links) {
-            const shown = normalised([...link.querySelectorAll("text")].map((node) => node.textContent ?? "").join(" "))
+            const shown = normalised(link.textContent ?? "")
             expect(shown).not.toBe("")
             expect(normalised(link.getAttribute("aria-label") ?? "").startsWith(shown), `${shown} / ${link.getAttribute("aria-label")}`).toBe(true)
         }
