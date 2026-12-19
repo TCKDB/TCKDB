@@ -139,13 +139,15 @@ make api     # API on 127.0.0.1:8010
 
 ## Status
 
-TCKDB is at version 0.2. The schema and the API can still change before 1.0.
+TCKDB is at version 0.4. The schema and the API can still change before 1.0.
 
 ## Citing and license
 
 The code is MIT licensed ([`LICENSE`](LICENSE)). Scientific data in TCKDB is
-CC BY 4.0 ([`LICENSE-DATA`](LICENSE-DATA)): cite the dataset release you used,
-by its tag and manifest checksum. To cite the software, use
+CC BY 4.0, except records derived from ORCA output, which are CC BY-NC 4.0 and
+carry the ORCA notice ([`LICENSE-DATA`](LICENSE-DATA)). Each record and export
+states its own licence. Cite the dataset release you used, by its tag and
+manifest checksum. To cite the software, use
 [`CITATION.cff`](CITATION.cff).
 
 Copyright (c) 2026 Calvin Pieters, Alon Grinberg Dana, and Technion – Israel
