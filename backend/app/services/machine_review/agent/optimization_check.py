@@ -22,6 +22,11 @@ A declared input geometry that is the very row of the output is a placeholder: t
 declare. Nothing was compared, so ``rmsd_angstrom`` and ``rmsd_source`` are ``null``, ``input_is_output`` is ``true``, and
 the verdict is ``unknown`` (``input_is_output``) unless the optimisation did not converge: a step count alone cannot show
 that the input was already optimised.
+
+A starting geometry that TCKDB read from the calculation's own input file or log (source ``extracted_from_artifact``)
+and that is the output row is not a placeholder: the run did start at its final geometry. It is compared like any other
+input, with an RMSD of 0, so a converged optimisation of at most :data:`ALREADY_OPTIMIZED_MAX_STEPS` steps is an
+``already_optimized_start``.
 """
 
 from __future__ import annotations
@@ -40,7 +45,12 @@ from app.db.models.calculation import (
     CalculationOptResult,
     CalculationOutputGeometry,
 )
-from app.db.models.common import CalculationDependencyRole, CalculationGeometryRole, CalculationType
+from app.db.models.common import (
+    CalculationDependencyRole,
+    CalculationGeometryRole,
+    CalculationInputGeometrySource,
+    CalculationType,
+)
 from app.db.models.geometry import GeometryAtom
 from app.db.models.level_of_theory import LevelOfTheory
 from app.services.geometry_validation import (
@@ -237,7 +247,13 @@ def optimization_check_payload(
     rmsd: float | None = None
     rmsd_source: str | None = None
     reason: str | None = None
-    input_is_output = input_id is not None and input_id == output_id
+    # Only a declared input that is the output row is a placeholder. A start TCKDB read from the calculation's own
+    # artifact and found to equal the output is a measured zero change, so it takes the ordinary RMSD path below.
+    input_is_output = (
+        input_id is not None
+        and input_id == output_id
+        and input_link.source is not CalculationInputGeometrySource.extracted_from_artifact
+    )
     if input_id is None:
         reason = REASON_NO_INPUT
     elif output_id is None:

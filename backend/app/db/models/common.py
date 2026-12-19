@@ -729,7 +729,10 @@ class CalculationInputGeometrySource(str, Enum):
     ``opt`` calculation's true starting geometry from its own ``input``/
     ``output_log`` artifacts, for calculations where the depositor never
     stated one (or stated the converged output as a stand-in for it — a
-    quirk of how the deposit was built, not a second geometry). This value is what lets
+    quirk of how the deposit was built, not a second geometry). The row may
+    name the calculation's own output geometry: that records that the
+    starting geometry TCKDB read from the artifact is the output, i.e. the run
+    started at its final geometry. This value is what lets
     a reader tell "the depositor said so" from "TCKDB worked it out
     afterwards" without re-deriving it themselves.
     """

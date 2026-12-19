@@ -124,8 +124,9 @@ _OPTIMIZATION_CHECK_DESCRIPTION = (
     "threshold above which a change counts as large, the calculation that produced the input geometry when known "
     "(input_from), and a verdict computed by TCKDB: not_converged, large_change, already_optimized_start (very few "
     "steps and almost no change, as when the input was already optimised), ok, or unknown. For unknown, "
-    "unknown_because lists what is missing; input_is_output true means the stored input geometry is the output "
-    "itself, so no RMSD was computed. The large-change threshold was set for species optimisations: a large change "
+    "unknown_because lists what is missing; input_is_output true means the depositor declared the output "
+    "itself as the input, so no RMSD was computed. A starting geometry read from the calculation's own file "
+    "(input_geometry_source extracted_from_artifact) that equals the output gives an RMSD of 0. The large-change threshold was set for species optimisations: a large change "
     "on a transition state optimisation, which starts from a guess, is not by itself a defect. A value that was "
     "never recorded is null. Only a calculation listed in offered_record_refs can be checked."
 )
