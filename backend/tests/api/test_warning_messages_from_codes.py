@@ -29,7 +29,7 @@ from tckdb_schemas.fragments.refs import OrdinaryLevelOfTheoryRef, SoftwareRelea
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.db.models.transition_state import TransitionStateEntry
-from app.services import hessian_extraction
+from app.services import hessian_extraction, literature_metadata
 from tests import warning_construction_guard as construction_guard
 from tests.api.test_deposit_warning_reads import _computed_reaction, _items, _read_everything
 from tests.workers.test_upload_worker_warnings import CASES
@@ -256,6 +256,20 @@ def _drivers() -> list[tuple[str, str, dict, set[str]]]:
     """``(name, url, payload, codes it must earn)`` for the nine worker payloads and the extra deposits."""
     drivers = [(kind.value, url, build(), set(required)) for kind, (build, url, _j, required) in CASES.items()]
     return drivers + _extra_deposits()
+
+
+@pytest.fixture(autouse=True)
+def _crossref_answers_with_a_different_title(monkeypatch):
+    """Every DOI looked up here resolves to one fixed title, which is not the title the deposits supply.
+
+    The deposits cite a DOI, and the title-mismatch warning they are expected to earn exists only when a lookup
+    returns a title. A live lookup made that depend on the network; the fixed answer makes it certain.
+    """
+    monkeypatch.setattr(
+        literature_metadata,
+        "_fetch_doi_metadata_uncached",
+        lambda doi: {"DOI": doi, "title": "A Title Crossref Returned For This DOI"},
+    )
 
 
 def _deposit_everything(client) -> list[tuple[str, dict, set[str]]]:
