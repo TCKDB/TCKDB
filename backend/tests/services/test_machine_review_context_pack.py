@@ -426,11 +426,18 @@ def test_get_record_refuses_a_ref_the_cap_dropped_and_serves_a_kept_one(seeded):
 
     session, submission, *_ = seeded
     full = build_review_context_pack(session, submission.id, max_input_tokens=BIG)
-    tiny = next(
-        pack
-        for cap in range(1, estimate_input_tokens(full))
-        if 0 < len((pack := build_review_context_pack(session, submission.id, max_input_tokens=cap)).record_refs) < 3
-    )
+    # The smallest cap that keeps any record: a larger cap never keeps fewer, so the cap is found by halving the
+    # range instead of building a pack for every cap from 1 upwards.
+    low, high = 1, estimate_input_tokens(full)
+    assert build_review_context_pack(session, submission.id, max_input_tokens=high - 1).record_refs
+    while low < high:
+        middle = (low + high) // 2
+        if build_review_context_pack(session, submission.id, max_input_tokens=middle).record_refs:
+            high = middle
+        else:
+            low = middle + 1
+    tiny = build_review_context_pack(session, submission.id, max_input_tokens=low)
+    assert 0 < len(tiny.record_refs) < 3
     kept = {(r.record_type, str(r.record_id)) for r in tiny.record_refs}
     all_refs = {(r.record_type, str(r.record_id)) for r in full.record_refs}
     dropped = all_refs - kept

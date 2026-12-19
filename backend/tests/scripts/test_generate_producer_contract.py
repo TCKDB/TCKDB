@@ -65,6 +65,12 @@ def builder():
 
 
 @pytest.fixture(scope="module")
+def rendered(builder) -> dict[str, str]:
+    """Every generated file as the code renders it today; rendering is the cost, so it is done once."""
+    return builder.render_files()
+
+
+@pytest.fixture(scope="module")
 def committed_markdown() -> str:
     return (generator.CONTRACT_DIR / generator.MARKDOWN_NAME).read_text()
 
@@ -141,14 +147,16 @@ def thermo_rule_gaps(markdown: str) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_committed_contract_is_in_sync() -> None:
+def test_committed_contract_is_in_sync(rendered: dict[str, str], monkeypatch) -> None:
     """The committed contract is what the code renders today.
 
     The failure message is the generator's own fix instructions, which name
-    the version bump ``check_package_version_bump.py`` will demand.
+    the version bump ``check_package_version_bump.py`` will demand. The command line
+    ``--check`` is run on the render already in hand, so its exit code is asserted without a second render.
     """
-    diff = generator.diff_files(generator.render(), generator.committed_files())
+    diff = generator.diff_files(rendered, generator.committed_files())
     assert not diff, "\n" + diff[:8000] + "\n" + generator.FIX_INSTRUCTIONS
+    monkeypatch.setattr(generator, "render", lambda *args, **kwargs: rendered)
     assert generator.main(["--check"]) == 0
 
 
@@ -198,9 +206,9 @@ def test_a_network_upload_channel_lists_its_forward_referenced_microreaction_mod
     assert "NetworkChannelMicroReactionIn" in set(done.stdout.split())
 
 
-def test_the_generator_is_deterministic() -> None:
+def test_the_generator_is_deterministic(rendered: dict[str, str]) -> None:
     """Two renders are byte-identical, or ``--check`` would fire at random."""
-    first = generator.render()
+    first = rendered
     second = generator.render()
     assert first.keys() == second.keys()
     for name in first:
@@ -734,17 +742,17 @@ def test_a_code_listed_twice_in_the_code_file_is_caught(committed_codes: str) ->
     assert code_occurrences(committed_codes[:start] + committed_codes[end:], code) == 0
 
 
-def test_the_code_file_is_part_of_what_check_covers(builder) -> None:
+def test_the_code_file_is_part_of_what_check_covers(rendered: dict[str, str]) -> None:
     """``--check`` compares every rendered file with the committed one; a file left out of either is unguarded."""
     assert generator.CODES_NAME == shipped.REFUSAL_CODES_FILENAME
-    assert generator.CODES_NAME in builder.render_files()
+    assert generator.CODES_NAME in rendered
     assert generator.CODES_NAME in generator.committed_files()
 
 
-def test_a_missing_code_file_turns_check_red(builder) -> None:
+def test_a_missing_code_file_turns_check_red(rendered: dict[str, str]) -> None:
     committed = generator.committed_files()
     without = {name: text for name, text in committed.items() if name != generator.CODES_NAME}
-    assert generator.diff_files(builder.render_files(), without) != ""
+    assert generator.diff_files(rendered, without) != ""
 
 
 def test_a_link_to_a_missing_group_is_caught(committed_markdown: str) -> None:

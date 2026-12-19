@@ -5,12 +5,12 @@ from __future__ import annotations
 import hashlib
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from tests.db._migration_chain import script_directory
 from tests.db._resonance_seed import REVISION as IDENTITY_REVISION
-from tests.db._resonance_seed import _alembic, _entry_with_stereo, _species, scratch_database
+from tests.db._resonance_seed import _alembic, _entry_with_stereo, _species
 from tests.services._union_stereo_geometries import xyz_of
 
 REVISION = "b7e4d1a9c3f6"
@@ -18,10 +18,55 @@ SMILES = "C[CH]C=CC"
 TORSIONS = [(0, 1, 2, 3), (1, 2, 3, 4)]
 
 
+def _drop_database(admin, name: str) -> None:
+    with admin.connect() as conn:
+        conn.execute(text("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :n"), {"n": name})
+        conn.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
+
+
+@pytest.fixture(scope="module")
+def identity_template():
+    """One database migrated to the identity-key revision, copied for each test.
+
+    Every test starts from an empty database at that revision, and migrating
+    one from nothing costs seconds each time; a copy is a file copy.
+    """
+    from conftest import _database_url, _db_env, scratch_database_name
+
+    name = scratch_database_name("union_stereo_template")
+    admin = create_engine(_database_url("postgres"), isolation_level="AUTOCOMMIT", pool_pre_ping=True)
+    with admin.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    try:
+        _alembic("upgrade", IDENTITY_REVISION, _db_env(name))
+        engine = create_engine(_database_url(name))
+        try:
+            with engine.connect() as conn:
+                assert conn.scalar(text("SELECT version_num FROM alembic_version")) == IDENTITY_REVISION
+        finally:
+            engine.dispose()
+        yield name
+    finally:
+        _drop_database(admin, name)
+        admin.dispose()
+
+
 @pytest.fixture
-def scratch_db():
-    with scratch_database() as value:
-        yield value
+def scratch_db(identity_template):
+    """``(engine, env)`` of a fresh database already at the identity-key revision."""
+    from conftest import _database_url, _db_env, scratch_database_name
+
+    name = scratch_database_name("union_stereo")
+    admin = create_engine(_database_url("postgres"), isolation_level="AUTOCOMMIT", pool_pre_ping=True)
+    with admin.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{name}" TEMPLATE "{identity_template}"'))
+    engine = create_engine(_database_url(name), pool_pre_ping=True)
+    try:
+        yield engine, _db_env(name)
+    finally:
+        engine.dispose()
+        _drop_database(admin, name)
+        admin.dispose()
 
 
 def _geometry(conn, calculation: int, xyz: str, role: str) -> None:
@@ -62,7 +107,6 @@ def test_plan_lists_changed_entries_and_ignores_scan_irc_and_path_geometries(scr
     from app.services.union_stereo_migration import plan_union_stereo
 
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         _species_id, entry = _seed_entry(conn)
         final = _calculation(conn, entry, "opt")
@@ -89,7 +133,6 @@ def test_plan_lists_changed_entries_and_ignores_scan_irc_and_path_geometries(scr
 
 def test_upgrade_stops_with_a_list_on_contradicting_conformers(scratch_db):
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         _species_id, entry = _seed_entry(conn, descriptor=None, mol=SMILES)
         for angles in ((180.0, 180.0), (180.0, 0.0)):
@@ -104,7 +147,6 @@ def test_upgrade_stops_with_a_list_on_contradicting_conformers(scratch_db):
 
 def test_upgrade_stops_on_entries_that_would_share_a_key(scratch_db):
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         species, first = _seed_entry(conn, descriptor="E", mol="C/C=C/[CH]C")
         second = conn.scalar(
@@ -124,7 +166,6 @@ def test_upgrade_stops_on_entries_that_would_share_a_key(scratch_db):
 def test_upgrade_stops_on_entries_that_differ_only_by_a_frame(scratch_db):
     """No union element is involved: the species' resonance set adds none, yet dropping the frame merges the keys."""
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         species = _species(conn, "CC=CC", "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 1, identity_key=True)
         first = _entry_with_stereo(conn, species, "C/C=C/C", "E")
@@ -145,7 +186,6 @@ def test_upgrade_stops_on_entries_that_differ_only_by_a_frame(scratch_db):
 
 def test_upgrade_rewrites_descriptors_and_drops_the_frame_column(scratch_db):
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         _species_id, entry = _seed_entry(conn)
     done = _alembic("upgrade", REVISION, env, check=False)
@@ -159,7 +199,6 @@ def test_upgrade_rewrites_descriptors_and_drops_the_frame_column(scratch_db):
 
 def test_downgrade_restores_the_column_and_the_key_on_a_database_without_stereo(scratch_db):
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     _alembic("upgrade", REVISION, env)
     done = _alembic("downgrade", IDENTITY_REVISION, env, check=False)
     assert done.returncode == 0, done.stderr[-3000:]
@@ -176,7 +215,6 @@ def test_downgrade_restores_the_column_and_the_key_on_a_database_without_stereo(
 def test_downgrade_refuses_while_an_entry_carries_stereo(scratch_db, smiles, mol, descriptor, multiplicity):
     """Dropped frames and rewritten descriptors are not recorded, so no stored descriptor is known to read as before."""
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     _alembic("upgrade", REVISION, env)
     with engine.begin() as conn:
         species = _species(conn, smiles, "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", multiplicity, identity_key=True)
@@ -187,7 +225,6 @@ def test_downgrade_refuses_while_an_entry_carries_stereo(scratch_db, smiles, mol
 
 def test_downgrade_refuses_while_a_species_kind_follows_the_union_frame(scratch_db):
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     _alembic("upgrade", REVISION, env)
     with engine.begin() as conn:
         species = _species(conn, "C[CH]c1ccccc1C", "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
@@ -201,7 +238,6 @@ def test_entry_geometries_reads_only_final_and_initial(scratch_db):
     from app.services.identity_merge import _entry_geometries
 
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         _species_id, entry = _seed_entry(conn)
         kept = xyz_of(SMILES, [(TORSIONS[0], 180.0), (TORSIONS[1], 180.0)])
@@ -220,7 +256,6 @@ def test_a_species_whose_derived_stereo_kind_changes_is_listed_and_rewritten(scr
     from app.services.union_stereo_migration import plan_union_stereo
 
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         smiles = "C[CH]c1ccccc1C"
         species = _species(conn, smiles, "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
@@ -241,7 +276,6 @@ def test_a_declared_stereo_kind_is_left_alone(scratch_db):
     from app.services.union_stereo_migration import plan_union_stereo
 
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         species = _species(conn, "C[CH]c1ccccc1C", "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
         conn.execute(text("UPDATE species SET stereo_kind = CAST('unspecified' AS stereo_kind) WHERE id = :i"), {"i": species})
@@ -260,7 +294,6 @@ RING_ENTRIES = [
 def test_upgrade_reads_again_an_entry_with_no_partial_bond(scratch_db, smiles, mol, old, new, old_kind, kind):
     """A ring centre a resonance symmetry turns over or exchanges changes its descriptor though no bond is partial."""
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         species = _species(conn, smiles, "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
         conn.execute(text("UPDATE species SET stereo_kind = CAST(:k AS stereo_kind) WHERE id = :i"), {"k": old_kind, "i": species})
@@ -275,7 +308,6 @@ def test_upgrade_reads_again_an_entry_with_no_partial_bond(scratch_db, smiles, m
 def test_upgrade_stops_on_a_letter_its_marks_and_geometries_cannot_give_again(scratch_db):
     """A label-only letter is not in the stored drawing: the re-read would lose it, so the step stops with the ref."""
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         species = _species(conn, "CC(O)CC", "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 1, identity_key=True)
         ref = _ref(conn, _entry_with_stereo(conn, species, "CC(O)CC", "R"))
@@ -297,7 +329,6 @@ def test_upgrade_stops_on_a_letter_lost_element_by_element(scratch_db, smiles, m
     from app.services.union_stereo_migration import plan_union_stereo
 
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         species = _species(conn, smiles, "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
         ref = _ref(conn, _entry_with_stereo(conn, species, mol, descriptor))
@@ -319,7 +350,6 @@ def test_upgrade_stops_on_a_letter_lost_element_by_element(scratch_db, smiles, m
 def test_upgrade_keeps_letters_the_orbit_minimum_moves_to_a_symmetric_element(scratch_db, smiles, mol, frame, descriptor):
     """The re-read is the orbit minimum, so a kept letter may sit on the symmetry image of the element it was read on."""
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     with engine.begin() as conn:
         species = _species(conn, smiles, "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
         conn.execute(
@@ -336,7 +366,6 @@ def test_upgrade_keeps_letters_the_orbit_minimum_moves_to_a_symmetric_element(sc
 def test_downgrade_refuses_while_an_entry_of_a_stereo_species_has_no_descriptor(scratch_db):
     """A '?' the re-read cleared cannot be told apart from an entry that never had one."""
     engine, env = scratch_db
-    _alembic("upgrade", IDENTITY_REVISION, env)
     _alembic("upgrade", REVISION, env)
     with engine.begin() as conn:
         species = _species(conn, "OC1[CH]C=CC=C1", "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
