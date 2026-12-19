@@ -1,8 +1,8 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import MachineReviewJobPage from "./MachineReviewJobPage"
@@ -11,8 +11,11 @@ import * as fx from "../test/machineReviewFixtures"
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
-afterEach(() => { server.resetHandlers(); server.events.removeAllListeners(); cleanup() })
+afterEach(() => { vi.useRealTimers(); server.resetHandlers(); server.events.removeAllListeners(); cleanup() })
 afterAll(() => server.close())
+
+// Fake timers that also follow the real clock, so the mock server still answers; the page's poll interval is moved by hand.
+async function advance(ms: number) { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
 
 const admin = { id: 1, username: "ada", email: "ada@example.com", full_name: "Ada Example", role: "admin", is_active: true }
 const curator = { ...admin, id: 3, username: "cora", role: "curator" }
@@ -193,9 +196,10 @@ describe("the job steps page", () => {
                 return HttpResponse.json({ code: "machine_review_job_not_found", detail: "x", context: {} }, { status: 404 })
             }),
         )
+        vi.useFakeTimers({ shouldAdvanceTime: true })
         renderPage()
         expect(await screen.findByText("No review job was found for this link.")).toBeInTheDocument()
-        await new Promise((r) => setTimeout(r, 2600))
+        await advance(4100) // two poll intervals
         expect(screen.getByText("No review job was found for this link.")).toBeInTheDocument()
         expect(calls).toBe(1)
     }, 10000)
@@ -247,8 +251,10 @@ describe("the job steps page", () => {
                 return HttpResponse.json(after === "0" ? open : { ...open, events: [] })
             }),
         )
+        vi.useFakeTimers({ shouldAdvanceTime: true })
         renderPage()
         await screen.findByRole("table", { name: /reference enthalpy comparison/i })
+        await advance(2100) // one poll interval
         await waitFor(() => expect(afters.length).toBeGreaterThan(1), { timeout: 5000 })
         expect(afters[0]).toBe("0")
         expect(afters[1]).toBe("6")

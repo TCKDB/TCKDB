@@ -195,14 +195,18 @@ jupyter_only = pytest.mark.skipif(
 )
 
 
-@jupyter_only
-def test_notebook_executes_end_to_end(tmp_path):
-    # ``TMPDIR`` is set on the nbconvert subprocess's own env, which the
-    # ipykernel process it launches inherits (standard child-process env
-    # inheritance) — this redirects the notebook's own
-    # ``tempfile.mkdtemp(prefix="tckdb-arc-style-nb-")`` scratch dir into
-    # pytest's ``tmp_path`` tree instead of leaking into the real system
-    # temp dir on every test run.
+@pytest.fixture(scope="module")
+def executed_notebook(tmp_path_factory):
+    """``(CompletedProcess, executed notebook path)`` of one headless run, shared by the executable tests.
+
+    ``TMPDIR`` is set on the nbconvert subprocess's own env, which the
+    ipykernel process it launches inherits (standard child-process env
+    inheritance), so the notebook's own scratch directory lands in pytest's
+    temporary tree instead of leaking into the real system temp dir. No
+    server is configured: the environment variables that would point at one
+    are removed.
+    """
+    tmp_path = tmp_path_factory.mktemp("executed_notebook")
     env = dict(os.environ)
     env.pop("TCKDB_BASE_URL", None)
     env.pop("TCKDB_API_KEY", None)
@@ -220,6 +224,12 @@ def test_notebook_executes_end_to_end(tmp_path):
         ],
         capture_output=True, text=True, env=env, timeout=180,
     )
+    return proc, out_path
+
+
+@jupyter_only
+def test_notebook_executes_end_to_end(executed_notebook):
+    proc, out_path = executed_notebook
     assert proc.returncode == 0, (
         f"nbconvert --execute failed:\n"
         f"--- stdout ---\n{proc.stdout}\n"
@@ -280,23 +290,8 @@ def test_notebook_executes_end_to_end(tmp_path):
 
 
 @jupyter_only
-def test_notebook_does_not_attempt_network_when_executed(tmp_path):
-    env = dict(os.environ)
-    env.pop("TCKDB_BASE_URL", None)
-    env.pop("TCKDB_API_KEY", None)
-    env["TMPDIR"] = str(tmp_path)
-    out_path = tmp_path / "executed.ipynb"
-    proc = subprocess.run(
-        [
-            sys.executable, "-m", "jupyter", "nbconvert",
-            "--to", "notebook",
-            "--execute",
-            "--output", str(out_path),
-            "--output-dir", str(tmp_path),
-            str(_NB_PATH),
-        ],
-        capture_output=True, text=True, env=env, timeout=180,
-    )
+def test_notebook_does_not_attempt_network_when_executed(executed_notebook):
+    proc, _out_path = executed_notebook
     err = proc.stderr
     for needle in (
         "ConnectionError",
