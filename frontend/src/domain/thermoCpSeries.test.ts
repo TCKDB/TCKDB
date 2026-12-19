@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { ConformerProjection } from "../api/speciesEntryApi"
 import type { ThermoRecord } from "../api/thermoApi"
-import { buildCpChartSeries } from "./thermoCpSeries"
+import { buildCpChartSeries, thermoDifferencePoints, thermoQuantityPoints, thermoQuantityUnitLabel } from "./thermoCpSeries"
 
 function conformer(ref: string, label: string): ConformerProjection {
     return {
@@ -138,5 +138,77 @@ describe("buildCpChartSeries", () => {
         // Round-tripping the displayed cal value back to J reproduces the
         // original stored measured value exactly.
         expect(calSeries.measured[0].cpDisplay * 4.184).toBeCloseTo(jSeries.measured[0].cpDisplay, 9)
+    })
+})
+
+// ---------------------------------------------------------------------------
+// The quantities a comparison draws: one function gives the points the chart and the table both read.
+// ---------------------------------------------------------------------------
+
+function withPoints(extra: Record<string, unknown>): ThermoRecord {
+    return {
+        ...recordA(), thermo_ref: "thm_q", h298_kj_mol: 100,
+        temperature_coverage: { record_min_k: 300, record_max_k: 1000, covers_requested_range: true, extrapolation_distance_k: 0 },
+        points: [
+            { temperature_k: 200, cp_j_mol_k: 9, h_kj_mol: 98, s_j_mol_k: 150 },
+            { temperature_k: 300, cp_j_mol_k: 10, h_kj_mol: 100.5, s_j_mol_k: 200 },
+            { temperature_k: 500, cp_j_mol_k: 20, h_kj_mol: 108, s_j_mol_k: 230 },
+            { temperature_k: 1000, cp_j_mol_k: 30, h_kj_mol: 130, s_j_mol_k: 290 },
+            { temperature_k: 2000, cp_j_mol_k: 40, h_kj_mol: 200, s_j_mol_k: 350 },
+        ],
+        ...extra,
+    } as unknown as ThermoRecord
+}
+
+describe("thermoQuantityPoints", () => {
+    it("keeps only deposited points inside the record's own range, for Cp, enthalpy change and entropy", () => {
+        const record = withPoints({})
+        expect(thermoQuantityPoints(record, "cp")).toEqual([{ temperatureK: 300, value: 10 }, { temperatureK: 500, value: 20 }, { temperatureK: 1000, value: 30 }])
+        expect(thermoQuantityPoints(record, "s").map((point) => point.value)).toEqual([200, 230, 290])
+    })
+
+    it("reads the enthalpy change as the point's own enthalpy minus the record's own enthalpy at 298 K", () => {
+        expect(thermoQuantityPoints(withPoints({}), "dh")).toEqual([{ temperatureK: 300, value: 0.5 }, { temperatureK: 500, value: 8 }, { temperatureK: 1000, value: 30 }])
+    })
+
+    it("draws no enthalpy change for a record with no enthalpy at 298 K or a point without one, and borrows nothing", () => {
+        expect(thermoQuantityPoints(withPoints({ h298_kj_mol: null }), "dh")).toEqual([])
+        const gap = withPoints({ points: [{ temperature_k: 300, cp_j_mol_k: 10, h_kj_mol: null }, { temperature_k: 500, cp_j_mol_k: 20, h_kj_mol: 108 }] })
+        expect(thermoQuantityPoints(gap, "dh")).toEqual([])
+        expect(thermoQuantityPoints(gap, "cp")).toHaveLength(2)
+    })
+
+    it("falls back to the span of the points when the record states no range", () => {
+        const record = withPoints({ temperature_coverage: null })
+        expect(thermoQuantityPoints(record, "cp").map((point) => point.temperatureK)).toEqual([200, 300, 500, 1000, 2000])
+    })
+
+    it("names the calorie units as a display conversion", () => {
+        expect(thermoQuantityUnitLabel("dh", "j_mol_k")).toBe("kJ/mol")
+        expect(thermoQuantityUnitLabel("dh", "cal_mol_k")).toBe("kcal/mol")
+        expect(thermoQuantityUnitLabel("s", "cal_mol_k")).toBe("cal/mol·K")
+    })
+})
+
+describe("thermoDifferencePoints", () => {
+    it("is other minus reference, only where both deposit a point", () => {
+        const reference = [{ temperatureK: 300, value: 10 }, { temperatureK: 500, value: 20 }]
+        const other = [{ temperatureK: 300, value: 11.5 }, { temperatureK: 400, value: 15 }, { temperatureK: 500, value: 19 }, { temperatureK: 600, value: 3 }]
+        expect(thermoDifferencePoints(other, reference)).toEqual([{ temperatureK: 300, value: 1.5 }, { temperatureK: 500, value: -1 }])
+    })
+})
+
+describe("buildCpChartSeries for a comparison", () => {
+    it("clips the fit and the points to the record's own range and has no fit for enthalpy or entropy", () => {
+        const record = withPoints({ nasa: { t_low: 100, t_mid: 500, t_high: 2000, low_temperature_coverage: null, low_temperature_coefficients: [1, 0, 0, 0, 0, 0, 0], high_temperature_coefficients: [1.5, 0, 0, 0, 0, 0, 0] } })
+        const [cp] = buildCpChartSeries([record], [], null, "j_mol_k", { clip: true })
+        const temperatures = [...cp.measured, ...(cp.fitted?.low ?? []), ...(cp.fitted?.high ?? [])].map((point) => point.temperatureK)
+        expect(Math.min(...temperatures)).toBeGreaterThanOrEqual(300)
+        expect(Math.max(...temperatures)).toBeLessThanOrEqual(1000)
+        const [dh] = buildCpChartSeries([record], [], null, "j_mol_k", { clip: true, quantity: "dh" })
+        expect(dh.fitted).toBeNull()
+        expect(dh.measured.map((point) => point.cpDisplay)).toEqual([0.5, 8, 30])
+        const [open] = buildCpChartSeries([record], [], null, "j_mol_k")
+        expect(open.measured).toHaveLength(5)
     })
 })

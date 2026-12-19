@@ -271,4 +271,36 @@
     .cp-chart-axis-title--x {
         grid-column: 1;
     }
+
+    /* A comparison keeps its y title, set flat above the plot, so the quantity is named on a phone as it is on the
+       difference panel beneath. */
+    .cp-chart-panel--lettered .cp-chart-axis-title--y {
+        display: block;
+        grid-column: 1;
+        grid-row: 1;
+        align-self: start;
+        justify-self: start;
+        writing-mode: horizontal-tb;
+        transform: none;
+        margin: 0 0 .3rem;
+    }
+
+    .cp-chart-panel--lettered .cp-chart-svg {
+        grid-row: 2;
+    }
+
+    .cp-chart-panel--lettered .cp-chart-axis-title--x {
+        grid-row: 3;
+    }
+}
+
+/* A comparison draws the plot at its own pixel size, so a narrow page scrolls the chart and never shrinks its text. */
+.cp-chart-svg--fixed {
+    width: auto;
+    max-width: none;
+}
+
+.cp-chart-compare {
+    max-width: 100%;
+    overflow-x: auto;
 }

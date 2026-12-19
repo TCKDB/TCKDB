@@ -1,16 +1,18 @@
 import { useId } from "react"
 import "../../compare.css"
-import type { LetteredColumn } from "../../domain/speciesCompare"
+import type { LetteredSubjects } from "../../domain/compareModel"
 
 /**
  * The reader's choice of a record to read differences against. Nothing is chosen until the reader chooses; choosing
  * says nothing about the record.
  */
-export function ReferenceControl({ columns, reference, onChange }: {
-    columns: readonly LetteredColumn[]
+export function ReferenceControl({ columns, reference, onChange, ratios = false }: {
+    columns: LetteredSubjects
     /** The letter of the reference, or null for none. */
     reference: string | null
     onChange: (letter: string | null) => void
+    /** The page forms ratios as well as differences. */
+    ratios?: boolean
 }) {
     const name = useId()
     return (
@@ -27,7 +29,7 @@ export function ReferenceControl({ columns, reference, onChange }: {
                 ))}
             </div>
             <p className="note compare-reference-note">
-                Differences are plain arithmetic between deposited values. Picking a reference does not make it the better record.
+                {ratios ? "Ratios and differences are plain" : "Differences are plain"} arithmetic between deposited values. Picking a reference does not make it the better record.
             </p>
         </fieldset>
     )

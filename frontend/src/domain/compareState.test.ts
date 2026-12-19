@@ -145,4 +145,28 @@ describe("checking a link's ids against the records loaded", () => {
         const result = reconcileCompareState(state({ explicit: true, ids: ["a", "x", "b"], vs: "x" }), ["a", "b"], true)
         expect(result.next.vs).toBeNull()
     })
+
+    it("writes no kind and no per-kind key for a page that has no kinds", () => {
+        const search = writeCompareState("?x=1", state({ kind: "thermo", explicit: true, ids: ["a", "b"], ref: "a", vs: "b", kept: { statmech: { ids: ["s"], ref: null } } }), null)
+        const params = new URLSearchParams(search)
+        expect(params.has("kind")).toBe(false)
+        expect([...params.keys()].filter((key) => key.includes("."))).toEqual([])
+        expect(params.get("ids")).toBe("a,b")
+        expect(params.get("ref")).toBe("a")
+        expect(params.get("x")).toBe("1")
+        expect(parseCompareState(search)).toMatchObject({ explicit: true, ids: ["a", "b"], ref: "a", vs: "b" })
+    })
+
+    it("writes a curve other than heat capacity for thermochemistry, and reads only the curves the page offers", () => {
+        expect(writeCompareState("", state({ kind: "thermo", curve: "dh" }), "thermo")).toBe("?curve=dh")
+        expect(writeCompareState("", state({ kind: "thermo", curve: "s", ref: "thm_a", ids: ["thm_a", "thm_b"], explicit: true }), "thermo")).toBe("?kind=thermo&ids=thm_a,thm_b&ref=thm_a&curve=s")
+        expect(writeCompareState("", state({ kind: "statmech", curve: "dh" }), "thermo")).toBe("?kind=statmech&curve=dh")
+        expect(writeCompareState("", state({ curve: "dh" }), null)).toBe("")
+        expect(parseCompareState("?curve=dh").curve).toBe("dh")
+        expect(parseCompareState("?curve=s").curve).toBe("s")
+        expect(parseCompareState("?curve=cp").curve).toBeNull()
+        expect(parseCompareState("?curve=bogus").curve).toBeNull()
+        const full = state({ kind: "thermo", curve: "s", explicit: true, ids: ["a", "b"] })
+        expect(parseCompareState(writeCompareState("", full, "thermo"))).toEqual(full)
+    })
 })

@@ -45,7 +45,7 @@ export function computeTemperatureDomain(series: readonly CpChartSeries[]): [num
 }
 
 /** Every Cp value (display units) any series actually plots. */
-export function computeCpValueDomain(series: readonly CpChartSeries[]): [number, number] {
+export function computeCpValueDomain(series: readonly CpChartSeries[], relativeMinSpan = 0): [number, number] {
     const values: number[] = []
     for (const item of series) {
         for (const point of item.measured) values.push(point.cpDisplay)
@@ -54,7 +54,9 @@ export function computeCpValueDomain(series: readonly CpChartSeries[]): [number,
             for (const point of item.fitted.high) values.push(point.cpDisplay)
         }
     }
-    return domainWithPadding(values, 0.12)
+    // A comparison can hold a flat quantity (an atom's Cp): the axis keeps a readable span instead of magnifying round-off.
+    const minSpan = Math.max(1e-6, relativeMinSpan * Math.max(0, ...values.map(Math.abs)))
+    return domainWithPadding(values, 0.12, minSpan)
 }
 
 // --- "nice" round-number ticks ---------------------------------------------

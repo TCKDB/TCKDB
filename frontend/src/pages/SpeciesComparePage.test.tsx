@@ -4,7 +4,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import App from "../App"
+import type { ThermoRecord } from "../api/thermoApi"
 import { resetAllRequestCaches } from "../api/requestCache"
+import { seriesDash } from "../domain/arrheniusChartLayout"
+import { thermoQuantityPoints } from "../domain/thermoCpSeries"
+import { seriesColor } from "../domain/thermoCpChartLayout"
 import { rankingWords, textOf } from "../test/rankingWords"
 import { expectNoAxeViolations } from "../test/axe"
 import { ADVERSARIAL, expectDepositorTextOnlyInNotes, expectNoDepositorText, expectPlanted, plantSentinels } from "../test/depositorSentinel"
@@ -37,7 +41,7 @@ const speciesPayload = () => ({
 
 type Spec = {
     ref: string; h: number | null; energy?: typeof lotCc; energyProgram?: object | null; review?: string; phase?: string; pressure?: number
-    kind?: string | null; points?: [number, number][]; range?: [number, number]; s?: number
+    kind?: string | null; points?: [number, number, number?, number?][]; range?: [number, number]; s?: number
 }
 
 function thermo(spec: Spec) {
@@ -53,7 +57,7 @@ function thermo(spec: Spec) {
             energy_software_release: spec.energyProgram === undefined ? orca : spec.energyProgram,
         },
         provenance: { software_release: arkane },
-        points: (spec.points ?? [[300, 30], [500, 40]]).map(([temperature_k, cp_j_mol_k]) => ({ temperature_k, cp_j_mol_k })),
+        points: (spec.points ?? [[300, 30], [500, 40]]).map(([temperature_k, cp_j_mol_k, h_kj_mol, s_j_mol_k]) => ({ temperature_k, cp_j_mol_k, ...(h_kj_mol !== undefined && { h_kj_mol }), ...(s_j_mol_k !== undefined && { s_j_mol_k }) })),
         temperature_coverage: { record_min_k: spec.range?.[0] ?? 300, record_max_k: spec.range?.[1] ?? 500, covers_requested_range: true, extrapolation_distance_k: 0 },
         note: "typed by the depositor",
     }
@@ -730,5 +734,254 @@ describe("molecule compare page: every entry hidden by default", () => {
         window.history.replaceState({}, "", `/species/${speciesRef}/compare`)
         render(<App />)
         expect(await screen.findByRole("heading", { name: "Molecule not found" })).toBeVisible()
+    })
+})
+
+describe("curves", () => {
+    /** Two records with Cp, H and S at 300 K and 500 K and a third whose range is narrower. */
+    const CURVED = () => [
+        thermo({ ref: "thm_one", h: 100, points: [[300, 30, 100.4, 200], [500, 40, 108, 230], [1000, 50, 133, 290]], range: [300, 1000] }),
+        thermo({ ref: "thm_two", h: 99, energy: lotDft, energyProgram: gaussian, points: [[300, 31.5, 99.5, 201], [500, 39, 107, 229]], range: [300, 500] }),
+        thermo({ ref: "thm_three", h: 98, points: [[300, 32, 98.4, 202], [350, 33, 100, 210]], range: [300, 400] }),
+    ]
+    const strokeOf = (ref: string) => document.querySelector(`[data-testid="series-${ref}"]`)?.getAttribute("data-stroke")
+    const pointsOf = (ref: string) => [...document.querySelectorAll(`[data-testid^="measured-point-${ref}-"]`)].map((node) => [Number(node.getAttribute("data-temperature")), Number(node.getAttribute("data-value"))])
+
+    it("draws exactly the selected records, in the colours of their letters, and drops one when it is taken out", async () => {
+        const user = userEvent.setup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare?kind=thermo&ids=thm_two,thm_one`)
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(document.querySelectorAll('[data-testid^="series-"]')).toHaveLength(2)
+        expect(strokeOf("thm_two")).toBe(seriesColor(0))
+        expect(strokeOf("thm_one")).toBe(seriesColor(1))
+        const line = document.querySelector('[data-testid="line-thm_one"]')
+        expect(line?.getAttribute("stroke")).toBe(seriesColor(1))
+        expect(line?.getAttribute("stroke-dasharray")).toBe(seriesDash(1))
+        const legend = screen.getByRole("list", { name: "Selected records" })
+        expect(within(legend).getAllByRole("listitem")).toHaveLength(2)
+        await user.click(screen.getByRole("button", { name: "Remove B from the comparison" }))
+        expect(search().get("ids")).toBe("thm_two")
+        expect(screen.queryByRole("heading", { name: "Curves" })).not.toBeInTheDocument()
+    })
+
+    it("draws each record only inside its own range", async () => {
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}`)
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(pointsOf("thm_one").map(([t]) => t)).toEqual([300, 500, 1000])
+        expect(pointsOf("thm_two").map(([t]) => t)).toEqual([300, 500])
+        expect(pointsOf("thm_three").map(([t]) => t)).toEqual([300, 350])
+    })
+
+    it("offers heat capacity, enthalpy and entropy tabs, each titled for its quantity", async () => {
+        const user = userEvent.setup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}`)
+        await screen.findByText("Cp (J/mol·K)")
+        await user.click(screen.getByRole("button", { name: "Enthalpy H(T) − H(298 K)" }))
+        expect(screen.getByText("H(T) − H(298 K) (kJ/mol)")).toBeInTheDocument()
+        pointsOf("thm_one").map(([, v]) => v).forEach((value, index) => expect(value).toBeCloseTo([0.4, 8, 33][index], 9))
+        await user.click(screen.getByRole("button", { name: "Entropy S(T)" }))
+        expect(screen.getByText("S (J/mol·K)")).toBeInTheDocument()
+        expect(pointsOf("thm_two").map(([, v]) => v)).toEqual([201, 229])
+    })
+
+    it("keeps the curve in the link: written for enthalpy and entropy, absent for heat capacity, and read back on load", async () => {
+        const user = userEvent.setup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}`)
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(search().has("curve")).toBe(false)
+        await user.click(screen.getByRole("button", { name: "Enthalpy H(T) − H(298 K)" }))
+        expect(search().get("curve")).toBe("dh")
+        expect(search().get("ids")).toBe("thm_one,thm_two,thm_three")
+        await user.click(screen.getByRole("button", { name: "Entropy S(T)" }))
+        expect(search().get("curve")).toBe("s")
+        await user.click(screen.getByRole("button", { name: "Heat capacity Cp(T)" }))
+        expect(search().has("curve")).toBe(false)
+    })
+
+    it("keeps the curve and the reference when the reader visits another kind and comes back", async () => {
+        const user = userEvent.setup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}`)
+        await screen.findByRole("heading", { name: "Curves" })
+        await user.click(screen.getByRole("radio", { name: "A" }))
+        await user.click(screen.getByRole("button", { name: "Entropy S(T)" }))
+        expect(search().get("curve")).toBe("s")
+        await user.click(screen.getByRole("button", { name: /Statistical mechanics/ }))
+        await region("Statistical mechanics compared")
+        expect(search().get("curve")).toBe("s")
+        await user.click(screen.getByRole("button", { name: /Thermochemistry/ }))
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(screen.getByRole("button", { name: "Entropy S(T)" })).toHaveAttribute("aria-pressed", "true")
+        expect(screen.getByRole("radio", { name: "A" })).toBeChecked()
+    })
+
+    it("brackets the compound quantity in the enthalpy difference title", async () => {
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}&ref=thm_one&curve=dh`)
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(screen.getByText("Δ[H(T) − H(298 K)] (kJ/mol)")).toBeInTheDocument()
+    })
+
+    it("opens on the curve a link names, with the difference panel for that quantity", async () => {
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}&ref=thm_one&curve=s`)
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(screen.getByRole("button", { name: "Entropy S(T)" })).toHaveAttribute("aria-pressed", "true")
+        expect(screen.getByRole("button", { name: "Heat capacity Cp(T)" })).toHaveAttribute("aria-pressed", "false")
+        expect(screen.getByRole("heading", { name: "S: each record minus A" })).toBeInTheDocument()
+    })
+
+    it("keeps the curve through a change of reference, and ignores a curve the page does not offer", async () => {
+        const user = userEvent.setup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}&curve=dh`)
+        await screen.findByRole("heading", { name: "Curves" })
+        await user.click(screen.getByRole("radio", { name: "B" }))
+        expect(search().get("curve")).toBe("dh")
+        expect(screen.getByRole("heading", { name: "H(T) − H(298 K): each record minus B" })).toBeInTheDocument()
+        cleanup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}&curve=bogus`)
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(screen.getByRole("button", { name: "Heat capacity Cp(T)" })).toHaveAttribute("aria-pressed", "true")
+    })
+
+    it("draws the deposited points of enthalpy and entropy whatever the heat-capacity control was left on", async () => {
+        const user = userEvent.setup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}`)
+        await screen.findByRole("heading", { name: "Curves" })
+        await user.click(screen.getByRole("button", { name: "Fit" }))
+        expect(pointsOf("thm_one")).toHaveLength(0)
+        for (const name of ["Enthalpy H(T) − H(298 K)", "Entropy S(T)"]) {
+            await user.click(screen.getByRole("button", { name }))
+            expect(screen.queryByRole("group", { name: "Show" }), name).not.toBeInTheDocument()
+            expect(pointsOf("thm_one").map(([t]) => t), name).toEqual([300, 500, 1000])
+            expect(document.querySelector('[data-testid="line-thm_one"]'), name).not.toBeNull()
+        }
+        // Back on heat capacity the control is still on Fit.
+        await user.click(screen.getByRole("button", { name: "Heat capacity Cp(T)" }))
+        expect(pointsOf("thm_one")).toHaveLength(0)
+    })
+
+    it("puts the difference panel on the x axis of the chart above it, to the highest temperature of any drawn line", async () => {
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}&ref=thm_one`)
+        await screen.findByRole("heading", { name: "Cp: each record minus A" })
+        const ticks = (selector: string) => [...document.querySelectorAll(selector)].map((node) => node.textContent)
+        const main = ticks("svg.cp-chart-svg .cp-chart-tick-label--x")
+        expect(main.at(-1)).toBe("1000")
+        // The deposited pairs stop at 500 K, yet the panel runs as far as the chart.
+        expect(ticks(".compare-curve-svg .compare-curve-tick--x")).toEqual(main)
+    })
+
+    it("lists the numbers each curve draws, with each record minus the reference, in a table under the chart", async () => {
+        const user = userEvent.setup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}&ref=thm_one`)
+        await screen.findByRole("heading", { name: "Curves" })
+        await user.click(screen.getByRole("button", { name: "Entropy S(T)" }))
+        await user.click(screen.getByText(/Values drawn: S/))
+        const table = screen.getByRole("table", { name: "S at each deposited temperature" })
+        const rows = within(table).getAllByRole("row").map((row) => [...row.querySelectorAll("th, td")].map((cell) => cell.textContent?.replace(/\s+/g, " ").trim()))
+        expect(rows[0].slice(0, 1)).toEqual(["Temperature (K)"])
+        expect(rows[0].join(" ")).toMatch(/A.*J\/mol·K.*B.*C.*B − A.*C − A/)
+        // The stored values, and the difference of B from A at 300 K (201 − 200 = 1).
+        const at300 = rows.find((row) => row[0] === "300")
+        expect(at300?.slice(1, 4)).toEqual(["200", "201", "202"])
+        expect(at300?.slice(4)).toEqual(["1", "2"])
+        // B states no point at 1000 K: nothing is carried there, in the value or the difference.
+        const at1000 = rows.find((row) => row[0] === "1000")
+        expect(at1000?.[1]).toBe("290")
+        expect(at1000?.[2]).toContain("Not recorded")
+    })
+
+    it("offers the numbers table without a difference column until a reference is chosen", async () => {
+        const user = userEvent.setup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}`)
+        await screen.findByRole("heading", { name: "Curves" })
+        await user.click(screen.getByText(/Values drawn: Cp/))
+        const table = screen.getByRole("table", { name: "Cp at each deposited temperature" })
+        expect(within(table).queryByRole("columnheader", { name: /−/ })).not.toBeInTheDocument()
+    })
+
+    it("has no difference panel until a reference is chosen, then each other record minus it, and none again when it is cleared", async () => {
+        const user = userEvent.setup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}`)
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(screen.queryByTestId("difference-B")).not.toBeInTheDocument()
+        await user.click(screen.getByRole("radio", { name: "A" }))
+        expect(screen.getByRole("heading", { name: "Cp: each record minus A" })).toBeInTheDocument()
+        const diffs = (letter: string) => [...screen.getByTestId(`difference-${letter}`).querySelectorAll("circle")].map((node) => [Number(node.getAttribute("data-x")), Number(node.getAttribute("data-y"))])
+        expect(diffs("B")).toEqual([[300, 1.5], [500, -1]])
+        expect(diffs("C")).toEqual([[300, 2]])
+        await user.click(screen.getByRole("radio", { name: "(none)" }))
+        expect(screen.queryByTestId("difference-B")).not.toBeInTheDocument()
+        expect(screen.queryByRole("heading", { name: /each record minus/ })).not.toBeInTheDocument()
+    })
+
+    it("leaves a record that cannot be set against the reference out of the panel, with the table's reason", async () => {
+        const user = userEvent.setup()
+        const records = CURVED()
+        records[1] = thermo({ ref: "thm_two", h: 99, phase: "liquid", points: [[300, 31.5], [500, 39]], range: [300, 500] })
+        await open({ thermo: thermoRows(records) }, `/species/${speciesRef}/compare${IDS}`)
+        await screen.findByRole("heading", { name: "Curves" })
+        await user.click(screen.getByRole("radio", { name: "A" }))
+        expect(screen.queryByTestId("difference-B")).not.toBeInTheDocument()
+        expect(screen.getByTestId("difference-C")).toBeInTheDocument()
+        expect(screen.getByText(/not drawn: different phase/)).toBeInTheDocument()
+    })
+
+    it("gives the table's heat capacity at a temperature the value the chart draws there", async () => {
+        const rows = thermoRows(CURVED())
+        await open({ thermo: rows }, `/species/${speciesRef}/compare${IDS}`)
+        const table = await aligned()
+        const thermoOf = (ref: string) => (rows.find((row) => row.thermo.thermo_ref === ref) as unknown as { thermo: ThermoRecord }).thermo
+        for (const temperature of [300, 500]) {
+            const cells = within(rowOf(table, new RegExp(`Heat capacity at ${temperature}\\sK`))).getAllByRole("cell")
+            ;["thm_one", "thm_two"].forEach((ref, index) => {
+                const stored = thermoQuantityPoints(thermoOf(ref), "cp").find((point) => point.temperatureK === temperature)?.value as number
+                const drawn = pointsOf(ref).find(([t]) => t === temperature)?.[1]
+                expect(drawn).toBe(stored)
+                expect(cells[index]).toHaveTextContent(String(stored).replace(/\.0+$/, ""))
+            })
+        }
+    })
+
+    it("names identical records on one curve, and shows no 'No difference for this row' anywhere", async () => {
+        const user = userEvent.setup()
+        const same = [thermo({ ref: "thm_one", h: 10, points: [[300, 30, 10, 200], [500, 40, 18, 230]] }), thermo({ ref: "thm_two", h: 10, points: [[300, 30, 10, 200], [500, 40, 18, 230]] })]
+        await open({ thermo: thermoRows(same) }, `/species/${speciesRef}/compare`)
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(document.querySelectorAll('[data-testid^="series-"]')).toHaveLength(1)
+        expect(screen.getByRole("list", { name: "Selected records" })).toHaveTextContent(/A.*B.*identical values/)
+        await user.click(screen.getByRole("radio", { name: "A" }))
+        const zero = [...screen.getByTestId("difference-B").querySelectorAll("circle")].map((node) => Number(node.getAttribute("data-y")))
+        expect(zero.every((value) => value === 0)).toBe(true)
+        expect(textOf(document.body)).not.toMatch(/No difference for this row/)
+    })
+
+    it("draws a curve for every selected record on a phone, in a narrower plot", async () => {
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}`, true)
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(document.querySelectorAll('[data-testid^="series-"]')).toHaveLength(3)
+        expect(document.querySelector("svg.cp-chart-svg")?.getAttribute("width")).toBe("320")
+    })
+
+    it("draws no curves for statistical mechanics and none for a single record", async () => {
+        await open({}, `/species/${speciesRef}/compare?kind=statmech`)
+        await screen.findByRole("region", { name: /Statistical mechanics compared/ })
+        expect(screen.queryByRole("heading", { name: "Curves" })).not.toBeInTheDocument()
+    })
+
+    it("marks no record best, lowest or newest in a tab, a legend or a panel", async () => {
+        const user = userEvent.setup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}&ref=thm_one`)
+        await screen.findByRole("heading", { name: "Curves" })
+        for (const name of ["Enthalpy H(T) − H(298 K)", "Entropy S(T)"]) {
+            await user.click(screen.getByRole("button", { name }))
+            const section = screen.getByRole("heading", { name: "Curves" }).closest("section") as HTMLElement
+            expect(rankingWords(textOf(section))).toEqual([])
+            expect(/newest|oldest/i.test(textOf(section))).toBe(false)
+            expect([...section.querySelectorAll("[class]")].map((node) => node.getAttribute("class")).join(" ")).not.toMatch(/best|lowest|highest|newest|preferred|top/)
+        }
+    })
+
+    it("has no axe violations with the curves and a difference panel", async () => {
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}&ref=thm_one`)
+        await screen.findByRole("heading", { name: "Curves" })
+        await expectNoAxeViolations(document.querySelector(".page-shell-content") as HTMLElement)
     })
 })

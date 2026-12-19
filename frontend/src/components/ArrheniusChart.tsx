@@ -1,4 +1,6 @@
 import { useId, useState, type ReactNode } from "react"
+import { DifferencePanel, type DifferenceSeries, type NotDrawn } from "./compare/DifferencePanel"
+import { LetterMark } from "./compare/SelectedStrip"
 import { recordWords } from "../domain/recordWords"
 import "../arrhenius-chart.css"
 import type { ReactionKineticsRecord } from "../api/reactionEntryApi"
@@ -6,6 +8,9 @@ import {
     ARRHENIUS_CHART_HEIGHT,
     ARRHENIUS_CHART_MARGIN,
     ARRHENIUS_CHART_WIDTH,
+    arrheniusRatioPoints,
+    pressureNeedWords,
+    referenceNeedSentence,
     type ArrheniusPanel as ArrheniusPanelData,
     type ArrheniusXAxisMode,
     arrheniusLog10AxisTitle,
@@ -124,8 +129,32 @@ import { TableScroll } from "./TableScroll"
 // silently omit the y control" rule above.
 // ---------------------------------------------------------------------------
 
-export function ArrheniusChart({ kinetics, recordNumbers }: { kinetics: ReactionKineticsRecord[]; recordNumbers?: ReadonlyMap<string, number> }) {
-    const { panels, excluded } = buildArrheniusChartData(kinetics)
+/**
+ * A comparison's own drawing of the chart: the records picked, each with the letter, colour and dash the page gave it,
+ * the records it cannot draw named in the legend with their reason, and, with a reference, a panel of every other
+ * record's k against the reference's.
+ */
+export type LetteredRates = {
+    /** The letters, one per record, by kinetics ref. A letter's position in the alphabet is its colour and dash. */
+    letters: readonly { ref: string; letter: string }[]
+    /** The kinetics ref of the reference record, or null for none; with none there is no ratio panel. */
+    reference: string | null
+    /** Records that cannot be set against the reference, by kinetics ref, and the one reason for each. */
+    blocked?: Readonly<Record<string, string>>
+    /** Temperatures marked on every curve where it has them, so a table of k at those temperatures reads off the curve. */
+    fixedTemperatures?: readonly number[]
+    /** The id of the heading naming the chart, for the ratio panel's accessible name. */
+    headingId: string
+    /** A phone: narrower plots at the same type size. */
+    compact?: boolean
+}
+
+const COMPACT_WIDTH = 320
+const letterIndex = (letter: string) => letter.charCodeAt(0) - 65
+
+export function ArrheniusChart({ kinetics, recordNumbers, curves }: { kinetics: ReactionKineticsRecord[]; recordNumbers?: ReadonlyMap<string, number>; curves?: LetteredRates }) {
+    const { panels, excluded } = buildArrheniusChartData(kinetics, curves?.fixedTemperatures)
+    const letterOfRef = (ref: string) => curves?.letters.find((entry) => entry.ref === ref)?.letter ?? null
     const numbers = recordNumbers ?? new Map(kinetics.map((record, index) => [record.kinetics_ref, index + 1] as const))
     const recordText = (ref: string) => recordWords(numbers.get(ref) ?? 1)
 
@@ -171,6 +200,14 @@ export function ArrheniusChart({ kinetics, recordNumbers }: { kinetics: Reaction
     const onlyPanel = panels.length === 1 ? panels[0] : null
     const xAxisSelectId = useId()
 
+    // A comparison names a record it cannot draw in the legend beside the drawn ones, with the one reason.
+    const notDrawn = curves ? excluded.map((item) => {
+        const record = kinetics.find((candidate) => candidate.kinetics_ref === item.kinetics_ref)
+        return { ref: item.kinetics_ref, letter: letterOfRef(item.kinetics_ref) ?? item.kinetics_ref, reason: (record && pressureNeedWords(record)) ?? item.reasons.join("; ") }
+    }) : []
+    const referenceRecord = curves?.reference ? kinetics.find((record) => record.kinetics_ref === curves.reference) : undefined
+    const referenceUndrawn = curves?.reference != null && !panels.some((panel) => panel.series.some((series) => series.kinetics_ref === curves.reference))
+
     return (
         <div className="arrhenius-chart-section">
             {onlyPanel && (
@@ -190,12 +227,15 @@ export function ArrheniusChart({ kinetics, recordNumbers }: { kinetics: Reaction
             )}
 
             {panels.length === 0 ? (
-                <p className="empty-projection">
-                    No rate coefficient among this reaction entry's kinetics records can be rendered as a single
-                    k(T) curve.
-                </p>
+                <>
+                    <p className="empty-projection">
+                        No rate coefficient among this reaction entry's kinetics records can be rendered as a single
+                        k(T) curve.
+                    </p>
+                    {notDrawn.length > 0 && <ul className="arrhenius-chart-legend" aria-label="Records not drawn"><NotDrawnItems items={notDrawn} /></ul>}
+                </>
             ) : (
-                panels.map((panel) => {
+                panels.map((panel, panelIndex) => {
                     const key = arrheniusPanelKey(panel)
                     return (
                         <ArrheniusPanelChart
@@ -209,12 +249,20 @@ export function ArrheniusChart({ kinetics, recordNumbers }: { kinetics: Reaction
                             // rendered above, combined with X-axis -- never
                             // render it a second time here.
                             ownControls={panel !== onlyPanel}
+                            curves={curves}
+                            kinetics={kinetics}
+                            excluded={excluded}
+                            notDrawn={panelIndex === 0 ? notDrawn : []}
                         />
                     )
                 })
             )}
 
-            {excluded.length > 0 && (
+            {referenceUndrawn && curves?.reference && referenceRecord && (
+                <p className="note" data-testid="arrhenius-reference-not-drawn">{referenceNeedSentence(letterOfRef(curves.reference) ?? curves.reference, referenceRecord) ?? `${letterOfRef(curves.reference) ?? curves.reference}, the reference, is not drawn, so no ratios or differences are formed against it.`}</p>
+            )}
+
+            {!curves && excluded.length > 0 && (
                 // The `kin_` ref is folded into ONE text run here (a single
                 // template string, not a separate leaf element wrapping
                 // just the ref) -- `ReactionEntryPage.test.tsx`'s own "every
@@ -234,7 +282,7 @@ export function ArrheniusChart({ kinetics, recordNumbers }: { kinetics: Reaction
                 </ul>
             )}
 
-            {tableRecords.length > 0 && (
+            {!curves && tableRecords.length > 0 && (
                 <div className="arrhenius-chart-tables">
                     {tableRecords.map(({ record, table }) => {
                         const depositedUnits = record.parameters.A_units ?? null
@@ -294,10 +342,43 @@ export function ArrheniusChart({ kinetics, recordNumbers }: { kinetics: Reaction
     )
 }
 
-function ArrheniusLegend({ panel, recordText, displaySeriesDepositedUnits }: { panel: ArrheniusPanelData, recordText: (ref: string) => string, displaySeriesDepositedUnits: (ref: string) => string | null }) {
+type NotDrawnItem = { ref: string; letter: string; reason: string }
+
+/** The records a comparison cannot draw, as items of the legend row beside the drawn records' chips. */
+function NotDrawnItems({ items }: { items: readonly NotDrawnItem[] }) {
+    return (
+        <>
+            {items.map((item) => (
+                <li key={item.ref} className="arrhenius-chart-legend-item arrhenius-chart-not-drawn" data-testid={`arrhenius-not-drawn-${item.ref}`}>
+                    <LetterMark letter={item.letter} drawn={false} />
+                    {` not drawn: ${item.reason}`}
+                </li>
+            ))}
+        </>
+    )
+}
+
+function ArrheniusLegend({ panel, recordText, displaySeriesDepositedUnits, letterOf, notDrawn = [] }: {
+    notDrawn?: readonly NotDrawnItem[]
+    panel: ArrheniusPanelData
+    recordText: (ref: string) => string
+    displaySeriesDepositedUnits: (ref: string) => string | null
+    /** A comparison's letter for a record; null on a page that numbers its records. */
+    letterOf?: (ref: string) => string | null
+}) {
     return (
         <ul className="arrhenius-chart-legend" aria-label="Kinetics record series">
-            {panel.series.map((series, index) => (
+            {panel.series.map((series, index) => {
+                const letter = letterOf?.(series.kinetics_ref) ?? null
+                if (letter !== null) {
+                    return (
+                        <li key={series.kinetics_ref} className="arrhenius-chart-legend-item" data-testid={`arrhenius-legend-${series.kinetics_ref}`}>
+                            <LetterMark letter={letter} />
+                            <code className="data">{`(deposited: ${arrheniusUnitLabel(displaySeriesDepositedUnits(series.kinetics_ref))})`}</code>
+                        </li>
+                    )
+                }
+                return (
                 <li key={series.kinetics_ref} className="arrhenius-chart-legend-item" data-testid={`arrhenius-legend-${series.kinetics_ref}`}>
                     <svg className="arrhenius-chart-swatch" viewBox="0 0 28 8" width="28" height="8" aria-hidden="true" data-dash={seriesDash(index) || "solid"}>
                         <line x1="0" y1="4" x2="28" y2="4" stroke={seriesColor(index)} strokeWidth="2.5" strokeDasharray={seriesDash(index) || undefined} />
@@ -318,7 +399,9 @@ function ArrheniusLegend({ panel, recordText, displaySeriesDepositedUnits }: { p
                         {`series ${index + 1} — ${recordText(series.kinetics_ref)} (deposited: ${arrheniusUnitLabel(displaySeriesDepositedUnits(series.kinetics_ref))})`}
                     </code>
                 </li>
-            ))}
+                )
+            })}
+            <NotDrawnItems items={notDrawn} />
         </ul>
     )
 }
@@ -446,7 +529,11 @@ function ArrheniusYAxisSelect({ panel, selectedUnits, onSelectUnits }: {
     )
 }
 
-function ArrheniusPanelChart({ panel, recordText, xAxisMode, selectedUnits, onSelectUnits, ownControls }: {
+function ArrheniusPanelChart({ panel, recordText, xAxisMode, selectedUnits, onSelectUnits, ownControls, curves, kinetics, excluded, notDrawn }: {
+    notDrawn: readonly NotDrawnItem[]
+    curves?: LetteredRates
+    kinetics: readonly ReactionKineticsRecord[]
+    excluded: readonly { kinetics_ref: string; reasons: string[] }[]
     panel: ArrheniusPanelData
     recordText: (ref: string) => string
     xAxisMode: ArrheniusXAxisMode
@@ -470,7 +557,9 @@ function ArrheniusPanelChart({ panel, recordText, xAxisMode, selectedUnits, onSe
     const xDomain = panelXDomain(panel.series, xAxisMode)
     const kDomain = panelLog10KDomain(displaySeries)
     const { top, right, bottom, left } = ARRHENIUS_CHART_MARGIN
-    const plotWidth = ARRHENIUS_CHART_WIDTH - left - right
+    const chartWidth = curves?.compact ? COMPACT_WIDTH : ARRHENIUS_CHART_WIDTH
+    const letterOf = (ref: string) => curves?.letters.find((entry) => entry.ref === ref)?.letter ?? null
+    const plotWidth = chartWidth - left - right
     const plotHeight = ARRHENIUS_CHART_HEIGHT - top - bottom
     const xScale = linearScale(xDomain, [left, left + plotWidth])
     const yScale = linearScale(kDomain, [top + plotHeight, top])
@@ -479,7 +568,8 @@ function ArrheniusPanelChart({ panel, recordText, xAxisMode, selectedUnits, onSe
     const xTickLabels = formatTicks(xTicks)
     const yTickLabels = formatTicks(yTicks)
 
-    const refList = panel.series.map((series) => recordText(series.kinetics_ref)).join(", ")
+    // A comparison names a record by its letter everywhere, so the plot's name does too.
+    const refList = panel.series.map((series) => (curves ? (letterOf(series.kinetics_ref) ?? recordText(series.kinetics_ref)) : recordText(series.kinetics_ref))).join(", ")
     // The axis clause names what x actually is, and -- in the inverse mode
     // -- states BOTH the reading convention (high T at the left) and the
     // straight-line fact, since the
@@ -508,6 +598,8 @@ function ArrheniusPanelChart({ panel, recordText, xAxisMode, selectedUnits, onSe
                 panel={panel}
                 recordText={recordText}
                 displaySeriesDepositedUnits={(ref) => panel.series.find((series) => series.kinetics_ref === ref)?.depositedUnits ?? null}
+                letterOf={curves ? letterOf : undefined}
+                notDrawn={notDrawn}
             />
             <div className="arrhenius-chart-panel">
                 {/* The y-axis title names the plotted unit.
@@ -519,11 +611,12 @@ function ArrheniusPanelChart({ panel, recordText, xAxisMode, selectedUnits, onSe
                     disagree about which unit is shown. There is no separate
                     panel heading restating the unit. */}
                 <p className="arrhenius-chart-axis-title arrhenius-chart-axis-title--y">{arrheniusLog10AxisTitle(displayUnits ?? null)}</p>
-                <div className="arrhenius-chart-scroll">
+                {/* A focusable region while the fixed-width chart overflows a narrow panel, so a keyboard can reach its far end. */}
+                <TableScroll label="Rate constant against temperature" className="arrhenius-chart-scroll">
                     <svg
-                        width={ARRHENIUS_CHART_WIDTH}
+                        width={chartWidth}
                         height={ARRHENIUS_CHART_HEIGHT}
-                        viewBox={`0 0 ${ARRHENIUS_CHART_WIDTH} ${ARRHENIUS_CHART_HEIGHT}`}
+                        viewBox={`0 0 ${chartWidth} ${ARRHENIUS_CHART_HEIGHT}`}
                         role="img"
                         aria-label={ariaLabel}
                         className="arrhenius-chart-svg"
@@ -546,17 +639,32 @@ function ArrheniusPanelChart({ panel, recordText, xAxisMode, selectedUnits, onSe
                         ))}
                         <line x1={left} x2={left + plotWidth} y1={top + plotHeight} y2={top + plotHeight} className="arrhenius-chart-axis-line" />
                         <line x1={left} x2={left} y1={top} y2={top + plotHeight} className="arrhenius-chart-axis-line" />
-                        {displaySeries.map((series, index) => (
-                            <polyline
-                                key={series.kinetics_ref}
-                                data-testid={`arrhenius-line-${series.kinetics_ref}`}
-                                points={series.points.map((point) => `${xScale(arrheniusPointX(point, xAxisMode))},${yScale(point.log10k)}`).join(" ")}
-                                fill="none"
-                                stroke={seriesColor(index)}
-                                strokeWidth={1.75}
-                                strokeDasharray={seriesDash(index) || undefined}
-                            />
-                        ))}
+                        {displaySeries.map((series, index) => {
+                            const letter = letterOf(series.kinetics_ref)
+                            const at = letter === null ? index : letterIndex(letter)
+                            return (
+                                <g key={series.kinetics_ref}>
+                                    <polyline
+                                        data-testid={`arrhenius-line-${series.kinetics_ref}`}
+                                        {...(letter !== null && { "data-letter": letter })}
+                                        points={series.points.map((point) => `${xScale(arrheniusPointX(point, xAxisMode))},${yScale(point.log10k)}`).join(" ")}
+                                        fill="none"
+                                        stroke={seriesColor(at)}
+                                        strokeWidth={1.75}
+                                        strokeDasharray={seriesDash(at) || undefined}
+                                    />
+                                    {letter !== null && (curves?.fixedTemperatures ?? []).map((temperature) => {
+                                        const point = series.points.find((candidate) => candidate.temperatureK === temperature)
+                                        return point ? (
+                                            <circle
+                                                key={temperature} data-testid={`arrhenius-mark-${series.kinetics_ref}-${temperature}`} data-temperature={temperature} data-k={point.k}
+                                                cx={xScale(arrheniusPointX(point, xAxisMode))} cy={yScale(point.log10k)} r={3.5} fill={seriesColor(at)} stroke="var(--surface)" strokeWidth={1}
+                                            />
+                                        ) : null
+                                    })}
+                                </g>
+                            )
+                        })}
                     </svg>
                     {/* Centred on the PLOT box (left..left+plotWidth), not
                         the full SVG box -- the SVG's own margins are NOT
@@ -574,8 +682,69 @@ function ArrheniusPanelChart({ panel, recordText, xAxisMode, selectedUnits, onSe
                     >
                         {xAxisMode === "temperature" ? "Temperature (K)" : "1000 / T (K⁻¹)"}
                     </p>
-                </div>
+                </TableScroll>
             </div>
+            {curves && curves.reference !== null && (
+                <RatioPanel
+                    curves={curves} reference={curves.reference} panel={panel} kinetics={kinetics} excluded={excluded}
+                    xAxisMode={xAxisMode} xDomain={xDomain}
+                />
+            )}
         </div>
+    )
+}
+
+/**
+ * log10 of each other record's k over the reference's, on the x axis of the curves above. Drawn only in the panel that
+ * holds the reference, over each pair's overlapping range. A record the page rules out, in another order family, with
+ * no single k(T) or with no overlap is named with its one reason and not drawn.
+ */
+function RatioPanel({ curves, reference, panel, kinetics, excluded, xAxisMode, xDomain }: {
+    curves: LetteredRates
+    reference: string
+    panel: ArrheniusPanelData
+    kinetics: readonly ReactionKineticsRecord[]
+    excluded: readonly { kinetics_ref: string; reasons: string[] }[]
+    xAxisMode: ArrheniusXAxisMode
+    xDomain: readonly [number, number]
+}) {
+    const referenceSeries = panel.series.find((series) => series.kinetics_ref === reference)
+    const recordOf = (ref: string) => kinetics.find((record) => record.kinetics_ref === ref)
+    const referenceRecord = recordOf(reference)
+    if (!referenceSeries || !referenceRecord) return null
+    const letterOf = (ref: string) => curves.letters.find((entry) => entry.ref === ref)?.letter ?? ref
+    const referenceLetter = letterOf(reference)
+    const drawn: DifferenceSeries[] = []
+    const notDrawn: NotDrawn[] = []
+    for (const { ref, letter } of curves.letters) {
+        if (ref === reference) continue
+        const record = recordOf(ref)
+        if (!record) continue
+        const blocked = curves.blocked?.[ref]
+        if (blocked) { notDrawn.push({ letter, reason: blocked }); continue }
+        // A record the chart does not draw is already named, with its reason, in the legend above.
+        if (excluded.some((item) => item.kinetics_ref === ref)) continue
+        const own = panel.series.find((series) => series.kinetics_ref === ref)
+        if (!own) { notDrawn.push({ letter, reason: "no rate coefficient curve for this record in this panel" }); continue }
+        const factor = own.depositedUnits === null || referenceSeries.depositedUnits === null ? null : arrheniusUnitConversionFactor(own.depositedUnits, referenceSeries.depositedUnits)
+        if (factor === null) { notDrawn.push({ letter, reason: "the unit of A is not recorded or not comparable with the reference's" }); continue }
+        const points = arrheniusRatioPoints(record, referenceRecord, factor, curves.fixedTemperatures)
+        if (points.length === 0) { notDrawn.push({ letter, reason: `no temperature at which both ${letter} and ${referenceLetter} have a fitted rate` }); continue }
+        drawn.push({ letter, points: points.map((point) => ({ x: arrheniusPointX(point, xAxisMode), y: point.log10Ratio })) })
+    }
+    return (
+        <DifferencePanel
+            heading={`k ratio: each record to ${referenceLetter}`}
+            headingId={`${curves.headingId}-ratio-${panel.series[0]?.kinetics_ref ?? "panel"}`}
+            reference={referenceLetter}
+            series={drawn}
+            notDrawn={notDrawn}
+            yTitle={`log₁₀(k / k of ${referenceLetter})`}
+            xTitle={xAxisMode === "temperature" ? "Temperature (K)" : "1000 / T (K⁻¹)"}
+            xDomain={xDomain}
+            compact={curves.compact}
+            quantity="the rate coefficient"
+            minSpan={0.1}
+        />
     )
 }

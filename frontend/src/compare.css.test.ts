@@ -34,4 +34,13 @@ describe("compare.css", () => {
         expect(rule(".compare-visually-hidden")).toMatch(/position:\s*absolute/)
         expect(rule(".compare-aligned-caption")).toMatch(/clip:\s*rect\(0, 0, 0, 0\)/)
     })
+
+    it("positions the scroller of the aligned table, so the words hidden inside it are clipped and cannot widen the page", () => {
+        expect(rule(".compare-aligned-scroll")).toMatch(/position:\s*relative/)
+    })
+
+    it("draws a difference panel's axis lines in a colour that reads against the surface, not the grid's", () => {
+        expect(rule(".compare-curve-axis")).toMatch(/stroke:\s*var\(--(?:muted|ink-2)\)/)
+        expect(rule(".compare-curve-grid")).toMatch(/stroke:\s*var\(--line-2\)/)
+    })
 })

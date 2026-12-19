@@ -1,6 +1,6 @@
 import type { ReactionKineticsRecord } from "../api/reactionEntryApi"
 import { domainWithPadding } from "./chartScale"
-import { arrheniusTermK } from "./kineticsTable"
+import { arrheniusTermK, kineticsAt } from "./kineticsTable"
 import {
     type ArrheniusUnitFamily,
     arrheniusUnitConversionFactor,
@@ -176,6 +176,8 @@ export function arrheniusLog10AxisTitle(units: string | null | undefined): strin
  */
 export function computeArrheniusSeries(
     record: Pick<ReactionKineticsRecord, "kinetics_ref" | "temperature_coverage" | "multi_arrhenius" | "parameters">,
+    /** Temperatures added to the sample grid where they lie inside the record's own range, so the curve passes through the exact k a table prints there. */
+    extraTemperatures: readonly number[] = [],
 ): ArrheniusSeries | null {
     const min = record.temperature_coverage?.record_min_k
     const max = record.temperature_coverage?.record_max_k
@@ -191,8 +193,7 @@ export function computeArrheniusSeries(
     if (!terms) return null
 
     const points: ArrheniusPoint[] = []
-    for (let i = 0; i < ARRHENIUS_SAMPLE_COUNT; i++) {
-        const temperatureK = min + (i * (max - min)) / (ARRHENIUS_SAMPLE_COUNT - 1)
+    for (const temperatureK of sampleTemperatures(min, max, extraTemperatures)) {
         const k = terms.reduce((sum, term) => sum + arrheniusTermK(term.A, term.n, term.Ea_kj_mol, temperatureK, term.T0_k), 0)
         if (!(k > 0)) continue
         points.push({ temperatureK, k, log10k: Math.log10(k) })
@@ -207,12 +208,56 @@ export function computeArrheniusSeries(
     }
 }
 
+/** `ARRHENIUS_SAMPLE_COUNT` evenly spaced temperatures over [min, max], with each extra temperature inside it merged in, sorted and without repeats. */
+function sampleTemperatures(min: number, max: number, extra: readonly number[]): number[] {
+    const grid = Array.from({ length: ARRHENIUS_SAMPLE_COUNT }, (_unused, i) => min + (i * (max - min)) / (ARRHENIUS_SAMPLE_COUNT - 1))
+    return [...new Set([...grid, ...extra.filter((temperature) => temperature >= min && temperature <= max)])].sort((a, b) => a - b)
+}
+
+/** One point of the ratio of two records' rate coefficients. */
+export interface ArrheniusRatioPoint {
+    temperatureK: number
+    ratio: number
+    log10Ratio: number
+}
+
+/**
+ * log10 of k_X (times `factor`) over k_reference, on a common grid of `ARRHENIUS_SAMPLE_COUNT` temperatures over the
+ * overlap of the two records' own fitted ranges, with each extra temperature inside the overlap merged in. Each k is
+ * evaluated from the record's own parameters at that temperature, never interpolated. `factor` converts X's unit of
+ * A to the reference's within one order family (1 for the same unit). Empty when either record has no single k(T) or
+ * the ranges do not overlap.
+ */
+export function arrheniusRatioPoints(
+    record: Pick<ReactionKineticsRecord, "temperature_coverage" | "plog_entries" | "chebyshev" | "falloff" | "is_third_body" | "multi_arrhenius" | "parameters" | "model_kind">,
+    reference: Pick<ReactionKineticsRecord, "temperature_coverage" | "plog_entries" | "chebyshev" | "falloff" | "is_third_body" | "multi_arrhenius" | "parameters" | "model_kind">,
+    factor = 1,
+    extraTemperatures: readonly number[] = [],
+): ArrheniusRatioPoint[] {
+    const lows = [record.temperature_coverage?.record_min_k, reference.temperature_coverage?.record_min_k]
+    const highs = [record.temperature_coverage?.record_max_k, reference.temperature_coverage?.record_max_k]
+    if (lows.some((value) => value == null) || highs.some((value) => value == null)) return []
+    const min = Math.max(...(lows as number[]))
+    const max = Math.min(...(highs as number[]))
+    if (!(max > min)) return []
+    const points: ArrheniusRatioPoint[] = []
+    for (const temperatureK of sampleTemperatures(min, max, extraTemperatures)) {
+        const own = kineticsAt(record, temperatureK)
+        const base = kineticsAt(reference, temperatureK)
+        if (own === null || base === null) return []
+        const ratio = (own * factor) / base
+        if (!(ratio > 0) || !Number.isFinite(ratio)) continue
+        points.push({ temperatureK, ratio, log10Ratio: Math.log10(ratio) })
+    }
+    return points
+}
+
 /** Why a record is never plotted: records carrying
  *  `plog_entries`, `chebyshev`, `falloff`, or a third-body flag are
  *  EXCLUDED with a note naming the ref and the reason. A record can carry
  *  more than one of these at once; every applicable reason is named, none
  *  silently dropped in favour of "the first match". */
-function exclusionReasons(record: Pick<ReactionKineticsRecord, "plog_entries" | "chebyshev" | "falloff" | "is_third_body">): string[] {
+export function exclusionReasons(record: Pick<ReactionKineticsRecord, "plog_entries" | "chebyshev" | "falloff" | "is_third_body">): string[] {
     const reasons: string[] = []
     if (record.plog_entries && record.plog_entries.length > 0) {
         reasons.push("PLOG-fitted — pressure-dependent, no single k(T) curve without a stated pressure")
@@ -271,7 +316,7 @@ function modalDepositedUnit(series: readonly ArrheniusSeries[]): string {
  * shown to convert within. Panel order and series order within a panel
  * both follow the served array's own order -- never re-sorted.
  */
-export function buildArrheniusChartData(records: readonly ReactionKineticsRecord[]): ArrheniusChartData {
+export function buildArrheniusChartData(records: readonly ReactionKineticsRecord[], extraTemperatures: readonly number[] = []): ArrheniusChartData {
     const excluded: ArrheniusExclusion[] = []
     const seriesByKey = new Map<string, ArrheniusSeries[]>()
     const familyByKey = new Map<string, ArrheniusUnitFamily | null>()
@@ -283,7 +328,7 @@ export function buildArrheniusChartData(records: readonly ReactionKineticsRecord
             excluded.push({ kinetics_ref: record.kinetics_ref, reasons })
             continue
         }
-        const series = computeArrheniusSeries(record)
+        const series = computeArrheniusSeries(record, extraTemperatures)
         if (!series) {
             excluded.push({
                 kinetics_ref: record.kinetics_ref,
@@ -424,4 +469,23 @@ export const SERIES_DASH_PATTERNS: readonly string[] = ["", "7 3", "2 3", "9 3 2
 
 export function seriesDash(index: number): string {
     return SERIES_DASH_PATTERNS[index % SERIES_DASH_PATTERNS.length]
+}
+
+/**
+ * Why a record is not drawn on a page that sets no pressure, in a few words: a record fitted to pressure needs one, a
+ * third-body record depends on the bath gas. Null for a record that is drawn.
+ */
+export function pressureNeedWords(record: Pick<ReactionKineticsRecord, "plog_entries" | "chebyshev" | "falloff" | "is_third_body">): string | null {
+    if ((record.plog_entries && record.plog_entries.length > 0) || record.chebyshev || record.falloff) return "needs a pressure; this page sets none"
+    if (record.is_third_body) return "a third-body rate depends on the bath gas, not on temperature alone"
+    return null
+}
+
+/**
+ * The one sentence for a reference no ratio can be formed against because it needs a pressure the page does not set,
+ * or null when the record is drawn.
+ */
+export function referenceNeedSentence(letter: string, record: Parameters<typeof pressureNeedWords>[0]): string | null {
+    const words = pressureNeedWords(record)
+    return words === null ? null : `${letter}, the reference, is not drawn (${words}), so no ratios or differences are formed against it.`
 }

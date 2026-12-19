@@ -26,10 +26,15 @@ export type CompareState = {
     vs: string | null
     /** The selection of each kind that is not on screen. */
     kept: Partial<Record<CompareKind, KeptSelection>>
+    /** The curve a thermochemistry comparison draws when it is not heat capacity (`dh`, `s`); null for the default. */
+    curve: CompareCurve | null
 }
 
+/** The curves a species comparison offers besides heat capacity, which is the default and is not written. */
+export type CompareCurve = "dh" | "s"
+
 /** A state that names nothing: no kind, nothing picked, no reference. */
-export const EMPTY_COMPARE_STATE: CompareState = { kind: null, ids: [], explicit: false, ref: null, vs: null, kept: {} }
+export const EMPTY_COMPARE_STATE: CompareState = { kind: null, ids: [], explicit: false, ref: null, vs: null, kept: {}, curve: null }
 
 /** The most records one comparison holds, one letter each. */
 export const MAX_SELECTED = 12
@@ -37,6 +42,8 @@ export const MAX_SELECTED = 12
 const KINDS: readonly CompareKind[] = ["thermo", "statmech"]
 
 const isKind = (value: string | null): value is CompareKind => value !== null && (KINDS as readonly string[]).includes(value)
+
+const isCurve = (value: string | null): value is CompareCurve => value === "dh" || value === "s"
 
 const listOf = (text: string | null): string[] => [...new Set((text ?? "").split(",").map((id) => id.trim()).filter((id) => id !== ""))]
 
@@ -58,25 +65,29 @@ export function parseCompareState(search: string): CompareState {
         const keptRef = params.get(`ref.${other}`)
         kept[other] = { ids: keptIds, ref: keptRef && (keptIds === null || keptIds.includes(keptRef)) ? keptRef : null }
     }
-    return { kind: isKind(kind) ? kind : null, ids, explicit, ref: among(params.get("ref")), vs: among(params.get("vs")), kept }
+    return { kind: isKind(kind) ? kind : null, ids, explicit, ref: among(params.get("ref")), vs: among(params.get("vs")), kept, curve: isCurve(params.get("curve")) ? (params.get("curve") as CompareCurve) : null }
 }
 
 /**
  * The query string with the compare keys replaced and every other key kept. A kind is written when it is not the
  * page's default or when the selection is named, because a record ref is only meaningful beside its kind. A
- * selection the reader has not touched (not explicit, no ids) writes no `ids`. Id lists keep their commas.
+ * selection the reader has not touched (not explicit, no ids) writes no `ids`. A curve other than heat capacity is
+ * written whatever the kind, so a visit to another kind does not lose it. Id lists keep their commas. With a
+ * null default kind, no kind and no per-kind keys are written.
  */
-export function writeCompareState(search: string, state: CompareState, defaultKind: CompareKind): string {
+export function writeCompareState(search: string, state: CompareState, defaultKind: CompareKind | null): string {
     const params = new URLSearchParams(search)
-    for (const key of ["kind", "ids", "ref", "vs", ...KINDS.flatMap((kind) => [`ids.${kind}`, `ref.${kind}`])]) params.delete(key)
-    const kind = state.kind ?? defaultKind
+    for (const key of ["kind", "ids", "ref", "vs", "curve", ...KINDS.flatMap((kind) => [`ids.${kind}`, `ref.${kind}`])]) params.delete(key)
+    // A page with no kinds (a reaction's rate records) passes null and no kind key is ever written.
+    const kind = defaultKind === null ? null : (state.kind ?? defaultKind)
     const named = state.explicit || state.ids.length > 0
-    if (named || kind !== defaultKind) params.set("kind", kind)
+    if (kind !== null && (named || kind !== defaultKind)) params.set("kind", kind)
     if (named) params.set("ids", state.ids.join(","))
     if (state.ref !== null && (!named || state.ids.includes(state.ref))) params.set("ref", state.ref)
     if (state.vs !== null && (!named || state.ids.includes(state.vs))) params.set("vs", state.vs)
+    if (kind !== null && state.curve !== null) params.set("curve", state.curve)
     for (const other of KINDS) {
-        const keep = other === kind ? undefined : state.kept[other]
+        const keep = kind === null || other === kind ? undefined : state.kept[other]
         if (!keep) continue
         if (keep.ids !== null) params.set(`ids.${other}`, keep.ids.join(","))
         if (keep.ref !== null && (keep.ids === null || keep.ids.includes(keep.ref))) params.set(`ref.${other}`, keep.ref)
