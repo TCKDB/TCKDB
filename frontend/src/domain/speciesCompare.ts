@@ -1,3 +1,4 @@
+import type { RecordLicense } from "../api/licenseSchema"
 import type { ThermoRecord } from "../api/thermoApi"
 import type { SpeciesValues } from "../api/speciesValuesApi"
 import { statmechRow, thermoRow, type NumberRow, type NumberValue } from "./entryNumbers"
@@ -23,8 +24,6 @@ export type CompareRow = {
     /** Cells hold a sentence, so they wrap instead of keeping one line. */
     wrap?: boolean
     cells: CompareCell[]
-    /** Per group, the difference its own two records give for this row; used only where a group closes with a difference column. */
-    deltas?: (CompareCell | null)[]
 }
 
 /** One record of the molecule as a column: its own row of values, and the record behind it for heat capacity. */
@@ -207,7 +206,13 @@ const enthalpyReferenceText = (record: ThermoRecord | null): string => {
 }
 
 /** Why no difference is formed between two records: what differs, and the value each of the two states. */
-export type Guard = { name: string; reference: string; other: string }
+export type Guard = {
+    name: string
+    reference: string
+    other: string
+    /** The reason in words, when "different <name>" does not say it. */
+    because?: string
+}
 
 /**
  * Why no difference is formed between two records, or null when they can be set against each other. Checked in a fixed
@@ -226,6 +231,9 @@ export function pairGuard(reference: CompareColumn, other: CompareColumn): Guard
     }
     return null
 }
+
+/** A guard in one clause: the reason, then what each of the two records states. */
+export const guardWords = (guard: Guard): string => `${guard.because ?? `different ${guard.name}`} (${guard.other} against ${guard.reference})`
 
 /** For each column, the reason it cannot be set against the reference, or null; the reference itself has none. */
 export function guardsFor(columns: readonly CompareColumn[], referenceIndex: number | null): (Guard | null)[] {
@@ -269,6 +277,25 @@ function rowPrecision(row: CompareRow): { decimals: number; exponent: boolean } 
     }
     if (!exponent && row.unit !== null && Object.hasOwn(UNIT_DECIMALS, row.unit)) decimals = UNIT_DECIMALS[row.unit]
     return { decimals, exponent }
+}
+
+/** A signed difference of two stored numbers, printed to the digits the row prints. */
+export function differenceInRow(row: CompareRow, delta: number): Difference {
+    return formatDifference(delta, rowPrecision(row))
+}
+
+/** A ratio of two stored numbers, three significant figures, with an exponent outside 0.01 to 100000. */
+export function formatRatio(ratio: number): Difference {
+    let text: string
+    let exponent: string | undefined
+    if (ratio >= 0.01 && ratio < 1e5) {
+        text = String(Number(ratio.toPrecision(3)))
+    } else {
+        const [mantissa, power] = ratio.toExponential(2).split("e")
+        text = mantissa
+        exponent = power.replace("+", "").replace("-", "−")
+    }
+    return { sign: "", text, ...(exponent !== undefined && { exponent }), full: String(ratio), ratio: true }
 }
 
 function formatDifference(delta: number, precision: { decimals: number; exponent: boolean }): Difference {
@@ -357,35 +384,8 @@ const capitalised = (word: string) => `${word.charAt(0).toUpperCase()}${word.sli
  */
 export function provenanceRows(columns: readonly CompareColumn[]): ProvenanceRow[] {
     if (columns.length === 0) return []
-    const summaries: MethodSummary[] = columns.map((column) => column.row.method)
-    const inline = inlineForSummaries(summaries)
-    const cellsOf = (read: (column: CompareColumn) => ProvenanceCell): ProvenanceCell[] => columns.map(read)
-    const levelRow = (stage: (typeof STAGES)[number]): ProvenanceRow => ({
-        key: `${stage}-level`, label: `${capitalised(stage)} level`, differs: false,
-        cells: cellsOf((column) => {
-            const item = column.row.method.roles.find((candidate) => candidate.role === stage)
-            if (!item) return absentCell("level not on this record")
-            const ref = item.level.level_of_theory_ref
-            return { text: levelLine(displayLevel(item.level), inline), to: ref ? levelOfTheoryPath(ref) : null, depositedAs: depositedAs(item.level), absent: false }
-        }),
-    })
-    const programRow = (stage: (typeof STAGES)[number]): ProvenanceRow => ({
-        key: `${stage}-program`, label: `${capitalised(stage)} program`, differs: false,
-        cells: cellsOf((column) => {
-            const item = column.row.method.roles.find((candidate) => candidate.role === stage)
-            return item?.program ? plain(fullProgram(item.program)) : absentCell(NO_PROGRAM_TEXT)
-        }),
-    })
-    const named = (label: string, key: string, read: (column: CompareColumn) => string | null, none: string): ProvenanceRow => ({
-        key, label, differs: false,
-        cells: cellsOf((column) => { const text = read(column); return text === null ? absentCell(none) : plain(text) }),
-    })
-    const rows: ProvenanceRow[] = [
-        ...STAGES.map(levelRow),
-        ...STAGES.map(programRow),
-        named("Fitting program", "fitting", (column) => (column.row.method.fitting ? fullProgram(column.row.method.fitting) : null), "not recorded"),
-        named("Workflow tool", "tool", (column) => (column.row.method.tool ? fullProgram(column.row.method.tool) : null), "not recorded"),
-    ]
+    const named = (label: string, key: string, read: (column: CompareColumn) => string | null, none: string) => textRow(label, key, columns.map(read), none)
+    const rows: ProvenanceRow[] = [...methodRows(columns.map((column) => column.row.method))]
     if (columns[0].kind === "statmech") {
         rows.push(
             named("Frequency scale factor", "fsf", (column) => valueText(column, "fsf"), "not recorded"),
@@ -399,10 +399,52 @@ export function provenanceRows(columns: readonly CompareColumn[]): ProvenanceRow
             named("Temperature range covered", "trange", (column) => valueText(column, "trange"), "not recorded"),
         )
     }
-    rows.push(
-        named("Review status", "review", (column) => reviewWord(column.row.review), "not recorded"),
-        named("Licence", "licence", (column) => (column.row.license ? (licenceWords(column.row.license.identifier)?.label ?? column.row.license.identifier) : null), "not stated"),
-        named("Deposit date", "deposited", (column) => (column.depositedAt ? column.depositedAt.slice(0, 10) : null), "not sent by the archive"),
-    )
+    rows.push(...statusRows(columns.map((column) => ({ review: column.row.review, license: column.row.license, depositedAt: column.depositedAt ?? null }))))
+    return flagged(rows)
+}
+
+/** A row whose cells are plain words, one per column; `none` is said for a column with no value. */
+export function textRow(label: string, key: string, texts: readonly (string | null)[], none: string): ProvenanceRow {
+    return { key, label, differs: false, cells: texts.map((text) => (text === null ? absentCell(none) : plain(text))) }
+}
+
+/** The rows that say how each record was made, whatever kind of record it is: each stage's level and program, the fitting program and the workflow tool. */
+export function methodRows(summaries: readonly MethodSummary[]): ProvenanceRow[] {
+    const inline = inlineForSummaries([...summaries])
+    const levelRow = (stage: (typeof STAGES)[number]): ProvenanceRow => ({
+        key: `${stage}-level`, label: `${capitalised(stage)} level`, differs: false,
+        cells: summaries.map((summary) => {
+            const item = summary.roles.find((candidate) => candidate.role === stage)
+            if (!item) return absentCell("level not on this record")
+            const ref = item.level.level_of_theory_ref
+            return { text: levelLine(displayLevel(item.level), inline), to: ref ? levelOfTheoryPath(ref) : null, depositedAs: depositedAs(item.level), absent: false }
+        }),
+    })
+    const programRow = (stage: (typeof STAGES)[number]): ProvenanceRow => ({
+        key: `${stage}-program`, label: `${capitalised(stage)} program`, differs: false,
+        cells: summaries.map((summary) => {
+            const item = summary.roles.find((candidate) => candidate.role === stage)
+            return item?.program ? plain(fullProgram(item.program)) : absentCell(NO_PROGRAM_TEXT)
+        }),
+    })
+    return [
+        ...STAGES.map(levelRow),
+        ...STAGES.map(programRow),
+        textRow("Fitting program", "fitting", summaries.map((summary) => (summary.fitting ? fullProgram(summary.fitting) : null)), "not recorded"),
+        textRow("Workflow tool", "tool", summaries.map((summary) => (summary.tool ? fullProgram(summary.tool) : null)), "not recorded"),
+    ]
+}
+
+/** The review status, the licence and the deposit date of each record. */
+export function statusRows(subjects: readonly { review: string; license: RecordLicense | null; depositedAt: string | null }[]): ProvenanceRow[] {
+    return [
+        textRow("Review status", "review", subjects.map((subject) => reviewWord(subject.review)), "not recorded"),
+        textRow("Licence", "licence", subjects.map((subject) => (subject.license ? (licenceWords(subject.license.identifier)?.label ?? subject.license.identifier) : null)), "not stated"),
+        textRow("Deposit date", "deposited", subjects.map((subject) => (subject.depositedAt ? subject.depositedAt.slice(0, 10) : null)), "not sent by the archive"),
+    ]
+}
+
+/** Each row flagged when its words are not the same in every record. */
+export function flagged(rows: readonly ProvenanceRow[]): ProvenanceRow[] {
     return rows.map((row) => ({ ...row, differs: new Set(row.cells.map((cell) => `${cell.text}\u0000${cell.depositedAs ?? ""}`)).size > 1 }))
 }

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest"
 import type { EnergyProfileRecord } from "../api/reactionEnergyProfileApi"
 import type { ReactionKineticsEntry } from "../api/reactionKineticsApi"
-import { programLabel, deltaNames, deltaReason, groupDifference, groupKinetics, kineticsColumns, profileAtGroupLevel, profilesOfGroup, reactionRows, PER_PRESSURE, PER_TERM, NEEDS_PRESSURE } from "./reactionCompare"
+import {
+    groupKinetics, kineticsColumns, kineticsComparisons, kineticsCompareColumns, kineticsGuard, kineticsProvenanceRows, profileAtGroupLevel, profilesOfGroup, reactionRows,
+    PER_PRESSURE, PER_TERM, NEEDS_PRESSURE,
+} from "./reactionCompare"
+import { arrheniusTermK } from "./kineticsTable"
 
 const lotA = { method: "wb97xd", basis: "def2tzvp", level_of_theory_ref: "lot_a" }
 const lotB = { method: "ccsdt", basis: "ccpvtz", level_of_theory_ref: "lot_b" }
@@ -34,9 +38,8 @@ function entry(ref: string, over: Over = {}, levels: Over = { energy: lotA }, so
 /** Species of each species entry: `spe_ch4_b` is a second entry of the species `spe_ch4` belongs to. */
 const speciesOf = new Map([["spe_ch4", "spc_ch4"], ["spe_ch4_b", "spc_ch4"], ["spe_oh", "spc_oh"], ["spe_ch3", "spc_ch3"], ["spe_h2o", "spc_h2o"]])
 const groupsOf = (...entries: ReactionKineticsEntry[]) => groupKinetics(kineticsColumns(entries, speciesOf))
-/** Two records forced into one group, as a caller that does not group by direction would hand them over. */
-const paired = (a: ReactionKineticsEntry, b: ReactionKineticsEntry) => ({ ...groupsOf(a)[0], columns: kineticsColumns([a, b], speciesOf) })
-const row = (groups: ReturnType<typeof groupsOf>, key: string) => reactionRows(groups, labels).find((candidate) => candidate.key === key)
+const columnsOf = (...entries: ReactionKineticsEntry[]) => kineticsColumns(entries, speciesOf)
+const row = (columns: ReturnType<typeof columnsOf>, key: string) => reactionRows(columns, labels).find((candidate) => candidate.key === key)
 
 function profile(level: object, program: string, versions: (string | null)[], sameEnergiesFrom: object[] = []): EnergyProfileRecord {
     return { transition_state_entry_ref: "tse_one", level_of_theory: level, program, versions, same_energies_from: sameEnergiesFrom } as unknown as EnergyProfileRecord
@@ -46,7 +49,6 @@ describe("groups", () => {
     it("separates one level run with two programs, and two versions of one program", () => {
         const groups = groupsOf(entry("a"), entry("b", {}, { energy: lotA }, orca), entry("c", {}, { energy: lotA }, { software: "Gaussian", version: "09" }))
         expect(groups).toHaveLength(3)
-        expect(groupDifference(groups)).toBe("programs")
     })
 
     it("falls back to the declared level and says so", () => {
@@ -65,20 +67,12 @@ describe("groups", () => {
         )
         expect(groups.map((group) => group.columns.map((column) => column.ref))).toEqual([["a", "c"], ["b", "e"], ["d"]])
         expect(groups.map((group) => group.rateKey)).toEqual(["1 spc_ch4+1 spc_oh>1 spc_ch3+1 spc_h2o", "1 spc_ch3+1 spc_h2o>1 spc_ch4+1 spc_oh", null])
-        // One level and one program: the groups differ in neither.
-        expect(groupDifference(groups)).toBeNull()
     })
 
     it("keeps rates that consume one species through different species entries in one group", () => {
         const otherEntry = { ...asWritten, consumes: side("spe_ch4_b", "spe_oh") }
         const groups = groupsOf(entry("a"), entry("b", { rate_orientation: otherEntry }))
         expect(groups.map((group) => group.columns.map((column) => column.ref))).toEqual([["a", "b"]])
-    })
-
-    it("names what the groups differ in", () => {
-        expect(groupDifference(groupsOf(entry("a"), entry("b", {}, { energy: lotB })))).toBe("methods")
-        expect(groupDifference(groupsOf(entry("a"), entry("b", {}, { energy: lotB }, orca)))).toBe("both")
-        expect(groupDifference(groupsOf(entry("a")))).toBeNull()
     })
 })
 
@@ -124,89 +118,151 @@ describe("profile matching", () => {
     })
 })
 
-describe("difference", () => {
-    const ea = (groups: ReturnType<typeof groupsOf>) => row(groups, "ea")?.deltas
+describe("the guard against a reference", () => {
+    const guard = (a: ReactionKineticsEntry, b: ReactionKineticsEntry) => { const [x, y] = columnsOf(a, b); return kineticsGuard(x, y, labels) }
+    const reverseOfMirror = { consumes: asWritten.consumes, produces: asWritten.produces, basis: "entry_reversed", reaction_entry_ref: "rxe_two" }
 
-    it("is formed for a group of exactly two matching records", () => {
-        const groups = groupsOf(entry("a"), entry("b", { parameters: { A: 2e10, A_units: "cm3_mol_s", n: 1, Ea_kj_mol: 42.5 } }))
-        const cell = ea(groups)?.[0]
-        expect(cell?.kind === "value" && cell.value.value).toBe("+2.50")
-        expect(deltaNames(groups[0])).toEqual(["b", "a"])
+    it("is null for two records of one direction, level and unit", () => {
+        expect(guard(entry("a"), entry("b"))).toBeNull()
     })
 
-    it("is not formed for one record or for three, and names nobody", () => {
-        for (const entries of [[entry("a")], [entry("a"), entry("b"), entry("c")]]) {
-            const groups = groupsOf(...entries)
-            expect(ea(groups)?.[0]).toBeNull()
-            expect(deltaNames(groups[0])).toBeNull()
-        }
+    it("lets two rates of one direction stored on entries written opposite ways round be compared", () => {
+        expect(guard(entry("a"), entry("b", { direction: "reverse", rate_orientation: reverseOfMirror }))).toBeNull()
     })
 
-    it.each([
-        ["direction not stated", { direction: null, rate_orientation: notStated }, "Direction is not stated in both records"],
-        // Both records say "forward", each of its own entry; the entries are written opposite ways round.
-        ["forward rates of entries written opposite ways round", { direction: "forward", rate_orientation: mirrored }, "The records are rates of opposite directions"],
-    ])("refuses a pair handed over ungrouped: %s", (_name, over, reason) => {
-        expect(deltaReason(paired(entry("a"), entry("b", over as Over)))).toBe(reason)
+    it("names an opposite direction, with the one reason and each side's words", () => {
+        const found = guard(entry("a"), entry("b", { rate_orientation: mirrored }))
+        expect(found).toEqual({ name: "direction", reference: "CH4 + HO → CH3 + H2O", other: "CH3 + H2O → CH4 + HO", because: "rates of opposite directions" })
+    })
+
+    it("names a direction that is not stated in either record", () => {
+        const stated = { direction: null, rate_orientation: notStated }
+        expect(guard(entry("a"), entry("b", stated))?.because).toBe("the direction must be stated in both records")
+        expect(guard(entry("a", stated), entry("b"))?.because).toBe("the direction must be stated in both records")
+        expect(guard(entry("a", stated), entry("b", stated))?.because).toBe("the direction must be stated in both records")
     })
 
     it("says the species entries differ, not that the directions are opposite, for one species through two entries", () => {
         const otherEntry = { ...asWritten, consumes: side("spe_ch4_b", "spe_oh") }
-        const groups = groupsOf(entry("a"), entry("b", { rate_orientation: otherEntry }))
-        expect(deltaReason(groups[0])).toBe("The records are rates between different entries of the same species")
-        const cell = ea(groups)?.[0]
-        expect(cell?.kind === "absent" && cell.words).toBe("The records are rates between different entries of the same species")
+        expect(guard(entry("a"), entry("b", { rate_orientation: otherEntry }))?.because).toBe("rates between different versions of the same molecules")
     })
 
-    it("forms the difference for two rates of one direction stored on entries written opposite ways round", () => {
-        const reverseOfMirror = { consumes: asWritten.consumes, produces: asWritten.produces, basis: "entry_reversed", reaction_entry_ref: "rxe_two" }
-        const groups = groupsOf(entry("a"), entry("b", { direction: "reverse", rate_orientation: reverseOfMirror, parameters: { A: 2e10, A_units: "cm3_mol_s", n: 1, Ea_kj_mol: 42.5 } }))
-        expect(groups).toHaveLength(1)
-        expect(deltaReason(groups[0])).toBeNull()
-        const cell = ea(groups)?.[0]
-        expect(cell?.kind === "value" && cell.value.value).toBe("+2.50")
-    })
-
-    it.each([
-        ["different model kinds", { model_kind: "arrhenius" }, /different model kinds/],
-        ["different T0", { parameters: { A: 1e10, A_units: "cm3_mol_s", n: 1, Ea_kj_mol: 40, T0_k: 298 } }, /reference temperatures/],
-        ["different units of A", { parameters: { A: 1e10, A_units: "m3_mol_s", n: 1, Ea_kj_mol: 40 } }, /different units/],
-        ["different pressure contexts", { pressure_context: "high_p_limit" }, /pressure contexts/],
-    ])("says why there is none for %s", (_name, over, reason) => {
-        const groups = groupsOf(entry("a"), entry("b", over as Over))
-        expect(deltaReason(groups[0])).toMatch(reason)
-        for (const cell of ea(groups) ?? []) expect(cell?.kind === "absent" && cell.words).toMatch(reason)
-    })
-
-    it("is not formed for apparent rates at different pressures, and says so", () => {
+    it("names a different pressure, then a unit of A of another order, then a different T0, in that order", () => {
+        expect(guard(entry("a"), entry("b", { pressure_context: "high_p_limit" }))).toMatchObject({ name: "pressure" })
         const at = (bar: number) => ({ pressure_context: "apparent_at_pressure", pressure_bar: bar })
-        const groups = groupsOf(entry("a", at(1)), entry("b", at(10)))
-        expect(deltaReason(groups[0])).toMatch(/different pressure contexts/)
-        const cell = ea(groups)?.[0]
-        expect(cell?.kind === "absent" && cell.words).toMatch(/pressure contexts/)
-        expect(deltaReason(groupsOf(entry("a", at(1)), entry("b", at(1)))[0])).toBeNull()
+        expect(guard(entry("a", at(1)), entry("b", at(10)))).toMatchObject({ name: "pressure", reference: "1 bar", other: "10 bar" })
+        expect(guard(entry("a", at(1)), entry("b", at(1)))).toBeNull()
+        const unimolecular = { parameters: { A: 1e10, A_units: "per_s", n: 1, Ea_kj_mol: 40 } }
+        expect(guard(entry("a"), entry("b", unimolecular))).toMatchObject({ name: "unit of A", because: "the units of A are not of the same order" })
+        const t0 = { parameters: { A: 1e10, A_units: "cm3_mol_s", n: 1, Ea_kj_mol: 40, T0_k: 298 } }
+        expect(guard(entry("a"), entry("b", t0))).toMatchObject({ name: "reference temperature T0", reference: "1 K", other: "298 K" })
+        // Several differ at once: the first in the fixed order is the only one named.
+        expect(guard(entry("a"), entry("b", { rate_orientation: mirrored, pressure_context: "high_p_limit", ...unimolecular }))?.name).toBe("direction")
+        expect(guard(entry("a"), entry("b", { pressure_context: "high_p_limit", ...unimolecular }))?.name).toBe("pressure")
     })
 
-    it("gives a pair of multi-term records the single-term reason, not a missing-value one", () => {
-        const multi = { model_kind: "multi_arrhenius", parameters: {}, multi_arrhenius: [{ entry_index: 0, A: 1e9, n: 0, Ea_kj_mol: 5, A_units: "cm3_mol_s" }] }
-        const groups = groupsOf(entry("a", multi), entry("b", multi))
-        expect(deltaReason(groups[0])).toBe("Differences are formed only for single-term records")
-        const cell = ea(groups)?.[0]
-        expect(cell?.kind === "absent" && cell.words).toBe("Differences are formed only for single-term records")
+    it("lets a unit of A of the same order through, to be converted", () => {
+        expect(guard(entry("a"), entry("b", { parameters: { A: 1e10, A_units: "m3_mol_s", n: 1, Ea_kj_mol: 40 } }))).toBeNull()
     })
 
-    it("fills every row of a two-record group, never blank", () => {
-        const groups = groupsOf(entry("a"), entry("b"))
-        for (const candidate of reactionRows(groups)) expect(candidate.deltas?.[0], candidate.key).not.toBeNull()
+    it("refuses a unit that is not recorded in both", () => {
+        expect(guard(entry("a"), entry("b", { parameters: { A: 1e10, n: 1, Ea_kj_mol: 40 } }))?.name).toBe("unit of A")
     })
 })
 
-describe("program label", () => {
-    it("says energy calculation only when every record cites its energy calculation", () => {
-        const cited = { provenance: { primary_software: gaussian, ts_sp_calculation_ref: "calc_1" } }
-        expect(programLabel(groupsOf(entry("a", cited), entry("b", cited))[0])).toBe("Program of the energy calculation")
-        expect(programLabel(groupsOf(entry("a", cited), entry("b"))[0])).toBe("Program of the source calculation")
-        expect(programLabel(groupsOf(entry("a"))[0])).toBe("Program of the source calculation")
+describe("comparisons against a reference", () => {
+    const setup = (...entries: ReactionKineticsEntry[]) => {
+        const columns = columnsOf(...entries)
+        const rows = reactionRows(columns, labels)
+        const guards = columns.map((column, index) => (index === 0 ? null : kineticsGuard(columns[0], column, labels)))
+        return { columns, rows, guards, grid: kineticsComparisons(rows, columns, 0, guards) }
+    }
+    const at = (state: ReturnType<typeof setup>, key: string) => state.grid[state.rows.findIndex((candidate) => candidate.key === key)]
+    const params = (A: number, n: number, Ea: number, units = "cm3_mol_s") => ({ parameters: { A, A_units: units, n, Ea_kj_mol: Ea } })
+
+    it("forms a ratio for A and for k, and a difference for n and Ea", () => {
+        const state = setup(entry("a", params(1e10, 1, 40)), entry("b", params(3e10, 1.5, 42.5)))
+        expect(at(state, "a")[1]).toMatchObject({ ratio: true, text: "3" })
+        expect(at(state, "n")[1]).toMatchObject({ sign: "+", text: "0.5", full: "0.5" })
+        expect(at(state, "ea")[1]).toMatchObject({ sign: "+", text: "2.50" })
+        const expected = (arrheniusTermK(3e10, 1.5, 42.5, 500) / arrheniusTermK(1e10, 1, 40, 500))
+        const k = at(state, "k-500")[1]
+        expect(k?.ratio).toBe(true)
+        expect(Number(k?.full)).toBeCloseTo(expected, 9)
+    })
+
+    it("forms nothing for the reference itself, nor for a setting", () => {
+        const state = setup(entry("a"), entry("b", { tunneling_model: "eckart" }))
+        for (const [index, candidate] of state.rows.entries()) {
+            expect(state.grid[index][0], candidate.key).toBeNull()
+            if (!["a", "n", "ea"].includes(candidate.key) && !candidate.key.startsWith("k-")) expect(state.grid[index][1], candidate.key).toBeNull()
+        }
+    })
+
+    it("has no comparison anywhere without a reference", () => {
+        const columns = columnsOf(entry("a"), entry("b"))
+        const rows = reactionRows(columns, labels)
+        expect(kineticsComparisons(rows, columns, null, [null, null]).flat().every((cell) => cell === null)).toBe(true)
+    })
+
+    it("takes the other record's A into the reference's unit before the ratio, and the same for k", () => {
+        const state = setup(entry("a", params(1e10, 1, 40)), entry("b", params(1e10, 1, 40, "m3_mol_s")))
+        expect(at(state, "a")[1]).toMatchObject({ ratio: true, text: "1.00", exponent: "6" })
+        expect(Number(at(state, "a")[1]?.full)).toBeCloseTo(1e6, 3)
+        expect(Number(at(state, "k-500")[1]?.full)).toBeCloseTo(1e6, 3)
+    })
+
+    it("forms nothing for a record the guard rules out, in any row", () => {
+        const state = setup(entry("a"), entry("b", { rate_orientation: mirrored }))
+        expect(state.guards[1]?.because).toBe("rates of opposite directions")
+        expect(state.grid.map((cells) => cells[1]).every((cell) => cell === null)).toBe(true)
+    })
+
+    it("forms nothing where either side states no number, and no ratio for a PLOG record", () => {
+        const plog = entry("p", { model_kind: "plog", parameters: {} })
+        const state = setup(entry("a"), entry("b"), plog)
+        expect(at(state, "a")[2]).toBeNull()
+        expect(at(state, "k-500")[2]).toBeNull()
+        expect(at(state, "k-500")[1]).not.toBeNull()
+        expect(state.rows.find((candidate) => candidate.key === "k-500")?.cells[2]).toEqual({ kind: "absent", words: NEEDS_PRESSURE })
+    })
+
+    it("has no per-row delta and no 'No difference' wording in any row", () => {
+        for (const candidate of reactionRows(columnsOf(entry("a"), entry("b")), labels)) {
+            expect(candidate).not.toHaveProperty("deltas")
+            expect(JSON.stringify(candidate)).not.toMatch(/No difference/)
+        }
+    })
+
+    it("carries the stored k in each k cell, so a ratio and a chart read the same number", () => {
+        const cell = row(columnsOf(entry("a"), entry("b")), "k-500")?.cells[0]
+        expect(cell?.kind === "value" && cell.value.raw).toBe(arrheniusTermK(1e10, 1, 40, 500))
+    })
+})
+
+describe("the columns as the compare shell names them", () => {
+    it("takes a catalogue spelling of the level, the record's status and a link to its own page", () => {
+        const [column] = kineticsCompareColumns([entry("a", {}, { energy: { ...lotA, method_name: "ωB97X-D", basis_name: "def2-TZVP" } })], speciesOf)
+        expect(column.method.roles.find((role) => role.role === "energy")?.level).toMatchObject({ method_name: "ωB97X-D" })
+        expect(column.review).toBe("not_reviewed")
+        expect(column.to).toBe("/reaction-entries/rxe_one#kinetics-a")
+        expect(column.key).toBe("kinetics-a")
+    })
+
+    it("says the deposit date is not sent when the record has no created_at, and the date when it has", () => {
+        const [bare, dated] = kineticsCompareColumns([entry("a"), entry("b", { created_at: "2026-07-29T08:26:29" })], speciesOf)
+        const cells = kineticsProvenanceRows([bare, dated], labels).find((candidate) => candidate.key === "deposited")?.cells
+        expect(cells?.map((cell) => cell.text)).toEqual(["not sent by the archive", "2026-07-29"])
+    })
+
+    it("lists what differs between records: model kind, tunnelling, pressure, range, and flags only the rows that do", () => {
+        const columns = kineticsCompareColumns([entry("a", { tunneling_model: "wigner" }), entry("b", { tunneling_model: "eckart", temperature_coverage: { record_min_k: 300, record_max_k: 1000 } })], speciesOf)
+        const rows = kineticsProvenanceRows(columns, labels)
+        const differs = rows.filter((candidate) => candidate.differs).map((candidate) => candidate.key)
+        expect(differs).toContain("tunnelling")
+        expect(differs).toContain("range")
+        expect(differs).not.toContain("model")
+        expect(rows.find((candidate) => candidate.key === "range")?.cells.map((cell) => cell.text)).toEqual(["300–2000 K", "300–1000 K"])
     })
 })
 
@@ -217,12 +273,12 @@ describe("rows", () => {
         ["unknown", { value: 3, convention: "unknown" }, "whether k includes reaction-path degeneracy g = 3 is not stated"],
         ["absent", null, undefined],
     ])("notes degeneracy in the k cell: %s", (_name, degeneracy, note) => {
-        const cell = row(groupsOf(entry("a", { reaction_path_degeneracy: degeneracy }), entry("b")), "k-500")?.cells[0]
+        const cell = row(columnsOf(entry("a", { reaction_path_degeneracy: degeneracy }), entry("b")), "k-500")?.cells[0]
         expect(cell?.kind === "value" ? cell.note : "absent").toBe(note)
     })
 
     it("writes what each rate consumes and produces with a one-way arrow, and says reversibility only in its own row", () => {
-        const groups = groupsOf(
+        const groups = columnsOf(
             entry("a", { reversible: true }),
             entry("b", { rate_orientation: mirrored, reversible: false }),
             entry("c", { direction: "reverse", rate_orientation: { ...mirrored, basis: "entry_reversed", reaction_entry_ref: "rxe_one" } }),
@@ -236,17 +292,17 @@ describe("rows", () => {
 
     it("has a rate-treatment row only when a record has no saddle point, and says nothing for the others", () => {
         const treated = { method: "phase_space_theory", potential_exponent: 6, path_points: [] }
-        const groups = groupsOf(entry("a"), entry("b", { barrierless: treated }))
+        const groups = columnsOf(entry("a"), entry("b", { barrierless: treated }))
         expect(row(groups, "rate-treatment")?.cells).toEqual([
             { kind: "absent", words: "No barrierless treatment stated" },
             { kind: "value", value: { label: "Rate treatment", kind: "text", value: "Barrierless: phase space theory, V(r) = −C/rⁿ with n = 6", unit: null } },
         ])
         expect(row(groups, "rate-treatment")?.wrap).toBe(true)
-        expect(row(groupsOf(entry("a"), entry("c")), "rate-treatment")).toBeUndefined()
+        expect(row(columnsOf(entry("a"), entry("c")), "rate-treatment")).toBeUndefined()
     })
 
     it("states the rate, pressure context and degeneracy, with the absence said when not stated", () => {
-        const groups = groupsOf(entry("a", { direction: null, rate_orientation: notStated, pressure_context: "high_p_limit", reaction_path_degeneracy: { value: 2, convention: "not_applied" } }))
+        const groups = columnsOf(entry("a", { direction: null, rate_orientation: notStated, pressure_context: "high_p_limit", reaction_path_degeneracy: { value: 2, convention: "not_applied" } }))
         expect(row(groups, "rate-of")?.cells[0]).toEqual({ kind: "absent", words: "Direction not stated" })
         expect(row(groups, "reversible")?.cells[0]).toEqual({ kind: "absent", words: "Not stated" })
         expect(row(groups, "pressure-context")?.cells[0]).toMatchObject({ kind: "value", value: { value: "High-pressure limit" } })
@@ -255,9 +311,9 @@ describe("rows", () => {
     })
 
     it("says the k excludes degeneracy where it is not applied, without changing the number", () => {
-        const plain = row(groupsOf(entry("a"), entry("b")), "k-500")?.cells[0]
+        const plain = row(columnsOf(entry("a"), entry("b")), "k-500")?.cells[0]
         const [first, second] = [entry("a", { reaction_path_degeneracy: { value: 3, convention: "not_applied" } }), entry("b")]
-        const cell = row(groupsOf(first, second), "k-500")?.cells[0]
+        const cell = row(columnsOf(first, second), "k-500")?.cells[0]
         expect(cell).toMatchObject({ kind: "value", note: "k excludes reaction-path degeneracy g = 3" })
         expect(cell?.kind === "value" && cell.value.value).toBe(plain?.kind === "value" ? plain.value.value : "")
     })
@@ -265,7 +321,7 @@ describe("rows", () => {
     it("words the parameters of multi-term and pressure-dependent records, never Not recorded", () => {
         const multi = entry("m", { model_kind: "multi_arrhenius", parameters: {}, multi_arrhenius: [{ entry_index: 0, A: 1e9, n: 0, Ea_kj_mol: 5, A_units: "cm3_mol_s" }] })
         const plog = entry("p", { model_kind: "plog", parameters: {} })
-        const groups = groupsOf(multi, plog)
+        const groups = columnsOf(multi, plog)
         for (const key of ["a", "n", "ea"]) {
             expect(row(groups, key)?.cells[0]).toEqual({ kind: "absent", words: PER_TERM })
             expect(row(groups, key)?.cells[1]).toEqual({ kind: "absent", words: PER_PRESSURE })
@@ -273,16 +329,16 @@ describe("rows", () => {
     })
 
     it("gives no k for pressure-dependent records, and says it needs a pressure", () => {
-        const rows = reactionRows(groupsOf(entry("a"), entry("b"), entry("p", { model_kind: "plog", parameters: {} })))
+        const rows = reactionRows(columnsOf(entry("a"), entry("b"), entry("p", { model_kind: "plog", parameters: {} })))
         expect(rows.find((candidate) => candidate.key === "k-500")?.cells[2]).toEqual({ kind: "absent", words: NEEDS_PRESSURE })
     })
 
     it("offers a temperature only where two or more records have it inside their range", () => {
         const narrow = { temperature_coverage: { record_min_k: 300, record_max_k: 400 } }
-        const one = reactionRows(groupsOf(entry("a"), entry("b", narrow))).map((candidate) => candidate.key)
+        const one = reactionRows(columnsOf(entry("a"), entry("b", narrow))).map((candidate) => candidate.key)
         expect(one).toContain("k-300")
         expect(one).not.toContain("k-500")
-        const two = reactionRows(groupsOf(entry("a"), entry("b", { temperature_coverage: { record_min_k: 450, record_max_k: 600 } }))).map((candidate) => candidate.key)
+        const two = reactionRows(columnsOf(entry("a"), entry("b", { temperature_coverage: { record_min_k: 450, record_max_k: 600 } }))).map((candidate) => candidate.key)
         expect(two).toContain("k-500")
         expect(two).not.toContain("k-300")
     })

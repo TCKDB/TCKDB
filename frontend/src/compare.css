@@ -1,8 +1,6 @@
 /* Comparing records: the tray that leads to the compare page, the records picked, the table that lines them up, the
    differences read against a reference and the rows that explain them. Tokens only. */
 
-.compare-record a:focus-visible,
-.compare-group a:focus-visible,
 .compare-strip-link:focus-visible,
 .compare-link-button:focus-visible,
 .compare-kind-button:focus-visible,
@@ -71,84 +69,9 @@ html:has(.compare-tray) {
     cursor: pointer;
 }
 
-.compare-table {
-    min-width: 36rem;
-}
-
-.compare-table th.compare-record {
-    min-width: 12rem;
-    max-width: 18rem;
-    font-weight: 400;
-    overflow-wrap: anywhere;
-}
-
-.compare-table th.compare-group {
-    font-weight: 600;
-    overflow-wrap: anywhere;
-    border-left: 3px solid var(--control-border);
-}
-
-.compare-table td.compare-corner {
-    color: var(--ink-2);
-}
-
-.compare-table .compare-group-start {
-    border-left: 3px solid var(--control-border);
-}
-
 .compare-cell-note {
     display: block;
     color: var(--ink-2);
-}
-
-.compare-table .compare-delta {
-    border-left: 1px solid var(--control-border);
-}
-
-.compare-table tbody th[scope="row"] {
-    min-width: 11rem;
-    background: var(--surface);
-}
-
-.compare-row-unit {
-    display: none;
-    font-weight: 400;
-    color: var(--ink-2);
-}
-
-.compare-head {
-    display: grid;
-    gap: var(--s-1);
-}
-
-.compare-head-key {
-    color: var(--ink);
-    font-weight: 600;
-}
-
-.compare-head-direction {
-    color: var(--ink);
-    font-weight: 600;
-}
-
-.compare-head a {
-    color: var(--accent);
-    text-decoration: underline;
-    text-decoration-color: var(--accent-underline);
-    text-underline-offset: .15em;
-}
-
-/* Positioned so the off-screen text stays inside the scroll box instead of widening the page. */
-.compare-cell {
-    position: relative;
-    white-space: nowrap;
-}
-
-/* A cell that holds a sentence: it wraps within a readable width instead of widening the table. */
-.compare-cell.compare-cell-wrap {
-    white-space: normal;
-    min-width: 16ch;
-    max-width: 30ch;
 }
 
 .compare-differs {
@@ -546,31 +469,7 @@ html:has(.compare-tray) {
 }
 
 @media (max-width: 40rem) {
-    /* The first column stays in view while the records scroll past it; its unit sits under the label. */
-    .compare-table tbody th[scope="row"] {
-        position: sticky;
-        left: 0;
-        z-index: 1;
-        min-width: 0;
-        width: 8rem;
-        max-width: 8rem;
-    }
-
-    .compare-table thead tr > :first-child {
-        position: sticky;
-        left: 0;
-        z-index: 1;
-    }
-
-    .compare-row-unit {
-        display: block;
-    }
-
-    .compare-unit-col {
-        display: none;
-    }
-
-    .compare-aligned th,
+        .compare-aligned th,
     .compare-aligned td {
         padding: var(--s-2);
     }

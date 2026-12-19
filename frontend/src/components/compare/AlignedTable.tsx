@@ -80,7 +80,7 @@ export function AlignedTable({ columns, rows, grid, guards, reference, label, fo
                 <ul className="compare-guards">
                     {guards.flatMap((reason, index) => (reason ? [(
                         <li key={columns[index].letter}>
-                            {columns[index].letter} ({reason.other}) and {columns[resolvedReference].letter}, the reference ({reason.reference}): different {reason.name}; no {formed} are formed for {columns[index].letter}.
+                            {columns[index].letter} ({reason.other}) and {columns[resolvedReference].letter}, the reference ({reason.reference}): {reason.because ?? `different ${reason.name}`}; no {formed} are formed for {columns[index].letter}.
                         </li>
                     )] : []))}
                 </ul>

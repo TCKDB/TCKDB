@@ -27,7 +27,7 @@ import { numbersOrderSentence } from "../domain/entryNumbers"
 import { versionRowName } from "../domain/entryVersions"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { lettered } from "../domain/compareModel"
-import { compareColumns, guardsFor, provenanceRows, speciesComparison, speciesSubjects, type CompareColumn } from "../domain/speciesCompare"
+import { compareColumns, guardsFor, guardWords, provenanceRows, speciesComparison, speciesSubjects, type CompareColumn } from "../domain/speciesCompare"
 import { THERMO_QUANTITY_WORDS, type ThermoQuantity } from "../domain/thermoCpSeries"
 import { speciesValueRows, valueRecordLinks, type SpeciesValueRow } from "../domain/speciesValues"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
@@ -170,7 +170,7 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
         const referenceIndex = reference === null ? -1 : selected.findIndex((entry) => entry.letter === reference)
         const reasons = guardsFor(selected.map((entry) => entry.column), referenceIndex < 0 ? null : referenceIndex)
         const blocked: Record<string, string> = {}
-        reasons.forEach((reason, index) => { if (reason) blocked[curveRecords[index].thermo_ref] = `different ${reason.name} (${reason.other} against ${reason.reference})` })
+        reasons.forEach((reason, index) => { if (reason) blocked[curveRecords[index].thermo_ref] = guardWords(reason) })
         return {
             letters: selected.map((entry, index) => ({ ref: curveRecords[index].thermo_ref, letter: entry.letter })),
             reference: referenceIndex < 0 ? null : curveRecords[referenceIndex].thermo_ref,
