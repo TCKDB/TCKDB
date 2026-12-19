@@ -1867,7 +1867,7 @@ def _compute_availability(
         calc_counts[entry_id] = count
 
     # The levels follow the list each entry's own page opens on, which is narrower than the counts: it also leaves out
-    # what the default status filter and the withdrawal rule hide.
+    # what the default status filter hides. The withdrawal rule is already in the floor these ids come from.
     thermo_listed = listed_record_ids(session, SubmissionRecordType.thermo, thermo_by_entry)
     statmech_listed = listed_record_ids(session, SubmissionRecordType.statmech, statmech_by_entry)
     thermo_lots = thermo_energy_lot_ids(session, {i for ids in thermo_listed.values() for i in ids})

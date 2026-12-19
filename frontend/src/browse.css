@@ -132,14 +132,17 @@
     overflow-wrap: anywhere;
 }
 
-/* One level stays whole on a line; the line breaks between levels. A single level longer than the row still breaks. */
+/* One level moves to the next line whole when it does not fit; a level wider than the line breaks inside it. */
 .browse-entry-level {
-    white-space: nowrap;
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 
-/* After the counts, a dot sets the levels apart: "2 thermo · 1 statmech · energy ...", not "statmech energy ...". */
-.browse-entry-records + .browse-entry-levels::before {
-    content: "· ";
+/* A dot after the counts sets the levels apart ("2 thermo · 1 statmech · energy ..."). It ends the counts, so when the
+   levels wrap to their own line the dot stays at the end of the first line instead of opening the second. */
+.browse-entry-records:has(+ .browse-entry-levels)::after {
+    content: " ·";
 }
 
 .browse-filter-note {

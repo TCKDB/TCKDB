@@ -34,7 +34,6 @@ from app.services.scientific_read.common import (
     ids_withheld_as_evidence,
     shown_in_list,
     visible_statuses,
-    without_withdrawn,
 )
 from app.services.scientific_read.composite_binding import composite_scheme_summaries
 from app.services.scientific_read.kinetics import _resolve_ts_opt_via_dependency
@@ -216,19 +215,19 @@ def kinetics_energy_lot_ids(session: Session, kinetics_ids: Collection[int]) -> 
 def listed_record_ids(
     session: Session, record_type: SubmissionRecordType, ids_by_owner: Mapping[_Owner, list[int]]
 ) -> dict[_Owner, list[int]]:
-    """``ids_by_owner`` without the records the owner's own default list leaves out.
+    """``ids_by_owner`` without the records the owner's own default list leaves out by status.
 
-    The counts on a browse row follow the read profile's floor only. The levels follow the list the owner's page opens
-    on: a record whose status the default list hides (rejected, deprecated), one a withdrawn required source removes,
-    and one the reference-tier wall moves to the reference list name no level. Two statements for all owners.
+    ``ids_by_owner`` must already be under the read profile's floor (``review_floor_predicate``), which removes a record
+    with a withdrawn required source and a reference-tier record. The counts on a browse row stop there; the levels
+    also follow the default status filter of the list the owner's page opens on, so a rejected or deprecated record
+    names no level. One statement for all owners.
     """
     every = sorted({i for ids in ids_by_owner.values() for i in ids})
     if not every:
         return {owner: [] for owner in ids_by_owner}
     badges = fetch_review_badges(session, record_type=record_type, record_ids=every)
     visible = visible_statuses(min_review_status=None, include_rejected=False, include_deprecated=False)
-    shown = [i for i in every if shown_in_list(badges[i], visible, record_type)]
-    listed = set(without_withdrawn(session, record_type, shown))
+    listed = {i for i in every if shown_in_list(badges[i], visible, record_type)}
     return {owner: [i for i in ids if i in listed] for owner, ids in ids_by_owner.items()}
 
 
