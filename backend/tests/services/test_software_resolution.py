@@ -180,7 +180,9 @@ def test_trailing_version_strip_is_fast_on_long_runs(name: str) -> None:
 
     started = time.perf_counter()
     _strip_trailing_version(name)
-    assert time.perf_counter() - started < 0.5
+    # Catches a blow-up, not runner load: the linear code takes about 0.02 s on these inputs, and the regex it replaced
+    # takes about 4 s on only a tenth of the first one (it is quadratic: hundreds of seconds at this size).
+    assert time.perf_counter() - started < 2.0
 
 
 def test_case_variants_of_an_unaliased_name_resolve_to_one_software(db_conn) -> None:

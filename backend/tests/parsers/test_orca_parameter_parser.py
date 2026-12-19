@@ -196,9 +196,15 @@ class TestBlockSectionParsing:
         assert p["raw_value"] == "500"
         assert p["canonical_key"] == "scf.max_cycles"
 
-    def test_comments_stripped(self, input_lines):
-        """Inline comments (# ...) should not appear in parameter values."""
-        params = _parse_block_sections(input_lines)
+    def test_comments_stripped(self):
+        """Inline comments (# ...) never reach a parameter value, in a block body or on a single-line block."""
+        params = _parse_block_sections(
+            ["%scf", " MaxIter 500 # comment", "end", "%maxcore 4096 # x"]
+        )
+        max_iter = _find_param(params, "MaxIter", section="scf")
+        maxcore = _find_param(params, "maxcore")
+        assert max_iter is not None and max_iter["raw_value"] == "500"
+        assert maxcore is not None and maxcore["raw_value"] == "4096"
         for p in params:
             assert "#" not in p["raw_value"]
 
@@ -397,6 +403,14 @@ class TestRawInputArtifact:
         # Atom symbols would only show up if the coord block leaked.
         assert "C" not in raw_keys
         assert "H" not in raw_keys
+
+    def test_coordinate_block_inside_an_open_block_is_ignored(self):
+        # A coordinate block met while a % block is still open would otherwise be read as that block's body.
+        lines = ["%scf", " MaxIter 500", "* xyz 0 1", "C 0 0 0", "*", "end"]
+        keys = [p["raw_key"] for p in _parse_block_sections(lines)]
+        assert keys == ["MaxIter"]
+        result = parse_orca_log(text="\n".join(lines) + "\n")
+        assert [p["raw_key"] for p in result["parameters"]] == ["MaxIter"]
 
     def test_charge_multiplicity_from_raw_input(self):
         # Charge/mult still readable from the raw `* xyz 0 3` header.

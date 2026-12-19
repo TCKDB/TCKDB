@@ -255,7 +255,11 @@ def test_markup_removal_does_not_hide_a_different_title(monkeypatch, fetched, su
     assert len(_title_warnings(monkeypatch, fetched, supplied)) == 1
 
 
-@pytest.mark.parametrize("title", ["<a" * 50_000, "<a " * 50_000, "<" + "a" * 50_000, "</" * 50_000])
+@pytest.mark.parametrize(
+    "title",
+    ["<a" * 200_000, "<a " * 200_000, "<" + "a" * 200_000, "</" * 200_000],
+    ids=["open-tag-runs", "spaced-open-tags", "one-long-tag", "close-tag-runs"],
+)
 def test_a_title_made_of_unclosed_tags_is_compared_in_linear_time(title) -> None:
     import time
 
@@ -263,7 +267,8 @@ def test_a_title_made_of_unclosed_tags_is_compared_in_linear_time(title) -> None
 
     started = time.perf_counter()
     _title_comparison_key(title)
-    assert time.perf_counter() - started < 0.5
+    # Catches a blow-up, not runner load: linear code takes milliseconds here, a quadratic regex takes tens of seconds.
+    assert time.perf_counter() - started < 2.0
 
 
 def test_no_doi_or_isbn_carries_no_mismatch_warning() -> None:
@@ -534,11 +539,11 @@ def test_title_normalisation_keeps_interior_punctuation_and_drops_only_the_tail(
 @pytest.mark.parametrize(
     "title",
     [
-        "a" + "\t" * 50_000 + "b",
-        "a" + " " * 50_000 + "b",
-        "a" + "\t" * 50_000,
-        "a" + ". " * 50_000,
-        "a" + "\u00a0" * 50_000 + "b",
+        "a" + "\t" * 200_000 + "b",
+        "a" + " " * 200_000 + "b",
+        "a" + "\t" * 200_000,
+        "a" + ". " * 200_000,
+        "a" + "\u00a0" * 200_000 + "b",
     ],
     ids=["tabs-between", "spaces-between", "trailing-tabs", "trailing-punctuation", "nbsp-between"],
 )
@@ -549,7 +554,8 @@ def test_title_normalisation_is_fast_on_long_runs(title: str) -> None:
 
     started = time.perf_counter()
     _normalize_title_for_comparison(title)
-    assert time.perf_counter() - started < 0.5
+    # Catches a blow-up, not runner load: linear code takes milliseconds here, a quadratic regex takes tens of seconds.
+    assert time.perf_counter() - started < 2.0
 
 
 @pytest.mark.parametrize(

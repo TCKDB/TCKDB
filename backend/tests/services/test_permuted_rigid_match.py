@@ -326,12 +326,10 @@ def test_the_search_is_capped_not_exhaustive_on_a_large_chiral_symmetric_cluster
     """198 equivalent atoms (396 fits to exhaust, 256 allowed) and a mirror image that every distance agrees with: the cost is bounded, and says so."""
     first = _round(_twisted_prism(99, 0.2))
     mirrored = _moved_and_permuted(_twisted_prism(99, 0.2, mirror=True), seed=1)
-    started = time.perf_counter()
     found = _search(first, mirrored)
-    elapsed = time.perf_counter() - started
     assert found.outcome == "capped", found
+    # The cost is the number of rigid fits, counted, not seconds.
     assert found.fits <= prm.MAX_FITS_PER_PAIR
-    assert elapsed < 5.0, f"the capped search took {elapsed:.1f} s"
 
 
 def test_a_capped_search_is_not_a_match(monkeypatch):
@@ -587,8 +585,6 @@ def test_pairs_already_in_one_structure_are_not_compared_again(monkeypatch):
 
 def test_the_work_budget_caps_pairs_that_pass_the_gate(monkeypatch):
     """Copies that all pass the gate (relabelled duplicates of one 200-atom geometry) still stop at the budget."""
-    from app.services import calculation_levels as levels
-
     base = _random_atoms(np.random.default_rng(1), 200)
     geometries = []
     for g in range(30):
@@ -596,8 +592,9 @@ def test_the_work_budget_caps_pairs_that_pass_the_gate(monkeypatch):
         random.Random(g).shuffle(order)
         geometries.append(_fake_geometry(g, [base[i] for i in order]))
     monkeypatch.setattr(prm, "MAX_WORK_PER_RECORD", 3 * 200**3)
-    started = time.perf_counter()
-    roots = levels._merge_rigidly_equal_geometries(geometries)
-    elapsed = time.perf_counter() - started
-    assert len(set(roots.values())) > 1, "the budget ran out before every copy was joined: capped pairs are different"
-    assert elapsed < 5.0
+    costs = _merge_costs(monkeypatch, geometries)
+    assert len(set(costs.roots.values())) > 1, "the budget ran out before every copy was joined: capped pairs are different"
+    # Counted in operations, so it does not move with the load on the machine: work was spent and no pair is compared
+    # twice. The budget itself clamps at zero, so "work within the budget" holds by construction and is not asserted.
+    assert costs.work > 0, costs
+    assert costs.comparisons <= 30 * 29 // 2, costs

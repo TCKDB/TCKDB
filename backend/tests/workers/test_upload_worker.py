@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -343,14 +344,17 @@ def test_processing_job_receives_periodic_heartbeat(worker_db, monkeypatch):
     """A slow handler renews its lease from a second worker-session."""
     original = upload_worker._heartbeat_job
     heartbeats: list[str] = []
+    beat = threading.Event()
     monkeypatch.setattr(upload_worker, "_HEARTBEAT_INTERVAL", 0.01)
 
     def recording_heartbeat(session, job):
         heartbeats.append(job.id)
         original(session, job)
+        beat.set()
 
     def slow_handler(session, job, review_policy=None):
-        time.sleep(0.04)
+        # Stay "slow" until a heartbeat has really been sent, however long that takes on a busy machine.
+        assert beat.wait(timeout=10), "no heartbeat was sent while the handler ran"
         return {"id": 8}
 
     monkeypatch.setattr(upload_worker, "_heartbeat_job", recording_heartbeat)

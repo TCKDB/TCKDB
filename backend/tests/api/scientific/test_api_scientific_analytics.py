@@ -656,9 +656,19 @@ def test_approved_records_sort_ahead_of_unreviewed(
     assert _refs(body, "thermo_ref")[0] == thermo_corpus["hot"].public_ref
 
 
-@pytest.mark.parametrize("path", ALL_ENDPOINTS)
-def test_internal_ids_are_hidden_by_default(client, path):
+@pytest.mark.parametrize(
+    ("path", "corpus"),
+    [
+        (KINETICS, "kinetics_corpus"),
+        (THERMO, "thermo_corpus"),
+        (STATMECH, "statmech_corpus"),
+        (CALCULATIONS, "calculation_corpus"),
+    ],
+)
+def test_internal_ids_are_hidden_by_default(client, request, path, corpus):
+    request.getfixturevalue(corpus)  # seed records: with none, the loop below checks nothing
     body = client.get(path).json()
+    assert body["records"], f"{path} returned no records, so no record was checked for internal ids"
     for record in body["records"]:
         assert not any(key.endswith("_id") for key in record), record
 

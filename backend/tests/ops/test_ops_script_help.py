@@ -56,15 +56,22 @@ def test_every_ops_shell_script_is_covered():
     assert {s.name for s in SCRIPTS} >= HEADER_USAGE | {"tckdb_storage_hostfw.sh"}
 
 
+#: Scripts that refuse an unknown flag where they meet it, before they read ``--help``: (exit code, stderr fragments).
+REFUSES_UNKNOWN_FLAG_FIRST = {
+    "tckdb_make_env.sh": (2, ("unknown argument '--bogus'", "run with --help")),
+    "tckdb_storage_hostfw.sh": (1, ("unknown argument: --bogus",)),
+}
+
+
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: p.name)
 @pytest.mark.parametrize("args", [["--help"], ["-h"], ["--bogus", "--help"]], ids=["long", "short", "after"])
 def test_help_prints_usage_and_does_nothing_else(script, args, sandbox):
-    if script.name == "tckdb_deploy.sh" and args[0] == "--bogus":
-        args = ["sha-0000000", "--help"]
-    elif args[0] == "--bogus":
-        # These scripts refuse an unknown flag at the point they meet it.
-        if script.name in {"tckdb_make_env.sh", "tckdb_storage_hostfw.sh"}:
-            pytest.skip("unknown flags before --help keep their usage-error behaviour")
+    refusal = None
+    if args[0] == "--bogus":
+        if script.name == "tckdb_deploy.sh":
+            args = ["sha-0000000", "--help"]
+        else:
+            refusal = REFUSES_UNKNOWN_FLAG_FIRST.get(script.name)
     env, marker, home, work = sandbox
     proc = subprocess.run(
         ["bash", str(script), *args],
@@ -74,10 +81,17 @@ def test_help_prints_usage_and_does_nothing_else(script, args, sandbox):
         text=True,
         timeout=30,
     )
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stderr == ""
-    assert script.name in proc.stdout
-    assert not proc.stdout.lstrip().startswith("#")
+    if refusal is not None:
+        returncode, fragments = refusal
+        assert proc.returncode == returncode, proc.stderr
+        for fragment in fragments:
+            assert fragment in proc.stderr
+        assert proc.stdout == ""
+    else:
+        assert proc.returncode == 0, proc.stderr
+        assert proc.stderr == ""
+        assert script.name in proc.stdout
+        assert not proc.stdout.lstrip().startswith("#")
     assert not marker.exists(), marker.read_text()
     assert list(home.iterdir()) == []
     assert list(work.iterdir()) == []

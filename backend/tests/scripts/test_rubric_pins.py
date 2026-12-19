@@ -37,8 +37,15 @@ GENERATOR = REPO_ROOT / "backend" / "scripts" / "generate_rubric_pins.py"
 REPRODUCIBILITY_NAMES = {"tckdb_reproducibility", "tckdb_reproducibility_ts_statmech"}
 
 
-def test_pins_match_the_code() -> None:
-    problems = rubric_pins.diagnose(rubric_pins.current_fingerprints(), rubric_pins.load_pins())
+@pytest.fixture(scope="session")
+def baseline_fingerprints() -> dict[str, tuple[int, str]]:
+    """The fingerprints of the code as committed, computed once. Only for a value taken with nothing patched: a
+    fingerprint taken under ``monkeypatch`` (an ``after``) must be recomputed."""
+    return rubric_pins.current_fingerprints()
+
+
+def test_pins_match_the_code(baseline_fingerprints) -> None:
+    problems = rubric_pins.diagnose(baseline_fingerprints, rubric_pins.load_pins())
     assert not problems, "\n".join(
         ["A rubric's checks or version disagree with backend/app/services/trust/rubric_pins.json:", *problems]
     )
@@ -165,11 +172,11 @@ def test_a_runner_with_no_in_scope_code_fingerprints_without_error(monkeypatch) 
     rubric_pins.rubric_fingerprint(rubric)
 
 
-def test_a_threshold_in_a_helper_of_a_real_rubric_moves_its_fingerprint(monkeypatch) -> None:
+def test_a_threshold_in_a_helper_of_a_real_rubric_moves_its_fingerprint(monkeypatch, baseline_fingerprints) -> None:
     """The real rubrics read module constants: change one and the rubric that reaches it moves."""
     from app.services.trust import rubrics
 
-    before = rubric_pins.current_fingerprints()
+    before = baseline_fingerprints
     monkeypatch.setattr(rubrics, "_TYPES_REQUIRING_GEOMETRY_VALIDATION", frozenset())
     after = rubric_pins.current_fingerprints()
     moved = {name for name in before if before[name] != after[name]}
@@ -199,8 +206,8 @@ def test_a_rubric_that_drops_its_checks_is_told_so_not_called_unregistered(monke
     assert len(problems) == 1 and "declares no checks" in problems[0] and "unregistered" not in problems[0]
 
 
-def test_the_generator_refuses_to_re_pin_an_unbumped_change() -> None:
-    fingerprints = rubric_pins.current_fingerprints()
+def test_the_generator_refuses_to_re_pin_an_unbumped_change(baseline_fingerprints) -> None:
+    fingerprints = baseline_fingerprints
     name = next(iter(fingerprints))
     committed = {n: {str(v): fp} for n, (v, fp) in fingerprints.items()}
     committed[name] = {str(fingerprints[name][0]): "0" * 64}
@@ -294,6 +301,18 @@ def _differs_or_refused(tmp_path, monkeypatch, template: str, extra: dict[str, s
     assert outcomes[0] != outcomes[1], "a change to what the check decides left the fingerprint unchanged"
 
 
+def _differs(tmp_path, monkeypatch, template: str, extra: dict[str, str] | None = None) -> None:
+    """The slip (threshold 5 -> 6) must change the fingerprint. A refusal is a failure here, not an acceptable outcome:
+    for these inputs the walk can and must read what it is given."""
+    outcomes = []
+    for threshold in (5, 6):
+        sources = {"app._pinmod": template.replace("{T}", str(threshold))}
+        for name, text in (extra or {}).items():
+            sources[name] = text.replace("{T}", str(threshold))
+        outcomes.append(_fingerprint(tmp_path, monkeypatch, sources))  # Unfingerprintable propagates as a failure
+    assert outcomes[0] != outcomes[1], "a change to what the check decides left the fingerprint unchanged"
+
+
 _PATTERNS = {
     "dispatch_dict": """
         def _small(x): return x < {T}
@@ -383,7 +402,7 @@ def test_getattr_with_a_computed_name_is_refused(tmp_path, monkeypatch) -> None:
 
 
 def test_getattr_with_a_literal_name_is_fine(tmp_path, monkeypatch) -> None:
-    _differs_or_refused(tmp_path, monkeypatch, "def runner(record): return getattr(record, 'value') > {T}\n")
+    _differs(tmp_path, monkeypatch, "def runner(record): return getattr(record, 'value') > {T}\n")
 
 
 @pytest.mark.parametrize(
@@ -450,11 +469,11 @@ def _recompiled(module_name: str, function_name: str, old: str, new: str):
     return namespace[function_name]
 
 
-def test_a_rule_change_in_the_reproducibility_grading_moves_its_fingerprint(monkeypatch) -> None:
+def test_a_rule_change_in_the_reproducibility_grading_moves_its_fingerprint(monkeypatch, baseline_fingerprints) -> None:
     """``elif not level_passed(auditable)`` -> ``elif False`` must not be reported as up to date."""
     from app.services import reproducibility_rubric as module
 
-    before = rubric_pins.current_fingerprints()["tckdb_reproducibility"]
+    before = baseline_fingerprints["tckdb_reproducibility"]
     changed = _recompiled(
         "app.services.reproducibility_rubric",
         "evaluate_reproducibility",
@@ -462,9 +481,10 @@ def test_a_rule_change_in_the_reproducibility_grading_moves_its_fingerprint(monk
         "elif False:",
     )
     monkeypatch.setattr(module, "evaluate_reproducibility", changed)
-    after = rubric_pins.current_fingerprints()["tckdb_reproducibility"]
+    after_all = rubric_pins.current_fingerprints()
+    after = after_all["tckdb_reproducibility"]
     assert before[0] == after[0] and before[1] != after[1]
-    problems = rubric_pins.diagnose(rubric_pins.current_fingerprints(), rubric_pins.load_pins())
+    problems = rubric_pins.diagnose(after_all, rubric_pins.load_pins())
     assert any("tckdb_reproducibility" in p and "Bump the rubric's version" in p for p in problems)
 
 
@@ -476,10 +496,12 @@ def test_every_computed_getattr_site_is_declared() -> None:
 # --- imports inside a function body, enum columns, the statmech chooser, determinism --------------------------
 
 
-def _moved_by(monkeypatch, module_name: str, function_name: str, old: str, new: str) -> set[str]:
+def _moved_by(
+    monkeypatch, baseline: dict[str, tuple[int, str]], module_name: str, function_name: str, old: str, new: str
+) -> set[str]:
     """The rubrics whose fingerprint changes when one fragment of one repository function is edited."""
     module = importlib.import_module(module_name)
-    before = rubric_pins.current_fingerprints()
+    before = baseline
     original = getattr(module, function_name)
     changed = _recompiled(module_name, function_name, old, new)
     # A real edit changes the function wherever it is bound: every module that imported it by name sees the new one.
@@ -491,7 +513,7 @@ def _moved_by(monkeypatch, module_name: str, function_name: str, old: str, new: 
     return {name for name in before if before[name] != after[name]}
 
 
-def test_status_hidden_under_profile_moves_the_transition_state_rubric(monkeypatch) -> None:
+def test_status_hidden_under_profile_moves_the_transition_state_rubric(monkeypatch, baseline_fingerprints) -> None:
     """``>`` to ``>=`` in handles.py, reached by the transition-state rubric through ``ref_guard.classify_refs``, which imports
     it at module level (``ref_guard.py``), on the scoped assessment's path.
 
@@ -501,6 +523,7 @@ def test_status_hidden_under_profile_moves_the_transition_state_rubric(monkeypat
     """
     moved = _moved_by(
         monkeypatch,
+        baseline_fingerprints,
         "app.services.scientific_read.handles",
         "status_hidden_under_profile",
         "REVIEW_FLOOR_ORDER[status] > REVIEW_FLOOR_ORDER[floor]",
@@ -509,10 +532,11 @@ def test_status_hidden_under_profile_moves_the_transition_state_rubric(monkeypat
     assert "computed_transition_state" in moved
 
 
-def test_the_evidence_rule_the_trust_evaluators_read_is_walked(monkeypatch) -> None:
+def test_the_evidence_rule_the_trust_evaluators_read_is_walked(monkeypatch, baseline_fingerprints) -> None:
     """Editing ``ids_withheld_as_evidence`` (what ``trust_floor`` takes out of the graph) moves both trust rubrics that use it."""
     moved = _moved_by(
         monkeypatch,
+        baseline_fingerprints,
         "app.services.scientific_read.common",
         "ids_withheld_as_evidence",
         "RecordReview.status.in_(WITHHELD_EVIDENCE_STATUSES),",
@@ -521,10 +545,11 @@ def test_the_evidence_rule_the_trust_evaluators_read_is_walked(monkeypatch) -> N
     assert {"computed_transition_state", "computed_kinetics"} <= moved
 
 
-def test_a_local_import_is_followed_visible_statuses(monkeypatch) -> None:
+def test_a_local_import_is_followed_visible_statuses(monkeypatch, baseline_fingerprints) -> None:
     """Dropping the profile floor from ``visible_statuses``, reached through the import in ``declared_curvature_pins``."""
     moved = _moved_by(
         monkeypatch,
+        baseline_fingerprints,
         "app.services.scientific_read.common",
         "visible_statuses",
         "include_rejected=include_rejected and profile_floor is None,",
@@ -544,9 +569,10 @@ def test_the_trust_rubrics_reach_the_enum_methods_behind_orm_instances() -> None
     assert "class app.db.models.common:ArtifactIntegrityFinding" in code
 
 
-def test_the_runtime_statmech_chooser_is_pinned(monkeypatch) -> None:
+def test_the_runtime_statmech_chooser_is_pinned(monkeypatch, baseline_fingerprints) -> None:
     moved = _moved_by(
         monkeypatch,
+        baseline_fingerprints,
         "app.services.trust.rubrics",
         "statmech_rubric_for",
         "if statmech.species_entry_id is None and statmech.transition_state_entry_id is not None:",
@@ -635,7 +661,7 @@ def test_module_level_sql_is_fingerprinted_not_skipped(tmp_path, monkeypatch) ->
         STMT = select(column("a")).select_from(table("t", column("a"))).where(column("a") > {T})
         def runner(record): return STMT
     """
-    _differs_or_refused(tmp_path, monkeypatch, textwrap.dedent(template))
+    _differs(tmp_path, monkeypatch, textwrap.dedent(template))
 
 
 def test_a_sys_modules_or_dict_lookup_is_refused(tmp_path, monkeypatch) -> None:
@@ -661,7 +687,7 @@ def test_a_hybrid_property_on_a_visited_model_is_followed(tmp_path, monkeypatch)
             def big(self): return self.id > {T}
         def runner(record): return Row
     """
-    _differs_or_refused(tmp_path, monkeypatch, textwrap.dedent(template))
+    _differs(tmp_path, monkeypatch, textwrap.dedent(template))
 
 
 def test_the_getattr_allowlist_is_per_call_not_per_function() -> None:

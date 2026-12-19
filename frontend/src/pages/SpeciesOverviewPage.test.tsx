@@ -100,7 +100,8 @@ function statmech(ref: string, entry: string | null) {
     }
 }
 
-type Values = { thermo?: unknown[]; statmech?: unknown[]; echo?: boolean; calls?: URL[] }
+/** `pageSize` is the page length the server answers with when a request names none (the first page names none). */
+type Values = { thermo?: unknown[]; statmech?: unknown[]; echo?: boolean; calls?: URL[]; pageSize?: number }
 
 function valueHandlers(values: Values = {}) {
     const thermoRows = values.thermo ?? [
@@ -114,7 +115,7 @@ function valueHandlers(values: Values = {}) {
         const url = new URL(request.url)
         values.calls?.push(url)
         const offset = Number(url.searchParams.get("offset") ?? 0)
-        const limit = Number(url.searchParams.get("limit") ?? 50)
+        const limit = Number(url.searchParams.get("limit") ?? values.pageSize ?? 50)
         const slice = rows.slice(offset, offset + limit)
         return { review_summary: summary, records: slice, pagination: { offset, limit, returned: slice.length, total: rows.length }, request: echo }
     }
@@ -436,11 +437,13 @@ describe("molecule overview: all values for this molecule", () => {
 
     it("walks later pages and groups by level or by version from the Group by control, kept in the address", async () => {
         const user = userEvent.setup()
-        const many = Array.from({ length: 120 }, (_, index) => thermoRow(`thm_${index}`, index % 2 ? entryRef : excitedEntryRef, index % 3 ? lotA : lotB, index))
+        // Seven rows on pages of three: the first page cannot hold them, so a second request is needed, and the rows
+        // still fall into two levels and two versions.
+        const many = Array.from({ length: 7 }, (_, index) => thermoRow(`thm_${index}`, index % 2 ? entryRef : excitedEntryRef, index % 3 ? lotA : lotB, index))
         const calls: URL[] = []
-        await open(speciesPayload(), { thermo: many, statmech: [], calls })
+        await open(speciesPayload(), { thermo: many, statmech: [], calls, pageSize: 3 })
         const region = await valuesRegion()
-        await waitFor(() => expect(rowIds(region)).toHaveLength(120))
+        await waitFor(() => expect(rowIds(region)).toHaveLength(7))
         expect(calls.some((call) => Number(call.searchParams.get("offset")) > 0)).toBe(true)
         await user.selectOptions(within(region).getByLabelText("Group by"), "Level of theory")
         expect(region.querySelectorAll(".record-table-group")).toHaveLength(2)

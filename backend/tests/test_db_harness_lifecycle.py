@@ -23,6 +23,7 @@ from __future__ import annotations
 import os
 import subprocess
 import warnings
+from uuid import uuid4
 
 import conftest
 import pytest
@@ -83,6 +84,17 @@ def _db_engine_generator():
     """
     factory = getattr(conftest.db_engine, "__wrapped__", conftest.db_engine)
     return factory()
+
+
+def _probe_marker(probe: str) -> str:
+    """A marker that looks abandoned (this host, a dead creator) and is labelled for one test's sweep.
+
+    These tests run in parallel workers, and every worker's sweep reclaims databases that look abandoned. A bare
+    dead-pid marker is therefore fair game for a sibling's sweep between its creation and the assertion; the label
+    makes it reclaimable only by the sweep that names the same ``probe``. A test killed before its own sweep runs
+    therefore leaves a probe-labelled database no session-start sweep reclaims; drop it by hand.
+    """
+    return f"{conftest._MARKER_PREFIX} host={conftest._safe_host()} pid={_dead_pid()} probe={probe}"
 
 
 def _dead_pid() -> int:
@@ -208,11 +220,11 @@ def test_db_engine_drops_database_when_session_body_raises(
 def test_sweep_reclaims_abandoned_marked_database() -> None:
     """A marked database whose creator pid is gone is reclaimed."""
     db_name = scratch_database_name("sweepdead")
-    marker = f"{conftest._MARKER_PREFIX} host={conftest._safe_host()} pid={_dead_pid()}"
-    _create_marked(db_name, marker)
+    probe = uuid4().hex
+    _create_marked(db_name, _probe_marker(probe))
     try:
         assert _database_exists(db_name)
-        conftest._sweep_stale_test_databases("tckdb_test_not_this_one")
+        conftest._sweep_stale_test_databases("tckdb_test_not_this_one", probe=probe)
         assert not _database_exists(db_name)
     finally:
         _force_drop(db_name)
@@ -260,10 +272,10 @@ def test_sweep_ignores_foreign_host_marker() -> None:
 
 def test_sweep_never_targets_the_current_session_database() -> None:
     db_name = scratch_database_name("sweepcurrent")
-    marker = f"{conftest._MARKER_PREFIX} host={conftest._safe_host()} pid={_dead_pid()}"
-    _create_marked(db_name, marker)
+    probe = uuid4().hex
+    _create_marked(db_name, _probe_marker(probe))
     try:
-        conftest._sweep_stale_test_databases(db_name)
+        conftest._sweep_stale_test_databases(db_name, probe=probe)
         assert _database_exists(db_name), "sweep dropped the in-use session database"
     finally:
         _force_drop(db_name)
@@ -271,14 +283,39 @@ def test_sweep_never_targets_the_current_session_database() -> None:
 
 def test_sweep_can_be_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     db_name = scratch_database_name("sweepoff")
-    marker = f"{conftest._MARKER_PREFIX} host={conftest._safe_host()} pid={_dead_pid()}"
-    _create_marked(db_name, marker)
+    probe = uuid4().hex
+    _create_marked(db_name, _probe_marker(probe))
     monkeypatch.setenv("TCKDB_TEST_DB_SWEEP", "0")
     try:
-        conftest._sweep_stale_test_databases("tckdb_test_not_this_one")
+        conftest._sweep_stale_test_databases("tckdb_test_not_this_one", probe=probe)
         assert _database_exists(db_name)
     finally:
         _force_drop(db_name)
+
+
+def test_a_probe_labelled_database_is_left_to_its_own_sweep() -> None:
+    """A sweep that does not name a database's probe (a sibling worker's, or the session start) leaves it alone."""
+    db_name = scratch_database_name("sweepprobe")
+    probe = uuid4().hex
+    _create_marked(db_name, _probe_marker(probe))
+    try:
+        conftest._sweep_stale_test_databases("tckdb_test_not_this_one")
+        assert _database_exists(db_name), "an unlabelled sweep reclaimed a probe-labelled database"
+        conftest._sweep_stale_test_databases("tckdb_test_not_this_one", probe=uuid4().hex)
+        assert _database_exists(db_name), "a sweep for another probe reclaimed it"
+        conftest._sweep_stale_test_databases("tckdb_test_not_this_one", probe=probe)
+        assert not _database_exists(db_name), "the sweep naming the probe did not reclaim it"
+    finally:
+        _force_drop(db_name)
+
+
+def test_an_unlabelled_dead_marker_is_still_reclaimed_by_an_unlabelled_sweep() -> None:
+    """The session-start sweep names no probe and must keep reclaiming what a killed run left behind."""
+    marker = f"{conftest._MARKER_PREFIX} host={conftest._safe_host()} pid={_dead_pid()}"
+    assert conftest._marker_is_reclaimable(marker)
+    assert conftest._marker_is_reclaimable(marker + " run=deadbeef")
+    assert not conftest._marker_is_reclaimable(marker + " probe=abc123")
+    assert conftest._marker_is_reclaimable(marker + " probe=abc123", probe="abc123")
 
 
 # ---------------------------------------------------------------------------
@@ -414,7 +451,7 @@ def test_recreate_accepts_a_database_abandoned_by_a_dead_run() -> None:
     db_name = scratch_database_name("deadrun")
     marker = (
         f"{conftest._MARKER_PREFIX} host={conftest._safe_host()} "
-        f"pid={_dead_pid()} run=deadbeef"
+        f"pid={_dead_pid()} run=deadbeef probe={uuid4().hex}"
     )
     _create_marked(db_name, marker)
     try:

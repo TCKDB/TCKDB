@@ -28,7 +28,6 @@ Assertions are made from a fresh session after a genuine top-level commit.
 from __future__ import annotations
 
 import threading
-import time
 
 import pytest
 from sqlalchemy import delete, select
@@ -49,6 +48,7 @@ from app.db.models.species import Species
 from app.schemas.workflows.literature_upload import LiteratureUploadRequest
 from app.services import geometry_validation as geomval
 from app.services.literature_resolution import resolve_or_create_literature
+from tests._lock_wait import wait_until_blocked
 
 MARKER = "concurdep"
 DOI = "10.1000/concurdep-shared-paper"
@@ -121,6 +121,7 @@ class TestConcurrentCitationOfOnePaper:
                     # literature is resolved.
                     session.add(Species(**_species_kwargs("-loser")))
                     session.flush()
+                    outcome["pid"] = session.connection().exec_driver_sql("SELECT pg_backend_pid()").scalar_one()
                     loser_selected.set()
                     assert winner_inserted.wait(timeout=30)
 
@@ -143,7 +144,9 @@ class TestConcurrentCitationOfOnePaper:
             winner_lit = resolve_or_create_literature(winner, _request())
             winner_literature_id = winner_lit.id
             winner_inserted.set()
-            time.sleep(1.5)  # let the loser reach and block on its INSERT
+            # Commit only once the loser is really waiting on the winner's index entry; a loser that never blocks
+            # took the plain re-read path, which is not what this test is about.
+            wait_until_blocked(db_engine, outcome["pid"])
             winner.commit()
 
         thread.join(timeout=30)

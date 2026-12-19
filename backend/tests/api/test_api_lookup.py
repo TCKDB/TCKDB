@@ -93,8 +93,10 @@ class TestResponseEnvelope:
             "/api/v1/lookup/species",
             params={"smiles": "[H][H]", "charge": 0, "multiplicity": 1},
         )
-        for item in resp.json()["results"]:
-            assert "resource_type" in item
+        results = resp.json()["results"]
+        # The loop below checks nothing unless the lookup returned the species.
+        assert sorted(item["resource_type"] for item in results) == ["species", "species_entry"]
+        for item in results:
             assert "id" in item
             assert "links" in item
             assert "self" in item["links"]

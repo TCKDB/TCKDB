@@ -15,6 +15,7 @@ mixed-direction key is caught on every endpoint, not on one.
 from __future__ import annotations
 
 import base64
+import functools
 import json
 import re
 from typing import Any
@@ -231,10 +232,16 @@ def code_of(response) -> str:
 # ---------------------------------------------------------------------------
 
 
+@functools.cache
+def _openapi() -> dict[str, Any]:
+    """The app's OpenAPI document, built once per process; the tests only read it."""
+    return create_app().openapi()
+
+
 def _offset_routes() -> dict[tuple[str, str], bool]:
     """``{(METHOD, path): takes_cursor}`` for every operation in the OpenAPI document that takes ``offset``."""
     out = {}
-    for path, ops in create_app().openapi()["paths"].items():
+    for path, ops in _openapi()["paths"].items():
         for method, op in ops.items():
             names = {p["name"] for p in op.get("parameters", [])}
             if "offset" in names:
@@ -264,14 +271,14 @@ def test_every_offset_route_is_accounted_for():
 
 def test_every_search_request_model_that_pages_by_offset_accepts_a_cursor():
     """The POST twins carry the cursor in the body."""
-    schemas = create_app().openapi()["components"]["schemas"]
+    schemas = _openapi()["components"]["schemas"]
     models = {name: s for name, s in schemas.items() if "offset" in s.get("properties", {}) and name.endswith("Request")}
     assert len(models) >= 15
     assert [name for name, s in models.items() if "cursor" not in s["properties"]] == []
 
 
 def test_the_offset_parameter_says_it_is_random_access():
-    schema = create_app().openapi()
+    schema = _openapi()
     seen = 0
     for (method, path), has in _offset_routes().items():
         if not has:
@@ -466,7 +473,7 @@ def test_a_cursor_replayed_with_other_filters_or_profile_is_a_422(case, client, 
     assert code_of(response) == "cursor_query_mismatch"
 
     route = ROUTE_OF_CASE[case]
-    params = {p["name"] for p in create_app().openapi()["paths"][route]["get"]["parameters"]}
+    params = {p["name"] for p in _openapi()["paths"][route]["get"]["parameters"]}
     changed = [
         ("include_deprecated", "true"),
         ("include_rejected", "true"),
@@ -573,15 +580,25 @@ def test_a_curated_cursor_holds_no_key_of_a_hidden_record(case, client, db_sessi
 @pytest.mark.parametrize(
     "case", [c for c in PAGED_CASES if c not in UNREVIEWED_CASES and c not in DEPRECATION_KEEPS_THE_ROW]
 )
-def test_the_hidden_by_default_header_is_unchanged_on_a_cursor_page(case, client, db_session):
-    """Deprecated records stay hidden by default on every page, and the header keeps saying so."""
+def test_a_deprecated_record_is_absent_from_every_cursor_page(case, client, db_session):
+    """Deprecated records stay hidden by default on every page of a traversal.
+
+    The record asserted on is the fifth row, which at ``limit=2`` is on the third page, so the walk has to reach the
+    last page for the absence to mean anything. (No ``/scientific`` route sets ``X-TCKDB-Hidden-By-Default``; this
+    checks the records, not that header.)
+    """
     seeded = seed(case, db_session, client)
+    victim_ref = (seeded.row_refs or [row.public_ref for row in seeded.rows])[4]
+    before, before_pages = walk(client, seeded, limit=2)
+    assert victim_ref in before, "the record is not listed before it is deprecated: the check below proves nothing"
+    assert len(before_pages) >= 3, "the traversal is too short to reach the page the record was on"
+
     record_type, record_id = seeded.review_targets[4]
     set_review(db_session, record_type=record_type, record_id=record_id, status=RecordReviewStatus.deprecated)
-    first = client.get(with_params(seeded.url, limit=2))
-    second = client.get(with_params(seeded.url, limit=2, cursor=first.json()["next_cursor"]))
-    assert second.status_code == 200
-    assert first.headers.get("X-TCKDB-Hidden-By-Default") == second.headers.get("X-TCKDB-Hidden-By-Default")
+
+    after, _ = walk(client, seeded, limit=2)
+    assert victim_ref not in after
+    assert after == [ref for ref in before if ref != victim_ref]
 
 
 # ---------------------------------------------------------------------------

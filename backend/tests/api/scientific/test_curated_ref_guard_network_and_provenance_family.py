@@ -110,7 +110,7 @@ def test_network_and_provenance_routes_name_no_hidden_record_under_curated(clien
     for name, results in (("curated", curated), ("curated+ids", curated_ids)):
         for (route, label), r in results.items():
             if r.status != 200:
-                problems.append(f"[{name}] {route} {label} answered {r.status} (unplaceable={r.unplaceable})")
+                problems.append(f"[{name}] {route} {label} answered {r.status} (unplaceable={r.unplaceable}): {r.text[:300]}")
             if r.unplaceable is not None:
                 problems.append(f"[{name}] {route} {label} unplaceable {r.unplaceable}")
     for (route, label), r in curated.items():
