@@ -173,13 +173,19 @@ def test_search_by_sha256(client, db_session):
 
 
 def test_search_by_has_sha256_true(client, db_session):
+    # Every artifact row carries a sha256 (the column is NOT NULL), so the filter keeps every row: both come back.
     _, _, calc1 = _make_species_owned_calc(db_session)
     a1 = attach_artifact(db_session, calculation=calc1)
     a1.sha256 = "b" * 64
     _, _, calc2 = _make_species_owned_calc(db_session)
-    attach_artifact(db_session, calculation=calc2)  # sha256=None
+    attach_artifact(db_session, calculation=calc2)
     db_session.flush()
     body = client.get(SEARCH_URL + "?has_sha256=true").json()
+    assert {rec["calculation"]["calculation_ref"] for rec in body["records"]} == {
+        calc1.public_ref,
+        calc2.public_ref,
+    }
+    assert body["pagination"]["total"] == 2
     for rec in body["records"]:
         assert rec["artifact"]["sha256"] is not None
 
@@ -193,6 +199,7 @@ def test_search_by_has_sha256_false(client, db_session):
 
 
 def test_search_by_has_bytes(client, db_session):
+    # Every artifact row carries a byte count (the column is NOT NULL), so the filter keeps every row: both come back.
     _, _, calc1 = _make_species_owned_calc(db_session)
     a1 = attach_artifact(db_session, calculation=calc1)
     a1.bytes = 1234
@@ -200,6 +207,11 @@ def test_search_by_has_bytes(client, db_session):
     attach_artifact(db_session, calculation=calc2)
     db_session.flush()
     body = client.get(SEARCH_URL + "?has_bytes=true").json()
+    assert {rec["calculation"]["calculation_ref"] for rec in body["records"]} == {
+        calc1.public_ref,
+        calc2.public_ref,
+    }
+    assert body["pagination"]["total"] == 2
     for rec in body["records"]:
         assert rec["artifact"]["bytes"] is not None
 

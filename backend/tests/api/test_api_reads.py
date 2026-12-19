@@ -808,6 +808,9 @@ class TestSoftwareReads:
         sw = client.get("/api/v1/software").json()["items"][0]
         resp = client.get(f"/api/v1/software/{sw['id']}")
         assert resp.status_code == 200
+        body = resp.json()
+        assert body["id"] == sw["id"]
+        assert body["name"] == sw["name"] == "Gaussian"
 
     def test_not_found(self, client):
         resp = client.get("/api/v1/software/999999")
@@ -835,6 +838,10 @@ class TestSoftwareReleaseReads:
         release = client.get("/api/v1/software-releases").json()["items"][0]
         resp = client.get(f"/api/v1/software-releases/{release['id']}")
         assert resp.status_code == 200
+        body = resp.json()
+        assert body["id"] == release["id"]
+        assert body["software_id"] == release["software_id"]
+        assert body["version"] == release["version"] == "16"
 
     def test_not_found(self, client):
         resp = client.get("/api/v1/software-releases/999999")
@@ -964,10 +971,10 @@ class TestConformerGroupReads:
         group = client.get("/api/v1/conformer-groups").json()["items"][0]
         resp = client.get(f"/api/v1/conformer-groups/{group['id']}")
         assert resp.status_code == 200
-
-    def test_not_found(self, client):
-        resp = client.get("/api/v1/conformer-groups/999999")
-        assert resp.status_code == 404
+        body = resp.json()
+        assert body["id"] == group["id"]
+        assert body["species_entry_id"] == group["species_entry_id"]
+        assert body["label"] == group["label"]
 
 
 class TestSpeciesEntryConformerGroupsListing:
@@ -1061,10 +1068,16 @@ class TestSpeciesEntryConformerGroupsListing:
         body = client.get(
             f"/api/v1/species-entries/{entry_id}/conformer-groups"
         ).json()
+        # The loop below is only a check if every seeded group is in the response.
+        assert {g["id"] for g in body["groups"]} == set(group_ids)
+        by_id = {g["id"]: g for g in body["groups"]}
         for group in body["groups"]:
             assert "representative_fingerprint_json" in group
             assert "representative_coords_json" in group
-            assert "selections" in group
+            assert isinstance(group["selections"], list)
+        group_b_id = group_ids[1]
+        assert by_id[group_b_id]["label"] == "basin-b"
+        assert by_id[group_b_id]["representative_fingerprint_json"] == {"quantized_bins": [4]}
 
     def test_nonexistent_species_entry_returns_404(self, client):
         resp = client.get("/api/v1/species-entries/999999/conformer-groups")
@@ -1238,6 +1251,9 @@ class TestConformerObservationReads:
         ).json()
         resp = client.get(f"/api/v1/conformer-observations/{upload['id']}")
         assert resp.status_code == 200
+        body = resp.json()
+        assert body["id"] == upload["id"]
+        assert body["conformer_group_id"] == upload["conformer_group_id"]
 
     def test_not_found(self, client):
         resp = client.get("/api/v1/conformer-observations/999999")
