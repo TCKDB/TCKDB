@@ -214,7 +214,7 @@ export function NetworkDiagram({ states, channels, stateEnergies, channelBarrier
                                     href={`#${stateRowId(level.compositionHash)}`}
                                     className="net-pes-link"
                                     onFocus={keepInView}
-                                    aria-label={`State ${level.label}, ${energyCaption}, ${stateKindWords(level.kind)}`}
+                                    aria-label={`${energyCaption} ${level.label}, state, ${stateKindWords(level.kind)}`}
                                 >
                                     <line
                                         x1={level.x - NETWORK_PES_LEVEL_HALF_WIDTH}

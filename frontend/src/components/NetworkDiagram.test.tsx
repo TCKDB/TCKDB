@@ -8,6 +8,7 @@ import { NetworkDiagram } from "./NetworkDiagram"
 import { NetworkMap } from "./NetworkMap"
 import { NetworkChannelsTable, NetworkStatesTable } from "./NetworkTables"
 import { channelHandle } from "../domain/publicText"
+import { installAxeCanvasStub, labelContentMismatches } from "../test/axeCanvas"
 import { DEPOSITOR_SENTINEL, expectNoDepositorText } from "../test/depositorSentinel"
 
 afterEach(() => cleanup())
@@ -227,8 +228,8 @@ describe("NetworkDiagram: nothing to draw", () => {
 describe("NetworkDiagram: links go where the map goes", () => {
     it("links a level to its row in the states table", () => {
         renderDiagram()
-        expect(screen.getByRole("link", { name: "State NN, 0.0 kJ/mol, a stable molecule" })).toHaveAttribute("href", "#state-row-hA")
-        expect(screen.getByRole("link", { name: "State N=N + [H][H], 120.0 kJ/mol, two molecules apart" })).toHaveAttribute("href", "#state-row-hC")
+        expect(screen.getByRole("link", { name: "0.0 kJ/mol NN, state, a stable molecule" })).toHaveAttribute("href", "#state-row-hA")
+        expect(screen.getByRole("link", { name: "120.0 kJ/mol N=N + [H][H], state, two molecules apart" })).toHaveAttribute("href", "#state-row-hC")
     })
 
     it("links a transition state to its row in the channels table", () => {
@@ -325,7 +326,7 @@ describe("NetworkDiagram: structure and keyboard", () => {
             states: [...STATES, termolecular],
             stateEnergies: [...ENERGIES, energy("hT", 200)],
         })
-        expect(screen.getByRole("link", { name: "State [CH3] + [CH]=O + O=C=O, 200.0 kJ/mol, three molecules apart" })).toBeInTheDocument()
+        expect(screen.getByRole("link", { name: "200.0 kJ/mol [CH3] + [CH]=O + O=C=O, state, three molecules apart" })).toBeInTheDocument()
         const legend = screen.getByRole("list", { name: "What the marks mean" })
         expect(legend.textContent).toContain("1 state: three molecules apart")
         expect(legend.textContent).toContain("1 state: two molecules apart")
@@ -385,5 +386,28 @@ describe("NetworkDiagram: no depositor-typed text", () => {
         const { container } = renderDiagram({ stateEnergies: ENERGIES.map((row) => ({ ...row, energy_zero_convention: "other", convention_note: "zero at the TS of reaction 7" })), channelBarriers: [] })
         expect(container.textContent).not.toContain("reaction 7")
         expect(container.querySelectorAll("svg.net-pes-svg .net-pes-level")).toHaveLength(ENERGIES.length)
+    })
+})
+
+describe("NetworkDiagram: link names", () => {
+    it("starts each level link's name with the energy and label it shows, then names the kind of state", () => {
+        const { container } = renderDiagram()
+        const links = Array.from(container.querySelectorAll("svg.net-pes-svg a.net-pes-link")).filter((link) => link.querySelector(".net-pes-level-value"))
+        expect(links).toHaveLength(ENERGIES.length)
+        for (const link of links) {
+            const shown = Array.from(link.querySelectorAll("text")).map((node) => node.textContent).join(" ")
+            expect(link.getAttribute("aria-label")?.startsWith(`${shown}, `), `${shown} / ${link.getAttribute("aria-label")}`).toBe(true)
+        }
+        expect(screen.getByRole("link", { name: "0.0 kJ/mol NN, state, a stable molecule" })).toHaveAttribute("href", "#state-row-hA")
+    })
+
+    it("has no label-content-name-mismatch finding on the diagram", async () => {
+        const restore = installAxeCanvasStub()
+        try {
+            const { container } = renderDiagram()
+            expect(await labelContentMismatches(container.querySelector("figure.net-pes") as HTMLElement)).toEqual([])
+        } finally {
+            restore()
+        }
     })
 })

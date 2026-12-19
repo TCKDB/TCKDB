@@ -5,6 +5,7 @@ import { cleanup, render, screen, within, waitFor } from "@testing-library/react
 import userEvent from "@testing-library/user-event"
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom"
 import TransitionStateEntryPage, { CALCULATION_ROW_ORDER_NOTE } from "./TransitionStateEntryPage"
+import { installAxeCanvasStub, labelContentMismatches } from "../test/axeCanvas"
 import { bySummaryText } from "../test/disclosureQueries"
 import { matchNarrow, resetMatchMedia } from "../test/matchMedia"
 import { ADVERSARIAL, expectDepositorTextOnlyInNotes, expectNoAdversarialText, expectPlanted, plantSentinels } from "../test/depositorSentinel"
@@ -1129,7 +1130,15 @@ describe("TransitionStateEntryPage", () => {
         expect(within(card).getByText("gfn2")).toBeVisible()
         expect(within(card).getByRole("img", { name: "3 points along the path; no energies were deposited." })).toBeInTheDocument()
         expect(within(card).getByText(/Not part of the energy hill above\./)).toBeVisible()
-        expect(within(card).getByRole("link", { name: /The whole path/ })).toHaveAttribute("href", "/calculations/calc_ps#path-heading")
+        const wholePath = within(card).getByRole("link", { name: /^See the whole path/ })
+        expect(wholePath).toHaveAttribute("href", "/calculations/calc_ps#path-heading")
+        expect(wholePath).toHaveTextContent("See the whole path")
+        const restore = installAxeCanvasStub()
+        try {
+            expect(await labelContentMismatches(card)).toEqual([])
+        } finally {
+            restore()
+        }
         expect(screen.queryByText(/Path search.*1 point/)).toBeNull()
     })
 

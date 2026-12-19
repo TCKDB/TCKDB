@@ -80,7 +80,7 @@ describe("ReactionTransitionStatesSection — centre node link", () => {
     it("links the dependency graph's centre node to /calculations/<ts_opt ref>", () => {
         renderSection()
         const centreNode = screen.getByTestId("dep-node-centre-calc_opt1")
-        const calcLink = within(centreNode).getByRole("link", { name: "Optimisation" })
+        const calcLink = within(centreNode).getByRole("link", { name: "Optimisation, this calculation" })
         expect(calcLink).toHaveAttribute("href", "/calculations/calc_opt1")
     })
 })
