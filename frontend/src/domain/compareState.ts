@@ -72,7 +72,7 @@ export function parseCompareState(search: string): CompareState {
  * The query string with the compare keys replaced and every other key kept. A kind is written when it is not the
  * page's default or when the selection is named, because a record ref is only meaningful beside its kind. A
  * selection the reader has not touched (not explicit, no ids) writes no `ids`. A curve other than heat capacity is
- * written for thermochemistry only. Id lists keep their commas. With a
+ * written whatever the kind, so a visit to another kind does not lose it. Id lists keep their commas. With a
  * null default kind, no kind and no per-kind keys are written.
  */
 export function writeCompareState(search: string, state: CompareState, defaultKind: CompareKind | null): string {
@@ -85,7 +85,7 @@ export function writeCompareState(search: string, state: CompareState, defaultKi
     if (named) params.set("ids", state.ids.join(","))
     if (state.ref !== null && (!named || state.ids.includes(state.ref))) params.set("ref", state.ref)
     if (state.vs !== null && (!named || state.ids.includes(state.vs))) params.set("vs", state.vs)
-    if (kind === "thermo" && state.curve !== null) params.set("curve", state.curve)
+    if (kind !== null && state.curve !== null) params.set("curve", state.curve)
     for (const other of KINDS) {
         const keep = kind === null || other === kind ? undefined : state.kept[other]
         if (!keep) continue

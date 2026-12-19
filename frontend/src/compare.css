@@ -510,19 +510,14 @@ html:has(.compare-tray) {
 
 /* The plot sits where the chart above it puts its own: after the column that chart reserves for its rotated axis title,
    so the same temperature is at the same place in both. */
-.compare-curve-panel {
-    --compare-curve-inset: calc(1.3rem + 0.3rem);
-}
-
 .compare-curve-scroll {
-    overflow-x: auto;
-    margin-left: var(--compare-curve-inset);
+    margin-left: calc(1.3rem + 0.3rem);
 }
 
 /* The heat-capacity chart gives that column up on a narrow page, so the panel under it does too. */
 @media (max-width: 680px) {
-    .cp-chart-compare .compare-curve-panel {
-        --compare-curve-inset: 0;
+    .cp-chart-compare .compare-curve-scroll {
+        margin-left: 0;
     }
 }
 

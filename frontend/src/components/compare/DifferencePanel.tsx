@@ -2,6 +2,7 @@ import "../../compare.css"
 import { formatTicks, linearScale, domainWithPadding } from "../../domain/chartScale"
 import { seriesDash } from "../../domain/arrheniusChartLayout"
 import { niceTicks, seriesColor } from "../../domain/thermoCpChartLayout"
+import { TableScroll } from "../TableScroll"
 import { LetterMark } from "./SelectedStrip"
 
 /** One record's line in a difference panel: its letter and the points, x already in the axis' own unit. */
@@ -55,7 +56,7 @@ export function DifferencePanel({ heading, headingId, reference, series, notDraw
         <section className="compare-curve-panel" aria-labelledby={headingId}>
             <h3 id={headingId} className="t-heading-3">{heading}</h3>
             {series.length > 0 ? (
-                <div className="compare-curve-scroll">
+                <TableScroll label={heading} className="compare-curve-scroll">
                     <p className="compare-curve-axis-title t-preserve-case">{yTitle}</p>
                     <svg
                         width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" className="compare-curve-svg"
@@ -90,11 +91,11 @@ export function DifferencePanel({ heading, headingId, reference, series, notDraw
                         ))}
                     </svg>
                     <p className="compare-curve-axis-title">{xTitle}</p>
-                </div>
+                </TableScroll>
             ) : <p className="note">Nothing to draw against the reference {reference}.</p>}
             <ul className="compare-curve-legend" aria-label={`Lines in ${heading}`}>
                 {series.map((entry) => <li key={entry.letter} className="compare-curve-legend-item"><LetterMark letter={entry.letter} /> against {reference}</li>)}
-                {notDrawn.map((entry) => <li key={entry.letter} className="compare-curve-legend-item"><LetterMark letter={entry.letter} /> not drawn: {entry.reason}</li>)}
+                {notDrawn.map((entry) => <li key={entry.letter} className="compare-curve-legend-item"><LetterMark letter={entry.letter} drawn={false} /> not drawn: {entry.reason}</li>)}
             </ul>
         </section>
     )

@@ -805,6 +805,7 @@ describe("ArrheniusChart as a comparison", () => {
         expect(note).toHaveTextContent("B")
         expect(note).toHaveTextContent("not drawn: needs a pressure; this page sets none")
         expect(note.closest("ul")).toHaveAccessibleName("Kinetics record series")
+        expect(note.querySelector("svg")).toBeNull()
         expect(screen.queryByTestId("arrhenius-line-kin_p")).not.toBeInTheDocument()
         expect(screen.getAllByTestId(/^arrhenius-line-/)).toHaveLength(1)
     })
@@ -857,7 +858,7 @@ describe("ArrheniusChart as a comparison", () => {
         rates([plogRecord({ kinetics_ref: "kin_p" }), flat("kin_a", 1e10)], { reference: "kin_p" })
         expect(screen.queryByRole("heading", { name: /k ratio/ })).not.toBeInTheDocument()
         const note = screen.getByTestId("arrhenius-reference-not-drawn")
-        expect(note).toHaveTextContent("A, the reference, is not drawn (needs a pressure; this page sets none), so no ratios of k are formed against it.")
+        expect(note).toHaveTextContent("A, the reference, is not drawn (needs a pressure; this page sets none), so no ratios or differences are formed against it.")
         // The legend names it too, beside the drawn record's chip.
         expect(screen.getByTestId("arrhenius-not-drawn-kin_p")).toHaveTextContent("A not drawn: needs a pressure")
     })

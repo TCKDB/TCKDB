@@ -798,6 +798,28 @@ describe("curves", () => {
         expect(search().has("curve")).toBe(false)
     })
 
+    it("keeps the curve and the reference when the reader visits another kind and comes back", async () => {
+        const user = userEvent.setup()
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}`)
+        await screen.findByRole("heading", { name: "Curves" })
+        await user.click(screen.getByRole("radio", { name: "A" }))
+        await user.click(screen.getByRole("button", { name: "Entropy S(T)" }))
+        expect(search().get("curve")).toBe("s")
+        await user.click(screen.getByRole("button", { name: /Statistical mechanics/ }))
+        await region("Statistical mechanics compared")
+        expect(search().get("curve")).toBe("s")
+        await user.click(screen.getByRole("button", { name: /Thermochemistry/ }))
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(screen.getByRole("button", { name: "Entropy S(T)" })).toHaveAttribute("aria-pressed", "true")
+        expect(screen.getByRole("radio", { name: "A" })).toBeChecked()
+    })
+
+    it("brackets the compound quantity in the enthalpy difference title", async () => {
+        await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}&ref=thm_one&curve=dh`)
+        await screen.findByRole("heading", { name: "Curves" })
+        expect(screen.getByText("Δ[H(T) − H(298 K)] (kJ/mol)")).toBeInTheDocument()
+    })
+
     it("opens on the curve a link names, with the difference panel for that quantity", async () => {
         await open({ thermo: thermoRows(CURVED()) }, `/species/${speciesRef}/compare${IDS}&ref=thm_one&curve=s`)
         await screen.findByRole("heading", { name: "Curves" })

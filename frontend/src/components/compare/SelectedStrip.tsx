@@ -8,13 +8,13 @@ import { LicenceLabel } from "../LicenceLabel"
 import { ReviewChip } from "../ReviewChip"
 
 /** A letter's swatch: its colour and its dash, so no record is told apart by colour alone. */
-export function LetterMark({ letter }: { letter: string }) {
+export function LetterMark({ letter, drawn = true }: { letter: string; drawn?: boolean }) {
     const index = letter.charCodeAt(0) - 65
     return (
         <span className="compare-letter">
-            <svg className="compare-swatch" viewBox="0 0 24 6" width="24" height="6" aria-hidden="true" focusable="false">
+            {drawn && <svg className="compare-swatch" viewBox="0 0 24 6" width="24" height="6" aria-hidden="true" focusable="false">
                 <line x1="0" y1="3" x2="24" y2="3" stroke={seriesColor(index)} strokeWidth="3" strokeDasharray={seriesDash(index) || undefined} />
-            </svg>
+            </svg>}
             <span className="compare-letter-text">{letter}</span>
         </span>
     )

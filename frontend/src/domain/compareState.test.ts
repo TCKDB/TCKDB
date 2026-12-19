@@ -160,7 +160,7 @@ describe("checking a link's ids against the records loaded", () => {
     it("writes a curve other than heat capacity for thermochemistry, and reads only the curves the page offers", () => {
         expect(writeCompareState("", state({ kind: "thermo", curve: "dh" }), "thermo")).toBe("?curve=dh")
         expect(writeCompareState("", state({ kind: "thermo", curve: "s", ref: "thm_a", ids: ["thm_a", "thm_b"], explicit: true }), "thermo")).toBe("?kind=thermo&ids=thm_a,thm_b&ref=thm_a&curve=s")
-        expect(writeCompareState("", state({ kind: "statmech", curve: "dh" }), "thermo")).toBe("?kind=statmech")
+        expect(writeCompareState("", state({ kind: "statmech", curve: "dh" }), "thermo")).toBe("?kind=statmech&curve=dh")
         expect(writeCompareState("", state({ curve: "dh" }), null)).toBe("")
         expect(parseCompareState("?curve=dh").curve).toBe("dh")
         expect(parseCompareState("?curve=s").curve).toBe("s")

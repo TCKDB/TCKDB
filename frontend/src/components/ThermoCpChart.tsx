@@ -324,7 +324,7 @@ function CpPanel({ groups, mode, unit, anySelected, quantity = "cp", curves }: {
     const letterOfSeries = (item: CpChartSeries) => curves?.letters.find((entry) => entry.ref === item.thermoRef)?.letter ?? null
 
     return (
-        <div className="cp-chart-panel">
+        <div className={curves ? "cp-chart-panel cp-chart-panel--lettered" : "cp-chart-panel"}>
             <svg
                 {...(curves ? { width, height: CP_CHART_HEIGHT } : {})}
                 viewBox={`0 0 ${width} ${CP_CHART_HEIGHT}`}
@@ -533,7 +533,7 @@ function ThermoDifference({ series, reference, differences, quantity, unit, curv
             reference={referenceLetter}
             series={differences.drawn}
             notDrawn={differences.notDrawn}
-            yTitle={`Δ${word} (${thermoQuantityUnitLabel(quantity, unit)})`}
+            yTitle={`Δ${quantity === "dh" ? `[${word}]` : word} (${thermoQuantityUnitLabel(quantity, unit)})`}
             xTitle="Temperature (K)"
             xDomain={computeTemperatureDomain(series)}
             compact={curves.compact}

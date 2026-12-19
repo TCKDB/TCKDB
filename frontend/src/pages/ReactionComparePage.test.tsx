@@ -230,7 +230,7 @@ describe("reaction compare page", () => {
         const plog = { ...kinetics(K2), model_kind: "plog", parameters: {}, plog_entries: [{ pressure_bar: 1, A: 1, n: 0, Ea_kj_mol: 0 }] }
         await open({ records: [kinetics(K1), plog] }, `/reactions/${reactionRef}/compare?ids=kin_one,kin_two&ref=kin_two`)
         const grid = await table()
-        const sentence = "B, the reference, is not drawn (needs a pressure; this page sets none), so no ratios of k are formed against it."
+        const sentence = "B, the reference, is not drawn (needs a pressure; this page sets none), so no ratios or differences are formed against it."
         expect(screen.getByTestId("reference-not-formed")).toHaveTextContent(sentence)
         expect(screen.getByTestId("arrhenius-reference-not-drawn")).toHaveTextContent(sentence)
         expect(grid.textContent).not.toMatch(/Ratio to|Difference from/)

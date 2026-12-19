@@ -487,5 +487,5 @@ export function pressureNeedWords(record: Pick<ReactionKineticsRecord, "plog_ent
  */
 export function referenceNeedSentence(letter: string, record: Parameters<typeof pressureNeedWords>[0]): string | null {
     const words = pressureNeedWords(record)
-    return words === null ? null : `${letter}, the reference, is not drawn (${words}), so no ratios of k are formed against it.`
+    return words === null ? null : `${letter}, the reference, is not drawn (${words}), so no ratios or differences are formed against it.`
 }

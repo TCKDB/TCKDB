@@ -259,7 +259,7 @@ export function ArrheniusChart({ kinetics, recordNumbers, curves }: { kinetics: 
             )}
 
             {referenceUndrawn && curves?.reference && referenceRecord && (
-                <p className="note" data-testid="arrhenius-reference-not-drawn">{referenceNeedSentence(letterOfRef(curves.reference) ?? curves.reference, referenceRecord) ?? `${letterOfRef(curves.reference) ?? curves.reference}, the reference, is not drawn, so no ratios of k are formed against it.`}</p>
+                <p className="note" data-testid="arrhenius-reference-not-drawn">{referenceNeedSentence(letterOfRef(curves.reference) ?? curves.reference, referenceRecord) ?? `${letterOfRef(curves.reference) ?? curves.reference}, the reference, is not drawn, so no ratios or differences are formed against it.`}</p>
             )}
 
             {!curves && excluded.length > 0 && (
@@ -350,7 +350,7 @@ function NotDrawnItems({ items }: { items: readonly NotDrawnItem[] }) {
         <>
             {items.map((item) => (
                 <li key={item.ref} className="arrhenius-chart-legend-item arrhenius-chart-not-drawn" data-testid={`arrhenius-not-drawn-${item.ref}`}>
-                    <LetterMark letter={item.letter} />
+                    <LetterMark letter={item.letter} drawn={false} />
                     {` not drawn: ${item.reason}`}
                 </li>
             ))}

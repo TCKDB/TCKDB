@@ -410,7 +410,7 @@ function CompareDocument({ reactionRef, first, revealed, overview }: {
                                 <section aria-labelledby="compare-selected">
                                     <SectionHeading id="compare-selected">Selected records</SectionHeading>
                                     <SelectedStrip columns={selected} implicit={implicit} onRemove={remove} />
-                                    <ReferenceControl columns={selected} reference={reference} onChange={(letter) => update({ ...parsed, ref: refOf(letter) })} />
+                                    <ReferenceControl ratios columns={selected} reference={reference} onChange={(letter) => update({ ...parsed, ref: refOf(letter) })} />
                                     <p className="compare-share">
                                         <button type="button" className="compare-link-button" onClick={copyLink}>Copy link to this comparison</button>
                                         <span role="status">{copyStatus}</span>
