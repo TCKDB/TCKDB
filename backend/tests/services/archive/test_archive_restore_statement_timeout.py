@@ -46,7 +46,11 @@ def _archive_then_limit(db_session, limit_ms: int) -> bytes:
 
 
 def _make_restore_inserts_slow(db_session) -> None:
-    """Every INSERT into ``reaction_family`` (a seeded table) takes ~0.8 s.
+    """The first INSERT into ``reaction_family`` (a seeded table) in a transaction takes ~0.8 s.
+
+    One statement slower than the small limit is all the two tests need, so
+    the trigger sleeps once per transaction (a transaction-local flag) rather
+    than once per inserted row.
 
     A statement-level trigger, created inside the test's transaction so it is
     rolled back with it.
@@ -54,7 +58,12 @@ def _make_restore_inserts_slow(db_session) -> None:
     db_session.execute(
         text(
             "CREATE FUNCTION pg_temp.slow_restore_insert() RETURNS trigger LANGUAGE plpgsql AS "
-            f"$$ BEGIN PERFORM pg_sleep({SLOW_INSERT_SECONDS}); RETURN NULL; END $$"
+            "$$ BEGIN "
+            "IF current_setting('tckdb.restore_insert_slept', true) IS DISTINCT FROM '1' THEN "
+            f"PERFORM pg_sleep({SLOW_INSERT_SECONDS}); "
+            "PERFORM set_config('tckdb.restore_insert_slept', '1', true); "
+            "END IF; "
+            "RETURN NULL; END $$"
         )
     )
     db_session.execute(

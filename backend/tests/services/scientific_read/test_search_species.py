@@ -541,11 +541,40 @@ def test_generated_smiles_stay_within_the_request_bound_and_distinct(monkeypatch
     """A long run must not outgrow the 2048-character SMILES bound of the search request.
 
     Kills: ``"C" * n`` for every n (the failure that depended on how many species earlier tests had made).
+
+    The generated string for every n over the range is checked as plain text (bound, distinctness, unequal arms, which
+    is what keeps two n from canonicalising to one species). ``unique_smiles`` itself, which canonicalises with RDKit
+    and costs time on a long chain, runs on the values where the scheme changes: the switch away from the linear
+    chains, each rollover of the right arm, the longest value, and the last.
     """
     from tests.services.scientific_read import _factories
 
-    monkeypatch.setattr(_factories, "_SMILES_COUNTER", _factories._LINEAR_LIMIT - 3)
-    values = [unique_smiles() for _ in range(2500)]
-    assert len(set(values)) == len(values)
-    assert max(len(v) for v in values) <= 2048
-    SpeciesSearchRequest(smiles=values[-1])
+    limit = _factories._LINEAR_LIMIT
+    ns = range(limit - 2, limit + 2498)
+    raw = [_factories._smiles_for(n) for n in ns]
+    assert len(set(raw)) == len(raw)
+    assert max(len(v) for v in raw) <= 2048
+    for n, value in zip(ns, raw, strict=True):
+        if n > limit:
+            left, right = value.split("[Si]")
+            assert set(left) == {"C"} and set(right) == {"C"}
+            assert len(left) < len(right), (n, "equal or swapped arms canonicalise to one species")
+
+    longest = max(ns, key=lambda n: len(_factories._smiles_for(n)))
+    sampled = {
+        *range(limit - 3, limit + 4),
+        *range(limit + 995, limit + 1003),
+        *range(limit + 1995, limit + 2003),
+        longest,
+        ns[-1],
+    } & set(ns)
+    produced = {}
+    for n in sorted(sampled):
+        monkeypatch.setattr(_factories, "_SMILES_COUNTER", n - 1)
+        produced[n] = unique_smiles()
+    assert len(set(produced.values())) == len(produced)
+    assert max(len(v) for v in produced.values()) <= 2048
+    for n, value in produced.items():
+        assert len(value) == len(_factories._smiles_for(n)), (n, "the canonical form is as long as the raw one")
+    SpeciesSearchRequest(smiles=produced[ns[-1]])
+    SpeciesSearchRequest(smiles=produced[longest])
