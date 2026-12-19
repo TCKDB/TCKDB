@@ -18,7 +18,13 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 from app.schemas.reads.scientific_common import ScientificLevelsSummary
+from tests.invariants._app_ast import app_trees
+
+# One worker runs these modules together, so the parsed app tree is built once (see ``_app_ast``).
+pytestmark = pytest.mark.xdist_group("app_ast_invariants")
 
 _APP = Path(__file__).resolve().parents[2] / "app"
 _CLASS = "ScientificLevelsSummary"
@@ -27,8 +33,7 @@ _CLASS = "ScientificLevelsSummary"
 def _calls() -> list[tuple[Path, int, set[str], bool]]:
     """``(file, line, keywords passed, has **kwargs)`` of every construction of the class under ``app/``."""
     found = []
-    for path in sorted(_APP.rglob("*.py")):
-        tree = ast.parse(path.read_text())
+    for path, tree in app_trees(_APP):
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue

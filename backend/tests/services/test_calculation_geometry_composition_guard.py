@@ -22,11 +22,16 @@ here with the reason, not to widen the pattern.
 
 from __future__ import annotations
 
+import pytest
+
 from tests.services._geometry_link_guard import (
     LINK_CLASSES,
     construction_sites,
     unchecked_constructions,
 )
+
+# One worker runs both guards, so the parsed app tree is built once (see ``_geometry_link_guard``).
+pytestmark = pytest.mark.xdist_group("geometry_link_guards")
 
 _CHECKER = "assert_calculation_geometry_composition"
 

@@ -58,6 +58,7 @@ import importlib.util
 import re
 import shlex
 import tomllib
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -65,6 +66,9 @@ import pytest
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND_ROOT.parent
 WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
+
+# One worker runs the module, so each workflow file is parsed once (see ``_parsed_workflow``).
+pytestmark = pytest.mark.xdist_group("gate_coverage")
 
 
 def _load_module(name: str, path: Path):
@@ -367,7 +371,16 @@ _triggers = gates.workflow_triggers
 
 def _workflow_triggers_on(workflow_rel: str, rel_path: str) -> bool:
     """Would editing ``rel_path`` start this workflow's pull_request run?"""
-    return gates.workflow_triggers_on(_workflow(workflow_rel), rel_path)
+    return gates.workflow_triggers_on(_parsed_workflow(workflow_rel), rel_path)
+
+
+@cache
+def _parsed_workflow(workflow_rel: str) -> dict:
+    """One parse per workflow for the trigger question, which is asked once per test file.
+
+    Read-only: :func:`_workflow` still returns a fresh dict for any caller that edits it.
+    """
+    return _workflow(workflow_rel)
 
 
 def _step_base(workflow: dict, job: dict, step: dict) -> str:
