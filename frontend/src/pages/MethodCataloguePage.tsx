@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router-dom"
 import "../conformer-group.css"
 import "../methods.css"
-import { loadBasisSetCatalogueEntry, loadMethodCatalogueEntry, type CatalogueEntryRecord } from "../api/catalogueApi"
+import { loadBasisSetCatalogueEntry, loadMethodCatalogueEntry, type CatalogueEntryRecord, type CatalogueLevelUsage } from "../api/catalogueApi"
 import { CatalogueReference } from "../components/CatalogueReference"
 import { OrderNote } from "../components/OrderNote"
 import { PageShell } from "../components/PageShell"
@@ -14,9 +14,15 @@ import { cardFamilyText, referencesByRole } from "../domain/methodCatalogue"
 import { catalogueEntryNodes } from "../domain/recordMapNodes"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { useScientificRecord } from "../hooks/useScientificRecord"
-import { TableScroll } from "../components/TableScroll"
+import { RecordTable } from "../components/table/RecordTable"
+import { nameColumn, numberColumn } from "../components/table/plainColumns"
 
 type EntryKind = CatalogueEntryRecord["kind"]
+
+const LEVEL_COLUMNS = [
+    nameColumn<CatalogueLevelUsage>("Level of theory", (level) => <Link to={levelOfTheoryPath(level.level_of_theory_ref)}>{level.label}</Link>, { id: "level", value: (level) => level.label }),
+    numberColumn<CatalogueLevelUsage>("Calculations", (level) => level.calculation_usage_count, { value: (level) => level.calculation_usage_count }),
+]
 
 const LOADERS = { method: loadMethodCatalogueEntry, basis: loadBasisSetCatalogueEntry } as const
 
@@ -119,26 +125,17 @@ function CatalogueEntryDetail({ record }: { record: CatalogueEntryRecord }) {
                     {record.levels.length > 0 ? (
                         <>
                             <OrderNote order="Listed by label." />
-                            <TableScroll label={`Levels of theory using this ${noun}`}>
-                                <table className="data-table" aria-label={`Levels of theory using this ${noun}`}>
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">Level of theory</th>
-                                            <th scope="col">Calculations</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {record.levels.map((level) => (
-                                            <tr key={level.level_of_theory_ref}>
-                                                <td data-label="Level of theory" className="composite-label">
-                                                    <Link to={levelOfTheoryPath(level.level_of_theory_ref)}>{level.label}</Link>
-                                                </td>
-                                                <td data-label="Calculations" className="num">{level.calculation_usage_count}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </TableScroll>
+                            <RecordTable<CatalogueLevelUsage>
+                                rows={record.levels}
+                                columns={LEVEL_COLUMNS}
+                                rowId={(level) => `level-${level.level_of_theory_ref}`}
+                                caption={`Levels of theory using this ${noun}`}
+                                label={`Levels of theory using this ${noun} table`}
+                                tableId="lot"
+                                complete
+                                nameOf={(level) => level.label}
+                                listHeading={3}
+                            />
                         </>
                     ) : (
                         <p className="empty-projection">No level of theory with a listed calculation uses this {noun}.</p>

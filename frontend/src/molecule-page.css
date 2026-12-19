@@ -252,97 +252,11 @@
     border-top: 1px solid var(--line);
 }
 
-/* One table, grouped by level of theory: a band per group, the rows under it. */
-.shape-calculations-table {
-    width: 100%;
-    min-width: 34rem;
-    border-collapse: collapse;
-}
-
-.shape-calculations-table th,
-.shape-calculations-table td {
-    padding: var(--s-3);
-    border-bottom: 1px solid var(--line-2);
-    text-align: left;
-    vertical-align: top;
-}
-
-.shape-calculations-table td { overflow-wrap: break-word; }
-
-.shape-calculations-table thead th {
-    overflow-wrap: normal;
-    white-space: nowrap;
-}
-
-.shape-calculations-table tbody th[scope="row"] {
-    font-weight: 400;
-    text-transform: none;
-    letter-spacing: 0;
-    color: var(--ink);
-    white-space: nowrap;
-}
-
-/* The kind stays in view, over the cells that slide under it, when the box scrolls sideways. */
-.shape-calculations-table thead th:first-child,
-.shape-calculations-table tbody th[scope="row"] {
-    position: sticky;
-    left: 0;
-    background: var(--surface);
-}
-
-.shape-calculations-table .shape-group-header th {
-    padding: var(--s-2) var(--s-3);
-    background: var(--surface-sunken);
-    color: var(--ink);
-    font: inherit;
-    text-transform: none;
-    letter-spacing: 0;
-}
-
-/* The band spans every column; its words stay in view, and wrap, when the box scrolls sideways. */
-.shape-group-label {
-    position: sticky;
-    z-index: 1;
-    left: var(--s-3);
-    max-inline-size: calc(100vw - 4rem);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: var(--s-1);
-    row-gap: var(--s-1);
-}
-
-.shape-group-where { font-weight: 600; }
-
-/* An open details panel hangs over the next band, so its band goes above the later ones. */
-.shape-group-label:has(.level-label-toggle[aria-expanded="true"]) { z-index: 2; }
-
-/* A toggle that wraps onto its own line keeps a 24px target. */
-.shape-group-label .level-label-toggle { min-block-size: 24px; }
-
-/* The sticky Kind column covers the box's start, so a focused link scrolls clear of it. */
-.table-scroll:has(> .shape-calculations-table) { scroll-padding-inline-start: 9rem; }
-
-.shape-group-count { color: var(--ink-2); font-weight: 400; }
-
-/* The stored spelling of a level the catalogue prints otherwise; it wraps with the band's words. */
-.shape-group-stored { color: var(--ink-2); font-weight: 400; overflow-wrap: anywhere; }
-.shape-group-stored code { font: inherit; }
-
+/* A group's spread, a line under its heading. */
 .shape-group-spread {
-    flex-basis: 100%;
+    display: block;
     color: var(--ink-2);
     font: var(--type-note-font);
-}
-
-.shape-empty { padding: 0; }
-
-.shape-empty-body {
-    position: sticky;
-    left: 0;
-    box-sizing: border-box;
-    max-inline-size: calc(100vw - 4rem);
-    padding: var(--s-4);
 }
 
 .shape-picture-ask {
@@ -755,30 +669,9 @@
     padding-block: .2rem;
 }
 
-.shape-calculations-table .shape-calc-members {
-    margin: var(--s-1) 0 0;
-    padding: 0;
-    list-style: none;
-}
-
-.shape-calculations-table .shape-calc-members li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: var(--s-2);
-    min-height: 24px;
-}
-
-.shape-calculations-table .shape-calc-members li + li {
-    margin-top: var(--s-2);
-}
-
-.shape-calculations-table .shape-calc-members a,
-.shape-calculations-table .shape-calc-date {
-    white-space: nowrap;
-}
-
-.shape-calculations-table .shape-calc-date {
+.shape-calc-date {
+    margin-inline-start: var(--s-2);
     color: var(--ink-2);
     font: var(--type-note-font);
+    white-space: nowrap;
 }

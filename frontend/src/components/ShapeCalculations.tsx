@@ -41,7 +41,7 @@ export function ShapeCalculations({ conformer, otherConformers = [], singlePoint
                 <p className="empty-projection">No deposits of this shape are listed.</p>
             ) : (
                 <>
-                    {rows.length > 1 && <OrderNote />}
+                    {rows.length > 1 && <OrderNote order="Listed by level, program and tool in the order each first appears in the archive, then by kind of calculation." />}
                     <ShapeEnergies rows={rows} otherRows={otherRows} singlePoints={singlePoints} optimisations={optimisations} />
                 </>
             )}

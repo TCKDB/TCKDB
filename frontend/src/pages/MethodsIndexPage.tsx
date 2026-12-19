@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useState } from "react"
-import { Link } from "react-router-dom"
 import "../browse.css"
 import "../conformer-group.css"
 import "../methods.css"
 import { loadLevelOfTheoryBrowse, type CoreTreatmentValue, type LevelOfTheoryRecord } from "../api/methodsApi"
 import { loadSoftwareNames, loadWorkflowToolNames, type VocabEntry } from "../api/vocabApi"
 import { loadBasisSetCatalogue, loadMethodCatalogue, type CatalogueList, type UncataloguedKey } from "../api/catalogueApi"
+import type { CatalogueCard } from "../api/catalogueApi"
 import { OrderNote } from "../components/OrderNote"
-import { cardFamilyText, cataloguePath, usageText } from "../domain/methodCatalogue"
-import { CompositeSchemeLink } from "../components/CompositeSchemeLink"
-import { LevelLabel } from "../components/LevelLabel"
+import { usageText } from "../domain/methodCatalogue"
 import { ListPager } from "../components/ListPager"
 import { PageShell } from "../components/PageShell"
 import { SectionHeading } from "../components/PageSections"
@@ -20,11 +18,11 @@ import {
     isLotFilterActive,
     type LevelOfTheoryFilter,
 } from "../domain/levelOfTheoryFilter"
-import { levelOfTheoryPath } from "../domain/methodsLinks"
 import type { PageRequest } from "../domain/paging"
-import { words } from "../domain/provenanceFormat"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
-import { TableScroll } from "../components/TableScroll"
+import { RecordTable } from "../components/table/RecordTable"
+import { catalogueColumns, catalogueFacets, vocabColumns } from "../components/table/catalogueColumns"
+import { levelOfTheoryColumns } from "../components/table/catalogueColumns"
 
 type LoadState<T> = { status: "loading" } | { status: "error" } | { status: "ready"; data: T }
 
@@ -76,13 +74,13 @@ export default function MethodsIndexPage() {
 
                 <section className="ledger-section" aria-labelledby="methods-catalogue-heading">
                     <SectionHeading id="methods-catalogue-heading" guide={{ to: "method-catalogue", question: "What is the method and basis-set catalogue?" }}>Method catalogue</SectionHeading>
-                    <CatalogueTable state={methodCatalogueState} label="Method catalogue" familyHeading="Family" emptyText="The method catalogue has no entries." />
+                    <CatalogueTable state={methodCatalogueState} label="Method catalogue" tableId="mcat" familyHeading="Family" emptyText="The method catalogue has no entries." />
                     <UncataloguedList state={methodCatalogueState} id="methods-uncatalogued-heading" />
                 </section>
 
                 <section className="ledger-section" aria-labelledby="basis-catalogue-heading">
                     <SectionHeading id="basis-catalogue-heading">Basis-set catalogue</SectionHeading>
-                    <CatalogueTable state={basisCatalogueState} label="Basis-set catalogue" familyHeading="Family and role" emptyText="The basis-set catalogue has no entries." />
+                    <CatalogueTable state={basisCatalogueState} label="Basis-set catalogue" tableId="bcat" familyHeading="Family and role" emptyText="The basis-set catalogue has no entries." />
                     <UncataloguedList state={basisCatalogueState} id="basis-uncatalogued-heading" />
                 </section>
 
@@ -110,22 +108,20 @@ export default function MethodsIndexPage() {
                     <SectionHeading id="methods-software-heading">
                         Software
                     </SectionHeading>
-                    <VocabTable state={softwareState} nameLabel="Software" emptyText="No software usage is recorded in this archive." />
+                    <VocabTable state={softwareState} nameLabel="Software" tableId="sw" emptyText="No software usage is recorded in this archive." />
                 </section>
 
                 <section className="ledger-section" aria-labelledby="methods-workflow-heading">
                     <SectionHeading id="methods-workflow-heading">
                         Workflow tools
                     </SectionHeading>
-                    <VocabTable state={workflowToolState} nameLabel="Workflow tool" emptyText="No workflow-tool usage is recorded in this archive." />
+                    <VocabTable state={workflowToolState} nameLabel="Workflow tool" pluralLabel="Workflow tools" tableId="wt" emptyText="No workflow-tool usage is recorded in this archive." />
                 </section>
             </PageShell>
         </section>
     )
 }
 
-const NO_DISPERSION_TEXT = "none"
-const NO_SOLVENT_TEXT = "gas phase"
 
 /** A small filter: method or basis text, two evidence facets and the core-treatment choice. */
 function LevelOfTheoryFilterFields({ filter, onChange }: {
@@ -198,48 +194,19 @@ function LevelOfTheoryTable({ state, filter }: { state: LoadState<{ records: Lev
         return <p className="empty-projection">No levels of theory match this filter.</p>
     }
     if (state.data.records.length === 0) return <p className="empty-projection">No levels of theory have been deposited in this archive yet.</p>
-    return (
-        <TableScroll label="Levels of theory">
-            <table className="data-table" aria-label="Levels of theory">
-                <thead>
-                    <tr>
-                        <th scope="col">Level of theory</th>
-                        <th scope="col">Core treatment</th>
-                        <th scope="col">Spin treatment</th>
-                        <th scope="col">Calculations</th>
-                        <th scope="col">Dispersion</th>
-                        <th scope="col">Solvent</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {records.map((record) => (
-                        <tr key={record.level_of_theory.level_of_theory_ref}>
-                            <td data-label="Level of theory" className="composite-label">
-                                <LevelLabel levelOfTheory={record.level_of_theory} />
-                                {record.level_of_theory.composite_scheme && (
-                                    <div className="note"><CompositeSchemeLink scheme={record.level_of_theory.composite_scheme} /></div>
-                                )}
-                            </td>
-                            <td data-label="Core treatment">{record.level_of_theory.core_treatment ? words(record.level_of_theory.core_treatment) : "not recorded"}</td>
-                            <td data-label="Spin treatment">{record.level_of_theory.spin_treatment ? words(record.level_of_theory.spin_treatment) : "not recorded"}</td>
-                            <td data-label="Calculations" className="num"><Link to={`${levelOfTheoryPath(record.level_of_theory.level_of_theory_ref)}#lot-usage-heading`}>{record.evidence_summary.calculation_usage_count}</Link></td>
-                            <td data-label="Dispersion">{record.level_of_theory.dispersion ?? NO_DISPERSION_TEXT}</td>
-                            <td data-label="Solvent">{record.level_of_theory.solvent ?? NO_SOLVENT_TEXT}</td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </TableScroll>
-    )
+    // One page the server chose: no sort or facets over it, which would speak for records that are not here.
+    return <RecordTable<LevelOfTheoryRecord> rows={records} columns={levelOfTheoryColumns} rowId={(record) => record.level_of_theory.level_of_theory_ref} caption="Levels of theory" label="Levels of theory table" nameOf={(record) => record.level_of_theory.level_of_theory_ref} listHeading={3} />
 }
 
 /** A catalogue list in the server's key order: name (linking to the entry's page), full name, family, usage. */
-function CatalogueTable({ state, label, familyHeading, emptyText }: {
+function CatalogueTable({ state, label, tableId, familyHeading, emptyText }: {
     state: LoadState<CatalogueList>
     label: string
+    tableId: string
     familyHeading: string
     emptyText: string
 }) {
+    const columns = useMemo(() => catalogueColumns(familyHeading), [familyHeading])
     if (state.status === "loading") return <p className="note" role="status">Loading…</p>
     if (state.status === "error") return <p className="empty-projection" role="alert">The archive service could not load this list. Try again later.</p>
     const rows = state.data.records
@@ -247,30 +214,18 @@ function CatalogueTable({ state, label, familyHeading, emptyText }: {
     return (
         <>
             <OrderNote order="Listed by catalogue key." />
-            <TableScroll label={label}>
-                <table className="data-table" aria-label={label}>
-                    <thead>
-                        <tr>
-                            <th scope="col">Name</th>
-                            <th scope="col">Full name</th>
-                            <th scope="col">{familyHeading}</th>
-                            <th scope="col">Levels</th>
-                            <th scope="col">Calculations</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map((card) => (
-                            <tr key={card.catalogue_ref}>
-                                <td data-label="Name"><Link to={cataloguePath(card)}>{card.short_name}</Link></td>
-                                <td data-label="Full name">{card.full_name}</td>
-                                <td data-label={familyHeading}>{cardFamilyText(card)}</td>
-                                <td data-label="Levels" className="num">{card.usage.level_usage_count}</td>
-                                <td data-label="Calculations" className="num">{card.usage.calculation_usage_count}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </TableScroll>
+            <RecordTable<CatalogueCard>
+                rows={rows}
+                columns={columns}
+                facets={catalogueFacets}
+                rowId={(card) => card.catalogue_ref}
+                caption={label}
+                label={`${label} table`}
+                tableId={tableId}
+                complete
+                nameOf={(card) => card.short_name}
+                listHeading={3}
+            />
         </>
     )
 }
@@ -298,29 +253,11 @@ function uncataloguedName(item: UncataloguedKey): string {
     return item.kind === "dispersion_correction" ? `${name} (dispersion correction)` : name
 }
 
-function VocabTable({ state, nameLabel, emptyText }: { state: LoadState<VocabEntry[]>; nameLabel: string; emptyText: string }) {
+function VocabTable({ state, nameLabel, pluralLabel = nameLabel, tableId, emptyText }: { state: LoadState<VocabEntry[]>; nameLabel: string; pluralLabel?: string; tableId: string; emptyText: string }) {
+    const columns = useMemo(() => vocabColumns(nameLabel), [nameLabel])
     if (state.status === "loading") return <p className="note" role="status">Loading…</p>
     if (state.status === "error") return <p className="empty-projection" role="alert">The archive service could not load this list. Try again later.</p>
     const rows = state.data
     if (rows.length === 0) return <p className="empty-projection">{emptyText}</p>
-    return (
-        <TableScroll label={nameLabel}>
-            <table className="data-table" aria-label={nameLabel}>
-                <thead>
-                    <tr>
-                        <th scope="col">{nameLabel}</th>
-                        <th scope="col">Calculations</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows.map((row) => (
-                        <tr key={row.value}>
-                            <td data-label={nameLabel}>{row.display_name ?? words(row.value)}</td>
-                            <td data-label="Calculations" className="num">{row.count}</td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </TableScroll>
-    )
+    return <RecordTable<VocabEntry> rows={rows} columns={columns} rowId={(row) => `vocab-${row.value}`} caption={`${pluralLabel} used in this archive`} label={`${nameLabel} table`} tableId={tableId} complete nameOf={(row) => row.display_name ?? row.value} listHeading={3} />
 }

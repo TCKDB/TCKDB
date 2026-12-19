@@ -33,7 +33,12 @@ export function MethodDetails({ summary, recordName }: { summary: MethodSummary;
     return (
         <div className="method-details" role="group" aria-label={`Method of ${recordName}`}>
             {summary.roles.length === 0
-                ? <p className="note">No level of theory is recorded for this record.</p>
+                ? (
+                    <>
+                        <p className="note">No level of theory is recorded for this record.</p>
+                        {summary.unleveled && <p className="method-details-line">Program <span className="t-preserve-case">{fullProgram(summary.unleveled)}</span>.</p>}
+                    </>
+                )
                 : (
                     <table className="method-details-table">
                         <caption className="entry-numbers-caption">Method of {recordName}, by role</caption>
@@ -69,10 +74,12 @@ export function MethodDetails({ summary, recordName }: { summary: MethodSummary;
                         </tbody>
                     </table>
                 )}
-            <p className="method-details-line">
-                {fitting ? <>Fitted with <span className="t-preserve-case">{fitting}</span>.</> : "Fitting program not recorded."}{" "}
-                {tool ? <>Workflow tool <span className="t-preserve-case">{tool}</span>.</> : "Workflow tool not recorded."}
-            </p>
+            {summary.style !== "calculation" && (
+                <p className="method-details-line">
+                        {fitting ? <>Fitted with <span className="t-preserve-case">{fitting}</span>.</> : "Fitting program not recorded."}{" "}
+                    {tool ? <>Workflow tool <span className="t-preserve-case">{tool}</span>.</> : "Workflow tool not recorded."}
+                </p>
+            )}
         </div>
     )
 }

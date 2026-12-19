@@ -34,6 +34,8 @@ import {
 } from "../domain/geometryXyz"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { TableScroll } from "../components/TableScroll"
+import { RecordTable } from "../components/table/RecordTable"
+import { nameColumn, wordsColumn } from "../components/table/plainColumns"
 
 type ElementDisplayMode = "symbol" | "number"
 
@@ -186,6 +188,7 @@ function GeometryDetail({ geometry }: { geometry: GeometryRecord }) {
 
                 <ProvenanceSection
                     title="Produced by"
+                    caption="Calculations that produced this geometry"
                     description={`${countLead(producedByAvailability, producedBy.length)} ${producedByAvailability === "absent" ? "that produced" : "produced"} this geometry.`}
                     links={producedBy}
                     availability={producedByAvailability}
@@ -195,6 +198,7 @@ function GeometryDetail({ geometry }: { geometry: GeometryRecord }) {
 
                 <ProvenanceSection
                     title="Used as input by"
+                    caption="Calculations that used this geometry as input"
                     description={`${countLead(usedAsInputByAvailability, usedAsInputBy.length)} ${usedAsInputByAvailability === "absent" ? "that used" : "used"} it as input. Listed separately from Produced by.`}
                     links={usedAsInputBy}
                     availability={usedAsInputByAvailability}
@@ -365,9 +369,24 @@ function RawXyzSection({ xyzText }: { xyzText: string | null }) {
     )
 }
 
-function ProvenanceSection({ title, description, links, availability, showRole, emptyText }: {
+type ProvenanceRow = { link: GeometryProvenanceCalcLink; index: number }
+
+const PROVENANCE_COLUMNS = (title: string) => [
+    nameColumn<ProvenanceRow>("Calculation", (row) => (
+        <RecordLink kind="calculation" to={`/calculations/${row.link.calculation_ref}`} label={`${calculationWords(row.link.calculation_type)} ${row.index + 1}`} context={title} />
+    )),
+    wordsColumn<ProvenanceRow>("Type", (row) => typeLabel(row.link.calculation_type)),
+]
+const PROVENANCE_COLUMNS_WITH_ROLE = (title: string) => [
+    ...PROVENANCE_COLUMNS(title),
+    wordsColumn<ProvenanceRow>("Role", (row) => (row.link.role ? statusLabel(row.link.role) : "not recorded")),
+]
+
+function ProvenanceSection({ title, description, caption, links, availability, showRole, emptyText }: {
     title: string
     description: string
+    /** What the table lists, as a phrase of its own; the heading above it already says `title`. */
+    caption: string
     links: GeometryProvenanceCalcLink[]
     availability: SectionAvailability
     showRole: boolean
@@ -378,28 +397,15 @@ function ProvenanceSection({ title, description, links, availability, showRole, 
         <section className="ledger-section" aria-labelledby={headingId}>
             <SectionHeading id={headingId} intro={description}>{title}</SectionHeading>
             {availability === "populated" ? (
-                <TableScroll always label={`Table of ${title.toLowerCase()}`}>
-                    <table className="data-table" aria-label={`${title} for this geometry`}>
-                        <thead>
-                            <tr>
-                                <th scope="col">Calculation</th>
-                                <th scope="col">Type</th>
-                                {showRole && <th scope="col">Role</th>}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {links.map((link, index) => (
-                                <tr key={`${title}-${link.calculation_ref}-${index}`}>
-                                    <td data-label="Calculation">
-                                        <RecordLink kind="calculation" to={`/calculations/${link.calculation_ref}`} label={`${calculationWords(link.calculation_type)} ${index + 1}`} context={title} />
-                                    </td>
-                                    <td data-label="Type">{typeLabel(link.calculation_type)}</td>
-                                    {showRole && <td data-label="Role">{link.role ? statusLabel(link.role) : "not recorded"}</td>}
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<ProvenanceRow>
+                    rows={links.map((link, index) => ({ link, index }))}
+                    columns={showRole ? PROVENANCE_COLUMNS_WITH_ROLE(title) : PROVENANCE_COLUMNS(title)}
+                    rowId={(row) => `${headingId}-${row.index}`}
+                    caption={caption}
+                    label={`Table of ${title.toLowerCase()}`}
+                    nameOf={(row) => `${calculationWords(row.link.calculation_type)} ${row.index + 1}`}
+                    listHeading={3}
+                />
             ) : (
                 <SectionEmptyMessage availability={availability} emptyText={emptyText} />
             )}

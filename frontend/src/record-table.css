@@ -152,7 +152,8 @@
     position: sticky;
     left: 0;
     z-index: 1;
-    background: var(--surface);
+    /* Opaque so the values scroll under it; a panel that is not the page colour sets `--record-table-bg` to its own. */
+    background: var(--record-table-bg);
     border-right: 1px solid var(--line-2);
 }
 
@@ -573,6 +574,23 @@
     color: var(--accent);
 }
 
+/* What a group's rows say together, under its button; it stays in view, and wraps, when the box scrolls sideways. */
+.record-table-group-summary {
+    position: sticky;
+    left: var(--s-2);
+    max-inline-size: calc(100vw - 4rem);
+    margin-top: var(--s-1);
+    color: var(--ink-2);
+    font: var(--type-note-font);
+    font-weight: 400;
+}
+
+.record-list-group-summary {
+    margin: 0 0 var(--s-2);
+    color: var(--ink-2);
+    font: var(--type-note-font);
+}
+
 .record-table-group-label {
     font-weight: 600;
 }
@@ -642,9 +660,16 @@
     white-space: nowrap;
 }
 
-/* Digit widths a number is padded by after its last digit; each padded cell sets its own. */
+/* A row header that is a number reads at the size of the numbers beside it, not at the header size. */
+.record-table tbody th.record-table-num {
+    font-size: inherit;
+}
+
+/* `--pad`: digit widths a number is padded by after its last digit; each padded cell sets its own. */
 :root {
     --pad: 0;
+    /* The colour under the sticky record column: the page's, unless a panel the table sits in sets its own. */
+    --record-table-bg: var(--surface);
 }
 
 /* A cell with no point, in a column that has them, leaves room for the point as well as its digits. */

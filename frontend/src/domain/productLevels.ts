@@ -165,9 +165,8 @@ export function levelsOfTheoryEqual(a: LevelOfTheory | null, b: LevelOfTheory | 
 /**
  * Whether `levels`' geometry, frequency and energy are all the SAME level
  * of theory. It does not collapse the display:
- * `ProductLevelsFact`/`ProductLevelsTableHead`/
- * `ProductLevelsTableCells` always render three labelled
- * facts/columns (Geometry/Frequencies/Energy), agreeing or not. It is
+ * `ProductLevelsFact` always renders three labelled
+ * facts (Geometry/Frequencies/Energy), agreeing or not. It is
  * used by the two narrower places that turn on the SAME-level
  * question: `ProductLevelsFact`'s own
  * optional "all at the same level" note under an agreeing block, and
@@ -203,13 +202,6 @@ export function allProductLevelsAgree(levelsList: ProductLevels[]): boolean {
         && levelsOfTheoryEqual(levels.energy, first.energy)
         && compositeFactsEqual(levels, first)
     ))
-}
-
-/** Whether any row of a table has a server notation: the "Level of theory"
- *  column is added only then, so a table where no row has one shows no
- *  empty column. */
-export function anyNotation(levelsList: ProductLevels[]): boolean {
-    return levelsList.some((levels) => Boolean(levels.notation))
 }
 
 /** The composite facts a group's one shared display would otherwise state for

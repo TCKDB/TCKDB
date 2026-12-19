@@ -15,7 +15,6 @@ import { conformerLabel, partitionByConformerLink, thermoConformerGroupRef } fro
 import { groupByFingerprint, thermoRecordFingerprint } from "../domain/identicalRecordGroups"
 import {
     allProductLevelsAgree,
-    anyNotation,
     type ProductLevels,
 } from "../domain/productLevels"
 import { softwareLabel, toolReleaseLabel } from "../domain/provenanceFormat"
@@ -29,10 +28,13 @@ import { useRegisteredSection } from "../hooks/usePageSections"
 import { ConformerAttributionGroups } from "./ConformerAttributionGroups"
 import { Disclosure } from "./Disclosure"
 import { SectionHeading } from "./PageSections"
-import { thermoRecordProductLevels } from "../domain/entryNumbers"
+import { thermoLevelsFromProvenance, thermoRecordProductLevels } from "../domain/entryNumbers"
+import { thermoMethod } from "../domain/methodSummary"
 import { thermoModelKindLabel as modelKindLabel } from "../domain/thermoModelKind"
 import { SettingsBehindValue, SettingsLegend } from "./EffectiveSettings"
-import { ProductLevelsFact, ProductLevelsTableCells, ProductLevelsTableHead } from "./ProductLevels"
+import { ProductLevelsFact } from "./ProductLevels"
+import { RecordsInGroupTable, type GroupMember } from "./RecordsInGroupTable"
+import type { RecordColumn } from "./table/columns"
 import { QuantityValue, ROUNDED_NOTE } from "./QuantityValue"
 import { RecordStatus } from "./RecordStatus"
 import { ReferenceCard, ReferenceTier } from "./ReferenceTier"
@@ -553,59 +555,29 @@ function IdenticalThermoRecordsCard({ records, sectionLabel }: { records: Thermo
  * fact above. ALWAYS three columns (Geometry/Frequencies/Energy), agreeing
  * or not -- see `components/ProductLevels.tsx`'s own header comment.
  */
+type ThermoMember = GroupMember & { record: ThermoRecord }
+
 function IdenticalThermoGroupRefs({ records }: { records: ThermoRecord[] }) {
     const numbers = useRecordNumbers()
     const headingId = `identical-refs-${records[0].thermo_ref}`
     const regionLabel = useRegionLabel("Records sharing these identical values", records[0].thermo_ref)
-    const levelsByRecord = records.map(thermoRecordProductLevels)
-    const showNotation = anyNotation(levelsByRecord)
+    const members = records.map<ThermoMember>((record, index) => {
+        const levels = thermoRecordProductLevels(record)
+        return {
+            record, key: record.thermo_ref, name: recordWords(numbers.get(record.thermo_ref) ?? index + 1), review: record.review.status,
+            license: record.license, method: thermoMethod(record, levels, thermoLevelsFromProvenance(record)), levels,
+        }
+    })
+    const columns: RecordColumn<ThermoMember>[] = [
+        { id: "primary", header: "Primary calculation", type: "links", priority: 2, cell: ({ record }) => <CalculationRefCell calculationRef={record.provenance?.primary_calculation?.calculation_ref ?? null} words={calculationWords("opt")} /> },
+        { id: "freq", header: "Freq calculation", type: "links", priority: 2, cell: ({ record }) => <CalculationRefCell calculationRef={record.provenance?.freq_calculation_ref ?? null} primaryRef={record.provenance?.primary_calculation?.calculation_ref ?? null} words={calculationWords("freq")} /> },
+        { id: "sp", header: "SP calculation", type: "links", priority: 2, cell: ({ record }) => <CalculationRefCell calculationRef={record.provenance?.sp_calculation_ref ?? null} primaryRef={record.provenance?.primary_calculation?.calculation_ref ?? null} words={calculationWords("sp")} /> },
+        { id: "statmech", header: "Statmech", type: "text", priority: 2, cell: ({ record }) => (record.provenance?.statmech_ref ? "linked" : "none") },
+    ]
     return (
         <section aria-labelledby={headingId}>
             <h4 className="model-block-heading" id={headingId}>Records in this group</h4>
-            <TableScroll label={regionLabel} className="table-scroll--compact">
-                <table className="data-table" aria-label="Records sharing these identical values">
-                    <thead>
-                        <tr>
-                            <th scope="col">Record</th>
-                            <th scope="col">Review</th>
-                            <th scope="col">Licence</th>
-                            <ProductLevelsTableHead showNotation={showNotation} />
-                            <th scope="col">Primary calculation</th>
-                            <th scope="col">Freq calculation</th>
-                            <th scope="col">SP calculation</th>
-                            <th scope="col">Statmech</th>
-                            <th scope="col">Software</th>
-                            <th scope="col">Workflow tool</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {records.map((record, index) => {
-                            const provenance = record.provenance ?? null
-                            const primaryRef = provenance?.primary_calculation?.calculation_ref ?? null
-                            return (
-                                <tr key={record.thermo_ref}>
-                                    <td data-label="Record">{recordWords(numbers.get(record.thermo_ref) ?? index + 1)}</td>
-                                    <td data-label="Review">{statusLabel(record.review.status)}</td>
-                                    <td data-label="Licence"><LicenceLabel license={record.license} /></td>
-                                    <ProductLevelsTableCells levels={levelsByRecord[index]} showNotation={showNotation} />
-                                    <td data-label="Primary calculation">
-                                        <CalculationRefCell calculationRef={primaryRef} words={calculationWords("opt")} />
-                                    </td>
-                                    <td data-label="Freq calculation">
-                                        <CalculationRefCell calculationRef={provenance?.freq_calculation_ref ?? null} primaryRef={primaryRef} words={calculationWords("freq")} />
-                                    </td>
-                                    <td data-label="SP calculation">
-                                        <CalculationRefCell calculationRef={provenance?.sp_calculation_ref ?? null} primaryRef={primaryRef} words={calculationWords("sp")} />
-                                    </td>
-                                    <td data-label="Statmech">{provenance?.statmech_ref ? "linked" : "none"}</td>
-                                    <td data-label="Software">{softwareLabel(provenance?.software_release) ?? "not recorded"}</td>
-                                    <td data-label="Workflow tool">{toolReleaseLabel(provenance?.workflow_tool_release) ?? "not recorded"}</td>
-                                </tr>
-                            )
-                        })}
-                    </tbody>
-                </table>
-            </TableScroll>
+            <RecordsInGroupTable members={members} extra={columns} caption="Records sharing these identical values" regionLabel={regionLabel} idPrefix="identical" />
         </section>
     )
 }

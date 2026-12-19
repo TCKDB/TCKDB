@@ -49,17 +49,36 @@ describe("ConformerSinglePointTab", () => {
         ])
 
         const table = await screen.findByRole("table", { name: "Single-point energies" })
+        expect(table).toHaveClass("record-table")
         const headers = within(table).getAllByRole("columnheader").map((cell) => cell.textContent)
-        expect(headers).toEqual(["Observation", "Calculation", "Energy", "Level of theory", "Software"])
+        expect(headers).toEqual(["Observation", "Calculation", "Energy (hartree)", "Method", "Tool", "Review"])
 
         const row = rowFor("co_1")
         const calculationLink = within(row).getByRole("link", { name: "Calculation 1" })
         expect(calculationLink).toBeVisible()
         expect(calculationLink).toHaveAttribute("href", "/calculations/calc_sp_1")
         expect(row.textContent).not.toMatch(/co_1|calc_sp_1/)
-        expect(within(row).getByText(/-78\.623756 hartree/)).toBeVisible()
-        expect(within(row).getByText("b3lyp/def2tzvp")).toBeVisible()
-        expect(within(row).getByText("Gaussian")).toBeVisible()
+        expect(within(row).getByText("-78.623756")).toBeVisible()
+        // The level and the program are in the method cell; nothing says hartree in the cell itself.
+        const method = within(row).getByRole("button", { name: /^Method of Calculation 1:/ })
+        expect(method.querySelector(".method-cell-levels")).toHaveTextContent("b3lyp/def2tzvp")
+        expect(method.querySelector(".method-cell-programs")).toHaveTextContent("Gaussian")
+        expect(row.textContent).not.toMatch(/hartree/)
+    })
+
+    it("names the workflow tool in its own column and the review in another, and keeps the tool out of the method cell", async () => {
+        page([{
+            conformer_observation: { conformer_observation_ref: "co_1" },
+            calculations: [{
+                calculation_ref: "calc_sp_1", type: "sp", level_of_theory: { method: "b3lyp", basis: "def2tzvp" }, software_release: { software: "ORCA", version: "6.0.0" },
+                workflow_tool_release: { workflow_tool: "ARC", version: "1.1.0" }, review: { status: "approved" },
+            }],
+        }] as unknown as ConformerProjection["observations"], [])
+        const row = rowFor("co_1")
+        const cells = [...row.querySelectorAll("th, td")].map((cell) => cell.textContent ?? "")
+        expect(cells[4]).toBe("ARC 1.1.0")
+        expect(cells[5]).toMatch(/approved/i)
+        expect(within(row).getByRole("button", { name: /^Method of/ })).not.toHaveTextContent("ARC")
     })
 
     it("keeps an observation with NO single-point calculation as its own row, rather than dropping it", async () => {
@@ -119,11 +138,10 @@ describe("ConformerSinglePointTab", () => {
         // Scoped to the Energy cell specifically -- the level-of-theory and
         // software cells ALSO say "not recorded" for this bare fixture, so
         // a bare `getByText` here would match three cells, not one.
-        const energyCell = row.querySelector('[data-label="Energy"]') as HTMLElement
-        expect(within(energyCell).getByText("not recorded")).toBeVisible()
+        expect(within(row).getByText("not recorded")).toBeVisible()
     })
 
-    it("has ONE unit switcher for the whole table, and switching it updates every row's energy together", async () => {
+    it("has ONE unit choice for the whole table, in the toolbar, and switching it converts every row and the header together", async () => {
         const user = userEvent.setup()
         page([
             {
@@ -140,17 +158,20 @@ describe("ConformerSinglePointTab", () => {
         ])
 
         await screen.findAllByRole("link", { name: OBSERVATION_LINK })
-        // Exactly one fieldset of unit buttons on the page, not one per row.
-        expect(screen.getAllByRole("group", { name: /Energy display unit/ })).toHaveLength(1)
+        // Exactly one group of unit choices on the page, not one per row.
+        expect(screen.getAllByRole("group", { name: "Unit" })).toHaveLength(1)
+        expect(screen.queryByRole("group", { name: /Energy display unit/ })).toBeNull()
 
-        await user.click(screen.getByRole("button", { name: "eV" }))
-        expect(within(rowFor("co_1")).getByText(/-27\.2114 eV/)).toBeVisible()
-        expect(within(rowFor("co_2")).getByText(/-54\.4228 eV/)).toBeVisible()
-        // Switching away and back reproduces the exact original string --
-        // every render recomputes from the stored hartree value, nothing
-        // here accumulates rounding error across toggles.
-        await user.click(screen.getByRole("button", { name: "hartree" }))
-        expect(within(rowFor("co_1")).getByText(/-1\.000000 hartree/)).toBeVisible()
+        await user.click(screen.getByRole("radio", { name: "eV" }))
+        expect(within(rowFor("co_1")).getByText("-27.2114")).toBeVisible()
+        expect(within(rowFor("co_2")).getByText("-54.4228")).toBeVisible()
+        expect(screen.getByRole("columnheader", { name: /^Energy\s*\(eV\)/ })).toBeVisible()
+        await user.click(screen.getByRole("radio", { name: "kJ/mol" }))
+        expect(within(rowFor("co_1")).getByText("-2625.50")).toBeVisible()
+        expect(screen.getByRole("columnheader", { name: /^Energy\s*\(kJ\/mol\)/ })).toBeVisible()
+        // Switching away and back reproduces the exact original string: every render recomputes from the stored hartree value.
+        await user.click(screen.getByRole("radio", { name: "hartree" }))
+        expect(within(rowFor("co_1")).getByText("-1.000000")).toBeVisible()
     })
 
     it("does not repeat the hartree/conversion-rule sentence under the energy toggle", async () => {
@@ -163,7 +184,8 @@ describe("ConformerSinglePointTab", () => {
         await screen.findByRole("link", { name: "Calculation 1" })
         expect(screen.queryByText(/Always stored in hartree/)).not.toBeInTheDocument()
         // The unit still carries on the displayed value regardless.
-        expect(screen.getByText(/-76\.500000 hartree/)).toBeVisible()
+        expect(screen.getByText("-76.500000")).toBeVisible()
+        expect(document.querySelector("thead th.record-table-num")?.textContent).toBe("Energy (hartree)")
     })
 
     const oneObservation = [{

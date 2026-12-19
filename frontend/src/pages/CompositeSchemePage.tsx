@@ -26,7 +26,8 @@ import { deposited } from "../domain/quantityFormat"
 import { useCompositeScheme } from "../hooks/useCompositeScheme"
 import type { CompositeSchemeRecord, CompositeSchemeTerm } from "../api/methodsApi"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
-import { TableScroll } from "../components/TableScroll"
+import { RecordTable } from "../components/table/RecordTable"
+import { nameColumn, numberColumn, wordsColumn } from "../components/table/plainColumns"
 
 const COMPOSITE_SCHEME_LEDE = ledeText`How a composite energy is defined, and which levels of theory name it.`
 
@@ -145,6 +146,30 @@ function TermsSection({ record }: { record: CompositeSchemeRecord }) {
     )
 }
 
+type TermInput = { input: CompositeSchemeTerm["inputs"][number]; index: number }
+
+const INPUT_COLUMNS = [
+    nameColumn<TermInput>("Input level of theory", (row) => <LevelLabel levelOfTheory={row.input.level_of_theory} />, { id: "level" }),
+    numberColumn<TermInput>("Coefficient", (row) => (
+        row.input.coefficient === null || row.input.coefficient === undefined
+            ? "none, not a fixed weight"
+            : formatCoefficient(row.input.coefficient)
+    )),
+    wordsColumn<TermInput>("Slot", (row) => slotLabel(row.input.slot)),
+    wordsColumn<TermInput>("Cardinal number", (row) => (
+        row.input.cardinal_number === null || row.input.cardinal_number === undefined
+            ? "none"
+            : `${row.input.cardinal_number} (${cardinalLabel(row.input.cardinal_number)})`
+    ), { id: "cardinal" }),
+]
+
+type BoundLevel = CompositeSchemeRecord["bound_levels_of_theory"][number]
+
+const BOUND_COLUMNS = [
+    nameColumn<BoundLevel>("Level of theory", (row) => <LevelLabel levelOfTheory={row.level_of_theory} />, { id: "level" }),
+    wordsColumn<BoundLevel>("How it is bound", (row) => bindingSourceLabel(row.binding_source), { id: "binding" }),
+]
+
 function TermBlock({ term }: { term: CompositeSchemeTerm }) {
     const expression = termExpression(term)
     const formula = formulaLabel(term.formula)
@@ -159,36 +184,15 @@ function TermBlock({ term }: { term: CompositeSchemeTerm }) {
                 <div><dt>Weights</dt><dd>{linearityText(term)}</dd></div>
                 {expression && <div className="kv-list--wide"><dt>As a sum</dt><dd><code className="data">{expression}</code></dd></div>}
             </dl>
-            <TableScroll label={`Inputs of term ${term.position + 1}`}>
-                <table className="data-table" aria-label={`Inputs of term ${term.position + 1}`}>
-                    <thead>
-                        <tr>
-                            <th scope="col">Input level of theory</th>
-                            <th scope="col">Coefficient</th>
-                            <th scope="col">Slot</th>
-                            <th scope="col">Cardinal number</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {term.inputs.map((input, index) => (
-                            <tr key={`${input.slot}-${index}`}>
-                                <td data-label="Input level of theory"><LevelLabel levelOfTheory={input.level_of_theory} /></td>
-                                <td data-label="Coefficient" className="num">
-                                    {input.coefficient === null || input.coefficient === undefined
-                                        ? "none, not a fixed weight"
-                                        : formatCoefficient(input.coefficient)}
-                                </td>
-                                <td data-label="Slot">{slotLabel(input.slot)}</td>
-                                <td data-label="Cardinal number">
-                                    {input.cardinal_number === null || input.cardinal_number === undefined
-                                        ? "none"
-                                        : `${input.cardinal_number} (${cardinalLabel(input.cardinal_number)})`}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </TableScroll>
+            <RecordTable<{ input: CompositeSchemeTerm["inputs"][number]; index: number }>
+                rows={term.inputs.map((input, index) => ({ input, index }))}
+                columns={INPUT_COLUMNS}
+                rowId={(row) => `term-${term.position}-input-${row.index}`}
+                caption={`Inputs of term ${term.position + 1}`}
+                label={`Inputs of term ${term.position + 1} table`}
+                nameOf={(row) => `input ${row.index + 1}`}
+                listHeading={4}
+            />
         </div>
     )
 }
@@ -203,24 +207,15 @@ function BoundLevelsSection({ record }: { record: CompositeSchemeRecord }) {
                 Levels of theory bound to this recipe
             </SectionHeading>
             {rows.length > 0 ? (
-                <TableScroll label="Levels of theory bound to this composite recipe">
-                    <table className="data-table" aria-label="Levels of theory bound to this composite recipe">
-                        <thead>
-                            <tr>
-                                <th scope="col">Level of theory</th>
-                                <th scope="col">How it is bound</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {rows.map((row) => (
-                                <tr key={row.level_of_theory.level_of_theory_ref ?? row.level_of_theory.method}>
-                                    <td data-label="Level of theory" className="composite-label"><LevelLabel levelOfTheory={row.level_of_theory} /></td>
-                                    <td data-label="How it is bound">{bindingSourceLabel(row.binding_source)}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<BoundLevel>
+                    rows={rows}
+                    columns={BOUND_COLUMNS}
+                    rowId={(row) => `bound-${rows.indexOf(row)}`}
+                    caption="Levels of theory bound to this composite recipe"
+                    label="Levels of theory bound to this composite recipe table"
+                    nameOf={(row) => row.level_of_theory.method}
+                    listHeading={3}
+                />
             ) : (
                 <p className="empty-projection">No level of theory is bound to this recipe.</p>
             )}

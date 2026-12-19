@@ -4,7 +4,7 @@ import type { StatmechRecord } from "../api/statmechApi"
 import type { ThermoRecord } from "../api/thermoApi"
 import type { TransportRecord } from "../api/transportApi"
 import { statmechRow, thermoRow, transportRow } from "./entryNumbers"
-import { depositedAs, familyToken, levelFamily, methodFingerprint, programLabeler, programLine, shortLine, versionOptionLabel, versionToken, type MethodSummary } from "./methodSummary"
+import { calculationMethod, calculationMethodFromWire, depositedAs, familyToken, levelFamily, methodFingerprint, programLabeler, programLine, shortLine, versionOptionLabel, versionToken, type MethodSummary } from "./methodSummary"
 
 const lot = (ref: string, method: string, basis: string, extra: Record<string, unknown> = {}): LevelOfTheory => ({
     method, basis, display: `${method}/${basis}`, level_of_theory_ref: ref, ...extra,
@@ -332,5 +332,58 @@ describe("the deposited spelling", () => {
 
     it("is absent for a level with no catalogue names", () => {
         expect(depositedAs({ method: "b3lyp", basis: "def2tzvp", level_of_theory_ref: "lot_2" } as unknown as LevelOfTheory)).toBeNull()
+    })
+})
+
+describe("a calculation's method", () => {
+    const b3lyp = lot("lot_b3", "b3lyp", "def2tzvp", { method_name: "B3LYP", basis_name: "def2-TZVP" })
+
+    it("is one role named for the kind, with the program and no fitting program or tool", () => {
+        const summary = calculationMethod({ ref: "calc_1", type: "opt", level: b3lyp, programName: "Gaussian", programVersion: "16" })
+        expect(summary.style).toBe("calculation")
+        expect(summary.roles).toHaveLength(1)
+        expect(summary.roles[0]).toMatchObject({ level: b3lyp, programState: "recorded", calculationRef: "calc_1", calculationType: "opt" })
+        expect(summary.roles[0].program).toMatchObject({ name: "Gaussian", version: "16" })
+        expect(summary.fitting).toBeNull()
+        expect(summary.tool).toBeNull()
+    })
+
+    it("prints the level alone, with no role in brackets", () => {
+        const summary = calculationMethod({ ref: "calc_1", type: "opt", level: b3lyp, programName: "Gaussian", programVersion: "16" })
+        expect(shortLine(summary)).toBe("B3LYP/def2-TZVP")
+        expect(programLine(summary, programLabeler([summary]))).toBe("Gaussian 16")
+    })
+
+    it("says no level is recorded, and no program, when the calculation names neither", () => {
+        const summary = calculationMethod({ ref: "calc_2", type: "sp", level: null, programName: null, programVersion: null })
+        expect(summary.roles).toHaveLength(0)
+        expect(shortLine(summary)).toBe("No level of theory recorded")
+        expect(programLine(summary, programLabeler([summary]))).toBe("")
+    })
+
+    it("keeps the program of a calculation that has no level, so the cell still names it", () => {
+        const summary = calculationMethod({ ref: "calc_2", type: "sp", level: null, programName: "ORCA", programVersion: "6.0.0" })
+        expect(summary.roles).toHaveLength(0)
+        expect(shortLine(summary)).toBe("No level of theory recorded")
+        expect(programLine(summary, programLabeler([summary]))).toBe("ORCA 6")
+        expect(methodFingerprint(summary)).not.toBe(methodFingerprint(calculationMethod({ ref: "calc_2", type: "sp", level: null, programName: null, programVersion: null })))
+    })
+
+    it("keeps a level with no program as a role that says the program is not on the record", () => {
+        const summary = calculationMethod({ ref: "calc_3", type: "sp", level: b3lyp, programName: null, programVersion: null })
+        expect(summary.roles[0]).toMatchObject({ program: null, programState: "not_on_record" })
+    })
+
+    it("is read from a wire row's level and software release, and leaves the workflow tool for its own column", () => {
+        const summary = calculationMethodFromWire({ calculation_ref: "calc_4", calculation_type: "sp", level_of_theory: b3lyp, software_release: orca, workflow_tool_release: arc })
+        expect(shortLine(summary)).toBe("B3LYP/def2-TZVP")
+        expect(summary.roles[0].program).toMatchObject({ name: "ORCA", version: "6.0.0" })
+        expect(summary.tool).toBeNull()
+        expect(summary.roles[0].calculationRef).toBe("calc_4")
+    })
+
+    it("does not change how the other styles print their levels", () => {
+        const record = method(thermo())
+        expect(shortLine(record)).toContain(" // ")
     })
 })

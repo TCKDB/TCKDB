@@ -5,6 +5,7 @@ import type { ThermoRecord } from "../api/thermoApi"
 import type { TransportRecord } from "../api/transportApi"
 import { baseLabel, inlineQualifiers, levelKey, levelLine, qualifierSignature, type LevelFields, type LevelKey, type Qualifier } from "./levelLabel"
 import type { ProductLevels } from "./productLevels"
+import { typeLabel } from "./calculationTypeFormat"
 import type { DependencyEdgeInfo } from "./reactionKineticsLevels"
 import { words } from "./provenanceFormat"
 
@@ -34,8 +35,10 @@ export type MethodSummary = {
     /** One provenance level stands in for every stage. */
     levelsFromProvenance: boolean
     energySource: string | null
+    /** The program that ran a calculation with no recorded level: it has no role to hang on, but is still named. */
+    unleveled?: Program | null
     /** `stages`: energy, geometry and frequency. `calculations`: one role per source calculation. */
-    style: "stages" | "calculations"
+    style: "stages" | "calculations" | "calculation"
 }
 
 export const NO_LEVEL_TEXT = "No level of theory recorded"
@@ -145,6 +148,46 @@ export function transportMethod(record: TransportRecord): MethodSummary {
 }
 
 // ---------------------------------------------------------------------------
+// One calculation
+// ---------------------------------------------------------------------------
+
+/**
+ * The method of one calculation: its level and the program that ran it, as one role named for the kind of calculation.
+ * The workflow tool is a column of its own, so the summary holds none; nothing fitted a calculation.
+ */
+export function calculationMethod({ ref, type, level, programName, programVersion }: {
+    ref: string | null
+    type: string
+    level: LevelOfTheory | null
+    programName: string | null
+    programVersion: string | null
+}): MethodSummary {
+    const program: Program | null = programName ? { name: programName, version: programVersion, ref: null } : null
+    return {
+        roles: level ? [{ role: typeLabel(type), level, program, programState: program ? "recorded" : "not_on_record", calculationRef: ref, calculationType: type }] : [],
+        unleveled: level ? null : program,
+        fitting: null, tool: null, composite: null, levelsFromProvenance: false, energySource: null, style: "calculation",
+    }
+}
+
+/** The method of a calculation a record lists (a source calculation, an observation's calculation) from its wire row. */
+export function calculationMethodFromWire(row: {
+    calculation_ref?: string | null
+    calculation_type?: string | null
+    type?: string | null
+    level_of_theory?: LevelOfTheory | null
+    software_release?: unknown
+    /** Not part of the summary: the workflow tool has a column of its own. */
+    workflow_tool_release?: unknown
+}): MethodSummary {
+    const program = programOf(row.software_release)
+    return calculationMethod({
+        ref: row.calculation_ref ?? null, type: row.calculation_type ?? row.type ?? "", level: row.level_of_theory ?? null,
+        programName: program?.name ?? null, programVersion: program?.version ?? null,
+    })
+}
+
+// ---------------------------------------------------------------------------
 // Names and the level line
 // ---------------------------------------------------------------------------
 
@@ -197,6 +240,7 @@ function levelPart(level: LevelOfTheory): LinePart {
 export function methodLineParts(summary: MethodSummary): LinePart[] {
     const roles = summary.roles
     if (roles.length === 0) return [{ type: "text", text: NO_LEVEL_TEXT }]
+    if (summary.style === "calculation") return [levelPart(roles[0].level)]
     const byRole = (name: string) => roles.find((item) => item.role === name)?.level ?? null
     const energy = byRole("energy")
     const geometry = byRole("geometry")
@@ -321,7 +365,7 @@ export function versionOptionLabel(program: Program): string {
 }
 
 function programsOfSummary(summary: MethodSummary): Program[] {
-    return [...summary.roles.flatMap((item) => (item.program ? [item.program] : [])), ...(summary.fitting ? [summary.fitting] : []), ...(summary.tool ? [summary.tool] : [])]
+    return [...summary.roles.flatMap((item) => (item.program ? [item.program] : [])), ...(summary.unleveled ? [summary.unleveled] : []), ...(summary.fitting ? [summary.fitting] : []), ...(summary.tool ? [summary.tool] : [])]
 }
 
 /** A program with its full version, or the words saying the record leaves the version out. */
@@ -338,6 +382,7 @@ export function structurePrograms(summary: MethodSummary): Program[] {
     for (const item of summary.roles) {
         if (item.program && !out.some((existing) => programId(existing) === programId(item.program as Program))) out.push(item.program)
     }
+    if (summary.unleveled && !out.some((existing) => programId(existing) === programId(summary.unleveled as Program))) out.push(summary.unleveled)
     return out
 }
 
@@ -371,6 +416,7 @@ const fingerprintProgram = (program: Program | null) => (program ? [program.name
 export function methodFingerprint(summary: MethodSummary): string {
     return JSON.stringify({
         roles: summary.roles.map((item) => [item.role, levelKey(item.level), fingerprintProgram(item.program), item.programState, item.standsIn ?? false]),
+        unleveled: fingerprintProgram(summary.unleveled ?? null),
         fitting: fingerprintProgram(summary.fitting),
         tool: fingerprintProgram(summary.tool),
         composite: summary.composite ? [summary.composite.name, summary.composite.ref] : null,

@@ -200,7 +200,7 @@ function TransportList({ entryRef, listKey, meta, onPage, linkedNote, response }
                 onOpen={openSourceCalcs}
                 rowState={(record, data) => arrayRowState(record.available_sections.has_source_calculations, data)}
             >
-                {(_record, rows) => <SourceCalculationsTable rows={rows} />}
+                {(record, rows) => <SourceCalculationsTable rows={rows} ownerRef={record.transport.transport_ref} />}
             </TransportLazySection>
 
             <TransportLazySection

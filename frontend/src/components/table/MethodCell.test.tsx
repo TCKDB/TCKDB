@@ -6,7 +6,7 @@ import type { LevelOfTheory } from "../../api/scientificSchemas"
 import type { StatmechRecord } from "../../api/statmechApi"
 import type { ThermoRecord } from "../../api/thermoApi"
 import { statmechRow, thermoRow, type NumberRow } from "../../domain/entryNumbers"
-import { programLabeler } from "../../domain/methodSummary"
+import { calculationMethod, programLabeler } from "../../domain/methodSummary"
 import { NumbersTable } from "../NumbersTable"
 import { MethodCell } from "./MethodCell"
 import { MethodDetails } from "./MethodDetails"
@@ -164,5 +164,16 @@ describe("the method column in a table", () => {
         )
         await user.click(screen.getByRole("button", { name: /^Method of Thermo record:/ }))
         expect(screen.getByRole("group", { name: "Method of Thermo record" })).toBeVisible()
+    })
+})
+
+describe("the details of one calculation", () => {
+    it("name its level and program and leave out the fitting program and the workflow tool", () => {
+        const summary = calculationMethod({ ref: "calc_1", type: "sp", level: wb97, programName: "Gaussian", programVersion: "16" })
+        render(<MemoryRouter><MethodDetails summary={summary} recordName="Single-point energy" /></MemoryRouter>)
+        const row = within(screen.getByRole("table")).getByRole("row", { name: /^Single-point/ })
+        expect(row).toHaveTextContent("Gaussian 16")
+        expect(row).toHaveTextContent("wb97xd/def2tzvp")
+        expect(screen.getByRole("group", { name: "Method of Single-point energy" })).not.toHaveTextContent(/Fitting program|Workflow tool/)
     })
 })

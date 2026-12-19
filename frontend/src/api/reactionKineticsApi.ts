@@ -4,6 +4,7 @@ import { listRequestEchoSchema, paginationSchema, referenceTierOf, withReference
 import { kineticsRecordSchema, type ReactionKineticsRecord } from "./reactionEntryApi"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { firstPageRequest, pageQuery, parsePagedRef, referencePageQuery } from "../domain/paging"
+import { applyServerFilters, FILTERS_OF_PROVENANCE_LISTS, splitServerFilters } from "./listFilters"
 import { depositWarningsEnvelopeShape, pickDepositWarnings, type DepositWarnings } from "./depositWarningsSchema"
 import { licenseNoticesShape } from "./licenseSchema"
 
@@ -22,8 +23,10 @@ const searchSchema = z.object({
 export type ReactionKineticsEntry = { entryRef: string; entryPosition: number; record: ReactionKineticsRecord }
 
 export const loadReactionKineticsPage: Loader<ReactionKineticsEntry> = async (pagedRef, signal, onRateLimited) => {
-    const { ref, request } = parsePagedRef(pagedRef)
+    const { ref: filteredRef, request } = parsePagedRef(pagedRef)
+    const { ref, filters } = splitServerFilters(filteredRef)
     const query = request ? pageQuery(request) : new URLSearchParams()
+    applyServerFilters(query, filters, FILTERS_OF_PROVENANCE_LISTS)
     query.set("reaction_ref", ref)
     query.set("include", "provenance")
     const payload = await requestScientificJson(`/api/v1/scientific/kinetics/search?${query}`, signal, onRateLimited)

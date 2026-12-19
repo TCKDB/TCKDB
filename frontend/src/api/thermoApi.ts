@@ -4,6 +4,7 @@ import { levelOfTheorySchema, productLevelsSchema } from "./scientificSchemas"
 import { roleCalculationSettingsSchema } from "./effectiveSettingsSchema"
 import { listRequestEchoSchema, paginationSchema, withReferenceList } from "./listEnvelope"
 import { firstPageRequest, pageQuery, parsePagedRef, referencePageQuery } from "../domain/paging"
+import { applyServerFilters, FILTERS_OF_PROVENANCE_LISTS, splitServerFilters } from "./listFilters"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { depositWarningsEnvelopeShape } from "./depositWarningsSchema"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
@@ -303,8 +304,10 @@ export async function loadEntryThermo(
     // "made under" line states; it is not expanded by `include=all`. `include=calculation_settings` adds the settings.
     // `entryRef` may be a paged ref (`entryRef#offset:limit`, see `domain/paging.ts`) naming one page of the list;
     // a plain ref names the first page.
-    const { ref, request } = parsePagedRef(entryRef)
+    const { ref: filteredRef, request } = parsePagedRef(entryRef)
+    const { ref, filters } = splitServerFilters(filteredRef)
     const query = request ? pageQuery(request) : new URLSearchParams()
+    applyServerFilters(query, filters, FILTERS_OF_PROVENANCE_LISTS)
     query.append("include", "assessments")
     query.append("include", "trust")
     query.append("include", "calculation_settings")

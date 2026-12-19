@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw"
+import { cellsUnder } from "../test/tableCells"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -99,16 +100,15 @@ describe("MethodsIndexPage core-treatment filter", () => {
         serve([])
         page()
         const table = await screen.findByRole("table", { name: "Levels of theory" })
-        const cells = (label: string) => Array.from(table.querySelectorAll(`td[data-label="${label}"]`)).map((c) => c.textContent)
-        expect(cells("Core treatment")).toEqual(["frozen core", "all electron", "not recorded"])
-        expect(cells("Spin treatment")).toEqual(["not recorded", "not recorded", "restricted"])
+        expect(cellsUnder(table, "Core treatment")).toEqual(["frozen core", "all electron", "not recorded"])
+        expect(cellsUnder(table, "Spin treatment")).toEqual(["not recorded", "not recorded", "restricted"])
     })
 
     it("prints method/basis from the structured fields, with the differing qualifier inline so all-electron and frozen-core levels do not read alike", async () => {
         serve([])
         pageInScope()
         const table = await screen.findByRole("table", { name: "Levels of theory" })
-        const links = () => Array.from(table.querySelectorAll('td[data-label="Level of theory"] a')).map((a) => a.textContent)
+        const links = () => Array.from(table.querySelectorAll('tbody th[scope="row"] a')).map((a) => a.textContent)
         await waitFor(() => expect(links()).toEqual([
             "CCSD(T)/cc-pCVTZ · frozen core",
             "CCSD(T)/cc-pCVTZ · all electron",

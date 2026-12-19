@@ -1,4 +1,5 @@
 import { useId, useState } from "react"
+import { typeLabel } from "../domain/calculationTypeFormat"
 import { calculationWords } from "../domain/recordWords"
 import { baseLabel, inlineText, levelKey, levelLine, qualifiersOf } from "../domain/levelLabel"
 import { RecordLink } from "../components/RecordLink"
@@ -38,7 +39,10 @@ import { publicCitationText } from "../domain/literatureCitation"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { CatalogueCard, NotCatalogued } from "../components/CatalogueCard"
 import { CATALOGUE_SLOTS, levelCatalogueSubtitle, slotNoun, type CatalogueSlot } from "../domain/methodCatalogue"
-import { TableScroll } from "../components/TableScroll"
+import { RecordTable } from "../components/table/RecordTable"
+import { listOptions } from "../components/table/facetOptions"
+import type { FacetDef } from "../components/table/columns"
+import { nameColumn, numberColumn, wordsColumn } from "../components/table/plainColumns"
 
 const LEVEL_OF_THEORY_LEDE = ledeText`Method, basis set and other settings.`
 
@@ -184,46 +188,47 @@ function CatalogueSection({ record }: { record: LevelOfTheoryRecord }) {
     )
 }
 
+type ObservedProgram = { kind: "Software" | "Workflow tool"; name: string; version: string | null; count: number }
+
+const OBSERVED_COLUMNS = [
+    nameColumn<ObservedProgram>("Name", (row) => row.name, { value: (row) => row.name }),
+    wordsColumn<ObservedProgram>("Kind", (row) => row.kind, { kind: "enum", value: (row) => row.kind }),
+    wordsColumn<ObservedProgram>("Version", (row) => row.version ?? "not recorded"),
+    numberColumn<ObservedProgram>("Calculations", (row) => row.count, { value: (row) => row.count }),
+]
+
+const OBSERVED_FACETS: readonly FacetDef<ObservedProgram>[] = [{
+    id: "kind", label: "Kind", chipLabel: "Kind",
+    values: (row) => [row.kind],
+    options: (rows) => listOptions(rows.map((row) => [row.kind, row.kind] as const)),
+}]
+
 function SoftwareSection({ breakdown, available }: {
     breakdown: { software: LevelOfTheorySoftwareUsage[]; workflow_tools: LevelOfTheoryWorkflowToolUsage[] } | null
     available: boolean
 }) {
     const software = breakdown?.software ?? []
     const workflowTools = breakdown?.workflow_tools ?? []
+    const observed: ObservedProgram[] = [
+        ...software.map((row): ObservedProgram => ({ kind: "Software", name: row.software, version: row.version ?? null, count: row.calculation_count })),
+        ...workflowTools.map((row): ObservedProgram => ({ kind: "Workflow tool", name: row.workflow_tool, version: row.version ?? null, count: row.calculation_count })),
+    ]
     return (
         <section className="ledger-section" aria-labelledby="lot-software-heading">
             <SectionHeading id="lot-software-heading">Observed software</SectionHeading>
             {available && (software.length > 0 || workflowTools.length > 0) ? (
-                <TableScroll label="Software and workflow tools observed at this level of theory">
-                    <table className="data-table" aria-label="Software and workflow tools observed at this level of theory">
-                        <thead>
-                            <tr>
-                                <th scope="col">Kind</th>
-                                <th scope="col">Name</th>
-                                <th scope="col">Version</th>
-                                <th scope="col">Calculations</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {software.map((row) => (
-                                <tr key={`software-${row.software}-${row.version ?? ""}`}>
-                                    <td data-label="Kind">Software</td>
-                                    <td data-label="Name">{row.software}</td>
-                                    <td data-label="Version">{row.version ?? "not recorded"}</td>
-                                    <td data-label="Calculations" className="num">{row.calculation_count}</td>
-                                </tr>
-                            ))}
-                            {workflowTools.map((row) => (
-                                <tr key={`workflow-tool-${row.workflow_tool}-${row.version ?? ""}`}>
-                                    <td data-label="Kind">Workflow tool</td>
-                                    <td data-label="Name">{row.workflow_tool}</td>
-                                    <td data-label="Version">{row.version ?? "not recorded"}</td>
-                                    <td data-label="Calculations" className="num">{row.calculation_count}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<ObservedProgram>
+                    rows={observed}
+                    columns={OBSERVED_COLUMNS}
+                    facets={OBSERVED_FACETS}
+                    rowId={(row) => `observed-${observed.indexOf(row)}`}
+                    caption="Software and workflow tools observed at this level of theory"
+                    label="Software and workflow tools observed at this level of theory table"
+                    tableId="sw"
+                    complete
+                    nameOf={(row) => row.name}
+                    listHeading={3}
+                />
             ) : (
                 <p className="empty-projection">No software usage is recorded for this level of theory.</p>
             )}
@@ -392,6 +397,16 @@ function CorrectionSchemeBox({ scheme }: { scheme: EnergyCorrectionSchemeRecord 
 }
 
 /** One value per distinct kind and value; the refs that produced it are listed under Provenance. */
+type FsfProvenance = LevelOfTheoryFrequencyScaleFactorGroup["frequency_scale_factors"][number] & { position: number }
+
+const FSF_PROVENANCE_COLUMNS = [
+    nameColumn<FsfProvenance>("Ref", (item) => (
+        <RecordLink kind="scheme" to={frequencyScaleFactorPath(item.frequency_scale_factor_ref)} label={`Frequency scale factor ${item.position + 1}`} />
+    )),
+    wordsColumn<FsfProvenance>("Software", (item) => softwareLabel(item.software_release) ?? "not recorded"),
+    wordsColumn<FsfProvenance>("Workflow tool", (item) => toolReleaseLabel(item.workflow_tool_release) ?? "not recorded"),
+]
+
 function FrequencyScaleFactorSection({ groups, available }: { groups: LevelOfTheoryFrequencyScaleFactorGroup[] | null; available: boolean }) {
     const rows = groups ?? []
     return (
@@ -416,28 +431,15 @@ function FrequencyScaleFactorSection({ groups, available }: { groups: LevelOfThe
                             {group.frequency_scale_factor_count > 1 && (
                                 <p className="note">{group.frequency_scale_factor_count} deposits gave this value. Each keeps its own ref below.</p>
                             )}
-                            <TableScroll label={`Frequency scale factor provenance for ${deposited(group.value)?.value ?? group.value}`}>
-                                <table className="data-table" aria-label={`Frequency scale factor provenance for ${deposited(group.value)?.value ?? group.value}`}>
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">Ref</th>
-                                            <th scope="col">Software</th>
-                                            <th scope="col">Workflow tool</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {group.frequency_scale_factors.map((item, position) => (
-                                            <tr key={item.frequency_scale_factor_ref}>
-                                                <td data-label="Scale factor">
-                                                    <RecordLink kind="scheme" to={frequencyScaleFactorPath(item.frequency_scale_factor_ref)} label={`Frequency scale factor ${position + 1}`} />
-                                                </td>
-                                                <td data-label="Software">{softwareLabel(item.software_release) ?? "not recorded"}</td>
-                                                <td data-label="Workflow tool">{toolReleaseLabel(item.workflow_tool_release) ?? "not recorded"}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </TableScroll>
+                            <RecordTable<FsfProvenance>
+                                rows={group.frequency_scale_factors.map((item, position) => ({ ...item, position }))}
+                                columns={FSF_PROVENANCE_COLUMNS}
+                                rowId={(item) => `fsf-${index}-${item.frequency_scale_factor_ref}`}
+                                caption={`Frequency scale factor provenance for ${deposited(group.value)?.value ?? group.value}`}
+                                label={`Frequency scale factor provenance for ${deposited(group.value)?.value ?? group.value} table`}
+                                nameOf={(item) => item.frequency_scale_factor_ref}
+                                listHeading={3}
+                            />
                         </Disclosure>
                     </div>
                 ))
@@ -453,6 +455,20 @@ function FactorValue({ value, to }: { value: number; to: string | null }) {
     return <ValueLink value={shown?.value ?? String(value)} full={shown?.full} to={to} />
 }
 
+type UsageRow = LevelOfTheoryUsage & { position: number }
+
+const USAGE_COLUMNS = [
+    nameColumn<UsageRow>("Calculation", (row) => <RecordLink kind="calculation" to={`/calculations/${row.calculation_ref}`} label={`${calculationWords(row.type)} ${row.position + 1}`} />),
+    wordsColumn<UsageRow>("Type", (row) => typeLabel(row.type), { kind: "enum", value: (row) => typeLabel(row.type) }),
+    wordsColumn<UsageRow>("Owner", (row) => (row.record_ref && row.record_type ? <OwnerRecord type={row.record_type} recordRef={row.record_ref} /> : "not recorded")),
+]
+
+const USAGE_FACETS: readonly FacetDef<UsageRow>[] = [{
+    id: "type", label: "Type", chipLabel: "Type",
+    values: (row) => [row.type],
+    options: (rows) => listOptions(rows.map((row) => [row.type, typeLabel(row.type)] as const)),
+}]
+
 function UsageSection({ rows, available, total }: { rows: LevelOfTheoryUsage[] | null; available: boolean; total: number }) {
     const list = rows ?? []
     return (
@@ -464,30 +480,19 @@ function UsageSection({ rows, available, total }: { rows: LevelOfTheoryUsage[] |
                 Calculations at this level of theory
             </SectionHeading>
             {available && list.length > 0 ? (
-                <TableScroll label="Calculations at this level of theory">
-                    <table className="data-table" aria-label="Calculations at this level of theory">
-                        <thead>
-                            <tr>
-                                <th scope="col">Calculation</th>
-                                <th scope="col">Type</th>
-                                <th scope="col">Owner</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {list.map((row, position) => (
-                                <tr key={row.calculation_ref}>
-                                    <td data-label="Calculation"><RecordLink kind="calculation" to={`/calculations/${row.calculation_ref}`} label={`${calculationWords(row.type)} ${position + 1}`} /></td>
-                                    <td data-label="Type">{words(row.type)}</td>
-                                    <td data-label="Owner">
-                                        {row.record_ref && row.record_type
-                                            ? <OwnerRecord type={row.record_type} recordRef={row.record_ref} />
-                                            : "not recorded"}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </TableScroll>
+                <RecordTable<UsageRow>
+                    rows={list.map((row, position) => ({ ...row, position }))}
+                    columns={USAGE_COLUMNS}
+                    facets={USAGE_FACETS}
+                    rowId={(row) => `usage-${row.calculation_ref}`}
+                    caption="Calculations at this level of theory"
+                    label="Calculations at this level of theory table"
+                    // Filters speak for the whole list only when the list is whole.
+                    tableId={list.length === total ? "calc" : undefined}
+                    complete
+                    nameOf={(row) => `${calculationWords(row.type)} ${row.position + 1}`}
+                    listHeading={3}
+                />
             ) : (
                 <p className="empty-projection">No calculations are recorded at this level of theory.</p>
             )}

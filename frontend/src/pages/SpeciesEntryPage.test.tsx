@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event"
 import App from "../App"
 import { resetAllRequestCaches } from "../api/requestCache"
+import { numberAnchor } from "../domain/entryNumbers"
 import { bySummaryText } from "../test/disclosureQueries"
 import { titleHasKind } from "../test/routeTitleKinds"
 import { expectDepositorTextOnlyInNotes } from "../test/depositorSentinel"
@@ -1080,8 +1081,8 @@ describe("species-entry page: selecting a conformer scopes geometry, single-poin
         await linksTo("/calculations/calc_sp_1")
         // Two DIFFERENT calculations on the same observation must show
         // their OWN energy, not one value copied onto both rows.
-        expect((await screen.findAllByText(/-76\.111111 hartree/)).length).toBeGreaterThan(0)
-        expect(screen.getAllByText(/-76\.222222 hartree/).length).toBeGreaterThan(0)
+        expect((await screen.findAllByText("-76.111111")).length).toBeGreaterThan(0)
+        expect(screen.getAllByText("-76.222222").length).toBeGreaterThan(0)
     })
 
     it("reads the single-point energies once for the shapes and the single-point tab together, and never blocks the entry on them", async () => {
@@ -1125,7 +1126,7 @@ describe("species-entry page: selecting a conformer scopes geometry, single-poin
         expect((await linksTo("/calculations/calc_sp_1")).length).toBeGreaterThan(0)
         await waitFor(() => expect(screen.queryByText(/still being read from the archive/)).not.toBeInTheDocument())
         const table = screen.getByRole("table", { name: "Single-point energies" })
-        const cells = () => Array.from(table.querySelectorAll('td[data-label="Energy"]')).map((cell) => cell.textContent)
+        const cells = () => Array.from(table.querySelectorAll("tbody tr td:nth-of-type(2)")).map((cell) => cell.textContent)
         expect(cells()).toContain("could not be read")
         expect(cells()).not.toContain("not recorded")
         expect(screen.getAllByText("The single-point energies could not be read.").length).toBeGreaterThan(0)
@@ -1138,7 +1139,7 @@ describe("species-entry page: selecting a conformer scopes geometry, single-poin
         expect((await linksTo("/calculations/calc_sp_1b")).length).toBeGreaterThan(0)
         await waitFor(() => expect(screen.queryByText(/still being read from the archive/)).not.toBeInTheDocument())
         const table = screen.getByRole("table", { name: "Single-point energies" })
-        const cells = Array.from(table.querySelectorAll('td[data-label="Energy"]')).map((cell) => cell.textContent)
+        const cells = Array.from(table.querySelectorAll("tbody tr td:nth-of-type(2)")).map((cell) => cell.textContent)
         expect(cells.filter((text) => text === "not recorded")).toHaveLength(1)
         expect(cells).not.toContain("could not be read")
     })
@@ -1192,6 +1193,21 @@ describe("species-entry page: selecting a conformer scopes geometry, single-poin
         expect(within(noLink).getByText("thm_two")).toBeInTheDocument()
         expect(within(noLink).queryByText("thm_one")).not.toBeInTheDocument()
         expect(within(noLink).queryByText("thm_three")).not.toBeInTheDocument()
+    })
+
+    it("gives every id on the page once, and numberAnchor names the row of the Numbers table", async () => {
+        server.use(...handlers())
+        window.history.replaceState({}, "", `/species-entries/${entryRef}/thermo`)
+        render(<App />)
+        await within(await screen.findByRole("tabpanel")).findByText("thm_one")
+        // The shape's calculations table is on the page beside the thermo records.
+        await waitFor(() => expect(document.querySelector('tr[id^="calc-"]')).not.toBeNull())
+        const ids = [...document.querySelectorAll("[id]")].map((node) => node.id)
+        expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([])
+        const row = document.getElementById(numberAnchor("thermo", "thm_one"))
+        expect(row?.tagName).toBe("TR")
+        expect(row?.closest("table")).toHaveClass("record-table")
+        expect(row?.closest("tbody")).not.toBeNull()
     })
 
     // `SpeciesEntryPage.tsx` has exactly ONE `<h2>` in its own file -- a
@@ -1826,7 +1842,7 @@ describe("species-entry page: calculations of the selected shape", () => {
     const shapeSection = () => screen.getByRole("heading", { name: "Calculations of this shape" }).closest("section") as HTMLElement
 
     it("lists the calculations of the shape and every energy on it in one table, and states a spread only within one level and program", async () => {
-        await openEntry()
+        await openEntry({}, "?shape.group=level")
         const table = await screen.findByRole("region", { name: "Calculations on this geometry" })
         expect(screen.getAllByRole("region", { name: /Calculations on this geometry|Calculations that found|Energies on this|Spread of energies/ })).toHaveLength(1)
         expect(table.querySelectorAll('a[href="/calculations/calc_opt_1a"]:not(.value-link)')).toHaveLength(1)
@@ -1842,7 +1858,7 @@ describe("species-entry page: calculations of the selected shape", () => {
         expect(headers.filter((text) => /spread of final energies of the optimisation.*: 393\.\d{2} kJ\/mol across 3/.test(text))).toHaveLength(1)
         expect(headers[0]).toMatch(/b3lyp\/def2tzvp · Gaussian 16/)
         // The two single points ran under different workflow tools, so they sit in different groups and are not compared.
-        expect(headers.some((text) => /run by ARC 1\.1\.0/.test(text))).toBe(true)
+        expect(headers.some((text) => /· ARC 1\.1\.0/.test(text))).toBe(true)
         expect(headers.join(" ")).not.toMatch(/spread of single-point/)
         expect(within(shapeSection()).getAllByText(/This order is not a recommendation/).length).toBeGreaterThan(0)
         expect(table.textContent ?? "").not.toMatch(/Calculations? \d/)
@@ -1865,7 +1881,8 @@ describe("species-entry page: calculations of the selected shape", () => {
         const table = await screen.findByRole("region", { name: "Calculations on this geometry" })
         await waitFor(() => expect(within(table).getAllByRole("link", { name: /^[\u2212-]7\d\.\d+$/ })).toHaveLength(5))
         const before = new URLSearchParams(window.location.search)
-        await user.click(within(shapeSection()).getByRole("button", { name: "Kind" }))
+        const toolbar = shapeSection().querySelector(".record-table-toolbar") as HTMLElement
+        await user.click(within(toolbar).getByRole("button", { name: "Kind" }))
         await user.click(within(shapeSection()).getByRole("checkbox", { name: /Single-point energy/ }))
         const after = new URLSearchParams(window.location.search)
         expect(after.getAll("shape.kind")).toEqual(["sp"])

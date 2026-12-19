@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 import type { ColumnDef, Row } from "@tanstack/react-table"
 
 /** The kinds of column a record table draws; the kind says how its values sort. */
-export type ColumnType = "record" | "status" | "method" | "program" | "tool" | "quantity" | "range" | "enum" | "text"
+export type ColumnType = "record" | "status" | "method" | "program" | "tool" | "quantity" | "range" | "enum" | "text" | "links"
 
 /** What a sort reads: a number, or words; null when the record has no value, which always sorts last. */
 export type SortValue = number | string | null
@@ -12,6 +12,8 @@ export type CellContext = {
     detailOpen: boolean; detailId: string; toggleDetail: () => void; compact: boolean
     /** The cell is drawn in a list of records, where the record has one More button and no cell opens the details itself. */
     list?: boolean
+    /** The cell is drawn on the one row standing for this many identical rows, so it stands for all of them. */
+    collapsed?: number
 }
 
 export type RecordColumn<R> = {
@@ -39,6 +41,8 @@ export type RecordColumn<R> = {
     scale?: number
     /** What the number reads as, without its unit: for aligning decimals and for a group's range. Null when the row has none. */
     shown?: (row: R) => Shown | null
+    /** `false`: no "Range in this group" is stated for this column, because its values do not share one scale across a group. */
+    groupRange?: false
     /** A bound of this column in words (`range` columns). */
     bound?: (value: number) => string
 }
@@ -61,6 +65,8 @@ export type GroupingDef<R> = {
     label: string
     key: (row: R) => string
     heading: (rows: R[]) => ReactNode
+    /** Lines under the heading, outside its button: what the rows of the group say together (a spread). */
+    summary?: (rows: R[]) => ReactNode
 }
 
 export function recordColumn<R>(column: Omit<RecordColumn<R>, "type" | "rowHeader" | "id"> & { id?: string }): RecordColumn<R> {
@@ -116,6 +122,8 @@ export type FacetDef<R> = {
      * when every option may be. An option outside the set is listed only while ticked.
      */
     within?: (rows: readonly R[], filters: Readonly<Record<string, readonly string[]>>) => ReadonlySet<string> | null
+    /** Words for a ticked token no row has, when the token itself would read badly (a ref). Default: the token. */
+    orphan?: (token: string) => string
     /** The facet has no button while no record gives it an option and nothing is ticked. */
     hideEmpty?: boolean
 }
@@ -200,3 +208,6 @@ export function boundColumns<R>(columns: readonly RecordColumn<R>[]): ColumnDef<
         return []
     })
 }
+
+/** A numeric column that offers a range under a group; the opt-out is for values that do not share one scale. */
+export const hasGroupRange = <R,>(column: RecordColumn<R>): boolean => (column.type === "quantity" || column.type === "range") && column.groupRange !== false
