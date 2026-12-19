@@ -191,7 +191,7 @@ def test_normalising_twice_changes_nothing(raw: str) -> None:
     assert normalize_title_markup(once) == once
 
 
-def test_a_title_of_forty_thousand_spaces_normalises_quickly() -> None:
+def test_a_title_of_long_whitespace_runs_normalises_quickly() -> None:
     for raw in (
         "a" + " " * 160_000 + "<i>b</i>" + " " * 160_000,
         " " * 160_000,

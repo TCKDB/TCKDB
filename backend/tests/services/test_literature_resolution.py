@@ -255,7 +255,11 @@ def test_markup_removal_does_not_hide_a_different_title(monkeypatch, fetched, su
     assert len(_title_warnings(monkeypatch, fetched, supplied)) == 1
 
 
-@pytest.mark.parametrize("title", ["<a" * 200_000, "<a " * 200_000, "<" + "a" * 200_000, "</" * 200_000])
+@pytest.mark.parametrize(
+    "title",
+    ["<a" * 200_000, "<a " * 200_000, "<" + "a" * 200_000, "</" * 200_000],
+    ids=["open-tag-runs", "spaced-open-tags", "one-long-tag", "close-tag-runs"],
+)
 def test_a_title_made_of_unclosed_tags_is_compared_in_linear_time(title) -> None:
     import time
 

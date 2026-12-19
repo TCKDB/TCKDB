@@ -91,7 +91,8 @@ def _probe_marker(probe: str) -> str:
 
     These tests run in parallel workers, and every worker's sweep reclaims databases that look abandoned. A bare
     dead-pid marker is therefore fair game for a sibling's sweep between its creation and the assertion; the label
-    makes it reclaimable only by the sweep that names the same ``probe``.
+    makes it reclaimable only by the sweep that names the same ``probe``. A test killed before its own sweep runs
+    therefore leaves a probe-labelled database no session-start sweep reclaims; drop it by hand.
     """
     return f"{conftest._MARKER_PREFIX} host={conftest._safe_host()} pid={_dead_pid()} probe={probe}"
 
