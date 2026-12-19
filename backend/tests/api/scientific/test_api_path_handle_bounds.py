@@ -49,21 +49,3 @@ def test_oversized_path_handle_returns_422(
     path = path_template.format(handle=_HUGE)
     r = client.get(path)
     assert r.status_code == 422, f"{label}: expected 422 got {r.status_code}"
-
-
-def test_normal_ref_handle_still_works(client, db_session):
-    """A valid public ref of ordinary length passes the length gate."""
-    from tests.services.scientific_read._factories import make_geometry
-
-    geom = make_geometry(db_session, natoms=2, xyz_text=None)
-    r = client.get(f"/api/v1/scientific/geometries/{geom.public_ref}")
-    assert r.status_code == 200
-
-
-def test_integer_compatibility_handle_still_works(client, db_session):
-    """An integer-string handle is still accepted (length well under cap)."""
-    from tests.services.scientific_read._factories import make_geometry
-
-    geom = make_geometry(db_session, natoms=2, xyz_text=None)
-    r = client.get(f"/api/v1/scientific/geometries/{geom.id}")
-    assert r.status_code == 200

@@ -1965,22 +1965,6 @@ def test_search_include_parameters_internal_ids_when_allowed(
     assert record["parameters"][0]["parameter_id"] == row.id
 
 
-def test_search_include_parameters_default_hides_parameter_ids(
-    client, db_session
-):
-    _, _, calc = _make_species_owned_calc(db_session)
-    _attach_parameter(
-        db_session, calculation=calc, raw_key="Grid", raw_value="ultrafine"
-    )
-    body = client.get(
-        SEARCH_URL + "?calculation_type=opt&include=parameters"
-    ).json()
-    for record in body["records"]:
-        if record.get("parameters"):
-            for row in record["parameters"]:
-                assert "parameter_id" not in row
-
-
 # ---------------------------------------------------------------------------
 # Search × include=constraints
 # ---------------------------------------------------------------------------

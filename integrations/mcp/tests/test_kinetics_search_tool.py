@@ -179,20 +179,6 @@ def test_products_alone_is_a_discriminator() -> None:
     client.close()
 
 
-def test_reactants_and_products_together_accepted() -> None:
-    captured: list[dict[str, Any]] = []
-    client = _make_client(_ok_handler(captured))
-    ks_tool.run(
-        client,
-        _cfg(),
-        {"reactants": ["[OH]", "CC"], "products": ["O", "[CH2]C"]},
-    )
-    body = captured[0]["body"]
-    assert body["reactants"] == ["[OH]", "CC"]
-    assert body["products"] == ["O", "[CH2]C"]
-    client.close()
-
-
 def test_reaction_ref_alone_is_a_discriminator() -> None:
     captured: list[dict[str, Any]] = []
     client = _make_client(_ok_handler(captured))

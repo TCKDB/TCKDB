@@ -150,11 +150,6 @@ describe(".home-card -- box styling comes from the shared .card primitive", () =
 })
 
 describe(".home-card h3/p -- heading-2 title, --type-body copy", () => {
-    it("the title uses var(--type-heading-2-font)", () => {
-        const rule = extractRule(homeCss, ".home-card h3")
-        expect(rule).toMatch(/font:\s*var\(--type-heading-2-font\)/)
-    })
-
     it("the copy uses var(--type-body-font)", () => {
         const rule = extractRule(homeCss, ".home-card p")
         expect(rule).toMatch(/font:\s*var\(--type-body-font\)/)

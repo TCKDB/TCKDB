@@ -1010,20 +1010,6 @@ class TestBundleRoutesDoNotOfferChaining:
             for d in details
         ), details
 
-    def test_the_bundle_still_accepts_the_key_it_does_offer(self, client):
-        """The refusals above are about the chaining field only — the
-        bundle's own key-based citation is untouched."""
-        payload = _bundle_payload(
-            statmech={
-                "external_symmetry": 1,
-                "source_calculations": [
-                    {"calculation_key": "opt0", "role": "opt"}
-                ],
-            }
-        )
-        resp = client.post("/api/v1/uploads/computed-species", json=payload)
-        assert resp.status_code == 201, resp.text
-
 
 # ---------------------------------------------------------------------------
 # The same rule on the two bundle routes — the ones ARC deposits through

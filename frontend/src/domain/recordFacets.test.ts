@@ -151,8 +151,9 @@ describe("facetChips: includeState (grouped-card redundancy)", () => {
     })
 
     it("defaults to includeState: true when the option is omitted entirely", () => {
-        expect(facetChips({ species_entry_kind: "minimum", electronic_state_kind: "ground" }))
-            .toEqual(["minimum", "ground state"])
+        const facets = { species_entry_kind: "minimum", electronic_state_kind: "ground" }
+        expect(facetChips(facets)).toEqual(facetChips(facets, { includeState: true }))
+        expect(facetChips(facets)).toEqual(["minimum", "ground state"])
     })
 })
 

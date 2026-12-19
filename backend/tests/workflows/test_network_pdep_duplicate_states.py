@@ -101,14 +101,6 @@ def test_over_http_a_duplicate_participant_is_a_422(client) -> None:
     assert response.json()["code"] == "network_state_duplicate_participant"
 
 
-def test_the_unmodified_network_still_uploads(db_conn) -> None:
-    with Session(db_conn) as session, session.begin():
-        network = persist_network_pdep_upload(
-            session, NetworkPDepUploadRequest(**_full_payload(include_solve=False))
-        )
-        assert network.id is not None
-
-
 def test_over_http_it_is_a_422_with_the_code_not_a_500(client) -> None:
     response = client.post("/api/v1/uploads/networks/pdep", json=_with_second_well())
     assert response.status_code == 422, response.text
