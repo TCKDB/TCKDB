@@ -18,27 +18,18 @@ def _client_with(handler, base_url: str = "http://127.0.0.1:8010/api/v1") -> TCK
     )
 
 
-def test_health_url_strips_api_v1_prefix() -> None:
+def test_health_url_is_under_the_api_prefix() -> None:
     client = _client_with(lambda r: httpx.Response(200, json={"status": "ok"}))
-    assert client.health_url() == "http://127.0.0.1:8010/health"
+    assert client.health_url() == "http://127.0.0.1:8010/api/v1/health"
     client.close()
 
 
-def test_health_url_unchanged_when_no_api_prefix() -> None:
+def test_health_url_follows_the_configured_prefix() -> None:
     client = _client_with(
         lambda r: httpx.Response(200, json={"status": "ok"}),
-        base_url="http://example.com",
+        base_url="http://example.com/api/v2/",
     )
-    assert client.health_url() == "http://example.com/health"
-    client.close()
-
-
-def test_health_url_strips_api_v2() -> None:
-    client = _client_with(
-        lambda r: httpx.Response(200, json={"status": "ok"}),
-        base_url="http://example.com/api/v2",
-    )
-    assert client.health_url() == "http://example.com/health"
+    assert client.health_url() == "http://example.com/api/v2/health"
     client.close()
 
 
@@ -53,7 +44,7 @@ def test_health_returns_ok_on_2xx() -> None:
     client = _client_with(handler)
     result = health_tool.run(client)
     assert result == {"status": "ok"}
-    assert seen_urls == ["http://127.0.0.1:8010/health"]
+    assert seen_urls == ["http://127.0.0.1:8010/api/v1/health"]
     client.close()
 
 
@@ -129,7 +120,7 @@ def test_config_from_env_consumed_correctly() -> None:
     cfg = Config.from_env(env={"TCKDB_BASE_URL": "http://127.0.0.1:8010/api/v1"})
 
     def handler(request: httpx.Request) -> httpx.Response:
-        assert str(request.url) == "http://127.0.0.1:8010/health"
+        assert str(request.url) == "http://127.0.0.1:8010/api/v1/health"
         return httpx.Response(200, json={"status": "ok"})
 
     transport = httpx.MockTransport(handler)

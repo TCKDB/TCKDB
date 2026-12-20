@@ -2,16 +2,12 @@
 
 Why this wrapper instead of ``tckdb-client``?
 
-- ``tckdb-client``'s ``health()`` calls ``{base_url}/health``. When the
-  configured ``base_url`` is ``http://host/api/v1`` (the documented
-  client default) that resolves to ``http://host/api/v1/health``, which
-  does not exist — health is root-mounted at ``http://host/health``.
 - The MCP covers a broad scientific read/query surface. A small local
   wrapper keeps route, include-token, and artifact-safety policy explicit
   while the generated client catches up.
 
 ``tckdb-client`` is still the preferred transport long-term. Revisit when it
-supports root-relative paths and/or a POST species search.
+supports a POST species search.
 """
 
 from __future__ import annotations
@@ -102,8 +98,8 @@ class TCKDBHttpClient:
         return self._root_url
 
     def health_url(self) -> str:
-        """``GET /health`` lives at the server root, not under ``/api/v1``."""
-        return f"{self._root_url}/health"
+        """``GET /health`` lives under the configured ``/api/vN`` prefix, like every other route."""
+        return f"{self._base_url}/health"
 
     def scientific_url(self, path: str) -> str:
         """Build a URL under the configured ``/api/vN`` prefix."""
