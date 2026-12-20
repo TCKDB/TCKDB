@@ -443,18 +443,23 @@ class KineticsProvenance(BaseModel):
     TS-chain fields populated only for TS-backed computational kinetics. The
     service must never fabricate TS links for non-TS-backed records.
 
-    **``ts_opt_calculation_id``/``ts_opt_calculation_ref`` are always
-    ``null``, even on a TS-backed record.** ``_KINETICS_ROLE_COMPATIBILITY``
+    **Every transition-state field names a calculation of the rate's own
+    transition state, or is ``null``.** A reactant's, a product's, a path
+    point's or another transition state's calculation is never reported
+    in ``ts_opt_*``, ``ts_freq_*``, ``irc`` or ``path_search``. When
+    several qualify, the one cited under the field's own role (``freq`` for
+    ``ts_freq_*``, ``irc`` for ``irc``) comes first, then the other roles in
+    declaration order, then the newest calculation.
+
+    ``ts_opt_calculation_id``/``ts_opt_calculation_ref`` are ``null`` unless
+    a loose role (``fit_source``, ``master_equation``) cites the rate's own
+    optimisation: ``_KINETICS_ROLE_COMPATIBILITY``
     (``app/services/kinetics_resolution.py``) permits only ``sp`` under the
-    ``ts_energy`` role and only ``freq`` under the ``freq`` role -- no
-    kinetics source-calculation role accepts an optimisation, so no legal
-    upload can ever cite one here. This is a deliberate, narrow claim
-    ("which calculation did this record's own citations name"), not a data
-    gap: the optimisation's level of theory is not lost, just not reachable
-    through a direct citation. It is resolved one hop further -- via the
-    cited ``freq``'s ``freq_on`` or the cited ``sp``'s ``single_point_on``
-    ``calculation_dependency`` parent edge -- into
-    ``KineticsRecord.levels.geometry`` instead; see that field and
+    ``ts_energy`` role and only ``freq`` under the ``freq`` role. The
+    optimisation's level of theory is not lost: it is resolved one hop
+    further -- via the cited ``freq``'s ``freq_on`` or the cited ``sp``'s
+    ``single_point_on`` ``calculation_dependency`` parent edge -- into
+    ``KineticsRecord.levels.geometry``; see that field and
     :func:`app.services.scientific_read.kinetics._build_kinetics_levels`
     for the mechanism.
 
@@ -466,9 +471,8 @@ class KineticsProvenance(BaseModel):
 
     transition_state_entry_id: int | None = None
     transition_state_entry_ref: str | None = None
-    #: Always ``null`` -- see the class docstring. Kept as a direct-citation
-    #: field rather than removed or backfilled: it answers "what did this
-    #: record's own source links cite," which is honestly ``null`` here.
+    #: The rate's own transition-state optimisation when a loose role cites one, else ``null`` -- see the class
+    #: docstring. It answers "what did this record's own source links cite", and is never backfilled.
     ts_opt_calculation_id: int | None = None
     ts_opt_calculation_ref: str | None = None
     ts_freq_calculation_id: int | None = None
