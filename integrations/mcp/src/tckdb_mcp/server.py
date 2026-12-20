@@ -1,17 +1,19 @@
 """MCP server entrypoint for the read-only TCKDB integration.
 
-Transport is stdio (MCP default). The ``mcp`` SDK is imported lazily
-inside :func:`_run_stdio` so unit tests can exercise tool dispatch
-without requiring the SDK to be installed.
+Transport is stdio (MCP default); ``--http`` serves streamable HTTP through
+:mod:`tckdb_mcp.http_server`. The ``mcp`` SDK is imported lazily inside
+:func:`build_server` and :func:`_run_stdio` so unit tests can exercise tool
+dispatch without requiring the SDK to be installed.
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import logging
 import sys
-from typing import Any
+from typing import Any, Awaitable, Callable, Sequence
 
 from .config import Config
 from .errors import MCPToolError
@@ -200,19 +202,18 @@ def _render_tool_result(result: dict[str, Any] | MCPToolError) -> str:
     return json.dumps(result)
 
 
-async def _run_stdio() -> None:
-    """Start the MCP server on stdio and serve tools until shutdown."""
-    # Lazy imports: keep the ``mcp`` SDK out of the test import path.
+def build_server(
+    resolve_call: Callable[[], Callable[[str, dict[str, Any] | None], Awaitable[dict[str, Any]]]],
+) -> Any:
+    """The low-level MCP server both transports serve.
+
+    ``resolve_call`` is called once per tool call and returns the coroutine
+    function that runs it, so each transport decides which client (and so
+    which credential) a call uses and whether it runs on the event loop or in
+    a worker thread. The ``mcp`` SDK is imported here, not at module import.
+    """
     from mcp.server import Server
     import mcp.types as types
-    from mcp.server.stdio import stdio_server
-
-    config = Config.from_env()
-    client = TCKDBHttpClient(
-        base_url=config.base_url,
-        api_key=config.api_key,
-        timeout_seconds=config.timeout_seconds,
-    )
 
     server = Server("tckdb-mcp")
 
@@ -232,11 +233,32 @@ async def _run_stdio() -> None:
         name: str, arguments: dict[str, Any] | None
     ) -> list[types.TextContent]:
         try:
-            result = dispatch_tool(name, arguments, client, config)
+            run = resolve_call()
+            result = await run(name, arguments)
             payload = _render_tool_result(result)
         except MCPToolError as err:
             payload = _render_tool_result(err)
         return [types.TextContent(type="text", text=payload)]
+
+    return server
+
+
+async def _run_stdio() -> None:
+    """Start the MCP server on stdio and serve tools until shutdown."""
+    # Lazy import: keep the ``mcp`` SDK out of the test import path.
+    from mcp.server.stdio import stdio_server
+
+    config = Config.from_env()
+    client = TCKDBHttpClient(
+        base_url=config.base_url,
+        api_key=config.api_key,
+        timeout_seconds=config.timeout_seconds,
+    )
+
+    async def run(name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
+        return dispatch_tool(name, arguments, client, config)
+
+    server = build_server(lambda: run)
 
     try:
         async with stdio_server() as (read_stream, write_stream):
@@ -249,13 +271,55 @@ async def _run_stdio() -> None:
         client.close()
 
 
-def main() -> None:
+def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="tckdb-mcp",
+        description=(
+            "Read-only MCP server for the TCKDB API. Serves MCP over stdio by "
+            "default; --http serves MCP streamable HTTP instead."
+        ),
+    )
+    parser.add_argument(
+        "--http",
+        action="store_true",
+        help="serve MCP streamable HTTP instead of stdio",
+    )
+    parser.add_argument(
+        "--host", default=None, help="HTTP bind address (default 127.0.0.1)"
+    )
+    parser.add_argument(
+        "--port", type=int, default=None, help="HTTP port (default 8020)"
+    )
+    parser.add_argument(
+        "--path", default=None, help="HTTP path of the MCP endpoint (default /mcp)"
+    )
+    args = parser.parse_args(argv)
+    if not args.http and any(v is not None for v in (args.host, args.port, args.path)):
+        parser.error("--host, --port and --path need --http")
+    return args
+
+
+def main(argv: Sequence[str] | None = None) -> None:
     """Console-script entrypoint."""
+    args = _parse_args(argv)
     logging.basicConfig(
         level=logging.INFO,
         stream=sys.stderr,
         format="%(asctime)s %(levelname)s tckdb-mcp: %(message)s",
     )
+    if args.http:
+        # Imported only here: stdio never loads the HTTP stack.
+        from .http_server import run_http
+
+        try:
+            run_http(
+                host=args.host or "127.0.0.1",
+                port=args.port if args.port is not None else 8020,
+                path=args.path or "/mcp",
+            )
+        except ValueError as err:
+            sys.exit(f"tckdb-mcp: {err}")
+        return
     asyncio.run(_run_stdio())
 
 
@@ -263,4 +327,4 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["dispatch_tool", "list_tools_payload", "main"]
+__all__ = ["build_server", "dispatch_tool", "list_tools_payload", "main"]

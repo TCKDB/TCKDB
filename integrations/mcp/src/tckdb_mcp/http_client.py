@@ -42,6 +42,14 @@ class TCKDBHttpClient:
     transport:
         Optional ``httpx`` transport. Tests pass ``httpx.MockTransport``;
         production callers leave this unset.
+    extra_headers:
+        Further request headers, for a caller that forwards something of its
+        own (the HTTP server sends the client address this way). They never
+        replace ``X-API-Key``, which comes only from ``api_key``.
+    http:
+        A shared ``httpx.Client`` to send through. The caller owns it:
+        :meth:`close` leaves it open. The HTTP server builds one connection
+        pool and a client per request around it.
     """
 
     def __init__(
@@ -51,20 +59,29 @@ class TCKDBHttpClient:
         timeout_seconds: float,
         *,
         transport: httpx.BaseTransport | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+        http: httpx.Client | None = None,
     ) -> None:
         if not base_url:
             raise ValueError("base_url must not be empty")
         self._base_url = base_url.rstrip("/")
         self._root_url = _strip_api_prefix(self._base_url)
         self._api_key = api_key
-        self._client = httpx.Client(timeout=timeout_seconds, transport=transport)
+        self._extra_headers = dict(extra_headers or {})
+        self._owns_client = http is None
+        self._client = (
+            http
+            if http is not None
+            else httpx.Client(timeout=timeout_seconds, transport=transport)
+        )
 
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
 
     def close(self) -> None:
-        self._client.close()
+        if self._owns_client:
+            self._client.close()
 
     def __enter__(self) -> "TCKDBHttpClient":
         return self
@@ -156,7 +173,12 @@ class TCKDBHttpClient:
         )
 
     def _headers(self) -> dict[str, str]:
-        headers = {"Accept": "application/json"}
+        headers = {
+            name: value
+            for name, value in self._extra_headers.items()
+            if name.lower() != API_KEY_HEADER.lower()
+        }
+        headers["Accept"] = "application/json"
         if self._api_key:
             headers[API_KEY_HEADER] = self._api_key
         return headers
