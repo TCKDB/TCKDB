@@ -240,6 +240,22 @@ def test_ts_energies_at_different_levels_are_ambiguous_in_the_read_and_the_brows
     assert w.browse_energy_lot() is None
 
 
+def test_an_energy_of_another_transition_state_is_not_pooled(db_session):
+    w = _World(db_session)
+    other = w.calc(CalculationType.sp, lot="other_lot", ts_entry=w.new_ts_entry())
+    own = w.calc(CalculationType.sp, lot="own_lot")
+    w.link(other, R.ts_energy)
+    w.link(own, R.ts_energy)
+
+    record = w.read()
+
+    assert record.levels.energy is not None
+    assert record.levels.energy.level_of_theory_id == w.lot("own_lot").id
+    assert record.levels.energy_source == "sp"
+    assert record.provenance.ts_sp_calculation_id == own.id
+    assert w.browse_energy_lot() == w.lot("own_lot").id
+
+
 def test_ambiguity_is_for_the_energy_only(db_session):
     w = _World(db_session)
     opt = w.calc(CalculationType.opt, lot="opt_lot")

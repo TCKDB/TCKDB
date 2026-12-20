@@ -2027,19 +2027,22 @@ def _ts_calc_of_type(
 
 
 def _ts_energy_calcs(cited: _Citations, calc_meta: Mapping[int, _CalcFacts]) -> list[int]:
-    """Every single point or composite cited under ``ts_energy``, lowest id first.
+    """Every single point or composite of the rate's own transition state cited under ``ts_energy``, lowest id first.
 
     Taken from the ``ts_energy`` role only. The first ``sp`` found under *any* role is not taken, because a reactant's
-    single point (role ``reactant_energy``) would be reported as the transition state's. This is the pool the
-    ``levels.energy`` of a record is derived from: every energy the record cites for its transition state, including
-    one the review profile withholds.
+    single point (role ``reactant_energy``) would be reported as the transition state's. An energy of another
+    transition state entry is left out, as :func:`_ts_calc_of_type` leaves out its frequency or optimisation. This is
+    the pool the ``levels.energy`` of a record is derived from: every energy the record cites for its transition
+    state, including one the review profile withholds.
     """
+    ts_entry_id = _rate_ts_entry_id(cited, calc_meta)
     return sorted(
         calculation_id
         for role, calculation_id in cited
         if role == KineticsCalculationRole.ts_energy
         and (meta := calc_meta.get(calculation_id)) is not None
         and meta.type in (CalculationType.sp, CalculationType.composite)
+        and meta.transition_state_entry_id == ts_entry_id
     )
 
 
