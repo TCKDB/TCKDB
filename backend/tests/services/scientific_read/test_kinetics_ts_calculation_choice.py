@@ -72,14 +72,15 @@ class _World:
         return self.lots[name]
 
     def calc(self, type_, *, lot, ts_entry="own"):
-        """A calculation of the transition state (``ts_entry``), of ``None`` for the reactant."""
+        """A calculation of the transition state (``ts_entry``), of ``None`` for the reactant; ``lot=None`` records no level."""
         owner = self.ts_entry if ts_entry == "own" else ts_entry
         kwargs = (
             {"transition_state_entry_id": owner.id}
             if owner is not None
             else {"species_entry_id": self.reactant_entry.id}
         )
-        return make_calculation(self.db, type=type_, lot_id=self.lot(lot).id, **kwargs)
+        lot_id = None if lot is None else self.lot(lot).id
+        return make_calculation(self.db, type=type_, lot_id=lot_id, **kwargs)
 
     def link(self, calculation, role, **path):
         _link(self.db, self.kinetics, calculation, role, **path)
@@ -218,7 +219,7 @@ def test_browse_energy_level_ignores_a_path_point_freq(db_session):
     assert w.browse_energy_lot() is None
 
 
-def test_browse_energy_level_takes_the_newest_ts_energy_like_the_read(db_session):
+def test_ts_energies_at_different_levels_are_ambiguous_in_the_read_and_the_browse(db_session):
     w = _World(db_session)
     older = w.calc(CalculationType.sp, lot="older_lot")
     newer = w.calc(CalculationType.sp, lot="newer_lot")
@@ -227,8 +228,92 @@ def test_browse_energy_level_takes_the_newest_ts_energy_like_the_read(db_session
 
     record = w.read()
 
+    assert record.levels.energy is None
+    assert record.levels.energy_source == "ambiguous"
+    assert record.levels.energy_software_release is None
+    assert record.levels.composite_energy_verification is None
     assert record.provenance.ts_sp_calculation_id == newer.id
-    assert w.browse_energy_lot() == w.lot("newer_lot").id
+    assert w.browse_energy_lot() is None
+
+
+def test_ambiguity_is_for_the_energy_only(db_session):
+    w = _World(db_session)
+    opt = w.calc(CalculationType.opt, lot="opt_lot")
+    freq = w.calc(CalculationType.freq, lot="freq_lot")
+    attach_dependency(db_session, parent=opt, child=freq, role=CalculationDependencyRole.freq_on)
+    w.link(freq, R.freq)
+    w.link(w.calc(CalculationType.sp, lot="one_lot"), R.ts_energy)
+    w.link(w.calc(CalculationType.sp, lot="two_lot"), R.ts_energy)
+
+    record = w.read()
+
+    assert record.levels.energy_source == "ambiguous"
+    assert record.levels.geometry.level_of_theory_id == w.lot("opt_lot").id
+    assert record.levels.geometry_source == "opt"
+    assert record.levels.frequency.level_of_theory_id == w.lot("freq_lot").id
+    assert record.levels.frequency_source == "freq"
+    assert record.provenance.ts_freq_calculation_id == freq.id
+    assert record.provenance.ts_opt_calculation_id is None
+
+
+def test_ts_energies_at_one_level_report_that_level(db_session):
+    w = _World(db_session)
+    older = w.calc(CalculationType.sp, lot="shared_lot")
+    newer = w.calc(CalculationType.sp, lot="shared_lot")
+    w.link(newer, R.ts_energy)
+    w.link(older, R.ts_energy)
+
+    record = w.read()
+
+    assert record.levels.energy.level_of_theory_id == w.lot("shared_lot").id
+    assert record.levels.energy_source == "sp"
+    assert record.provenance.ts_sp_calculation_id == newer.id
+    assert w.browse_energy_lot() == w.lot("shared_lot").id
+
+
+def test_a_null_level_ts_energy_does_not_hide_the_level_of_another(db_session):
+    w = _World(db_session)
+    older = w.calc(CalculationType.sp, lot="older_lot")
+    newer = w.calc(CalculationType.sp, lot=None)
+    w.link(newer, R.ts_energy)
+    w.link(older, R.ts_energy)
+
+    record = w.read()
+
+    assert record.levels.energy.level_of_theory_id == w.lot("older_lot").id
+    assert record.levels.energy_source == "sp"
+    assert record.provenance.ts_sp_calculation_id == newer.id
+    assert w.browse_energy_lot() == w.lot("older_lot").id
+
+
+def test_ts_composites_at_different_levels_are_ambiguous(db_session):
+    w = _World(db_session)
+    older = w.calc(CalculationType.composite, lot="older_lot")
+    newer = w.calc(CalculationType.composite, lot="newer_lot")
+    w.link(newer, R.ts_energy)
+    w.link(older, R.ts_energy)
+
+    record = w.read()
+
+    assert record.levels.energy is None
+    assert record.levels.energy_source == "ambiguous"
+    assert record.levels.composite_energy_verification is None
+    assert record.provenance.ts_sp_calculation_id == newer.id
+    assert w.browse_energy_lot() is None
+
+
+def test_a_ts_composite_outranks_a_ts_single_point_at_another_level(db_session):
+    w = _World(db_session)
+    composite = w.calc(CalculationType.composite, lot="composite_lot")
+    sp = w.calc(CalculationType.sp, lot="sp_lot")
+    w.link(composite, R.ts_energy)
+    w.link(sp, R.ts_energy)
+
+    record = w.read()
+
+    assert record.levels.energy.level_of_theory_id == w.lot("composite_lot").id
+    assert record.levels.energy_source == "composite"
+    assert w.browse_energy_lot() == w.lot("composite_lot").id
 
 
 # ---------------------------------------------------------------------------

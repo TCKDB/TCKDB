@@ -649,6 +649,74 @@ def test_the_reaction_levels_leave_out_a_rejected_kinetics_level(db_session):
     assert _refs(availability) == [a.public_ref]
 
 
+def _ts_energies(db_session, entry, *lots):
+    """A kinetics on ``entry`` citing one ``ts_energy`` single point per level, lowest id first."""
+    kinetics = make_kinetics(db_session, reaction_entry=entry)
+    ts_entry = make_transition_state_entry(
+        db_session, transition_state=make_transition_state(db_session, reaction_entry=entry)
+    )
+    calcs = [
+        make_calculation(db_session, type=SP, transition_state_entry_id=ts_entry.id, lot_id=lot.id) for lot in lots
+    ]
+    for calc in calcs:
+        _link(db_session, kinetics=kinetics, calculation=calc, role=KineticsCalculationRole.ts_energy)
+    set_review(db_session, record_type=R.kinetics, record_id=kinetics.id, status=APPROVED)
+    return kinetics, calcs
+
+
+def _served_and_listed(db_session, entry, profile):
+    """The record's ``(energy ref, energy source)`` the read serves and the level refs the browse row lists."""
+
+    def served():
+        (record,) = get_reaction_kinetics(db_session, reaction_entry_id=entry.id, request=KineticsReadRequest()).records
+        energy = record.levels.energy
+        return (energy.level_of_theory_ref if energy else None), record.levels.energy_source
+
+    read = _under(profile, served)
+    return read, _refs(_reaction_availability(db_session, [entry], profile)[entry.id])
+
+
+def test_an_ambiguous_ts_energy_names_no_browse_level_under_either_profile(db_session):
+    a, b = (_lot(db_session, f"ra-{k}") for k in "ab")
+    entry = _reaction_entry(db_session)
+    _ts_energies(db_session, entry, a, b)
+
+    for profile in (EXPLORATORY, CURATED):
+        assert _served_and_listed(db_session, entry, profile) == ((None, "ambiguous"), [])
+
+
+def test_an_ambiguous_ts_energy_stays_ambiguous_while_one_calculation_is_withheld(db_session):
+    a, b = (_lot(db_session, f"rw-{k}") for k in "ab")
+    entry = _reaction_entry(db_session)
+    kinetics, (older, newer) = _ts_energies(db_session, entry, a, b)
+    set_review(db_session, record_type=R.calculation, record_id=newer.id, status=REJECTED)
+    stand(db_session, R.kinetics, kinetics.id, R.calculation, newer.id, REJECTED)
+
+    assert _served_and_listed(db_session, entry, CURATED) == ((None, "ambiguous"), [])
+
+
+def test_a_ts_energy_with_every_calculation_withheld_names_no_level(db_session):
+    a, b = (_lot(db_session, f"rn-{k}") for k in "ab")
+    entry = _reaction_entry(db_session)
+    kinetics, calcs = _ts_energies(db_session, entry, a, b)
+    for calc in calcs:
+        set_review(db_session, record_type=R.calculation, record_id=calc.id, status=REJECTED)
+        stand(db_session, R.kinetics, kinetics.id, R.calculation, calc.id, REJECTED)
+
+    assert _served_and_listed(db_session, entry, CURATED) == ((None, None), [])
+
+
+def test_a_ts_energy_level_stays_while_a_calculation_at_the_same_level_is_shown(db_session):
+    """The level is a fact about every single point at it: withholding the newest leaves the older one supplying it."""
+    a = _lot(db_session, "rs-a")
+    entry = _reaction_entry(db_session)
+    kinetics, (older, newer) = _ts_energies(db_session, entry, a, a)
+    set_review(db_session, record_type=R.calculation, record_id=newer.id, status=REJECTED)
+    stand(db_session, R.kinetics, kinetics.id, R.calculation, newer.id, REJECTED)
+
+    assert _served_and_listed(db_session, entry, CURATED) == ((a.public_ref, "sp"), [a.public_ref])
+
+
 def test_the_reaction_levels_equal_the_read_for_composite_and_single_point_only_records(db_session):
     """A composite energy and a record citing a single point with no frequency each stand at their own level."""
     a, b, d, e = (_lot(db_session, f"rq-{k}") for k in "abde")
