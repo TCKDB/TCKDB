@@ -163,6 +163,18 @@ def test_artifact_search_strips_body_and_download_fields() -> None:
     client.close()
 
 
+@pytest.mark.parametrize("field", ["has_sha256", "has_bytes"])
+def test_artifact_search_refuses_the_removed_presence_filters_before_any_request(field: str) -> None:
+    captured: list[dict[str, Any]] = []
+    client = _make_client(_capture_handler(captured))
+    with pytest.raises(MCPToolError) as excinfo:
+        dispatch_tool("tckdb_artifact_search", {"calculation_ref": "calc_x", field: True}, client, _cfg())
+    assert excinfo.value.code == "invalid_input"
+    assert "unknown field" in excinfo.value.detail
+    assert captured == []
+    client.close()
+
+
 def test_network_kinetics_points_are_explicit_only() -> None:
     captured: list[dict[str, Any]] = []
     client = _make_client(_capture_handler(captured))

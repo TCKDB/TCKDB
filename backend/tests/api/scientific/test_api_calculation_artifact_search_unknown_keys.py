@@ -50,6 +50,19 @@ def test_post_unknown_body_key_is_a_422(client, path, body):
     )
 
 
+@pytest.mark.parametrize("key", ["has_sha256", "has_bytes"])
+def test_removed_artifact_presence_filters_are_refused(client, key):
+    """Kills: re-adding ``has_sha256`` or ``has_bytes`` to the artifact search, on GET or POST."""
+    response = client.get(ARTIFACTS, params={"calculation_ref": "calc_x", key: "true"})
+    assert response.status_code == 422
+    assert response.json()["code"] == "unknown_query_parameter"
+    assert key in response.json()["detail"]
+
+    response = client.post(ARTIFACTS, json={"calculation_ref": "calc_x", key: True})
+    assert response.status_code == 422
+    assert any(item["type"] == "extra_forbidden" and item["loc"][-1] == key for item in response.json()["detail"])
+
+
 @pytest.mark.parametrize("path", [CALCULATIONS, ARTIFACTS])
 def test_post_query_string_keeps_its_own_refusal(client, path):
     """Kills: the POST query-string refusal being replaced by the GET one."""

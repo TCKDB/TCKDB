@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.300.0
+
+`search_artifacts` no longer takes `has_sha256` or `has_bytes`. Every stored artifact has a digest and a byte count, so `=true` selected every row and `=false` none. Passing either now raises `TypeError`, and the server refuses both with 422. Depends on `tckdb-schemas>=0.231,<0.232`, unchanged. No migration and no new environment variable.
+
 ## 0.299.0
 
 `search_conformers` takes `include_constrained`. A conformer group made only of constrained optimisations (such as the points along a reaction path) is left out of the search and counted in `constrained_groups_omitted`; `include_constrained=True` lists those groups too. It is sent only when given. Depends on `tckdb-schemas>=0.231,<0.232`, unchanged. No migration and no new environment variable.

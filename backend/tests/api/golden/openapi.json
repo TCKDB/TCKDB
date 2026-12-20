@@ -60775,28 +60775,6 @@
             ],
             "title": "Filename Contains"
           },
-          "has_bytes": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Has Bytes"
-          },
-          "has_sha256": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Has Sha256"
-          },
           "include": {
             "items": {
               "type": "string"
@@ -115288,38 +115266,6 @@
                 }
               ],
               "title": "Sha256"
-            }
-          },
-          {
-            "in": "query",
-            "name": "has_sha256",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Has Sha256"
-            }
-          },
-          {
-            "in": "query",
-            "name": "has_bytes",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Has Bytes"
             }
           },
           {

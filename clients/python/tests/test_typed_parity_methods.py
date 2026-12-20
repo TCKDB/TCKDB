@@ -9,6 +9,7 @@ the parsed response is handed back untouched.
 from __future__ import annotations
 
 import base64
+import inspect
 import json
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -1114,6 +1115,16 @@ class TestArtifactSearch:
             "artifact_kind": "output",
             "calculation_ref": "calc_1",
         }
+
+    @pytest.mark.parametrize("keyword", ["has_sha256", "has_bytes"])
+    def test_search_artifacts_no_longer_takes_the_presence_filters(self, keyword):
+        handler, seen = _capture(_envelope())
+        client, _ = make_client(handler)
+
+        assert keyword not in inspect.signature(client.search_artifacts).parameters
+        with pytest.raises(TypeError):
+            client.search_artifacts(calculation_ref="calc_1", **{keyword: True})
+        assert seen == []
 
     def test_iter_artifacts_yields_records(self):
         handler, _ = _capture(_envelope([{"artifact": {"sha256": "c" * 64}}]))

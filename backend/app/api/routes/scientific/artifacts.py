@@ -90,8 +90,6 @@ def artifacts_search_get(
     filename: str | None = Query(None),
     filename_contains: str | None = Query(None),
     sha256: str | None = Query(None),
-    has_sha256: bool | None = Query(None),
-    has_bytes: bool | None = Query(None),
     bytes_min: int | None = Query(None, ge=0),
     bytes_max: int | None = Query(None, ge=0),
     # calculation filters
@@ -135,8 +133,6 @@ def artifacts_search_get(
         filename=filename,
         filename_contains=filename_contains,
         sha256=sha256,
-        has_sha256=has_sha256,
-        has_bytes=has_bytes,
         bytes_min=bytes_min,
         bytes_max=bytes_max,
         calculation_ref=calculation_ref,
