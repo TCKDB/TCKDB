@@ -199,6 +199,12 @@ UNSCANNED_BY_DESIGN: tuple[tuple[str, str], ...] = (
         "the migration revision: DDL and seed rows, not text printed to a user",
     ),
     (
+        "backend/data/rmg_kinetics_families",
+        "reaction-family definition files copied unchanged from a third-party "
+        "database and read as data, never imported or run; none of their text "
+        "is emitted",
+    ),
+    (
         "backend/main.py",
         "the ASGI entry point: three statements and no string literal at "
         "all. Everything it serves is emitted from backend/app, which is "
