@@ -13,8 +13,9 @@ from __future__ import annotations
 import logging
 import math
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -643,8 +644,8 @@ def get_reaction_kinetics(
     )
 
     # Pass 1: build every record's provenance eagerly. This is needed
-    # before ``levels`` can be computed for *any* record: no legal upload
-    # can cite an opt-typed calculation as a kinetics source (see
+    # before ``levels`` can be computed for *any* record: a record rarely
+    # cites an opt-typed calculation as a kinetics source (see
     # ``_build_kinetics_levels``'s docstring), so resolving ``geometry``
     # requires walking the ``freq_on``/``single_point_on`` parent-opt
     # dependency edge from whichever freq/sp *was* cited -- and that walk
@@ -712,11 +713,11 @@ def get_reaction_kinetics(
         # below (a known gap).
         # It IS fed into ``levels`` (see _build_kinetics_levels).
 
-        # ``ts_opt_calc_id`` (a direct citation) is structurally always
-        # ``None`` — see ``_build_kinetics_levels``'s docstring — so
-        # ``levels`` resolves the opt one hop further via whichever of
-        # the cited freq/sp calculations has a recorded parent-opt edge,
-        # preferring the freq-derived opt when both are present.
+        # ``ts_opt_calc_id`` (a direct citation) is ``None`` unless a loose role
+        # cites the rate's own optimisation — see ``_build_kinetics_levels``'s
+        # docstring — so ``levels`` otherwise resolves the opt one hop further via
+        # whichever of the cited freq/sp calculations has a recorded parent-opt
+        # edge, preferring the freq-derived opt when both are present.
         levels_opt_calc_id = ts_opt_calc_id
         if levels_opt_calc_id is None and ts_freq_calc_id is not None:
             levels_opt_calc_id = opt_via_dependency.get(ts_freq_calc_id)
@@ -1006,19 +1007,17 @@ def _build_provenance(
     hidden_calc_ids: set[int] | None = None,
 ) -> KineticsProvenance:
     """Assemble a KineticsProvenance — every key always present, ``None`` if absent."""
-    by_role: dict[KineticsCalculationRole, list[KineticsSourceCalculation]] = (
-        defaultdict(list)
+    # The slots below describe the rate's transition state, chosen over every citation (a withheld one is dropped
+    # afterwards, never replaced by a sibling).
+    cited = [(sc.role, sc.calculation_id) for sc in sources]
+    subject_ts = _rate_ts_entry_id(cited, calc_meta)
+    ts_opt_calc_id = _ts_calc_of_type(cited, calc_meta, CalculationType.opt, ts_entry_id=subject_ts)
+    ts_freq_calc_id = _ts_calc_of_type(
+        cited, calc_meta, CalculationType.freq, ts_entry_id=subject_ts, own_role=KineticsCalculationRole.freq
     )
-    for sc in sources:
-        by_role[sc.role].append(sc)
+    ts_sp_calc_id = _ts_energy_calc(cited, calc_meta)
 
-    ts_opt_calc_id = _first_calc_with_type(by_role, calc_meta, CalculationType.opt)
-    ts_freq_calc_id = _first_calc_with_type(
-        by_role, calc_meta, CalculationType.freq
-    )
-    ts_sp_calc_id = _ts_energy_calc(by_role, calc_meta)
-
-    path_search_calc = _first_path_search_calc(by_role, calc_meta)
+    path_search_calc = _ts_calc_of_type(cited, calc_meta, CalculationType.path_search, ts_entry_id=subject_ts)
     path_search_summary: PathSearchSummary | None = None
     if path_search_calc is not None:
         meta = calc_meta[path_search_calc]
@@ -1029,7 +1028,9 @@ def _build_provenance(
             converged=None,  # not stored on Calculation directly
         )
 
-    irc_calc = _first_calc_with_type(by_role, calc_meta, CalculationType.irc)
+    irc_calc = _ts_calc_of_type(
+        cited, calc_meta, CalculationType.irc, ts_entry_id=subject_ts, own_role=KineticsCalculationRole.irc
+    )
     irc_summary = (
         {
             "calculation_id": irc_calc,
@@ -1043,8 +1044,8 @@ def _build_provenance(
     # The transition-state entry is traced through a source calculation the rule shows: a withheld source names none. The entry
     # is a record: ``ts_entry_refs`` holds only those that clear the record floor, so one that does not is named nowhere (and no
     # other entry is put in its place).
-    transition_state_entry_id = _first_ts_entry_id(
-        [sc for sc in sources if sc.calculation_id not in (hidden_calc_ids or ())],
+    transition_state_entry_id = _rate_ts_entry_id(
+        [(sc.role, sc.calculation_id) for sc in sources if sc.calculation_id not in (hidden_calc_ids or ())],
         calc_meta,
     )
 
@@ -1322,8 +1323,12 @@ def _load_source_calculations(
     if not kinetics_ids:
         return {}
     rows = session.scalars(
-        select(KineticsSourceCalculation).where(
-            KineticsSourceCalculation.kinetics_id.in_(kinetics_ids)
+        select(KineticsSourceCalculation)
+        .where(KineticsSourceCalculation.kinetics_id.in_(kinetics_ids))
+        .order_by(
+            KineticsSourceCalculation.kinetics_id,
+            KineticsSourceCalculation.role,
+            KineticsSourceCalculation.calculation_id.desc(),
         )
     ).all()
     grouped: dict[int, list[KineticsSourceCalculation]] = {kid: [] for kid in kinetics_ids}
@@ -1500,14 +1505,11 @@ def _resolve_ts_opt_via_dependency(
 ) -> dict[int, int]:
     """Map a cited ``freq``/``sp`` calculation id -> its parent ``opt`` id.
 
-    ``_KINETICS_ROLE_COMPATIBILITY`` (``app/services/kinetics_resolution.py``)
-    permits only ``sp`` under ``ts_energy`` and only ``freq`` under
-    ``freq`` -- no legal upload path can ever link an ``opt``-typed
-    calculation as a kinetics source calculation at all. So
-    ``_first_calc_with_type(..., CalculationType.opt)`` (which
-    ``ts_opt_calculation_id`` is built from) is structurally ``None`` for
-    every validly-deposited TS-backed record, not merely for records that
-    happen not to cite one.
+    The dedicated roles (``ts_energy``, ``freq``) take only a single point
+    or a frequency calculation, so an optimisation reaches a rate only
+    through the loose ``fit_source``/``master_equation`` roles. The direct
+    citation behind ``ts_opt_calculation_id`` is therefore usually ``None``
+    for a TS-backed record.
 
     The opt is not lost, though: a cited ``freq`` or ``sp`` calculation
     was itself computed *at* an optimized geometry, and that relationship
@@ -1955,53 +1957,87 @@ def _primary_calc_id(sources: list[KineticsSourceCalculation]) -> int | None:
     return None
 
 
-def _first_calc_with_type(
-    by_role: dict[KineticsCalculationRole, list[KineticsSourceCalculation]],
-    calc_meta: dict[int, _CalcMeta],
-    type_: CalculationType,
-) -> int | None:
-    for srcs in by_role.values():
-        for sc in srcs:
-            meta = calc_meta.get(sc.calculation_id)
-            if meta is not None and meta.type == type_:
-                return sc.calculation_id
-    return None
+class _CalcFacts(Protocol):
+    """What the choice of a rate's transition-state calculations reads of a cited calculation."""
+
+    @property
+    def type(self) -> CalculationType: ...
+
+    @property
+    def transition_state_entry_id(self) -> int | None: ...
 
 
-def _ts_energy_calc(
-    by_role: dict[KineticsCalculationRole, list[KineticsSourceCalculation]],
-    calc_meta: dict[int, _CalcMeta],
-) -> int | None:
-    """The calculation cited as the transition state's energy.
+#: ``(role, calculation id)`` of every calculation a rate cites.
+_Citations = Sequence[tuple[KineticsCalculationRole, int]]
 
-    Taken from the ``ts_energy`` role only, and only if it is a single point or
-    a composite energy. The first ``sp`` found under *any* role is not taken,
-    because a reactant's single point (role ``reactant_energy``) would be
-    reported as the transition state's whenever it was listed first.
+#: Position of each role in declaration order: the tie-break among roles.
+_ROLE_ORDER = {role: index for index, role in enumerate(KineticsCalculationRole)}
+
+#: The roles that name the rate's own transition state first; the others follow in declaration order.
+_SUBJECT_ROLES_FIRST = (KineticsCalculationRole.ts_energy, KineticsCalculationRole.freq, KineticsCalculationRole.irc)
+_SUBJECT_ROLE_RANK = {
+    role: rank
+    for rank, role in enumerate(
+        (*_SUBJECT_ROLES_FIRST, *(r for r in KineticsCalculationRole if r not in _SUBJECT_ROLES_FIRST))
+    )
+}
+
+
+def _rate_ts_entry_id(cited: _Citations, calc_meta: Mapping[int, _CalcFacts]) -> int | None:
+    """The transition state entry the rate rests on: that of its energy, frequency or IRC citation, else of any other.
+
+    A species-owned calculation (a reactant's, a product's, a path point's) names none. Among citations of the same role
+    the newest calculation decides.
     """
-    for sc in by_role.get(KineticsCalculationRole.ts_energy, []):
-        meta = calc_meta.get(sc.calculation_id)
-        if meta is not None and meta.type in (CalculationType.sp, CalculationType.composite):
-            return sc.calculation_id
-    return None
-
-
-def _first_path_search_calc(
-    by_role: dict[KineticsCalculationRole, list[KineticsSourceCalculation]],
-    calc_meta: dict[int, _CalcMeta],
-) -> int | None:
-    return _first_calc_with_type(by_role, calc_meta, CalculationType.path_search)
-
-
-def _first_ts_entry_id(
-    sources: list[KineticsSourceCalculation],
-    calc_meta: dict[int, _CalcMeta],
-) -> int | None:
-    for sc in sources:
-        meta = calc_meta.get(sc.calculation_id)
+    for _role, calculation_id in sorted(cited, key=lambda c: (_SUBJECT_ROLE_RANK[c[0]], -c[1])):
+        meta = calc_meta.get(calculation_id)
         if meta is not None and meta.transition_state_entry_id is not None:
             return meta.transition_state_entry_id
     return None
+
+
+def _ts_calc_of_type(
+    cited: _Citations,
+    calc_meta: Mapping[int, _CalcFacts],
+    type_: CalculationType,
+    *,
+    ts_entry_id: int | None,
+    own_role: KineticsCalculationRole | None = None,
+) -> int | None:
+    """The cited calculation of ``type_`` that belongs to the rate's transition state, ``None`` if none does.
+
+    A calculation of a reactant, a product, a path point or another transition state is never taken. Of those that
+    qualify, the one cited under ``own_role`` comes first, then the other roles in declaration order, then the newest
+    calculation: the answer does not depend on the order the citations are read in.
+    """
+    if ts_entry_id is None:
+        return None
+    qualifying = [
+        (role, calculation_id)
+        for role, calculation_id in cited
+        if (meta := calc_meta.get(calculation_id)) is not None
+        and meta.type == type_
+        and meta.transition_state_entry_id == ts_entry_id
+    ]
+    if not qualifying:
+        return None
+    return min(qualifying, key=lambda c: (c[0] != own_role, _ROLE_ORDER[c[0]], -c[1]))[1]
+
+
+def _ts_energy_calc(cited: _Citations, calc_meta: Mapping[int, _CalcFacts]) -> int | None:
+    """The calculation cited as the transition state's energy: the newest single point or composite under ``ts_energy``.
+
+    Taken from the ``ts_energy`` role only. The first ``sp`` found under *any* role is not taken, because a reactant's
+    single point (role ``reactant_energy``) would be reported as the transition state's.
+    """
+    energies = [
+        calculation_id
+        for role, calculation_id in cited
+        if role == KineticsCalculationRole.ts_energy
+        and (meta := calc_meta.get(calculation_id)) is not None
+        and meta.type in (CalculationType.sp, CalculationType.composite)
+    ]
+    return max(energies) if energies else None
 
 
 def _lot_summary_for_calc(meta: _CalcMeta | None) -> LevelOfTheorySummary | None:
@@ -2056,13 +2092,13 @@ def _build_kinetics_levels(
     ``freq``/``irc``/``master_equation``/``fit_source``), and
     ``_KINETICS_ROLE_COMPATIBILITY``
     (``app/services/kinetics_resolution.py``) permits only ``sp`` under
-    ``ts_energy`` and only ``freq`` under ``freq`` -- **no legal upload
-    path can ever cite an opt-typed calculation as a kinetics source
-    calculation at all.** So ``ts_opt_calc_id`` here is never the direct
-    citation ``_build_provenance`` resolved
-    (``KineticsProvenance.ts_opt_calculation_id``, which stays
-    structurally ``None`` for every validly-deposited record); it is the
-    caller's best-effort resolution one hop further, via
+    ``ts_energy`` and only ``freq`` under ``freq``. So
+    ``ts_opt_calc_id`` here is the direct citation
+    ``_build_provenance`` resolved
+    (``KineticsProvenance.ts_opt_calculation_id``: the rate's own
+    transition-state optimisation when ``fit_source``/``master_equation``
+    cites one, else ``None``), and otherwise the caller's best-effort
+    resolution one hop further, via
     :func:`_resolve_ts_opt_via_dependency`: the parent ``opt`` reached
     from the cited ``freq`` (``freq_on`` edge) or ``sp``
     (``single_point_on`` edge) through ``calculation_dependency`` --

@@ -1035,9 +1035,10 @@ def _extend_for_ts_and_reaction_family(
     source(kin_v, calc_h_irc, KineticsCalculationRole.irc)
     source(kin_v, calc_h_ps, KineticsCalculationRole.fit_source)
     source(kin_v, calc_h_tsopt, KineticsCalculationRole.fit_source)  # the optimisation the geometry validation hangs on
-    # A second visible record whose single-slot picks (first freq / ts-energy / irc / path search / opt by role order)
-    # resolve to HIDDEN calculations while a visible calculation of the same type is linked after them: a hide that
-    # filters the links before picking would resolve to the visible one, which the withholding-only check catches.
+    # A second visible record whose single-slot picks (freq / ts-energy / irc / path search / opt: the dedicated role,
+    # then the newest calculation) resolve to HIDDEN calculations while a visible calculation of the same type is also
+    # cited: a hide that filters the links before picking would resolve to the visible one, which the withholding-only
+    # check catches.
     kin_vsl = make_kinetics(session, reaction_entry=rxe, a=4.0e-12, ea_kj_mol=25.0)
     session.flush()
     for calc, role in (
