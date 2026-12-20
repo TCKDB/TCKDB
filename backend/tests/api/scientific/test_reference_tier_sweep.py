@@ -23,7 +23,6 @@ from app.services.scientific_read import reference_tier
 from tests.api.scientific._curated_sweep_analysis import fmt, parse_body, ref_leaks
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes, variants_for
 from tests.api.scientific._curated_sweep_run import install_spy, run_pass
-from tests.api.scientific._curated_sweep_world import build_sweep_world
 from tests.api.scientific.test_curated_ref_sweep import EXPECTED_EXPLORATORY_SIGHTINGS
 
 R = SubmissionRecordType
@@ -107,9 +106,9 @@ def _request_text(specs, route, label, world) -> str:
     return ""
 
 
-def test_no_route_names_a_reference_tier_record_under_either_profile(client, db_session, login_as, monkeypatch):
+def test_no_route_names_a_reference_tier_record_under_either_profile(client, db_session, login_as, monkeypatch, sweep_world):
     """Kills: a read that forgets the wall, a pointer left in a shown record, an echo that is never filled."""
-    world = build_sweep_world(db_session)
+    world = sweep_world
     login_as(world.extra["curator"].id)
     specs = [spec for spec in enumerate_routes(client.app) if not reference_tier.tier_exempt(spec.path)]
     spy = install_spy(monkeypatch)
@@ -170,8 +169,8 @@ def test_no_route_names_a_reference_tier_record_under_either_profile(client, db_
     assert not failures, "\n".join(failures)
 
 
-def test_the_sweep_world_lowers_a_record_of_every_product_type(db_session):
-    world = build_sweep_world(db_session)
+def test_the_sweep_world_lowers_a_record_of_every_product_type(db_session, sweep_world):
+    world = sweep_world
     kinds = {world.kind_of(k) for k in world.hidden}
     assert set(PRODUCT_KINDS) | {"nkin"} <= kinds
     row = world.hidden[next(k for k in world.hidden if world.kind_of(k) == "sm")]
@@ -184,9 +183,9 @@ def test_the_sweep_world_lowers_a_record_of_every_product_type(db_session):
 REFERENCE_BLOCKS = ("reference_records[", "reference_entries[", "reference_results[", "reference_record.", "reference_items[")
 
 
-def test_with_the_switch_reference_records_never_reach_records(client, db_session, login_as, monkeypatch):
+def test_with_the_switch_reference_records_never_reach_records(client, db_session, login_as, monkeypatch, sweep_world):
     """Kills: a route that, with the switch, names a reference record anywhere but in the reference block."""
-    world = build_sweep_world(db_session)
+    world = sweep_world
     login_as(world.extra["curator"].id)
     specs = [spec for spec in enumerate_routes(client.app) if not reference_tier.tier_exempt(spec.path)]
     spy = install_spy(monkeypatch)

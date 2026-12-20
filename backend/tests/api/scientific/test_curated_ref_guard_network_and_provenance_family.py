@@ -37,7 +37,6 @@ from tests.api.scientific._curated_sweep_analysis import (
 )
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes, variants_for
 from tests.api.scientific._curated_sweep_run import install_spy, run_pass
-from tests.api.scientific._curated_sweep_world import build_sweep_world
 
 APPROVED = RecordReviewStatus.approved
 BASE = "/api/v1/scientific"
@@ -81,7 +80,7 @@ def _text(model) -> str:
 # ---------------------------------------------------------------------------
 
 
-def test_network_and_provenance_routes_name_no_hidden_record_under_curated(client, db_session, login_as, monkeypatch):
+def test_network_and_provenance_routes_name_no_hidden_record_under_curated(client, db_session, login_as, monkeypatch, sweep_world):
     """The crawl finds none of the families' leaks, on a world that holds every response shape.
 
     Also: no route is left unplaceable (a 500 from ``RefGuardUnplaceable``), every request answers 200, and curated is
@@ -92,7 +91,7 @@ def test_network_and_provenance_routes_name_no_hidden_record_under_curated(clien
     """
     from app.api.config import settings
 
-    world = build_sweep_world(db_session)
+    world = sweep_world
     login_as(world.extra["curator"].id)
     specs = _family(enumerate_routes(client.app))
     assert len(specs) >= 25, "the family crawl is empty or truncated"
@@ -133,12 +132,12 @@ def test_network_and_provenance_routes_name_no_hidden_record_under_curated(clien
     assert not problems, "\n".join(problems)
 
 
-def test_both_evaluate_routes_reach_the_boundary(client, db_session, login_as, monkeypatch):
+def test_both_evaluate_routes_reach_the_boundary(client, db_session, login_as, monkeypatch, sweep_world_withheld):
     """The two evaluate routes return their model directly, so they call the hook themselves.
 
     Kills: removing the hook call from either route (the sweep's KNOWN_UNGUARDED check says the same).
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     spy = install_spy(monkeypatch)
     nkin = world.visible["nkin_v"].public_ref
@@ -159,13 +158,13 @@ def test_both_evaluate_routes_reach_the_boundary(client, db_session, login_as, m
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_a_visible_solve_or_fit_of_a_hidden_network_stays_visible_with_the_owner_blanked(client, db_session, login_as):
+def test_a_visible_solve_or_fit_of_a_hidden_network_stays_visible_with_the_owner_blanked(client, db_session, login_as, sweep_world_withheld):
     """No cascading hide. The solve, its evidence and review are kept, and so is the fit; only the owner goes.
 
     Kills: hiding the child (404 or dropped from search); leaving the owner named; blanking an owner that is visible;
     touching exploratory.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     hidden_net = world.hidden["net_h"].public_ref
     solve = world.visible["nsolve_v_under_hidden_net"].public_ref
@@ -207,14 +206,14 @@ def test_a_visible_solve_or_fit_of_a_hidden_network_stays_visible_with_the_owner
     ],
 )
 def test_widening_the_owner_field_alone_still_fails_closed(
-    client, db_session, login_as, monkeypatch, owner_model, route, key
+    client, db_session, login_as, monkeypatch, owner_model, route, key, sweep_world_withheld
 ):
     """Without the owner block registered as a pointer the guard has nowhere to put
     a hidden network ref, so the request fails instead of leaking.
 
     Kills: treating the nullable field as enough; dropping a no-cascading-hide registration.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     model = next(m for m in ref_guard.POINTER_MODELS if m.__name__ == owner_model)
     monkeypatch.setattr(ref_guard, "POINTER_MODELS", ref_guard.POINTER_MODELS - {model})
@@ -268,14 +267,14 @@ def _blocks(db_session, world):
     ]
 
 
-def test_every_block_the_families_register_is_placed_by_the_guard(db_session, monkeypatch):
+def test_every_block_the_families_register_is_placed_by_the_guard(db_session, monkeypatch, sweep_world_withheld):
     """The service filters these lists before the guard sees them (the counts need the same population), so the
     registrations are the backstop. Each is exercised on an unfiltered payload: with the block registered the hidden
     element is deleted whole; without it the guard either fails closed or places the ref differently.
 
     Kills: removing any one of these registrations; a block the world does not build.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     hidden = set(world.hidden_refs().values())
     registry = ref_guard.POINTER_MODELS
 
@@ -310,7 +309,7 @@ def test_every_block_the_families_register_is_placed_by_the_guard(db_session, mo
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_the_batch_evaluate_evaluates_only_the_fits_of_visible_solves(client, db_session, login_as, monkeypatch):
+def test_the_batch_evaluate_evaluates_only_the_fits_of_visible_solves(client, db_session, login_as, monkeypatch, sweep_world_withheld):
     """A fit is reviewed through its solve. The batch evaluate must not list every fit of the network, evaluate each
     through the handle gate (404 naming a hidden fit) and count them against the grid cap (so the cap message would give the
     number of fits, hidden ones included). Under curated the population is the fits of the solves the profile shows.
@@ -321,7 +320,7 @@ def test_the_batch_evaluate_evaluates_only_the_fits_of_visible_solves(client, db
     """
     from app.services.scientific_read import network_kinetics_batch_evaluate as module
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     net = world.visible["net_v"].public_ref
     visible_fits = {world.visible["nkin_v"].public_ref, world.visible["nkin_v_hidden_sources"].public_ref}
@@ -350,14 +349,14 @@ def test_the_batch_evaluate_evaluates_only_the_fits_of_visible_solves(client, db
 # ---------------------------------------------------------------------------
 
 
-def test_network_counts_flags_and_blocks_agree_with_what_is_served(client, db_session, login_as):
+def test_network_counts_flags_and_blocks_agree_with_what_is_served(client, db_session, login_as, sweep_world_withheld):
     """Every count and flag of a network agrees with the block it describes under the same profile, and none counts a
     hidden solve, fit, source calculation or microreaction.
 
     Kills: counting hidden solves, fits or source calculations; an envelope that reaches past the visible solves;
     ``has_plog`` or a channel's ``has_kinetics`` resting on a hidden fit; listing a microreaction of a hidden entry.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     net = world.visible["net_v"].public_ref
     hidden_entry = world.hidden["tse_h"].public_ref
@@ -399,14 +398,14 @@ def test_network_counts_flags_and_blocks_agree_with_what_is_served(client, db_se
 
 
 @pytest.mark.usefixtures("keep_withheld_roles")
-def test_solve_counts_flags_and_blocks_agree_with_what_is_served(client, db_session, login_as):
+def test_solve_counts_flags_and_blocks_agree_with_what_is_served(client, db_session, login_as, sweep_world_withheld):
     """A solve's evidence counts and section flags agree with its blocks; a barrier on a hidden entry is not listed
     and a hidden source calculation is not counted, named or used to fill a state energy's source.
 
     Kills: counting the hidden barrier or source calculation; serving a state-energy source whose calculation (or
     zero-point calculation) is hidden; the single slot naming a hidden calculation; a stale ``partial_sources``.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     solve = world.visible["nsolve_v"].public_ref
     hidden_calc = world.hidden["calc_h"].public_ref
@@ -481,7 +480,7 @@ def test_solve_counts_flags_and_blocks_agree_with_what_is_served(client, db_sess
     assert all(e["sources"] for e in cur["state_energies"] if e["partial_sources"])
 
 
-def test_a_channel_whose_only_microreaction_is_hidden_keeps_its_mechanism_and_serves_none(client, db_session, login_as):
+def test_a_channel_whose_only_microreaction_is_hidden_keeps_its_mechanism_and_serves_none(client, db_session, login_as, sweep_world_withheld):
     """A visible record stays visible and its links to hidden records are dropped, even when
     the result is a shape no upload produces. An ``elementary`` channel whose only microreaction cites a hidden
     transition-state entry is served as ``mechanism: elementary, microreactions: []``; nothing else is invented
@@ -489,7 +488,7 @@ def test_a_channel_whose_only_microreaction_is_hidden_keeps_its_mechanism_and_se
 
     Kills: dropping the channel; rewriting its mechanism; leaving the hidden path named.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     net = world.visible["net_v"].public_ref
     key = "ch-only-hidden-entry"
@@ -506,7 +505,7 @@ def test_a_channel_whose_only_microreaction_is_hidden_keeps_its_mechanism_and_se
     }
 
 
-def test_a_reference_to_a_hidden_solve_is_nulled_and_never_flagged(client, db_session, login_as):
+def test_a_reference_to_a_hidden_solve_is_nulled_and_never_flagged(client, db_session, login_as, sweep_world_withheld):
     """A validation entry that pins a hidden solve serves ``reference_solve_ref: null`` under curated like any ref to a
     hidden record. ``reference_withheld`` stays false on every read: upload refuses a reference to a solve the depositor
     cannot see, so the default profile never serves ``true`` and a curated ``true`` would be the one signal that a hidden
@@ -514,7 +513,7 @@ def test_a_reference_to_a_hidden_solve_is_nulled_and_never_flagged(client, db_se
 
     Kills: setting the flag when a reference is hidden; leaving the reference.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     solve = world.visible["nsolve_v"].public_ref
     hidden = world.hidden["nsolve_h"].public_ref
@@ -531,7 +530,7 @@ def test_a_reference_to_a_hidden_solve_is_nulled_and_never_flagged(client, db_se
     assert all(e["reference_withheld"] is False for e in [*exp, *cur])
 
 
-def test_the_analytics_watermark_does_not_encode_the_id_of_a_hidden_record(client, db_session, login_as):
+def test_the_analytics_watermark_does_not_encode_the_id_of_a_hidden_record(client, db_session, login_as, sweep_world):
     """The watermark travels in ``next_cursor``, sealed under the server's key. Under curated its ``max_id`` is the largest
     id the profile shows, not the largest id in the table.
 
@@ -540,7 +539,7 @@ def test_the_analytics_watermark_does_not_encode_the_id_of_a_hidden_record(clien
     import base64
     import json
 
-    world = build_sweep_world(db_session)
+    world = sweep_world
     login_as(world.extra["curator"].id)
 
     def decoded(profile):
@@ -571,12 +570,12 @@ def test_the_analytics_watermark_does_not_encode_the_id_of_a_hidden_record(clien
     assert cur_max == max(visible_ids)
 
 
-def test_fit_detail_counts_agree_with_its_source_calculations(client, db_session, login_as):
+def test_fit_detail_counts_agree_with_its_source_calculations(client, db_session, login_as, sweep_world_withheld):
     """A fit's ``source_calculation_count`` is the length of the list ``include=source_calculations`` serves.
 
     Kills: counting the solve's hidden source calculations in the fit's evidence.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     for key in ("nkin_v", "nkin_v_hidden_sources"):
         ref = world.visible[key].public_ref
@@ -618,7 +617,7 @@ def test_fit_detail_counts_agree_with_its_source_calculations(client, db_session
     ],
 )
 def test_every_network_search_filter_agrees_with_the_flag_each_served_record_carries(
-    client, db_session, login_as, path, filters
+    client, db_session, login_as, path, filters, sweep_world_withheld
 ):
     """Under curated each evidence filter value returns exactly the records whose served flag (or count) says so.
 
@@ -627,7 +626,7 @@ def test_every_network_search_filter_agrees_with_the_flag_each_served_record_car
 
     Kills: any filter that looks at records the profile hides.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     checked = 0
     for name, block, field in filters:
@@ -641,13 +640,13 @@ def test_every_network_search_filter_agrees_with_the_flag_each_served_record_car
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_network_searches_do_not_find_a_network_by_what_only_a_hidden_record_has(client, db_session, login_as):
+def test_network_searches_do_not_find_a_network_by_what_only_a_hidden_record_has(client, db_session, login_as, sweep_world_withheld):
     """The envelope, kind and provenance filters ask about the solves, fits and calculations the profile shows.
 
     Kills: ``temperature_min`` matching the hidden solve's wider envelope; ``method`` matching a level that only a hidden
     calculation carries; ``has_plog`` matching the hidden PLOG fit.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     net = world.visible["net_v"].public_ref
     solves = {world.visible["nsolve_v"].public_ref, world.visible["nsolve_v_hidden_sources"].public_ref}
@@ -698,7 +697,7 @@ def test_network_searches_do_not_find_a_network_by_what_only_a_hidden_record_has
 # ---------------------------------------------------------------------------
 
 
-def test_level_of_theory_usage_follows_the_floor(client, db_session, login_as):
+def test_level_of_theory_usage_follows_the_floor(client, db_session, login_as, sweep_world_withheld):
     """A level used only by hidden calculations is not listed, has no usage and no software breakdown; the shared level
     counts and lists only the calculations the profile shows, and a visible calculation whose owner entry is hidden keeps
     its row with the owner blanked.
@@ -706,7 +705,7 @@ def test_level_of_theory_usage_follows_the_floor(client, db_session, login_as):
     Kills: counting or listing a hidden calculation; listing a hidden-only level in browse or search; a ``used_by`` limit
     applied before the floor; leaving the hidden owner of a visible calculation named.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     only = world.extra["lot_hidden_only"].public_ref
     shared = world.extra["lot"].public_ref
@@ -754,14 +753,14 @@ def test_level_of_theory_usage_follows_the_floor(client, db_session, login_as):
     assert any(r["calculation_ref"] == owned and r["record_ref"] for r in exp["used_by"])
 
 
-def test_correction_scheme_usage_follows_the_floor(client, db_session, login_as):
+def test_correction_scheme_usage_follows_the_floor(client, db_session, login_as, sweep_world_withheld):
     """An application to a hidden transition-state entry is not listed or counted; one to a visible entry whose source
     calculation is hidden is, with the source blanked. A scheme applied only to hidden records has no usage.
 
     Kills: counting or listing an application to a hidden entry; naming a hidden source calculation; filtering
     ``used_by_calculation`` on a hidden calculation or target.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     ecs, only = world.extra["ecs"].public_ref, world.extra["ecs_hidden_only"].public_ref
     hidden_calc = world.hidden["calc_h"].public_ref
@@ -794,13 +793,13 @@ def test_correction_scheme_usage_follows_the_floor(client, db_session, login_as)
     assert not schemes("curated", used_by_calculation="true") & {ecs, only}
 
 
-def test_frequency_scale_factor_usage_follows_the_floor(client, db_session, login_as):
+def test_frequency_scale_factor_usage_follows_the_floor(client, db_session, login_as, sweep_world_withheld):
     """Usage by a hidden statmech, or an application to a hidden entry, is not counted or listed.
 
     Kills: counting hidden statmech in ``statmech_usage_count``; listing the hidden user; ``used_by_statmech`` matching
     a hidden statmech.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     fsf, only = world.extra["fsf"].public_ref, world.extra["fsf_hidden_only"].public_ref
 
@@ -826,7 +825,7 @@ def test_frequency_scale_factor_usage_follows_the_floor(client, db_session, logi
 
 
 def test_a_hidden_user_of_a_scale_factor_does_not_displace_a_shown_one_under_the_limit(
-    client, db_session, login_as, monkeypatch
+    client, db_session, login_as, monkeypatch, sweep_world_withheld
 ):
     """``used_by`` is bounded. The floor is applied before the limit, so a hidden statmech or a hidden application
     standing first in row order leaves its place to the shown ones behind it.
@@ -838,7 +837,7 @@ def test_a_hidden_user_of_a_scale_factor_does_not_displace_a_shown_one_under_the
     """
     from app.services.scientific_read import frequency_scale_factors
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     ref = world.extra["fsf_limit"].public_ref
     monkeypatch.setattr(frequency_scale_factors, "_USAGE_LIMIT", 2)
@@ -849,13 +848,13 @@ def test_a_hidden_user_of_a_scale_factor_does_not_displace_a_shown_one_under_the
     }
 
 
-def test_literature_counts_agree_with_the_records_it_lists(client, db_session, login_as):
+def test_literature_counts_agree_with_the_records_it_lists(client, db_session, login_as, sweep_world):
     """A literature record's linked-record counts are the records ``/records`` lists under the same profile.
 
     Kills: counting hidden calculations, thermo, kinetics, statmech, transport or networks; a ``has_linked_records``
     flag resting on a hidden record.
     """
-    world = build_sweep_world(db_session)
+    world = sweep_world
     login_as(world.extra["curator"].id)
     for key in ("literature", "literature_hidden_only"):
         ref = world.extra[key].public_ref
@@ -889,12 +888,12 @@ def test_literature_counts_agree_with_the_records_it_lists(client, db_session, l
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_a_solve_listed_under_literature_keeps_its_row_with_the_hidden_network_blanked(client, db_session, login_as):
+def test_a_solve_listed_under_literature_keeps_its_row_with_the_hidden_network_blanked(client, db_session, login_as, sweep_world_withheld):
     """The literature records list a visible solve of a hidden network: the row stays, its ``network_ref`` is null.
 
     Kills: dropping the row; leaving the hidden network named (a nullable sibling field, not a pointer).
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     ref = world.extra["literature"].public_ref
     solve = world.visible["nsolve_v_under_hidden_net"].public_ref
@@ -915,14 +914,14 @@ def test_a_solve_listed_under_literature_keeps_its_row_with_the_hidden_network_b
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_analytics_provenance_flags_and_filters_agree(client, db_session, login_as):
+def test_analytics_provenance_flags_and_filters_agree(client, db_session, login_as, sweep_world_withheld):
     """A kinetics or thermo row says it rests on statmech (or on a transition-state entry) only when the profile shows
     that record, and the matching filter returns exactly the rows whose flag says so.
 
     Kills: a flag resting on a hidden statmech or entry; a filter that matches a hidden one; a statmech row naming a hidden
     transition-state entry.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
 
     def rows(profile, endpoint, ref_key, **params):
@@ -972,12 +971,12 @@ def test_analytics_provenance_flags_and_filters_agree(client, db_session, login_
 # ---------------------------------------------------------------------------
 
 
-def test_free_text_that_names_a_hidden_record_is_blanked(client, db_session, login_as):
+def test_free_text_that_names_a_hidden_record_is_blanked(client, db_session, login_as, sweep_world_withheld):
     """A solve's note and a network's description that cite a hidden record are blanked whole; their visible fields stay.
 
     Kills: leaving the text; blanking the neighbours with it.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     solve = world.visible["nsolve_v"].public_ref
     exp = _get(client, f"/network-solves/{solve}", "exploratory").json()["record"]["network_solve"]
@@ -991,13 +990,13 @@ def test_free_text_that_names_a_hidden_record_is_blanked(client, db_session, log
     assert cur_net["name"] == exp_net["name"]
 
 
-def test_a_composite_scheme_is_served_whole_under_curated(client, db_session, login_as):
+def test_a_composite_scheme_is_served_whole_under_curated(client, db_session, login_as, sweep_world_withheld):
     """The scheme read names levels of theory, a literature record and the terms of a recipe: none is a gated record, so
     nothing is withheld and the answer equals the exploratory one.
 
     Kills: a guard that blanks vocabulary; a scheme route left out of the crawl.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     ref = world.extra["composite_scheme"].public_ref
     cur = _get(client, f"/composite-schemes/{ref}", "curated")

@@ -31,7 +31,6 @@ from tests.api.scientific._curated_sweep_analysis import (
 )
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes, variants_for
 from tests.api.scientific._curated_sweep_run import install_spy, run_pass
-from tests.api.scientific._curated_sweep_world import build_sweep_world
 from tests.services.scientific_read._factories import (
     make_calculation,
     make_lot,
@@ -68,7 +67,7 @@ def _request_text(spec, world, label, *, ids):
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_ts_and_reaction_routes_name_no_hidden_record_under_curated(client, db_session, login_as, monkeypatch):
+def test_ts_and_reaction_routes_name_no_hidden_record_under_curated(client, db_session, login_as, monkeypatch, sweep_world):
     """The crawl finds none of the family's leaks, on a world that holds every response shape.
 
     Also: no route of the family is left unplaceable (a 500 from ``RefGuardUnplaceable``), every request answers 200,
@@ -79,7 +78,7 @@ def test_ts_and_reaction_routes_name_no_hidden_record_under_curated(client, db_s
     """
     from app.api.config import settings
 
-    world = build_sweep_world(db_session)
+    world = sweep_world
     login_as(world.extra["curator"].id)
     specs = _family(enumerate_routes(client.app))
     assert len(specs) >= 12, "the family crawl is empty or truncated"
@@ -156,14 +155,14 @@ def _walk(node):
 
 
 def test_a_visible_entry_of_a_hidden_transition_state_stays_visible_with_the_owner_blanked(
-    client, db_session, login_as
+    client, db_session, login_as, sweep_world_withheld
 ):
     """No cascading hide. The entry, its reaction context and review are kept; only the owner block goes.
 
     Kills: hiding the child (404 or dropped from the browse); leaving the owner named; blanking an owner that is
     visible; touching exploratory.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     hidden_ts = world.hidden["ts_h"].public_ref
     under_hidden = world.visible["tse_v"].public_ref
@@ -199,13 +198,13 @@ def test_a_visible_entry_of_a_hidden_transition_state_stays_visible_with_the_own
     assert in_full["transition_state_ref"] is None
 
 
-def test_widening_the_owner_field_alone_still_fails_closed(client, db_session, login_as, monkeypatch):
+def test_widening_the_owner_field_alone_still_fails_closed(client, db_session, login_as, monkeypatch, sweep_world_withheld):
     """Without the owner block registered as a pointer the guard has nowhere to put
     a hidden transition-state ref, so the request fails instead of leaking.
 
     Kills: treating the nullable field as enough; dropping the no-cascading-hide registration.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     from app.schemas.reads.scientific_transition_state import TransitionStateCoreBlock
 
@@ -269,7 +268,7 @@ def _shapes(world):
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_every_block_the_family_registers_is_reached_and_matters(client, db_session, login_as, monkeypatch):
+def test_every_block_the_family_registers_is_reached_and_matters(client, db_session, login_as, monkeypatch, sweep_world_withheld):
     """Each pointer registered for this family is built by the world, answers 200 with it, and changes the answer
     (a different body, or a request that fails closed) when it is unregistered.
 
@@ -280,7 +279,7 @@ def test_every_block_the_family_registers_is_reached_and_matters(client, db_sess
     """
     import json
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     registry = ref_guard.POINTER_MODELS
     for model, (route, params) in _shapes(world):
@@ -306,13 +305,13 @@ def test_the_saddle_point_block_stays_registered_behind_the_source_filter():
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_the_untyped_irc_block_of_a_kinetics_provenance_goes_whole(client, db_session, login_as, monkeypatch):
+def test_the_untyped_irc_block_of_a_kinetics_provenance_goes_whole(client, db_session, login_as, monkeypatch, sweep_world_withheld):
     """A hidden IRC calculation takes the whole ``provenance.irc`` block with it, not just its ref.
 
     Kills: leaving ``{"type": "irc", "calculation_ref": null}`` behind (it would say a hidden record exists);
     dropping the field from ``POINTER_FIELDS``.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     route = f"/reaction-entries/{world.extra['reaction_entry'].public_ref}/kinetics"
     exploratory = _get(client, route, "exploratory").json()["records"]
@@ -327,13 +326,13 @@ def test_the_untyped_irc_block_of_a_kinetics_provenance_goes_whole(client, db_se
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_a_determination_aimed_at_a_hidden_record_is_not_served(client, db_session, login_as):
+def test_a_determination_aimed_at_a_hidden_record_is_not_served(client, db_session, login_as, sweep_world_withheld):
     """A determination whose target entry (or network channel) is hidden is withheld whole: a ``resolved_channel`` with
     no target would say a hidden record exists.
 
     Kills: nulling only the ref (a shell remains); serving the determination.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     route = f"/reaction-entries/{world.extra['reaction_entry'].public_ref}/kinetics"
     by_ref = {r["kinetics_ref"]: r for r in _get(client, route, "exploratory").json()["records"]}
@@ -349,13 +348,13 @@ def test_a_determination_aimed_at_a_hidden_record_is_not_served(client, db_sessi
 # ---------------------------------------------------------------------------
 
 
-def test_counts_and_flags_of_a_visible_entry_follow_the_floor(client, db_session, login_as):
+def test_counts_and_flags_of_a_visible_entry_follow_the_floor(client, db_session, login_as, sweep_world_withheld):
     """``tse_vw`` is visible and every calculation and evidence row under it is hidden, and its sibling ``tse_hw2`` is
     hidden: curated counts and flags say nothing was found; exploratory is unchanged.
 
     Kills: counting hidden calculations, entries or evidence in a count or flag; touching exploratory.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     entry = world.visible["tse_vw"].public_ref
     cur = _get(client, f"/transition-state-entries/{entry}", "curated", include="all").json()["record"]
@@ -384,13 +383,13 @@ def test_counts_and_flags_of_a_visible_entry_follow_the_floor(client, db_session
     assert exp_ts["entries_summary"]["total"] == 2 and exp_ts["evidence_summary"]["calculation_count"] == 2
 
 
-def test_reaction_availability_follows_the_floor(client, db_session, login_as):
+def test_reaction_availability_follows_the_floor(client, db_session, login_as, sweep_world_withheld):
     """A reaction entry whose only kinetics, transition state and path search are hidden reports none of them.
 
     Kills: counting hidden records in ``kinetics_count`` or the flags; hiding the reaction entry itself (it is a
     scoping parent, never gated).
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     ref = world.extra["reaction_entry_all_hidden"].public_ref
 
@@ -413,12 +412,12 @@ def test_reaction_availability_follows_the_floor(client, db_session, login_as):
 # ---------------------------------------------------------------------------
 
 
-def test_free_text_that_names_a_hidden_record_is_blanked(client, db_session, login_as):
+def test_free_text_that_names_a_hidden_record_is_blanked(client, db_session, login_as, sweep_world_withheld):
     """A transition state's note that cites a hidden calculation is blanked whole; the visible fields stay.
 
     Kills: leaving the note; blanking the visible label with it.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     hidden = world.hidden["calc_h_ts"].public_ref
     ts = world.visible["ts_v"]
@@ -428,7 +427,7 @@ def test_free_text_that_names_a_hidden_record_is_blanked(client, db_session, log
     assert cur["note"] is None and cur["label"] == exp["label"]
 
 
-def test_a_reaction_display_string_naming_a_hidden_record_is_blanked(db_session):
+def test_a_reaction_display_string_naming_a_hidden_record_is_blanked(db_session, sweep_world_withheld):
     """The reaction equation and a participant label go through the free-text rule like any other string: a required
     string becomes ``""``, a nullable one ``None``. (Both are computed from species identity today and cannot carry a
     ref; this pins that nothing exempts them if that ever changes.)
@@ -444,7 +443,7 @@ def test_a_reaction_display_string_naming_a_hidden_record_is_blanked(db_session)
         equation: str
         species_entry_label: str | None = None
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     hidden = world.hidden["tse_h"].public_ref
     visible = world.visible["tse_v"].public_ref
     curated = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)
@@ -456,13 +455,13 @@ def test_a_reaction_display_string_naming_a_hidden_record_is_blanked(db_session)
     assert kept.equation.endswith(f"({visible})") and kept.species_entry_label == "E"
 
 
-def test_no_endpoint_url_of_the_full_read_names_a_hidden_record(client, db_session, login_as):
+def test_no_endpoint_url_of_the_full_read_names_a_hidden_record(client, db_session, login_as, sweep_world_withheld):
     """Every ``endpoint`` the ``/full`` read serves (scan, IRC, path-search and conformer items) is read as a URL; the
     ones that named a hidden calculation are withheld with their item.
 
     Kills: serving the endpoint of a hidden item; a world with no hidden item that carries an endpoint.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     route = f"/reaction-entries/{world.extra['reaction_entry'].public_ref}/full"
     hidden = list(world.hidden_refs().values())
@@ -474,13 +473,13 @@ def test_no_endpoint_url_of_the_full_read_names_a_hidden_record(client, db_sessi
     assert not [e for e in endpoints for ref in hidden if ref in e]
 
 
-def test_unreviewed_scoping_parents_are_not_hidden(client, db_session, login_as):
+def test_unreviewed_scoping_parents_are_not_hidden(client, db_session, login_as, sweep_world_withheld):
     """A reaction entry or species entry that has no review is not a gated record: its routes answer 200 under curated
     and nothing about it is blanked. The records under it are still judged one by one.
 
     Kills: treating a scoping parent as gated (404 or blanked participant).
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     unreviewed_entry = world.extra["species_entry_unreviewed"].public_ref
     for key in ("reaction_entry_unreviewed", "reaction_entry_hidden_participant"):
@@ -505,7 +504,7 @@ def test_unreviewed_scoping_parents_are_not_hidden(client, db_session, login_as)
 # ---------------------------------------------------------------------------
 
 
-def test_the_review_rows_of_a_full_read_do_not_list_hidden_records(client, db_session, login_as, monkeypatch):
+def test_the_review_rows_of_a_full_read_do_not_list_hidden_records(client, db_session, login_as, monkeypatch, sweep_world_withheld):
     """``include_review=full`` lists the review rows of the records under a reaction entry. Under curated a record
     below the floor has no row there (its type, status and, with internal ids, its primary key would say it exists),
     and the rows come back in one deterministic order.
@@ -514,7 +513,7 @@ def test_the_review_rows_of_a_full_read_do_not_list_hidden_records(client, db_se
     """
     from app.api.config import settings
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     route = f"/reaction-entries/{world.extra['reaction_entry'].public_ref}/full"
     params = {"include_review": "full", "include": ["internal_ids"]}
@@ -540,13 +539,13 @@ def test_the_review_rows_of_a_full_read_do_not_list_hidden_records(client, db_se
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_levels_of_theory_name_only_the_calculation_types_the_profile_shows(client, db_session, login_as):
+def test_levels_of_theory_name_only_the_calculation_types_the_profile_shows(client, db_session, login_as, sweep_world_withheld):
     """The keys of a ``levels_of_theory`` map are calculation types, so a hidden IRC would print ``"irc": []`` beside
     ``has_irc: false``. Entry, concept and kinetics levels come only from calculations the profile shows.
 
     Kills: building the map from hidden calculations; leaving kinetics ``levels.frequency`` to a hidden freq.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     entry = world.visible["tse_vw"].public_ref
     exp = _get(client, f"/transition-state-entries/{entry}", "exploratory").json()["record"]
@@ -598,7 +597,7 @@ def _extra_hidden_calculation_world(db_session, world, status=RecordReviewStatus
     return entry, species_entry
 
 
-def test_search_filters_agree_with_the_flags_the_records_serve(client, db_session, login_as):
+def test_search_filters_agree_with_the_flags_the_records_serve(client, db_session, login_as, sweep_world_withheld):
     """Under curated a filter on evidence ignores a rejected calculation, so ``has_irc=true`` never returns a record
     that serves ``has_irc: false``; the method/basis filter cannot find a level used only by rejected calculations, on
     the transition-state routes or on the species browse.
@@ -606,7 +605,7 @@ def test_search_filters_agree_with_the_flags_the_records_serve(client, db_sessio
     Kills: leaving any one filter on the unfiltered calculation set. (A not-reviewed calculation DOES match, see the
     twin below; the served flags follow the evidence rule.)
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     tse_x, species_entry = _extra_hidden_calculation_world(db_session, world)
     only_hidden = world.visible["tse_vw"].public_ref
@@ -651,13 +650,13 @@ def test_search_filters_agree_with_the_flags_the_records_serve(client, db_sessio
     assert _get(client, "/species/browse", "curated", basis="zzbasis", limit=100).json()["records"] == []
 
 
-def test_a_not_reviewed_calculation_matches_a_curated_method_filter(client, db_session, login_as):
+def test_a_not_reviewed_calculation_matches_a_curated_method_filter(client, db_session, login_as, sweep_world_withheld):
     """The twin of the test above: a calculation nobody has reviewed is evidence, so a curated method/basis filter finds
     its level on the transition-state routes and on the species browse.
 
     Kills: matching only through approved calculations (the earlier rule).
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     tse_x, species_entry = _extra_hidden_calculation_world(db_session, world, status=None)
     for route in ("/transition-states/browse", "/transition-states/search"):
@@ -672,13 +671,13 @@ def test_a_not_reviewed_calculation_matches_a_curated_method_filter(client, db_s
         assert _get(client, "/species/browse", profile, method="zzhidden", limit=100).json()["records"], profile
 
 
-def test_coverage_and_atom_map_counts_follow_the_floor(client, db_session, login_as):
+def test_coverage_and_atom_map_counts_follow_the_floor(client, db_session, login_as, sweep_world_withheld):
     """The concept's geometry-validation and SCF-stability coverage, and a reaction's ``has_atom_map``, count only what
     the profile shows. The sweep comparator ignores these keys, so they are asserted here.
 
     Kills: removing the floor from the coverage join; removing it from ``has_atom_map``.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     ts = world.visible["ts_vw"].public_ref
     exp = _get(client, f"/transition-states/{ts}", "exploratory").json()["record"]["evidence_summary"][
@@ -749,14 +748,14 @@ def test_the_subject_of_every_enabled_route_sits_at_record_or_records():
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_trust_verdicts_rest_only_on_the_evidence_the_profile_shows(client, db_session, login_as):
+def test_trust_verdicts_rest_only_on_the_evidence_the_profile_shows(client, db_session, login_as, sweep_world_withheld):
     """A trust fragment is a checklist over the evidence graph. Under curated a hidden optimisation, IRC or geometry
     validation counts for nothing: ``tse_vw`` has only hidden calculations, and ``kin_v`` cites only hidden ones. The
     collections swapped for the evaluation are put back, so a read after a curated one is unchanged.
 
     Kills: evaluating over the whole graph (a verdict that says a hidden record exists); leaving the graph swapped.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     entry = f"/transition-state-entries/{world.visible['tse_vw'].public_ref}"
     exp = _get(client, entry, "exploratory", include="trust").json()["record"]["trust"]["evidence"]["checks"]
@@ -778,7 +777,7 @@ def test_trust_verdicts_rest_only_on_the_evidence_the_profile_shows(client, db_s
     assert checks("exploratory")["source_calculations_present"] == "passed"
 
 
-def test_an_id_whose_type_sits_in_a_sibling_key_is_seen_by_the_leak_check(db_session):
+def test_an_id_whose_type_sits_in_a_sibling_key_is_seen_by_the_leak_check(db_session, sweep_world_withheld):
     """``{"record_type": "kinetics", "record_id": 7}`` names its type in a sibling key; the sweep's id check reads it.
 
     Kills: dropping the sibling-key rule from ``id_leaks`` (the review-rows leak went unseen for a PR because the stem
@@ -786,7 +785,7 @@ def test_an_id_whose_type_sits_in_a_sibling_key_is_seen_by_the_leak_check(db_ses
     """
     import json
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     hidden = world.hidden["kin_h"]
     body = json.dumps(
         {"review_records": [{"record_type": "kinetics", "record_id": hidden.id, "status": "under_review"}]}
@@ -835,14 +834,14 @@ def test_the_legacy_composite_annotation_follows_the_masked_levels():
     assert other.geometry is None and other.legacy_composite_shape is not None
 
 
-def test_a_hidden_parent_of_a_visible_optimisation_is_neither_shown_nor_counted(client, db_session, login_as):
+def test_a_hidden_parent_of_a_visible_optimisation_is_neither_shown_nor_counted(client, db_session, login_as, sweep_world_withheld):
     """The only path search of ``tse_vp`` is the hidden parent (``optimized_from``) of its visible optimisation. Under
     curated the dependency edge and the parent's ref are absent from ``/full``, the visible optimisation is still
     shown, and the trust verdict does not find the path search through the edge. Exploratory shows all of it.
 
     Kills: letting the trust evaluation follow a dependency edge to a hidden calculation; the edge surviving in /full.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     hidden = world.hidden["calc_h_psp"].public_ref
     opt = world.visible["calc_vp_opt"].public_ref

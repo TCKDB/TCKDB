@@ -33,7 +33,6 @@ from app.services.statmech_selection import manifest as statmech_manifest
 from app.services.structure_selection import manifest as structure_manifest
 from app.services.thermo_selection import manifest as thermo_manifest
 from tests.api.scientific._curated_sweep_run import install_spy
-from tests.api.scientific._curated_sweep_world import build_sweep_world
 
 BASE = "/api/v1/scientific"
 TOKEN = re.compile(r"withheld:[1-9][0-9]*")
@@ -69,8 +68,8 @@ class Route:
 
 
 @pytest.fixture
-def world(db_session, login_as):
-    w = build_sweep_world(db_session, withheld=True)
+def world(db_session, login_as, sweep_world_withheld):
+    w = sweep_world_withheld
     login_as(w.extra["curator"].id)
     return w
 
@@ -243,7 +242,7 @@ def test_every_nested_position_holds_a_token_and_the_real_ref_is_nowhere(client,
         assert spy.context is not None and spy.context.documents >= 1, f"{route.name}: the seam was not crossed"
 
 
-def test_unlisted_evidence_is_named_in_a_selection_document_and_holds_no_token(client, db_session, login_as):
+def test_unlisted_evidence_is_named_in_a_selection_document_and_holds_no_token(client, db_session, login_as, sweep_world):
     """A record that is merely below the floor (not reviewed, under review) is linked evidence, not withheld
     evidence. Its ref stands in the curated document as it does in the exploratory one, and no position holds a token.
 
@@ -255,7 +254,7 @@ def test_unlisted_evidence_is_named_in_a_selection_document_and_holds_no_token(c
 
     Kills: the earlier rule (a token or a gap for every record below the floor); a token for an unlisted record.
     """
-    unlisted = build_sweep_world(db_session)
+    unlisted = sweep_world
     login_as(unlisted.extra["curator"].id)
     hidden_refs = unlisted.hidden_refs()
     named_now = {"thermo", "kinetics", "statmech", "network"}
@@ -276,7 +275,7 @@ LOADER_EVIDENCE = {
 }
 
 
-def test_the_loaders_own_populations_use_unreviewed_evidence_and_drop_rejected(client, db_session, login_as):
+def test_the_loaders_own_populations_use_unreviewed_evidence_and_drop_rejected(client, db_session, login_as, sweep_world):
     """The calculations and observations a selection reads are evidence of the record it returns.
 
     In the world as built (hidden records unlisted: not reviewed or under review) the structure, statmech and
@@ -287,7 +286,7 @@ def test_the_loaders_own_populations_use_unreviewed_evidence_and_drop_rejected(c
     Kills: a loader that keeps the record floor for the evidence it reads (the unlisted ref absent from the curated
     document), and one that stops withholding rejected evidence (the withheld ref present).
     """
-    unlisted = build_sweep_world(db_session)
+    unlisted = sweep_world
     login_as(unlisted.extra["curator"].id)
     refs = unlisted.hidden_refs()
     routes = {r.name: r for r in _routes(unlisted)}
@@ -402,10 +401,10 @@ def test_a_curated_manifest_replays_and_reproduces_its_decision_byte_for_byte(cl
 
 
 @pytest.mark.parametrize("name", ["thermo", "kinetics", "network", "structure", "statmech", "relative_energy"])
-def test_a_curated_manifest_over_unlisted_evidence_replays_byte_for_byte(client, db_session, login_as, name):
+def test_a_curated_manifest_over_unlisted_evidence_replays_byte_for_byte(client, db_session, login_as, name, sweep_world):
     """A curated manifest that names records which are merely below the floor (as evidence) still replays and
     reproduces its decision. Kills: a replay consistency check that holds the captured evidence to the record floor."""
-    unlisted = build_sweep_world(db_session)
+    unlisted = sweep_world
     login_as(unlisted.extra["curator"].id)
     route = next(r for r in _routes(unlisted) if r.name == name)
     manifest = _post(client, route.path, route.body, "curated")

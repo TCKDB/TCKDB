@@ -18,7 +18,6 @@ from __future__ import annotations
 import pytest
 
 from app.db.models.common import RecordReviewStatus
-from tests.api.scientific._curated_sweep_world import build_sweep_world
 
 BASE = "/api/v1/scientific"
 UNLISTED = {RecordReviewStatus.not_reviewed.value, RecordReviewStatus.under_review.value}
@@ -33,8 +32,8 @@ def _get(client, path, profile, **params):
 
 
 @pytest.fixture
-def world(db_session, client, login_as):
-    w = build_sweep_world(db_session)
+def world(db_session, client, login_as, sweep_world):
+    w = sweep_world
     login_as(w.extra["curator"].id)
     return w
 
