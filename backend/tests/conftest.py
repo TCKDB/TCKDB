@@ -2075,19 +2075,29 @@ class _ReadRequestSavepoint:
 
 
 @pytest.fixture
-def client(db_engine, _api_test_user) -> Iterator[TestClient]:
+def client(request, db_engine, _api_test_user) -> Iterator[TestClient]:
     """TestClient with per-test transaction rollback.
 
     The session is bound to a connection with an open transaction that is
     rolled back after the test, so no data persists between tests.
+
+    A test that asks for the shared sweep world (``_sweep_world_connection`` in its fixtures, see
+    ``tests/api/scientific/_shared_sweep_world.py``) gets that module's connection instead: the world is already in
+    its outer transaction and the per-test SAVEPOINT the connection fixture opened is what is rolled back, so the
+    session here only closes.
 
     Out-of-request writers (the failed-upload audit, above all) do not use
     this session — see ``_isolate_out_of_request_sessions``.
     """
     app = create_app()
 
-    connection = db_engine.connect()
-    transaction = connection.begin()
+    shared = "_sweep_world_connection" in request.fixturenames
+    if shared:
+        connection = request.getfixturevalue("_sweep_world_connection")
+        transaction = None
+    else:
+        connection = db_engine.connect()
+        transaction = connection.begin()
     # Savepoint mode: a flush/commit error inside the session releases its
     # SAVEPOINT instead of rolling back the outer transaction. Without this,
     # an IntegrityError in any test would deassociate the outer transaction
@@ -2123,8 +2133,9 @@ def client(db_engine, _api_test_user) -> Iterator[TestClient]:
         yield c
 
     session.close()
-    transaction.rollback()
-    connection.close()
+    if transaction is not None:
+        transaction.rollback()
+        connection.close()
 
 
 @pytest.fixture
@@ -2151,20 +2162,8 @@ def login_as(client, db_session):
     return _login_as
 
 
-@pytest.fixture
-def stamped_scientific(db_session):
-    """Store every product record's basis as the scientific one, without adding calculations to it.
-
-    For a test that attaches its own evidence and reads it through the API: what it asserts is about that evidence, so
-    the records must not be left out as reference tier, and adding calculations would change what it counts. It stamps
-    each review row as it is written (and writes the not-reviewed row a product record built without one lacks), so it
-    adds no statement of its own. A test of the tier itself does not use it. A ``reported`` network solve is not stamped: it
-    keeps the basis ``derive_basis`` gives it, which is reference tier.
-
-    The stored basis then differs from what ``derive_basis`` returns for these records (they have no output logs), a state
-    the deposit writer never produces. Without it 30 of its former 32 users fail on records the wall leaves out, so a
-    test that can use a backed factory or ``back_with_outputs`` should, and a test of the stored basis must not use this.
-    """
+def install_scientific_stamping(session):
+    """Put the listeners ``stamped_scientific`` describes on ``session``; return the function that removes them."""
     from datetime import datetime, timezone
 
     from sqlalchemy import event
@@ -2219,8 +2218,30 @@ def stamped_scientific(db_session):
                 )
             )
 
-    event.listen(db_session, "before_flush", stamp)
-    event.listen(db_session, "after_flush_postexec", write_missing_reviews)
+    event.listen(session, "before_flush", stamp)
+    event.listen(session, "after_flush_postexec", write_missing_reviews)
+
+    def remove() -> None:
+        event.remove(session, "before_flush", stamp)
+        event.remove(session, "after_flush_postexec", write_missing_reviews)
+
+    return remove
+
+
+@pytest.fixture
+def stamped_scientific(db_session):
+    """Store every product record's basis as the scientific one, without adding calculations to it.
+
+    For a test that attaches its own evidence and reads it through the API: what it asserts is about that evidence, so
+    the records must not be left out as reference tier, and adding calculations would change what it counts. It stamps
+    each review row as it is written (and writes the not-reviewed row a product record built without one lacks), so it
+    adds no statement of its own. A test of the tier itself does not use it. A ``reported`` network solve is not stamped: it
+    keeps the basis ``derive_basis`` gives it, which is reference tier.
+
+    The stored basis then differs from what ``derive_basis`` returns for these records (they have no output logs), a state
+    the deposit writer never produces. Without it 30 of its former 32 users fail on records the wall leaves out, so a
+    test that can use a backed factory or ``back_with_outputs`` should, and a test of the stored basis must not use this.
+    """
+    remove = install_scientific_stamping(db_session)
     yield
-    event.remove(db_session, "before_flush", stamp)
-    event.remove(db_session, "after_flush_postexec", write_missing_reviews)
+    remove()

@@ -31,3 +31,12 @@ def allow_internal_ids(monkeypatch):
 
     monkeypatch.setattr(settings, "allow_public_internal_ids", True)
     yield
+
+
+# The shared sweep world: build it once per module, give each test a SAVEPOINT of it. See ``_shared_sweep_world``.
+from tests.api.scientific._shared_sweep_world import (
+    _sweep_world_base,
+    _sweep_world_connection,
+    sweep_world,
+    sweep_world_withheld,
+)

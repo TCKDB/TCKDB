@@ -859,6 +859,40 @@ no connection to migrations. `tests/db/conftest.py` neutralises `fileConfig`
 for that tree; a future in-process Alembic caller anywhere else needs the same
 fixture moved up.
 
+#### A world built once per module
+
+The curated sweep world (`build_sweep_world`, about six seconds) is not built by each test. A test under
+`tests/api/scientific/` asks for it by fixture:
+
+| Fixture | What you get |
+|---|---|
+| `sweep_world` | The world with its hidden records unlisted, as built |
+| `sweep_world_withheld` | The same world after `withhold_hidden`, as `build_sweep_world(withheld=True)` gives it |
+
+The first test of a module builds the unlisted world once, in the outer transaction of a connection of its own that lives
+until the module ends. Each test then opens a SAVEPOINT on that connection; its session and its `client` both run inside
+it, and it is rolled back when the test ends. A test may write anything (a review status, a role, a login, thermo), and the
+next test starts from the world as built. The world a test is handed is plain data (class and primary key of each row)
+loaded into that test's `db_session`; no row of the build session is shared.
+
+* `sweep_world_withheld` is not shared: withholding runs in each test, because it reads `RELEASE_ENABLED` (switched off by
+  `evidence_rule_only` and `keep_withheld_roles`) and the stamping listeners the test runs under.
+* A module that uses `stamped_scientific` applies it to the whole module (`pytestmark`), so the world is built under the same
+  listeners; a test whose stamping differs from the module's fails the fixture's check.
+* Each test runs with plain index scans off (`SET LOCAL enable_indexscan = off`, undone with the SAVEPOINT). Some reads
+  load a record's links with no `ORDER BY` and keep the first of a kind: in a fresh database that is insertion order,
+  which the world's tests were written against, and once autovacuum has seen a table empty and left it a few pages long
+  the planner reads it by primary key instead and the first of a kind changes.
+* A test must not end the connection's transaction (a raw `COMMIT` or `ROLLBACK`). A session `commit()` is fine. The fixture
+  checks at teardown and fails with the reason; the rest of the module then errors instead of reading residue.
+* A test in the same module that needs a row the world holds with a fixed key (a username, say) on a connection of its own
+  would wait on the world's uncommitted row. Put it in another module.
+* A test that needs a world no other test shares keeps calling `build_sweep_world` itself; a module that builds it once gains
+  nothing from the fixture.
+
+`tests/api/scientific/test_shared_sweep_world_harness.py` pins the isolation (a write in one test is gone in the next, in
+either order); `test_shared_sweep_world_equivalence.py` pins that the shared world equals a fresh build.
+
 ## Test policy
 
 - Full suite is a **gate**, not the edit loop. Don't run Tier 4 on
