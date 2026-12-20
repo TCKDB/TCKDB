@@ -266,3 +266,17 @@
 .kv-list dd > .rests-on {
     margin-top: .25rem;
 }
+
+/* The families the server derives from a reaction's structures: one muted line beside the declared family. */
+.derived-families {
+    display: block;
+    font-size: 0.9em;
+    color: var(--muted);
+}
+.derived-families-warning {
+    color: inherit;
+    font-style: italic;
+}
+.derived-families-cell {
+    margin-top: 0.25rem;
+}

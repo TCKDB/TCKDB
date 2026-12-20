@@ -223,6 +223,24 @@ describe("ReactionOverviewPage", () => {
         expect(cells[1].textContent).toBe("not recorded")
     })
 
+    it("shows the families derived for an entry under its declared family", async () => {
+        const response = searchResponse()
+        response.records[0].family = "H_Abstraction" as unknown as null
+        Object.assign(response.records[0], {
+            family_derivation: {
+                status: "derived", method_version: "1", checked_families: ["H_Abstraction"], inconclusive_families: [], warnings: [],
+                matches: [{ family: "H_Abstraction", route: "product_match", direction: "as_written" }],
+                declared_family_check: "fits",
+            },
+        })
+        server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(response)))
+        page(REACTION_REF)
+        await screen.findByRole("link", { name: "Reaction entry: Version 1" })
+        const cells = screen.getAllByRole("row").slice(1).map((row) => cellOf(row, "Family") as HTMLElement)
+        expect(cells[0].textContent).toBe("H AbstractionDerived from the structures: H Abstraction (product match).")
+        expect(cells[1].querySelector(".derived-families")).toBeNull()
+    })
+
     it("states the family per entry, never one family or a reversibility for the whole reaction", async () => {
         const response = searchResponse()
         response.records[0].family = "H_Abstraction" as unknown as null

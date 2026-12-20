@@ -2,6 +2,7 @@ import { z } from "zod"
 import { levelOfTheorySchema, productLevelsSchema, recordReviewSchema, entryFacetFields, reactionEntryDepositorSuppliedSchema } from "./scientificSchemas"
 import { parseScientificResponse, requestScientificJson, ScientificApiError } from "./scientificTransport"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
+import { reactionFamilyDerivationSchema } from "./reactionFamilyDerivationSchema"
 import { licenseNoticesShape, recordLicenseSchema } from "./licenseSchema"
 
 /**
@@ -82,6 +83,8 @@ const reactionEntrySummarySchema = z.object({
     depositor_supplied: reactionEntryDepositorSuppliedSchema.nullable().optional(),
     review: recordReviewSchema,
     atom_maps: z.array(atomMapBadgeSchema).default([]),
+    /** The families the server derives from the structures, beside the declared `family`. */
+    family_derivation: reactionFamilyDerivationSchema.nullable().optional(),
 }).passthrough()
 
 // ---------------------------------------------------------------------------

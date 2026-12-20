@@ -1351,6 +1351,30 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         expect([...note.querySelectorAll("blockquote")].map((quote) => quote.textContent)).toEqual(["My Own family", "named in our group notes"])
     })
 
+    it("shows the families the server derived beside the declared one, with its warning", async () => {
+        const base = mockFull()
+        handleFull({
+            ...base,
+            reaction_entry: {
+                ...base.reaction_entry,
+                family: "H_Abstraction",
+                family_derivation: {
+                    status: "derived", method_version: "1", checked_families: ["H_Abstraction", "R_Recombination"], inconclusive_families: [],
+                    matches: [{ family: "R_Recombination", route: "product_match", direction: "as_written" }],
+                    declared_family_check: "not_derived",
+                    warnings: [{ code: "reaction_family_declared_not_derived", message: "The declared family H_Abstraction is not among the families derived from the stored structures of this reaction." }],
+                },
+            },
+        })
+        page()
+        const title = await screen.findByRole("heading", { level: 1, name: /\[CH3\]/ })
+        const header = title.closest("header") as HTMLElement
+        const family = within(header).getByText("Family", { selector: "dt" }).nextElementSibling as HTMLElement
+        expect(family.textContent).toContain("H Abstraction")
+        expect(family.textContent).toContain("Derived from the structures: R Recombination (product match).")
+        expect(family.querySelector(".derived-families-warning")?.textContent).toContain("is not among the families derived")
+    })
+
     it("a forward reversible rate is written one way, and says reversible only in its own field", async () => {
         handleFull(withRate({
             direction: "forward", reversible: true,
