@@ -6,10 +6,12 @@ the family that uses it is reported as not checked.
 
 The lone-pair counts follow RMG: ``Cs``, ``Cd``, ``CO``, ``CS``, ``Ct`` and ``Cb`` are carbons without a lone pair (a
 singlet carbene carbon is ``C2s``), ``O2s``/``O2d``/``S2s``/``S2d`` have two. ``Cb`` counts one or two benzene bonds;
-the three-bond fused-ring type ``Cbf`` is not defined, so a template naming it is reported as not checked. Charge and
-radical count are not part of a type. The carbon, oxygen and sulfur types below require a formal charge of zero, as in
-RMG, so a charged form of an atom is not typed as its neutral one (a charge-separated ``[C-]#[O+]`` has neither a closed
-carbon nor a neutral oxygen). The broad ``R``/``R!H`` roots and the element-only names accept any charge.
+the three-bond fused-ring type ``Cbf`` is not defined, so a template naming it is reported as not checked. Radical
+count is not part of a type; the template's own ``u`` set tests it. The carbon, oxygen and sulfur types below require a
+formal charge of zero, so a charged form of an atom is not typed as its neutral one (a charge-separated ``[C-]#[O+]``
+has neither a closed carbon nor a neutral oxygen). RMG states that for every type here except ``Cb``, which it leaves
+open; this table also requires ``Cb`` to be a neutral carbon without a lone pair, which changes nothing for a neutral
+aromatic. The broad ``R``/``R!H`` roots and the element-only names accept any charge.
 """
 
 from __future__ import annotations
