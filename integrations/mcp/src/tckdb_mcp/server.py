@@ -215,7 +215,9 @@ def build_server(
     from mcp.server import Server
     import mcp.types as types
 
-    server = Server("tckdb-mcp")
+    from . import __version__
+
+    server = Server("tckdb-mcp", version=__version__)
 
     @server.list_tools()
     async def _list_tools() -> list[types.Tool]:

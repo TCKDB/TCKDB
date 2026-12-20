@@ -20,6 +20,7 @@ from _sdk import require_module
 require_module("mcp")
 from starlette.testclient import TestClient  # noqa: E402
 
+import tckdb_mcp  # noqa: E402
 from tckdb_mcp.config import Config  # noqa: E402
 from tckdb_mcp.http_server import HttpSettings, create_app  # noqa: E402
 from tckdb_mcp.server import list_tools_payload  # noqa: E402
@@ -93,6 +94,7 @@ def test_initialize_names_the_server() -> None:
     assert response.status_code == 200
     result = response.json()["result"]
     assert result["serverInfo"]["name"] == "tckdb-mcp"
+    assert result["serverInfo"]["version"] == tckdb_mcp.__version__
     assert "tools" in result["capabilities"]
     assert seen == []
 
