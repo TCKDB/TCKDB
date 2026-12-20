@@ -344,6 +344,9 @@ class ReactionRecord(TypedDict, total=False):
     family: str | None
     #: Depositor text: ``reaction_family`` and ``reaction_family_source_note`` for a family outside the seeded ones.
     depositor_supplied: JSONDict | None
+    #: The families the server derives for the entry from its structures, beside the declared ``family``: each match
+    #: with its route and direction, what was checked, and ``declared_family_check`` with any warning.
+    family_derivation: JSONDict | None
     reaction_id: int
     reaction_entry_id: int
 

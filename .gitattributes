@@ -12,3 +12,6 @@ backend/tests/fixtures/seaweedfs_4_47/* -whitespace
 # Verbatim TeraChem outputs: CRLF line endings and trailing whitespace are
 # what the program wrote; keep them, and do not flag them.
 backend/tests/fixtures/terachem/*.out -whitespace
+
+# Family definitions copied verbatim from RMG-database (digests in manifest.json); keep their whitespace.
+backend/data/rmg_kinetics_families/** -whitespace

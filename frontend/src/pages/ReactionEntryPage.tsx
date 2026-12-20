@@ -39,6 +39,7 @@ import { participantChips } from "../domain/participantFacets"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { equationText } from "../domain/reactionEquation"
+import { DerivedReactionFamilies } from "../components/DerivedReactionFamilies"
 import { ReactionFamilyNote, ReactionFamilyValue } from "../components/ReactionFamilyValue"
 import { TableScroll } from "../components/TableScroll"
 import { LicenceNoticesFor } from "../components/LicenceNotices"
@@ -203,6 +204,7 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
                                                 {entry.family || entry.depositor_supplied
                                                     ? <ReactionFamilyValue family={entry.family} depositorSupplied={entry.depositor_supplied} />
                                                     : <span className="record-identity-absent-inline">not recorded</span>}
+                                                {entry.family_derivation && <> <DerivedReactionFamilies derivation={entry.family_derivation} /></>}
                                             </dd></div>
                                         <div>
                                             <dt>Atom map</dt>

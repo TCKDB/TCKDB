@@ -1,0 +1,117 @@
+"""Cost and recall of reaction-family derivation, per route.
+
+Run from ``backend/``::
+
+    python scripts/bench/reaction_family_derivation_bench.py
+
+It times the product-match route over the ARC fixture reactions and over every template reaction of the in-repo RMG
+formic-acid model (with RMG's own family label as the recall reference), and the atom-map route on the one fixture
+that states a map. The product-match numbers include reading the structures; the map numbers are the extra cost of
+the map route on top of the product match for the same reaction.
+"""
+
+from __future__ import annotations
+
+import collections
+import json
+import statistics
+import sys
+import time
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(BACKEND))
+
+from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES  # noqa: E402
+from app.chemistry.reaction_families.reaction import ParticipantInput, derive_reaction  # noqa: E402
+from tests.services._reaction_family_corpus import reactions  # noqa: E402
+from tests.services.test_reaction_family_mapped import PAYLOAD, _map_input, _participants  # noqa: E402
+
+
+def percentile(values: list[float], fraction: float) -> float:
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(len(ordered) * fraction))]
+
+
+def summarise(label: str, milliseconds: list[float]) -> None:
+    print(
+        f"{label:<44} n={len(milliseconds):<5} p50={statistics.median(milliseconds):7.1f} ms  "
+        f"p95={percentile(milliseconds, 0.95):7.1f} ms  max={max(milliseconds):7.1f} ms"
+    )
+
+
+def timed(*args, **kwargs) -> tuple[float, object]:
+    start = time.perf_counter()
+    result = derive_reaction(*args, **kwargs)
+    return (time.perf_counter() - start) * 1000, result
+
+
+LARGE = {
+    "eicosane + OH, H abstraction": ([("C" * 20, 1), ("[OH]", 2)], [("C" * 9 + "[CH]" + "C" * 10, 2), ("O", 1)]),
+    "decyl radical, 1,5 H shift": ([("[CH2]CCCCCCCCC", 2)], [("C[CH]CCCCCCCC", 2)]),
+    "undecenyl radical, ring closure": ([("[CH2]CCCCC=CCCCC", 2)], [("C1CCCCC1[CH]CCCC", 2)]),
+    "decane + OH, no family fits": ([("CCCCCCCCCC", 1), ("[OH]", 2)], [("CCCCCCCCCCO", 1), ("[H]", 2)]),
+}
+
+
+def main() -> None:
+    cold, _ = timed(
+        [ParticipantInput("C", 0, 1, True), ParticipantInput("[OH]", 0, 2, True)],
+        [ParticipantInput("[CH3]", 0, 2, True), ParticipantInput("O", 0, 1, True)],
+    )
+    print(f"first derivation in the process (loads and compiles the family data): {cold:.0f} ms\n")
+    arc_times: list[float] = []
+    arc_root = BACKEND / "tests" / "fixtures" / "arc_runs"
+    for path in sorted(arc_root.glob("*/tckdb_payloads/computed_reaction/*.payload.json")):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        entries = {s["key"]: s["species_entry"] for s in payload["species"]}
+
+        def side(keys: list[str], entries: dict = entries) -> list[ParticipantInput]:
+            return [ParticipantInput(entries[k]["smiles"], 0, entries[k]["multiplicity"], True) for k in keys]
+
+        elapsed, _ = timed(side(payload["reactant_keys"]), side(payload["product_keys"]), with_evidence=True)
+        arc_times.append(elapsed)
+    summarise("product match, ARC fixtures (with evidence)", arc_times)
+
+    corpus_times: list[float] = []
+    recall: dict[str, list[int]] = collections.defaultdict(lambda: [0, 0, 0])
+    for reaction in reactions():
+        if reaction.family not in IMPLEMENTED_FAMILIES:
+            continue
+        left = [ParticipantInput(s.smiles, s.charge, s.multiplicity, True) for s in reaction.reactants]
+        right = [ParticipantInput(s.smiles, s.charge, s.multiplicity, True) for s in reaction.products]
+        elapsed, result = timed(left, right, with_evidence=False)
+        row = recall[reaction.family]
+        if result.status != "derived":
+            row[2] += 1
+            continue
+        corpus_times.append(elapsed)
+        row[0] += 1
+        row[1] += reaction.family in {m.family for m in result.matches}
+    summarise("product match, RMG formic-acid model", corpus_times)
+    print("\nrecall of RMG's own family label (derived reactions only):")
+    for family, (total, hit, unreadable) in sorted(recall.items()):
+        print(f"  {family:<28} {hit}/{total}  (structures unreadable: {unreadable})")
+
+    print()
+    for label, (left_specs, right_specs) in LARGE.items():
+        left = [ParticipantInput(smiles, 0, mult, True) for smiles, mult in left_specs]
+        right = [ParticipantInput(smiles, 0, mult, True) for smiles, mult in right_specs]
+        elapsed, result = timed(left, right, with_evidence=True)
+        found = sorted({m.family for m in result.matches}) or "no family"
+        print(f"{label:<44} {elapsed:7.1f} ms  {found}  inconclusive={result.inconclusive}")
+    print()
+    payload = json.loads(PAYLOAD.read_text(encoding="utf-8"))
+    left = _participants(payload, payload["reactant_keys"])
+    right = _participants(payload, payload["product_keys"])
+    mapped = _map_input(payload, payload["atom_map"]["participants"])
+    plain = [timed(left, right, with_evidence=True)[0] for _ in range(20)]
+    with_map = [timed(left, right, [mapped], with_evidence=True)[0] for _ in range(20)]
+    summarise("product match, mapped fixture", plain)
+    summarise("product match + atom map, mapped fixture", with_map)
+    extra = [b - a for a, b in zip(sorted(plain), sorted(with_map), strict=True)]
+    summarise("atom-map route alone (difference)", [max(x, 0.0) for x in extra])
+
+
+if __name__ == "__main__":
+    main()

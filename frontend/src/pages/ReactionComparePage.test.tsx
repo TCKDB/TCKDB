@@ -337,7 +337,7 @@ describe("reaction compare page", () => {
         expect(document.body.textContent).not.toContain("wb97xd/def2tzvp · Gaussian 16")
         expect(screen.getByText(/Deposited as/)).toHaveTextContent("Deposited as wb97xd/def2tzvp.")
         // The page's own list of sections (the contents) names the same spelling.
-        expect(screen.getAllByText("ωB97X-D/def2-TZVP · Gaussian 16").length).toBeGreaterThan(1)
+        await waitFor(() => expect(screen.getAllByText("ωB97X-D/def2-TZVP · Gaussian 16").length).toBeGreaterThan(1))
     })
 
     it("lists what differs between records and leaves matching rows out until opened", async () => {

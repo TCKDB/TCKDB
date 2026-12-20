@@ -41,6 +41,7 @@ from app.schemas.reads.scientific_conformer import (
 )
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
 from app.schemas.reads.scientific_kinetics import KineticsRecord
+from app.schemas.reads.scientific_reaction_family import ReactionFamilyDerivation
 from app.schemas.reads.scientific_transition_state import (
     TransitionStateEntryEvidenceSummary,
 )
@@ -182,6 +183,8 @@ class ReactionEntrySummary(BaseModel):
     depositor_supplied: ReactionEntryDepositorSupplied | None = None
     review: RecordReviewBadge
     atom_maps: list[ReactionAtomMapBadge] = Field(default_factory=list)
+    #: The families the server derives for this entry, beside the declared ``family``. Always present.
+    family_derivation: ReactionFamilyDerivation | None = None
 
 
 class ReactionFullSpeciesParticipant(EntryFacetFields):

@@ -1,0 +1,321 @@
+"""Which reaction families a reaction fits, found by applying each family to the reaction's reactant structures.
+
+For each implemented family and each direction (as written; reversed for a reversible family), every way the family's
+reactant templates match the reactant side is enumerated, the family recipe is applied at each, and the family is kept
+when the products it builds are the molecules on the other side of the reaction. No atom map is needed. The matching
+also assigns every reactant atom a product atom, which is returned as evidence for the match and never as a map.
+
+Every enumeration is bounded by a count; a family cut short by a bound and with no match is reported as inconclusive,
+never as a non-match.
+"""
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from functools import cache
+from typing import Final
+
+from rdkit import Chem, rdBase
+
+from app.chemistry.reaction_families.group_query import CompiledGroup, UnsupportedGroup, compile_group
+from app.chemistry.reaction_families.recipe import (
+    FragmentKey,
+    RecipeInvalid,
+    RecipeRefused,
+    WorkGraph,
+    apply_recipe,
+    combine,
+    formula_signature,
+    fragment_key,
+    fragment_mol,
+    fragments,
+    graph_of,
+)
+from app.chemistry.reaction_families.rmg_groups import (
+    FamilyDataError,
+    Group,
+    RecipeAction,
+    family_data_version,
+    family_names,
+    load_family,
+)
+from app.chemistry.reaction_families.structures import Structure
+
+__all__ = [
+    "DEFAULT_LIMITS",
+    "IMPLEMENTED_FAMILIES",
+    "METHOD_VERSION",
+    "FamilyOutcome",
+    "Limits",
+    "ProductMatchResult",
+    "derive_by_product_match",
+    "family_data_version",
+]
+
+#: Families this derivation applies. Every other family of the data set is reported as not checked.
+IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = (
+    "1,2_Insertion_carbene",
+    "Birad_R_Recombination",
+    "CO_Disproportionation",
+    "Disproportionation",
+    "H_Abstraction",
+    "HO2_Elimination_from_PeroxyRadical",
+    "Intra_R_Add_Endocyclic",
+    "Intra_R_Add_Exocyclic",
+    "R_Addition_MultipleBond",
+    "R_Recombination",
+    "intra_H_migration",
+    "intra_OH_migration",
+)
+
+#: Changes whenever the matching or recipe application can give a different answer for the same inputs.
+METHOD_VERSION: Final = "3"
+
+AS_WRITTEN: Final = "as_written"
+REVERSE: Final = "reverse"
+
+
+@dataclass(frozen=True)
+class Limits:
+    """Count bounds on the enumeration."""
+
+    max_embeddings: int = 400  # skeleton matches per reactant and template group
+    max_candidates: int = 4000  # recipe applications per family and direction
+
+
+DEFAULT_LIMITS: Final = Limits()
+
+
+@dataclass(frozen=True)
+class FamilyOutcome:
+    family: str
+    direction: str
+    evidence: str | None = None
+
+
+@dataclass
+class ProductMatchResult:
+    matches: list[FamilyOutcome] = field(default_factory=list)
+    checked: list[str] = field(default_factory=list)
+    not_checked: list[str] = field(default_factory=list)
+    #: family -> why no verdict: ``enumeration_limit`` or ``benzene_bond_change``
+    inconclusive: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class _Variant:
+    groups: tuple[Group, ...]
+    compiled: tuple[CompiledGroup, ...]
+
+
+@dataclass(frozen=True)
+class _Prepared:
+    name: str
+    reactant_num: int
+    product_num: int
+    own_reverse: bool
+    reversible: bool
+    recipe: tuple[RecipeAction, ...]
+    variants: tuple[_Variant, ...]
+
+
+@cache
+def _compiled(group: Group) -> CompiledGroup:
+    return compile_group(group)
+
+
+@cache
+def prepare_family(name: str) -> _Prepared | str:
+    """The family ready to match, or the reason it cannot be (a string)."""
+    try:
+        family = load_family(name)
+    except FamilyDataError:
+        return "family_data_unreadable"
+    reactant_num = family.reactant_num or len(family.reactant_templates)
+    product_num = family.product_num or len(family.product_templates)
+    alternatives = family.reactant_alternatives()
+    variants: list[_Variant] = []
+    try:
+        if len(alternatives) == reactant_num:
+            for combination in itertools.product(*alternatives):
+                variants.append(_Variant(combination, tuple(_compiled(g) for g in combination)))
+        elif len(alternatives) == 1:
+            for group in alternatives[0]:
+                parts = group.components()
+                if len(parts) != reactant_num:
+                    return "template_shape_not_supported"
+                variants.append(_Variant(parts, tuple(_compiled(p) for p in parts)))
+        else:
+            return "template_shape_not_supported"
+    except UnsupportedGroup as error:
+        return f"unsupported_group:{error}"
+    return _Prepared(
+        name, reactant_num, product_num, family.own_reverse, family.reversible, family.recipe, tuple(variants)
+    )
+
+
+def sort_structures(structures: Sequence[Structure]) -> list[Structure]:
+    """Participants in a fixed order, so the result does not depend on how the depositor listed them."""
+    return sorted(structures, key=lambda s: (_canonical_smiles(s), s.charge, s.multiplicity))
+
+
+def _canonical_smiles(structure: Structure) -> str:
+    with rdBase.BlockLogs():
+        return Chem.MolToSmiles(Chem.RemoveHs(structure.mol))
+
+
+_Accept = Callable[[WorkGraph, list[list[int]]], bool]
+_EmbeddingCache = dict[tuple[int, int], tuple[list[dict[int, int]], bool]]
+
+
+def _try_family(
+    prepared: _Prepared,
+    source: Sequence[Structure],
+    accept: _Accept,
+    limits: Limits,
+    cache: _EmbeddingCache,
+) -> tuple[WorkGraph, list[list[int]]] | str | None:
+    """The first (graph, fragments) the family builds from *source* that ``accept`` takes.
+
+    Atoms are numbered in the order of *source* whatever order the reactants are assigned to the templates in, so a
+    caller that knows atoms by number (a mapped reaction) can use the result. Returns a limit token when a bound
+    stopped the search with no match, and ``None`` when the family does not apply.
+    """
+    if len(source) != prepared.reactant_num:
+        return None
+    limit_hit: str | None = None
+    candidates = 0
+    count = len(source)
+    for variant in prepared.variants:
+        for order in itertools.permutations(range(count)):
+            found: list[list[dict[int, int]]] = [[] for _ in range(count)]  # by source position
+            for slot, position in enumerate(order):
+                structure = source[position]
+                compiled = variant.compiled[slot]
+                cache_key = (id(compiled), id(structure))
+                if cache_key not in cache:
+                    cache[cache_key] = compiled.embeddings(structure, limits.max_embeddings)
+                embeddings, truncated = cache[cache_key]
+                if truncated:
+                    limit_hit = "enumeration_limit"
+                found[position] = embeddings
+            if any(not e for e in found):
+                continue
+            groups = [variant.groups[order.index(position)] for position in range(count)]
+            for chosen in itertools.product(*found):
+                candidates += 1
+                if candidates > limits.max_candidates:
+                    return "enumeration_limit"
+                graph = combine(source, groups, chosen)
+                try:
+                    result = apply_recipe(prepared.recipe, graph)
+                except RecipeInvalid:
+                    continue
+                except RecipeRefused:
+                    limit_hit = limit_hit or "benzene_bond_change"
+                    continue
+                parts = fragments(result)
+                if len(parts) == prepared.product_num and accept(result, parts):
+                    return result, parts
+    return limit_hit
+
+
+def structure_graph_key(structure: Structure) -> FragmentKey | None:
+    return fragment_key(graph_of(structure), range(structure.size))
+
+
+def mapped_smiles(graph: WorkGraph, parts: Sequence[Sequence[int]]) -> str | None:
+    pieces: list[str] = []
+    for part in parts:
+        mol = fragment_mol(graph, part, atom_maps=True)
+        if mol is None:
+            return None
+        pieces.append(Chem.MolToSmiles(mol, canonical=True))
+    return ".".join(pieces)
+
+
+def _evidence(source: Sequence[Structure], result: WorkGraph, parts: list[list[int]], direction: str) -> str | None:
+    """A mapped reaction SMILES: the applied side with map numbers, the generated side carrying the same numbers."""
+    applied = combine(list(source), [Group((), ())] * len(source), [{}] * len(source))
+    before = mapped_smiles(applied, fragments(applied))
+    after = mapped_smiles(result, parts)
+    if before is None or after is None:
+        return None
+    return f"{before}>>{after}" if direction == AS_WRITTEN else f"{after}>>{before}"
+
+
+def _bond_pairs(graph: WorkGraph) -> frozenset[tuple[int, int]]:
+    return frozenset(graph.bonds)
+
+
+def derive_by_product_match(
+    reactants: Sequence[Structure],
+    products: Sequence[Structure],
+    *,
+    families: Sequence[str] = IMPLEMENTED_FAMILIES,
+    limits: Limits = DEFAULT_LIMITS,
+    with_evidence: bool = True,
+) -> ProductMatchResult:
+    """Every implemented family whose recipe turns one side of the reaction into the other."""
+    left, right = sort_structures(reactants), sort_structures(products)
+    sources = {AS_WRITTEN: (left, right), REVERSE: (right, left)}
+    keys = {d: [structure_graph_key(s) for s in other] for d, (_, other) in sources.items()}
+    if any(None in k for k in keys.values()):
+        return ProductMatchResult(not_checked=sorted(set(family_names()) - set(families)))
+    targets = {d: sorted(k for k in keys[d] if k is not None) for d in sources}
+    formulas = {d: sorted(formula_signature(graph_of(s), range(s.size)) for s in other) for d, (_, other) in sources.items()}
+
+    def accepts(direction: str) -> _Accept:
+        def check(graph: WorkGraph, parts: list[list[int]]) -> bool:
+            if len(parts) != len(targets[direction]):
+                return False
+            if sorted(formula_signature(graph, p) for p in parts) != formulas[direction]:
+                return False
+            built = [fragment_key(graph, p) for p in parts]
+            return None not in built and sorted(k for k in built if k is not None) == targets[direction]
+
+        return check
+
+    def record(result: ProductMatchResult, name: str, direction: str, shown: str, source: Sequence[Structure],
+               found: tuple[WorkGraph, list[list[int]]]) -> None:
+        if not any(m.family == name and m.direction == shown for m in result.matches):
+            evidence = _evidence(source, found[0], found[1], direction) if with_evidence else None
+            result.matches.append(FamilyOutcome(name, shown, evidence))
+
+    return _run_families(families, sources, accepts, limits, record)
+
+
+def _run_families(
+    families: Sequence[str],
+    sources: Mapping[str, tuple[Sequence[Structure], Sequence[Structure]]],
+    accepts: Callable[[str], _Accept],
+    limits: Limits,
+    record: Callable[..., None],
+) -> ProductMatchResult:
+    result = ProductMatchResult(not_checked=sorted(set(family_names()) - set(families)))
+    cache: _EmbeddingCache = {}
+    for name in sorted(families):
+        prepared = prepare_family(name)
+        if isinstance(prepared, str):
+            result.not_checked.append(name)
+            continue
+        result.checked.append(name)
+        matched = False
+        reasons: list[str] = []
+        for direction in [AS_WRITTEN] + ([REVERSE] if prepared.reversible else []):
+            source = sources[direction][0]
+            outcome = _try_family(prepared, source, accepts(direction), limits, cache)
+            if isinstance(outcome, tuple):
+                shown = AS_WRITTEN if (direction == REVERSE and prepared.own_reverse) else direction
+                record(result, name, direction, shown, source, outcome)
+                matched = True
+                if prepared.own_reverse:
+                    break
+            elif isinstance(outcome, str):
+                reasons.append(outcome)
+        if not matched and reasons:
+            result.inconclusive[name] = sorted(reasons)[0]
+    result.not_checked = sorted(set(result.not_checked))
+    return result

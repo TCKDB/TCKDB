@@ -192,6 +192,7 @@ from app.services import (
 from app.services import geometry_validation as geometry_validation_service
 from app.services import kinetics_barrierless as barrierless_service
 from app.services import reaction_atom_map as reaction_atom_map_service
+from app.services import reaction_family_derivation as reaction_family_derivation_service
 from app.services.artifact_integrity import record_integrity_observation
 from app.services.artifact_storage import load_artifact_bytes
 from app.services.kinetics_barrierless import (
@@ -456,6 +457,28 @@ CHECK_RECORDED_HESSIAN_METHOD_AGREES_WITH_THE_INPUT_DECK = ScientificCheck(
         PythonCheck(check_recorded_method_agrees_with_deck),
     ),
     escape_hatch="Correct whichever of the two is wrong, or omit the recorded ``freq.hessian_method``.",
+)
+
+# ---------------------------------------------------------------------------
+# Reaction family of an entry
+# ---------------------------------------------------------------------------
+
+CHECK_DECLARED_REACTION_FAMILY_IS_DERIVED = ScientificCheck(
+    group="Reaction family of an entry",
+    sort_key=1,
+    code=reaction_family_derivation_service.WARNING_DECLARED_NOT_DERIVED,
+    asserts=(
+        "The family a depositor declared for a reaction entry is one the server also derives from the stored "
+        "structures of the entry; a declared family it checks and does not find is labelled at read time."
+    ),
+    tier=CheckTier.label,
+    channel=CodeChannel.read_derivation,
+    enforced_by=(PythonCheck(reaction_family_derivation_service.derive_for_entries),),
+    escape_hatch=None,
+    divergence=(
+        "Only one stored drawing of each species is searched, so a family that applies through another resonance "
+        "form of a reactant is not found, and a family the derivation does not implement is never judged."
+    ),
 )
 
 # ---------------------------------------------------------------------------

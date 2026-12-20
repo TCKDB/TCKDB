@@ -35,6 +35,7 @@ import { usePagedList } from "../hooks/usePagedList"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { equationText, writtenEquation } from "../domain/reactionEquation"
+import { DerivedReactionFamilies } from "../components/DerivedReactionFamilies"
 import { ReactionFamilyValue } from "../components/ReactionFamilyValue"
 import { recordColumn, valueColumn } from "../components/table/columns"
 import { RecordTable } from "../components/table/RecordTable"
@@ -121,7 +122,12 @@ const ENTRY_COLUMNS = [
     }),
     valueColumn<ReactionOverviewRecord>({
         id: "family", header: "Family", numeric: false, priority: 1,
-        cell: (record) => <ReactionFamilyValue family={record.family} depositorSupplied={record.depositor_supplied} />,
+        cell: (record) => (
+            <>
+                <ReactionFamilyValue family={record.family} depositorSupplied={record.depositor_supplied} />
+                {record.family_derivation && <div className="derived-families-cell"><DerivedReactionFamilies derivation={record.family_derivation} /></div>}
+            </>
+        ),
     }),
     valueColumn<ReactionOverviewRecord>({ id: "review", header: "Review", numeric: false, priority: 1, cell: (record) => <ReviewChip status={record.review.status} explain={false} /> }),
     valueColumn<ReactionOverviewRecord>({ id: "kinetics", header: "Has kinetics", numeric: false, priority: 2, cell: (record) => (record.availability.has_kinetics ? "yes" : "no") }),

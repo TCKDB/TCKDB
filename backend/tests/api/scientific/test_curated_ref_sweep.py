@@ -275,6 +275,10 @@ SECTION_SUMMARY_RECORDS = (
     "an entry's section summary lists the thermo, statmech, transport and conformer-group RECORDS it holds, and the "
     "record floor decides which it lists, as it does for the availability flags beside it"
 )
+ATOM_MAP_ENTRIES = (
+    "a listed reaction's derived families name the transition-state ENTRY whose atom map found a match, and an atom map of an "
+    "entry below the record floor is not used or counted, as for ``has_atom_map`` beside it"
+)
 COMPARED_RECORDS = (
     "a relative-energy request compares conformer GROUPS, which are records, so the record floor decides the compared set; "
     "the observations and calculations inside a group are evidence and follow the evidence rule (step 5)"
@@ -294,6 +298,8 @@ KEEPS_THE_RECORD_FLOOR: dict[tuple[str, str], tuple[set[str], str]] = {
     ("GET", "/api/v1/scientific/species-entries/{species_entry_ref}/conformer-usage"): ({'thm'}, USAGE_RECORDS),
     ("GET", "/api/v1/scientific/reaction-entries/{reaction_entry_ref}/energy-profile"): ({'kin', 'tse'}, PROFILE_ENTRIES),
     ("GET", "/api/v1/scientific/species/search"): ({'cg', 'sm', 'thm', 'trn'}, SECTION_SUMMARY_RECORDS),
+    ("GET", "/api/v1/scientific/reactions/browse"): ({'tse'}, ATOM_MAP_ENTRIES),
+    ("GET", "/api/v1/scientific/reactions/search"): ({'tse'}, ATOM_MAP_ENTRIES),
     ("GET", "/api/v1/scientific/level-of-theories/browse"): ({'calc'}, DERIVED),
     ("GET", "/api/v1/scientific/level-of-theories/search"): ({'calc'}, DERIVED),
     ("GET", "/api/v1/scientific/networks/browse"): ({'nsolve'}, SERVICE_FLOOR),
@@ -302,6 +308,7 @@ KEEPS_THE_RECORD_FLOOR: dict[tuple[str, str], tuple[set[str], str]] = {
     ("POST", "/api/v1/scientific/energy-correction-schemes/search"): ({'calc', 'tse'}, DERIVED),
     ("POST", "/api/v1/scientific/frequency-scale-factors/search"): ({'sm', 'tse'}, DERIVED),
     ("POST", "/api/v1/scientific/level-of-theories/search"): ({'calc'}, DERIVED),
+    ("POST", "/api/v1/scientific/reactions/search"): ({'tse'}, ATOM_MAP_ENTRIES),
     ("POST", "/api/v1/scientific/networks/{network_ref_or_id}/kinetics/evaluate"): ({'nkin', 'nsolve'}, SERVICE_FLOOR),
     ("POST", "/api/v1/scientific/network-solves/search"): ({'tse'}, SERVICE_FLOOR),
     ("POST", "/api/v1/scientific/networks/search"): ({'calc', 'nsolve', 'tse'}, SERVICE_FLOOR),

@@ -4,6 +4,7 @@ import { listRequestEchoSchema, paginationSchema } from "./listEnvelope"
 import { pageQuery, parsePagedRef } from "../domain/paging"
 import { readWithHiddenFallback, type HiddenStatus } from "./hiddenByDefaultFallback"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
+import { reactionFamilyDerivationSchema } from "./reactionFamilyDerivationSchema"
 
 /**
  * `GET /scientific/reactions/search?reaction_ref=...` --
@@ -50,6 +51,7 @@ const reactionRecordSchema = z.object({
     reactants: z.array(participantSchema),
     products: z.array(participantSchema),
     availability: availabilitySchema,
+    family_derivation: reactionFamilyDerivationSchema.nullable().optional(),
 }).passthrough()
 
 const reviewStatusSummarySchema = z.object({

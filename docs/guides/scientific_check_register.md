@@ -38,10 +38,10 @@ time, and anchors name the function rather than a line.
 | --- | --- | --- |
 | `block` | 56 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
 | `warn` | 36 | Accepts the payload and records a machine-readable warning. |
-| `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
+| `label` | 2 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 11 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **111** | |
+| **total** | **112** | |
 
 ## Where a check's code reaches a client
 
@@ -50,9 +50,10 @@ time, and anchors name the function rather than a line.
 | `error_envelope` | 57 | the `code` field of the 422 error body — a client can branch on it |
 | `upload_warning` | 37 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
+| `read_derivation` | 1 | a coded warning in the derivation block of the record's read (`family_derivation.warnings` on a reaction entry), computed at read time and not stored |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 14 | *nothing carries a code* |
-| **total** | **111** | |
+| **total** | **112** | |
 
 ## Recorded divergences
 
@@ -63,6 +64,7 @@ Checks whose guarantee is narrower than their name suggests.
 - **[13]** An optimisation's output geometry still describes the species it was declared for — the optimiser handed back the molecule it was given.
 - **[17]** An imaginary mode other than a transition state's reaction coordinate, or any imaginary mode on a declared minimum, is judged by magnitude against the tolerance of the protocol that produced it.
 - **[37]** A phenomenological k(T,P) declares whether it was computed or reported: a computed solve carries master-equation evidence and a reported one cites its publication.
+- **[112]** The family a depositor declared for a reaction entry is one the server also derives from the stored structures of the entry; a declared family it checks and does not find is labelled at read time.
 
 ## Entries
 
@@ -1993,6 +1995,24 @@ Checks whose guarantee is narrower than their name suggests.
 - `collect_statmech_external_symmetry_findings` — `backend/app/services/statmech_resolution.py::collect_statmech_external_symmetry_findings`
 
 **Escape hatch.** The deposit is accepted; correct the symmetry number, or confirm it where the program found lower symmetry.
+
+## Reaction family of an entry
+
+### 112. The family a depositor declared for a reaction entry is one the server also derives from the stored structures of the entry; a declared family it checks and does not find is labelled at read time.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `label` |
+| **Code** | `reaction_family_declared_not_derived` |
+| **Code reaches a client via** | a coded warning in the derivation block of the record's read (`family_derivation.warnings` on a reaction entry), computed at read time and not stored |
+
+**Enforced at.**
+
+- `derive_for_entries` — `backend/app/services/reaction_family_derivation.py::derive_for_entries`
+
+**Escape hatch.** None.
+
+**Recorded divergence.** Only one stored drawing of each species is searched, so a family that applies through another resonance form of a reactant is not found, and a family the derivation does not implement is never judged.
 
 ---
 

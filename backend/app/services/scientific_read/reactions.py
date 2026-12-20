@@ -46,6 +46,7 @@ from app.schemas.reads.scientific_reactions import (
     RequestEcho,
     ScientificReactionSearchResponse,
 )
+from app.services.reaction_family_derivation import derive_for_entries
 from app.services.reaction_orientation import entry_readings, named_entry_orientation, same_species_orientation
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
@@ -405,7 +406,7 @@ def search_reactions(
     summary = review_summary(badges[e.id] for e in entries)
 
     page = paging.window(records, key_of=_reaction_key({e.id: e.created_at for e in entries}))
-    returned_records = page.items
+    returned_records = _with_family_derivations(session, page.items)
 
     return ScientificReactionSearchResponse(
         request=RequestEcho(
@@ -707,7 +708,7 @@ def browse_reactions(
     summary = review_summary(badges[e.id] for e in entries)
 
     page = paging.window(records, key_of=_reaction_key({e.id: e.created_at for e in entries}))
-    page_records = page.items
+    page_records = _with_family_derivations(session, page.items)
 
     return ScientificReactionSearchResponse(
         request=RequestEcho(
@@ -1286,6 +1287,14 @@ def reaction_entry_deposit_positions(
         select(ranked.c.entry_id, ranked.c.position).where(ranked.c.entry_id.in_(entry_ids))
     ).all()
     return {entry_id: int(position) for entry_id, position in rows}
+
+
+def _with_family_derivations(
+    session: Session, records: list[ReactionScientificRecord]
+) -> list[ReactionScientificRecord]:
+    """The returned page's records with the families the server derives for them; only the page is derived."""
+    derived = derive_for_entries(session, [r.reaction_entry_id for r in records], with_evidence=False)
+    return [r.model_copy(update={"family_derivation": derived[r.reaction_entry_id]}) for r in records]
 
 
 def _materialize_and_sort_reaction_records(
