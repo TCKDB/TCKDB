@@ -190,9 +190,9 @@ from app.services import (
     wavefunction_reliability_warnings,
 )
 from app.services import geometry_validation as geometry_validation_service
-from app.services import reaction_family_derivation as reaction_family_derivation_service
 from app.services import kinetics_barrierless as barrierless_service
 from app.services import reaction_atom_map as reaction_atom_map_service
+from app.services import reaction_family_derivation as reaction_family_derivation_service
 from app.services.artifact_integrity import record_integrity_observation
 from app.services.artifact_storage import load_artifact_bytes
 from app.services.kinetics_barrierless import (
