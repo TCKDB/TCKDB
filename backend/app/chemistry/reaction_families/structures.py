@@ -135,7 +135,8 @@ def prepare_structure(smiles: str, charge: int, multiplicity: int) -> Structure:
                 if order == 2 and elements[there] == 16:
                     counts[here][5] += 1
     environments = tuple(
-        AtomEnv(elements[i], c[0], c[1], c[2], c[3], c[4], c[5], lone_pairs[i]) for i, c in enumerate(counts)
+        AtomEnv(elements[i], c[0], c[1], c[2], c[3], c[4], c[5], lone_pairs[i], mol.GetAtomWithIdx(i).GetFormalCharge())
+        for i, c in enumerate(counts)
     )
     return Structure(
         smiles=smiles,

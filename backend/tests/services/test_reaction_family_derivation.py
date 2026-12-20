@@ -231,3 +231,13 @@ def test_a_singlet_carbene_carbon_is_not_a_saturated_carbon() -> None:
     methane = AtomEnv(6, 4, 0, 0, 0, 0, 0, 0)
     assert type_matches(frozenset({"C2s"}), carbene) and not type_matches(frozenset({"Cs"}), carbene)
     assert type_matches(frozenset({"Cs"}), methane)
+
+
+def test_a_charged_atom_is_not_typed_as_its_neutral_form() -> None:
+    from app.chemistry.reaction_families.atom_types import AtomEnv, type_matches
+
+    cation = AtomEnv(6, 3, 0, 0, 0, 0, 0, 0, 1)
+    neutral = AtomEnv(6, 4, 0, 0, 0, 0, 0, 0, 0)
+    oxonium = AtomEnv(8, 2, 0, 0, 0, 0, 0, 2, 1)
+    assert not type_matches(frozenset({"Cs"}), cation) and type_matches(frozenset({"Cs"}), neutral)
+    assert not type_matches(frozenset({"O2s"}), oxonium)

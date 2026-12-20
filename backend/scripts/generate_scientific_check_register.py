@@ -63,6 +63,10 @@ _CHANNEL_BLURB = {
     CodeChannel.trust_label: (
         "a read-time trust label (`HardFailReason`), not any refusal"
     ),
+    CodeChannel.read_derivation: (
+        "a coded warning in the derivation block of the record's read "
+        "(`family_derivation.warnings` on a reaction entry), computed at read time and not stored"
+    ),
     CodeChannel.database_constraint: (
         "PostgreSQL only, so the refusal is a 409 rather than a 422 — named, "
         "where the constraint declares a rejection code"

@@ -49,7 +49,8 @@ time, and anchors name the function rather than a line.
 | --- | --- | --- |
 | `error_envelope` | 57 | the `code` field of the 422 error body — a client can branch on it |
 | `upload_warning` | 37 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
-| `trust_label` | 2 | a read-time trust label (`HardFailReason`), not any refusal |
+| `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
+| `read_derivation` | 1 | a coded warning in the derivation block of the record's read (`family_derivation.warnings` on a reaction entry), computed at read time and not stored |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 14 | *nothing carries a code* |
 | **total** | **112** | |
@@ -2003,7 +2004,7 @@ Checks whose guarantee is narrower than their name suggests.
 | --- | --- |
 | **Tier** | `label` |
 | **Code** | `reaction_family_declared_not_derived` |
-| **Code reaches a client via** | a read-time trust label (`HardFailReason`), not any refusal |
+| **Code reaches a client via** | a coded warning in the derivation block of the record's read (`family_derivation.warnings` on a reaction entry), computed at read time and not stored |
 
 **Enforced at.**
 

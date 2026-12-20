@@ -71,7 +71,7 @@ IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = (
 )
 
 #: Changes whenever the matching or recipe application can give a different answer for the same inputs.
-METHOD_VERSION: Final = "2"
+METHOD_VERSION: Final = "3"
 
 AS_WRITTEN: Final = "as_written"
 REVERSE: Final = "reverse"

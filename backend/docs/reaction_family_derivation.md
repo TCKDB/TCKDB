@@ -66,6 +66,12 @@ A resonance-form miss shows up as `not_derived` plus that warning although the d
 stored drawing of each reactant is searched, so a family whose reacting site exists only in another resonance form of
 a reactant is not found. The warning says so.
 
+A reaction can also fit an implemented family through that family's broad top-level template while RMG labels it with
+a narrower family that is not implemented. The one such case on the in-repo formic-acid model is HO2 adding to the
+charge-separated drawing of carbon monoxide (`[C-]#[O+]`): RMG labels it `R_Addition_COm`, and the derivation lists
+`R_Addition_MultipleBond`, whose root template places no charge condition on the multiple-bond atoms. The match is
+true to that template; it is an extra beside the family RMG names, not a replacement for it.
+
 ## Implemented families
 
 `1,2_Insertion_carbene`, `Birad_R_Recombination`, `CO_Disproportionation`, `Disproportionation`, `H_Abstraction`,

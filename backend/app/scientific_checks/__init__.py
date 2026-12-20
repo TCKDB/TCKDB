@@ -113,6 +113,12 @@ class CodeChannel(str, Enum):
     #: carried in the trust payload of a record.
     trust_label = "trust_label"
 
+    #: A finding the server derives when a record is read, carried as a coded
+    #: warning in a derivation block of that record's read (for the reaction
+    #: family check, ``family_derivation.warnings``). It is not stored, not a
+    #: ``HardFailReason`` and not part of the trust payload.
+    read_derivation = "read_derivation"
+
     #: Enforced only by PostgreSQL, so the refusal arrives through the
     #: integrity handler as a 409 rather than a 422. A constraint that declares
     #: :attr:`DatabaseConstraint.rejection_code` is reported under that code.

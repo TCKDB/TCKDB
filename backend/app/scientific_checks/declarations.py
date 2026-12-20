@@ -472,7 +472,7 @@ CHECK_DECLARED_REACTION_FAMILY_IS_DERIVED = ScientificCheck(
         "structures of the entry; a declared family it checks and does not find is labelled at read time."
     ),
     tier=CheckTier.label,
-    channel=CodeChannel.trust_label,
+    channel=CodeChannel.read_derivation,
     enforced_by=(PythonCheck(reaction_family_derivation_service.derive_for_entries),),
     escape_hatch=None,
     divergence=(
