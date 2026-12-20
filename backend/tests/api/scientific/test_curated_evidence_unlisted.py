@@ -1,7 +1,7 @@
 """Under ``curated`` a nested ref to a record that is merely below the floor is shown with its badge.
 
 The family modules (``test_curated_ref_guard_*_family.py``) pin the other half: a nested ref to a REJECTED or DEPRECATED
-record is withheld. They build the sweep world with its hidden records withheld (``build_sweep_world(withheld=True)``).
+record is withheld. They get the sweep world with its hidden records withheld from the ``sweep_world_withheld`` fixture.
 This module builds the same world with the hidden records left as they are built, ``not_reviewed`` (no review row) or
 ``under_review``, and pins that the same pointers name them, with a review badge where the model has one:
 
@@ -18,7 +18,6 @@ from __future__ import annotations
 import pytest
 
 from app.db.models.common import RecordReviewStatus
-from tests.api.scientific._curated_sweep_world import build_sweep_world
 
 BASE = "/api/v1/scientific"
 UNLISTED = {RecordReviewStatus.not_reviewed.value, RecordReviewStatus.under_review.value}
@@ -33,8 +32,8 @@ def _get(client, path, profile, **params):
 
 
 @pytest.fixture
-def world(db_session, client, login_as):
-    w = build_sweep_world(db_session)
+def world(db_session, client, login_as, sweep_world):
+    w = sweep_world
     login_as(w.extra["curator"].id)
     return w
 

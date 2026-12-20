@@ -50,7 +50,6 @@ from tests.api.scientific._curated_sweep_analysis import (
 )
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes, variants_for
 from tests.api.scientific._curated_sweep_run import install_spy, run_pass
-from tests.api.scientific._curated_sweep_world import build_sweep_world
 from tests.services.scientific_read._factories import (
     make_calculation,
     make_conformer_group,
@@ -109,7 +108,7 @@ def _request_text(spec, world, label, *, ids):
 
 
 @pytest.mark.usefixtures("keep_withheld_roles")
-def test_species_side_routes_name_no_hidden_record_under_curated(client, db_session, login_as, monkeypatch):
+def test_species_side_routes_name_no_hidden_record_under_curated(client, db_session, login_as, monkeypatch, sweep_world):
     """The crawl finds no ref or id leak on a world that holds every response shape.
 
     Also: no species-side route is left unplaceable (a 500 from ``RefGuardUnplaceable``), every request answers 200,
@@ -120,7 +119,7 @@ def test_species_side_routes_name_no_hidden_record_under_curated(client, db_sess
     """
     from app.api.config import settings
 
-    world = build_sweep_world(db_session)
+    world = sweep_world
     login_as(world.extra["curator"].id)
     specs = _species_side(enumerate_routes(client.app))
     assert len(specs) > 25, "the species-side crawl is empty or truncated"
@@ -176,13 +175,13 @@ def _get(client, path, profile):
     return response
 
 
-def test_a_visible_observation_of_a_hidden_group_stays_visible_with_the_group_blanked(client, db_session, login_as):
+def test_a_visible_observation_of_a_hidden_group_stays_visible_with_the_group_blanked(client, db_session, login_as, sweep_world_withheld):
     """No cascading hide. The observation, its species and review are kept; only the group block goes.
 
     Kills: hiding the child (404 or dropped); leaving the group named; blanking the group when it is visible;
     touching exploratory.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     hidden_group = world.hidden["cg_h"].public_ref
     visible_group = world.visible["cg_v"].public_ref
@@ -204,13 +203,13 @@ def test_a_visible_observation_of_a_hidden_group_stays_visible_with_the_group_bl
     assert ok.json()["record"]["conformer_group"]["conformer_group_ref"] == visible_group
 
 
-def test_widening_the_owner_field_alone_still_fails_closed(client, db_session, login_as, monkeypatch):
+def test_widening_the_owner_field_alone_still_fails_closed(client, db_session, login_as, monkeypatch, sweep_world_withheld):
     """Without the group block registered as a pointer the guard has nowhere to put
     a hidden group ref, so the request fails instead of leaking.
 
     Kills: the guard emitting the ref when it cannot place it; treating the nullable field as enough.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     from app.schemas.reads.scientific_conformer import ConformerGroupCoreBlock
 
@@ -325,12 +324,12 @@ def test_availability_counts_and_summary_refs_follow_the_curated_floor(client, d
     assert hidden_rows  # the hidden entry really owns records
 
 
-def test_species_search_flags_follow_the_floor_over_http(client, db_session, login_as):
+def test_species_search_flags_follow_the_floor_over_http(client, db_session, login_as, sweep_world_withheld):
     """The same, through ``GET /species/search``: the wire shows the floor under curated and not under exploratory.
 
     Kills: applying the floor in the service helper but not on the route that serialises it.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     entry, _ = _entry_with(db_session, approved=False)
     # The entry itself must pass the curated floor to be listed; only its records are hidden.
@@ -377,7 +376,7 @@ def _calc_detail(client, ref, profile):
     return r.json()["record"]
 
 
-def test_a_withheld_ref_takes_its_id_and_its_endpoint_with_it(client, db_session, login_as, monkeypatch):
+def test_a_withheld_ref_takes_its_id_and_its_endpoint_with_it(client, db_session, login_as, monkeypatch, sweep_world_withheld):
     """The ref, the integer id beside it and the URL that names the same record are all null together.
 
     Two shapes, both with a visible calculation naming a hidden record: an SCF-stability row whose origin
@@ -389,7 +388,7 @@ def test_a_withheld_ref_takes_its_id_and_its_endpoint_with_it(client, db_session
     """
     from app.api.config import settings
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     monkeypatch.setattr(settings, "allow_public_internal_ids", True)
     ref = world.visible["calc_vopt"].public_ref
@@ -449,7 +448,7 @@ def _withhold_one(db_session, value, *, field="target_endpoint"):
     return getattr(row, field)
 
 
-def test_a_url_naming_a_hidden_record_is_withheld_like_the_ref(client, db_session):
+def test_a_url_naming_a_hidden_record_is_withheld_like_the_ref(client, db_session, sweep_world_withheld):
     """Planner level: a URL-valued field that names a hidden ref anywhere is nulled, in every URL form.
 
     Query, fragment, absolute, middle-segment, short, ``;params`` (with and without ``=``), single, double and triple
@@ -460,7 +459,7 @@ def test_a_url_naming_a_hidden_record_is_withheld_like_the_ref(client, db_sessio
     for short paths; decoding once; not splitting ``;params``; ``$`` instead of ``\\Z`` and not splitting on
     whitespace; a length cap or a whitespace shortcut applied to a URL-valued field.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     hidden = world.hidden["tse_h"].public_ref
     for form, url in _url_forms(hidden).items():
         assert _withhold_one(db_session, url) is None, f"{form}: {url!r} was kept"
@@ -469,14 +468,14 @@ def test_a_url_naming_a_hidden_record_is_withheld_like_the_ref(client, db_sessio
         assert _withhold_one(db_session, value, field="note") is None, f"{value!r} was kept"
 
 
-def test_a_url_valued_field_that_cannot_be_read_fails_closed(client, db_session):
+def test_a_url_valued_field_that_cannot_be_read_fails_closed(client, db_session, sweep_world_withheld):
     """A URL-valued field the guard cannot parse is refused, never kept; free text that merely looks like a URL
     is left alone.
 
     Kills: swallowing the parse error in a URL-valued field; raising on free text; a percent-encoding that never settles
     being kept (seven layers deep is refused, three is read).
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     hidden = world.hidden["tse_h"].public_ref
     for url in ("http://[::1", f"/x/%{'25' * 7}2F{hidden}"):
         with pytest.raises(ref_guard.RefGuardUnplaceable):
@@ -484,13 +483,13 @@ def test_a_url_valued_field_that_cannot_be_read_fails_closed(client, db_session)
     assert _withhold_one(db_session, "http://[::1", field="note") == "http://[::1"
 
 
-def test_a_url_or_text_that_names_only_visible_records_is_kept(client, db_session):
+def test_a_url_or_text_that_names_only_visible_records_is_kept(client, db_session, sweep_world_withheld):
     """The readers do not over-reach: visible refs, ordinary text and look-alikes are left alone.
 
     Kills: nulling every URL or every string; matching a ref-shaped token with the wrong prefix, length or a trailing
     suffix; treating a visible ref in a note as hidden; blanking text only because it contains ``%``.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     hidden, visible = world.hidden["tse_h"].public_ref, world.visible["tse_v"].public_ref
     kept = [
         f"{BASE}/transition-state-entries/{visible}",
@@ -536,7 +535,7 @@ def _hidden_text_forms(hidden: str) -> dict[str, str]:
     }
 
 
-def test_free_text_naming_a_hidden_record_is_blanked_whole(client, db_session):
+def test_free_text_naming_a_hidden_record_is_blanked_whole(client, db_session, sweep_world_withheld):
     """A note, label or file name that names a hidden record is blanked as a whole field, never edited token by token.
 
     ``None`` when the field is nullable, ``""`` when it is required. Exploratory (no floor) is untouched, and so is
@@ -553,7 +552,7 @@ def test_free_text_naming_a_hidden_record_is_blanked_whole(client, db_session):
         review: RecordReviewBadge
         label: str  # required free text
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     hidden = world.hidden["calc_h"].public_ref
     for form, body in _hidden_text_forms(hidden).items():
         row = Row(review=RecordReviewBadge(status="approved", note=body), label=body)
@@ -565,12 +564,12 @@ def test_free_text_naming_a_hidden_record_is_blanked_whole(client, db_session):
         assert untouched.review.note == body and untouched.label == body, f"{form}: exploratory was changed"
 
 
-def test_a_review_note_naming_a_hidden_record_is_blanked_over_http(client, db_session, login_as):
+def test_a_review_note_naming_a_hidden_record_is_blanked_over_http(client, db_session, login_as, sweep_world_withheld):
     """The same, on a real response: a curator's note on a visible statmech that says "duplicate of <hidden calc>".
 
     Kills: a boundary hook that does not reach free text; blanking the note under exploratory.
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     hidden = world.hidden["calc_h"].public_ref
     sm = world.visible["sm_v"]
@@ -592,7 +591,7 @@ def test_a_review_note_naming_a_hidden_record_is_blanked_over_http(client, db_se
     assert hidden not in curated_text
 
 
-def test_text_whose_encoding_never_settles_is_blanked_not_refused(client, db_session):
+def test_text_whose_encoding_never_settles_is_blanked_not_refused(client, db_session, sweep_world_withheld):
     """Free text that does not settle under percent-decoding is blanked, never an error (a depositor's odd text must
     not 500 a page), whether or not it names a ref.
 
@@ -604,7 +603,6 @@ def test_text_whose_encoding_never_settles_is_blanked_not_refused(client, db_ses
         note: str | None = None
         label: str = ""
 
-    build_sweep_world(db_session, withheld=True)
     odd = f"odd %{'25' * 7}2F text"
     row = Row(note=odd, label=odd)
     ref_guard.withhold_in_model(db_session, row, profile=CURATED)
@@ -614,7 +612,7 @@ def test_text_whose_encoding_never_settles_is_blanked_not_refused(client, db_ses
     assert (plain.note, plain.label) == ("odd %41 text", "ok")
 
 
-def test_a_literature_url_is_free_text_not_a_url_valued_field(client, db_session):
+def test_a_literature_url_is_free_text_not_a_url_valued_field(client, db_session, sweep_world_withheld):
     """``LiteratureIdentifiers.url`` is depositor-supplied, so it is read as free text: a relative URL, or one with
     whitespace, that carries a hidden ref is blanked; a clean one is kept. It is never refused.
 
@@ -622,7 +620,7 @@ def test_a_literature_url_is_free_text_not_a_url_valued_field(client, db_session
     """
     from app.schemas.reads.scientific_literature import LiteratureIdentifiers
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     hidden, visible = world.hidden["calc_h"].public_ref, world.visible["calc_vf"].public_ref
     for url in (f"calculations/{hidden}", f"/x/{hidden} y", f"https://example.org/p?q=a b&r={hidden}", f"see {hidden}"):
         ids = LiteratureIdentifiers(doi="10.1/x", url=url)
@@ -633,7 +631,7 @@ def test_a_literature_url_is_free_text_not_a_url_valued_field(client, db_session
     assert clean.url == f"https://example.org/calculations/{visible}"
 
 
-def test_an_empty_identity_with_nowhere_to_go_fails_closed(client, db_session):
+def test_an_empty_identity_with_nowhere_to_go_fails_closed(client, db_session, sweep_world_withheld):
     """Collapsing an emptied ``GeometryIdentity`` needs a nullable field to null; with none (a required field, a list)
     the guard refuses instead of emitting the empty shell. The nullable case is the control.
 
@@ -643,7 +641,7 @@ def test_an_empty_identity_with_nowhere_to_go_fails_closed(client, db_session):
 
     from app.schemas.reads.scientific_geometry import GeometryIdentity, GeometryIdentityOwnerRef
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     hidden = world.hidden["tse_h"].public_ref
 
     def identity():
@@ -667,7 +665,7 @@ def test_an_empty_identity_with_nowhere_to_go_fails_closed(client, db_session):
             ref_guard.withhold_in_model(db_session, payload, profile=CURATED)
 
 
-def test_a_dry_run_reports_collapses_and_changes_nothing(client, db_session):
+def test_a_dry_run_reports_collapses_and_changes_nothing(client, db_session, sweep_world_withheld):
     """``apply=False`` reports what an applied run would do, collapse-empty sites included, and mutates nothing.
 
     Kills: a dry run that skips the collapse step; a dry run that mutates the payload.
@@ -679,7 +677,7 @@ def test_a_dry_run_reports_collapses_and_changes_nothing(client, db_session):
     class Holder(BaseModel):
         identity: GeometryIdentity | None = None
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     hidden = world.hidden["tse_h"].public_ref
     owner = GeometryIdentityOwnerRef(kind="transition_state_entry", ref=hidden)
     payload = Holder(identity=GeometryIdentity(ambiguous_owners=[owner]))
@@ -693,7 +691,7 @@ def test_a_dry_run_reports_collapses_and_changes_nothing(client, db_session):
     assert payload.identity is None
 
 
-def test_an_identity_with_no_owner_left_is_not_emitted_at_all(client, db_session, login_as):
+def test_an_identity_with_no_owner_left_is_not_emitted_at_all(client, db_session, login_as, sweep_world_withheld):
     """When every owner of a geometry is withheld, ``identity`` is null, as for a geometry with no owner.
 
     One hidden owning TS entry, and two hidden TS-entry owners of a shared geometry, both give ``identity: null`` (a
@@ -705,7 +703,7 @@ def test_an_identity_with_no_owner_left_is_not_emitted_at_all(client, db_session
     """
     from tests.services.scientific_read._factories import make_geometry, make_transition_state_entry
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     tse_h2 = make_transition_state_entry(db_session, transition_state=world.visible["ts_v"], multiplicity=6)
     shared = make_geometry(db_session)
@@ -733,7 +731,7 @@ def test_an_identity_with_no_owner_left_is_not_emitted_at_all(client, db_session
     assert [o["kind"] for o in partial["ambiguous_owners"]] == ["species_entry"]
 
 
-def test_ids_are_dropped_with_their_own_row_not_with_the_same_index(client, db_session):
+def test_ids_are_dropped_with_their_own_row_not_with_the_same_index(client, db_session, sweep_world_withheld):
     """``supporting_calculation_ids`` is matched to the dropped row by value.
 
     In step (``[h, v]`` for rows ``[h, v]``) the hidden id goes and the visible id stays. The same length in another
@@ -750,7 +748,7 @@ def test_ids_are_dropped_with_their_own_row_not_with_the_same_index(client, db_s
     class Env(BaseModel):
         provenance: CalculationProvenanceBlock
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     h, v = world.hidden["calc_h"], world.visible["calc_vf"]
 
     def block(ids):
@@ -769,7 +767,7 @@ def test_ids_are_dropped_with_their_own_row_not_with_the_same_index(client, db_s
         ref_guard.withhold_in_model(db_session, block([v.id, h.id]), profile=CURATED)
 
 
-def test_the_review_shapes_each_build_a_hidden_link_and_none_fails_closed(client, db_session, login_as):
+def test_the_review_shapes_each_build_a_hidden_link_and_none_fails_closed(client, db_session, login_as, sweep_world_withheld):
     """Each shape that made a curated read fail in review is built by the world and answers 200 with the link gone.
 
     One request per shape, on the route the review named. A 500 here is a `RefGuardUnplaceable`: the block holding
@@ -778,7 +776,7 @@ def test_the_review_shapes_each_build_a_hidden_link_and_none_fails_closed(client
     Kills: removing any of the seven pointer registrations (the request fails closed); a world that stops building a
     shape (the exploratory control does not name the hidden record).
     """
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     login_as(world.extra["curator"].id)
     hid = world.hidden
     shapes = [
@@ -803,7 +801,7 @@ def test_the_review_shapes_each_build_a_hidden_link_and_none_fails_closed(client
         assert ref not in curated.text, f"{route}: curated still names {key}"
 
 
-def test_a_required_field_that_is_exactly_a_hidden_ref_fails_closed(client, db_session):
+def test_a_required_field_that_is_exactly_a_hidden_ref_fails_closed(client, db_session, sweep_world_withheld):
     """A required free-text field whose whole value is a bare hidden ref is a ref in the wrong place, most likely a
     pointer the registry missed: it raises so the registry gets fixed, instead of being quietly emptied. The same
     value in a nullable field is nulled.
@@ -818,7 +816,7 @@ def test_a_required_field_that_is_exactly_a_hidden_ref_fails_closed(client, db_s
     class Nullable(BaseModel):
         label: str | None = None
 
-    world = build_sweep_world(db_session, withheld=True)
+    world = sweep_world_withheld
     hidden = world.hidden["calc_h"].public_ref
     with pytest.raises(ref_guard.RefGuardUnplaceable):
         ref_guard.withhold_in_model(db_session, Required(label=hidden), profile=CURATED)

@@ -43,7 +43,7 @@ from tests.api.scientific._curated_sweep_analysis import (
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes, missing_providers
 from tests.api.scientific._curated_sweep_inputs import CRAWL_UNSUPPORTED
 from tests.api.scientific._curated_sweep_run import install_spy, run_pass
-from tests.api.scientific._curated_sweep_world import GATED_KINDS, build_sweep_world, give_writable_thermo
+from tests.api.scientific._curated_sweep_world import GATED_KINDS, give_writable_thermo
 
 BASE = "/api/v1/scientific"
 
@@ -365,13 +365,13 @@ def test_every_scientific_route_is_enumerated_and_classified():
 # ---------------------------------------------------------------------------
 
 
-def test_the_world_has_a_hidden_instance_of_every_gated_type(client, db_session):
+def test_the_world_has_a_hidden_instance_of_every_gated_type(client, db_session, sweep_world):
     """The fixture is what it claims to be, judged by the guard's own resolver.
 
     Kills: removing a hidden record from the world (m4); a world whose "hidden" records are in fact visible; a
     "visible" record the profile hides (which would make every curated assertion vacuous in the other direction).
     """
-    world = build_sweep_world(db_session)
+    world = sweep_world
     curated = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=_approved_floor_only())
     assert {world.kind_of(k) for k in world.hidden} == set(ref_guard.GATED_TYPES)
     assert set(GATED_KINDS) == set(ref_guard.GATED_TYPES)
@@ -397,7 +397,7 @@ def _approved_floor_only():
     return ProfileRecommendation.approved_floor_only
 
 
-def test_curated_sweep_enforces_the_guard(client, db_session, login_as, monkeypatch):
+def test_curated_sweep_enforces_the_guard(client, db_session, login_as, monkeypatch, sweep_world):
     """The sweep proper, in two states of the same world.
 
     **Unlisted** (the world as built: not_reviewed / under_review): a record below the approved floor may be named NESTED
@@ -413,7 +413,7 @@ def test_curated_sweep_enforces_the_guard(client, db_session, login_as, monkeypa
     """
     from app.api.config import settings
 
-    world = build_sweep_world(db_session)
+    world = sweep_world
     # A mechanism file names the transport and statmech of a species only when the species has an entry in it.
     give_writable_thermo(db_session, world)
     login_as(world.extra["curator"].id)

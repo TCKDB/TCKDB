@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import pytest
 
-from tests.api.scientific._curated_sweep_world import build_sweep_world
 from tests.api.scientific.test_curated_detail_by_ref import BASE, DETAIL_ROUTES
 
 #: Records whose collection of the same name is NOT the population the flag counts, each with the reason.
@@ -95,8 +94,8 @@ def test_the_walker_finds_the_defect_it_exists_for():
 
 
 @pytest.mark.parametrize("withheld", [False, True], ids=["unlisted", "withheld"])
-def test_every_curated_detail_counts_what_it_lists(client, db_session, login_as, withheld):
-    world = build_sweep_world(db_session)
+def test_every_curated_detail_counts_what_it_lists(client, db_session, login_as, withheld, sweep_world):
+    world = sweep_world
     login_as(world.extra["curator"].id)
     if withheld:
         world.withhold_hidden(db_session)

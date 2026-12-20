@@ -21,7 +21,6 @@ from pydantic import BaseModel
 from app.db.models.common import RecordReviewStatus
 from app.services.scientific_read import ref_guard
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes, send, variants_for
-from tests.api.scientific._curated_sweep_world import build_sweep_world
 
 BASE = "/api/v1/scientific"
 NO_FLOOR = {RecordReviewStatus.approved, RecordReviewStatus.under_review, RecordReviewStatus.not_reviewed}
@@ -51,8 +50,8 @@ CASES = [
 
 
 @pytest.fixture
-def world(db_session, client, login_as):
-    w = build_sweep_world(db_session)
+def world(db_session, client, login_as, sweep_world):
+    w = sweep_world
     login_as(w.extra["curator"].id)
     return w
 

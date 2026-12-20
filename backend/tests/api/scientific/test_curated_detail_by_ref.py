@@ -20,7 +20,6 @@ from app.db.models.record_review import RecordReview
 from app.services.scientific_read import ref_guard
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes
 from tests.api.scientific._curated_sweep_run import install_spy, run_pass
-from tests.api.scientific._curated_sweep_world import build_sweep_world
 from tests.services.scientific_read._factories import set_review
 
 BASE = "/api/v1/scientific"
@@ -55,8 +54,8 @@ LEGACY_ROUTES = {
 }
 
 @pytest.fixture
-def world(db_session, client, login_as):
-    w = build_sweep_world(db_session)
+def world(db_session, client, login_as, sweep_world):
+    w = sweep_world
     login_as(w.extra["curator"].id)
     return w
 
@@ -291,13 +290,13 @@ def _gated_refs_in(text: str) -> dict[str, set[str]]:
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
 @pytest.mark.parametrize("withheld", [False, True], ids=["unlisted", "withheld"])
-def test_every_ref_a_curated_response_names_resolves_under_curated(client, db_session, login_as, monkeypatch, withheld):
+def test_every_ref_a_curated_response_names_resolves_under_curated(client, db_session, login_as, monkeypatch, withheld, sweep_world):
     """The ref guard's job: a curated response never names a record whose detail route answers 404.
 
     The 404 set is exactly the withheld set, so after the guard has removed the withheld refs, every ref left must resolve.
     Crawls the whole sweep world under curated and opens every gated ref that any response names.
     """
-    world = build_sweep_world(db_session)
+    world = sweep_world
     login_as(world.extra["curator"].id)
     if withheld:
         world.withhold_hidden(db_session)

@@ -21,7 +21,6 @@ from app.api.config import settings
 from app.services.scientific_read import ref_guard
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes
 from tests.api.scientific._curated_sweep_run import install_spy, run_pass
-from tests.api.scientific._curated_sweep_world import build_sweep_world
 
 GATED_VALUE = re.compile("^(?:" + "|".join(ref_guard.GATED_TYPES) + ")_[a-z0-9]{26}$")
 #: Responses that are not an enveloped read, or whose map is deliberately absent (the export streams carry theirs per line,
@@ -61,8 +60,8 @@ def _parse(text):
 
 
 @pytest.fixture
-def swept(client, db_session, login_as, monkeypatch):
-    world = build_sweep_world(db_session)
+def swept(client, db_session, login_as, monkeypatch, sweep_world):
+    world = sweep_world
     login_as(world.extra["curator"].id)
     specs = enumerate_routes(client.app)
     spy = install_spy(monkeypatch)

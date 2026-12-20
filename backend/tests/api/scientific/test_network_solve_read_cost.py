@@ -15,8 +15,6 @@ import time
 import pytest
 from sqlalchemy import event, text
 
-from tests.api.scientific._curated_sweep_world import build_sweep_world
-
 BASE = "/api/v1/scientific"
 
 #: Statements of one ``include=all`` solve detail under ``curated``, with headroom for an added read.
@@ -47,15 +45,14 @@ def _get(client, path, **params):
     return client.get(f"{BASE}{path}", params={"profile": "curated", **params})
 
 
-def _world(db_session, login_as):
-    world = build_sweep_world(db_session, withheld=True)
+def _world(world, login_as):
     login_as(world.extra["curator"].id)
     return world
 
 
-def test_a_solve_detail_read_issues_a_bounded_number_of_statements(client, db_session, login_as):
+def test_a_solve_detail_read_issues_a_bounded_number_of_statements(client, db_session, login_as, sweep_world_withheld):
     """Kills: a per-section read repeated per row (an N+1 inside the detail), or a section read twice."""
-    world = _world(db_session, login_as)
+    world = _world(sweep_world_withheld, login_as)
     solve = world.visible["nsolve_v"].public_ref
     response, seen = _statements(db_session, lambda: _get(client, f"/network-solves/{solve}", include="all"))
     assert response.status_code == 200, response.text
@@ -64,12 +61,12 @@ def test_a_solve_detail_read_issues_a_bounded_number_of_statements(client, db_se
 
 
 @pytest.mark.usefixtures("evidence_rule_only")  # the sweep world's visible products rest on hidden records
-def test_a_search_page_adds_a_bounded_number_of_statements_per_record(client, db_session, login_as):
+def test_a_search_page_adds_a_bounded_number_of_statements_per_record(client, db_session, login_as, sweep_world_withheld):
     """The per-record cost of a page, measured as the difference between a page of all records and a page of one.
 
     Kills: a read per record that itself grows with the record's rows, or a second per-record read.
     """
-    _world(db_session, login_as)
+    _world(sweep_world_withheld, login_as)
     params = {"has_kinetics": "true", "include": "all"}
     all_rows, all_seen = _statements(db_session, lambda: _get(client, "/network-solves/search", limit=100, **params))
     assert all_rows.status_code == 200, all_rows.text
@@ -81,7 +78,7 @@ def test_a_search_page_adds_a_bounded_number_of_statements_per_record(client, db
     assert per_record <= SEARCH_STATEMENTS_PER_RECORD_CEILING, f"{per_record:.1f} statements per search record"
 
 
-def test_solve_reads_do_not_depend_on_planner_statistics(client, db_session, login_as):
+def test_solve_reads_do_not_depend_on_planner_statistics(client, db_session, login_as, sweep_world_withheld):
     """Detail and search answer within the timeout when every table is believed to hold one row.
 
     A table written and not yet analysed (a fresh deposit, or a test database whose tables autovacuum last saw empty)
@@ -91,7 +88,7 @@ def test_solve_reads_do_not_depend_on_planner_statistics(client, db_session, log
     Kills: a join whose condition holds the review test (``calculation.id = x AND NOT EXISTS (...)``) in the state-energy
     or channel-treatment read; a plan that joins every visible calculation to every review row.
     """
-    world = _world(db_session, login_as)
+    world = _world(sweep_world_withheld, login_as)
     solve = world.visible["nsolve_v"].public_ref
     entry_id = db_session.execute(text("SELECT species_entry_id FROM calculation WHERE species_entry_id IS NOT NULL ORDER BY id LIMIT 1")).scalar_one()
     db_session.execute(
@@ -122,7 +119,7 @@ def test_solve_reads_do_not_depend_on_planner_statistics(client, db_session, log
     assert elapsed < PLAN_TIMEOUT_MS / 1000, f"{elapsed:.1f} s for a detail and a search page"
 
 
-def test_a_cancelled_read_does_not_poison_the_next_request(client, db_session, login_as, monkeypatch):
+def test_a_cancelled_read_does_not_poison_the_next_request(client, db_session, login_as, monkeypatch, sweep_world_withheld):
     """A read cancelled by ``statement_timeout`` answers 503, and the next request on the same session answers 200.
 
     Kills: a harness whose session stays in an aborted transaction after a failed read, so the rest of a test's requests
@@ -130,7 +127,7 @@ def test_a_cancelled_read_does_not_poison_the_next_request(client, db_session, l
     """
     from app.api.routes.scientific import networks
 
-    _world(db_session, login_as)
+    _world(sweep_world_withheld, login_as)
 
     def cancelled(session, *args, **kwargs):
         session.execute(text("SET LOCAL statement_timeout = 50"))

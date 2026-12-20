@@ -34,7 +34,7 @@ from app.services.scientific_read.profile import (
     set_current_read_profile,
 )
 from tests.api.scientific._curated_sweep_inputs import _export_species_refs
-from tests.api.scientific._curated_sweep_world import build_sweep_world, give_writable_thermo
+from tests.api.scientific._curated_sweep_world import give_writable_thermo
 
 BASE = "/api/v1/scientific"
 CURATED = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)
@@ -42,10 +42,10 @@ NOT_REVIEWED = RecordReviewStatus.not_reviewed
 
 
 @pytest.fixture
-def world(db_session, client, login_as):
+def world(db_session, client, login_as, sweep_world):
     """Every hidden record is UNLISTED (no review row). A test of what the evidence rule withholds takes the exploratory read
     first and then calls ``withhold_hidden`` (rejected / deprecated alternately); the rule shows an unlisted record."""
-    w = build_sweep_world(db_session)
+    w = sweep_world
     login_as(w.extra["curator"].id)
     return w
 
