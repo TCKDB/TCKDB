@@ -2091,8 +2091,9 @@ def _build_kinetics_levels(
     its own (``reactant_energy``/``product_energy``/``ts_energy``/
     ``freq``/``irc``/``master_equation``/``fit_source``), and
     ``_KINETICS_ROLE_COMPATIBILITY``
-    (``app/services/kinetics_resolution.py``) permits only ``sp`` under
-    ``ts_energy`` and only ``freq`` under ``freq``. So
+    (``app/services/kinetics_resolution.py``) permits only an energy
+    (``sp`` or composite) under ``ts_energy`` and only ``freq`` under
+    ``freq``. So
     ``ts_opt_calc_id`` here is the direct citation
     ``_build_provenance`` resolved
     (``KineticsProvenance.ts_opt_calculation_id``: the rate's own

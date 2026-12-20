@@ -454,8 +454,9 @@ class KineticsProvenance(BaseModel):
     ``ts_opt_calculation_id``/``ts_opt_calculation_ref`` are ``null`` unless
     a loose role (``fit_source``, ``master_equation``) cites the rate's own
     optimisation: ``_KINETICS_ROLE_COMPATIBILITY``
-    (``app/services/kinetics_resolution.py``) permits only ``sp`` under the
-    ``ts_energy`` role and only ``freq`` under the ``freq`` role. The
+    (``app/services/kinetics_resolution.py``) permits only an energy
+    (``sp`` or composite) under the ``ts_energy`` role and only ``freq``
+    under the ``freq`` role. The
     optimisation's level of theory is not lost: it is resolved one hop
     further -- via the cited ``freq``'s ``freq_on`` or the cited ``sp``'s
     ``single_point_on`` ``calculation_dependency`` parent edge -- into
@@ -612,15 +613,15 @@ class KineticsRecord(BaseModel):
     #: / ``ts_energy`` / ``freq`` / ``irc`` / ``master_equation`` /
     #: ``fit_source``) has no ``opt``/``freq``/``sp`` members, so this is a
     #: mapping onto ``derive_levels``' role vocabulary, not a direct role
-    #: pass-through -- and ``geometry`` specifically is **not** a direct
-    #: citation. ``_KINETICS_ROLE_COMPATIBILITY``
-    #: (``app/services/kinetics_resolution.py``) permits only ``sp`` under
-    #: ``ts_energy`` and only ``freq`` under ``freq``, so no legal upload
-    #: can ever cite an opt-typed calculation as a kinetics source at all;
-    #: ``provenance.ts_opt_calculation_id`` is therefore structurally
-    #: ``null`` on every TS-backed record. ``geometry`` instead walks one
-    #: hop through ``calculation_dependency``: the parent opt of whichever
-    #: of ``ts_freq_calculation_id`` (``freq_on`` edge) or
+    #: pass-through. ``_KINETICS_ROLE_COMPATIBILITY``
+    #: (``app/services/kinetics_resolution.py``) permits only an energy
+    #: (``sp`` or composite) under ``ts_energy`` and only ``freq`` under
+    #: ``freq``; an opt can be cited only under a loose role
+    #: (``fit_source``/``master_equation``). ``geometry`` is that cited opt
+    #: when it belongs to the rate's own transition state
+    #: (``provenance.ts_opt_calculation_id``). Otherwise it walks one hop
+    #: through ``calculation_dependency``: the parent opt of whichever of
+    #: ``ts_freq_calculation_id`` (``freq_on`` edge) or
     #: ``ts_sp_calculation_id`` (``single_point_on`` edge) was actually
     #: cited, preferring the freq-derived opt when both resolve. ``null``
     #: only when the cited freq/sp has no recorded parent-opt edge at all
