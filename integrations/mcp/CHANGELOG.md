@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.1
+
+- `tckdb_health` calls `{TCKDB_BASE_URL}/health` (`/api/v1/health` with the default). It called `/health` at the server root, which the API does not serve, so the tool reported `http_404` against a healthy API.
+
 ## 0.27.0
 
 - `tckdb-mcp --http [--host H] [--port P] [--path /mcp]` serves the same tools over MCP streamable HTTP, stateless and answered as JSON. Defaults: `127.0.0.1`, `8020`, `/mcp`. With no flag the stdio server runs exactly as before; the stdio and HTTP servers are built by one shared function (`build_server`).

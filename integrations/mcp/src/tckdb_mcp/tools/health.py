@@ -10,7 +10,7 @@ from ..http_client import TCKDBHttpClient
 TOOL_NAME = "tckdb_health"
 TOOL_DESCRIPTION = (
     "Check whether the configured TCKDB API is reachable. Calls GET /health "
-    "(root-mounted, outside /api/v1). Returns {'status': 'ok', ...} on "
+    "under the API prefix (/api/v1/health). Returns {'status': 'ok', ...} on "
     "success or raises an MCP error envelope on failure. Takes no arguments."
 )
 INPUT_SCHEMA: dict[str, Any] = {

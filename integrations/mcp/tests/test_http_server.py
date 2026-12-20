@@ -45,7 +45,7 @@ def serving(
     seen: list[httpx.Request] = []
 
     def default_handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/health":
+        if request.url.path == "/api/v1/health":
             return httpx.Response(200, json={"status": "ok"})
         return httpx.Response(200, json={"outcome": "sole_eligible_candidate"})
 
@@ -112,7 +112,7 @@ def test_tool_call_returns_the_same_json_stdio_renders() -> None:
         response = call_tool(client, "tckdb_health")
     assert tool_payload(response) == {"status": "ok"}
     (request,) = seen
-    assert str(request.url) == "http://tckdb-api.internal:8010/health"
+    assert str(request.url) == "http://tckdb-api.internal:8010/api/v1/health"
 
 
 def test_tool_call_forwards_the_bearer_as_x_api_key() -> None:

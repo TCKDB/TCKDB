@@ -118,8 +118,8 @@ to start with `TCKDB_API_KEY` set.
 
 URL resolution rules:
 
-- `GET /health` is at server root, not under `/api/v1`. With the default
-  `TCKDB_BASE_URL` it resolves to `http://127.0.0.1:8010/health`.
+- `GET /health` is under the API prefix like every other route. With the
+  default `TCKDB_BASE_URL` it resolves to `http://127.0.0.1:8010/api/v1/health`.
 - Scientific endpoints sit under `/api/v1`. Species search resolves to
   `http://127.0.0.1:8010/api/v1/scientific/species/search`.
 
@@ -1078,19 +1078,12 @@ TCKDB FastAPI  ──►  Postgres
 
 The first slice uses an internal ~80-line `httpx` wrapper rather than
 the existing [`clients/python`](https://github.com/TCKDB/TCKDB/tree/main/clients/python)
-package. Two reasons:
-
-1. `tckdb-client.health()` calls `{base_url}/health`. With the
-   documented base URL of `http://host/api/v1` this resolves to
-   `http://host/api/v1/health` — but health is root-mounted at
-   `http://host/health`.
-2. The MCP now covers many current scientific read/search endpoints.
-   Keeping the wrapper local avoids coupling this integration to
-   broader client generation until those surfaces settle.
+package: the MCP covers many current scientific read/search endpoints,
+and keeping the wrapper local avoids coupling this integration to
+broader client generation until those surfaces settle.
 
 The long-term plan is still to depend on `tckdb-client`. Revisit when
-it supports root-relative health checks and the full scientific read
-surface used here.
+it supports the full scientific read surface used here.
 
 ## Troubleshooting
 
@@ -1101,11 +1094,10 @@ Common setup issues and the first things to check.
 The MCP can't reach the TCKDB API at all.
 
 - Is the API actually running? Hit it directly:
-  `curl http://127.0.0.1:8010/health` (substitute your `TCKDB_BASE_URL`'s
-  host/port).
-- Is `TCKDB_BASE_URL` correct? Health is mounted at server root, but
-  the env var must still include the `/api/vN` suffix because scientific
-  endpoints expect it. The MCP strips the suffix only for `/health`.
+  `curl http://127.0.0.1:8010/api/v1/health` (substitute your
+  `TCKDB_BASE_URL`).
+- Is `TCKDB_BASE_URL` correct? It must include the `/api/vN` suffix;
+  every route, `/health` included, sits under it.
 - If the API is remote, check the network path: firewall, VPN, SSH
   tunnel, port forward, TLS cert validity.
 
