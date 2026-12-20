@@ -164,6 +164,7 @@ venv.bak/
 .env.db-admin
 .env.pi
 .env.pi.db-admin
+.env.mcp
 .env.test.local
 backend/.env.test.local
 docker-compose.dev.local.yml

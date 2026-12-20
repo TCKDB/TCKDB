@@ -29,6 +29,26 @@ The image is `laxzal/tckdb-mcp`, built by `build-mcp-image.yml` from `main`
 the one that first includes the image has no `tckdb-mcp` tag, so until then set
 `TCKDB_IMAGE_TAG` to a `sha-<commit>` tag that does.
 
+## Deploy without compose
+
+A host that runs the API and the frontend as single containers (no compose)
+deploys the service with the script in the repo:
+
+```bash
+integrations/mcp/scripts/ops/tckdb_mcp_deploy.sh sha-<commit>
+integrations/mcp/scripts/ops/tckdb_mcp_deploy.sh --check
+```
+
+It pulls the image first, keeps the running container stopped under another
+name, starts the new one on the API's network under the name `tckdb-mcp`, and
+checks `/healthz` inside it and the `tckdb_health` tool through the frontend
+(`http://127.0.0.1:8011/mcp`). A failed check puts the previous container back.
+Site settings from the table below go in `.env.mcp` at the repo root (or the
+file named by `TCKDB_MCP_ENV_FILE`); the script refuses one that sets
+`TCKDB_API_KEY`. `TCKDB_MCP_CONTAINER`, `TCKDB_MCP_NETWORK`,
+`TCKDB_API_CONTAINER` and `TCKDB_MCP_CHECK_URL` (empty skips the frontend
+check) override the defaults.
+
 ## Settings
 
 The service reads these from its environment; the compose file passes the
