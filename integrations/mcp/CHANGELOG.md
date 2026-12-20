@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.27.0
+
+- `tckdb-mcp --http [--host H] [--port P] [--path /mcp]` serves the same tools over MCP streamable HTTP, stateless and answered as JSON. Defaults: `127.0.0.1`, `8020`, `/mcp`. With no flag the stdio server runs exactly as before; the stdio and HTTP servers are built by one shared function (`build_server`).
+- HTTP mode holds no API key and refuses to start with `TCKDB_API_KEY` set. A caller's `Authorization: Bearer <key>` (or `X-API-Key`) is sent to the API as `X-API-Key` on that caller's calls only; a request with neither reads anonymously. Cookies are never forwarded. Two different keys in one request, or an `Authorization` scheme other than `Bearer`, get 400; the service never answers 401.
+- HTTP mode sets the client address on every call under the header the API trusts, so the API's rate limiter counts the caller: `TRUSTED_PROXY_HEADER` names the header, and `TCKDB_MCP_TRUSTED_PROXIES` (address ranges or `*`) names the peers whose value is believed; any other peer is sent as its own address.
+- HTTP mode refuses a request whose `Origin` is not allowed (403; loopback origins, the origin of `TCKDB_PUBLIC_BASE_URL` and `TCKDB_MCP_ALLOWED_ORIGINS` are allowed, and a request without an `Origin` passes) and a body over `TCKDB_MCP_MAX_BODY_BYTES` (1 MiB; 413). `GET /healthz` answers without calling the API.
+- New environment variables, HTTP mode only: `TRUSTED_PROXY_HEADER`, `TCKDB_MCP_TRUSTED_PROXIES`, `TCKDB_PUBLIC_BASE_URL`, `TCKDB_MCP_ALLOWED_ORIGINS`, `TCKDB_MCP_MAX_BODY_BYTES`.
+- The `mcp` SDK requirement is now `mcp>=1.10,<2` (it was `mcp>=1.0`). The stdio server registers its tools with `Server.list_tools()` and `Server.call_tool()`, which `mcp` 2.x does not have, so an install that resolved to 2.x failed at startup. `uvicorn` and `anyio` are now direct requirements.
+- `TCKDBHttpClient` takes two optional keyword arguments, `extra_headers` and a shared `http` client; without them it behaves as before.
+- No tool, input or result changed. `tckdb_select_species_entry_thermo` still takes `ordering` and sends it only when given, over either transport.
+
 ## 0.26.0
 
 - `tckdb_artifact_search` no longer accepts `has_sha256` or `has_bytes`. Every stored artifact has a digest and a byte count, so `=true` selected every row and `=false` none. A call that passes either is refused with `invalid_input` before a request is sent.

@@ -173,6 +173,9 @@ jobs:
           # after the schemas package so the editable one satisfies the
           # client's tckdb-schemas requirement.
           conda run -n tckdb_env python -m pip install -e clients/python
+          # The MCP package and the `mcp` SDK it pins below 2, for the
+          # HTTP-mode tests in the MCP integration gate.
+          conda run -n tckdb_env python -m pip install -e integrations/mcp
           # The CHEMKIN and QCSchema adapters, pinned by commit, for the
           # CHEMKIN round trip and the QCSchema interchange report.
           conda run -n tckdb_env python -m pip install --no-deps -r backend/requirements-adapters.txt
@@ -302,9 +305,11 @@ jobs:
       # The MCP integration is a consumer of the backend's error contract
       # and had no CI job at all, so nothing stopped a change here from
       # silently flattening every scientific refusal back into one code.
-      # It needs no database and no extra install -- httpx and pytest are
-      # already in the environment, and `pythonpath = ["src"]` in the
-      # package's own pyproject puts the sources on the path.
+      # It needs no database. The tool tests need only httpx and pytest, and
+      # `pythonpath = ["src"]` in the package's own pyproject puts the sources
+      # on the path; the HTTP-mode tests need the `mcp` SDK, which "Install
+      # backend packages" installs with the package. Those tests fail, not
+      # skip, when it is missing (tests/_sdk.py).
       - name: MCP integration gate
         working-directory: integrations/mcp
         run: conda run -n tckdb_env pytest -q

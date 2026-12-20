@@ -498,6 +498,12 @@ Keep a single API process either way. The rate limiter counts in process
 memory, so each extra Uvicorn worker multiplies every budget; see
 [Rate limiter and Uvicorn workers](production_checklist.md#rate-limiter-and-uvicorn-workers).
 
+## Serving an AI assistant
+
+The `mcp` compose profile adds a read-only MCP service at `/mcp`, so a user
+can add the instance's URL to an assistant. It is off by default; see
+[Serve MCP over HTTP](mcp_over_http.md).
+
 ## What this setup does not do
 
 - **Sync with other instances.** It is independent. Records move between

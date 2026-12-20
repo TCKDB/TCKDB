@@ -216,6 +216,36 @@ services:
         max-size: "10m"
         max-file: "5"
 
+  # The read-only tools over MCP streamable HTTP (`--profile mcp`), reached at
+  # /mcp through the web UI's proxy. The image is built from a commit; until a
+  # release tag publishes it, set TCKDB_IMAGE_TAG to a sha-<commit> tag. It
+  # holds no key (each caller's own is forwarded) and has no env_file.
+  # The nginx route looks it up by this name; keep the name.
+  tckdb-mcp:
+    profiles: ["mcp"]
+    image: laxzal/tckdb-mcp:${TCKDB_IMAGE_TAG:-0.4.1}
+    environment:
+      TCKDB_BASE_URL: http://tckdb-api:8010/api/v1
+      TRUSTED_PROXY_HEADER: ${TRUSTED_PROXY_HEADER:-}
+      TCKDB_PUBLIC_BASE_URL: ${TCKDB_PUBLIC_BASE_URL:-}
+      TCKDB_MCP_ALLOWED_ORIGINS: ${TCKDB_MCP_ALLOWED_ORIGINS:-}
+      # Safe only because no port is published: the web UI is the only caller.
+      TCKDB_MCP_TRUSTED_PROXIES: "*"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8020/healthz', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      tckdb-api:
+        condition: service_started
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
   # Optional upload worker (`--profile worker`). Set TCKDB_INLINE_WORKER=false
   # in .env.selfhosted when you run it.
   worker:

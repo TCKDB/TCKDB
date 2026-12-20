@@ -739,6 +739,16 @@ def test_quick_checks_keep_every_check_that_left_the_api_slice() -> None:
     assert not any(step.get("if") or step.get("continue-on-error") for step in job["steps"])
 
 
+def test_quick_checks_install_the_mcp_package_before_its_gate() -> None:
+    """The HTTP-mode tests need the ``mcp`` SDK; they fail, not skip, on CI without it."""
+    steps = _workflow(".github/workflows/backend-ci.yml")["jobs"]["quick-checks"]["steps"]
+    names = [step.get("name") for step in steps]
+    install = names.index("Install backend packages")
+    gate = names.index("MCP integration gate")
+    assert install < gate
+    assert "pip install -e integrations/mcp" in steps[install]["run"]
+
+
 def _required_modules() -> set[tuple[str, str]]:
     """``require_module(name, install=...)`` calls under backend/tests/.
 
@@ -1165,6 +1175,41 @@ def test_api_image_publish_workflow_is_native_per_platform() -> None:
     assert any(str(n).startswith("Smoke test — imports on") for n in names), (
         "every leg must run the native import check"
     )
+
+
+def test_mcp_image_publish_workflow_is_native_per_platform() -> None:
+    """The MCP image is published only after a container has served MCP and forwarded a key."""
+    smoke_name = "Smoke test — MCP over HTTP forwards the caller's key and refuses a bad Origin"
+    workflow = _workflow(".github/workflows/build-mcp-image.yml")
+    triggers = _triggers(workflow)
+    push = triggers.get("push")
+    assert isinstance(push, dict)
+    assert push.get("branches") == ["main"]
+    assert push.get("tags") == ["v*"]
+    assert set(push.get("paths", [])) == {"integrations/mcp/**", ".github/workflows/build-mcp-image.yml"}
+    assert "workflow_dispatch" in triggers
+    assert workflow["env"]["REGISTRY_IMAGE"] == "docker.io/${{ secrets.DOCKERHUB_USERNAME }}/tckdb-mcp"
+
+    job, _merge = _assert_native_multiarch_workflow(
+        workflow,
+        cache_prefix="mcp",
+        context="integrations/mcp",
+        dockerfile="integrations/mcp/Dockerfile",
+        smoke_name=smoke_name,
+    )
+    smoke = next(step for step in job["steps"] if step.get("name") == smoke_name)["run"]
+    for expected in (
+        "integrations/mcp/scripts/smoke_api.py",
+        '"method":"initialize"',
+        '"method":"tools/list"',
+        "Authorization: Bearer smoke-key",
+        '.headers.x_api_key == "smoke-key"',
+        ".headers.authorization == null",
+        '.headers.x_real_ip == "203.0.113.9"',
+        "Origin: https://evil.example",
+        "403",
+    ):
+        assert expected in smoke, f"the MCP smoke must prove {expected!r}"
 
 
 def test_frontend_image_publish_workflow_cannot_silently_skip_shipping_changes() -> None:

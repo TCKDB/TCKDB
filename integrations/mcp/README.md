@@ -99,7 +99,7 @@ Implications:
 
 - For normal local use, **the TCKDB API hoster does not need to deploy the MCP** — each user runs their own copy alongside their agent host.
 - The MCP has no persistent state, no caching, no database connection. Restarting it is free.
-- A future hosted/remote MCP (e.g. served over SSE) is *not* part of the read-only MVP.
+- An instance can also serve the same tools over MCP streamable HTTP at its own URL, so a user adds a URL instead of installing this package: see [HTTP mode](#http-mode).
 
 ## Configuration
 
@@ -112,6 +112,9 @@ All configuration is via environment variables. No config files.
 | `TCKDB_MCP_DEFAULT_LIMIT` | no | `25` | Default for `limit` on search tools |
 | `TCKDB_MCP_MAX_LIMIT` | no | `50` | Cap applied to every `limit` |
 | `TCKDB_MCP_TIMEOUT_SECONDS` | no | `30` | Per-request httpx timeout |
+
+HTTP mode (`--http`) adds the variables in [HTTP mode](#http-mode) and refuses
+to start with `TCKDB_API_KEY` set.
 
 URL resolution rules:
 
@@ -224,6 +227,41 @@ With an API key:
 
 Restart the agent host after editing its config so it re-spawns the
 MCP subprocess.
+
+## HTTP mode
+
+`tckdb-mcp --http` serves the same tools over MCP streamable HTTP instead of
+stdio, so one process can serve many assistants and a user only adds a URL.
+With no flag, `tckdb-mcp` is the stdio server described above, unchanged.
+
+```bash
+tckdb-mcp --http --host 127.0.0.1 --port 8020 --path /mcp
+```
+
+| Flag | Default | Purpose |
+|---|---|---|
+| `--http` | off | Serve streamable HTTP instead of stdio |
+| `--host` | `127.0.0.1` | Bind address |
+| `--port` | `8020` | Port |
+| `--path` | `/mcp` | Endpoint path |
+
+The server is stateless and answers every `POST` as JSON. It holds no API key:
+the caller's `Authorization: Bearer <key>` (or `X-API-Key`) is sent to the API
+as `X-API-Key` on that caller's calls, and a request with neither reads
+anonymously. A request with a disallowed `Origin` gets 403, a body over the cap
+gets 413, and `GET /healthz` answers without calling the API.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `TRUSTED_PROXY_HEADER` | unset | Header the API reads the client address from; set it to the API's value so rate limits count the real caller |
+| `TCKDB_MCP_TRUSTED_PROXIES` | unset | Address ranges, or `*`, whose value of that header is believed; any other peer is sent as its own address |
+| `TCKDB_PUBLIC_BASE_URL` | unset | Public URL of the instance; its origin is an allowed `Origin` |
+| `TCKDB_MCP_ALLOWED_ORIGINS` | unset | More allowed `Origin` values, comma-separated |
+| `TCKDB_MCP_MAX_BODY_BYTES` | `1048576` | Request body cap |
+
+Container image, compose profile, nginx route and the full behaviour:
+[Serve MCP over HTTP](https://github.com/TCKDB/TCKDB/blob/main/docs/deployment/mcp_over_http.md). Adding the URL
+to an assistant: [Use TCKDB from an AI assistant](https://github.com/TCKDB/TCKDB/blob/main/docs/guides/assistant_mcp.md).
 
 ## Smoke test
 
@@ -1137,11 +1175,13 @@ the editable install: `pip install -e "integrations/mcp[test]"`.
 ## Tests
 
 ```bash
+python -m pip install -e "integrations/mcp[test]"
 pytest integrations/mcp/tests
 ```
 
 Tests mock the HTTP transport via `httpx.MockTransport` — no live
-backend is required.
+backend is required. The HTTP-mode tests need the `mcp` SDK, which the
+install above provides; without it they are skipped locally and fail on CI.
 
 ## Error envelope
 
