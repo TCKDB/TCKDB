@@ -44,7 +44,7 @@ CADDY_PORTS = [
     "${TCKDB_HTTPS_PORT:-443}:443",
     "${TCKDB_HTTPS_PORT:-443}:443/udp",
 ]
-ALL_PROFILES = "selfhost,caddy,cloudflare,worker,minio"
+ALL_PROFILES = "selfhost,caddy,cloudflare,worker,minio,mcp"
 SECRETS = "DB_PASSWORD=x\nDB_ADMIN_PASSWORD=x\nS3_SECRET_KEY=x\n"
 
 
@@ -105,7 +105,7 @@ def test_data_ports_stay_on_loopback_with_the_web_ui_on_every_interface(tmp_path
     )
     (tmp_path / ".env.db-admin").write_text("")
     services = _compose_config(tmp_path)
-    assert {"db", "seaweedfs", "minio", "tckdb-api", "frontend", "caddy", "cloudflared", "worker"} <= services.keys()
+    assert {"db", "seaweedfs", "minio", "tckdb-api", "frontend", "caddy", "cloudflared", "worker", "tckdb-mcp"} <= services.keys()
     ips = _host_ips(services)
     assert ips.pop("frontend") == {"0.0.0.0"}
     assert ips.pop("caddy") == {"*"}
@@ -117,6 +117,21 @@ def test_the_web_ui_defaults_to_loopback(tmp_path: Path) -> None:
     (tmp_path / ".env.selfhosted").write_text(f"{SECRETS}COMPOSE_PROFILES=selfhost\n")
     (tmp_path / ".env.db-admin").write_text("")
     assert _host_ips(_compose_config(tmp_path))["frontend"] == {"127.0.0.1"}
+
+
+def test_mcp_service_publishes_nothing_and_holds_no_secrets() -> None:
+    """The MCP service is reached only through the web UI's proxy and forwards each caller's key."""
+    service = SERVICES["tckdb-mcp"]
+    assert service["profiles"] == ["mcp"]
+    assert service["image"] == "laxzal/tckdb-mcp:${TCKDB_IMAGE_TAG:-0.4.1}"
+    assert "ports" not in service, "a published port lets a caller choose its own rate-limit address"
+    assert "env_file" not in service, "no secret file may reach the MCP service"
+    assert "storage" not in (service.get("networks") or ["default"])
+    environment = service["environment"]
+    assert "TCKDB_API_KEY" not in environment
+    assert environment["TCKDB_BASE_URL"] == "http://tckdb-api:8010/api/v1"
+    assert environment["TCKDB_MCP_TRUSTED_PROXIES"] == "*"
+    assert "TRUSTED_PROXY_HEADER" in environment
 
 
 # ---------------------------------------------------------------------------
@@ -451,3 +466,16 @@ def test_nginx_replaces_x_real_ip_unless_the_peer_is_trusted() -> None:
     placeholder = (FRONTEND / "real_ip_from.conf").read_text().splitlines()
     assert [line for line in placeholder if line.strip() and not line.startswith("#")] == []
     assert REAL_IP_SCRIPT.stat().st_mode & stat.S_IXUSR
+
+
+def test_nginx_routes_mcp_without_overriding_forwarded_headers() -> None:
+    """``/mcp`` inherits the server-level X-Real-IP and Host, so it may set no header of its own."""
+    conf = (FRONTEND / "nginx.conf").read_text()
+    assert "set $tckdb_mcp_upstream tckdb-mcp;" in conf
+    match = re.search(r"location = /mcp \{(?P<body>[^}]*)\}", conf)
+    assert match, "nginx.conf has no `location = /mcp` block"
+    body = match.group("body")
+    assert "proxy_pass http://$tckdb_mcp_upstream:8020;" in body
+    assert "proxy_set_header" not in body, "a proxy_set_header here stops /mcp inheriting X-Real-IP"
+    assert "proxy_buffering off;" in body
+    assert conf.index("location = /mcp") < conf.index("location / {")

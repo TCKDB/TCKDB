@@ -216,6 +216,11 @@ UNSCANNED_BY_DESIGN: tuple[tuple[str, str], ...] = (
         "output is prose in a document, not an emitted string",
     ),
     (
+        "integrations/mcp/scripts",
+        "a stub API for the MCP image smoke test in CI; it is mounted into a "
+        "throwaway container and ships in no image or package",
+    ),
+    (
         "docs/hooks",
         "an MkDocs build hook that rewrites links while the documentation "
         "site is built; its output is HTML in a document, not an emitted string",

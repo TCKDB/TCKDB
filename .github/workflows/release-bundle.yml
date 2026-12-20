@@ -4,7 +4,7 @@ name: release-bundle
 # tckdb-selfhost-<version>.tar.gz (compose file, env templates, Caddyfile and
 # operator scripts) and its .sha256. A self-hoster downloads it instead of
 # cloning the repository. The images it starts are built by
-# build-api-image.yml and build-frontend-image.yml from the same tag.
+# build-api-image.yml, build-frontend-image.yml and build-mcp-image.yml from the same tag.
 #
 # backend/scripts/ops/make_selfhost_bundle.sh builds it and refuses a version
 # that disagrees with docker-compose.yml's default image tag or

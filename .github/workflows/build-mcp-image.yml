@@ -1,0 +1,203 @@
+name: build-mcp-image
+
+# Publish the read-only MCP server (streamable HTTP) only after a container has
+# answered MCP requests on a Docker network and forwarded the caller's key to a
+# stub API. Separate from build-api-image.yml: a change here must not rebuild
+# the heavy scientific API image.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'integrations/mcp/**'
+      - '.github/workflows/build-mcp-image.yml'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+# Each platform is built natively (amd64 on ubuntu-latest, arm64 on GitHub's
+# free native arm64 runner), pushed by digest, and joined into one multi-arch
+# manifest list by the merge job. No step runs under QEMU: the emulated arm64
+# build once hung until GitHub's 6-hour default timeout (run 36822906978).
+# Pattern: https://docs.docker.com/build/ci/github-actions/multi-platform/
+env:
+  REGISTRY_IMAGE: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/tckdb-mcp
+
+jobs:
+  build:
+    if: github.repository == 'TCKDB/TCKDB'
+    name: build (${{ matrix.platform }})
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+
+      # Labels only; tags are computed once in the merge job.
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY_IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=long
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Build image for smoke testing
+        timeout-minutes: 25
+        uses: docker/build-push-action@v7
+        with:
+          context: integrations/mcp
+          file: integrations/mcp/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: false
+          load: true
+          tags: tckdb-mcp:smoketest
+          cache-from: type=gha,scope=mcp-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=mcp-${{ matrix.arch }}
+
+      - name: Smoke test — MCP over HTTP forwards the caller's key and refuses a bad Origin
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          # The arm64 runner image may not ship jq/curl; install if missing.
+          command -v jq >/dev/null && command -v curl >/dev/null \
+            || { sudo apt-get update && sudo apt-get install -y jq curl; }
+          docker network create mcp-smoke-net
+          docker run -d --name tckdb-api --network mcp-smoke-net \
+            -v "$PWD/integrations/mcp/scripts/smoke_api.py:/app/smoke_api.py:ro" \
+            python:3.13-alpine python /app/smoke_api.py
+          docker run -d --name mcp-smoke --network mcp-smoke-net -p 18020:8020 \
+            -e TRUSTED_PROXY_HEADER=X-Real-IP -e TCKDB_MCP_TRUSTED_PROXIES='*' \
+            tckdb-mcp:smoketest
+
+          url=http://127.0.0.1:18020/mcp
+          mcp() {
+            curl -sS -H 'Content-Type: application/json' \
+              -H 'Accept: application/json, text/event-stream' "$@" "$url"
+          }
+          for _ in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:18020/healthz >/dev/null && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18020/healthz >/dev/null
+
+          mcp -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}' \
+            | jq -e '.result.serverInfo.name == "tckdb-mcp"'
+          mcp -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | jq -e '[.result.tools[].name] | index("tckdb_health") != null'
+
+          call='{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tckdb_health","arguments":{}}}'
+          # The caller's Bearer key reaches the API as X-API-Key, and no
+          # Authorization header does; the proxy's client address passes through.
+          mcp -H 'Authorization: Bearer smoke-key' -H 'X-Real-IP: 203.0.113.9' -d "$call" \
+            | jq -e '.result.content[0].text | fromjson
+                     | (.headers.x_api_key == "smoke-key") and (.headers.authorization == null)
+                       and (.headers.x_real_ip == "203.0.113.9")'
+          # No credential: anonymous.
+          mcp -d "$call" | jq -e '.result.content[0].text | fromjson | .headers.x_api_key == null'
+          # A page on another origin is refused before the API is reached.
+          test "$(mcp -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' -d "$call")" = 403
+
+          docker rm -f mcp-smoke tckdb-api
+          docker network rm mcp-smoke-net
+
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push by digest
+        id: push
+        timeout-minutes: 25
+        uses: docker/build-push-action@v7
+        with:
+          context: integrations/mcp
+          file: integrations/mcp/Dockerfile
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=mcp-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=mcp-${{ matrix.arch }}
+
+      - name: Export digest
+        run: |
+          mkdir -p "${{ runner.temp }}/digests"
+          digest="${{ steps.push.outputs.digest }}"
+          touch "${{ runner.temp }}/digests/${digest#sha256:}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digests-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    if: github.repository == 'TCKDB/TCKDB'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digests-*
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Same tags: block as before the split, so every tag is unchanged.
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY_IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=long
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Create manifest list and push
+        working-directory: ${{ runner.temp }}/digests
+        env:
+          META_JSON: ${{ steps.meta.outputs.json }}
+        run: |
+          set -euo pipefail
+          [ "$(ls | wc -l)" = "2" ] || { echo "::error::expected 2 digests, got: $(ls)"; exit 1; }
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$META_JSON") \
+            $(printf '${{ env.REGISTRY_IMAGE }}@sha256:%s ' *)
+
+      - name: Inspect manifest list
+        env:
+          IMAGE_REF: ${{ env.REGISTRY_IMAGE }}:sha-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          out="$(docker buildx imagetools inspect "$IMAGE_REF")"
+          echo "$out"
+          for platform in linux/amd64 linux/arm64; do
+            echo "$out" | grep -Eq "^ *Platform: +${platform}$" || {
+              echo "::error::manifest list is missing ${platform}"
+              exit 1
+            }
+          done

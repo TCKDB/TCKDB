@@ -126,7 +126,8 @@ cat >"$top/README.md" <<EOF
 
 Everything needed to run TCKDB $VERSION with Docker Compose: the compose file,
 the env templates and the operator scripts. The application comes as the
-published images \`laxzal/tckdb-api:$VERSION\` and \`laxzal/tckdb-frontend:$VERSION\`.
+published images \`laxzal/tckdb-api:$VERSION\`, \`laxzal/tckdb-frontend:$VERSION\` and, with
+\`--profile mcp\`, \`laxzal/tckdb-mcp:$VERSION\`.
 
 ## Install
 
