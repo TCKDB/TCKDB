@@ -60,5 +60,9 @@ def test_the_shared_world_equals_a_fresh_build(db_engine, db_session, monkeypatc
     finally:
         remove()
 
-    assert _comparable(shared) == _comparable(fresh)
+    shared, fresh = _comparable(shared), _comparable(fresh)
+    differing = {k: (shared.get(k), fresh.get(k)) for k in sorted(set(shared) | set(fresh)) if shared.get(k) != fresh.get(k)}
+    assert not differing, "the shared world and a fresh build differ at: " + repr(differing)
+    cited = [rows for value in shared.values() if isinstance(value, list) for d in value if isinstance(d, dict) for rows in d["cited"].values()]
+    assert any(cited), "no product record of the world cites a calculation: the fingerprint compares nothing"
     assert shared["hidden:calc_h"][0]["review"] is not None or not options["withheld"]

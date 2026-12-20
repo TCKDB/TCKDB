@@ -879,10 +879,6 @@ loaded into that test's `db_session`; no row of the build session is shared.
   `evidence_rule_only` and `keep_withheld_roles`) and the stamping listeners the test runs under.
 * A module that uses `stamped_scientific` applies it to the whole module (`pytestmark`), so the world is built under the same
   listeners; a test whose stamping differs from the module's fails the fixture's check.
-* Each test runs with plain index scans off (`SET LOCAL enable_indexscan = off`, undone with the SAVEPOINT). Some reads
-  load a record's links with no `ORDER BY` and keep the first of a kind: in a fresh database that is insertion order,
-  which the world's tests were written against, and once autovacuum has seen a table empty and left it a few pages long
-  the planner reads it by primary key instead and the first of a kind changes.
 * A test must not end the connection's transaction (a raw `COMMIT` or `ROLLBACK`). A session `commit()` is fine. The fixture
   checks at teardown and fails with the reason; the rest of the module then errors instead of reading residue.
 * A test in the same module that needs a row the world holds with a fixed key (a username, say) on a connection of its own

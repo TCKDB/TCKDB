@@ -20,9 +20,6 @@ What a test gets
   and the stamping listeners of the test, so each test withholds under its own conditions, exactly as
   ``build_sweep_world(withheld=True)`` does.
 
-* Plain index scans are off for the test (``SET LOCAL``, undone with the SAVEPOINT), so a read that loads links with no
-  ``ORDER BY`` and keeps the first of a kind sees them in insertion order whatever the table statistics say.
-
 What a test must not do
 -----------------------
 End the transaction. A raw ``COMMIT`` / ``ROLLBACK`` (or ``connection.commit()``) would take the world with it for the
@@ -51,6 +48,7 @@ from sqlalchemy.orm import Session
 from app.api import deps as api_deps
 from app.db.base import Base
 from app.db.models.record_review import RecordReview
+from app.services.evidence_basis_recheck import CALCULATION_LINKS
 from tests import review_lock_observer, warning_context_observer
 from tests.api.scientific._curated_sweep_world import SweepWorld, build_sweep_world
 from tests.services.scientific_read._backing import ADDED
@@ -147,7 +145,12 @@ _LINK_TABLES: dict[type, list] = {}
 
 
 def _links_to(cls: type) -> list:
-    """Every (table, foreign key column) that points at the primary key of ``cls``'s table and has a ``role`` column."""
+    """Every (table, column) that holds the primary key of ``cls``'s table and has a ``role`` column.
+
+    A composite foreign key also points at columns that are not the primary key (a calculation's ``species_entry_id``);
+    its other columns hold an id of some other table, which two builds of the world can match by chance, so only the
+    column that points at the primary key counts.
+    """
     if cls not in _LINK_TABLES:
         table = sa_inspect(cls).local_table
         found = []
@@ -155,7 +158,7 @@ def _links_to(cls: type) -> list:
             if "role" not in other.c:
                 continue
             for fk in other.foreign_keys:
-                if fk.column.table is table and len(table.primary_key.columns) == 1:
+                if fk.column.table is table and len(table.primary_key.columns) == 1 and fk.column.primary_key:
                     found.append((other, fk.parent))
         _LINK_TABLES[cls] = found
     return _LINK_TABLES[cls]
@@ -165,9 +168,10 @@ def fingerprint(session: Session, world: SweepWorld) -> dict:
     """What the world looks like, keyed by world key and not by id, so two builds of it compare equal.
 
     Per record: its review row (status, evidence basis, gaps, whether it is reviewed by anyone) and, for every table that
-    links to it with a ``role``, the roles of those links with whether each cites a calculation. Per world: the role of the
-    curator, the thermo records on the entries a mechanism file is written from, and a row count of the tables a test is
-    most likely to write to.
+    links to it with a ``role``, the roles of those links with whether each cites a calculation. For a product record also, per calculation link (with or
+    without a ``role``), its rows and whether each cites a calculation. Per world: the role of the curator, the thermo
+    records on the entries a mechanism file is written from, and a row count of the tables a test is most likely to write
+    to.
     """
     from sqlalchemy import func, text
 
@@ -195,6 +199,19 @@ def fingerprint(session: Session, world: SweepWorld) -> dict:
                 links[table.name] = sorted(
                     (str(r[0]), tuple(v is not None for v in r[1:])) for r in rows_
                 )
+            # What a release from the gate leaves on a product record: a link without a role has its calculation
+            # column emptied or its row deleted, so the count of rows and whether each cites a calculation are
+            # what two builds must agree on.
+            cited = {}
+            for edge in CALCULATION_LINKS:
+                if edge.record_type is not gated.record_type:
+                    continue
+                link_table = Base.metadata.tables[edge.table]
+                columns = [link_table.c[edge.calculation_column].is_(None)]
+                if "role" in link_table.c:
+                    columns.insert(0, link_table.c.role)
+                found = session.execute(select(*columns).where(link_table.c[edge.record_column] == record_id)).all()
+                cited[f"{edge.table}.{edge.calculation_column}"] = sorted(tuple(str(v) for v in r) for r in found)
             # A key made from an id (``calc_r123``) names the record by something two builds do not share.
             out.setdefault(f"{side}:{re.sub(r'(?<=[a-z_])[0-9]+$', '#', key)}", []).append({
                 "review": None
@@ -206,6 +223,7 @@ def fingerprint(session: Session, world: SweepWorld) -> dict:
                     review.reviewed_by is not None,
                 ),
                 "links": links,
+                "cited": cited,
                 "backing": len(ADDED.get((gated.record_type.value, record_id), [])),
             })
     for entries in out.values():
@@ -337,11 +355,6 @@ def savepoint_of_a_test(base: SharedBase):
         base.broken = "an earlier test ended the module transaction"
         pytest.fail(f"the shared sweep world of this module is gone: {base.broken}")
     nested = connection.begin_nested()
-    # Some reads load a record's links with no ORDER BY and keep the first of a kind. In a fresh database that is the
-    # insertion order, which is what the world's tests were written against; once autovacuum has seen the table empty
-    # and left it a few pages long, the planner reads it by primary key instead. Pinned for the test only (SET LOCAL
-    # goes with the SAVEPOINT), so the order a test reads does not depend on how the database has aged.
-    connection.exec_driver_sql("SET LOCAL enable_indexscan = off")
     try:
         yield connection
     finally:

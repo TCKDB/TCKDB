@@ -1,8 +1,10 @@
 """The shared sweep world: every test starts from the world as built, whatever an earlier test wrote.
 
-``test_a_write_in_one_test_is_gone_in_the_next_a`` and ``..._b`` are one test written twice. Each first asserts it sees the
-world as it was built, then writes to it (a review status, a role, a login, writable thermo) and sees its own write through the
-API and the session. Whichever runs second, in any order, fails if the first one's writes were not rolled back.
+Each ``..._a`` / ``..._b`` pair is one test written twice. Each first asserts it sees the world as it was built, then
+writes to it (a review status, a role, a login, writable thermo, a withheld record) and sees its own write. Whichever of
+the two runs second, in any order, fails if the first one's writes were not rolled back, so neither is a pass that
+checked nothing when it happens to run first. ``test_the_savepoint_of_a_test_leaves_nothing_behind`` drives the SAVEPOINT
+twice inside one test, so it needs no partner at all.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from sqlalchemy import select, text
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionRecordType
 from tests.api.scientific._curated_sweep_world import give_writable_thermo
-from tests.api.scientific._shared_sweep_world import fingerprint, freeze
+from tests.api.scientific._shared_sweep_world import fingerprint, freeze, savepoint_of_a_test
 from tests.services.scientific_read._backing import ADDED
 from tests.services.scientific_read._factories import set_review
 
@@ -73,17 +75,21 @@ def test_a_write_in_one_test_is_gone_in_the_next_b(client, db_session, world, _s
     _write(client, db_session, world, _sweep_world_base)
 
 
-def test_a_commit_through_the_session_stays_inside_the_test(client, db_session, world, _sweep_world_base):
+def _commit_through_the_session(client, db_session, world, _sweep_world_base):
     """A route that commits releases the session's SAVEPOINT, not the test's: the write is still gone afterwards."""
     _baseline(client, db_session, world, _sweep_world_base)
+    assert db_session.scalar(select(AppUser).where(AppUser.username == "harness-committed-admin")) is None
     db_session.add(AppUser(username="harness-committed-admin", role=AppUserRole.admin))
     db_session.commit()
     assert db_session.scalar(select(AppUser).where(AppUser.username == "harness-committed-admin")) is not None
 
 
-def test_the_next_test_does_not_see_a_commit_of_the_last(client, db_session, world, _sweep_world_base):
-    _baseline(client, db_session, world, _sweep_world_base)
-    assert db_session.scalar(select(AppUser).where(AppUser.username == "harness-committed-admin")) is None
+def test_a_commit_through_the_session_stays_inside_the_test_a(client, db_session, world, _sweep_world_base):
+    _commit_through_the_session(client, db_session, world, _sweep_world_base)
+
+
+def test_a_commit_through_the_session_stays_inside_the_test_b(client, db_session, world, _sweep_world_base):
+    _commit_through_the_session(client, db_session, world, _sweep_world_base)
 
 
 def test_the_world_lives_in_the_test_session(db_session, sweep_world, _sweep_world_base):
@@ -97,22 +103,35 @@ def test_the_world_lives_in_the_test_session(db_session, sweep_world, _sweep_wor
     assert set(ADDED) == set(sweep_world.backed) and sweep_world.backed, "the added calculations were not restored"
 
 
-def test_withholding_in_one_test_leaves_the_world_unlisted_for_the_others(
-    client, db_session, sweep_world_withheld, _sweep_world_base
-):
-    """Withholding writes review rows: they are this test's, as the unlisted-world test next to it shows."""
+def _withhold_what_the_test_was_given(db_session, sweep_world, _sweep_world_base):
+    """Withholding writes review rows: they are this test's, so the other test of the pair starts from the world as built."""
+    assert fingerprint(db_session, sweep_world) == _sweep_world_base.fingerprint, "the world is not the world as built"
+    sweep_world.withhold_hidden(db_session)
+    db_session.commit()
+    assert fingerprint(db_session, sweep_world) != _sweep_world_base.fingerprint, "withholding changed nothing"
+
+
+def test_withholding_in_one_test_leaves_the_world_unlisted_for_the_others_a(db_session, sweep_world, _sweep_world_base):
+    _withhold_what_the_test_was_given(db_session, sweep_world, _sweep_world_base)
+
+
+def test_withholding_in_one_test_leaves_the_world_unlisted_for_the_others_b(db_session, sweep_world, _sweep_world_base):
+    _withhold_what_the_test_was_given(db_session, sweep_world, _sweep_world_base)
+
+
+def test_the_withheld_world_is_the_unlisted_world_withheld(db_session, sweep_world_withheld, _sweep_world_base):
     assert fingerprint(db_session, sweep_world_withheld) != _sweep_world_base.fingerprint
 
 
-def test_an_unlisted_world_test_after_a_withheld_one_sees_the_world_as_built(
-    client, db_session, sweep_world, _sweep_world_base
-):
-    assert fingerprint(db_session, sweep_world) == _sweep_world_base.fingerprint
-
-
-def test_a_test_reads_unordered_links_in_the_order_they_were_inserted(db_session, sweep_world):
-    """Plain index scans are off for the test, so a read with no ORDER BY does not depend on how the database has aged."""
-    assert db_session.execute(text("SHOW enable_indexscan")).scalar_one() == "off"
+def test_the_savepoint_of_a_test_leaves_nothing_behind(_sweep_world_base):
+    """Order-independent: one test drives the per-test SAVEPOINT twice, writing in the first and looking in the second."""
+    count = text("SELECT count(*) FROM app_user WHERE username = 'harness-savepoint-probe'")
+    with savepoint_of_a_test(_sweep_world_base) as connection:
+        assert connection.execute(count).scalar_one() == 0
+        connection.execute(text("INSERT INTO app_user (username, role) VALUES ('harness-savepoint-probe', 'admin')"))
+        assert connection.execute(count).scalar_one() == 1
+    with savepoint_of_a_test(_sweep_world_base) as connection:
+        assert connection.execute(count).scalar_one() == 0, "a write of the first SAVEPOINT is still there"
 
 
 def test_an_unknown_value_in_the_world_is_refused():
