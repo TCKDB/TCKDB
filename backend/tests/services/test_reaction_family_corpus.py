@@ -1,0 +1,89 @@
+"""The derivation finds the family RMG itself labelled, on the reactions of a published RMG model."""
+
+from __future__ import annotations
+
+import collections
+
+import pytest
+
+from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES
+from app.chemistry.reaction_families.reaction import ParticipantInput, derive_reaction
+from tests.services._reaction_family_corpus import CorpusReaction, reactions
+
+SAMPLE_PER_FAMILY = 20
+
+#: Reactions whose RMG family is reached only through another resonance form of a reactant, or that RMG labels
+#: with an electronic state the stored drawing cannot show. Named by equation; a new miss is a failure.
+KNOWN_MISSES = {
+    "OH(5) + [O][C]1OO1(213) <=> OH(5) + CO3(212)",
+    "HOCO(13) + C2O3(232) <=> CO2(12) + C2HO3(214)",
+    "OCHO(64) + C2O3(232) <=> CO2(12) + C2HO3(214)",
+    "HOCO(13) + [O]C#C[O](225) <=> CO2(12) + OCHCO(60)",
+    "OCHO(64) + [O]C#C[O](225) <=> CO2(12) + OCHCO(60)",
+}
+
+
+def _sample() -> list[CorpusReaction]:
+    by_family: dict[str, list[CorpusReaction]] = collections.defaultdict(list)
+    for reaction in sorted(reactions(), key=lambda r: r.equation):
+        if reaction.family in IMPLEMENTED_FAMILIES:
+            by_family[reaction.family].append(reaction)
+    chosen: list[CorpusReaction] = []
+    for family in sorted(by_family):
+        members = by_family[family]
+        step = max(1, len(members) // SAMPLE_PER_FAMILY)
+        chosen.extend(members[::step][:SAMPLE_PER_FAMILY])
+    return chosen
+
+
+def _participants(species) -> list[ParticipantInput]:
+    return [ParticipantInput(s.smiles, s.charge, s.multiplicity, True) for s in species]
+
+
+SAMPLE = _sample()
+
+
+def test_the_sample_covers_every_implemented_family_that_the_model_has() -> None:
+    families = {r.family for r in SAMPLE}
+    assert {
+        "H_Abstraction",
+        "Disproportionation",
+        "R_Recombination",
+        "R_Addition_MultipleBond",
+        "intra_H_migration",
+        "intra_OH_migration",
+        "CO_Disproportionation",
+        "Birad_R_Recombination",
+    } <= families
+    assert len(SAMPLE) >= 100
+
+
+def test_rmgs_own_family_is_derived_for_the_sampled_reactions() -> None:
+    misses: list[str] = []
+    hits: collections.Counter[str] = collections.Counter()
+    for reaction in SAMPLE:
+        result = derive_reaction(
+            _participants(reaction.reactants), _participants(reaction.products), with_evidence=False
+        )
+        if result.status != "derived":
+            continue
+        if reaction.family in {m.family for m in result.matches}:
+            hits[reaction.family] += 1
+        else:
+            misses.append(reaction.equation)
+    assert set(misses) <= KNOWN_MISSES, sorted(set(misses) - KNOWN_MISSES)
+    assert all(hits[f] >= 5 for f in ("H_Abstraction", "Disproportionation", "CO_Disproportionation")), hits
+    assert sum(hits.values()) >= 100
+
+
+@pytest.mark.parametrize(
+    "family,reactants,products",
+    [("H_Abstraction", "HOCHO(1) + OH(5)", "H2O(7) + OCHO(64)")],
+)
+def test_a_reaction_is_not_given_a_family_it_does_not_have(family, reactants, products) -> None:
+    named = {s.name: s for r in reactions() for s in (*r.reactants, *r.products)}
+    left = [named[n.strip()] for n in reactants.split(" + ")]
+    right = [named[n.strip()] for n in products.split(" + ")]
+    result = derive_reaction(_participants(left), _participants(right), with_evidence=False)
+    assert family in {m.family for m in result.matches}
+    assert "R_Recombination" not in {m.family for m in result.matches}
