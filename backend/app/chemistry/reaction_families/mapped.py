@@ -1,9 +1,12 @@
-"""The atom-map route: apply a family at the atoms a depositor's map says react, and check the result atom for atom.
+"""The atom-map route: apply a family at the atoms a depositor's map says react, and check the result atom for atom:
+the built graph must have the bonds the other side has and, fragment by fragment, the same species there (identity,
+charge and unpaired electrons), so a family that builds the right skeleton with the wrong electronic state is refused.
 
 A stored atom map has two legs, reactant atoms to saddle-point atoms and product atoms to saddle-point atoms, counted
 in each participant's own geometry. This module aligns every geometry to its species' structure, composes the legs
 into reactant atom to product atom, and then applies each family at every template embedding on one side: the family
-is kept when the graph it builds has exactly the bonds the other side has under the map.
+is kept when the graph it builds has exactly the bonds the other side has under the map and each built fragment is the
+species the map pairs it with.
 
 The map fixes which atom is which, not which side is the family's reactant side, so both directions are tried.
 """
@@ -29,8 +32,9 @@ from app.chemistry.reaction_families.derivation import (
     _Accept,
     _evidence,
     _run_families,
+    structure_graph_key,
 )
-from app.chemistry.reaction_families.recipe import WorkGraph
+from app.chemistry.reaction_families.recipe import WorkGraph, fragment_key
 from app.chemistry.reaction_families.structures import Structure
 
 __all__ = ["MapOutcome", "align_geometry", "derive_by_atom_map"]
@@ -135,9 +139,27 @@ def derive_by_atom_map(
     }
     sources = {AS_WRITTEN: (list(reactants), list(products)), REVERSE: (list(products), list(reactants))}
 
+    # Per direction: the structures the built graph must equal, where each starts in the built numbering's target
+    # side, and the table from a built atom to its atom on that side.
+    targets = {AS_WRITTEN: (p_off, forward), REVERSE: (r_off, backward)}
+    target_keys = {
+        AS_WRITTEN: [structure_graph_key(s) for s in products],
+        REVERSE: [structure_graph_key(s) for s in reactants],
+    }
+
     def accepts(direction: str) -> _Accept:
+        offsets, table = targets[direction]
+
         def check(graph: WorkGraph, parts: list[list[int]]) -> bool:
-            return frozenset(graph.bonds) == expected[direction]
+            if frozenset(graph.bonds) != expected[direction]:
+                return False
+            for part in parts:
+                there = table[part[0]]
+                index = max(i for i, offset in enumerate(offsets) if offset <= there)
+                built = fragment_key(graph, part)
+                if built is None or built != target_keys[direction][index]:
+                    return False
+            return True
 
         return check
 

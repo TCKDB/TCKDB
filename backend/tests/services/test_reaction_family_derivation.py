@@ -201,3 +201,24 @@ def test_the_result_does_not_depend_on_the_hash_seed() -> None:
         )
         outputs.add(done.stdout.strip().splitlines()[-1])
     assert len(outputs) == 1 and "H_Abstraction" in outputs.pop()
+
+
+def families(result) -> set[str]:
+    return {m.family for m in result.matches}
+
+
+def test_ethene_is_not_the_ethylene_biradical() -> None:
+    """The identity key is blind to radicals; the electronic state still tells the products apart."""
+    result = derive([("[CH3]", 2), ("C[CH2]", 2)], [("C", 1), ("C=C", 1)])
+    assert families(result) == {"Disproportionation"}
+
+
+def test_a_disproportionation_is_not_an_abstraction_when_the_other_side_is_triplet_oxygen() -> None:
+    abstraction = derive([("O[O]", 2), ("[CH3]", 2)], [("[O][O]", 3), ("C", 1)])
+    assert families(abstraction) == {"H_Abstraction"}
+    assert "Disproportionation" not in families(derive([("C", 1), ("[O][O]", 3)], [("[CH3]", 2), ("O[O]", 2)]))
+
+
+def test_an_allyl_plus_hydrogen_recombination_is_not_a_multiple_bond_addition() -> None:
+    result = derive([("[CH2]C=C", 2), ("[H]", 2)], [("CC=C", 1)])
+    assert families(result) == {"R_Recombination"}

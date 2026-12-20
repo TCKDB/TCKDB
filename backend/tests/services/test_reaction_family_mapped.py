@@ -9,12 +9,14 @@ from pathlib import Path
 import pytest
 
 from app.chemistry.reaction_families import derivation as derivation_module
+from app.chemistry.reaction_families.mapped import derive_by_atom_map
 from app.chemistry.reaction_families.reaction import (
     AtomMapInput,
     MapGeometry,
     ParticipantInput,
     derive_reaction,
 )
+from app.chemistry.reaction_families.structures import prepare_structure
 
 PAYLOAD = (
     Path(__file__).resolve().parents[1]
@@ -120,3 +122,21 @@ def test_breaking_the_recipe_removes_the_atom_map_match(payload, monkeypatch) ->
     )
     result = _derive(payload, payload["atom_map"]["participants"])
     assert _routes(result) == set()
+
+
+def test_a_correct_map_of_a_disproportionation_gives_that_family_and_not_an_abstraction() -> None:
+    """CH3 + C2H5 -> CH4 + C2H4, the hydrogen taken from the ethyl methyl group.
+
+    An abstraction breaks and forms the same bonds; it would leave the biradical CH2-CH2, which is not the ethene the
+    map pairs those atoms with.
+    """
+    reactants = [prepare_structure("[CH3]", 0, 2), prepare_structure("C[CH2]", 0, 2)]
+    products = [prepare_structure("C", 0, 1), prepare_structure("C=C", 0, 1)]
+    # Reactant atoms in order: methyl C0 H1-3; ethyl C4 (methyl) C5 (radical) H6-8 on C4, H9-10 on C5.
+    reactant_to_ts = [{0: 0, 1: 1, 2: 2, 3: 3}, {i: 4 + i for i in range(7)}]
+    product_to_ts = [{0: 0, 1: 1, 2: 2, 3: 3, 4: 6}, {0: 4, 1: 5, 2: 7, 3: 8, 4: 9, 5: 10}]
+    outcome = derive_by_atom_map(
+        reactants, products, reactant_to_ts, product_to_ts, families=("Disproportionation", "H_Abstraction")
+    )
+    assert outcome.status == "used" and outcome.result is not None
+    assert {(m.family, m.direction) for m in outcome.result.matches} == {("Disproportionation", "as_written")}

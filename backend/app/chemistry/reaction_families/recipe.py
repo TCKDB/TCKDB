@@ -17,6 +17,7 @@ from app.chemistry.reaction_families.rmg_groups import Group, RecipeAction
 from app.chemistry.reaction_families.structures import Structure
 
 __all__ = [
+    "FragmentKey",
     "RecipeInvalid",
     "RecipeRefused",
     "WorkGraph",
@@ -207,14 +208,23 @@ def fragment_mol(graph: WorkGraph, atoms: Sequence[int], *, atom_maps: bool = Fa
     return mol
 
 
-def fragment_key(graph: WorkGraph, atoms: Sequence[int]) -> tuple[str, int] | None:
-    """The species identity key of a fragment and its charge, or ``None`` when the fragment is not a valid molecule."""
+#: A fragment's electronic state: identity key, net charge, unpaired electrons.
+FragmentKey = tuple[str, int, int]
+
+
+def fragment_key(graph: WorkGraph, atoms: Sequence[int]) -> FragmentKey | None:
+    """What two fragments must share to be the same species: identity key, charge and unpaired electrons.
+
+    The identity key is blind to bond order and radicals (ethene and the ethylene biradical share one), so the
+    unpaired electrons are part of the key. ``None`` when the fragment is not a valid molecule.
+    """
     mol = fragment_mol(graph, atoms)
     if mol is None:
         return None
     charge = sum(a.GetFormalCharge() for a in mol.GetAtoms())
+    unpaired = sum(graph.radicals[atom] for atom in atoms)
     try:
         with rdBase.BlockLogs():
-            return species_identity_key(constitution_mol(mol)), charge
+            return species_identity_key(constitution_mol(mol)), charge, unpaired
     except (ValueError, RuntimeError):
         return None

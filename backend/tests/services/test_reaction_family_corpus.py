@@ -23,6 +23,20 @@ KNOWN_MISSES = {
 }
 
 
+#: Reactions whose structures cannot be read as one electronic state (a drawing that needs a spin the SMILES cannot
+#: show), so no family is derived. Named by equation; a new unreadable reaction is a failure.
+KNOWN_UNREADABLE = {
+    "C(30) + HOCO(13) <=> CO2(12) + CH(20)",
+    "C(30) + OCHO(64) <=> CO2(12) + CH(20)",
+    "HO2(8) + C(30) <=> O2(2) + CH(20)",
+    "OH(5) + CH2(S)(19) <=> H2O(7) + CH(20)",
+}
+
+#: (RMG's label, another derived family) pairs the model's reactions genuinely fit. None so far: any other family
+#: derived for a reaction is a false match.
+ALLOWED_EXTRA_FAMILIES: set[tuple[str, str]] = set()
+
+
 def _sample() -> list[CorpusReaction]:
     by_family: dict[str, list[CorpusReaction]] = collections.defaultdict(list)
     for reaction in sorted(reactions(), key=lambda r: r.equation):
@@ -60,20 +74,48 @@ def test_the_sample_covers_every_implemented_family_that_the_model_has() -> None
 
 def test_rmgs_own_family_is_derived_for_the_sampled_reactions() -> None:
     misses: list[str] = []
+    unreadable: list[str] = []
     hits: collections.Counter[str] = collections.Counter()
     for reaction in SAMPLE:
         result = derive_reaction(
             _participants(reaction.reactants), _participants(reaction.products), with_evidence=False
         )
         if result.status != "derived":
+            unreadable.append(reaction.equation)
             continue
         if reaction.family in {m.family for m in result.matches}:
             hits[reaction.family] += 1
         else:
             misses.append(reaction.equation)
     assert set(misses) <= KNOWN_MISSES, sorted(set(misses) - KNOWN_MISSES)
+    assert set(unreadable) <= KNOWN_UNREADABLE, sorted(set(unreadable) - KNOWN_UNREADABLE)
     assert all(hits[f] >= 5 for f in ("H_Abstraction", "Disproportionation", "CO_Disproportionation")), hits
     assert sum(hits.values()) >= 100
+
+
+def test_no_family_is_derived_beyond_the_one_rmg_labelled() -> None:
+    """Precision on every reaction of an implemented family: the derived list is RMG's family and nothing else."""
+    extras: set[tuple[str, str, str]] = set()
+    unreadable: set[str] = set()
+    derived = 0
+    for reaction in reactions():
+        if reaction.family not in IMPLEMENTED_FAMILIES:
+            continue
+        result = derive_reaction(
+            _participants(reaction.reactants), _participants(reaction.products), with_evidence=False
+        )
+        if result.status != "derived":
+            unreadable.add(reaction.equation)
+            continue
+        derived += 1
+        extras |= {
+            (reaction.family, m.family, reaction.equation)
+            for m in result.matches
+            if m.family != reaction.family and (reaction.family, m.family) not in ALLOWED_EXTRA_FAMILIES
+        }
+    assert not extras, sorted(extras)[:10]
+    assert unreadable <= KNOWN_UNREADABLE, sorted(unreadable - KNOWN_UNREADABLE)
+    assert derived >= 1000
 
 
 @pytest.mark.parametrize(

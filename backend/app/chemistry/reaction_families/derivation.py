@@ -21,6 +21,7 @@ from rdkit import Chem, rdBase
 
 from app.chemistry.reaction_families.group_query import CompiledGroup, UnsupportedGroup, compile_group
 from app.chemistry.reaction_families.recipe import (
+    FragmentKey,
     RecipeInvalid,
     RecipeRefused,
     WorkGraph,
@@ -70,7 +71,7 @@ IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = (
 )
 
 #: Changes whenever the matching or recipe application can give a different answer for the same inputs.
-METHOD_VERSION: Final = "1"
+METHOD_VERSION: Final = "2"
 
 AS_WRITTEN: Final = "as_written"
 REVERSE: Final = "reverse"
@@ -221,7 +222,7 @@ def _try_family(
     return limit_hit
 
 
-def _structure_graph_key(structure: Structure) -> tuple[str, int] | None:
+def structure_graph_key(structure: Structure) -> FragmentKey | None:
     return fragment_key(graph_of(structure), range(structure.size))
 
 
@@ -260,7 +261,7 @@ def derive_by_product_match(
     """Every implemented family whose recipe turns one side of the reaction into the other."""
     left, right = sort_structures(reactants), sort_structures(products)
     sources = {AS_WRITTEN: (left, right), REVERSE: (right, left)}
-    keys = {d: [_structure_graph_key(s) for s in other] for d, (_, other) in sources.items()}
+    keys = {d: [structure_graph_key(s) for s in other] for d, (_, other) in sources.items()}
     if any(None in k for k in keys.values()):
         return ProductMatchResult(not_checked=sorted(set(family_names()) - set(families)))
     targets = {d: sorted(k for k in keys[d] if k is not None) for d in sources}
