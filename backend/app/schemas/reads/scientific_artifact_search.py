@@ -145,8 +145,6 @@ class ScientificArtifactSearchRequest(BaseModel):
     filename_contains: str | None = Field(default=None, max_length=512)
     #: Matches the stored digest or the digest of the file as uploaded when masking changed it.
     sha256: str | None = Field(default=None, max_length=64)
-    has_sha256: bool | None = None
-    has_bytes: bool | None = None
     bytes_min: int | None = Field(default=None, ge=0)
     bytes_max: int | None = Field(default=None, ge=0)
 

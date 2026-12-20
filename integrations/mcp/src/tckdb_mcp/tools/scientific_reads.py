@@ -455,8 +455,6 @@ _register_search(
                 "filename",
                 "filename_contains",
                 "sha256",
-                "has_sha256",
-                "has_bytes",
                 "bytes_min",
                 "bytes_max",
                 "calculation_ref",

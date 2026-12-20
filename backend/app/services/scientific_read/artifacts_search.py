@@ -91,8 +91,6 @@ _MEANINGFUL_FILTER_FIELDS: tuple[str, ...] = (
     "filename",
     "filename_contains",
     "sha256",
-    "has_sha256",
-    "has_bytes",
     "bytes_min",
     "bytes_max",
     "calculation_ref",
@@ -405,8 +403,7 @@ def _enforce_at_least_one_filter(
 ) -> None:
     """Reject requests with no meaningful filter.
 
-    Explicit boolean ``False`` values (``has_sha256=false``) count as
-    meaningful — only ``None`` (not supplied) is filtered out.
+    Only ``None`` (not supplied) is filtered out.
     """
     for name in _MEANINGFUL_FILTER_FIELDS:
         value = getattr(request, name)
@@ -450,16 +447,6 @@ def _apply_artifact_filters(stmt, request: ScientificArtifactSearchRequest):
         stmt = stmt.where(
             or_(CalculationArtifact.sha256 == request.sha256, CalculationArtifact.original_sha256 == request.sha256)
         )
-    if request.has_sha256 is not None:
-        if request.has_sha256:
-            stmt = stmt.where(CalculationArtifact.sha256.is_not(None))
-        else:
-            stmt = stmt.where(CalculationArtifact.sha256.is_(None))
-    if request.has_bytes is not None:
-        if request.has_bytes:
-            stmt = stmt.where(CalculationArtifact.bytes.is_not(None))
-        else:
-            stmt = stmt.where(CalculationArtifact.bytes.is_(None))
     if request.bytes_min is not None:
         stmt = stmt.where(CalculationArtifact.bytes >= request.bytes_min)
     if request.bytes_max is not None:

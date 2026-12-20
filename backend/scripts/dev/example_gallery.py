@@ -186,7 +186,6 @@ SEARCH_REF_PARAMS = (
     ("frequency_scale_factor_ref", "frequency_scale_factor"),
 )
 SEARCH_FLAGS = (
-    "has_sha256",
     "has_kinetics",
     "has_calculations",
     "has_lj_parameters",
@@ -1078,7 +1077,7 @@ class Context:
                     return
 
     def _artifacts(self) -> None:
-        body = self.get(f"{SCI}/artifacts/search", include_reference=True, limit=5, has_sha256=True)
+        body = self.get(f"{SCI}/artifacts/search", include_reference=True, limit=5, artifact_kind="output_log")
         rows = body.get("records", []) if isinstance(body, dict) else []
         if rows:
             calculation = rows[0].get("calculation", {}).get("calculation_ref")
