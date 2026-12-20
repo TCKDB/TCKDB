@@ -630,9 +630,12 @@ class KineticsRecord(BaseModel):
     #: ``frequency`` is the ``ts_freq_calculation_id`` calculation's own
     #: level (``null`` when none is cited -- the opt-carries-frequencies
     #: fallback ``derive_levels`` offers elsewhere is deliberately not used
-    #: here). ``energy`` is the ``ts_sp_calculation_id`` calculation's
-    #: level with ``energy_source="sp"`` when an ``sp`` is cited, otherwise
-    #: the resolved geometry opt's own level with ``energy_source="opt"``.
+    #: here). ``energy`` is derived from every ``ts_energy`` citation:
+    #: their shared level with ``energy_source="sp"`` (or ``"composite"``),
+    #: ``null`` with ``energy_source="ambiguous"`` when they stand at
+    #: different levels, and with none cited the resolved geometry opt's
+    #: own level with ``energy_source="opt"``. Only the energy is ever
+    #: ambiguous.
     #: All four fields are ``null`` (``energy_source=None``) for a record
     #: with no TS chain at all (experimental, estimated, imported, fitted,
     #: network-derived, or literature-derived kinetics).

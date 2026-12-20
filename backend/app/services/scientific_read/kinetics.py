@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import math
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -116,7 +116,7 @@ from app.schemas.reads.scientific_kinetics import (
     ScientificReactionKineticsResponse,
     ThirdBodyEfficiencyBlock,
 )
-from app.services.calculation_levels import RoleCalcInfo, derive_levels
+from app.services.calculation_levels import RoleCalcInfo, derive_levels, level_suppliers
 from app.services.composite_verification import verify_composite_calculations
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.evidence_basis import MIN_PATH_POINTS
@@ -164,6 +164,7 @@ from app.services.scientific_read.internal_ids import (
 )
 from app.services.scientific_read.keyset import Paging
 from app.services.scientific_read.reference_tier import count_reference_from_badges
+from app.services.scientific_read.role_settings import level_software, make_level_plan
 from app.services.scientific_read.supersession import fetch_supersession_notices
 from app.services.scientific_read.trust_floor import evaluate_shown_kinetics
 from app.services.selection_filters import filter_by_provenance, source_provenance_kwargs
@@ -727,9 +728,10 @@ def get_reaction_kinetics(
         levels = _build_kinetics_levels(
             ts_opt_calc_id=levels_opt_calc_id,
             ts_freq_calc_id=ts_freq_calc_id,
-            ts_sp_calc_id=ts_sp_calc_id,
+            ts_energy_calc_ids=_ts_energy_calcs([(sc.role, sc.calculation_id) for sc in sources], calc_meta),
             calc_meta=calc_meta,
             composite_verifications=composite_verifications,
+            withheld=withheld_level_calc_ids,
         )
         levels = _without_levels_from_withheld_calculations(
             levels,
@@ -2024,20 +2026,34 @@ def _ts_calc_of_type(
     return min(qualifying, key=lambda c: (c[0] != own_role, _ROLE_ORDER[c[0]], -c[1]))[1]
 
 
-def _ts_energy_calc(cited: _Citations, calc_meta: Mapping[int, _CalcFacts]) -> int | None:
-    """The calculation cited as the transition state's energy: the newest single point or composite under ``ts_energy``.
+def _ts_energy_calcs(cited: _Citations, calc_meta: Mapping[int, _CalcFacts]) -> list[int]:
+    """Every single point or composite of the rate's own transition state cited under ``ts_energy``, lowest id first.
 
     Taken from the ``ts_energy`` role only. The first ``sp`` found under *any* role is not taken, because a reactant's
-    single point (role ``reactant_energy``) would be reported as the transition state's.
+    single point (role ``reactant_energy``) would be reported as the transition state's. An energy of another
+    transition state entry is left out, as :func:`_ts_calc_of_type` leaves out its frequency or optimisation. This is
+    the pool the ``levels.energy`` of a record is derived from: every energy the record cites for its transition
+    state, including one the review profile withholds.
     """
-    energies = [
+    ts_entry_id = _rate_ts_entry_id(cited, calc_meta)
+    return sorted(
         calculation_id
         for role, calculation_id in cited
         if role == KineticsCalculationRole.ts_energy
         and (meta := calc_meta.get(calculation_id)) is not None
         and meta.type in (CalculationType.sp, CalculationType.composite)
-    ]
-    return max(energies) if energies else None
+        and meta.transition_state_entry_id == ts_entry_id
+    )
+
+
+def _ts_energy_calc(cited: _Citations, calc_meta: Mapping[int, _CalcFacts]) -> int | None:
+    """The calculation cited as the transition state's energy: the newest single point or composite under ``ts_energy``.
+
+    The provenance slot (``ts_sp_calculation_id``) and the opt walk follow this one calculation; the energy level is
+    derived from all of :func:`_ts_energy_calcs`.
+    """
+    energies = _ts_energy_calcs(cited, calc_meta)
+    return energies[-1] if energies else None
 
 
 def _lot_summary_for_calc(meta: _CalcMeta | None) -> LevelOfTheorySummary | None:
@@ -2081,11 +2097,12 @@ def _build_kinetics_levels(
     *,
     ts_opt_calc_id: int | None,
     ts_freq_calc_id: int | None,
-    ts_sp_calc_id: int | None,
+    ts_energy_calc_ids: Sequence[int],
     calc_meta: dict[int, "_CalcMeta"],
     composite_verifications: Mapping[int, CompositeEnergyVerification],
+    withheld: Collection[int] = frozenset(),
 ) -> ScientificLevelsSummary:
-    """R1 kinetics mapping: ``ts_opt``/``ts_freq``/``ts_sp`` -> derive_levels' opt/freq/sp.
+    """R1 kinetics mapping: ``ts_opt``/``ts_freq``/every ``ts_energy`` -> derive_levels' opt/freq/sp/composite.
 
     ``KineticsCalculationRole`` has no ``opt``/``freq``/``sp`` members of
     its own (``reactant_energy``/``product_energy``/``ts_energy``/
@@ -2103,16 +2120,23 @@ def _build_kinetics_levels(
     :func:`_resolve_ts_opt_via_dependency`: the parent ``opt`` reached
     from the cited ``freq`` (``freq_on`` edge) or ``sp``
     (``single_point_on`` edge) through ``calculation_dependency`` --
-    ``None`` when no such edge is recorded. ``ts_freq_calc_id`` /
-    ``ts_sp_calc_id`` remain the direct citations.
+    ``None`` when no such edge is recorded. ``ts_freq_calc_id`` remains the
+    direct citation.
 
     Each input becomes exactly one of
     :func:`app.services.calculation_levels.derive_levels`'s roles:
-    ``ts_opt_calc_id`` -> ``opts``, ``ts_freq_calc_id`` -> ``freqs``,
-    ``ts_sp_calc_id`` -> ``sps`` -- or ``composites`` when that calculation's
+    ``ts_opt_calc_id`` -> ``opts``, ``ts_freq_calc_id`` -> ``freqs``, and each of
+    ``ts_energy_calc_ids`` -> ``sps`` -- or ``composites`` when that calculation's
     type is ``composite`` (a ``ts_energy`` citation may be a
     program-run composite energy, which then outranks an ``sp`` exactly as it
-    does everywhere else). No ``importeds`` are fed
+    does everywhere else). ``ts_energy_calc_ids`` is every energy the record cites
+    for its transition state, lowest id first and withheld ones included, so a record
+    whose energies stand at different levels reports ``energy=None`` with
+    ``energy_source="ambiguous"``, as statmech and thermo do. Only the energy is
+    ever ambiguous: the geometry and the frequency keep their one deterministic
+    choice. The energy is withheld when every calculation that supplied it is in
+    ``withheld`` (the evidence rule), and not before: a level a shown calculation
+    also supplies stays. No ``importeds`` are fed
     (kinetics provenance has no such concept), and the
     opt-carries-frequencies fallback is never triggered here (every
     ``RoleCalcInfo`` below is built with ``carries_frequencies=False``):
@@ -2138,44 +2162,53 @@ def _build_kinetics_levels(
     leaves ``geometry`` ``null``.
     """
 
-    def _info(calc_id: int | None) -> RoleCalcInfo | None:
+    def _info(calc_id: int | None) -> tuple[int, RoleCalcInfo] | None:
         if calc_id is None:
             return None
         meta = calc_meta.get(calc_id)
         if meta is None:
             return None
-        return RoleCalcInfo(lot_id=meta.lot_id, carries_frequencies=False)
+        return calc_id, RoleCalcInfo(lot_id=meta.lot_id, carries_frequencies=False)
+
+    def _is_composite(calc_id: int) -> bool:
+        meta = calc_meta.get(calc_id)
+        return meta is not None and meta.type == CalculationType.composite
 
     opt = _info(ts_opt_calc_id)
     freq = _info(ts_freq_calc_id)
-    energy = _info(ts_sp_calc_id)
-    energy_meta_cited = calc_meta.get(ts_sp_calc_id) if ts_sp_calc_id is not None else None
-    energy_is_composite = (
-        energy_meta_cited is not None and energy_meta_cited.type == CalculationType.composite
-    )
-
+    energies = [info for calc_id in ts_energy_calc_ids if (info := _info(calc_id)) is not None]
+    roles = {
+        "opts": [opt] if opt is not None else [],
+        "freqs": [freq] if freq is not None else [],
+        "sps": [e for e in energies if not _is_composite(e[0])],
+        "composites": [e for e in energies if _is_composite(e[0])],
+    }
     derived = derive_levels(
-        opts=[opt] if opt is not None else [],
-        freqs=[freq] if freq is not None else [],
-        sps=[energy] if energy is not None and not energy_is_composite else [],
-        composites=[energy] if energy is not None and energy_is_composite else [],
+        opts=[info for _, info in roles["opts"]],
+        freqs=[info for _, info in roles["freqs"]],
+        sps=[info for _, info in roles["sps"]],
+        composites=[info for _, info in roles["composites"]],
     )
 
-    if derived.energy_source in ("sp", "composite"):
-        energy_meta = calc_meta.get(ts_sp_calc_id)
-    elif derived.energy_source == "opt":
-        energy_meta = calc_meta.get(ts_opt_calc_id)
-    else:
-        energy_meta = None
+    suppliers = level_suppliers(derived, **roles)
+    energy_source, energy_suppliers = suppliers["energy"]
+    shown_suppliers = [calc_id for calc_id in energy_suppliers if calc_id not in withheld]
+    if energy_suppliers and not shown_suppliers:
+        # Every calculation that supplied the energy is withheld: the level goes, with its source, never re-derived.
+        energy_source = None
+    energy_meta = (
+        calc_meta.get(shown_suppliers[0]) if energy_source in ("sp", "composite", "opt") and shown_suppliers else None
+    )
 
     geometry = _lot_summary_for_calc(calc_meta.get(ts_opt_calc_id))
     frequency = _lot_summary_for_calc(calc_meta.get(ts_freq_calc_id))
     energy_summary = _lot_summary_for_calc(energy_meta)
+    shown_composite_ids = [calc_id for calc_id, _ in roles["composites"] if calc_id not in withheld]
     return ScientificLevelsSummary(
         geometry=geometry,
         frequency=frequency,
         energy=energy_summary,
-        energy_source=derived.energy_source,
+        energy_source=energy_source,
         geometry_source=derived.geometry_source,
         frequency_source=derived.frequency_source,
         # The program of the calculation each level was read from; no level, no program.
@@ -2185,10 +2218,16 @@ def _build_kinetics_levels(
         frequency_software_release=(
             _software_summary_for_calc(calc_meta.get(ts_freq_calc_id)) if frequency is not None else None
         ),
-        energy_software_release=_software_summary_for_calc(energy_meta) if energy_summary is not None else None,
+        energy_software_release=(
+            level_software(
+                make_level_plan({"energy": (energy_source, energy_suppliers)}, withheld),
+                {calc_id: _software_summary_for_calc(calc_meta.get(calc_id)) for calc_id in energy_suppliers},
+                shown={"energy"} if energy_summary is not None else (),
+            )["energy"]
+        ),
         composite_energy_verification=record_composite_verification(
-            energy_source=derived.energy_source,
-            typed_composite_ids=[ts_sp_calc_id] if ts_sp_calc_id is not None and energy_is_composite else [],
+            energy_source=energy_source,
+            typed_composite_ids=shown_composite_ids,
             verifications=composite_verifications,
         ),
         # A kinetics citation never links a non-``composite`` calculation under a composite role
@@ -2200,7 +2239,7 @@ def _build_kinetics_levels(
             frequency=frequency,
             frequency_source=derived.frequency_source,
             energy=energy_summary,
-            energy_source=derived.energy_source,
+            energy_source=energy_source,
         ),
     )
 
@@ -2220,6 +2259,9 @@ def _without_levels_from_withheld_calculations(
     is never put in the place of a withheld single point's (the substitution the guard exists to prevent). An unreviewed
     calculation is not withheld, so its level is shown. ``notation`` is computed from ``energy`` and ``geometry`` and goes
     with them. With nothing withheld the summary is returned untouched.
+
+    The energy is not handled here: :func:`_build_kinetics_levels` withholds it by the calculations that supplied it,
+    which can be any of the record's ``ts_energy`` citations, not only the chosen one.
     """
     if not withheld:
         return levels
@@ -2229,13 +2271,6 @@ def _without_levels_from_withheld_calculations(
         update.update(frequency=None, frequency_source=None, frequency_software_release=None)
     if (opt and levels.geometry_source == "opt") or (sp and levels.geometry_source == "composite_recipe"):
         update.update(geometry=None, geometry_source=None, geometry_software_release=None)
-    if (
-        (sp and levels.energy_source in ("sp", "composite"))
-        or (opt and levels.energy_source == "opt")
-    ):
-        update.update(
-            energy=None, energy_source=None, composite_energy_verification=None, energy_software_release=None
-        )
     if (sp and levels.frequency_source == "composite_recipe"):
         update.update(frequency=None, frequency_source=None, frequency_software_release=None)
     if not update:

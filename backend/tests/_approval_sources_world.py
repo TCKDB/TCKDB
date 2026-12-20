@@ -351,7 +351,10 @@ def stand(
     from app.db.models.record_source_task import PUBLIC_REF_PREFIX, RecordSourceTask
     from app.services.public_refs import make_opaque_ref
 
-    curator = AppUser(username=f"stand-curator-{record_type.value}-{record_id}", role=AppUserRole.curator)
+    curator = AppUser(
+        username=f"stand-curator-{record_type.value}-{record_id}-{source_type.value}-{source_id}",
+        role=AppUserRole.curator,
+    )
     session.add(curator)
     session.flush()
     session.add(

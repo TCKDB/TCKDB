@@ -41,6 +41,7 @@ from app.services.scientific_read.kinetics import (
     _resolve_ts_opt_via_dependency,
     _ts_calc_of_type,
     _ts_energy_calc,
+    _ts_energy_calcs,
 )
 from app.services.scientific_read.thermo import (
     _calc_ids_by_role,
@@ -179,9 +180,10 @@ def _energy_lots(session: Session, role_ids: Mapping[int, dict[str, list[int]]])
 def kinetics_energy_lot_ids(session: Session, kinetics_ids: Collection[int]) -> dict[int, int | None]:
     """Kinetics id -> derived energy level id (``None`` when the record states none), as ``levels.energy`` of its read.
 
-    The energy is the single point or composite cited under ``ts_energy``; with none cited it is the level of the
-    optimisation the cited frequency (else the cited single point) was computed at, reached through the dependency
-    edge. A level whose supplying calculation is withheld is dropped, never replaced by the other's.
+    The energy is derived from every single point or composite cited under ``ts_energy``, so energies at different levels
+    name no level; with none cited it is the level of the optimisation the cited frequency (else the cited single point)
+    was computed at, reached through the dependency edge. A level whose supplying calculations are all withheld is
+    dropped, never replaced by the other's.
     """
     if not kinetics_ids:
         return {}
@@ -202,8 +204,9 @@ def kinetics_energy_lot_ids(session: Session, kinetics_ids: Collection[int]) -> 
     for kinetics_id, calculation_id, role in rows:
         cited_by_kinetics.setdefault(kinetics_id, []).append((role, calculation_id))
 
-    # The same choice the read makes: the single point under ``ts_energy``, and the optimisation and frequency of the
-    # rate's own transition state.
+    # The same choice the read makes: the single points under ``ts_energy`` (the newest one stands for the dependency
+    # walk), and the optimisation and frequency of the rate's own transition state.
+    pool_of: dict[int, list[int]] = {}
     energy_of: dict[int, int] = {}
     freq_of: dict[int, int] = {}
     opt_of: dict[int, int] = {}
@@ -211,6 +214,7 @@ def kinetics_energy_lot_ids(session: Session, kinetics_ids: Collection[int]) -> 
         subject = _rate_ts_entry_id(citations, facts)
         if (energy := _ts_energy_calc(citations, facts)) is not None:
             energy_of[kinetics_id] = energy
+            pool_of[kinetics_id] = _ts_energy_calcs(citations, facts)
         if (freq := _ts_calc_of_type(
             citations, facts, CalculationType.freq, ts_entry_id=subject, own_role=KineticsCalculationRole.freq
         )) is not None:
@@ -233,13 +237,12 @@ def kinetics_energy_lot_ids(session: Session, kinetics_ids: Collection[int]) -> 
 
     out: dict[int, int | None] = {}
     for kinetics_id in ids:
-        sp, opt = energy_of.get(kinetics_id), opt_of.get(kinetics_id)
-        energy = [(cid, RoleCalcInfo(lot_id=lots[cid][1])) for cid in [sp] if cid is not None and cid in lots]
-        is_composite = sp is not None and sp in lots and lots[sp][0] == CalculationType.composite
+        opt = opt_of.get(kinetics_id)
+        energy = [(cid, RoleCalcInfo(lot_id=lots[cid][1])) for cid in pool_of.get(kinetics_id, []) if cid in lots]
         roles = {
             "opts": [(opt, RoleCalcInfo(lot_id=lots[opt][1]))] if opt is not None and opt in lots else [],
-            "sps": [] if is_composite else energy,
-            "composites": energy if is_composite else [],
+            "sps": [e for e in energy if lots[e[0]][0] != CalculationType.composite],
+            "composites": [e for e in energy if lots[e[0]][0] == CalculationType.composite],
         }
         out[kinetics_id] = _derived_energy_lot(roles, withheld)
     return out
