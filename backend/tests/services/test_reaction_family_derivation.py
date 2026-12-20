@@ -222,3 +222,12 @@ def test_a_disproportionation_is_not_an_abstraction_when_the_other_side_is_tripl
 def test_an_allyl_plus_hydrogen_recombination_is_not_a_multiple_bond_addition() -> None:
     result = derive([("[CH2]C=C", 2), ("[H]", 2)], [("CC=C", 1)])
     assert families(result) == {"R_Recombination"}
+
+
+def test_a_singlet_carbene_carbon_is_not_a_saturated_carbon() -> None:
+    from app.chemistry.reaction_families.atom_types import AtomEnv, type_matches
+
+    carbene = AtomEnv(6, 2, 0, 0, 0, 0, 0, 1)
+    methane = AtomEnv(6, 4, 0, 0, 0, 0, 0, 0)
+    assert type_matches(frozenset({"C2s"}), carbene) and not type_matches(frozenset({"Cs"}), carbene)
+    assert type_matches(frozenset({"Cs"}), methane)

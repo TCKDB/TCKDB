@@ -96,12 +96,28 @@ class DerivedAtomMapUse(BaseModel):
     status: AtomMapUse
 
 
+#: The sentence of each warning code, with the context keys it is written from. TCKDB's words only: the declared
+#: family named in it is a vocabulary name, never depositor text.
+REACTION_FAMILY_WARNING_MESSAGES: dict[str, str] = {
+    "reaction_family_declared_not_derived": (
+        "The declared family {declared_family} is not among the families derived from the stored structures of this "
+        "reaction. The derivation searches one stored drawing of each species, so a family that applies only through "
+        "another resonance form of a reactant is not found."
+    ),
+}
+
+
 class ReactionFamilyWarning(BaseModel):
     """A finding in TCKDB's words, built from ``code`` and ``context``."""
 
     code: str
     message: str
     context: dict[str, Any] = Field(default_factory=dict)
+
+    @classmethod
+    def of(cls, code: str, **context: Any) -> ReactionFamilyWarning:
+        """The warning for ``code``, its message written from the code's sentence and ``context``."""
+        return cls(code=code, message=REACTION_FAMILY_WARNING_MESSAGES[code].format(**context), context=context)
 
 
 class ReactionFamilyDerivation(BaseModel):

@@ -47,7 +47,7 @@ from app.schemas.reads.scientific_reaction_family import (
     ReactionFamilyRoute,
     ReactionFamilyWarning,
 )
-from app.services.scientific_read.common import linked_evidence_predicate, where_visible
+from app.services.scientific_read.common import review_floor_predicate, where_visible
 
 __all__ = ["WARNING_DECLARED_NOT_DERIVED", "derive_for_entries"]
 
@@ -128,7 +128,7 @@ def _participants(session: Session, entry_ids: Sequence[int]) -> dict[int, dict[
 
 
 def _visible_maps(session: Session, entry_ids: Sequence[int]) -> tuple[dict[int, list[AtomMapInput]], dict[int, str]]:
-    """The atom maps a reader may use, by entry. A map is evidence of its entry: one whose transition-state entry is rejected or deprecated is left out."""
+    """The atom maps a reader may use, by entry: those ``has_atom_map`` counts, so a map of a transition-state entry the review floor hides is left out."""
     statement = select(
         ReactionAtomMap.id,
         ReactionAtomMap.reaction_entry_id,
@@ -137,7 +137,7 @@ def _visible_maps(session: Session, entry_ids: Sequence[int]) -> tuple[dict[int,
     ).join(TransitionStateEntry, TransitionStateEntry.id == ReactionAtomMap.transition_state_entry_id)
     statement = where_visible(
         statement.where(ReactionAtomMap.reaction_entry_id.in_(entry_ids)),
-        linked_evidence_predicate(ReactionAtomMap.transition_state_entry_id, SubmissionRecordType.transition_state_entry),
+        review_floor_predicate(ReactionAtomMap.transition_state_entry_id, SubmissionRecordType.transition_state_entry),
     )
     headers = session.execute(statement.order_by(ReactionAtomMap.id)).all()
     refs = {ts_id: ref for _, _, ts_id, ref in headers}
@@ -215,15 +215,7 @@ def _declared_check(
     if declared in derivation.inconclusive:
         return DeclaredFamilyCheck.inconclusive, []
     return DeclaredFamilyCheck.not_derived, [
-        ReactionFamilyWarning(
-            code=WARNING_DECLARED_NOT_DERIVED,
-            message=(
-                f"The declared family {declared} is not among the families derived from the stored structures of "
-                "this reaction. The derivation searches one stored drawing of each species, so a family that applies "
-                "only through another resonance form of a reactant is not found."
-            ),
-            context={"declared_family": declared},
-        )
+        ReactionFamilyWarning.of(WARNING_DECLARED_NOT_DERIVED, declared_family=declared)
     ]
 
 

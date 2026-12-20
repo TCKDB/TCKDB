@@ -3,6 +3,11 @@
 A group atom names one or more types (``Cs``, ``[Cd,Ct]``). Whether a structure atom has a type is decided from its
 element and the bonds around it. A type this table does not define is not guessed: :func:`is_supported` is false and
 the family that uses it is reported as not checked.
+
+The lone-pair counts follow RMG: ``Cs``, ``Cd``, ``CO``, ``CS``, ``Ct`` and ``Cb`` are carbons without a lone pair (a
+singlet carbene carbon is ``C2s``), ``O2s``/``O2d``/``S2s``/``S2d`` have two. ``Cb`` counts one or two benzene bonds;
+the three-bond fused-ring type ``Cbf`` is not defined, so a template naming it is reported as not checked. Charge and
+radical count are not part of a type here, as in RMG's own bond-pattern tests.
 """
 
 from __future__ import annotations
@@ -54,22 +59,27 @@ def _only_carbon_double(env: AtomEnv) -> bool:
     return env.double == 1 and env.triple == 0 and env.benzene == 0
 
 
+def _closed_carbon(env: AtomEnv) -> bool:
+    """A carbon with no lone pair: a singlet carbene carbon is a different type (``C2s``)."""
+    return env.element == 6 and env.lone_pairs == 0
+
+
 _TESTS: Final[dict[str, _Test]] = {
     "R": lambda env: True,
     "R!H": lambda env: env.element != 1,
-    "Cs": lambda env: env.element == 6 and _no_multiple(env),
-    "Cd": lambda env: env.element == 6 and _only_carbon_double(env) and not env.double_to_oxygen and not env.double_to_sulfur,
-    "CO": lambda env: env.element == 6 and _only_carbon_double(env) and env.double_to_oxygen == 1,
-    "CS": lambda env: env.element == 6 and _only_carbon_double(env) and env.double_to_sulfur == 1,
-    "Ct": lambda env: env.element == 6 and env.triple == 1 and env.double == 0 and env.benzene == 0,
-    "Cb": lambda env: env.element == 6 and env.benzene >= 2,
+    "Cs": lambda env: _closed_carbon(env) and _no_multiple(env),
+    "Cd": lambda env: _closed_carbon(env) and _only_carbon_double(env) and not env.double_to_oxygen and not env.double_to_sulfur,
+    "CO": lambda env: _closed_carbon(env) and _only_carbon_double(env) and env.double_to_oxygen == 1,
+    "CS": lambda env: _closed_carbon(env) and _only_carbon_double(env) and env.double_to_sulfur == 1,
+    "Ct": lambda env: _closed_carbon(env) and env.triple == 1 and env.double == 0 and env.benzene == 0,
+    "Cb": lambda env: _closed_carbon(env) and 1 <= env.benzene <= 2,
     "C2s": lambda env: env.element == 6 and _no_multiple(env) and env.single == 2 and env.lone_pairs == 1,
     "Sis": lambda env: env.element == 14 and _no_multiple(env),
     "Sid": lambda env: env.element == 14 and _only_carbon_double(env),
-    "O2s": lambda env: env.element == 8 and _no_multiple(env),
-    "O2d": lambda env: env.element == 8 and env.double == 1 and env.triple == 0,
-    "S2s": lambda env: env.element == 16 and _no_multiple(env),
-    "S2d": lambda env: env.element == 16 and env.double == 1 and env.triple == 0,
+    "O2s": lambda env: env.element == 8 and env.lone_pairs == 2 and _no_multiple(env),
+    "O2d": lambda env: env.element == 8 and env.lone_pairs == 2 and env.double == 1 and env.triple == 0,
+    "S2s": lambda env: env.element == 16 and env.lone_pairs == 2 and _no_multiple(env),
+    "S2d": lambda env: env.element == 16 and env.lone_pairs == 2 and env.double == 1 and env.triple == 0,
 }
 
 

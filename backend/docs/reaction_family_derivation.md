@@ -26,13 +26,15 @@ reactant structures (every embedding, in a fixed order), the family's recipe is 
 family is kept when the products built are the entry's other side.
 
 - Structures are the stored species drawing with explicit hydrogens, radicals and lone pairs from the charge and
-  multiplicity. Products compare by the species identity key (constitution plus charge), so product-side resonance
-  drawings compare equal.
+  multiplicity. Products compare by the species identity key, the net charge and the number of unpaired electrons, so
+  product-side resonance drawings compare equal while ethene and the ethylene biradical, or singlet and triplet
+  oxygen, do not.
 - `product_match` route: runs for every entry. The match yields an atom map; it appears only inside `evidence`.
 - `atom_map` route: runs when the entry has an atom map the reader may see (the same review-floor rule as
   `has_atom_map`). Each participant geometry is aligned to its species graph, the two map legs are composed into a
-  reactant-atom to product-atom bijection, and a family is kept when the recipe's result equals the other side
-  atom for atom under that map. The match carries `transition_state_entry_ref`. A map is reported in `atom_maps` as
+  reactant-atom to product-atom bijection, and a family is kept when the recipe's result has the bonds the other side has
+  under that map and each built fragment is the species (identity key, charge, unpaired electrons) the map pairs it
+  with. The match carries `transition_state_entry_ref`. A map is reported in `atom_maps` as
   `used`, `incomplete` (not every atom mapped) or `geometry_unreadable`; an unusable map never hides the
   `product_match` result.
 - Every matching family is reported, with its route and direction. The derivation never picks one and never applies
