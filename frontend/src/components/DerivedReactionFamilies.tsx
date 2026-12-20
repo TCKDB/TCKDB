@@ -3,13 +3,6 @@ import { words } from "../domain/provenanceFormat"
 
 const ROUTE_WORDS = { atom_map: "atom map", product_match: "product match" } as const
 
-/** One derived family as a short phrase: the family, then how it was found, and "reversed" when the reaction runs the other way. */
-export function derivedFamilyPhrase(match: ReactionFamilyDerivation["matches"][number]): string {
-    const notes: string[] = [ROUTE_WORDS[match.route]]
-    if (match.direction === "reverse") notes.push("reversed")
-    return `${words(match.family)} (${notes.join(", ")})`
-}
-
 /** The families a reaction's structures fit, as the server derives them, in a line that sits beside the declared family. */
 export function DerivedReactionFamilies({ derivation }: { derivation: ReactionFamilyDerivation | null | undefined }) {
     if (!derivation) return null
