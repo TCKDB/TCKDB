@@ -2,7 +2,7 @@
 
 ## 0.300.0
 
-`search_artifacts` no longer takes `has_sha256` or `has_bytes`. Every stored artifact has a digest and a byte count, so the first selected every row and the second none. Passing either now raises `TypeError`, and the server refuses both with 422. Depends on `tckdb-schemas>=0.231,<0.232`, unchanged. No migration and no new environment variable.
+`search_artifacts` no longer takes `has_sha256` or `has_bytes`. Every stored artifact has a digest and a byte count, so `=true` selected every row and `=false` none. Passing either now raises `TypeError`, and the server refuses both with 422. Depends on `tckdb-schemas>=0.231,<0.232`, unchanged. No migration and no new environment variable.
 
 ## 0.299.0
 

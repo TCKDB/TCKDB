@@ -2,7 +2,7 @@
 
 ## 0.26.0
 
-- `tckdb_artifact_search` no longer accepts `has_sha256` or `has_bytes`. Every stored artifact has a digest and a byte count, so the first selected every row and the second none. A call that passes either is refused with `invalid_input` before a request is sent.
+- `tckdb_artifact_search` no longer accepts `has_sha256` or `has_bytes`. Every stored artifact has a digest and a byte count, so `=true` selected every row and `=false` none. A call that passes either is refused with `invalid_input` before a request is sent.
 - Nothing else changed. There is no migration and no new environment variable.
 
 ## 0.25.0
