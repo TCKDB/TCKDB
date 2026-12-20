@@ -455,8 +455,13 @@ def _kinetics_world(db_session, *, sp_status=None, freq_status=None, before_appr
     ea = make_species_entry(db_session, a)
     chem = make_chem_reaction(db_session, reactants=[a], products=[b])
     rxe = make_reaction_entry(db_session, reaction=chem, reactant_entries=[ea], product_entries=[make_species_entry(db_session, b)])
-    ts_sp = make_calculation(db_session, type=T.sp, species_entry_id=ea.id, lot_id=make_lot(db_session, method="ksp").id)
-    freq = make_calculation(db_session, type=T.freq, species_entry_id=ea.id, lot_id=make_lot(db_session, method="kfreq").id)
+    tse = make_transition_state_entry(db_session, transition_state=make_transition_state(db_session, reaction_entry=rxe))
+    ts_sp = make_calculation(
+        db_session, type=T.sp, transition_state_entry_id=tse.id, lot_id=make_lot(db_session, method="ksp").id
+    )
+    freq = make_calculation(
+        db_session, type=T.freq, transition_state_entry_id=tse.id, lot_id=make_lot(db_session, method="kfreq").id
+    )
     k = make_kinetics(db_session, reaction_entry=rxe)
     db_session.add_all(
         [
@@ -1182,7 +1187,8 @@ def _opt_source_kinetics(db_session, *, status=None):
     chem = make_chem_reaction(db_session, reactants=[a], products=[b])
     ea = make_species_entry(db_session, a)
     rxe = make_reaction_entry(db_session, reaction=chem, reactant_entries=[ea], product_entries=[make_species_entry(db_session, b)])
-    opt = make_calculation(db_session, type=T.opt, species_entry_id=ea.id)
+    tse = make_transition_state_entry(db_session, transition_state=make_transition_state(db_session, reaction_entry=rxe))
+    opt = make_calculation(db_session, type=T.opt, transition_state_entry_id=tse.id)
     _validated(db_session, opt)
     k = make_kinetics(db_session, reaction_entry=rxe)
     # ``irc``: no approval waits for it, so a withheld one leaves the record above the curated floor.

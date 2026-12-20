@@ -58,11 +58,9 @@ export interface KineticsLevelsFallbackResult {
  * generation; a defensive fallback, not the common case).
  *
  * This is NOT a simple "look up `ts_opt_calculation_ref`" lookup:
- * `_KINETICS_ROLE_COMPATIBILITY` (`app/services/kinetics_resolution.py`)
- * permits no kinetics role that accepts an opt-typed calculation at all,
- * so `provenance.ts_opt_calculation_ref` is structurally `null` on every
- * legally-uploaded TS-backed record -- it is never merely absent for
- * THIS record. The opt is not lost, though: a cited `freq`/`sp` was
+ * `provenance.ts_opt_calculation_ref` is set only when a loose role
+ * (`fit_source`/`master_equation`) cites the rate's own transition-state
+ * opt; on most records it is `null`. The opt is not lost, though: a cited `freq`/`sp` was
  * itself computed at an optimised geometry, recorded as a
  * `calculation_dependency` edge (`freq_on`/`single_point_on`, parent
  * opt -> child freq/sp) at upload time. `dependencyEdgesByChildRef`
@@ -112,10 +110,8 @@ export function deriveKineticsLevelsFallback(
         return edge.parentCalculationRef
     }
 
-    // A direct `ts_opt_calculation_ref` citation is checked first even
-    // though it is structurally null on a legally-uploaded record (see
-    // this function's own docstring) -- an unenforced/legacy row that
-    // somehow does carry one is still honoured, never overridden by the
+    // A direct `ts_opt_calculation_ref` citation is checked first; when a
+    // loose role cites the rate's own opt it is never overridden by the
     // dependency-edge guess.
     const geometryRef = provenance.ts_opt_calculation_ref
         ?? resolveOptViaDependency(provenance.ts_freq_calculation_ref, "freq_on")

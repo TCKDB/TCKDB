@@ -16,7 +16,7 @@ product read serves, under both read profiles.
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping
-from typing import TypeVar
+from typing import NamedTuple, TypeVar
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -36,7 +36,12 @@ from app.services.scientific_read.common import (
     visible_statuses,
 )
 from app.services.scientific_read.composite_binding import composite_scheme_summaries
-from app.services.scientific_read.kinetics import _resolve_ts_opt_via_dependency
+from app.services.scientific_read.kinetics import (
+    _rate_ts_entry_id,
+    _resolve_ts_opt_via_dependency,
+    _ts_calc_of_type,
+    _ts_energy_calc,
+)
 from app.services.scientific_read.thermo import (
     _calc_ids_by_role,
     _load_sources,
@@ -60,6 +65,25 @@ def _calculation_lots(session: Session, calculation_ids: Collection[int]) -> dic
         select(Calculation.id, Calculation.type, Calculation.lot_id).where(Calculation.id.in_(calculation_ids))
     ).all()
     return {row[0]: (row[1], row[2]) for row in rows}
+
+
+class _CitedCalculation(NamedTuple):
+    """What the choice of a rate's transition-state calculations reads of a cited calculation."""
+
+    type: CalculationType
+    lot_id: int | None
+    transition_state_entry_id: int | None
+
+
+def _cited_calculation_facts(session: Session, calculation_ids: Collection[int]) -> dict[int, _CitedCalculation]:
+    if not calculation_ids:
+        return {}
+    rows = session.execute(
+        select(Calculation.id, Calculation.type, Calculation.lot_id, Calculation.transition_state_entry_id).where(
+            Calculation.id.in_(calculation_ids)
+        )
+    ).all()
+    return {row[0]: _CitedCalculation(row[1], row[2], row[3]) for row in rows}
 
 
 def _withheld_calculations(session: Session, calculation_ids: Collection[int]) -> set[int]:
@@ -165,30 +189,39 @@ def kinetics_energy_lot_ids(session: Session, kinetics_ids: Collection[int]) -> 
     rows = session.execute(
         select(KineticsSourceCalculation.kinetics_id, KineticsSourceCalculation.calculation_id, KineticsSourceCalculation.role)
         .where(KineticsSourceCalculation.kinetics_id.in_(ids))
-        .order_by(KineticsSourceCalculation.kinetics_id, KineticsSourceCalculation.role, KineticsSourceCalculation.calculation_id)
+        .order_by(
+            KineticsSourceCalculation.kinetics_id,
+            KineticsSourceCalculation.role,
+            KineticsSourceCalculation.calculation_id.desc(),
+        )
     ).all()
     cited = {cid for _, cid, _ in rows}
-    lots = dict(_calculation_lots(session, cited))
+    facts = _cited_calculation_facts(session, cited)
+    lots = {cid: (fact.type, fact.lot_id) for cid, fact in facts.items()}
+    cited_by_kinetics: dict[int, list[tuple[KineticsCalculationRole, int]]] = {}
+    for kinetics_id, calculation_id, role in rows:
+        cited_by_kinetics.setdefault(kinetics_id, []).append((role, calculation_id))
 
+    # The same choice the read makes: the single point under ``ts_energy``, and the optimisation and frequency of the
+    # rate's own transition state.
     energy_of: dict[int, int] = {}
     freq_of: dict[int, int] = {}
     opt_of: dict[int, int] = {}
-    for kinetics_id, calculation_id, role in rows:
-        entry = lots.get(calculation_id)
-        if entry is None:
-            continue
-        calc_type = entry[0]
-        if role == KineticsCalculationRole.ts_energy and calc_type in (CalculationType.sp, CalculationType.composite):
-            energy_of.setdefault(kinetics_id, calculation_id)
-        if calc_type == CalculationType.freq:
-            freq_of.setdefault(kinetics_id, calculation_id)
-        if calc_type == CalculationType.opt:
-            opt_of.setdefault(kinetics_id, calculation_id)
+    for kinetics_id, citations in cited_by_kinetics.items():
+        subject = _rate_ts_entry_id(citations, facts)
+        if (energy := _ts_energy_calc(citations, facts)) is not None:
+            energy_of[kinetics_id] = energy
+        if (freq := _ts_calc_of_type(
+            citations, facts, CalculationType.freq, ts_entry_id=subject, own_role=KineticsCalculationRole.freq
+        )) is not None:
+            freq_of[kinetics_id] = freq
+        if (opt := _ts_calc_of_type(citations, facts, CalculationType.opt, ts_entry_id=subject)) is not None:
+            opt_of[kinetics_id] = opt
 
     via_dependency = _resolve_ts_opt_via_dependency(
         session, freq_calc_ids=set(freq_of.values()), sp_calc_ids=set(energy_of.values())
     )
-    # The cited opt is structurally absent from a valid deposit; the one reached through a dependency edge is the usual one.
+    # A cited opt is rare; the one reached through a dependency edge is the usual one.
     for kinetics_id in ids:
         if kinetics_id in opt_of:
             continue
