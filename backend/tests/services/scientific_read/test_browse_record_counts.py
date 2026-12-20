@@ -59,6 +59,7 @@ from tests.services.scientific_read._factories import (
     make_kinetics,
     make_lot,
     make_reaction_entry,
+    make_software_release,
     make_species,
     make_species_entry,
     make_statmech,
@@ -715,6 +716,26 @@ def test_a_ts_energy_level_stays_while_a_calculation_at_the_same_level_is_shown(
     stand(db_session, R.kinetics, kinetics.id, R.calculation, newer.id, REJECTED)
 
     assert _served_and_listed(db_session, entry, CURATED) == ((a.public_ref, "sp"), [a.public_ref])
+
+
+def test_a_withheld_newest_ts_energy_leaves_the_release_of_the_shown_one(db_session):
+    """Two single points at one level, the newest withheld: the release is the shown older one's, not the newest's."""
+    a = _lot(db_session, "rr-a")
+    entry = _reaction_entry(db_session)
+    kinetics, (older, newer) = _ts_energies(db_session, entry, a, a)
+    older.software_release_id = make_software_release(db_session, name="gaussian", version="16").id
+    newer.software_release_id = make_software_release(db_session, name="gaussian", version="09").id
+    db_session.flush()
+    set_review(db_session, record_type=R.calculation, record_id=newer.id, status=REJECTED)
+    stand(db_session, R.kinetics, kinetics.id, R.calculation, newer.id, REJECTED)
+
+    def served():
+        (record,) = get_reaction_kinetics(db_session, reaction_entry_id=entry.id, request=KineticsReadRequest()).records
+        return record.levels.energy_software_release
+
+    release = _under(CURATED, served)
+    assert release is not None and release.version == "16"
+    assert _under(EXPLORATORY, served) is None
 
 
 def test_the_reaction_levels_equal_the_read_for_composite_and_single_point_only_records(db_session):

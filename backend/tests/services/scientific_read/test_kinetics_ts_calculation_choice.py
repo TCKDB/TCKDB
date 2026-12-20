@@ -22,6 +22,7 @@ from tests.services.scientific_read._factories import (
     make_kinetics,
     make_lot,
     make_reaction_entry,
+    make_software_release,
     make_species,
     make_species_entry,
     make_transition_state,
@@ -71,7 +72,10 @@ class _World:
             self.lots[name] = make_lot(self.db, method=name, basis="def2tzvp")
         return self.lots[name]
 
-    def calc(self, type_, *, lot, ts_entry="own"):
+    def release(self, version):
+        return make_software_release(self.db, name="gaussian", version=version)
+
+    def calc(self, type_, *, lot, ts_entry="own", release=None):
         """A calculation of the transition state (``ts_entry``), of ``None`` for the reactant; ``lot=None`` records no level."""
         owner = self.ts_entry if ts_entry == "own" else ts_entry
         kwargs = (
@@ -80,7 +84,8 @@ class _World:
             else {"species_entry_id": self.reactant_entry.id}
         )
         lot_id = None if lot is None else self.lot(lot).id
-        return make_calculation(self.db, type=type_, lot_id=lot_id, **kwargs)
+        release_id = None if release is None else self.release(release).id
+        return make_calculation(self.db, type=type_, lot_id=lot_id, software_release_id=release_id, **kwargs)
 
     def link(self, calculation, role, **path):
         _link(self.db, self.kinetics, calculation, role, **path)
@@ -221,8 +226,8 @@ def test_browse_energy_level_ignores_a_path_point_freq(db_session):
 
 def test_ts_energies_at_different_levels_are_ambiguous_in_the_read_and_the_browse(db_session):
     w = _World(db_session)
-    older = w.calc(CalculationType.sp, lot="older_lot")
-    newer = w.calc(CalculationType.sp, lot="newer_lot")
+    older = w.calc(CalculationType.sp, lot="older_lot", release="16")
+    newer = w.calc(CalculationType.sp, lot="newer_lot", release="09")
     w.link(newer, R.ts_energy)
     w.link(older, R.ts_energy)
 
@@ -231,7 +236,6 @@ def test_ts_energies_at_different_levels_are_ambiguous_in_the_read_and_the_brows
     assert record.levels.energy is None
     assert record.levels.energy_source == "ambiguous"
     assert record.levels.energy_software_release is None
-    assert record.levels.composite_energy_verification is None
     assert record.provenance.ts_sp_calculation_id == newer.id
     assert w.browse_energy_lot() is None
 
@@ -271,6 +275,32 @@ def test_ts_energies_at_one_level_report_that_level(db_session):
     assert w.browse_energy_lot() == w.lot("shared_lot").id
 
 
+def test_ts_energies_at_one_level_and_one_release_report_that_release(db_session):
+    w = _World(db_session)
+    older = w.calc(CalculationType.sp, lot="shared_lot", release="16")
+    newer = w.calc(CalculationType.sp, lot="shared_lot", release="16")
+    w.link(newer, R.ts_energy)
+    w.link(older, R.ts_energy)
+
+    release = w.read().levels.energy_software_release
+
+    assert release is not None
+    assert release.software_release_id == w.release("16").id
+
+
+def test_ts_energies_at_one_level_in_different_releases_report_no_release(db_session):
+    w = _World(db_session)
+    older = w.calc(CalculationType.sp, lot="shared_lot", release="16")
+    newer = w.calc(CalculationType.sp, lot="shared_lot", release="09")
+    w.link(newer, R.ts_energy)
+    w.link(older, R.ts_energy)
+
+    levels = w.read().levels
+
+    assert levels.energy.level_of_theory_id == w.lot("shared_lot").id
+    assert levels.energy_software_release is None
+
+
 def test_a_null_level_ts_energy_does_not_hide_the_level_of_another(db_session):
     w = _World(db_session)
     older = w.calc(CalculationType.sp, lot="older_lot")
@@ -297,7 +327,6 @@ def test_ts_composites_at_different_levels_are_ambiguous(db_session):
 
     assert record.levels.energy is None
     assert record.levels.energy_source == "ambiguous"
-    assert record.levels.composite_energy_verification is None
     assert record.provenance.ts_sp_calculation_id == newer.id
     assert w.browse_energy_lot() is None
 

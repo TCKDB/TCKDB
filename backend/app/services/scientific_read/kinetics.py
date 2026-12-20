@@ -2180,7 +2180,12 @@ def _build_kinetics_levels(
         "sps": [e for e in energies if not _is_composite(e[0])],
         "composites": [e for e in energies if _is_composite(e[0])],
     }
-    derived = derive_levels(**{role: [info for _, info in linked] for role, linked in roles.items()})
+    derived = derive_levels(
+        opts=[info for _, info in roles["opts"]],
+        freqs=[info for _, info in roles["freqs"]],
+        sps=[info for _, info in roles["sps"]],
+        composites=[info for _, info in roles["composites"]],
+    )
 
     suppliers = level_suppliers(derived, **roles)
     energy_source, energy_suppliers = suppliers["energy"]
