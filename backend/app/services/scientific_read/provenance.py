@@ -79,6 +79,7 @@ from app.schemas.reads.scientific_provenance import (
     TransitionStateInFull,
 )
 from app.services.conformer_basin_store import constrained_only_group_ids
+from app.services.reaction_family_derivation import derive_for_entries
 from app.services.scientific_read import levels_of_theory
 from app.services.scientific_read.calculations import (
     _TRUST_EAGER_LOADS as _CALCULATION_TRUST_EAGER_LOADS,
@@ -252,6 +253,7 @@ def get_reaction_full(
         ),
         review=entry_badge,
         atom_maps=atom_map_badges,
+        family_derivation=derive_for_entries(session, [entry.id], with_evidence=True)[entry.id],
     )
 
     # Build each requested sub-section.

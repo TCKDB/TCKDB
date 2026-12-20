@@ -3498,6 +3498,15 @@
         "title": "AtomMapSource",
         "type": "string"
       },
+      "AtomMapUse": {
+        "enum": [
+          "used",
+          "incomplete",
+          "geometry_unreadable"
+        ],
+        "title": "AtomMapUse",
+        "type": "string"
+      },
       "AtomParamApplication": {
         "description": "How a scheme's ``atom_params`` values enter the corrected energy.\n\nDeclared per scheme, because every atom parameter of one scheme is\napplied the same way. ``NULL`` on a scheme means the producer did not\nsay; it is never inferred from ``kind``.\n\n* ``subtracted`` -- the per-element value is multiplied by the atom\n  count and subtracted from the energy. Arkane's ``atom_energy`` tables\n  are applied like this (the level's own atomic energies are removed so\n  energies are referenced to a level-independent basis), and so are its\n  ``atom_thermal`` tables.\n* ``added`` -- the per-element value is multiplied by the atom count\n  and added. Arkane's ``atom_hf`` tables are applied like this. Arkane\n  applies ``+ count * (atom_hf - atom_thermal)`` per atom, so\n  ``atom_hf`` is ``added`` and ``atom_thermal`` is ``subtracted``.",
         "enum": [
@@ -19813,6 +19822,20 @@
         "title": "DeclarationSource",
         "type": "object"
       },
+      "DeclaredFamilyCheck": {
+        "description": "How the depositor's declared family compares with the derived ones.",
+        "enum": [
+          "fits",
+          "not_derived",
+          "not_checked",
+          "inconclusive",
+          "no_declared_family",
+          "declared_outside_vocabulary",
+          "structures_unavailable"
+        ],
+        "title": "DeclaredFamilyCheck",
+        "type": "string"
+      },
       "DeclineRequest": {
         "additionalProperties": false,
         "properties": {
@@ -20020,6 +20043,66 @@
           "direction"
         ],
         "title": "DepositedAtRule",
+        "type": "object"
+      },
+      "DerivedAtomMapUse": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/AtomMapUse"
+          },
+          "transition_state_entry_ref": {
+            "title": "Transition State Entry Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transition_state_entry_ref",
+          "status"
+        ],
+        "title": "DerivedAtomMapUse",
+        "type": "object"
+      },
+      "DerivedReactionFamily": {
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/ReactionFamilyDirection"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "route": {
+            "$ref": "#/components/schemas/ReactionFamilyRoute"
+          },
+          "transition_state_entry_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition State Entry Ref"
+          }
+        },
+        "required": [
+          "family",
+          "route",
+          "direction"
+        ],
+        "title": "DerivedReactionFamily",
         "type": "object"
       },
       "DerivedSinglePointEnergy": {
@@ -27363,6 +27446,31 @@
           "counterpoise"
         ],
         "title": "IncludedCorrection",
+        "type": "string"
+      },
+      "InconclusiveFamily": {
+        "properties": {
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/InconclusiveReason"
+          }
+        },
+        "required": [
+          "family",
+          "reason"
+        ],
+        "title": "InconclusiveFamily",
+        "type": "object"
+      },
+      "InconclusiveReason": {
+        "enum": [
+          "enumeration_limit",
+          "benzene_bond_change"
+        ],
+        "title": "InconclusiveReason",
         "type": "string"
       },
       "IntegrityRequestEcho": {
@@ -50451,6 +50559,16 @@
             ],
             "title": "Family"
           },
+          "family_derivation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyDerivation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "integer",
@@ -50481,6 +50599,152 @@
           "review"
         ],
         "title": "ReactionEntrySummary",
+        "type": "object"
+      },
+      "ReactionFamilyDataSource": {
+        "description": "The family definitions the derivation read.",
+        "properties": {
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "release": {
+            "title": "Release",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "release",
+          "commit"
+        ],
+        "title": "ReactionFamilyDataSource",
+        "type": "object"
+      },
+      "ReactionFamilyDerivation": {
+        "properties": {
+          "atom_maps": {
+            "items": {
+              "$ref": "#/components/schemas/DerivedAtomMapUse"
+            },
+            "title": "Atom Maps",
+            "type": "array"
+          },
+          "checked_families": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Checked Families",
+            "type": "array"
+          },
+          "declared_family_check": {
+            "$ref": "#/components/schemas/DeclaredFamilyCheck"
+          },
+          "family_data": {
+            "$ref": "#/components/schemas/ReactionFamilyDataSource"
+          },
+          "inconclusive_families": {
+            "items": {
+              "$ref": "#/components/schemas/InconclusiveFamily"
+            },
+            "title": "Inconclusive Families",
+            "type": "array"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/DerivedReactionFamily"
+            },
+            "title": "Matches",
+            "type": "array"
+          },
+          "method_version": {
+            "title": "Method Version",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReactionFamilyDerivationStatus"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ReactionFamilyWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "family_data",
+          "method_version",
+          "declared_family_check"
+        ],
+        "title": "ReactionFamilyDerivation",
+        "type": "object"
+      },
+      "ReactionFamilyDerivationStatus": {
+        "enum": [
+          "derived",
+          "structures_missing",
+          "structures_unreadable"
+        ],
+        "title": "ReactionFamilyDerivationStatus",
+        "type": "string"
+      },
+      "ReactionFamilyDirection": {
+        "description": "Which way the reaction is written relative to the family: reactants to products, or products to reactants.",
+        "enum": [
+          "as_written",
+          "reverse"
+        ],
+        "title": "ReactionFamilyDirection",
+        "type": "string"
+      },
+      "ReactionFamilyRoute": {
+        "description": "How a family was found.",
+        "enum": [
+          "atom_map",
+          "product_match"
+        ],
+        "title": "ReactionFamilyRoute",
+        "type": "string"
+      },
+      "ReactionFamilyWarning": {
+        "description": "A finding in TCKDB's words, built from ``code`` and ``context``.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "context": {
+            "additionalProperties": true,
+            "title": "Context",
+            "type": "object"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ReactionFamilyWarning",
         "type": "object"
       },
       "ReactionFullCalculationArtifacts": {
@@ -51413,6 +51677,16 @@
               }
             ],
             "title": "Family"
+          },
+          "family_derivation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyDerivation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "products": {
             "items": {
@@ -53803,6 +54077,16 @@
               }
             ],
             "title": "Family"
+          },
+          "family_derivation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyDerivation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "products": {
             "items": {

@@ -41,6 +41,7 @@ from app.schemas.reads.scientific_common import (
     reference_item_model,
 )
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
+from app.schemas.reads.scientific_reaction_family import ReactionFamilyDerivation
 
 PublicRef = Annotated[str, StringConstraints(max_length=_MAX_PUBLIC_REF_LENGTH)]
 
@@ -335,6 +336,9 @@ class ReactionScientificRecord(BaseModel):
     reactants: list[ReactionParticipantSummary]
     products: list[ReactionParticipantSummary]
     availability: ReactionAvailability
+    #: The families the server derives for this entry, beside the declared ``family``; without the evidence the
+    #: entry read carries.
+    family_derivation: ReactionFamilyDerivation | None = None
 
 
 class RequestEcho(ProfiledRequestEcho):

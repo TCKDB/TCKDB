@@ -346,7 +346,7 @@ def test_atom_map_expansion_is_capped_like_every_other_section(
     assert len(body["atom_map"][0]["pairs"]) == 10
 
 
-def test_the_badge_counts_pairs_without_reading_them(client):
+def test_the_badge_counts_pairs_without_reading_them(client, monkeypatch):
     """The unconditional badge must not cost a row per atom per leg.
 
     ``atom_maps`` is on every ``/full`` response whether or not anyone asked
@@ -365,6 +365,14 @@ def test_the_badge_counts_pairs_without_reading_them(client):
 
     result = _upload(client, _map())
     statements: list[str] = []
+
+    # The family derivation reads the pairs to use the map (its own test counts that read); it is switched off here so
+    # the statements below are the badge's alone.
+    from collections import defaultdict
+
+    monkeypatch.setattr(
+        "app.services.scientific_read.provenance.derive_for_entries", lambda *a, **k: defaultdict(lambda: None)
+    )
 
     def _record(conn, cursor, statement, parameters, context, executemany):
         statements.append(statement)
