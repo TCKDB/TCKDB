@@ -6,21 +6,37 @@
 # is the name the frontend's nginx proxies /mcp to. No port is published: the
 # frontend is the only caller, which is why TCKDB_MCP_TRUSTED_PROXIES is "*".
 #
-# Usage:
+# USAGE
 #   tckdb_mcp_deploy.sh sha-<40-char-commit>
 #   tckdb_mcp_deploy.sh --check
+#   tckdb_mcp_deploy.sh -h | --help
 #
 # Site settings (TRUSTED_PROXY_HEADER, TCKDB_PUBLIC_BASE_URL,
 # TCKDB_MCP_ALLOWED_ORIGINS, ...) come from an optional env file:
-# TCKDB_MCP_ENV_FILE, else <repo checkout>/.env.mcp when it exists. The service
-# holds no key, so the file must not set TCKDB_API_KEY. Its contents are never
-# printed.
+# TCKDB_MCP_ENV_FILE, else <repository root>/.env.mcp when it exists. The
+# service holds no key, so the file must not set TCKDB_API_KEY. Its contents
+# are never printed.
 #
 # After the swap the script checks /healthz inside the container, then calls
 # the tckdb_health tool through the frontend (TCKDB_MCP_CHECK_URL, default
 # http://127.0.0.1:8011/mcp; set it empty to skip), which also proves the
 # nginx route and the API behind it. A failed check restores the previous
 # container.
+#
+# ENVIRONMENT
+#   TCKDB_MCP_IMAGE_REPO       image repository, default laxzal/tckdb-mcp
+#   TCKDB_MCP_CONTAINER        container name, default tckdb-mcp
+#   TCKDB_API_CONTAINER        the API container, default tckdb-api
+#   TCKDB_MCP_NETWORK          the API's Docker network, default tckdbv2_default
+#   TCKDB_MCP_CHECK_URL        MCP endpoint probed after the swap; empty skips it
+#   TCKDB_MCP_LOCK_FILE        lock file, default /tmp/tckdb-mcp-deploy.lock
+#   TCKDB_MCP_HEALTH_ATTEMPTS  health attempts, one per second, default 30
+#   TCKDB_MCP_ENV_FILE         env file for the container, default <repository root>/.env.mcp
+#
+# EXIT CODES
+#   0  deployed (or --check, --help)
+#   1  refused, or failed and rolled back
+#   2  failed and the previous container could not be restored
 set -euo pipefail
 
 IMAGE_REPO="${TCKDB_MCP_IMAGE_REPO:-laxzal/tckdb-mcp}"
@@ -31,7 +47,7 @@ NETWORK="${TCKDB_MCP_NETWORK:-tckdbv2_default}"
 CHECK_URL="${TCKDB_MCP_CHECK_URL-http://127.0.0.1:8011/mcp}"
 LOCK_FILE="${TCKDB_MCP_LOCK_FILE:-/tmp/tckdb-mcp-deploy.lock}"
 HEALTH_ATTEMPTS="${TCKDB_MCP_HEALTH_ATTEMPTS:-30}"
-REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/../../../.." && pwd -P)"
+REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/../.." && pwd -P)"
 ENV_FILE="${TCKDB_MCP_ENV_FILE:-}"
 if [[ -z "$ENV_FILE" && -f "$REPO_ROOT/.env.mcp" ]]; then
     ENV_FILE="$REPO_ROOT/.env.mcp"
@@ -41,6 +57,11 @@ PREVIOUS_CONTAINER=""
 INCUMBENT_ID=""
 
 die() { echo "error: $*" >&2; exit 1; }
+usage() { sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; }
+
+for arg in "$@"; do
+    case "$arg" in -h|--help) usage; exit 0 ;; esac
+done
 
 [[ "$HEALTH_ATTEMPTS" =~ ^[1-9][0-9]{0,2}$ ]] || die "TCKDB_MCP_HEALTH_ATTEMPTS must be an integer 1-999"
 command -v jq >/dev/null 2>&1 || die "jq is required"
