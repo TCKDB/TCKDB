@@ -480,13 +480,13 @@ def test_status_derives_its_url_like_the_upgrade_script(rig: Rig, bind: str, por
 def test_status_reads_the_bind_and_port_from_the_env_file(rig: Rig):
     rig.env_file.write_text("TCKDB_WEB_BIND=10.0.0.5\nTCKDB_WEB_PORT=9100\n")
     assert rig.run("status").returncode == 0
-    assert [c for c in rig.calls() if c.startswith("curl ")][0].endswith("http://10.0.0.5:9100/api/v1/status")
+    assert next(c for c in rig.calls() if c.startswith("curl ")).endswith("http://10.0.0.5:9100/api/v1/status")
 
 
 def test_an_exported_bind_beats_the_env_file(rig: Rig):
     rig.env_file.write_text("TCKDB_WEB_BIND=10.0.0.5\nTCKDB_WEB_PORT=9100\n")
     assert rig.run("status", TCKDB_WEB_BIND="127.0.0.1", TCKDB_WEB_PORT="8011").returncode == 0
-    assert [c for c in rig.calls() if c.startswith("curl ")][0].endswith("http://127.0.0.1:8011/api/v1/status")
+    assert next(c for c in rig.calls() if c.startswith("curl ")).endswith("http://127.0.0.1:8011/api/v1/status")
 
 
 def test_status_url_override(rig: Rig):
