@@ -64,7 +64,7 @@ def test_a_deposit_keeps_the_derived_families_with_the_version_they_were_compute
     assert header.family_data_commit == manifest()["release_commit"]
     assert header.family_data_release == manifest()["release_tag"]
     assert header.inputs_digest == inputs_digests(db_session, [entry_id])[entry_id]
-    assert len(header.checked_families) == 12 and header.inconclusive_families == []
+    assert len(header.checked_families) == 85 and header.inconclusive_families == []
     assert _rows(db_session, entry_id) == [("H_Abstraction", "product_match", "as_written", None)]
     assert stored_copies(db_session, [entry_id])[entry_id].state is StoredCopyState.current
 

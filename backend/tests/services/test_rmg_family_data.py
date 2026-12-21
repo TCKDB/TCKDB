@@ -123,7 +123,7 @@ def test_every_implemented_family_has_every_forbidden_group_compiled() -> None:
         assert not isinstance(prepared, str), (name, prepared)
         assert len(prepared.forbidden) == len(load_family(name).forbidden), name
         total += len(prepared.forbidden)
-    assert total == 152
+    assert total == 344
 
 
 def test_a_family_with_an_unsupported_forbidden_group_is_not_checked_rather_than_half_applied(monkeypatch) -> None:

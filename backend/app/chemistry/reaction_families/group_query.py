@@ -3,12 +3,16 @@
 RDKit finds the embeddings of the group's element-and-connectivity skeleton (``uniquify`` off, with a count cap, so a
 truncated enumeration is detected rather than silent). Each embedding is then checked in Python against the rest of
 the group: atom types, radical and lone-pair counts, charge, ring membership and the allowed bond orders.
+
+A group of several unconnected pieces is matched piece by piece and the embeddings combined where they share no atom.
+The cap then bounds each piece: one query over both pieces would grow as the square of the molecule's size.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import product
 
 from rdkit import Chem, rdBase
 
@@ -33,12 +37,15 @@ class CompiledGroup:
     group: Group
     query: Chem.Mol
     atom_order: tuple[int, ...]  # group atom index for each query atom position
+    pieces: tuple[CompiledGroup, ...] = ()  # the connected pieces, when there is more than one
 
     def embeddings(self, structure: Structure, cap: int) -> tuple[list[Embedding], bool]:
         """The embeddings of the group in the structure, in a stable order, and whether the cap cut the list short.
 
-        ``cap`` bounds the skeleton matches RDKit returns, so the bound is on enumeration work.
+        ``cap`` bounds the skeleton matches RDKit returns for each connected piece, so the bound is on enumeration work.
         """
+        if self.pieces:
+            return self._combined(structure, cap)
         with rdBase.BlockLogs():
             raw = structure.mol.GetSubstructMatches(
                 self.query, uniquify=False, maxMatches=cap + 1, useChirality=False
@@ -50,6 +57,17 @@ class CompiledGroup:
             if self._accepts(structure, mapping):
                 found.append(mapping)
         return found, truncated
+
+    def _combined(self, structure: Structure, cap: int) -> tuple[list[Embedding], bool]:
+        per_piece = [piece.embeddings(structure, cap) for piece in self.pieces]
+        found: list[Embedding] = []
+        for choice in product(*(embeddings for embeddings, _ in per_piece)):
+            mapping: Embedding = {}
+            for embedding in choice:
+                mapping |= embedding
+            if len(set(mapping.values())) == len(mapping):
+                found.append(mapping)
+        return found, any(truncated for _, truncated in per_piece)
 
     def _accepts(self, structure: Structure, mapping: Embedding) -> bool:
         for atom in self.group.atoms:
@@ -132,4 +150,6 @@ def compile_group(group: Group) -> CompiledGroup:
     query = rw.GetMol()
     query.UpdatePropertyCache(strict=False)
     Chem.FastFindRings(query)
-    return CompiledGroup(group=group, query=query, atom_order=tuple(atom_order))
+    components = group.components()
+    pieces = tuple(compile_group(piece) for piece in components) if len(components) > 1 else ()
+    return CompiledGroup(group=group, query=query, atom_order=tuple(atom_order), pieces=pieces)

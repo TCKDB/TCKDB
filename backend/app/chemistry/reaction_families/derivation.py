@@ -16,6 +16,7 @@ never as a non-match.
 from __future__ import annotations
 
 import itertools
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache
@@ -50,6 +51,7 @@ from app.chemistry.reaction_families.rmg_groups import (
     FamilyDataError,
     Group,
     RecipeAction,
+    derivable_family_names,
     family_data_version,
     family_names,
     load_family,
@@ -68,24 +70,12 @@ __all__ = [
     "family_data_version",
 ]
 
-#: Families this derivation applies. Every other family of the data set is reported as not checked.
-IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = (
-    "1,2_Insertion_carbene",
-    "Birad_R_Recombination",
-    "CO_Disproportionation",
-    "Disproportionation",
-    "H_Abstraction",
-    "HO2_Elimination_from_PeroxyRadical",
-    "Intra_R_Add_Endocyclic",
-    "Intra_R_Add_Exocyclic",
-    "R_Addition_MultipleBond",
-    "R_Recombination",
-    "intra_H_migration",
-    "intra_OH_migration",
-)
+#: Families this derivation applies: every family of the data set but those excluded by name
+#: (:data:`~app.chemistry.reaction_families.rmg_groups.EXCLUDED_FAMILY_PREFIXES`), which are reported as not checked.
+IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = derivable_family_names()
 
 #: Changes whenever the matching or recipe application can give a different answer for the same inputs.
-METHOD_VERSION: Final = "5"
+METHOD_VERSION: Final = "6"
 
 ENUMERATION_LIMIT: Final = "enumeration_limit"
 AS_WRITTEN: Final = "as_written"
@@ -138,16 +128,30 @@ class _Prepared:
 
 
 #: Families that are their own reverse; RMG labels a product of one the way the reverse reaction's reactant is labelled,
-#: so that it can be compared with the forbidden groups, which are written for reactants.
-_RELABELLED_PRODUCTS: Final = frozenset({"H_Abstraction", "intra_H_migration"})
+#: so that it can be compared with the forbidden groups, which are written for reactants. Each entry lists the pairs of
+#: labels RMG exchanges (``apply_recipe`` in ``rmgpy/data/kinetics/family.py``). intra_H_migration is relabelled too,
+#: by a rule that depends on the length of its chain. A family's ``reverseMap`` changes no atom label in RMG and is not
+#: applied here.
+_PRODUCT_SWAPS: Final[Mapping[str, tuple[tuple[str, str], ...]]] = {
+    "1,2_XY_interchange": (("*1", "*4"),),
+    "1,2_shiftC": (("*2", "*3"),),
+    "6_membered_central_C-C_shift": (("*1", "*3"), ("*4", "*6")),
+    "Br_Abstraction": (("*1", "*3"),),
+    "Cl_Abstraction": (("*1", "*3"),),
+    "F_Abstraction": (("*1", "*3"),),
+    "H_Abstraction": (("*1", "*3"),),
+    "Intra_R_Add_Exo_scission": (("*1", "*3"),),
+    "Intra_ene_reaction": (("*1", "*2"), ("*3", "*5")),
+    "intra_halogen_migration": (),  # only a reverseMap: the labels stay
+    "intra_substitutionS_isomerization": (("*2", "*3"),),
+}
 
 
 def product_labels(family: str, labels: Mapping[int, str]) -> dict[int, str]:
     """The labels a product of a family that is its own reverse carries, as RMG relabels them."""
-    swap: dict[str, str] = {}
-    if family == "H_Abstraction":
-        swap = {"*1": "*3", "*3": "*1"}
-    elif family == "intra_H_migration":
+    pairs = _PRODUCT_SWAPS.get(family, ())
+    swap = {a: b for first, second in pairs for a, b in ((first, second), (second, first))}
+    if family == "intra_H_migration":
         swap = {"*1": "*2", "*2": "*1"}
         highest = len(set(labels.values()))
         if highest > 4:
@@ -195,7 +199,7 @@ def prepare_family(name: str) -> _Prepared | str:
             forbidden.append(_compiled(parse_adjacency_list(text)))
         except (FamilyDataError, UnsupportedGroup) as error:
             return f"unsupported_group:forbidden {label}: {error}"
-    if forbidden and family.own_reverse and name not in _RELABELLED_PRODUCTS:
+    if forbidden and family.own_reverse and name not in _PRODUCT_SWAPS and name != "intra_H_migration":
         return "product_labels_not_defined"
     return _Prepared(
         name,
@@ -290,9 +294,30 @@ def _forbidden_verdict(
     return ENUMERATION_LIMIT if limited else None
 
 
+def _radical_change(recipe: Sequence[RecipeAction], groups: Sequence[Group]) -> int:
+    """The unpaired electrons the recipe adds: each radical action applies to every atom the templates give its label."""
+    carriers = Counter(atom.label for group in groups for atom in group.atoms if atom.label)
+    signs = {"GAIN_RADICAL": 1, "LOSE_RADICAL": -1}
+    return sum(signs[a.kind] * a.amount * carriers[a.first] for a in recipe if a.kind in signs)
+
+
+def _can_build(prepared: _Prepared, variant: _Variant, source: Sequence[Structure], target: Sequence[Structure]) -> bool:
+    """Whether the recipe at this variant could give the target side at all.
+
+    Both acceptance checks need one built molecule per target molecule, ``product_num`` of them, with the same unpaired
+    electrons in total, so a variant that fails here has no match to lose. It is only spared the search, and cannot
+    then be left inconclusive by it.
+    """
+    if len(target) != prepared.product_num:
+        return False
+    unpaired = sum(sum(s.radicals) for s in source) + _radical_change(prepared.recipe, variant.groups)
+    return unpaired == sum(sum(s.radicals) for s in target)
+
+
 def _try_family(
     prepared: _Prepared,
     source: Sequence[Structure],
+    target: Sequence[Structure],
     accept: _Accept,
     limits: Limits,
     cache: _EmbeddingCache,
@@ -309,6 +334,8 @@ def _try_family(
     candidates = 0
     count = len(source)
     for variant in prepared.variants:
+        if not _can_build(prepared, variant, source, target):
+            continue
         for order in itertools.permutations(range(count)):
             found: list[list[dict[int, int]]] = [[] for _ in range(count)]  # by source position
             for slot, position in enumerate(order):
@@ -431,8 +458,8 @@ def _run_families(
         matched = False
         reasons: list[str] = []
         for direction in [AS_WRITTEN] + ([REVERSE] if prepared.reversible else []):
-            source = sources[direction][0]
-            outcome = _try_family(prepared, source, accepts(direction), limits, cache)
+            source, target = sources[direction]
+            outcome = _try_family(prepared, source, target, accepts(direction), limits, cache)
             if isinstance(outcome, tuple):
                 shown = AS_WRITTEN if (direction == REVERSE and prepared.own_reverse) else direction
                 record(result, name, direction, shown, source, outcome)

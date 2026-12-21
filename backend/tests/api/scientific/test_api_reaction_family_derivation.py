@@ -102,11 +102,18 @@ def test_a_family_the_depositor_typed_is_not_compared(client) -> None:
 
 
 def test_a_declared_family_the_derivation_does_not_apply_reads_not_checked(client) -> None:
-    entry_id = _deposit(client, *ABSTRACTION, reaction_family="Retroene")
+    entry_id = _deposit(client, *ABSTRACTION, reaction_family="Cation_R_Recombination")
     derivation = _full(client, entry_id)["family_derivation"]
     assert derivation["declared_family_check"] == "not_checked"
     assert derivation["warnings"] == []
-    assert "Retroene" not in derivation["checked_families"]
+    assert "Cation_R_Recombination" not in derivation["checked_families"]
+
+
+def test_a_declared_family_the_reaction_does_not_fit_reads_not_derived(client) -> None:
+    entry_id = _deposit(client, *ABSTRACTION, reaction_family="Retroene")
+    derivation = _full(client, entry_id)["family_derivation"]
+    assert derivation["declared_family_check"] == "not_derived"
+    assert "Retroene" in derivation["checked_families"]
 
 
 def test_unreadable_structures_are_stated(client) -> None:
