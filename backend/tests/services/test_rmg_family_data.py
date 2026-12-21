@@ -89,3 +89,54 @@ def test_every_implemented_family_can_be_applied() -> None:
     for name in IMPLEMENTED_FAMILIES:
         prepared = prepare_family(name)
         assert not isinstance(prepared, str), (name, prepared)
+
+
+FORBIDDEN_SOURCE = '''
+template(reactants=["A"], products=["A"], ownReverse=False)
+recipe(actions=[])
+entry(index=1, label="A", group="1 *1 R u0", kinetics=None)
+forbidden(label="bad", group="""
+1 *1 R!H u0 {2,[S,D,T]} [3,[S,D,T]}
+""", shortDesc="", longDesc="")
+forbidden(label="fine", group="""
+1 *1 Cs u0
+""")
+'''
+
+
+def test_forbidden_groups_are_read_as_text_and_not_parsed_with_the_family() -> None:
+    family = parse_family("Toy", FORBIDDEN_SOURCE)
+    assert [label for label, _ in family.forbidden] == ["bad", "fine"]
+    assert "[3,[S,D,T]}" in family.forbidden[0][1]  # an unreadable group does not stop the family loading
+
+
+def test_a_non_literal_forbidden_argument_is_refused_not_evaluated() -> None:
+    source = FORBIDDEN_SOURCE + 'forbidden(label="x", group=__import__("os").getcwd())\n'
+    with pytest.raises(FamilyDataError):
+        parse_family("Hostile", source)
+
+
+def test_every_implemented_family_has_every_forbidden_group_compiled() -> None:
+    total = 0
+    for name in IMPLEMENTED_FAMILIES:
+        prepared = prepare_family(name)
+        assert not isinstance(prepared, str), (name, prepared)
+        assert len(prepared.forbidden) == len(load_family(name).forbidden), name
+        total += len(prepared.forbidden)
+    assert total == 152
+
+
+def test_a_family_with_an_unsupported_forbidden_group_is_not_checked_rather_than_half_applied(monkeypatch) -> None:
+    from dataclasses import replace
+
+    from app.chemistry.reaction_families import derivation
+
+    family = load_family("H_Abstraction")
+    monkeypatch.setattr(derivation, "load_family", lambda name: replace(family, forbidden=(("odd", "1 *1 Xx u0"),)))
+    derivation.prepare_family.cache_clear()
+    try:
+        reason = derivation.prepare_family("H_Abstraction")
+        assert isinstance(reason, str) and reason.startswith("unsupported_group:")
+    finally:
+        monkeypatch.undo()
+        derivation.prepare_family.cache_clear()

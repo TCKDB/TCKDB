@@ -5,6 +5,10 @@ reactant templates match the reactant side is enumerated, the family recipe is a
 when the products it builds are the molecules on the other side of the reaction. No atom map is needed. The matching
 also assigns every reactant atom a product atom, which is returned as evidence for the match and never as a map.
 
+A candidate is dropped when a forbidden group of the family applies to a reactant or to a product it builds, the way
+RMG drops it: a forbidden group applies to a molecule only when its labels are exactly the labels the molecule's atoms
+carry from the template.
+
 Every enumeration is bounded by a count; a family cut short by a bound and with no match is reported as inconclusive,
 never as a non-match.
 """
@@ -19,7 +23,13 @@ from typing import Final
 
 from rdkit import Chem, rdBase
 
-from app.chemistry.reaction_families.group_query import CompiledGroup, UnsupportedGroup, compile_group
+from app.chemistry.reaction_families.group_query import (
+    CompiledGroup,
+    UnsupportedGroup,
+    compile_group,
+    group_labels,
+    matches_with_labels,
+)
 from app.chemistry.reaction_families.recipe import (
     FragmentKey,
     RecipeInvalid,
@@ -30,8 +40,10 @@ from app.chemistry.reaction_families.recipe import (
     formula_signature,
     fragment_key,
     fragment_mol,
+    fragment_structure,
     fragments,
     graph_of,
+    keys_match,
 )
 from app.chemistry.reaction_families.rmg_groups import (
     FamilyDataError,
@@ -40,6 +52,7 @@ from app.chemistry.reaction_families.rmg_groups import (
     family_data_version,
     family_names,
     load_family,
+    parse_adjacency_list,
 )
 from app.chemistry.reaction_families.structures import Structure
 
@@ -71,8 +84,9 @@ IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = (
 )
 
 #: Changes whenever the matching or recipe application can give a different answer for the same inputs.
-METHOD_VERSION: Final = "3"
+METHOD_VERSION: Final = "4"
 
+ENUMERATION_LIMIT: Final = "enumeration_limit"
 AS_WRITTEN: Final = "as_written"
 REVERSE: Final = "reverse"
 
@@ -119,6 +133,27 @@ class _Prepared:
     reversible: bool
     recipe: tuple[RecipeAction, ...]
     variants: tuple[_Variant, ...]
+    forbidden: tuple[CompiledGroup, ...] = ()
+
+
+#: Families that are their own reverse; RMG labels a product of one the way the reverse reaction's reactant is labelled,
+#: so that it can be compared with the forbidden groups, which are written for reactants.
+_RELABELLED_PRODUCTS: Final = frozenset({"H_Abstraction", "intra_H_migration"})
+
+
+def product_labels(family: str, labels: Mapping[int, str]) -> dict[int, str]:
+    """The labels a product of a family that is its own reverse carries, as RMG relabels them."""
+    swap: dict[str, str] = {}
+    if family == "H_Abstraction":
+        swap = {"*1": "*3", "*3": "*1"}
+    elif family == "intra_H_migration":
+        swap = {"*1": "*2", "*2": "*1"}
+        highest = len(set(labels.values()))
+        if highest > 4:
+            swap |= {"*4": "*5", "*5": "*4"}
+        if highest > 6:
+            swap |= {f"*{i}": f"*{6 + highest - i}" for i in range(6, highest + 1)}
+    return {atom: swap.get(label, label) for atom, label in labels.items()}
 
 
 @cache
@@ -151,8 +186,25 @@ def prepare_family(name: str) -> _Prepared | str:
             return "template_shape_not_supported"
     except UnsupportedGroup as error:
         return f"unsupported_group:{error}"
+    forbidden: list[CompiledGroup] = []
+    for label, text in family.forbidden:
+        try:
+            if text.startswith("OR{"):
+                raise UnsupportedGroup("a union of groups")
+            forbidden.append(_compiled(parse_adjacency_list(text)))
+        except (FamilyDataError, UnsupportedGroup) as error:
+            return f"unsupported_group:forbidden {label}: {error}"
+    if forbidden and family.own_reverse and name not in _RELABELLED_PRODUCTS:
+        return "product_labels_not_defined"
     return _Prepared(
-        name, reactant_num, product_num, family.own_reverse, family.reversible, family.recipe, tuple(variants)
+        name,
+        reactant_num,
+        product_num,
+        family.own_reverse,
+        family.reversible,
+        family.recipe,
+        tuple(variants),
+        tuple(forbidden),
     )
 
 
@@ -168,6 +220,73 @@ def _canonical_smiles(structure: Structure) -> str:
 
 _Accept = Callable[[WorkGraph, list[list[int]]], bool]
 _EmbeddingCache = dict[tuple[int, int], tuple[list[dict[int, int]], bool]]
+
+
+FORBIDDEN: Final = "forbidden"
+
+
+def _forbids(
+    prepared: _Prepared,
+    structure: Structure,
+    labels: Mapping[int, str],
+    limits: Limits,
+    cache: _EmbeddingCache | None,
+) -> str | None:
+    """``forbidden`` when a forbidden group applies to the labelled structure, the limit token when a bound hid a
+    possible match, else ``None``. ``cache`` may only hold structures that outlive the call."""
+    wanted = frozenset(labels.values())
+    limited = False
+    for compiled in prepared.forbidden:
+        if group_labels(compiled.group) != wanted:
+            continue
+        key = (id(compiled), id(structure))
+        if cache is not None and key in cache:
+            embeddings, truncated = cache[key]
+        else:
+            embeddings, truncated = compiled.embeddings(structure, limits.max_embeddings)
+            if cache is not None:
+                cache[key] = (embeddings, truncated)
+        if matches_with_labels(compiled.group, embeddings, labels):
+            return FORBIDDEN
+        limited = limited or truncated
+    return ENUMERATION_LIMIT if limited else None
+
+
+def _forbidden_verdict(
+    prepared: _Prepared,
+    source: Sequence[Structure],
+    groups: Sequence[Group],
+    chosen: Sequence[Mapping[int, int]],
+    result: WorkGraph,
+    parts: Sequence[Sequence[int]],
+    limits: Limits,
+    cache: _EmbeddingCache,
+) -> str | None:
+    """Whether a forbidden group of the family rules out the built reaction: ``forbidden``, a limit token, or ``None``."""
+    if not prepared.forbidden:
+        return None
+    limited = False
+    for structure, group, embedding in zip(source, groups, chosen, strict=True):
+        labels = {embedding[atom.index]: atom.label for atom in group.atoms if atom.label}
+        verdict = _forbids(prepared, structure, labels, limits, cache)
+        if verdict == FORBIDDEN:
+            return FORBIDDEN
+        limited = limited or verdict is not None
+    for part in parts:
+        local = {atom: position for position, atom in enumerate(part)}
+        labels = {local[atom]: label for label, atoms in result.labels.items() for atom in atoms if atom in local}
+        built = fragment_structure(result, part)
+        if built is None:
+            # No forbidden group was matched: a product that cannot be built is not checked, never a non-match.
+            limited = True
+            continue
+        if prepared.own_reverse:
+            labels = product_labels(prepared.name, labels)
+        verdict = _forbids(prepared, built, labels, limits, None)
+        if verdict == FORBIDDEN:
+            return FORBIDDEN
+        limited = limited or verdict is not None
+    return ENUMERATION_LIMIT if limited else None
 
 
 def _try_family(
@@ -199,7 +318,7 @@ def _try_family(
                     cache[cache_key] = compiled.embeddings(structure, limits.max_embeddings)
                 embeddings, truncated = cache[cache_key]
                 if truncated:
-                    limit_hit = "enumeration_limit"
+                    limit_hit = ENUMERATION_LIMIT
                 found[position] = embeddings
             if any(not e for e in found):
                 continue
@@ -207,7 +326,7 @@ def _try_family(
             for chosen in itertools.product(*found):
                 candidates += 1
                 if candidates > limits.max_candidates:
-                    return "enumeration_limit"
+                    return ENUMERATION_LIMIT
                 graph = combine(source, groups, chosen)
                 try:
                     result = apply_recipe(prepared.recipe, graph)
@@ -218,7 +337,11 @@ def _try_family(
                     continue
                 parts = fragments(result)
                 if len(parts) == prepared.product_num and accept(result, parts):
-                    return result, parts
+                    verdict = _forbidden_verdict(prepared, source, groups, chosen, result, parts, limits, cache)
+                    if verdict is None:
+                        return result, parts
+                    if verdict == ENUMERATION_LIMIT:
+                        limit_hit = ENUMERATION_LIMIT
     return limit_hit
 
 
@@ -264,7 +387,7 @@ def derive_by_product_match(
     keys = {d: [structure_graph_key(s) for s in other] for d, (_, other) in sources.items()}
     if any(None in k for k in keys.values()):
         return ProductMatchResult(not_checked=sorted(set(family_names()) - set(families)))
-    targets = {d: sorted(k for k in keys[d] if k is not None) for d in sources}
+    targets = {d: [k for k in keys[d] if k is not None] for d in sources}
     formulas = {d: sorted(formula_signature(graph_of(s), range(s.size)) for s in other) for d, (_, other) in sources.items()}
 
     def accepts(direction: str) -> _Accept:
@@ -274,7 +397,7 @@ def derive_by_product_match(
             if sorted(formula_signature(graph, p) for p in parts) != formulas[direction]:
                 return False
             built = [fragment_key(graph, p) for p in parts]
-            return None not in built and sorted(k for k in built if k is not None) == targets[direction]
+            return None not in built and keys_match([k for k in built if k is not None], targets[direction])
 
         return check
 

@@ -5,10 +5,11 @@ from __future__ import annotations
 import collections
 
 import pytest
+from rdkit import Chem
 
 from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES
 from app.chemistry.reaction_families.reaction import ParticipantInput, derive_reaction
-from tests.services._reaction_family_corpus import CorpusReaction, reactions
+from tests.services._reaction_family_corpus import CorpusReaction, _species_from_adjacency_list, reactions
 
 SAMPLE_PER_FAMILY = 20
 
@@ -129,3 +130,76 @@ def test_a_reaction_is_not_given_a_family_it_does_not_have(family, reactants, pr
     result = derive_reaction(_participants(left), _participants(right), with_evidence=False)
     assert family in {m.family for m in result.matches}
     assert "R_Recombination" not in {m.family for m in result.matches}
+
+
+def test_reactions_of_families_that_are_not_implemented_derive_no_implemented_family() -> None:
+    """Precision on the model's reactions of every other family: RMG's label is one this derivation cannot give."""
+    others = [r for r in reactions() if r.family not in IMPLEMENTED_FAMILIES]
+    assert {r.family for r in others} >= {"R_Addition_COm"}
+    wrong = [
+        (r.family, r.equation)
+        for r in others
+        if derive_reaction(_participants(r.reactants), _participants(r.products), with_evidence=False).matches
+    ]
+    assert not wrong, wrong
+
+
+CF2 = """1    F u0 p3 c0 {3,S}
+2    F u0 p3 c0 {3,S}
+3 *2 C u0 p1 c0 {1,S} {2,S}"""
+
+CH3 = """1 C u1 p0 c0 {2,S} {3,S} {4,S}
+2 H u0 p0 c0 {1,S}
+3 H u0 p0 c0 {1,S}
+4 H u0 p0 c0 {1,S}"""
+
+BENZENE = """1 C u0 p0 c0 {2,B} {6,B} {7,S}
+2 C u0 p0 c0 {1,B} {3,B} {8,S}
+3 C u0 p0 c0 {2,B} {4,B} {9,S}
+4 C u0 p0 c0 {3,B} {5,B} {10,S}
+5 C u0 p0 c0 {4,B} {6,B} {11,S}
+6 C u0 p0 c0 {1,B} {5,B} {12,S}
+7 H u0 p0 c0 {1,S}
+8 H u0 p0 c0 {2,S}
+9 H u0 p0 c0 {3,S}
+10 H u0 p0 c0 {4,S}
+11 H u0 p0 c0 {5,S}
+12 H u0 p0 c0 {6,S}"""
+
+
+def test_a_singlet_carbene_without_a_multiplicity_line_is_read_as_a_singlet() -> None:
+    assert _species_from_adjacency_list("CF2", CF2).multiplicity == 1
+    assert _species_from_adjacency_list("CF2", "multiplicity 3\n" + CF2).multiplicity == 3
+    assert _species_from_adjacency_list("CH3", CH3).multiplicity == 2
+
+
+def test_an_aromatic_adjacency_list_is_read() -> None:
+    benzene = _species_from_adjacency_list("benzene", BENZENE)
+    assert Chem.MolToSmiles(Chem.RemoveHs(Chem.MolFromSmiles(benzene.smiles))) == "c1ccccc1"
+    assert (benzene.charge, benzene.multiplicity) == (0, 1)
+
+
+NAPHTHALENE = """1     C u0 p0 c0 {2,B} {3,B} {4,B}
+2     C u0 p0 c0 {1,B} {5,B} {6,B}
+3     C u0 p0 c0 {1,B} {7,B} {11,S}
+4     C u0 p0 c0 {1,B} {9,B} {14,S}
+5     C u0 p0 c0 {2,B} {8,B} {15,S}
+6     C u0 p0 c0 {2,B} {10,B} {17,S}
+7     C u0 p0 c0 {3,B} {8,B} {12,S}
+8     C u0 p0 c0 {5,B} {7,B} {13,S}
+9     C u0 p0 c0 {4,B} {10,B} {16,S}
+10    C u0 p0 c0 {6,B} {9,B} {18,S}
+11    H u0 p0 c0 {3,S}
+12    H u0 p0 c0 {7,S}
+13    H u0 p0 c0 {8,S}
+14    H u0 p0 c0 {4,S}
+15    H u0 p0 c0 {5,S}
+16    H u0 p0 c0 {9,S}
+17    H u0 p0 c0 {6,S}
+18    H u0 p0 c0 {10,S}"""
+
+
+def test_a_fused_aromatic_adjacency_list_is_read() -> None:
+    species = _species_from_adjacency_list("naphthalene", NAPHTHALENE)
+    assert Chem.MolToSmiles(Chem.RemoveHs(Chem.MolFromSmiles(species.smiles))) == "c1ccc2ccccc2c1"
+    assert species.multiplicity == 1
