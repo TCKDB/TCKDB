@@ -23,11 +23,14 @@ Composition mirrors the calculations-search service:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import and_, exists, select
 from sqlalchemy.orm import Session
 
+from app.chemistry.reaction_family_display import reaction_family_display_name
 from app.db.models.calculation import (
     Calculation,
     CalculationGeometryValidation,
@@ -56,6 +59,7 @@ from app.schemas.reads.scientific_common import (
     SoftwareReleaseSummary,
     browse_order,
 )
+from app.schemas.reads.scientific_reaction_family import FamilyFilterReport, FamilyMatch
 from app.schemas.reads.scientific_transition_state import (
     ScientificTransitionStateEntryRecord,
 )
@@ -66,6 +70,7 @@ from app.schemas.reads.scientific_transition_state_search import (
     TransitionStatesBrowseRequest,
     TransitionStatesSearchRequest,
 )
+from app.services.reaction_family_storage import FamilyFilterClassification, classify_for_family_filter
 from app.services.scientific_read import levels_of_theory
 from app.services.scientific_read.calculation_provenance_filters import (
     apply_calculation_provenance_filter,
@@ -252,9 +257,18 @@ def search_transition_states(
     rows = session.execute(stmt).all()
     candidate_ids = [row.id for row in rows]
     created_at_by_id = {row.id: row.created_at for row in rows}
+    family_filter: _FamilyFilter | None = None
+    if request.family:
+        candidate_ids, family_filter = _FamilyFilter.narrow(session, request.family, candidate_ids)
 
     if not candidate_ids:
-        return _empty_response(request, includes, offset, limit)
+        return _empty_response(
+            request,
+            includes,
+            offset,
+            limit,
+            family_filter=family_filter.report([], []) if family_filter is not None else None,
+        )
 
     # --- review filter ------------------------------------------------------
     badges = fetch_review_badges(
@@ -278,8 +292,12 @@ def search_transition_states(
     visible_ids = [
         cid for cid in candidate_ids if badges[cid].status in visible
     ]
+    unconsidered: list[int] = []
+    if family_filter is not None:
+        visible_ids, unconsidered = family_filter.split_off_unconsidered(visible_ids)
+    family_report = family_filter.report(visible_ids, unconsidered) if family_filter is not None else None
     if not visible_ids:
-        return _empty_response(request, includes, offset, limit)
+        return _empty_response(request, includes, offset, limit, family_filter=family_report)
 
     visible_ids = paging.snapshot(visible_ids, id_of=lambda cid: cid)
     summary = review_summary(badges[cid] for cid in visible_ids)
@@ -296,7 +314,13 @@ def search_transition_states(
     total = page.total
     page_ids = page.items
 
-    records = _materialize_records(session, page_ids, badges, includes)
+    records = _materialize_records(
+        session,
+        page_ids,
+        badges,
+        includes,
+        family_match=family_filter.match_by_reaction_entry() if family_filter is not None else None,
+    )
 
     return ScientificTransitionStatesSearchResponse(
         request=RequestEcho(
@@ -306,6 +330,7 @@ def search_transition_states(
         ),
         review_summary=summary,
         records=records,
+        family_filter=family_report,
         pagination=build_pagination(
             offset=offset, limit=limit, returned=len(records), total=total, page=page
         ),
@@ -384,9 +409,18 @@ def browse_transition_states(
     rows = session.execute(stmt).all()
     candidate_ids = [row.id for row in rows]
     created_at_by_id = {row.id: row.created_at for row in rows}
+    family_filter: _FamilyFilter | None = None
+    if request.family:
+        candidate_ids, family_filter = _FamilyFilter.narrow(session, request.family, candidate_ids)
 
     if not candidate_ids:
-        return _empty_browse_response(request, includes, offset, limit)
+        return _empty_browse_response(
+            request,
+            includes,
+            offset,
+            limit,
+            family_filter=family_filter.report([], []) if family_filter is not None else None,
+        )
 
     # --- review filter ------------------------------------------------------
     badges = fetch_review_badges(
@@ -410,8 +444,12 @@ def browse_transition_states(
     visible_ids = [
         cid for cid in candidate_ids if badges[cid].status in visible
     ]
+    unconsidered: list[int] = []
+    if family_filter is not None:
+        visible_ids, unconsidered = family_filter.split_off_unconsidered(visible_ids)
+    family_report = family_filter.report(visible_ids, unconsidered) if family_filter is not None else None
     if not visible_ids:
-        return _empty_browse_response(request, includes, offset, limit)
+        return _empty_browse_response(request, includes, offset, limit, family_filter=family_report)
 
     visible_ids = paging.snapshot(visible_ids, id_of=lambda cid: cid)
     summary = review_summary(badges[cid] for cid in visible_ids)
@@ -428,7 +466,13 @@ def browse_transition_states(
     total = page.total
     page_ids = page.items
 
-    records = _materialize_records(session, page_ids, badges, includes)
+    records = _materialize_records(
+        session,
+        page_ids,
+        badges,
+        includes,
+        family_match=family_filter.match_by_reaction_entry() if family_filter is not None else None,
+    )
 
     return ScientificTransitionStatesBrowseResponse(
         request=RequestEcho(
@@ -438,6 +482,7 @@ def browse_transition_states(
         ),
         review_summary=summary,
         records=records,
+        family_filter=family_report,
         pagination=build_pagination(
             offset=offset, limit=limit, returned=len(records), total=total, page=page
         ),
@@ -639,21 +684,82 @@ def _apply_method_basis_software_filters(
     )
 
 
+@dataclass
+class _FamilyFilter:
+    """The ``family`` filter of a request: how the reaction entries of the candidate transition-state entries stand
+    against the family, from the families kept for them.
+
+    A transition-state entry matches when its reaction entry declares the family, or declares none and a usable kept
+    derivation has it. One whose reaction entry declares none and has no usable kept derivation is not considered, and
+    is counted (in transition-state entries) once the listing's own visibility has been applied.
+    """
+
+    family: ReactionFamily
+    split: FamilyFilterClassification
+    reaction_entry_of: dict[int, int]
+
+    @classmethod
+    def narrow(
+        cls, session: Session, family_name: str, candidate_ids: list[int]
+    ) -> tuple[list[int], _FamilyFilter | None]:
+        """The candidate ids the filter keeps (matches and the entries it could not consider), and the filter."""
+        family = session.scalar(select(ReactionFamily).where(ReactionFamily.name == family_name))
+        if family is None or not candidate_ids:
+            return [], None
+        reaction_entry_of = dict(
+            session.execute(
+                select(TransitionStateEntry.id, TransitionState.reaction_entry_id)
+                .join(TransitionState, TransitionState.id == TransitionStateEntry.transition_state_id)
+                .where(TransitionStateEntry.id.in_(candidate_ids))
+            ).all()
+        )
+        reaction_entries = session.scalars(
+            select(ReactionEntry).where(ReactionEntry.id.in_(set(reaction_entry_of.values())))
+        ).all()
+        split = classify_for_family_filter(session, reaction_entries, family.id)
+        found = cls(family, split, reaction_entry_of)
+        return [cid for cid in candidate_ids if reaction_entry_of[cid] in split.kept], found
+
+    def split_off_unconsidered(self, ids: list[int]) -> tuple[list[int], list[int]]:
+        not_considered = self.split.not_considered
+        return (
+            [cid for cid in ids if self.reaction_entry_of[cid] not in not_considered],
+            [cid for cid in ids if self.reaction_entry_of[cid] in not_considered],
+        )
+
+    def report(self, ids: list[int], unconsidered: list[int]) -> FamilyFilterReport:
+        entry_of = self.reaction_entry_of
+        return FamilyFilterReport(
+            family=self.family.name,
+            display_name=reaction_family_display_name(self.family.name),
+            matched_declared=sum(1 for cid in ids if entry_of[cid] in self.split.declared),
+            matched_derived=sum(1 for cid in ids if entry_of[cid] in self.split.derived),
+            not_considered_missing=sum(1 for cid in unconsidered if entry_of[cid] in self.split.missing),
+            not_considered_stale=sum(1 for cid in unconsidered if entry_of[cid] in self.split.stale),
+        )
+
+    def match_by_reaction_entry(self) -> dict[int, FamilyMatch]:
+        return {
+            **dict.fromkeys(self.split.declared, FamilyMatch.declared),
+            **dict.fromkeys(self.split.derived, FamilyMatch.derived),
+        }
+
+
 def _apply_reaction_context_filters(
     stmt, request: TransitionStatesSearchRequest | TransitionStatesBrowseRequest
 ):
-    """``family`` and ``participant_smiles`` narrow by the *reaction*, not
+    """``participant_smiles`` narrows by the *reaction*, not
     the TS entry -- see :class:`TransitionStatesBrowseRequest`'s docstring
     for why a TS entry, which has no molecular graph of its own, can still
-    be filtered structurally through the reaction it belongs to.
+    be filtered structurally through the reaction it belongs to. (``family`` narrows by the reaction too, but
+    through the families kept for it, so it is applied to the candidate ids by :class:`_FamilyFilter`.)
 
-    Both are correlated ``EXISTS`` predicates against
+    It is a correlated ``EXISTS`` predicate against
     ``TransitionStateEntry.transition_state_id``, matching the shape every
     other optional filter in this module uses -- additive, AND-combined in
     the same statement, never a second round trip.
 
-    An empty string is treated the same as ``None`` (no filter) for both
-    fields, not as a value to match against. Neither field has a
+    An empty string is treated the same as ``None`` (no filter), not as a value to match against. The field has no
     ``min_length`` constraint, so ``?participant_smiles=`` (present, empty)
     reaches here as ``""`` rather than being rejected up front; without
     this guard the empty SMILES would be refused as a structure query, so a
@@ -661,17 +767,6 @@ def _apply_reaction_context_filters(
     same failure shape for the same reason: no seeded family is named the
     empty string, so it would silently narrow rather than silently no-op.
     """
-    if request.family:
-        ex = exists().where(
-            and_(
-                TransitionState.id == TransitionStateEntry.transition_state_id,
-                TransitionState.reaction_entry_id == ReactionEntry.id,
-                ReactionEntry.reaction_family_id == ReactionFamily.id,
-                ReactionFamily.name == request.family,
-            )
-        )
-        stmt = stmt.where(ex)
-
     if request.participant_smiles:
         key, charge = exact_identity_of_query(request.participant_smiles, field_name="participant_smiles")
         ex = exists().where(
@@ -699,8 +794,13 @@ def _materialize_records(
     page_ids: list[int],
     badges: dict[int, RecordReviewBadge],
     includes: set[str],
+    *,
+    family_match: Mapping[int, FamilyMatch] | None = None,
 ) -> list[ScientificTransitionStateEntryRecord]:
-    """Materialize TS-entry records via the shared per-entry builder."""
+    """Materialize TS-entry records via the shared per-entry builder.
+
+    ``family_match`` says, by reaction entry, how each matched the request's ``family``; it marks the reaction context.
+    """
     if not page_ids:
         return []
     # Bulk-load entries, parent TS rows, and TS review badges. Each page
@@ -793,6 +893,8 @@ def _materialize_records(
         re_id = ts.reaction_entry_id
         if re_id not in reaction_cache:
             reaction_cache[re_id] = _build_reaction_context(session, re_id)
+            if family_match is not None and re_id in family_match:
+                reaction_cache[re_id] = reaction_cache[re_id].model_copy(update={"family_match": family_match[re_id]})
         reaction = reaction_cache[re_id]
         entries_block: list[ScientificTransitionStateEntryRecord] | None = None
         if "entries" in includes:
@@ -911,6 +1013,7 @@ def _empty_response(
     includes: set[str],
     offset: int,
     limit: int,
+    family_filter: FamilyFilterReport | None = None,
 ) -> ScientificTransitionStatesSearchResponse:
     return ScientificTransitionStatesSearchResponse(
         request=RequestEcho(
@@ -920,6 +1023,7 @@ def _empty_response(
         ),
         review_summary=review_summary([]),
         records=[],
+        family_filter=family_filter,
         pagination=build_pagination(
             offset=offset, limit=limit, returned=0, total=0
         ),
@@ -1006,6 +1110,7 @@ def _empty_browse_response(
     includes: set[str],
     offset: int,
     limit: int,
+    family_filter: FamilyFilterReport | None = None,
 ) -> ScientificTransitionStatesBrowseResponse:
     return ScientificTransitionStatesBrowseResponse(
         request=RequestEcho(
@@ -1015,6 +1120,7 @@ def _empty_browse_response(
         ),
         review_summary=review_summary([]),
         records=[],
+        family_filter=family_filter,
         pagination=build_pagination(
             offset=offset, limit=limit, returned=0, total=0
         ),

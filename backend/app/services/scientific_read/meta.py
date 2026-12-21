@@ -41,7 +41,7 @@ families are available before issuing a filtered search.
 
 from __future__ import annotations
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import distinct, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.chemistry.reaction_family_display import reaction_family_display_name
@@ -49,8 +49,10 @@ from app.db.models.calculation import Calculation
 from app.db.models.common import CalculationRecordKind
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.reaction import ReactionEntry, ReactionFamily
+from app.db.models.reaction_family_derivation import ReactionEntryDerivedFamily, ReactionEntryFamilyDerivation
 from app.db.models.software import Software, SoftwareRelease
 from app.db.models.workflow import WorkflowTool, WorkflowToolRelease
+from app.services.reaction_family_derivation import current_version
 from app.services.software_resolution import software_name_clause, workflow_tool_name_clause
 
 
@@ -290,6 +292,12 @@ def list_reaction_families(session: Session) -> list[dict]:
     the two entries of one reaction written both ways can count under two
     families.
 
+    ``declared_count`` is that number (``count`` carries the same value, as before). ``derived_count`` is how many
+    entries that state no family have the family among the ones TCKDB derived for them and kept. Only a kept
+    derivation computed under the current method and family data is counted. Neither count applies a profile.
+    The two are separate and never added: an entry is in the first or the second, and the family filter
+    matches both.
+
     ``value`` stays the raw RMG identifier: it is the filter token, and a
     client that echoes a display name back as ``family=`` must not match.
     ``display_name`` is the readable form, derived at read time by
@@ -298,16 +306,40 @@ def list_reaction_families(session: Session) -> list[dict]:
     the identifier itself, unchanged, rather than a half-translation.
     """
     rows = session.execute(
-        select(ReactionFamily.name, func.count(ReactionEntry.id))
+        select(ReactionFamily.id, ReactionFamily.name, func.count(ReactionEntry.id))
         .outerjoin(ReactionEntry, ReactionEntry.reaction_family_id == ReactionFamily.id)
-        .group_by(ReactionFamily.name)
-        .order_by(func.count(ReactionEntry.id).desc(), ReactionFamily.name.asc())
+        .group_by(ReactionFamily.id, ReactionFamily.name)
     ).all()
-    return [
+    method_version, commit = current_version()
+    derived = dict(
+        session.execute(
+            select(
+                ReactionEntryDerivedFamily.reaction_family_id,
+                func.count(distinct(ReactionEntryDerivedFamily.reaction_entry_id)),
+            )
+            .join(
+                ReactionEntryFamilyDerivation,
+                ReactionEntryFamilyDerivation.reaction_entry_id == ReactionEntryDerivedFamily.reaction_entry_id,
+            )
+            .join(ReactionEntry, ReactionEntry.id == ReactionEntryDerivedFamily.reaction_entry_id)
+            .where(
+                ReactionEntryFamilyDerivation.method_version == method_version,
+                ReactionEntryFamilyDerivation.family_data_commit == commit,
+                ReactionEntry.reaction_family_id.is_(None),
+                or_(ReactionEntry.reaction_family_raw.is_(None), ReactionEntry.reaction_family_raw == ""),
+            )
+            .group_by(ReactionEntryDerivedFamily.reaction_family_id)
+        ).all()
+    )
+    out = [
         {
             "value": name,
             "display_name": reaction_family_display_name(name),
-            "count": count,
+            "count": declared,
+            "declared_count": declared,
+            "derived_count": derived.get(family_id, 0),
         }
-        for name, count in rows
+        for family_id, name, declared in rows
     ]
+    out.sort(key=lambda row: (-(row["declared_count"] + row["derived_count"]), row["value"]))
+    return out

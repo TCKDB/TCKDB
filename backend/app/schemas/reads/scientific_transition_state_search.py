@@ -48,6 +48,7 @@ from app.schemas.reads.scientific_common import (
     ScientificResponse,
     WatermarkEcho,
 )
+from app.schemas.reads.scientific_reaction_family import FamilyFilterReport
 from app.schemas.reads.scientific_transition_state import (
     ScientificTransitionStateEntryRecord,
 )
@@ -275,6 +276,9 @@ class ScientificTransitionStatesSearchResponse(ScientificResponse):
     next_cursor: str | None = None
     #: The snapshot a cursor traversal is pinned to (set on every page that can continue a traversal).
     watermark: WatermarkEcho | None = None
+    #: With a ``family`` filter: what the filter matched and how many transition-state entries it could not consider
+    #: (those of a reaction entry that declares no family and has no usable derivation kept).
+    family_filter: FamilyFilterReport | None = None
 
 
 class ScientificTransitionStatesBrowseResponse(ScientificTransitionStatesSearchResponse):

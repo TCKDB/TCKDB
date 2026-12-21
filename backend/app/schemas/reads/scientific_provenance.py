@@ -41,7 +41,7 @@ from app.schemas.reads.scientific_conformer import (
 )
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
 from app.schemas.reads.scientific_kinetics import KineticsRecord
-from app.schemas.reads.scientific_reaction_family import ReactionFamilyDerivation
+from app.schemas.reads.scientific_reaction_family import ReactionFamilyDerivation, ReactionFamilyDisplay
 from app.schemas.reads.scientific_transition_state import (
     TransitionStateEntryEvidenceSummary,
 )
@@ -179,8 +179,12 @@ class ReactionEntrySummary(BaseModel):
         )
     )
     family: str | None = None
+    #: The name TCKDB shows for ``family``; null when no family is declared.
+    family_display_name: str | None = None
     #: A family name outside the seeded families, as the depositor typed it; ``family`` is null then.
     depositor_supplied: ReactionEntryDepositorSupplied | None = None
+    #: The family to show for this entry: the declared one, or the families the server derived when none is declared.
+    family_display: ReactionFamilyDisplay | None = None
     review: RecordReviewBadge
     atom_maps: list[ReactionAtomMapBadge] = Field(default_factory=list)
     #: The families the server derives for this entry, beside the declared ``family``. Always present.

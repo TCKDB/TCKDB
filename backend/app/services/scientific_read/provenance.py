@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.api.config import settings
 from app.api.error_contract import CodedValueError
 from app.api.errors import not_found
+from app.chemistry.reaction_family_display import reaction_family_display_name
 from app.db.models.calculation import (
     Calculation,
     CalculationDependency,
@@ -80,6 +81,7 @@ from app.schemas.reads.scientific_provenance import (
 )
 from app.services.conformer_basin_store import constrained_only_group_ids
 from app.services.reaction_family_derivation import derive_for_entries
+from app.services.reaction_family_storage import family_displays
 from app.services.scientific_read import levels_of_theory
 from app.services.scientific_read.calculations import (
     _TRUST_EAGER_LOADS as _CALCULATION_TRUST_EAGER_LOADS,
@@ -240,6 +242,7 @@ def get_reaction_full(
     else:
         atom_map_badges = _build_atom_map_badges(session, atom_map_headers)
 
+    family_derivation = derive_for_entries(session, [entry.id], with_evidence=True)
     reaction_entry_summary = ReactionEntrySummary(
         id=entry.id,
         reaction_entry_ref=entry.public_ref,
@@ -248,12 +251,14 @@ def get_reaction_full(
         deposit_position=reaction_entry_deposit_positions(session, [entry.id])[entry.id],
         equation=_format_entry_equation(session, entry, chem),
         family=family_name,
+        family_display_name=reaction_family_display_name(family_name) if family_name else None,
         depositor_supplied=reaction_entry_depositor_supplied(
             entry.reaction_family_raw, entry.reaction_family_source_note
         ),
+        family_display=family_displays(session, [entry.id], derivations=family_derivation)[entry.id],
         review=entry_badge,
         atom_maps=atom_map_badges,
-        family_derivation=derive_for_entries(session, [entry.id], with_evidence=True)[entry.id],
+        family_derivation=family_derivation[entry.id],
     )
 
     # Build each requested sub-section.
