@@ -161,7 +161,7 @@ def test_names_follow_the_convention():
         ("Li_Abstraction", "Fluorine or chlorine abstraction by a lithium atom"),
         ("Ketoenol", "Keto-enol tautomerism"),
         ("Intra_2+2_cycloaddition_Cd", "Electrocyclic ring closure of a 1,3-diene to a cyclobutene (4-pi)"),
-        ("Intra_Diels_alder_monocyclic", "Electrocyclic ring closure of a hexatriene to a cyclohexadiene (6-pi)"),
+        ("Intra_Diels_alder_monocyclic", "Electrocyclic ring closure to a six-membered ring (6-pi)"),
         ("1,2_NH3_elimination", "1,1-Elimination of NH3 from a hydrazine-type N-N bond"),
         ("1,2_Insertion_CO", "1,2-Insertion of carbon monoxide or carbon monosulfide into a single bond"),
         ("CO_Disproportionation", "Disproportionation of a formyl or thioformyl radical to CO or CS"),
