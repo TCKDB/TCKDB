@@ -64,6 +64,7 @@ from app.schemas.reads.scientific_common import (
     SoftwareReleaseSummary,
     WorkflowToolReleaseSummary,
 )
+from app.schemas.reads.scientific_reaction_family import ReactionFamilyDisplay
 from app.schemas.reads.scientific_transition_state import (
     AvailableTransitionStateSections,
     RequestEcho,
@@ -91,7 +92,6 @@ from app.schemas.reads.scientific_transition_state import (
     TransitionStateValidationDescriptor,
     TransitionStateValidationEvidenceSummary,
 )
-from app.schemas.reads.scientific_reaction_family import ReactionFamilyDisplay
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.reaction_family_storage import family_displays
 from app.services.scientific_read import levels_of_theory
