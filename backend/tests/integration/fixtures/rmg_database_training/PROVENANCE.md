@@ -17,6 +17,13 @@ family, not only the implemented ones.
 **Licence.** MIT. The reactions and species are reduced to SMILES, charge, multiplicity and the reaction label; the
 notice is in `LICENSE.txt`.
 
+**Coverage.** Every family whose `training/reactions.py` holds reactions is represented (`provenance.training_families`),
+including reactions written irreversibly (`=>`) or with a bare `=`. Excluded, and listed in the provenance block with
+the reason: the surface families (`provenance.surface_families_excluded`), whose training reactions are of species
+adsorbed on a catalyst surface, which a SMILES, charge and multiplicity cannot state; and the families whose training
+folder holds no reactions (`provenance.families_with_an_empty_training_set`). The test compares the fixture's families
+with that list.
+
 **Sampling.** For each family with training data, up to 30 reactions evenly spaced over the label-sorted reactions
 whose species can be read, plus the pinned reactions listed in the generator (the cases a derivation rule decides).
 Species are written from the adjacency lists with RMG's own multiplicity rule (the `multiplicity` line, else the

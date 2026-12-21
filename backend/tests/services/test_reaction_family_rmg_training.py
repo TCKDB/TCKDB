@@ -152,12 +152,22 @@ def test_the_fixture_records_where_it_comes_from_and_how_it_was_sampled() -> Non
     assert (FIXTURE_DIR / "training_reactions.json").stat().st_size < 1_000_000
 
 
-def test_the_fixture_covers_the_implemented_families_and_many_others() -> None:
-    cases = _cases()
-    folders = {c.family for c in cases}
+def test_the_fixture_covers_every_family_that_has_training_reactions() -> None:
+    """Every family with training reactions is represented, except the surface families and none other."""
+    provenance = _fixture()["provenance"]
+    folders = {c.family for c in _cases()}
+    training = set(provenance["training_families"])
     assert set(IMPLEMENTED_FAMILIES) <= folders
-    assert len(folders - set(IMPLEMENTED_FAMILIES)) >= 60
-    assert len(cases) >= 900
+    assert folders == training, (sorted(training - folders), sorted(folders - training))
+    assert provenance["families_without_reactions"] == []
+    assert len(training) == 79
+    surface = set(provenance["surface_families_excluded"])
+    assert len(surface) == 43 and all(name.startswith("Surface_") for name in surface)
+    assert not surface & training
+    assert provenance["surface_exclusion_reason"]
+    assert len(provenance["families_with_an_empty_training_set"]) == 12
+    assert provenance["skipped"] == dict.fromkeys(provenance["skipped"], 0)
+    assert len(_cases()) >= 900
 
 
 def test_the_unreadable_reactions_are_the_named_ones() -> None:

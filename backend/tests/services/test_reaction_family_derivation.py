@@ -361,3 +361,69 @@ def test_cdd_is_a_carbon_with_two_double_bonds_and_nothing_else() -> None:
 
 def test_the_derivation_method_version_is_four() -> None:
     assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "4"
+
+
+@pytest.mark.parametrize("monoxide", ["[C]=O", "[C-]#[O+]"])
+def test_carbon_monoxide_gives_the_same_families_whichever_way_it_is_drawn(monoxide) -> None:
+    for radical in ("[CH3]", "[H]"):
+        product = ("C", 1) if radical == "[CH3]" else ("[H][H]", 1)
+        result = derive([(radical, 2), ("[CH]=O", 2)], [product, (monoxide, 1)])
+        assert families(result) == {"CO_Disproportionation"}, (radical, monoxide)
+
+
+@pytest.mark.parametrize(
+    ("radical", "adduct", "monochalcogenide"),
+    [
+        ("[CH3]", "C[C]=O", "[C]=O"),
+        ("[CH3]", "C[C]=O", "[C-]#[O+]"),
+        ("[H]", "[CH]=S", "[C]=S"),
+        ("[H]", "[CH]=S", "[C-]#[S+]"),
+    ],
+)
+def test_addition_to_carbon_monoxide_or_monosulfide_is_not_listed_whichever_way_it_is_drawn(
+    radical, adduct, monochalcogenide
+) -> None:
+    result = derive([(radical, 2), (monochalcogenide, 1)], [(adduct, 2)])
+    assert result.status == "derived"
+    assert "R_Addition_MultipleBond" not in families(result)
+
+
+def test_fragment_key_does_not_tell_charge_resonance_drawings_of_one_species_apart() -> None:
+    assert _key_of("N#[N+][O-]", 1) == _key_of("[N-]=[N+]=O", 1)
+
+
+@pytest.mark.parametrize("nitrous_oxide", ["N#[N+][O-]", "[N-]=[N+]=O"])
+def test_a_product_drawn_with_its_charges_elsewhere_is_still_the_built_species(nitrous_oxide) -> None:
+    result = derive([("[N-]=[N+]([H])[O]", 2)], [("[H]", 2), (nitrous_oxide, 1)])
+    assert families(result) == {"R_Addition_MultipleBond"}
+
+
+@pytest.mark.parametrize(
+    ("count", "expected"),
+    [
+        (4, {"*1": "*2", "*2": "*1", "*3": "*3", "*4": "*4"}),
+        (5, {"*1": "*2", "*2": "*1", "*3": "*3", "*4": "*5", "*5": "*4"}),
+        (
+            8,
+            {"*1": "*2", "*2": "*1", "*3": "*3", "*4": "*5", "*5": "*4", "*6": "*8", "*7": "*7", "*8": "*6"},
+        ),
+    ],
+)
+def test_the_products_of_an_intra_h_migration_are_relabelled_as_rmg_relabels_them(count, expected) -> None:
+    from app.chemistry.reaction_families.derivation import product_labels
+
+    labels = {atom: f"*{atom + 1}" for atom in range(count)}
+    assert {atom: product_labels("intra_H_migration", labels)[atom] for atom in labels} == {
+        atom: expected[label] for atom, label in labels.items()
+    }
+    assert product_labels("H_Abstraction", {0: "*1", 1: "*2", 2: "*3"}) == {0: "*3", 1: "*2", 2: "*1"}
+    assert product_labels("Disproportionation", {0: "*1", 1: "*2"}) == {0: "*1", 1: "*2"}
+
+
+def test_a_product_that_cannot_be_built_is_not_checked_not_ruled_out(monkeypatch) -> None:
+    reactants, products = [("C", 1), ("[OH]", 2)], [("[CH3]", 2), ("O", 1)]
+    assert families(derive(reactants, products)) == {"H_Abstraction"}
+    monkeypatch.setattr(derivation_module, "fragment_structure", lambda graph, atoms: None)
+    result = derive(reactants, products)
+    assert "H_Abstraction" not in families(result)
+    assert result.inconclusive.get("H_Abstraction") == "enumeration_limit"

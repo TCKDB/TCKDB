@@ -26,10 +26,14 @@ reactant structures (every embedding, in a fixed order), the family's recipe is 
 family is kept when the products built are the entry's other side.
 
 - Structures are the stored species drawing with explicit hydrogens, radicals and lone pairs from the charge and
-  multiplicity. Products compare by the species identity key, the net charge, the number of unpaired electrons and the
-  element and formal charge of each charged atom, so product-side resonance drawings of one charge pattern compare equal
-  while ethene and the ethylene biradical, singlet and triplet oxygen, or an acyl radical and its charge-separated
-  drawing do not.
+  multiplicity. Carbon monoxide and monosulfide are read as the charge-separated `[C-]#[O+]` and `[C-]#[S+]` whichever
+  of the two drawings is stored. Products compare by the species identity key, the net charge, the number of unpaired
+  electrons and the element and formal charge of each charged atom, taken over the resonance forms of each side: two
+  drawings of one species with the charges in different places compare equal (`N#[N+][O-]` and `[N-]=[N+]=O`), while
+  ethene and the ethylene biradical, singlet and triplet oxygen, or an acyl radical and its charge-separated drawing do
+  not. A neutral drawing and a charge-separated drawing that no resonance move links (HNO2 and NO2 drawn charge-separated
+  against neutral, the nitrene and amino-radical forms of N2H3) are not recognised as one species, so a family that
+  needs the link is not derived; so is the addition of a hydrogen to the oxygen of nitrous oxide.
 - Forbidden groups: each family's `forbidden` groups rule out a candidate, as RMG does, when one applies to a reactant
   or to a product the recipe builds. A group applies to a molecule only if the labels of the group are exactly the
   labels the molecule's atoms carry from the template, and only at a match that puts each labelled atom on the group
@@ -74,9 +78,13 @@ a reactant is not found. The warning says so.
 
 A reaction of a family that is not implemented can still fit an implemented family when RMG-Py generates it under
 that family too (an ene reaction that is also a hydrogen shift, a chlorine abstraction whose products also arise by
-moving the hydrogen). Both families are listed. Addition to carbon monoxide or monosulfide (`[C-]#[O+]`, `[C-]#[S+]`)
-is not listed under `R_Addition_MultipleBond`: the product the template builds carries a formal charge the acyl or
-thioacyl product does not.
+moving the hydrogen). The implemented family is listed; the family RMG files the reaction under is not checked, so it
+is not listed. Addition to carbon monoxide or monosulfide is not listed under `R_Addition_MultipleBond`, whichever
+drawing of the monoxide or monosulfide is stored: the template does not take the charge-separated atoms, and the
+product the template would build is charge-separated where the acyl or thioacyl product is not.
+
+A product that cannot be built as a molecule is not checked against the family's forbidden groups; the family is
+listed in `inconclusive_families` (`enumeration_limit`), not ruled out.
 
 ## Implemented families
 

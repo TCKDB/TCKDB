@@ -43,6 +43,7 @@ from app.chemistry.reaction_families.recipe import (
     fragment_structure,
     fragments,
     graph_of,
+    keys_match,
 )
 from app.chemistry.reaction_families.rmg_groups import (
     FamilyDataError,
@@ -276,7 +277,9 @@ def _forbidden_verdict(
         labels = {local[atom]: label for label, atoms in result.labels.items() for atom in atoms if atom in local}
         built = fragment_structure(result, part)
         if built is None:
-            return FORBIDDEN
+            # No forbidden group was matched: a product that cannot be built is not checked, never a non-match.
+            limited = True
+            continue
         if prepared.own_reverse:
             labels = product_labels(prepared.name, labels)
         verdict = _forbids(prepared, built, labels, limits, None)
@@ -384,7 +387,7 @@ def derive_by_product_match(
     keys = {d: [structure_graph_key(s) for s in other] for d, (_, other) in sources.items()}
     if any(None in k for k in keys.values()):
         return ProductMatchResult(not_checked=sorted(set(family_names()) - set(families)))
-    targets = {d: sorted(k for k in keys[d] if k is not None) for d in sources}
+    targets = {d: [k for k in keys[d] if k is not None] for d in sources}
     formulas = {d: sorted(formula_signature(graph_of(s), range(s.size)) for s in other) for d, (_, other) in sources.items()}
 
     def accepts(direction: str) -> _Accept:
@@ -394,7 +397,7 @@ def derive_by_product_match(
             if sorted(formula_signature(graph, p) for p in parts) != formulas[direction]:
                 return False
             built = [fragment_key(graph, p) for p in parts]
-            return None not in built and sorted(k for k in built if k is not None) == targets[direction]
+            return None not in built and keys_match([k for k in built if k is not None], targets[direction])
 
         return check
 

@@ -103,6 +103,13 @@ PINNED = (
 )
 
 
+#: A reaction arrow in a training label: ``<=>`` or ``=>``, or ``=`` set off by spaces.
+_ARROW = re.compile(r"\s*<?=>\s*|\s+=\s+")
+
+#: Families whose training reactions are written on a catalyst surface: a surface site has no SMILES.
+SURFACE_PREFIX = "Surface_"
+
+
 def _read_labels(reactions_py: Path) -> list[str]:
     return re.findall(r'label\s*=\s*"([^"]+)"', reactions_py.read_text())
 
@@ -141,7 +148,15 @@ def main() -> int:
     species_table: list[dict] = []
     species_index: dict[tuple, int] = {}
     reactions: list[dict] = []
-    skipped = {"unreadable_species": 0, "oracle_failed": 0, "multiplicity_or_charge_disagrees": 0}
+    skipped = {
+        "unreadable_species": 0,
+        "oracle_failed": 0,
+        "multiplicity_or_charge_disagrees": 0,
+        "label_without_one_arrow": 0,
+    }
+    training_families: list[str] = []
+    surface_families: list[str] = []
+    empty_families: list[str] = []
     pinned = set(PINNED)
     seen_pinned: set[tuple[str, str]] = set()
 
@@ -149,6 +164,13 @@ def main() -> int:
         dictionary, reactions_py = folder / "training" / "dictionary.txt", folder / "training" / "reactions.py"
         if not (dictionary.exists() and reactions_py.exists()):
             continue
+        if folder.name.startswith(SURFACE_PREFIX):
+            surface_families.append(folder.name)
+            continue
+        if not _read_labels(reactions_py):
+            empty_families.append(folder.name)
+            continue
+        training_families.append(folder.name)
         texts: dict[str, str] = {}
         for block in dictionary.read_text().strip().split("\n\n"):
             name, _, body = block.strip().partition("\n")
@@ -173,10 +195,13 @@ def main() -> int:
             return readable[name]
 
         candidates: list[tuple[str, list[list[str]]]] = []
-        for label in sorted(set(_read_labels(reactions_py))):
-            left, _, right = label.partition("<=>")
-            if not _:
+        labels = sorted(set(_read_labels(reactions_py)))
+        for label in labels:
+            parts = _ARROW.split(label)
+            if len(parts) != 2:
+                skipped["label_without_one_arrow"] += 1
                 continue
+            left, right = parts
             sides = [[n.strip() for n in side.split("+")] for side in (left, right)]
             if all(n in texts and read(n) is not None for side in sides for n in side):
                 candidates.append((label, sides))
@@ -221,6 +246,8 @@ def main() -> int:
                 }
             )
 
+    kept_families = {r["family"] for r in reactions}
+    unrepresented = sorted(set(training_families) - kept_families)
     missing = pinned - seen_pinned
     if missing:
         raise SystemExit(f"pinned reactions not found in the training data: {sorted(missing)}")
@@ -235,6 +262,12 @@ def main() -> int:
         "reactions whose species both readers take, plus the pinned reactions",
         "rmg_families": "implemented families RMG-Py generates for the reaction one family at a time, on every "
         "resonance structure, in both directions, products compared with RMG's resonance-aware isomorphism",
+        "training_families": training_families,
+        "surface_families_excluded": surface_families,
+        "surface_exclusion_reason": "training reactions of species adsorbed on a catalyst surface; a surface site has "
+        "no SMILES, charge and multiplicity",
+        "families_with_an_empty_training_set": empty_families,
+        "families_without_reactions": unrepresented,
         "skipped": skipped,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -245,6 +278,8 @@ def main() -> int:
         handle.write(",\n".join(json.dumps(r, separators=(",", ":")) for r in reactions))
         handle.write("\n]}\n")
     print(f"{len(reactions)} reactions, {len(species_table)} species, skipped {skipped}")
+    print(f"{len(training_families)} training families, {len(surface_families)} surface, {len(empty_families)} empty")
+    print(f"families without a reaction in the fixture: {unrepresented}")
     return 0
 
 
