@@ -3,7 +3,7 @@
 Validates uploaded calculation artifacts (ESS output logs, input files,
 checkpoints) and writes them to an S3-compatible object store: SeaweedFS
 from ``docker-compose.yml`` by default, or any other S3-compatible
-service ``S3_ENDPOINT_URL`` points at (AWS S3, MinIO, ...).
+service ``S3_ENDPOINT_URL`` points at (AWS S3, ...).
 
 Security measures:
 - Content signature validation: output_log artifacts must match a known
@@ -99,11 +99,11 @@ MAX_ENCODED_ARTIFACT_LEN = ((MAX_ARTIFACT_BYTES + 2) // 3) * 4 + 4
 #: above, applied before any artifact in the batch is decoded.
 MAX_TOTAL_ENCODED_UPLOAD_LEN = ((MAX_TOTAL_UPLOAD_BYTES + 2) // 3) * 4 + 4
 
-#: S3/MinIO error codes that mean "the store answered, and the object is
+#: S3 error codes that mean "the store answered, and the object is
 #: not there" — as opposed to "the store did not answer".
 _MISSING_OBJECT_CODES = frozenset({"404", "NoSuchKey", "NotFound"})
 
-#: S3/MinIO error codes that mean "the store answered, and it will not
+#: S3 error codes that mean "the store answered, and it will not
 #: accept this object because it has no room for it".
 #:
 #: The third fact this module can learn about a write, and the one that
@@ -113,46 +113,18 @@ _MISSING_OBJECT_CODES = frozenset({"404", "NoSuchKey", "NotFound"})
 #: a full store was therefore told to do the one thing that cannot work —
 #: retrying a full disk fails until an *operator* frees space.
 #:
-#: Provenance of each entry, because a code set assembled from
-#: documentation is a code set that has never been seen on the wire:
-#:
-#: * ``XMinioStorageFull`` — **measured** against MinIO
-#:   ``RELEASE.2025-09-07T16-13-09Z`` on a size-capped scratch volume.
-#:   MinIO answers ``507`` with "Storage backend has reached its minimum
-#:   free drive threshold."
-#: * ``XMinioAdminBucketQuotaExceeded`` — **measured** against the same
-#:   build with ``mc quota set --size`` on the bucket. MinIO answers
-#:   ``400`` here, not 507, and enforces the quota asynchronously from its
-#:   data-usage scanner, so the refusal begins a minute or two after the
-#:   quota is actually passed.
-#:
-#:   That was correct and incomplete, and the missing half matters. The
-#:   scanner period was measured at **60.0 s, dead steady**, and the
-#:   **overshoot in bytes is unbounded**: with a 20 MiB hard quota, 60
-#:   consecutive 1 MiB writes were **all 60 accepted — 3× the quota, zero
-#:   refusals** — because the writes outran the scan. A bucket quota is a
-#:   periodic sweep, not a write-path gate, so it does **not** protect the
-#:   host disk from a fast depositor; only the drive's own free-space
-#:   threshold (``XMinioStorageFull``, above) does that, and it is checked
-#:   per write. Two consequences for anyone reasoning about capacity here:
-#:   a quota is a budget that will be noticed, not a limit that will be
-#:   enforced in time; and the scanner's usage figure must never be
-#:   thresholded on, since at the instant of a genuine refusal
-#:   ``usage + incoming > quota`` evaluated to
-#:   ``19,922,944 + 1,048,576 = 20,971,520 > 20,971,520`` → **false**.
-#:   :mod:`app.services.artifact_storage_headroom` therefore takes usage
-#:   from TCKDB's own ledger and never from the scanner.
-#: * ``QuotaExceeded``, ``InsufficientStorage``, ``XMinioStorageFullError``
-#:   — **not provoked here**; documented spellings from other
-#:   S3-compatible implementations (Ceph RGW uses ``QuotaExceeded``) and
-#:   from adjacent MinIO releases. Carried because misclassifying a full
-#:   store is the defect being repaired and an unrecognised spelling
-#:   reproduces it exactly, while a false positive costs only a more
-#:   accurate-sounding message on a store that answered something else.
+#: ``QuotaExceeded`` and ``InsufficientStorage`` are documented spellings
+#: from S3-compatible implementations (Ceph RGW uses ``QuotaExceeded``).
+#: Neither AWS S3 nor SeaweedFS returns them. They are carried because
+#: misclassifying a full store is the defect being repaired and an
+#: unrecognised spelling reproduces it exactly, while a false positive costs
+#: only a more accurate-sounding message on a store that answered something
+#: else. Any other code, including a vendor-specific one, is an ordinary
+#: unavailable store (503, retry later).
 #:
 #: **SeaweedFS contributes no code here, deliberately.** Measured against
-#: SeaweedFS ``4.47`` (``weed mini``, the default store TCKDB ships) on size-capped tmpfs
-#: volumes, every way of running out of room
+#: SeaweedFS ``4.47`` (``weed mini``, the default store TCKDB ships) on
+#: size-capped tmpfs volumes, every way of running out of room
 #: answers the same thing, ``InternalError`` at HTTP ``500`` with "We
 #: encountered an internal error, please try again.":
 #:
@@ -188,15 +160,7 @@ _MISSING_OBJECT_CODES = frozenset({"404", "NoSuchKey", "NotFound"})
 #: untriggerable branch whose message ("free space") would be wrong on the
 #: one configuration that could trigger it — a store deliberately capped
 #: below the artifact cap, which is a deployment error and not a full disk.
-_STORAGE_FULL_CODES = frozenset(
-    {
-        "XMinioStorageFull",
-        "XMinioStorageFullError",
-        "XMinioAdminBucketQuotaExceeded",
-        "QuotaExceeded",
-        "InsufficientStorage",
-    }
-)
+_STORAGE_FULL_CODES = frozenset({"QuotaExceeded", "InsufficientStorage"})
 
 #: Codes that do not say "full" on their own, but that a store answers
 #: when it is full, so the store is asked for its room before the refusal is
@@ -357,17 +321,17 @@ def _error_code(exc: ClientError) -> str:
 # row in ``artifact_storage_capacity_event``, because a restart forgot the
 # global and ``/status`` reported healthy until the next upload failed.
 #
-# Why the observation is still the signal, rather than a probe. Measured
-# against MinIO ``RELEASE.2025-09-07T16-13-09Z`` on a volume filled to its
-# free-space threshold:
+# Why the observation is still the signal, rather than a probe. On a full
+# store:
 #
-# * ``head_bucket`` -- the probe ``/status`` performs -- returns **200**.
+# * ``head_bucket`` -- the probe ``/status`` performs -- returns **200**,
+#   because S3 has no capacity query.
 # * ``list_objects``, ``head_object`` and ``get_object`` all succeed. A
 #   full store serves reads perfectly.
-# * a **1-byte** ``put_object`` also **succeeds**, on the same store that
-#   refuses a 4 MiB one. MinIO's threshold check is sized against the
-#   incoming object, so a cheap synthetic write probe would report healthy
-#   on a store with no room for any real artifact.
+# * a **1-byte** ``put_object`` can also succeed on the same store that
+#   refuses a 4 MiB one: a store with a little room left takes a write that
+#   fits and refuses one that does not, so a cheap synthetic write probe
+#   would report healthy on a store with no room for any real artifact.
 #
 # The last point is why the refused *size* is recorded and why "clear it
 # when a write succeeds" is wrong; see
@@ -376,10 +340,10 @@ def _error_code(exc: ClientError) -> str:
 # The write path remains the **authoritative** signal: it is store-
 # agnostic, it is correctly sized by construction, and it is the only
 # thing that can see a bucket-quota refusal. ``/status`` additionally
-# consults MinIO's admin API for free space, which detects *recovery*
-# without waiting for a depositor -- see
-# :mod:`app.services.artifact_storage_admin` -- but that supplements this
-# and never replaces it.
+# consults a configured SeaweedFS for its free space, which detects
+# *recovery* without waiting for a depositor -- see
+# :mod:`app.services.artifact_storage_seaweedfs` -- but that supplements
+# this and never replaces it.
 #
 # One limit is unchanged: **onset needs one upload attempt to fire.** A
 # store that fills while TCKDB is idle reads healthy until the next
@@ -703,7 +667,7 @@ def validate_encoded_lengths(encoded_lengths: list[int]) -> None:
 
 
 def _get_s3_client(config=None):
-    """Create a boto3 S3 client configured for MinIO or AWS S3.
+    """Create a boto3 S3 client configured for SeaweedFS or AWS S3.
 
     :param config: Optional :class:`botocore.config.Config`. Callers that
         must not block on a dead endpoint -- the ``/status`` storage probe
@@ -734,7 +698,7 @@ def build_s3_client(
     """A boto3 S3 client for an explicitly named store.
 
     :func:`_get_s3_client` is this with the app's own ``S3_*`` settings.
-    The one caller that needs a *different* store is the MinIO-to-SeaweedFS
+    The one caller that needs a *different* store is the store-to-store
     copy (``backend/scripts/ops/migrate_object_store.py``), which talks to
     the configured store and a destination at once; it builds the second
     client here so both are constructed the same way.
@@ -790,7 +754,7 @@ def store_artifact(
     bucket: str | None = None,
     session_factory=None,
 ) -> str:
-    """Upload artifact content to S3/MinIO.
+    """Upload artifact content to S3.
 
     If an object with the same SHA-256 key already exists, this is a no-op
     (content-addressed dedup).
@@ -1225,9 +1189,8 @@ def hold_artifact_object(
         code = _error_code(exc)
         if code in _MISSING_OBJECT_CODES:
             return False
-        # A server-side copy is a write, and a full store refuses it —
-        # measured, ``XMinioStorageFull`` at 507 on ``copy_object`` as much
-        # as on ``put_object``. The reclaim sweep is exactly the tool an
+        # A server-side copy is a write, and a full store refuses it as
+        # much as it refuses ``put_object``. The reclaim sweep is exactly the tool an
         # operator reaches for when the store is full, so it is the worst
         # place to report "unavailable, retry".
         _raise_write_refusal(

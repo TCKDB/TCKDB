@@ -15,7 +15,7 @@ TCKDB to use it. Otherwise [Self-host](README.md) is far less work.
 |---|---|---|
 | Postgres with the RDKit cartridge | Identity tables use RDKit `mol` columns and chemistry-aware indexes. | [See below](#postgres-with-rdkit) |
 | The `tckdb_env` conda environment | Runs the API, the worker and Alembic. | `backend/environment.yml` |
-| An S3-compatible object store | Holds uploaded files such as ESS logs. | SeaweedFS, AWS S3, Google Cloud Storage, a lab S3 service, MinIO |
+| An S3-compatible object store | Holds uploaded files such as ESS logs. | SeaweedFS, AWS S3, Google Cloud Storage, a lab S3 service |
 | A service manager | Keeps the API and worker running across crashes and reboots. | systemd, supervisord, runit |
 | A reverse proxy, if anyone else connects | TLS, cookies and `X-API-Key` passed through. | nginx, Caddy, Traefik; see [Lab server](shared-private-deployment.md#reverse-proxy) |
 
@@ -106,7 +106,6 @@ Pick one:
   `http://localhost:9000`.
 - **Google Cloud Storage.** Use `S3_ENDPOINT_URL=https://storage.googleapis.com`
   with HMAC keys as `S3_ACCESS_KEY` and `S3_SECRET_KEY`.
-- **An existing MinIO.** Works the same as SeaweedFS.
 
 Back up the object store as well as the database.
 

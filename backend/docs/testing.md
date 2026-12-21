@@ -997,9 +997,8 @@ nights, attached to no PR and explained by nothing in the file. Both workflows
 now present the same empty database, so that class of coupling fails the pull
 request that introduces it.
 
-Each CI test job owns an isolated Postgres service and SeaweedFS service
-(MinIO until #541); `quick-checks` has Postgres only (nothing it runs touches
-the object store). `DB_TEST_NAME` includes the gate, the slice number and the
+Each CI test job owns an isolated Postgres service and SeaweedFS service;
+`quick-checks` has Postgres only (nothing it runs touches the object store). `DB_TEST_NAME` includes the gate, the slice number and the
 GitHub run id/attempt; `S3_BUCKET` includes the gate and the run id/attempt
 (the slice is not needed there: every job has its own SeaweedFS), so
 concurrent jobs and workflow runs do not share test resources.

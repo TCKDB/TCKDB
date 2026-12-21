@@ -159,7 +159,7 @@ that too, and mints a dev API key, while the API is running.
 - **`403` with a valid key.** A key has its owner's role, and some routes
   need a curator or administrator.
 - **The artifact bucket is missing.** The `seaweedfs` service creates
-  `S3_BUCKET` each time it starts. On MinIO or an external store, create it
+  `S3_BUCKET` each time it starts. On an external store, create it
   with any S3 client, for example
   `aws --endpoint-url http://127.0.0.1:9000 s3 mb s3://tckdb-artifacts`.
 

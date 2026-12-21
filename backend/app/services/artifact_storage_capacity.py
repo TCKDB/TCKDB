@@ -8,12 +8,10 @@ operator.
 The clearing rule, and why the obvious one is wrong
 ---------------------------------------------------
 The obvious rule is "clear the flag when a write succeeds". It is
-incorrect, and the measurement that shows it is the same one that
-motivated recording a size at all: on a MinIO filled to its free-space
-threshold, **an 8 MiB write was refused and a 1-byte write succeeded in
-the same second.** MinIO sizes its threshold check against the incoming
-object, so small writes keep landing on a store with no room for any real
-artifact. Clearing on any success would restore a green ``/status`` while
+incorrect for the same reason a size is recorded at all: whether a store
+has room depends on the size of the write, so small writes can keep
+landing on a store with no room for any real artifact. TCKDB therefore
+clears a refusal only on a success at least as large as the refused write. Clearing on any success would restore a green ``/status`` while
 every genuine ESS log upload still failed — a false negative in a health
 signal, which is worse than no signal because it is confidently wrong.
 
@@ -32,10 +30,9 @@ to break.
 
 Two refusals that a capacity report must not answer
 ---------------------------------------------------
-A free-space number cannot see a **bucket quota**. Measured against MinIO
-with ``mc quota set --size 20MiB``: a 2 MiB write was refused with
-``XMinioAdminBucketQuotaExceeded`` while the admin API reported
-**437,858,304 bytes (418 MiB) free**. Letting a capacity report answer
+A free-space number cannot see a **bucket quota**. Measured against
+SeaweedFS 4.47 with a bucket quota set: every write was refused while the
+free disk and free volume slots read healthy. Letting a capacity report answer
 that refusal would clear the flag on a store that refuses every upload —
 reintroducing the false negative through a different door. So
 :data:`_QUOTA_CODES` refusals are answerable only by a real write or by
@@ -76,21 +73,16 @@ from app.db.models.common import ArtifactStorageCapacityObservation
 logger = logging.getLogger(__name__)
 
 #: Refusals a free-space report cannot speak to, because they are not
-#: about free space. **Measured**, not assumed: MinIO answered
-#: ``XMinioAdminBucketQuotaExceeded`` for a 2 MiB write while its own
-#: admin API reported 418 MiB free on the drive. ``QuotaExceeded`` is the
-#: Ceph RGW spelling of the same condition and is carried for the reason
-#: the write-path code set carries it — an unrecognised spelling
-#: reproduces the defect exactly.
+#: about free space. ``QuotaExceeded`` is the Ceph RGW spelling of a bucket
+#: quota and is carried for the reason the write-path code set carries it --
+#: an unrecognised spelling reproduces the defect exactly.
 #: ``SeaweedFSBucketQuotaExceeded`` is not a code any store sends: it is what
 #: the write path records when SeaweedFS refused with a vague
 #: ``InternalError``/``AccessDenied`` and a signed read of the bucket's quota
 #: then showed it exhausted (:mod:`app.services.artifact_storage_seaweedfs`).
-#: Measured on 4.47 the same way MinIO's was: free disk and free slots read
-#: healthy while every write was refused.
-_QUOTA_CODES = frozenset(
-    {"XMinioAdminBucketQuotaExceeded", "QuotaExceeded", "SeaweedFSBucketQuotaExceeded"}
-)
+#: **Measured** on 4.47: free disk and free slots read healthy while every
+#: write was refused.
+_QUOTA_CODES = frozenset({"QuotaExceeded", "SeaweedFSBucketQuotaExceeded"})
 
 
 @dataclass(frozen=True)
@@ -107,7 +99,7 @@ class StorageFullState:
     #: When the refusal was recorded.
     observed_at: datetime
 
-    #: The store's own error code, e.g. ``XMinioStorageFull``.
+    #: The store's own error code, e.g. ``InsufficientStorage``.
     s3_code: Optional[str]
 
     #: The size the store refused. ``None`` when the refusing call never

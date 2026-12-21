@@ -63,16 +63,22 @@ sudo tar xzf tckdb-selfhost-$VERSION.tar.gz -C /opt
 sudo chown -R tckdb:tckdb /opt/tckdb-selfhost-$VERSION
 sudo ln -sfn /opt/tckdb-selfhost-$VERSION /opt/tckdb
 cd /opt/tckdb
-sudo -u tckdb backend/scripts/ops/tckdb_make_env.sh --access cloudflare \
-    --domain tckdb.example.org
-sudo -u tckdb docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-    --profile selfhost --profile cloudflare up -d --wait
+sudo -u tckdb ./tckdb env --access cloudflare --domain tckdb.example.org
+sudo -u tckdb ./tckdb up
 sudo -u tckdb backend/scripts/check_selfhosted_deployment.sh
 ```
 
 The script still asks for the tunnel token and the administrator's username
-and email. Run the later `docker compose` commands on this page as `tckdb`
-too. Set up the tunnel ([below](#cloudflare-tunnel)) before the first start.
+and email. Run the later `./tckdb` commands on this page as `tckdb` too. Set
+up the tunnel ([below](#cloudflare-tunnel)) before the first start.
+
+`./tckdb` runs `docker compose` with the env files and the profiles in
+`.env.selfhosted`. The two commands above are the same as
+`backend/scripts/ops/tckdb_make_env.sh --access cloudflare --domain tckdb.example.org`
+and `docker compose --env-file .env.selfhosted --env-file .env.db-admin
+--profile selfhost --profile cloudflare up -d --wait`. Day to day:
+`./tckdb ps`, `./tckdb logs tckdb-api -f`, `./tckdb down` and
+`./tckdb status`; [Self-host](README.md#day-to-day) lists them all.
 
 `--access cloudflare` sets `hosted_public`, the public URL
 `https://tckdb.example.org` (the web UI at its root, the API under
@@ -214,9 +220,11 @@ enabled (the free tier is enough).
    `cloudflare` profile. To add the tunnel to a running stack:
 
     ```bash
-    docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-        --profile cloudflare up -d cloudflared
+    ./tckdb --profile cloudflare compose up -d cloudflared
     ```
+
+    That is `docker compose --env-file .env.selfhosted --env-file
+    .env.db-admin --profile cloudflare up -d cloudflared`.
 
 Cloudflare manages the certificate. Set the zone's SSL/TLS mode to
 **Full (strict)**.
@@ -252,8 +260,7 @@ Two limits, both on by default:
   the roles, so every client of that role inherits it. Check it:
 
     ```bash
-    docker compose --env-file .env.selfhosted --env-file .env.db-admin exec db \
-        psql -U tckdb_app -d tckdb -c 'SHOW statement_timeout;'
+    ./tckdb compose exec db psql -U tckdb_app -d tckdb -c 'SHOW statement_timeout;'
     ```
 
     Use your `DB_USER` and `DB_NAME` if you changed them.
@@ -281,6 +288,11 @@ sudo systemctl enable --now tckdb-backup.timer
 sudo systemctl list-timers | grep tckdb-backup
 ```
 
+The unit above is self-contained. For a one-off dump that is also restored
+into a scratch database to check it, run
+`TCKDB_BACKUP_DEST=/var/backups/tckdb ./tckdb backup`, which runs
+`backend/scripts/ops/tckdb_backup.sh` with `TCKDB_ENV_FILE` set.
+
 ### Copy it off the machine
 
 A backup on the same disk is not a backup. Sync `/var/backups/tckdb/` to
@@ -306,7 +318,8 @@ Run this on a scratch copy at least once a quarter. A backup you have never
 restored is a guess.
 
 ```bash
-C="docker compose --env-file .env.selfhosted --env-file .env.db-admin --profile selfhost"
+# docker compose with the env files and profiles of .env.selfhosted
+C="./tckdb compose"
 
 $C stop frontend tckdb-api
 $C exec -T db psql -U tckdb_admin -d postgres \
@@ -333,7 +346,7 @@ and every non-ASCII string is silently wrong. See
 
 Upgrade as on the [Self-host page](README.md#upgrade): back up, unpack the
 new bundle under `/opt` and `chown` it to `tckdb`, copy `.env.selfhosted` and
-`.env.db-admin` into it, then move the symlink and run `up -d --wait` as
+`.env.db-admin` into it, then move the symlink and run `./tckdb up` as
 `tckdb`:
 
 ```bash
@@ -341,8 +354,12 @@ NEW=/opt/tckdb-selfhost-<new version>
 sudo -u tckdb cp -p /opt/tckdb/.env.selfhosted /opt/tckdb/.env.db-admin "$NEW"/
 sudo ln -sfn "$NEW" /opt/tckdb
 cd /opt/tckdb
-sudo -u tckdb docker compose --env-file .env.selfhosted --env-file .env.db-admin up -d --wait
+sudo -u tckdb ./tckdb up
 ```
+
+On a git checkout, `TCKDB_BACKUP_DEST=<directory> ./tckdb upgrade` does the
+backup, the image tags and the restart in one command; see
+[Self-host](README.md#upgrade).
 
 `init` migrates before the new API starts. On a database with data, read the
 [migration runbook](../../backend/docs/deployment/migrations.md) first.
@@ -350,12 +367,12 @@ sudo -u tckdb docker compose --env-file .env.selfhosted --env-file .env.db-admin
 To roll back:
 
 1. Stop the ingress so nobody reads a half-upgraded instance:
-   `docker compose --env-file .env.selfhosted --env-file .env.db-admin stop cloudflared`
-   (or stop your proxy).
+   `./tckdb compose stop cloudflared` (or stop your proxy).
 2. Point `/opt/tckdb` back at the previous release's directory, or set
-   `TCKDB_IMAGE_TAG` back to the previous tag.
+   `TCKDB_IMAGE_TAG`, or the per-image `TCKDB_API_IMAGE_TAG`,
+   `TCKDB_FRONTEND_IMAGE_TAG` and `TCKDB_MCP_IMAGE_TAG`, back to the previous tags.
 3. If the upgrade ran a migration, [restore](#restore) the last backup.
-4. Run `up -d --wait`, check it, then start the ingress again.
+4. Run `./tckdb up`, check it, then start the ingress again.
 
 Copy the env file before you edit it, so a bad setting is one `cp` away from
 undone:
@@ -372,6 +389,7 @@ from the server.
 ## Logs
 
 - Docker logs: the compose file caps each service at five 10 MB files.
+  `./tckdb logs tckdb-api -f` follows one.
 - journald (the backup unit): cap it in `/etc/systemd/journald.conf` with
   `SystemMaxUse=500M` and `SystemKeepFree=1G`, then
   `sudo systemctl restart systemd-journald`.
@@ -415,7 +433,7 @@ curl -fsS https://tckdb.example.org/api/v1/readyz   # {"status":"ready","databas
 ```
 
 - `/health` failing means the tunnel is misrouted or the API container is
-  down (`docker compose ... ps`).
+  down (`./tckdb ps`).
 - `/readyz` failing while `/health` passes means the database is unreachable
   or not migrated. Fix it before sending traffic.
 

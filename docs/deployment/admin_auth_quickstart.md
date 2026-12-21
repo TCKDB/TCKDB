@@ -117,7 +117,7 @@ Run it from the repository root. The defaults fit a self-hosted stack
 1. no secret is empty or a `change-me` placeholder, unless `DEPLOYMENT_MODE`
    is `local` or unset (the API skips this check in local mode too);
 2. `db` and `seaweedfs` are running and healthy, and `tckdb-api` and
-   `frontend` too when they run (`STORAGE_SERVICE=minio` on a MinIO stack);
+   `frontend` too when they run;
 3. the `rdkit` extension is installed in `DB_NAME`;
 4. the database is at the latest migration, read inside the `tckdb-api`
    container, or with the host's `tckdb_env` when there is no container;

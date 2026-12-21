@@ -42,7 +42,7 @@ Why `OUTPUT` and not `DOCKER-USER`:
   worker.
 
 **What stays reachable.** Members of the `storage` network can still use
-gRPC: the API container, the worker, and MinIO and the copy tool during a
+gRPC: the API container, the worker, and the copy tool during a
 migration. They already hold the S3 credentials, which can delete every
 object, so gRPC gives them nothing new. Only something you would trust with
 `S3_SECRET_KEY` may join `storage`. Root on the host can remove the rule;
@@ -87,8 +87,6 @@ sudo systemctl restart tckdb-storage-hostfw
 - An API on the host that uses `S3_SEAWEEDFS_MASTER_URL` through
   `127.0.0.1`-published 9333 and 9340 needs `9000,9333,9340`. The gRPC ports
   stay closed.
-- While MinIO runs (it joins `storage` too), its console forward on
-  `127.0.0.1:9001` may be refused. Add `9001` for the duration.
 
 **When to run it again.** The rule holds the subnet the network had when the
 script ran.

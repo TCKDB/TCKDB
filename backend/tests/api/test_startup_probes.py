@@ -36,7 +36,7 @@ UNREACHABLE = {
 }
 
 REACHABLE = {
-    "endpoint": "http://minio:9000",
+    "endpoint": "http://store.test:9000",
     "bucket": "tckdb-artifacts",
     "healthy": True,
     "reachable": True,
@@ -226,7 +226,7 @@ def test_the_encoding_probe_runs_at_startup(monkeypatch):
 # `/status` reporting server_encoding is asserted in tests/api/test_api_status.py,
 # beside the other component-shape tests and on top of that module's stubbed
 # object store. Asserting the whole body here would have made this module's
-# result depend on whether a real MinIO bucket happened to exist yet.
+# result depend on whether a real object-store bucket happened to exist yet.
 
 
 # ---------------------------------------------------------------------------

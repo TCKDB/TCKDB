@@ -581,7 +581,7 @@ def test_a_refused_compressed_write_is_recorded_at_the_compressed_size(world, mo
 
     def refuse(op, key):
         if op == "upload_fileobj":
-            raise ClientError({"Error": {"Code": "XMinioStorageFull", "Message": "full"}}, "PutObject")
+            raise ClientError({"Error": {"Code": "InsufficientStorage", "Message": "full"}}, "PutObject")
 
     world.store.before_write = refuse
     monkeypatch.setattr(

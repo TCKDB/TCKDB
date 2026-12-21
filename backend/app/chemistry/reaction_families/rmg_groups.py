@@ -1,12 +1,13 @@
 """Reader for the RMG-database kinetics-family ``groups.py`` files, kept as data.
 
 A ``groups.py`` file is Python source, but it is never imported or run here. It is parsed with :mod:`ast`; only the
-top-level ``template``, ``reversible``, ``reactantNum``, ``productNum``, ``recipe`` and ``entry`` calls are read, and
-only their literal arguments. An argument that is not a literal raises :class:`FamilyDataError`.
+top-level ``template``, ``reversible``, ``reactantNum``, ``productNum``, ``recipe``, ``entry`` and ``forbidden`` calls
+are read, and only their literal arguments. An argument that is not a literal raises :class:`FamilyDataError`.
 
 What is read is the part that decides which reactants a family accepts and what it does to them: the reactant
 templates (adjacency-list graphs, possibly ``OR{...}`` unions of other entries) and the recipe (bond, radical and
-lone-pair changes between starred atoms). The kinetics trees below the templates are not needed to decide membership.
+lone-pair changes between starred atoms), and the forbidden groups, which rule out reactants and products the family
+must not produce. The kinetics trees below the templates are not needed to decide membership.
 """
 
 from __future__ import annotations
@@ -112,6 +113,9 @@ class FamilyDefinition:
     product_num: int | None
     recipe: tuple[RecipeAction, ...]
     entries: Mapping[str, Entry] = field(repr=False)
+    #: ``(label, adjacency-list text)`` of each forbidden group, unparsed: a group the matcher cannot read must not
+    #: stop the rest of the family from loading
+    forbidden: tuple[tuple[str, str], ...] = field(default=(), repr=False)
 
     def reactant_alternatives(self) -> tuple[tuple[Group, ...], ...]:
         """For each reactant template, every plain group it can stand for (OR entries expanded, in file order)."""
@@ -239,6 +243,7 @@ def parse_family(name: str, source: str) -> FamilyDefinition:
     scalars: dict[str, object] = {}
     recipe: list[RecipeAction] = []
     entries: dict[str, Entry] = {}
+    forbidden: list[tuple[str, str]] = []
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             key = node.targets[0].id
@@ -256,6 +261,12 @@ def parse_family(name: str, source: str) -> FamilyDefinition:
             if not isinstance(actions, list):
                 raise FamilyDataError(f"{name}: recipe actions are not a list")
             recipe = [_parse_action(action) for action in actions]
+        elif func == "forbidden":
+            forbidden_label = _literal(kwargs["label"], f"{name}: forbidden label")
+            forbidden_text = _literal(kwargs["group"], f"{name}: forbidden {forbidden_label} group")
+            if not isinstance(forbidden_label, str) or not isinstance(forbidden_text, str):
+                raise FamilyDataError(f"{name}: forbidden label or group is not text")
+            forbidden.append((forbidden_label, forbidden_text.strip()))
         elif func == "entry":
             label = _literal(kwargs["label"], f"{name}: entry label")
             group_text = _literal(kwargs["group"], f"{name}: entry {label} group")
@@ -282,6 +293,7 @@ def parse_family(name: str, source: str) -> FamilyDefinition:
         product_num=int(product_num) if isinstance(product_num, int) else None,
         recipe=tuple(recipe),
         entries=entries,
+        forbidden=tuple(forbidden),
     )
 
 

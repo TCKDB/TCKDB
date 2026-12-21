@@ -44,7 +44,7 @@ CADDY_PORTS = [
     "${TCKDB_HTTPS_PORT:-443}:443",
     "${TCKDB_HTTPS_PORT:-443}:443/udp",
 ]
-ALL_PROFILES = "selfhost,caddy,cloudflare,worker,minio,mcp"
+ALL_PROFILES = "selfhost,caddy,cloudflare,worker,mcp"
 SECRETS = "DB_PASSWORD=x\nDB_ADMIN_PASSWORD=x\nS3_SECRET_KEY=x\n"
 
 
@@ -61,6 +61,22 @@ def test_only_the_web_ui_and_caddy_publish_off_loopback() -> None:
     for name, ports in published.items():
         for port in ports:
             assert port.startswith("127.0.0.1:"), f"{name} publishes {port!r} off loopback"
+
+
+def test_the_object_store_is_seaweedfs_alone() -> None:
+    assert set(COMPOSE["volumes"]) == {
+        "tckdb_pgdata",
+        "tckdb_seaweedfs",
+        "tckdb_caddy_data",
+        "tckdb_caddy_config",
+    }
+    assert sorted({p for svc in SERVICES.values() for p in svc.get("profiles", [])}) == [
+        "caddy",
+        "cloudflare",
+        "mcp",
+        "selfhost",
+        "worker",
+    ]
 
 
 def test_only_cloudflared_shares_the_host_network() -> None:
@@ -105,11 +121,11 @@ def test_data_ports_stay_on_loopback_with_the_web_ui_on_every_interface(tmp_path
     )
     (tmp_path / ".env.db-admin").write_text("")
     services = _compose_config(tmp_path)
-    assert {"db", "seaweedfs", "minio", "tckdb-api", "frontend", "caddy", "cloudflared", "worker", "tckdb-mcp"} <= services.keys()
+    assert {"db", "seaweedfs", "tckdb-api", "frontend", "caddy", "cloudflared", "worker", "tckdb-mcp"} <= services.keys()
     ips = _host_ips(services)
     assert ips.pop("frontend") == {"0.0.0.0"}
     assert ips.pop("caddy") == {"*"}
-    assert {"db", "seaweedfs", "minio", "tckdb-api"} <= ips.keys()
+    assert {"db", "seaweedfs", "tckdb-api"} <= ips.keys()
     assert all(found == {"127.0.0.1"} for found in ips.values()), ips
 
 
@@ -123,7 +139,7 @@ def test_mcp_service_publishes_nothing_and_holds_no_secrets() -> None:
     """The MCP service is reached only through the web UI's proxy and forwards each caller's key."""
     service = SERVICES["tckdb-mcp"]
     assert service["profiles"] == ["mcp"]
-    assert service["image"] == "laxzal/tckdb-mcp:${TCKDB_IMAGE_TAG:-0.4.1}"
+    assert service["image"] == "laxzal/tckdb-mcp:${TCKDB_MCP_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}"
     assert "ports" not in service, "a published port lets a caller choose its own rate-limit address"
     assert "env_file" not in service, "no secret file may reach the MCP service"
     assert "storage" not in (service.get("networks") or ["default"])

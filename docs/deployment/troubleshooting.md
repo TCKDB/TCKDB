@@ -234,7 +234,6 @@ container still has the host's address:
 ```text
 S3_ENDPOINT_URL=http://127.0.0.1:9000     # right for an API on the host
 S3_ENDPOINT_URL=http://seaweedfs:9000     # right for an API in a container
-                                          # (http://minio:9000 on a MinIO stack)
 ```
 
 Inside a container, `127.0.0.1` is the container itself. The value is a valid
@@ -273,8 +272,8 @@ or the bucket is over its quota. Retrying does not help, which is why it is
 
 **Which stores report it**
 
-- **MinIO** says so in its own error codes (`XMinioStorageFull`,
-  `XMinioAdminBucketQuotaExceeded`).
+- **Stores that name the condition** answer with a code TCKDB recognises
+  (`InsufficientStorage`, `QuotaExceeded`).
 - **SeaweedFS** does not: a full disk, exhausted volume slots and an
   enforced bucket quota all answer `InternalError` (HTTP 500), like any
   internal fault. With `S3_SEAWEEDFS_MASTER_URL` set (for example
@@ -325,11 +324,10 @@ or remove it with `-op=remove`. No `lock` or `enforce` step is needed:
 SeaweedFS applies a quota change within about a minute, and removal at
 once.
 
-**"Full" depends on the size.** MinIO refuses a write that would cross its
-free-space threshold, judged against the object being written. A store in
-this state refuses a large ESS log and still accepts a small file. So some
-uploads still working is no evidence the store is fine; the refused size in
-the `/status` reason tells you how close to the edge it is.
+**"Full" depends on the size.** A store with a little room left refuses a
+large ESS log and still accepts a small file. So some uploads still working
+is no evidence the store is fine; the refused size in the `/status` reason
+tells you how close to the edge it is.
 
 **Verify**
 
@@ -355,7 +353,6 @@ on evidence of at least that size:
 | A write of at least the refused size succeeds | yes |
 | A smaller write succeeds | no |
 | An upload deduplicates against an object already stored | no; that is a read |
-| MinIO reports at least the refused size free | yes, unless the refusal was a quota |
 | SeaweedFS (with `S3_SEAWEEDFS_MASTER_URL`) reports at least the refused size of disk and slot room | yes, unless the refusal was a quota |
 | An administrator clears it | yes |
 | Time passes | never |
@@ -367,7 +364,6 @@ AWS S3 or another store, it asks nothing and changes nothing.
 To check capacity directly, ask the store:
 
 ```bash
-docker exec <minio-container> mc admin info local     # MinIO
 df -h /path/to/data                                    # the volume underneath
 ```
 
@@ -401,40 +397,9 @@ volume slots is faster.
   moves month-old unreferenced objects to a hold; a later
   `--purge-hold-days` run deletes from the hold. The sweep copies before it
   deletes, so on a completely full store free a little space by hand first.
-- Grow the volume, or raise the bucket quota (`mc quota set local/<bucket>
-  --size ...` on MinIO). MinIO enforces quotas from its usage scanner, so the
-  refusal and the recovery both lag a change by a minute or two.
-
----
-
-### Moving an existing MinIO deployment to SeaweedFS
-
-**Symptoms**
-
-- `docker compose up -d seaweedfs` on a MinIO host fails with `port is
-  already allocated` on `127.0.0.1:9000`.
-- After switching `S3_ENDPOINT_URL` to SeaweedFS, some downloads return `502`
-  with `"code": "artifact_object_missing"`, and `/status` is healthy.
-
-**Cause.** Both services publish `127.0.0.1:9000` on purpose, so the API
-cannot be switched to an empty store by accident. The second symptom means
-the API was switched before the copy finished. Each such download also
-records an `object_missing` integrity event.
-
-**Fix.** Follow
-[Moving from MinIO to SeaweedFS](../../backend/docs/deployment/migrating_minio_to_seaweedfs.md).
-It publishes SeaweedFS on another host port during the copy and switches the
-endpoint only after `backend/scripts/ops/migrate_object_store.py --verify-only`
-has read every referenced file back and exited 0.
-
-If you already switched early, don't switch back: uploads since the switch
-exist only in SeaweedFS. Stop the API, then finish the copy with both stores
-named, since the env file now names SeaweedFS:
-`migrate_object_store.py --source-endpoint http://minio:9000 --dest-endpoint http://seaweedfs:9000 --commit`
-(use the 127.0.0.1 ports for an API on the host). Start the API once
-`--verify-only` with the same flags exits 0. A clean re-read then clears the
-recorded `object_missing` events (`verify_artifact_integrity.py --sha256 <digest>`,
-or `--all`).
+- Grow the volume, or raise the bucket quota (`s3.bucket.quota` in `weed
+  shell`, above). SeaweedFS applies a quota change within about a minute, so
+  the recovery lags it by that much.
 
 ---
 

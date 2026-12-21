@@ -689,8 +689,8 @@ class ArtifactStorageCapacityObservation(str, Enum):
     ==================  =============================================
 
     Why a size and not a boolean: **"full" is not all-or-nothing.**
-    Measured against MinIO on a filled volume, a 4,194,304-byte write was
-    refused while a 1-byte write succeeded in the same second. An
+    Whether a store has room depends on the size of the write, so a
+    small write can succeed while a larger one is still refused. An
     implementation that cleared on any successful write would therefore
     restore a green light while every real artifact upload still failed.
     """
@@ -707,9 +707,9 @@ class ArtifactStorageCapacityObservation(str, Enum):
     #: ``artifact_integrity_event`` applies to its ``verified`` rows.
     accepted = "accepted"
 
-    #: The store's own admin API reported this many free bytes. Read-only
-    #: and MinIO-specific; see
-    #: :mod:`app.services.artifact_storage_admin`. It exists so recovery
+    #: The store reported this many free bytes: read-only, and only a
+    #: SeaweedFS named by ``S3_SEAWEEDFS_MASTER_URL`` answers (see
+    #: :mod:`app.services.artifact_storage_seaweedfs`). It exists so recovery
     #: does not have to wait for a depositor to happen along with a large
     #: enough upload.
     capacity_report = "capacity_report"

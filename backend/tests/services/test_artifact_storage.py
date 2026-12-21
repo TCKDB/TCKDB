@@ -269,7 +269,7 @@ class TestNonLogKinds:
 def _requires_live_store():
     """Skip without a store locally; fail without one on CI.
 
-    This was a ``skipif`` on "MinIO not running", evaluated on CI too, so
+    This was a ``skipif`` on "object store not running", evaluated on CI too, so
     an object store the suite could not reach made this whole class skip
     and the gate pass. See :mod:`tests.services._live_object_store`.
     """
