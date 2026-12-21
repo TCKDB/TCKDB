@@ -30,6 +30,7 @@ HEADER_USAGE = {
     "tckdb_ci_watchdog.sh",
     "tckdb_deploy.sh",
     "tckdb_make_env.sh",
+    "tckdb_selfhost_upgrade.sh",
 }
 
 STUBBED = ("docker", "curl", "ssh", "pg_dump", "psql", "systemctl", "sudo", "iptables", "ip6tables")

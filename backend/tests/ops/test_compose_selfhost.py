@@ -16,7 +16,9 @@ Pinned here:
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -69,10 +71,67 @@ def test_the_worker_reaches_the_bundled_store_by_service_name() -> None:
     assert env["S3_BUCKET"] == "${S3_BUCKET:-tckdb-artifacts}"
 
 
-def test_published_images_share_one_tag() -> None:
+API_IMAGE = "laxzal/tckdb-api:${TCKDB_API_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}"
+
+
+def test_api_init_and_worker_share_one_image_tag() -> None:
     for name in ("init", "tckdb-api", "worker"):
-        assert SERVICES[name]["image"] == "laxzal/tckdb-api:${TCKDB_IMAGE_TAG:-0.4.1}", name
-    assert SERVICES["frontend"]["image"] == "laxzal/tckdb-frontend:${TCKDB_IMAGE_TAG:-0.4.1}"
+        assert SERVICES[name]["image"] == API_IMAGE, name
+
+
+def test_each_published_image_has_its_own_tag_variable() -> None:
+    assert SERVICES["frontend"]["image"] == "laxzal/tckdb-frontend:${TCKDB_FRONTEND_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}"
+    assert SERVICES["tckdb-mcp"]["image"] == "laxzal/tckdb-mcp:${TCKDB_MCP_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}"
+
+
+def _resolved_images(tmp_path: Path, extra_env: str) -> dict[str, str]:
+    """Image of every TCKDB service as Compose resolves it from an env file."""
+    (tmp_path / ".env.selfhosted").write_text(f"DB_PASSWORD=x\nDB_ADMIN_PASSWORD=x\nS3_SECRET_KEY=x\n{extra_env}")
+    (tmp_path / ".env.db-admin").write_text("")
+    docker = shutil.which("docker")
+    if docker is None:
+        pytest.fail("docker is not installed, so the resolved image tags cannot be checked")
+    args = [docker, "compose", "-f", str(REPO_ROOT / "docker-compose.yml"), "--project-directory", str(tmp_path)]
+    for name in (".env.selfhosted", ".env.db-admin"):
+        args += ["--env-file", str(tmp_path / name)]
+    for profile in ("selfhost", "mcp", "worker"):
+        args += ["--profile", profile]
+    result = subprocess.run(
+        [*args, "config", "--format", "json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(tmp_path)},
+    )
+    assert result.returncode == 0, result.stderr
+    services = json.loads(result.stdout)["services"]
+    images = {n: s["image"] for n, s in services.items() if s.get("image", "").startswith("laxzal/tckdb-")}
+    assert set(images) == {"init", "tckdb-api", "worker", "frontend", "tckdb-mcp"}
+    return images
+
+
+def _tags(images: dict[str, str]) -> dict[str, str]:
+    return {name: image.rsplit(":", 1)[1] for name, image in images.items()}
+
+
+@pytest.mark.parametrize(
+    ("env", "api", "frontend", "mcp"),
+    [
+        ("", "0.4.1", "0.4.1", "0.4.1"),
+        ("TCKDB_IMAGE_TAG=sha-x\n", "sha-x", "sha-x", "sha-x"),
+        ("TCKDB_IMAGE_TAG=sha-x\nTCKDB_API_IMAGE_TAG=sha-a\n", "sha-a", "sha-x", "sha-x"),
+        ("TCKDB_IMAGE_TAG=sha-x\nTCKDB_FRONTEND_IMAGE_TAG=sha-f\n", "sha-x", "sha-f", "sha-x"),
+        ("TCKDB_IMAGE_TAG=sha-x\nTCKDB_MCP_IMAGE_TAG=sha-m\n", "sha-x", "sha-x", "sha-m"),
+        ("TCKDB_API_IMAGE_TAG=sha-a\nTCKDB_FRONTEND_IMAGE_TAG=sha-f\nTCKDB_MCP_IMAGE_TAG=sha-m\n", "sha-a", "sha-f", "sha-m"),
+        ("TCKDB_IMAGE_TAG=sha-x\nTCKDB_API_IMAGE_TAG=\nTCKDB_FRONTEND_IMAGE_TAG=\n", "sha-x", "sha-x", "sha-x"),
+    ],
+    ids=["default", "shared", "api", "frontend", "mcp", "all-three", "empty-falls-back"],
+)
+def test_image_tags_resolve_from_the_per_image_then_the_shared_variable(
+    tmp_path: Path, env: str, api: str, frontend: str, mcp: str
+) -> None:
+    tags = _tags(_resolved_images(tmp_path, env))
+    assert tags == {"init": api, "tckdb-api": api, "worker": api, "frontend": frontend, "tckdb-mcp": mcp}
 
 
 # ---------------------------------------------------------------------------
