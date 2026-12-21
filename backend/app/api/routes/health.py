@@ -43,7 +43,6 @@ from app.api.server_faults import ServerFaultRoute
 from app.api.startup_checks import server_encoding, template_encoding
 from app.services import (
     artifact_storage,
-    artifact_storage_admin,
     artifact_storage_capacity,
     artifact_storage_headroom,
     artifact_storage_seaweedfs,
@@ -348,8 +347,8 @@ def _outstanding_storage_refusal():
        it**, ask the store how much room it has and record the answer.
        Skipped entirely when nothing is outstanding, so a healthy store
        pays no probe; skipped for a bucket-quota refusal, which free space
-       cannot speak to (measured: 418 MiB free while a 2 MiB write was
-       refused).
+       cannot speak to (a quota can be exhausted with the disk nearly
+       empty).
     3. Re-read, so a report that answered the refusal takes effect on this
        very response instead of the next one.
 
@@ -369,25 +368,19 @@ def _outstanding_storage_refusal():
     if state is None or not state.clearable_by_capacity_report:
         return state
 
-    free_bytes = artifact_storage_admin.report_free_bytes(
-        endpoint_url=artifact_storage.S3_ENDPOINT_URL,
-        access_key=artifact_storage.S3_ACCESS_KEY,
-        secret_key=artifact_storage.S3_SECRET_KEY,
+    # A configured SeaweedFS reports its room: the smaller of disk free and
+    # volume-slot room, the same number that classified the refusal as full
+    # on the write path. Unconfigured, or not answering, it is ``None``
+    # without a request being made.
+    seaweed = artifact_storage_seaweedfs.report_capacity(
+        master_url=artifact_storage.S3_SEAWEEDFS_MASTER_URL,
+        bucket=artifact_storage.S3_BUCKET,
     )
-    if free_bytes is None:
-        # Not a MinIO. A configured SeaweedFS reports its room instead: the
-        # smaller of disk free and volume-slot room, the same number that
-        # classified the refusal as full on the write path. Unconfigured, or
-        # not answering, it is ``None`` without a request being made.
-        seaweed = artifact_storage_seaweedfs.report_capacity(
-            master_url=artifact_storage.S3_SEAWEEDFS_MASTER_URL,
-            bucket=artifact_storage.S3_BUCKET,
-        )
-        free_bytes = None if seaweed is None else seaweed.room_bytes
-    if free_bytes is None:
+    if seaweed is None:
         # No opinion -- a store that will not say. The recorded refusal
         # stands untouched.
         return state
+    free_bytes = seaweed.room_bytes
 
     return _refusal_after_capacity_report(free_bytes=free_bytes, fallback=state)
 
@@ -454,36 +447,26 @@ def _headroom_warning() -> dict | None:
     smaller than the next upload. The predicate is ``headroom <
     MAX_ARTIFACT_BYTES`` — *the store no longer has room for the largest
     artifact TCKDB will accept* — which is a claim about the next real
-    write. The number, the arm it came from, and how stale that arm is are
-    all reported, because "free disk" and "raise the quota" are different
-    remedies and a single boolean cannot tell them apart.
+    write. The number and the arm it came from are both reported, because
+    "free disk" and "more volume slots" are different remedies and a single
+    boolean cannot tell them apart.
 
     Not asked while the store is already unhealthy. A warning that the
     store is *approaching* full is worthless beside a refusal that has
-    already happened, and the probe costs up to two admin round trips —
+    already happened, and the probe costs up to two round trips —
     which is the wrong bill to add to the one poll that has to answer
     quickly. See :mod:`app.services.artifact_storage_headroom` for the two
-    arms and for what the ledger cannot see.
+    arms.
     """
     headroom = artifact_storage_headroom.current_headroom(
-        endpoint_url=artifact_storage.S3_ENDPOINT_URL,
         bucket=artifact_storage.S3_BUCKET,
-        access_key=artifact_storage.S3_ACCESS_KEY,
-        secret_key=artifact_storage.S3_SECRET_KEY,
-        session_factory=SessionLocal,
         seaweedfs_master_url=artifact_storage.S3_SEAWEEDFS_MASTER_URL,
     )
     if headroom is None or not headroom.is_low:
         return None
 
     ceiling = artifact_storage.MAX_ARTIFACT_BYTES
-    if headroom.source == "bucket_quota":
-        where = (
-            f"the bucket quota ({headroom.quota_bytes:,} bytes) minus what "
-            f"TCKDB has deposited ({headroom.ledger_bytes:,} bytes); raise "
-            f"the quota or reclaim orphaned objects"
-        )
-    elif headroom.source == "volume_slots":
+    if headroom.source == "volume_slots":
         where = (
             f"room left in the SeaweedFS volume slots "
             f"({headroom.volume_slot_bytes:,} bytes) although the disk has "
@@ -509,19 +492,8 @@ def _headroom_warning() -> dict | None:
         "max_artifact_bytes": ceiling,
         "source": headroom.source,
         "measured_at": headroom.measured_at.isoformat(),
-        "quota_bytes": headroom.quota_bytes,
-        "ledger_bytes": headroom.ledger_bytes,
-        "ledger_raw_bytes": headroom.ledger_raw_bytes,
         "free_bytes": headroom.free_bytes,
         "volume_slot_bytes": headroom.volume_slot_bytes,
-        # The one stale number in the report, named as such. The ledger and
-        # the free-space figure are read fresh on every poll; the quota is
-        # cached because it changes about once a year.
-        "quota_age_seconds": (
-            None
-            if headroom.quota_age_seconds is None
-            else round(headroom.quota_age_seconds, 1)
-        ),
     }
 
 
@@ -541,31 +513,26 @@ def _artifact_storage_status() -> dict:
       itself a source of load and of garbage objects, and it can fail for
       reasons that have nothing to do with availability.
 
-      What that choice cannot see is a store that is **full**, and this
-      was measured rather than reasoned about. Against MinIO
-      ``RELEASE.2025-09-07T16-13-09Z`` on a volume filled to its
-      free-space threshold, ``head_bucket`` returns **200**, every read
-      succeeds, and a **1-byte** write also succeeds on the same store
-      that refuses a 4 MiB one — MinIO's threshold check is sized against
-      the incoming object. So the read-only probe reports healthy while
-      every real artifact upload fails, and a cheap synthetic write probe
-      would report healthy too. The authoritative signal therefore comes
-      from the real write path's own refusal, recorded durably in
-      ``artifact_storage_capacity_event`` and folded in below. It survives
-      a restart, which a process-global would not.
-    * **A free-space probe, but only while already refusing.** MinIO's
-      *admin* API does report free space, with the credentials this
-      process already holds, and the number predicts refusal (measured:
-      ``availspace`` 4,030,464 at the instant a 4,194,304-byte write was
-      refused). It is consulted only when a refusal is outstanding, which
-      is the state where it buys something — recovery detected on the next
-      poll instead of on the next lucky upload — and costs nothing on a
-      healthy store. It can only ever *answer* a refusal, never raise one,
-      because it is MinIO-specific and blind to bucket quotas; see
-      :mod:`app.services.artifact_storage_admin`. A SeaweedFS store named
-      by ``S3_SEAWEEDFS_MASTER_URL`` answers the same question from its
-      volume server and master status pages
-      (:mod:`app.services.artifact_storage_seaweedfs`).
+      What that choice cannot see is a store that is **full**: a full
+      store still answers ``head_bucket`` with 200, every read succeeds,
+      and a nearly full store still accepts a 1-byte write that it
+      refuses at 4 MiB. So the
+      read-only probe reports healthy while every real artifact upload
+      fails, and a cheap synthetic write probe would report healthy too. The
+      authoritative signal therefore comes from the real write path's own
+      refusal, recorded durably in ``artifact_storage_capacity_event`` and
+      folded in below. It survives a restart, which a process-global would
+      not.
+    * **A free-space probe, but only while already refusing.** S3 has no
+      capacity query, but a SeaweedFS store named by
+      ``S3_SEAWEEDFS_MASTER_URL`` reports its room from its volume server
+      and master status pages
+      (:mod:`app.services.artifact_storage_seaweedfs`), and the number
+      predicts refusal. It is consulted only when a refusal is outstanding,
+      which is the state where it buys something -- recovery detected on
+      the next poll instead of on the next lucky upload -- and costs
+      nothing on a healthy store. It can only ever *answer* a refusal,
+      never raise one, because it is blind to bucket quotas.
     * **``endpoint`` and ``bucket`` are reported.** They are what makes the
       failure legible in seconds rather than after reading source: the
       incident's whole content was that the endpoint was the wrong one,

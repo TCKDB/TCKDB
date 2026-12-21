@@ -124,15 +124,13 @@ consumer can branch on it without parsing prose:
 {
   "component": "artifact_storage",
   "code": "artifact_storage_headroom_low",
-  "summary": "artifact storage has 41,943,040 bytes of headroom, less than the 67,108,864-byte artifact TCKDB will accept, so a full-size upload may be refused. The limit is the bucket quota (104,857,600 bytes) minus what TCKDB has deposited (62,914,560 bytes); raise the quota or reclaim orphaned objects.",
+  "summary": "artifact storage has 41,943,040 bytes of headroom, less than the 67,108,864-byte artifact TCKDB will accept, so a full-size upload may be refused. The limit is usable free space the object store reports (41,943,040 bytes, after any minimum the store keeps free); free disk.",
   "headroom_bytes": 41943040,
   "max_artifact_bytes": 67108864,
-  "source": "bucket_quota",
+  "source": "free_space",
   "measured_at": "2026-08-22T09:41:07.123456+00:00",
-  "quota_bytes": 104857600,
-  "ledger_bytes": 62914560,
-  "free_bytes": 483183820800,
-  "quota_age_seconds": 42.0
+  "free_bytes": 41943040,
+  "volume_slot_bytes": 3221225472
 }
 ```
 
@@ -143,42 +141,18 @@ predicate is `headroom < MAX_ARTIFACT_BYTES` — *the store no longer has room
 for the largest artifact TCKDB will accept*, which is a claim about the next
 real write.
 
-`source` is `bucket_quota`, `free_space` or `volume_slots`, and it matters
-because the remedies differ: "free disk", "raise the quota" and "give
-SeaweedFS more volume slots" send you to different places. It is the tightest
-of the arms that answered, and any may be absent. `bucket_quota` and
-`free_space` come from MinIO's admin API on MinIO deployments (against
-SeaweedFS those paths answer `404 NoSuchBucket`, measured). On SeaweedFS,
-`free_space` and `volume_slots` come from the store itself when
-`S3_SEAWEEDFS_MASTER_URL` is set: free disk from the volume server's
-`/status`, and slot room (empty slots times the volume size limit, plus what
-the bucket's volumes can still take) from the master's status page. Measured
-on 4.47, a store ran out of slots with 63 MiB of disk still free, which is
-why slots are an arm of their own; `volume_slot_bytes` in the warning carries
-that number. Against AWS S3, or SeaweedFS with the variable unset, every arm
-is absent and no warning is ever raised.
-
-`quota_age_seconds` is the one stale number in the block. A bucket quota is
-cached for five minutes (`TCKDB_STORAGE_QUOTA_TTL_SECONDS`, default `300`)
-because it changes about once a year and asking costs a network round trip on
-the request thread; deposited bytes and free space are read fresh on every
-poll. If you have just raised a quota and `/status` has not noticed, that field
-tells you how long until it will.
-
-Two honest limits, worth knowing before you act on the number:
-
-- **Deposited bytes come from TCKDB's own ledger**, summed over *distinct*
-  `sha256` because the store is content-addressed and one object may have many
-  `calculation_artifact` rows. It is a **lower bound** on what the bucket
-  actually holds: `reclaimed/` holds from the orphan sweep, write-then-rollback
-  orphans, and anything put in the bucket by hand are invisible to it. The
-  free-space arm sees all of them.
-- **A MinIO bucket quota is a periodic sweep, not a write-path gate.** Its
-  data-usage scanner ticks every 60 s and the overshoot is unbounded — measured,
-  60 × 1 MiB written back-to-back into a 20 MiB-quota bucket were all accepted,
-  three times the quota, with no refusal. A quota will be *noticed*; it will not
-  protect the host disk from a fast depositor. Only the drive's own free-space
-  threshold does that.
+`source` is `free_space` or `volume_slots`, and it matters because the
+remedies differ: "free disk" and "give SeaweedFS more volume slots" send you to
+different places. It is the tighter of the two arms, and either may be absent.
+Both come from the store itself when `S3_SEAWEEDFS_MASTER_URL` is set: free
+disk from the volume server's `/status`, and slot room (empty slots times the
+volume size limit, plus what the bucket's volumes can still take) from the
+master's status page. Measured on 4.47, a store ran out of slots with 63 MiB of
+disk still free, which is why slots are an arm of their own;
+`volume_slot_bytes` in the warning carries that number. Against AWS S3, any
+other S3 store, or SeaweedFS with the variable unset, no request is made, every
+arm is absent and no warning is ever raised. Both numbers are read fresh on
+every poll.
 
 The worker block carries two independent signals because neither is sufficient:
 

@@ -36,12 +36,6 @@ ALLOWED: tuple[tuple[str, str, str, str], ...] = (
         "botocore's own class name for AWS Signature Version 4; not a TCKDB version.",
     ),
     (
-        'backend/app/services/artifact_storage_*.py',
-        'identifier',
-        'S3SigV4Auth',
-        "botocore's own class name for the S3 flavour of AWS Signature Version 4; not a TCKDB version.",
-    ),
-    (
         'backend/app/services/gaussian_parameter_parser.py',
         'identifier',
         'iop_2_9_2000',

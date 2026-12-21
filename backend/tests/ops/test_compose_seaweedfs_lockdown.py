@@ -10,7 +10,8 @@ without any other test noticing:
   for "the API can't reach the store" -- would reopen that to ``db`` and to
   anything else in the project, so it fails here instead.
 * **The key is checked at start, not at interpolation.** A ``${VAR:?}``
-  guard made a MinIO-only stack fail to parse; the replacement must still
+  guard would make a stack that points ``S3_ENDPOINT_URL`` at its own store,
+  and never sets the key, fail to parse; the check at start must still
   refuse to start SeaweedFS without a key rather than fall back to
   well-known keys. The wrapper script is taken from the compose file and
   *executed*, with the image's ``/entrypoint.sh`` swapped for a stand-in.
@@ -44,7 +45,7 @@ def test_seaweedfs_is_on_the_storage_network_only() -> None:
 
 def test_only_store_clients_join_the_storage_network() -> None:
     on_storage = {name for name in SERVICES if "storage" in _networks(name)}
-    assert on_storage == {"seaweedfs", "minio", "worker", "tckdb-api"}, on_storage
+    assert on_storage == {"seaweedfs", "worker", "tckdb-api"}, on_storage
     assert "storage" not in _networks("db")
 
 

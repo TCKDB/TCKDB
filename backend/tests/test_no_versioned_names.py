@@ -304,7 +304,6 @@ def test_botocore_and_the_gaussian_keyword_are_detected_then_allowed() -> None:
     assert is_versioned_identifier("iop_2_9_2000")
     for path, token in (
         ("backend/app/services/artifact_storage_seaweedfs.py", "SigV4Auth"),
-        ("backend/app/services/artifact_storage_admin.py", "S3SigV4Auth"),
         ("backend/app/services/gaussian_parameter_parser.py", "iop_2_9_2000"),
     ):
         assert _allowance((path, "identifier", token)) is not None

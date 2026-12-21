@@ -434,7 +434,7 @@ def _resolve_test_db_name() -> str:
 #
 # ``create_app()`` runs once per ``client`` fixture, i.e. hundreds of times.
 # The storage probe is a real network round trip with a 4-second ceiling --
-# on a machine with no MinIO that is hours, and with MinIO it is hundreds of
+# on a machine with no object store that is hours, and with one it is hundreds of
 # pointless ``head_bucket`` calls -- and the encoding probe would re-answer
 # one unchanging question about one cluster on every one of them. The probes'
 # own behaviour, including that they are on by default, is covered directly

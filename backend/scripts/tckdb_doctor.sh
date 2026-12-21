@@ -14,7 +14,7 @@
 #   COMPOSE_FILE      docker compose file (default: docker-compose.yml)
 #   COMPOSE_ENV_FILE  env file for docker compose, if any (default: unset)
 #   STORAGE_SERVICE   compose service holding the S3 store (default:
-#                     seaweedfs; set to minio on a MinIO deployment)
+#                     seaweedfs)
 #   TCKDB_ENV_FILE    backend env file to validate (default: backend/.env)
 #   TCKDB_BASE_URL    API base URL to probe (default: http://127.0.0.1:8010/api/v1)
 #   DB_NAME           DB to inspect (default: tckdb_dev)

@@ -94,36 +94,6 @@ services:
         max-size: "10m"
         max-file: "5"
 
-  # MinIO, only for a deployment that already stores its artifacts in it.
-  # The image is no longer published. Moving to SeaweedFS:
-  # backend/docs/deployment/migrating_minio_to_seaweedfs.md.
-  minio:
-    profiles: ["minio"]
-    image: minio/minio
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-tckdb}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?S3_SECRET_KEY must be set (copy .env.example to .env or pass --env-file)}
-    networks:
-      - default
-      - storage
-    ports:
-      - "127.0.0.1:${S3_PORT:-9000}:9000"
-      - "127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001"
-    volumes:
-      - tckdb_minio:/data
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
-
   # --- selfhost profile: the API and web UI from the published images ---
 
   # Checks the secrets, sets up the database roles, migrates and creates the
@@ -347,6 +317,5 @@ networks:
 volumes:
   tckdb_pgdata:
   tckdb_seaweedfs:
-  tckdb_minio:
   tckdb_caddy_data:
   tckdb_caddy_config:

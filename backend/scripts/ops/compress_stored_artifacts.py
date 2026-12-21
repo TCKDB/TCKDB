@@ -19,7 +19,7 @@ therefore always points at an object that exists and decodes to its digest, so a
 repeated. A repeat finds nothing left to do. Stop the API and worker, or accept that uploads during the run are picked
 up on the next one.
 
-SeaweedFS and MinIO give back disk space only after their own compaction or vacuum runs.
+SeaweedFS gives back disk space only after its own compaction or vacuum runs.
 
 Exit codes: 0 done (or dry run); 1 at least one object could not be converted.
 """

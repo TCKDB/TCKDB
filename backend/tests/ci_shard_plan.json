@@ -679,7 +679,6 @@
    "tests/services/test_artifact_integrity.py": 2,
    "tests/services/test_artifact_link_order.py": 2,
    "tests/services/test_artifact_storage.py": 2,
-   "tests/services/test_artifact_storage_admin.py": 1,
    "tests/services/test_artifact_storage_headroom.py": 3,
    "tests/services/test_artifact_storage_seaweedfs.py": 1,
    "tests/services/test_artifact_validation_codes.py": 2,

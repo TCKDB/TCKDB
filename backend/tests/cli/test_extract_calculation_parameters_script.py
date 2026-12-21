@@ -6,7 +6,7 @@ own ``main`` wrapper around argparse + create_engine is exercised by a
 single arg-validation test; everything else uses ``run_backfill``.
 
 Storage round-trips are stubbed via ``load_artifact_bytes`` so the
-suite does not require MinIO. Each candidate calc has at least one
+suite does not require an object store. Each candidate calc has at least one
 input artifact whose bytes are served from an in-memory map keyed by
 SHA-256.
 """

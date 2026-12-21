@@ -108,7 +108,7 @@ dependencies:
   # tests. Conda-forge is the reliable source for Cantera.
   - cantera=3.2.0
 
-  # Artifact storage (MinIO / S3) and outbound HTTP (literature lookup).
+  # Artifact storage (S3) and outbound HTTP (literature lookup).
   - boto3=1.42.76
   - requests=2.32.5
 
