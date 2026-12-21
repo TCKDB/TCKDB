@@ -1,0 +1,11 @@
+{
+ "source": "TCKDB",
+ "version": "1.0.0",
+ "path_pattern": "families/<family>/groups.py",
+ "family_count": 3,
+ "sha256": {
+  "TCKDB_1,1_H2_elimination": "ae6919511b8c95063c55e5697ffb57dd2fce9d9c78534705d19079c889ec699b",
+  "TCKDB_1,2_H2_elimination": "c3fe831de33094ed4a64b472e50f6c9c15c49ad93792b733b6ac25fd6d1a9c8d",
+  "TCKDB_1,2_H_shift": "04a3d916ac7e9837c463796eb8033cf2aa858b3ac15c9f1563200203f996eb68"
+ }
+}

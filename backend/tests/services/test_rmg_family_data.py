@@ -6,7 +6,7 @@ import hashlib
 import json
 
 import pytest
-from tckdb_schemas.reaction_family import CANONICAL_REACTION_FAMILIES
+from tckdb_schemas.reaction_family import CANONICAL_REACTION_FAMILIES, TCKDB_REACTION_FAMILIES
 
 from app.chemistry.reaction_families import rmg_groups
 from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES, prepare_family
@@ -31,8 +31,8 @@ def test_every_copied_file_matches_its_manifest_digest() -> None:
         assert hashlib.sha256(raw).hexdigest() == digest, name
 
 
-def test_the_family_set_is_the_seeded_vocabulary_and_only_groups_files_are_copied() -> None:
-    assert set(family_names()) == set(CANONICAL_REACTION_FAMILIES)
+def test_the_family_set_is_the_rmg_part_of_the_vocabulary_and_only_groups_files_are_copied() -> None:
+    assert set(family_names()) == CANONICAL_REACTION_FAMILIES - TCKDB_REACTION_FAMILIES
     copied = sorted(p.name for p in (DATA_DIR / "families").rglob("*") if p.is_file())
     assert set(copied) == {"groups.py"}
     assert (DATA_DIR / "LICENSE.txt").read_text(encoding="utf-8").count("Permission is hereby granted") == 1

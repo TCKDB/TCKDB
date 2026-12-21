@@ -13,7 +13,7 @@ from tckdb_schemas.chemistry.resonance import resonance_forms
 
 from app.chemistry.reaction_families import derivation as derivation_module
 from app.chemistry.reaction_families import recipe as recipe_module
-from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES, Limits
+from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES, RMG_IMPLEMENTED_FAMILIES, Limits
 from app.chemistry.reaction_families.reaction import (
     ParticipantInput,
     derive_reaction,
@@ -140,7 +140,7 @@ def test_families_that_are_not_implemented_are_listed_as_not_checked() -> None:
     result = derive([("C", 1), ("[OH]", 2)], [("[CH3]", 2), ("O", 1)])
     assert set(result.checked) == set(IMPLEMENTED_FAMILIES)
     assert "Cation_R_Recombination" in result.not_checked and "H_Abstraction" not in result.not_checked
-    assert len(result.checked) + len(result.not_checked) == 134
+    assert len(result.checked) + len(result.not_checked) == 137
 
 
 def test_a_participant_without_a_structure_gives_structures_missing() -> None:
@@ -363,8 +363,8 @@ def test_cdd_is_a_carbon_with_two_double_bonds_and_nothing_else() -> None:
     assert not type_matches(frozenset({"Cdd"}), AtomEnv(6, 0, 2, 0, 0, 0, 0, 0, 1))  # charged
 
 
-def test_the_derivation_method_version_is_six() -> None:
-    assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "6"
+def test_the_derivation_method_version_is_seven() -> None:
+    assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "7"
 
 
 @pytest.mark.parametrize("monoxide", ["[C]=O", "[C-]#[O+]"])
@@ -543,8 +543,8 @@ def test_a_diazo_phenoxyl_drawn_two_ways_is_one_species() -> None:
 def test_every_family_of_the_data_set_is_derived_unless_it_is_excluded_by_name() -> None:
     excluded = {name for name in family_names() if name.startswith(("Surface_", "Cation_"))}
     assert len(excluded) == 49
-    assert list(IMPLEMENTED_FAMILIES) == sorted(set(family_names()) - excluded)
-    assert len(IMPLEMENTED_FAMILIES) == 85
+    assert list(RMG_IMPLEMENTED_FAMILIES) == sorted(set(family_names()) - excluded)
+    assert len(RMG_IMPLEMENTED_FAMILIES) == 85
     assert set(EXCLUDED_FAMILY_PREFIXES) == {"Surface_", "Cation_"} and all(EXCLUDED_FAMILY_PREFIXES.values())
 
 
@@ -567,24 +567,9 @@ def test_a_named_reaction_derives_exactly_its_family(family, flipped) -> None:
     assert families(result) == {family}
 
 
-HYDRAZINE_WITHOUT_A_FAMILY = [
-    ([("NN", 1)], [("[H][H]", 1), ("[N-]=[NH2+]", 1)]),
-    ([("NN", 1)], [("[H][H]", 1), ("N=N", 1)]),
-    ([("NN", 1)], [("[NH-][NH3+]", 1)]),
-    ([("[NH-][NH3+]", 1)], [("[H][H]", 1), ("N=N", 1)]),
-    ([("[N-][NH3+]", 2)], [("[H][H]", 1), ("[N]=N", 2)]),
-]
-
-
-@pytest.mark.parametrize(("reactants", "products"), HYDRAZINE_WITHOUT_A_FAMILY)
-def test_a_hydrazine_reaction_rmg_has_no_family_for_derives_nothing(reactants, products) -> None:
-    result = derive(reactants, products)
-    assert (result.status, result.matches, result.inconclusive) == ("derived", [], {})
-
-
 def test_an_excluded_family_is_listed_as_not_checked() -> None:
     result = derive([("C", 1), ("[OH]", 2)], [("[CH3]", 2), ("O", 1)])
-    assert len(result.checked) == 85 and len(result.not_checked) == 49
+    assert len(result.checked) == 88 and len(result.not_checked) == 49
     assert all(name.startswith(("Surface_", "Cation_")) for name in result.not_checked)
 
 

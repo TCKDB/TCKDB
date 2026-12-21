@@ -54,11 +54,12 @@ from app.chemistry.reaction_families.rmg_groups import (
     FamilyDataError,
     Group,
     RecipeAction,
+    all_family_names,
     derivable_family_names,
     family_data_version,
-    family_names,
     load_family,
     parse_adjacency_list,
+    tckdb_family_names,
 )
 from app.chemistry.reaction_families.structures import Structure
 
@@ -66,6 +67,7 @@ __all__ = [
     "DEFAULT_LIMITS",
     "IMPLEMENTED_FAMILIES",
     "METHOD_VERSION",
+    "RMG_IMPLEMENTED_FAMILIES",
     "FamilyOutcome",
     "Limits",
     "ProductMatchResult",
@@ -73,12 +75,14 @@ __all__ = [
     "family_data_version",
 ]
 
-#: Families this derivation applies: every family of the data set but those excluded by name
+#: The RMG families this derivation applies: every family of the RMG data set but those excluded by name
 #: (:data:`~app.chemistry.reaction_families.rmg_groups.EXCLUDED_FAMILY_PREFIXES`), which are reported as not checked.
-IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = derivable_family_names()
+RMG_IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = derivable_family_names()
+#: Every family this derivation applies: the RMG ones and those TCKDB defines.
+IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = tuple(sorted(RMG_IMPLEMENTED_FAMILIES + tckdb_family_names()))
 
 #: Changes whenever the matching or recipe application can give a different answer for the same inputs.
-METHOD_VERSION: Final = "6"
+METHOD_VERSION: Final = "7"
 
 ENUMERATION_LIMIT: Final = "enumeration_limit"
 AS_WRITTEN: Final = "as_written"
@@ -419,7 +423,7 @@ def derive_by_product_match(
     sources = {AS_WRITTEN: (left, right), REVERSE: (right, left)}
     keys = {d: [structure_graph_key(s) for s in other] for d, (_, other) in sources.items()}
     if any(None in k for k in keys.values()):
-        return ProductMatchResult(not_checked=sorted(set(family_names()) - set(families)))
+        return ProductMatchResult(not_checked=sorted(set(all_family_names()) - set(families)))
     targets = {d: [k for k in keys[d] if k is not None] for d in sources}
     formulas = {d: sorted(formula_signature(graph_of(s), range(s.size)) for s in other) for d, (_, other) in sources.items()}
 
@@ -450,7 +454,7 @@ def _run_families(
     limits: Limits,
     record: Callable[..., None],
 ) -> ProductMatchResult:
-    result = ProductMatchResult(not_checked=sorted(set(family_names()) - set(families)))
+    result = ProductMatchResult(not_checked=sorted(set(all_family_names()) - set(families)))
     cache: _EmbeddingCache = {}
     for name in sorted(families):
         prepared = prepare_family(name)

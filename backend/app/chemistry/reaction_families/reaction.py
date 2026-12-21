@@ -17,7 +17,7 @@ from app.chemistry.reaction_families.derivation import (
     derive_by_product_match,
 )
 from app.chemistry.reaction_families.mapped import align_geometry, derive_by_atom_map
-from app.chemistry.reaction_families.rmg_groups import family_data_version
+from app.chemistry.reaction_families.rmg_groups import ORIGIN_RMG, ORIGIN_TCKDB, family_data_version, family_origin
 from app.chemistry.reaction_families.structures import Structure, StructureUnreadable, prepare_structure
 
 __all__ = [
@@ -93,6 +93,8 @@ class Derivation:
     #: family -> ``enumeration_limit`` or ``benzene_bond_change``: no verdict, never a non-match
     inconclusive: dict[str, str] = field(default_factory=dict)
     maps: list[MapStatus] = field(default_factory=list)
+    #: TCKDB families that fit but are not listed in ``matches``, because an RMG family fits the reaction
+    withheld: set[str] = field(default_factory=set)
     method_version: str = METHOD_VERSION
     family_data: str = field(default_factory=family_data_version)
 
@@ -119,7 +121,11 @@ def derive_reaction(
     limits: Limits = DEFAULT_LIMITS,
     with_evidence: bool = True,
 ) -> Derivation:
-    """Every family that fits the reaction. Participants are given in participant-index order."""
+    """Every family that fits the reaction. Participants are given in participant-index order.
+
+    A TCKDB family is listed only when no RMG family fits by ``product_match``; otherwise the TCKDB families that
+    fit are in ``withheld``. A ``product_match`` needs no atom map, so the answer is the same for every reader.
+    """
     if not reactants or not products:
         return Derivation(STATUS_MISSING, "reaction_has_an_empty_side")
     left, status, reason = _structures(reactants)
@@ -142,6 +148,9 @@ def derive_reaction(
         outcome = _map_route(atom_map, left, right, families, limits, with_evidence)
         derivation.maps.append(MapStatus(atom_map.key, outcome[0]))
         derivation.matches.extend(outcome[1])
+    if any(family_origin(m.family) == ORIGIN_RMG for m in matched.matches):
+        derivation.withheld = {m.family for m in derivation.matches if family_origin(m.family) == ORIGIN_TCKDB}
+        derivation.matches = [m for m in derivation.matches if m.family not in derivation.withheld]
     derivation.matches.sort(key=lambda m: (m.family, m.route, m.direction, m.map_key or 0))
     derivation.maps.sort(key=lambda m: m.key)
     return derivation

@@ -1,4 +1,4 @@
-"""Reader for the RMG-database kinetics-family ``groups.py`` files, kept as data.
+"""Reader for the reaction-family ``groups.py`` files, kept as data.
 
 A ``groups.py`` file is Python source, but it is never imported or run here. It is parsed with :mod:`ast`; only the
 top-level ``template``, ``reversible``, ``reactantNum``, ``productNum``, ``recipe``, ``entry`` and ``forbidden`` calls
@@ -8,6 +8,10 @@ What is read is the part that decides which reactants a family accepts and what 
 templates (adjacency-list graphs, possibly ``OR{...}`` unions of other entries) and the recipe (bond, radical and
 lone-pair changes between starred atoms), and the forbidden groups, which rule out reactants and products the family
 must not produce. The kinetics trees below the templates are not needed to decide membership.
+
+The files come from two sources, each with its own folder and manifest: the RMG-database families, and the families
+TCKDB defines itself in the same form (names prefixed ``TCKDB_``). A family's origin is the manifest that holds its
+name; no name is in both.
 """
 
 from __future__ import annotations
@@ -24,6 +28,11 @@ from pathlib import Path
 from typing import Any, Final
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "rmg_kinetics_families"
+TCKDB_DATA_DIR = DATA_DIR.parent / "tckdb_reaction_families"
+
+ORIGIN_RMG: Final = "rmg"
+ORIGIN_TCKDB: Final = "tckdb"
+TCKDB_PREFIX: Final = "TCKDB_"
 
 #: Families of the data set the derivation does not apply, by name prefix, each with the reason. Every other family
 #: of the manifest is derived.
@@ -309,6 +318,33 @@ def manifest() -> dict[str, Any]:
     return json.loads((DATA_DIR / "manifest.json").read_text(encoding="utf-8"))
 
 
+@cache
+def tckdb_manifest() -> dict[str, Any]:
+    data = json.loads((TCKDB_DATA_DIR / "manifest.json").read_text(encoding="utf-8"))
+    bad = sorted(n for n in data["sha256"] if not n.startswith(TCKDB_PREFIX) or n in manifest()["sha256"])
+    if bad:
+        raise FamilyDataError(f"TCKDB family names must start with {TCKDB_PREFIX} and not be RMG names: {bad}")
+    return data
+
+
+def tckdb_family_names() -> tuple[str, ...]:
+    return tuple(sorted(tckdb_manifest()["sha256"]))
+
+
+def tckdb_family_digest() -> str:
+    """One digest over the version and the file digests of the TCKDB definitions."""
+    data = tckdb_manifest()
+    payload = json.dumps([data["version"], sorted(data["sha256"].items())], separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def family_origin(name: str) -> str | None:
+    """:data:`ORIGIN_RMG` or :data:`ORIGIN_TCKDB`, or ``None`` for a name neither manifest holds."""
+    if name in tckdb_manifest()["sha256"]:
+        return ORIGIN_TCKDB
+    return ORIGIN_RMG if name in manifest()["sha256"] else None
+
+
 def family_data_version() -> str:
     """The source release and commit of the family files, as one string."""
     data = manifest()
@@ -316,21 +352,30 @@ def family_data_version() -> str:
 
 
 def family_names() -> tuple[str, ...]:
+    """The families of the RMG data set."""
     return tuple(sorted(manifest()["sha256"]))
 
 
+def all_family_names() -> tuple[str, ...]:
+    """The families of both sources."""
+    return tuple(sorted(family_names() + tckdb_family_names()))
+
+
 def derivable_family_names() -> tuple[str, ...]:
-    """The families of the data set the derivation applies: all but those of :data:`EXCLUDED_FAMILY_PREFIXES`."""
+    """The families of the RMG data set the derivation applies: all but those of :data:`EXCLUDED_FAMILY_PREFIXES`."""
     return tuple(n for n in family_names() if not n.startswith(tuple(EXCLUDED_FAMILY_PREFIXES)))
 
 
 @cache
 def load_family(name: str) -> FamilyDefinition:
-    """Read one family, checking the file against the manifest first."""
-    expected = manifest()["sha256"].get(name)
+    """Read one family of either source, checking the file against that source's manifest first."""
+    if family_origin(name) == ORIGIN_TCKDB:
+        directory, expected = TCKDB_DATA_DIR, tckdb_manifest()["sha256"][name]
+    else:
+        directory, expected = DATA_DIR, manifest()["sha256"].get(name)
     if expected is None:
         raise FamilyDataError(f"{name}: not in the manifest")
-    raw = (DATA_DIR / "families" / name / "groups.py").read_bytes()
+    raw = (directory / "families" / name / "groups.py").read_bytes()
     if hashlib.sha256(raw).hexdigest() != expected:
         raise FamilyDataError(f"{name}: the file does not match the manifest")
     return parse_family(name, raw.decode("utf-8"))
