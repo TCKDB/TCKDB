@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
+from tckdb_schemas.chemistry.resonance import resonance_forms
 
 from app.chemistry.reaction_families import derivation as derivation_module
 from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES, Limits
@@ -15,7 +17,15 @@ from app.chemistry.reaction_families.reaction import (
     ParticipantInput,
     derive_reaction,
 )
+from app.chemistry.reaction_families.recipe import (
+    WorkGraph,
+    _charge_pattern,
+    carbene_radical,
+    fragment_key,
+    graph_of,
+)
 from app.chemistry.reaction_families.rmg_groups import RecipeAction
+from app.chemistry.reaction_families.structures import prepare_structure
 
 ARC_RUNS = Path(__file__).resolve().parents[1] / "fixtures" / "arc_runs"
 BACKEND = Path(__file__).resolve().parents[2]
@@ -261,9 +271,6 @@ def test_addition_to_a_carbon_carbon_double_bond_is_still_found() -> None:
 
 
 def _key_of(smiles: str, multiplicity: int):
-    from app.chemistry.reaction_families.recipe import fragment_key, graph_of
-    from app.chemistry.reaction_families.structures import prepare_structure
-
     structure = prepare_structure(smiles, 0, multiplicity)
     return fragment_key(graph_of(structure), range(structure.size))
 
@@ -274,9 +281,6 @@ def test_fragment_key_does_not_tell_a_charge_separated_acetyl_from_acetyl() -> N
 
 
 def test_fragment_key_does_not_tell_resonance_drawings_of_one_species_apart() -> None:
-    from app.chemistry.reaction_families.recipe import WorkGraph, fragment_key, graph_of
-    from app.chemistry.reaction_families.structures import prepare_structure
-
     allyl = prepare_structure("[CH2]C=C", 0, 2)
     graph = graph_of(allyl)
     carbons = [i for i, element in enumerate(allyl.elements) if element == 6]
@@ -310,7 +314,6 @@ def test_forbidden_groups_rule_out_h_abstraction_either_way_round_with_rmgs_prod
 def _group_and_structure(group_text: str, smiles: str):
     from app.chemistry.reaction_families.group_query import compile_group
     from app.chemistry.reaction_families.rmg_groups import parse_adjacency_list
-    from app.chemistry.reaction_families.structures import prepare_structure
 
     group = parse_adjacency_list(group_text)
     structure = prepare_structure(smiles, 0, 1)
@@ -390,7 +393,6 @@ def test_addition_to_carbon_monoxide_or_monosulfide_is_not_listed_whichever_way_
 
 @pytest.mark.parametrize("drawing", ["[C]=O", "[C]=S"])
 def test_a_triplet_monoxide_is_read_as_drawn(drawing) -> None:
-    from app.chemistry.reaction_families.structures import prepare_structure
 
     structure = prepare_structure(drawing, 0, 3)
     assert sum(structure.radicals) == 2
@@ -444,9 +446,7 @@ def test_a_product_that_cannot_be_built_is_not_checked_not_ruled_out(monkeypatch
         ([("[N-][NH3+]", 2)], [("[NH]N", 2)]),
     ],
 )
-def test_a_one_two_hydrogen_shift_between_aminonitrene_and_hydrazinyl_is_intra_h_migration(
-    reactants, products
-) -> None:
+def test_a_one_two_hydrogen_shift_between_aminonitrene_and_hydrazinyl_is_intra_h_migration(reactants, products) -> None:
     assert "intra_H_migration" in families(derive(reactants, products))
 
 
@@ -478,9 +478,6 @@ def test_addition_to_co_or_cs_is_not_r_addition_multiplebond_when_the_product_is
 
 
 def test_a_built_product_with_a_carbon_lone_pair_and_an_unpaired_electron_is_refused() -> None:
-    from app.chemistry.reaction_families.recipe import carbene_radical, graph_of
-    from app.chemistry.reaction_families.structures import prepare_structure
-
     def refused(smiles: str, multiplicity: int) -> bool:
         structure = prepare_structure(smiles, 0, multiplicity)
         return carbene_radical(graph_of(structure), range(structure.size))
@@ -488,3 +485,39 @@ def test_a_built_product_with_a_carbon_lone_pair_and_an_unpaired_electron_is_ref
     assert refused("C[C-]=[O+]", 2)
     assert not refused("C[C]=O", 2)
     assert not refused("[CH2]", 1)  # a carbene lone pair with no unpaired electron
+
+
+def _own_resonance_patterns(smiles: str, multiplicity: int) -> set:
+    structure = prepare_structure(smiles, 0, multiplicity)
+    forms, _ = resonance_forms(structure.mol)
+    return {_charge_pattern(form) for form in forms}
+
+
+@pytest.mark.parametrize(
+    ("smiles", "multiplicity"),
+    [
+        ("[CH2]c1ccc(cc1)[N+](=O)[O-]", 2),
+        ("[O]c1ccc(cc1)[N+](=O)[O-]", 2),
+        ("[CH2]C=CC=CC=CC=C[N+](=O)[O-]", 2),
+    ],
+)
+def test_a_radical_with_a_nitro_group_keeps_every_resonance_pattern_and_is_quick(smiles, multiplicity) -> None:
+    structure = prepare_structure(smiles, 0, multiplicity)
+    started = time.perf_counter()
+    key = fragment_key(graph_of(structure), range(structure.size))
+    elapsed = time.perf_counter() - started
+    assert key is not None
+    assert key.patterns >= _own_resonance_patterns(smiles, multiplicity)
+    assert elapsed < 2.0
+
+
+def test_an_abstraction_giving_a_diamino_phenoxyl_is_derived_without_unbounded_resonance_search() -> None:
+    started = time.perf_counter()
+    result = derive([("[OH]", 2), ("Nc1ccc(O)cc1N", 1)], [("O", 1), ("[O]c1ccc(N)c(N)c1", 2)])
+    elapsed = time.perf_counter() - started
+    assert "H_Abstraction" in families(result)
+    assert elapsed < 10.0
+
+
+def test_a_diazo_phenoxyl_drawn_two_ways_is_one_species() -> None:
+    assert _key_of("[O]c1cc(N)c(N)cc1C=[N+]=[N-]", 2) == _key_of("[O]c1cc(N)c(N)cc1[CH-][N+]#N", 2)

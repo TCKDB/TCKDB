@@ -12,7 +12,7 @@ from itertools import permutations
 
 from rdkit import Chem, rdBase
 from tckdb_schemas.chemistry.constitution import constitution_mol
-from tckdb_schemas.chemistry.resonance import MAX_FORMS, resonance_forms
+from tckdb_schemas.chemistry.resonance import resonance_forms
 
 from app.chemistry.identity_key import species_identity_key
 from app.chemistry.reaction_families.rmg_groups import Group, RecipeAction
@@ -230,7 +230,11 @@ def fragment_structure(graph: WorkGraph, atoms: Sequence[int]) -> Structure | No
     except (ValueError, RuntimeError):
         return None
     bonds = tuple(
-        sorted((min(local[a], local[b]), max(local[a], local[b]), order) for (a, b), order in graph.bonds.items() if a in local)
+        sorted(
+            (min(local[a], local[b]), max(local[a], local[b]), order)
+            for (a, b), order in graph.bonds.items()
+            if a in local
+        )
     )
     benzene = frozenset((min(local[a], local[b]), max(local[a], local[b])) for a, b in graph.benzene if a in local)
     elements = tuple(graph.elements[atom] for atom in atoms)
@@ -312,27 +316,35 @@ def _lone_pair_radical_shifts(mol: Chem.Mol) -> list[Chem.Mol]:
     return shifted
 
 
-def _pattern_closure(mol: Chem.Mol) -> set[tuple[tuple[int, int], ...]] | None:
-    """Charge patterns over every drawing reached by resonance and by the lone-pair/radical shift, in any order.
+def _charged_atoms(mol: Chem.Mol) -> int:
+    return sum(1 for a in mol.GetAtoms() if a.GetFormalCharge())
 
-    ``None`` when a drawing has too many forms to list, or when the closure passes :data:`MAX_FORMS` drawings.
+
+def _pattern_closure(mol: Chem.Mol) -> set[tuple[tuple[int, int], ...]] | None:
+    """Charge patterns over the resonance forms of ``mol`` and of the drawings one lone-pair/radical shift from them.
+
+    A shifted drawing is kept only when it has at most one more charge pair than the least charge-separated resonance
+    form, and each resonance class is listed once. A shifted drawing whose own forms cannot be listed adds its own
+    pattern. ``None`` when the forms of ``mol`` itself cannot be listed.
     """
-    seen = {Chem.MolToSmiles(mol)}
-    queue = [mol]
-    patterns: set[tuple[tuple[int, int], ...]] = set()
-    for current in queue:
-        forms, capped = resonance_forms(current)
-        if capped:
-            return None
-        for form in forms:
-            patterns.add(_charge_pattern(form))
-            for candidate in (form, *_lone_pair_radical_shifts(form)):
-                token = Chem.MolToSmiles(candidate)
-                if token not in seen:
-                    seen.add(token)
-                    queue.append(candidate)
-        if len(seen) > MAX_FORMS:
-            return None
+    forms, capped = resonance_forms(mol)
+    if capped:
+        return None
+    patterns = {_charge_pattern(form) for form in forms}
+    seen = {Chem.MolToSmiles(form) for form in forms}
+    limit = min(_charged_atoms(form) for form in forms) + 2
+    for form in forms:
+        for shifted in _lone_pair_radical_shifts(form):
+            token = Chem.MolToSmiles(shifted)
+            if token in seen or _charged_atoms(shifted) > limit:
+                continue
+            seen.add(token)
+            shifted_forms, shifted_capped = resonance_forms(shifted)
+            if shifted_capped:
+                patterns.add(_charge_pattern(shifted))
+                continue
+            seen.update(Chem.MolToSmiles(f) for f in shifted_forms)
+            patterns.update(_charge_pattern(f) for f in shifted_forms)
     return patterns
 
 
@@ -369,7 +381,7 @@ class FragmentKey:
             own = _charge_pattern(self._mol)
             try:
                 with rdBase.BlockLogs():
-                    found = _pattern_closure(self._mol) or {own}
+                    found = (_pattern_closure(self._mol) or set()) | {own}
             except (ValueError, RuntimeError):
                 found = {own}
             self._patterns = frozenset(found)

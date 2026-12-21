@@ -338,7 +338,7 @@ def _try_family(
                     continue
                 parts = fragments(result)
                 if any(carbene_radical(result, part) for part in parts):
-                    continue  # a built product with a carbon lone pair and an unpaired electron is not a species
+                    continue  # refused as RMG's default maximumCarbeneRadicals = 0 refuses a carbene radical
                 if len(parts) == prepared.product_num and accept(result, parts):
                     verdict = _forbidden_verdict(prepared, source, groups, chosen, result, parts, limits, cache)
                     if verdict is None:

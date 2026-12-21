@@ -33,12 +33,15 @@ family is kept when the products built are the entry's other side.
   of the two drawings is stored. Products compare by the species identity key, the net charge, the number of unpaired
   electrons and the element and formal charge of each charged atom, taken over the resonance forms of each side. The
   forms include the move of an unpaired electron onto a lone pair beside it, with no bond changing (a radical on C, N, O or
-  S beside a lone pair on C, N, O or S, never between two oxygens, as RMG applies it). Two
+  S beside a lone pair on C, N, O or S, never between two oxygens, as RMG applies it). The shift is applied once to the resonance forms of the
+  drawing, to drawings with at most one more charge pair than its least charge-separated form, and the resonance
+  forms of those are added; a drawing whose forms cannot be listed contributes its own charge pattern. Two
   drawings of one species with the charges in different places compare equal (`N#[N+][O-]` and `[N-]=[N+]=O`; NO2 as
   `[O-][N+]=O` and `[O]N=O`; N2H3 as `[NH-][NH2+]` and `[NH]N`; an acyl radical as `C[C-]=[O+]` and `C[C]=O`), while
   ethene and the ethylene biradical, or singlet and triplet oxygen, do not.
 - A product the recipe builds with a lone pair on a carbon and an unpaired electron anywhere in the same molecule is
-  not a species, as in RMG's default species constraints, and the candidate is dropped. The stored products are never
+  refused, as RMG's default species constraint (`maximumCarbeneRadicals = 0`) refuses it, and the candidate is
+  dropped. The stored products are never
   tested this way.
 - The recipe is applied to the stored drawing of each reactant only, so a reaction can be derived from one drawing of a
   species and not from another that RMG treats as the same (the addition of a hydrogen to the oxygen of nitrous oxide is
