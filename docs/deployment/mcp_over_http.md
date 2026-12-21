@@ -27,7 +27,8 @@ the container answers `502` on that one path and is otherwise unaffected.
 The image is `laxzal/tckdb-mcp`, built by `build-mcp-image.yml` from `main`
 (tag `sha-<commit>`) and from release tags (tag `<version>`). A release before
 the one that first includes the image has no `tckdb-mcp` tag, so until then set
-`TCKDB_IMAGE_TAG` to a `sha-<commit>` tag that does.
+`TCKDB_MCP_IMAGE_TAG` to a `sha-<commit>` tag that does. The API and web UI
+stay on their own tag.
 
 ## Deploy without compose
 

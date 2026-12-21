@@ -130,7 +130,7 @@ services:
   # first admin, then exits. Runs on every `up`; the API waits for it.
   init:
     profiles: ["selfhost"]
-    image: laxzal/tckdb-api:${TCKDB_IMAGE_TAG:-0.4.1}
+    image: laxzal/tckdb-api:${TCKDB_API_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}
     env_file:
       - .env.selfhosted
       - .env.db-admin
@@ -163,7 +163,7 @@ services:
   # The web UI proxies /api/ to the host name `tckdb-api`; keep the name.
   tckdb-api:
     profiles: ["selfhost"]
-    image: laxzal/tckdb-api:${TCKDB_IMAGE_TAG:-0.4.1}
+    image: laxzal/tckdb-api:${TCKDB_API_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}
     env_file:
       - .env.selfhosted
     environment:
@@ -198,7 +198,7 @@ services:
   # Web UI. TCKDB_WEB_BIND set to a LAN address opens it to the lab network.
   frontend:
     profiles: ["selfhost"]
-    image: laxzal/tckdb-frontend:${TCKDB_IMAGE_TAG:-0.4.1}
+    image: laxzal/tckdb-frontend:${TCKDB_FRONTEND_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}
     ports:
       - "${TCKDB_WEB_BIND:-127.0.0.1}:${TCKDB_WEB_PORT:-8011}:8080"
     healthcheck:
@@ -218,12 +218,12 @@ services:
 
   # The read-only tools over MCP streamable HTTP (`--profile mcp`), reached at
   # /mcp through the web UI's proxy. The image is built from a commit; until a
-  # release tag publishes it, set TCKDB_IMAGE_TAG to a sha-<commit> tag. It
+  # release tag publishes it, set TCKDB_MCP_IMAGE_TAG to a sha-<commit> tag. It
   # holds no key (each caller's own is forwarded) and has no env_file.
   # The nginx route looks it up by this name; keep the name.
   tckdb-mcp:
     profiles: ["mcp"]
-    image: laxzal/tckdb-mcp:${TCKDB_IMAGE_TAG:-0.4.1}
+    image: laxzal/tckdb-mcp:${TCKDB_MCP_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}
     environment:
       TCKDB_BASE_URL: http://tckdb-api:8010/api/v1
       TRUSTED_PROXY_HEADER: ${TRUSTED_PROXY_HEADER:-}
@@ -250,7 +250,7 @@ services:
   # in .env.selfhosted when you run it.
   worker:
     profiles: ["worker"]
-    image: laxzal/tckdb-api:${TCKDB_IMAGE_TAG:-0.4.1}
+    image: laxzal/tckdb-api:${TCKDB_API_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}
     command: ["python", "-m", "app.workers.upload_worker"]
     environment:
       DB_HOST: db

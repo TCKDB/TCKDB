@@ -18,7 +18,8 @@
 #
 #   VERSION is the release, such as 0.4.1 (a leading v is dropped). It must
 #   equal the default image tag of every TCKDB image in docker-compose.yml
-#   and the version in backend/pyproject.toml.
+#   (read from ${TCKDB_IMAGE_TAG:-V} and from the per-image form that falls
+#   back to it) and the version in backend/pyproject.toml.
 #
 # OPTIONS
 #   --out DIR     where to write (default: dist/ under the repository root)
@@ -87,8 +88,21 @@ for f in "${FILES[@]}"; do
 done
 
 # The version must be the one the compose file starts and the backend carries.
-compose_tags="$(grep -oE 'laxzal/tckdb[-_][A-Za-z0-9_-]+:\$\{TCKDB_IMAGE_TAG:-[^}]*\}' "$REPO_ROOT/docker-compose.yml" \
-    | sed 's/.*:-//; s/}$//' | sort -u)"
+# An image names its tag as ${TCKDB_IMAGE_TAG:-V} or, per image,
+# ${TCKDB_<NAME>_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-V}}; V is the default read here.
+# A TCKDB image line in any other form is refused, never skipped.
+image_pattern='laxzal/tckdb[-_][A-Za-z0-9_-]+'
+compose_tags=""
+while IFS= read -r line; do
+    image="${line#*image:}"
+    image="$(echo "$image" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+    tag="$(echo "$image" | sed -nE \
+        -e 's#^'"$image_pattern"':\$\{TCKDB_IMAGE_TAG:-([^}$]*)\}$#\1#p' \
+        -e 's#^'"$image_pattern"':\$\{TCKDB_[A-Z0-9_]+_IMAGE_TAG:-\$\{TCKDB_IMAGE_TAG:-([^}$]*)\}\}$#\1#p')"
+    [[ -n "$tag" ]] || die "docker-compose.yml names the TCKDB image '$image' without a default tag in a form this check reads"
+    compose_tags+="$tag"$'\n'
+done < <(grep -E '^[[:space:]]*image:[[:space:]]*"?laxzal/tckdb' "$REPO_ROOT/docker-compose.yml" || true)
+compose_tags="$(printf '%s' "$compose_tags" | sort -u)"
 [[ -n "$compose_tags" ]] || die "docker-compose.yml names no TCKDB image with a default tag"
 if [[ "$compose_tags" != "$VERSION" ]]; then
     die "docker-compose.yml defaults its TCKDB images to $(echo "$compose_tags" | paste -sd, -), not $VERSION"
@@ -165,8 +179,10 @@ On a server, unpack each release under \`/opt\` and point the symlink
    the same database and file volumes; without that line the new directory
    starts on new, empty volumes. Copy \`.tckdb_auth.env\` too if you made one,
    and repeat any edit you made to \`deploy/caddy/Caddyfile\`.
-4. If \`.env.selfhosted\` sets \`TCKDB_IMAGE_TAG\`, change it to the new
-   release or delete the line.
+4. If \`.env.selfhosted\` sets \`TCKDB_IMAGE_TAG\`, \`TCKDB_API_IMAGE_TAG\`,
+   \`TCKDB_FRONTEND_IMAGE_TAG\` or \`TCKDB_MCP_IMAGE_TAG\`, change each to the
+   new release or delete the line; a per-image line keeps its image on the
+   old tag.
 5. Move the \`/opt/tckdb\` symlink if you use one, then run the same
    \`up -d --wait\` command from the new directory.
 

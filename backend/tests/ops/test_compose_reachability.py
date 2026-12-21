@@ -123,7 +123,7 @@ def test_mcp_service_publishes_nothing_and_holds_no_secrets() -> None:
     """The MCP service is reached only through the web UI's proxy and forwards each caller's key."""
     service = SERVICES["tckdb-mcp"]
     assert service["profiles"] == ["mcp"]
-    assert service["image"] == "laxzal/tckdb-mcp:${TCKDB_IMAGE_TAG:-0.4.1}"
+    assert service["image"] == "laxzal/tckdb-mcp:${TCKDB_MCP_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}"
     assert "ports" not in service, "a published port lets a caller choose its own rate-limit address"
     assert "env_file" not in service, "no secret file may reach the MCP service"
     assert "storage" not in (service.get("networks") or ["default"])

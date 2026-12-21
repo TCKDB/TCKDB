@@ -128,6 +128,9 @@ MCP_INTEGRATION_TARGET = "../integrations/mcp/src/tckdb_mcp"
 # host, so their shell/Python diagnostics are runtime text rather than docs.
 FRONTEND_SCRIPTS_TARGET = "../frontend/scripts"
 
+#: Operator scripts run on the server; their messages are runtime text.
+DEPLOY_SCRIPTS_TARGET = "../deploy/scripts"
+
 #: Checked by default, as paths relative to ``BACKEND_ROOT``.
 #:
 #: ``app`` because it is the deployed code. ``scripts`` because several of
@@ -162,6 +165,7 @@ DEFAULT_TARGETS = (
     CLIENT_PACKAGE_TARGET,
     MCP_INTEGRATION_TARGET,
     FRONTEND_SCRIPTS_TARGET,
+    DEPLOY_SCRIPTS_TARGET,
 )
 
 

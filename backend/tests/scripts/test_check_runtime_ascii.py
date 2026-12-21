@@ -347,11 +347,13 @@ def test_every_default_target_resolves_to_real_files():
     a directory that is empty, and the two are indistinguishable in a CI
     log. Assert the expansion instead of the exit code.
     """
+    shell_only = {(checker.BACKEND_ROOT / checker.DEPLOY_SCRIPTS_TARGET).resolve()}
     for target in checker.default_target_paths():
         assert target.exists(), target
         walked = checker.walk(target)
         assert walked, target
-        assert any(p.suffix == ".py" for p in walked), target
+        suffix = ".sh" if target in shell_only else ".py"
+        assert any(p.suffix == suffix for p in walked), target
 
 
 def test_the_wire_package_target_reaches_the_modules_that_emit():
