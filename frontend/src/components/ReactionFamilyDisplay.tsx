@@ -14,7 +14,7 @@ export type DepositorFamily = { reaction_family: string; reaction_family_source_
 function ExplainedMark({ glyph, label, children }: { glyph: string; label: string; children: string }) {
     return (
         <span className="family-explained">
-            <Term label={label} note={children}>{glyph}</Term>
+            <Term label={label} note={children} floating>{glyph}</Term>
         </span>
     )
 }
