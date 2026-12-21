@@ -1,23 +1,21 @@
-"""RMG atom types, defined here by element and bond pattern, for the types the implemented families use.
+"""RMG's atom types: which element an atom is and what bonds, lone pairs and charge it has.
 
 A group atom names one or more types (``Cs``, ``[Cd,Ct]``). Whether a structure atom has a type is decided from its
-element and the bonds around it. A type this table does not define is not guessed: :func:`is_supported` is false and
-the family that uses it is reported as not checked.
+element and the bonds around it. The definitions are those of RMG-Py's ``atomtype.py``, without the surface and
+electron types; a test compares every one with the recorded RMG-Py definition. A type this table does not define is not
+guessed: :func:`is_supported` is false and the family that uses it is reported as not checked. That is so for ``Cq``
+and ``Siq``, which need a quadruple bond, a bond no structure here is read with.
 
-The lone-pair counts follow RMG: ``Cs``, ``Cd``, ``Cdd``, ``CO``, ``CS``, ``Ct`` and ``Cb`` are carbons without a lone
-pair (a singlet carbene carbon is ``C2s``), ``O2s``/``O2d``/``S2s``/``S2d`` have two. ``Cdd`` is a carbon whose bonds are
-two double bonds (``O=C=O``, ``C=C=C``). ``Cb`` counts one or two benzene bonds;
-the three-bond fused-ring type ``Cbf`` is not defined, so a template naming it is reported as not checked. Radical
-count is not part of a type; the template's own ``u`` set tests it. The carbon, oxygen and sulfur types below require a
-formal charge of zero, so a charged form of an atom is not typed as its neutral one (a charge-separated ``[C-]#[O+]``
-has neither a closed carbon nor a neutral oxygen). RMG states that for every type here except ``Cb``, which it leaves
-open; this table also requires ``Cb`` to be a neutral carbon without a lone pair, which changes nothing for a neutral
-aromatic. The broad ``R``/``R!H`` roots and the element-only names accept any charge.
+Each feature of a type lists the values it allows; a feature left out allows any value. ``double`` counts every double
+bond, ``other_double`` those to neither oxygen nor sulfur, ``oxygen_double`` and ``sulfur_double`` those to each. A
+benzene bond is counted as ``benzene`` only, not as a double bond. Radical count is not part of a type; the template's
+own ``u`` set tests it. A type that states a charge requires it, so a charged form of an atom is not typed as its
+neutral one (a charge-separated ``[C-]#[O+]`` has neither a closed carbon nor a neutral oxygen). The generic names
+(``R``, ``R!H``, ``R!H!Val7``, ``Val4`` to ``Val7``) and the element names accept any bonds and charge.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Final
 
@@ -39,59 +37,176 @@ class AtomEnv:
     charge: int = 0
 
 
+_Allowed = tuple[int, ...] | None  # None: any value
+
+
+@dataclass(frozen=True)
+class _AtomType:
+    """One specific atom type: the element and the values each feature may take."""
+
+    element: int
+    single: _Allowed = None
+    double: _Allowed = None
+    other_double: _Allowed = None
+    oxygen_double: _Allowed = None
+    sulfur_double: _Allowed = None
+    triple: _Allowed = None
+    benzene: _Allowed = None
+    lone_pairs: _Allowed = None
+    charge: _Allowed = None
+
+    def matches(self, env: AtomEnv) -> bool:
+        return (
+            env.element == self.element
+            and (self.single is None or env.single in self.single)
+            and (self.double is None or env.double in self.double)
+            and (self.other_double is None or env.double - env.double_to_oxygen - env.double_to_sulfur in self.other_double)
+            and (self.oxygen_double is None or env.double_to_oxygen in self.oxygen_double)
+            and (self.sulfur_double is None or env.double_to_sulfur in self.sulfur_double)
+            and (self.triple is None or env.triple in self.triple)
+            and (self.benzene is None or env.benzene in self.benzene)
+            and (self.lone_pairs is None or env.lone_pairs in self.lone_pairs)
+            and (self.charge is None or env.charge in self.charge)
+        )
+
+
+_SPECIFIC: Final[dict[str, _AtomType]] = {
+    "H0": _AtomType(1, single=(0, 1), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "H+": _AtomType(1, single=(0,), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(1,)),
+    "Li0": _AtomType(3, single=(0, 1), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "Li+": _AtomType(3, single=(0,), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(1,)),
+    "Ca": _AtomType(6, single=(0,), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(0,)),
+    "Cs": _AtomType(6, single=(0, 1, 2, 3, 4), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "Csc": _AtomType(6, single=(0, 1, 2, 3), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(1,)),
+    "Cd": _AtomType(6, single=(0, 1, 2), double=(1,), other_double=(1,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "CO": _AtomType(6, single=(0, 1, 2), double=(1,), other_double=(0,), oxygen_double=(1,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "CS": _AtomType(6, single=(0, 1, 2), double=(1,), other_double=(0,), oxygen_double=(0,), sulfur_double=(1,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "Cdd": _AtomType(6, single=(0,), double=(2,), other_double=(0, 1, 2), oxygen_double=(0, 1, 2), sulfur_double=(0, 1, 2), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "Cdc": _AtomType(6, single=(0, 1), double=(1,), other_double=(0, 1), oxygen_double=(0, 1), sulfur_double=(0, 1), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(1,)),
+    "Ctc": _AtomType(6, single=(0,), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(1,), benzene=(0,), lone_pairs=(0,), charge=(1,)),
+    "Ct": _AtomType(6, single=(0, 1), double=(0,), triple=(1,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "Cb": _AtomType(6, single=(0, 1), double=(0,), triple=(0,), benzene=(1, 2)),
+    "Cbf": _AtomType(6, single=(0,), double=(0,), triple=(0,), benzene=(3,)),
+    "C2s": _AtomType(6, single=(0, 1, 2), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "C2sc": _AtomType(6, single=(0, 1, 2, 3), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(-1,)),
+    "C2d": _AtomType(6, single=(0,), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "C2dc": _AtomType(6, single=(0, 1), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(-1,)),
+    "C2tc": _AtomType(6, single=(0,), double=(0,), triple=(1,), benzene=(0,), lone_pairs=(1,), charge=(-1,)),
+    "N0sc": _AtomType(7, single=(0, 1), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(3,), charge=(-2,)),
+    "N1s": _AtomType(7, single=(0, 1), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(0,)),
+    "N1sc": _AtomType(7, single=(0, 1, 2), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(-1,)),
+    "N1dc": _AtomType(7, single=(0,), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(-1,)),
+    "N3s": _AtomType(7, single=(0, 1, 2, 3), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "N3sc": _AtomType(7, single=(0, 1, 2), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(1,)),
+    "N3d": _AtomType(7, single=(0, 1), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "N3t": _AtomType(7, single=(0,), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(1,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "N3b": _AtomType(7, single=(0,), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(2,), lone_pairs=(1,), charge=(0,)),
+    "N5sc": _AtomType(7, single=(0, 1, 2, 3, 4), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(1, 2)),
+    "N5dc": _AtomType(7, single=(0, 1, 2), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(1,)),
+    "N5ddc": _AtomType(7, single=(0,), double=(2,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(1,)),
+    "N5dddc": _AtomType(7, single=(0,), double=(3,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(-1,)),
+    "N5tc": _AtomType(7, single=(0, 1), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(1,), benzene=(0,), lone_pairs=(0,), charge=(1,)),
+    "N5b": _AtomType(7, single=(0, 1), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(2,), lone_pairs=(0,), charge=(0, 1)),
+    "N5bd": _AtomType(7, single=(0,), double=(1,), triple=(0,), benzene=(2,), lone_pairs=(0,), charge=(0,)),
+    "Oa": _AtomType(8, single=(0,), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(3,), charge=(0,)),
+    "O0sc": _AtomType(8, single=(0, 1), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(3,), charge=(-1,)),
+    "O2s": _AtomType(8, single=(0, 1, 2), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(0,)),
+    "O2sc": _AtomType(8, single=(0, 1), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(1,)),
+    "O2d": _AtomType(8, single=(0,), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(0,)),
+    "O4sc": _AtomType(8, single=(0, 1, 2, 3), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(1,)),
+    "O4dc": _AtomType(8, single=(0, 1), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(1,)),
+    "O4tc": _AtomType(8, single=(0,), double=(0,), triple=(1,), benzene=(0,), lone_pairs=(1,), charge=(1,)),
+    "O4b": _AtomType(8, single=(0,), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(2,), lone_pairs=(1,), charge=(0,)),
+    "F1s": _AtomType(9, single=(0, 1), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(3,), charge=(0,)),
+    "Sis": _AtomType(14, double=(0,), triple=(0,), benzene=(0,)),
+    "Sid": _AtomType(14, double=(1,), oxygen_double=(0,), triple=(0,), benzene=(0,)),
+    "Sidd": _AtomType(14, double=(2,), other_double=(0, 1, 2), oxygen_double=(0, 1, 2), sulfur_double=(0, 1, 2), triple=(0,), benzene=(0,)),
+    "Sit": _AtomType(14, double=(0,), triple=(1,), benzene=(0,)),
+    "SiO": _AtomType(14, double=(1,), oxygen_double=(1,), triple=(0,), benzene=(0,)),
+    "Sib": _AtomType(14, double=(0,), triple=(0,), benzene=(2,)),
+    "Sibf": _AtomType(14, double=(0,), triple=(0,), benzene=(3,)),
+    "P0sc": _AtomType(15, single=(0, 1), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(3,), charge=(-2,)),
+    "P1s": _AtomType(15, single=(0, 1), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(0,)),
+    "P1sc": _AtomType(15, single=(0, 1, 2), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(-1,)),
+    "P1dc": _AtomType(15, single=(0,), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(-1,)),
+    "P3s": _AtomType(15, single=(0, 1, 2, 3), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "P3d": _AtomType(15, single=(0, 1), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "P3t": _AtomType(15, single=(0,), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(1,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "P3b": _AtomType(15, single=(0,), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(2,), lone_pairs=(1,), charge=(0,)),
+    "P5s": _AtomType(15, single=(0, 1, 2, 3, 4, 5), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "P5sc": _AtomType(15, single=(0, 1, 2, 3, 4, 5, 6), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(-1, 1, 2)),
+    "P5d": _AtomType(15, single=(0, 1, 2, 3), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "P5dd": _AtomType(15, single=(0, 1), double=(2,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "P5dc": _AtomType(15, single=(0, 1, 2), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(1,)),
+    "P5ddc": _AtomType(15, single=(0,), double=(2,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(1,)),
+    "P5t": _AtomType(15, single=(0, 1, 2), double=(0,), triple=(1,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "P5td": _AtomType(15, single=(0,), double=(1,), triple=(1,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "P5tc": _AtomType(15, single=(0, 1), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(1,), benzene=(0,), lone_pairs=(0,), charge=(1,)),
+    "P5b": _AtomType(15, single=(0, 1), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(2,), lone_pairs=(0,), charge=(0, 1)),
+    "P5bd": _AtomType(15, single=(0,), double=(1,), triple=(0,), benzene=(2,), lone_pairs=(0,), charge=(0,)),
+    "Sa": _AtomType(16, single=(0,), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(3,), charge=(0,)),
+    "S0sc": _AtomType(16, single=(0, 1), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(3,), charge=(-1,)),
+    "S2s": _AtomType(16, single=(0, 1, 2), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(0,)),
+    "S2sc": _AtomType(16, single=(0, 1, 2, 3), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(-1, 1)),
+    "S2d": _AtomType(16, single=(0,), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(0,)),
+    "S2dc": _AtomType(16, single=(0, 1), double=(1, 2), triple=(0,), benzene=(0,), lone_pairs=(2,), charge=(-1,)),
+    "S2tc": _AtomType(16, single=(0,), double=(0,), triple=(1,), benzene=(0,), lone_pairs=(2,), charge=(-1,)),
+    "S4s": _AtomType(16, single=(0, 1, 2, 3, 4), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "S4sc": _AtomType(16, single=(0, 1, 2, 3, 4, 5), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(-1, 1)),
+    "S4d": _AtomType(16, single=(0, 1, 2), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "S4dd": _AtomType(16, single=(0,), double=(2,), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "S4dc": _AtomType(16, single=(0, 1, 2, 3, 4, 5), double=(1, 2), triple=(0,), benzene=(0,), lone_pairs=(1,), charge=(-1, 1)),
+    "S4b": _AtomType(16, single=(0,), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(2,), lone_pairs=(1,), charge=(0,)),
+    "S4t": _AtomType(16, single=(0, 1), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(1,), benzene=(0,), lone_pairs=(1,), charge=(0,)),
+    "S4tdc": _AtomType(16, single=(0, 1, 2), double=(0, 1, 2), triple=(1, 2), benzene=(0,), lone_pairs=(1,), charge=(-1, 1)),
+    "S6s": _AtomType(16, single=(0, 1, 2, 3, 4, 5, 6), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "S6sc": _AtomType(16, single=(0, 1, 2, 3, 4, 5, 6, 7), double=(0,), other_double=(0,), oxygen_double=(0,), sulfur_double=(0,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(-1, 1, 2)),
+    "S6d": _AtomType(16, single=(0, 1, 2, 3, 4), double=(1,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "S6dd": _AtomType(16, single=(0, 1, 2), double=(2,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "S6ddd": _AtomType(16, single=(0,), double=(3,), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "S6dc": _AtomType(16, single=(0, 1, 2, 3, 4, 5), double=(1, 2, 3), triple=(0,), benzene=(0,), lone_pairs=(0,), charge=(-1, 1, 2)),
+    "S6t": _AtomType(16, single=(0, 1, 2, 3), double=(0,), triple=(1,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "S6td": _AtomType(16, single=(0, 1), double=(1,), triple=(1,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "S6tt": _AtomType(16, single=(0,), double=(0,), triple=(2,), benzene=(0,), lone_pairs=(0,), charge=(0,)),
+    "S6tdc": _AtomType(16, single=(0, 1, 2, 3, 4), double=(0, 1, 2), triple=(1, 2), benzene=(0,), lone_pairs=(0,), charge=(-1, 1)),
+    "Cl1s": _AtomType(17, single=(0, 1), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(3,), charge=(0,)),
+    "Br1s": _AtomType(35, single=(0, 1), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(3,), charge=(0,)),
+    "I1s": _AtomType(53, single=(0, 1), double=(0,), triple=(0,), benzene=(0,), lone_pairs=(3,), charge=(0,)),
+}
+
 _ELEMENT_ONLY: Final = {
     "H": 1,
+    "He": 2,
+    "Li": 3,
     "C": 6,
     "N": 7,
     "O": 8,
     "F": 9,
-    "Li": 3,
+    "Ne": 10,
     "Si": 14,
     "P": 15,
     "S": 16,
     "Cl": 17,
+    "Ar": 18,
     "Br": 35,
     "I": 53,
 }
 
-_Test = Callable[[AtomEnv], bool]
+_HALOGENS: Final = frozenset({9, 17, 35, 53})
 
-
-def _no_multiple(env: AtomEnv) -> bool:
-    return env.double == 0 and env.triple == 0 and env.benzene == 0
-
-
-def _only_carbon_double(env: AtomEnv) -> bool:
-    return env.double == 1 and env.triple == 0 and env.benzene == 0
-
-
-def _closed_carbon(env: AtomEnv) -> bool:
-    """A carbon with no lone pair: a singlet carbene carbon is a different type (``C2s``)."""
-    return env.element == 6 and env.lone_pairs == 0 and env.charge == 0
-
-
-_TESTS: Final[dict[str, _Test]] = {
-    "R": lambda env: True,
-    "R!H": lambda env: env.element != 1,
-    "Cs": lambda env: _closed_carbon(env) and _no_multiple(env),
-    "Cd": lambda env: _closed_carbon(env) and _only_carbon_double(env) and not env.double_to_oxygen and not env.double_to_sulfur,
-    "CO": lambda env: _closed_carbon(env) and _only_carbon_double(env) and env.double_to_oxygen == 1,
-    "CS": lambda env: _closed_carbon(env) and _only_carbon_double(env) and env.double_to_sulfur == 1,
-    "Cdd": lambda env: _closed_carbon(env) and env.double == 2 and env.single == 0 and env.triple == 0 and env.benzene == 0,
-    "Ct": lambda env: _closed_carbon(env) and env.triple == 1 and env.double == 0 and env.benzene == 0,
-    "Cb": lambda env: _closed_carbon(env) and 1 <= env.benzene <= 2,
-    "C2s": lambda env: env.element == 6 and env.charge == 0 and _no_multiple(env) and env.single == 2 and env.lone_pairs == 1,
-    "Sis": lambda env: env.element == 14 and _no_multiple(env),
-    "Sid": lambda env: env.element == 14 and _only_carbon_double(env),
-    "O2s": lambda env: env.element == 8 and env.charge == 0 and env.lone_pairs == 2 and _no_multiple(env),
-    "O2d": lambda env: env.element == 8 and env.charge == 0 and env.lone_pairs == 2 and env.double == 1 and env.triple == 0,
-    "S2s": lambda env: env.element == 16 and env.charge == 0 and env.lone_pairs == 2 and _no_multiple(env),
-    "S2d": lambda env: env.element == 16 and env.charge == 0 and env.lone_pairs == 2 and env.double == 1 and env.triple == 0,
+#: Generic names that stand for a set of elements. ``R`` and ``R!H`` are handled apart: they leave the element open.
+_ELEMENT_SETS: Final[dict[str, frozenset[int]]] = {
+    "R!H!Val7": frozenset(_ELEMENT_ONLY.values()) - _HALOGENS - {1},
+    "Val4": frozenset({6, 14}),
+    "Val5": frozenset({7, 15}),
+    "Val6": frozenset({8, 16}),
+    "Val7": _HALOGENS,
+    **{name: frozenset({number}) for name, number in _ELEMENT_ONLY.items()},
 }
 
 
 def is_supported(name: str) -> bool:
-    return name in _ELEMENT_ONLY or name in _TESTS
+    return name in ("R", "R!H") or name in _ELEMENT_SETS or name in _SPECIFIC
 
 
 def element_numbers(names: frozenset[str]) -> frozenset[int] | None:
@@ -100,26 +215,20 @@ def element_numbers(names: frozenset[str]) -> frozenset[int] | None:
     for name in names:
         if name in ("R", "R!H"):
             return None
-        if name in _ELEMENT_ONLY:
-            numbers.add(_ELEMENT_ONLY[name])
-        elif name in ("Cs", "Cd", "CO", "CS", "Cdd", "Ct", "Cb", "C2s"):
-            numbers.add(6)
-        elif name in ("Sis", "Sid"):
-            numbers.add(14)
-        elif name in ("O2s", "O2d"):
-            numbers.add(8)
-        elif name in ("S2s", "S2d"):
-            numbers.add(16)
+        if name in _SPECIFIC:
+            numbers.add(_SPECIFIC[name].element)
+        else:
+            numbers |= _ELEMENT_SETS[name]
     return frozenset(numbers)
 
 
 def type_matches(names: frozenset[str], env: AtomEnv) -> bool:
     """Whether the atom has any of the named types."""
     for name in names:
-        number = _ELEMENT_ONLY.get(name)
-        if number is not None:
-            if env.element == number:
+        specific = _SPECIFIC.get(name)
+        if specific is not None:
+            if specific.matches(env):
                 return True
-        elif _TESTS[name](env):
+        elif name == "R" or (name == "R!H" and env.element != 1) or env.element in _ELEMENT_SETS.get(name, ()):
             return True
     return False

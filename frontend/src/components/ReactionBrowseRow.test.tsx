@@ -134,12 +134,12 @@ describe("ReactionBrowseRow: family", () => {
         renderRow(record({
             family: null,
             family_display_name: null,
-            family_display: { source: "none", reason: "no_family_fits", checked_family_count: 12, families: [], inconclusive_families: [] },
+            family_display: { source: "none", reason: "no_family_fits", checked_family_count: 85, families: [], inconclusive_families: [] },
         }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
         expect(within(row).getByText("family not recorded")).toBeVisible()
         await userEvent.click(within(row).getByRole("button", { name: "Why no family is shown for this reaction" }))
-        expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent("None of the 12 families TCKDB checks fits")
+        expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent("None of the 85 families TCKDB checks fits")
     })
 
     it("renders 'family not recorded' in the .absent register when family is null", () => {

@@ -24,21 +24,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-IMPLEMENTED_FAMILIES = (
-    "1,2_Insertion_carbene",
-    "Birad_R_Recombination",
-    "CO_Disproportionation",
-    "Disproportionation",
-    "H_Abstraction",
-    "HO2_Elimination_from_PeroxyRadical",
-    "Intra_R_Add_Endocyclic",
-    "Intra_R_Add_Exocyclic",
-    "R_Addition_MultipleBond",
-    "R_Recombination",
-    "intra_H_migration",
-    "intra_OH_migration",
-)
-
 PER_FAMILY = 30
 
 #: Reactions always kept: the ones a derivation rule decides (a family RMG rules out, a charge-separated carbon
@@ -103,6 +88,24 @@ PINNED = (
 )
 
 
+#: Reactants for each family whose training set is empty. RMG-Py applies the family to them and one of the reactions it
+#: generates is kept, so these families are tested by a reaction too. A reactant is a SMILES, or an adjacency list
+#: where a SMILES cannot state the electronic state.
+CONSTRUCTED_REACTANTS: dict[str, tuple[str, ...]] = {
+    "1,2_XY_interchange": ("CC(F)CCl",),
+    "1,2_shiftS": ("CS[CH2]",),
+    "Cyclic_Thioether_Formation": ("[CH2]CCSSC",),
+    "Intra_RH_Add_Endocyclic": ("CCCCC=C",),
+    "Intra_RH_Add_Exocyclic": ("CCCCC=C",),
+    "Intra_R_Add_ExoTetCyclic": ("[CH2]CCOO",),
+    "Intra_Retro_Diels_alder_bicyclic": ("C1=CC2CCC2CC1",),
+    "Korcek_step1": ("CC(=O)CC(C)OO",),
+    "Korcek_step1_cat": ("CC(=O)CC(C)OO", "CC(=O)O"),
+    "Korcek_step2": ("CC1(O)CC(C)OO1",),
+    "intra_substitutionCS_cyclization": ("[CH2]CCSC",),
+    "lone_electron_pair_bond": ("N", "multiplicity 1\n1 O u0 p3 c0"),
+}
+
 #: A reaction arrow in a training label: ``<=>`` or ``=>``, or ``=`` set off by spaces.
 _ARROW = re.compile(r"\s*<?=>\s*|\s+=\s+")
 
@@ -120,11 +123,36 @@ def _even_sample(items: list, count: int) -> list:
     return [items[(i * len(items)) // count] for i in range(count)]
 
 
+#: The atom-type features RMG-Py tests, in the order of ``AtomType.get_features``.
+ATOM_FEATURES = (
+    "single", "all_double", "r_double", "o_double", "s_double", "triple", "quadruple", "benzene", "lone_pairs", "charge",
+)
+
+
+def write_atom_types(out: Path, rmg_py: str) -> None:
+    """RMG-Py's atom-type definitions, without the surface and electron types, as JSON."""
+    from rmgpy.molecule.atomtype import ATOMTYPES
+
+    types = {}
+    for label, atom_type in ATOMTYPES.items():
+        if label.startswith(("X", "Rx")) or label == "e":
+            continue
+        types[label] = {
+            "generic": sorted(a.label for a in atom_type.generic),
+            "specific": [a.label for a in atom_type.specific],
+            "features": {ATOM_FEATURES[i]: list(value) for i, value in enumerate(atom_type.get_features())},
+        }
+    provenance = {"source": "RMG-Py rmgpy/molecule/atomtype.py", "rmg_py": rmg_py, "licence": "MIT (see LICENSE.txt)"}
+    lines = ",\n".join(f" {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in types.items())
+    out.write_text('{"provenance": ' + json.dumps(provenance) + ',\n"types": {\n' + lines + "\n}}\n")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--rmg-py", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--atom-types-out", type=Path, help="also write RMG-Py's atom-type definitions here")
     args = parser.parse_args()
     sys.path.insert(0, str(args.rmg_py))
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -133,7 +161,10 @@ def main() -> int:
     from rmgpy.molecule import Molecule
     from rmgpy.species import Species
 
+    from app.chemistry.reaction_families.rmg_groups import derivable_family_names
     from tests.services._reaction_family_corpus import _species_from_adjacency_list
+
+    implemented = derivable_family_names()
 
     root = args.database / "input" / "kinetics" / "families"
     commit = subprocess.run(
@@ -142,8 +173,10 @@ def main() -> int:
     rmg_py = subprocess.run(
         ["git", "-C", str(args.rmg_py), "describe", "--tags", "--always"], capture_output=True, text=True, check=True
     ).stdout.strip()
+    if args.atom_types_out:
+        write_atom_types(args.atom_types_out, rmg_py)
     database = KineticsDatabase()
-    database.load_families(str(root), families=list(IMPLEMENTED_FAMILIES))
+    database.load_families(str(root), families=list(implemented))
 
     species_table: list[dict] = []
     species_index: dict[tuple, int] = {}
@@ -231,7 +264,7 @@ def main() -> int:
                 ids.append(row)
             identity = sorted(ids[0]) == sorted(ids[1])
             try:
-                families = [] if identity else _rmg_families(database, read, sides, Species)
+                families = [] if identity else _rmg_families(database, implemented, read, sides, Species)
             except Exception:
                 skipped["oracle_failed"] += 1
                 continue
@@ -246,6 +279,8 @@ def main() -> int:
                 }
             )
 
+    constructed = _constructed(database, implemented, empty_families, _species_from_adjacency_list, Molecule, Species)
+
     kept_families = {r["family"] for r in reactions}
     unrepresented = sorted(set(training_families) - kept_families)
     missing = pinned - seen_pinned
@@ -257,7 +292,7 @@ def main() -> int:
         "rmg_database_commit": commit,
         "rmg_database_release": "4.0.0",
         "rmg_py": rmg_py,
-        "implemented_families": list(IMPLEMENTED_FAMILIES),
+        "implemented_families": list(implemented),
         "sampling": f"per family with training data: up to {PER_FAMILY} reactions evenly spaced over the label-sorted "
         "reactions whose species both readers take, plus the pinned reactions",
         "rmg_families": "implemented families RMG-Py generates for the reaction one family at a time, on every "
@@ -276,6 +311,8 @@ def main() -> int:
         handle.write(",\n".join(json.dumps(s, separators=(",", ":")) for s in species_table))
         handle.write('\n],\n"reactions": [\n')
         handle.write(",\n".join(json.dumps(r, separators=(",", ":")) for r in reactions))
+        handle.write('\n],\n"constructed": [\n')
+        handle.write(",\n".join(json.dumps(r, separators=(",", ":")) for r in constructed))
         handle.write("\n]}\n")
     print(f"{len(reactions)} reactions, {len(species_table)} species, skipped {skipped}")
     print(f"{len(training_families)} training families, {len(surface_families)} surface, {len(empty_families)} empty")
@@ -283,7 +320,49 @@ def main() -> int:
     return 0
 
 
-def _rmg_families(database, read, sides: list[list[str]], species_class) -> list[str]:
+def _constructed(database, implemented: tuple[str, ...], empty_families, read_species, molecule_class, species_class):
+    """One reaction RMG-Py generates for each family with no training reaction, with RMG-Py's verdict on it."""
+    wanted = [name for name in empty_families if name in implemented]
+    if unseeded := sorted(set(wanted) - set(CONSTRUCTED_REACTANTS)):
+        raise SystemExit(f"families with no training reaction and no seed reactants: {unseeded}")
+    built = []
+    for name in wanted:
+        reactants = []
+        for text in CONSTRUCTED_REACTANTS[name]:
+            molecule = molecule_class().from_adjacency_list(text) if "\n" in text else molecule_class(smiles=text)
+            item = species_class(molecule=[molecule])
+            item.generate_resonance_structures()
+            reactants.append(item.molecule)
+        generated = database.families[name].generate_reactions(reactants)
+        if not generated:
+            raise SystemExit(f"RMG-Py generates no {name} reaction for its seed reactants")
+        entries: dict[str, tuple] = {}
+
+        def entry(molecule, entries=entries) -> str:
+            label = f"s{len(entries)}"
+            adjacency = molecule.to_adjacency_list()
+            plain = molecule.copy(deep=True)
+            plain.clear_labeled_atoms()
+            entries[label] = (read_species(label, adjacency), plain)
+            return label
+
+        def signature(reaction) -> tuple:
+            return tuple(sorted(m.to_smiles() for m in reaction.products))
+
+        reaction = min(generated, key=signature)
+        sides = [[entry(m) for m in reaction.reactants], [entry(m) for m in reaction.products]]
+        row = {"family": name}
+        for key, side in (("reactants", sides[0]), ("products", sides[1])):
+            row[key] = [
+                {"smiles": c.smiles, "charge": c.charge, "multiplicity": c.multiplicity}
+                for c, _ in (entries[n] for n in side)
+            ]
+        row["rmg_families"] = _rmg_families(database, implemented, entries.__getitem__, sides, species_class)
+        built.append(row)
+    return built
+
+
+def _rmg_families(database, implemented: tuple[str, ...], read, sides: list[list[str]], species_class) -> list[str]:
     """The implemented families RMG-Py generates for the reaction, either way round."""
 
     def species(names: list[str]) -> list:
@@ -297,7 +376,7 @@ def _rmg_families(database, read, sides: list[list[str]], species_class) -> list
 
     left, right = species(sides[0]), species(sides[1])
     found: list[str] = []
-    for name in IMPLEMENTED_FAMILIES:
+    for name in implemented:
         family = database.families[name]
         for source, target in ((left, right), (right, left)):
             if family.generate_reactions([s.molecule for s in source], products=target):

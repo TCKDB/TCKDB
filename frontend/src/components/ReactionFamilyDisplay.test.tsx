@@ -65,18 +65,26 @@ describe("ReactionFamilyDisplay: what each situation shows", () => {
     })
 
     it("shows an absent marker that names how many families were checked when none fit", async () => {
-        const display = none({ reason: "no_family_fits", checked_family_count: 12 })
+        const display = none({ reason: "no_family_fits", checked_family_count: 85 })
         const { container } = render(<ReactionFamilyDisplay display={display} depositorSupplied={null} absent="family not recorded" />)
         expect(container.querySelector(".absent")?.textContent).toBe("family not recorded")
         await userEvent.click(screen.getByRole("button", { name: "Why no family is shown for this reaction" }))
-        expect(tip()).toHaveTextContent("None of the 12 families TCKDB checks fits")
+        expect(tip()).toHaveTextContent("None of the 85 families TCKDB checks fits")
     })
 
-    it("does not say a family is ruled out when its search stopped at the limit", async () => {
-        const display = none({ reason: "no_family_fits", checked_family_count: 12, inconclusive_families: [name("Intra_R_Add_Endocyclic", "Intra Radical Addition Endocyclic")] })
+    it("does not say a family is ruled out when its check could not be completed, whatever stopped it", async () => {
+        const display = none({ reason: "no_family_fits", checked_family_count: 85, inconclusive_families: [name("Intra_R_Add_Endocyclic", "Intra Radical Addition Endocyclic")] })
         render(<ReactionFamilyDisplay display={display} depositorSupplied={null} />)
         await userEvent.click(screen.getByRole("button", { name: "Why no family is shown for this reaction" }))
-        expect(tip()).toHaveTextContent("The search for Intra Radical Addition Endocyclic stopped at its limit, so that family is not ruled out.")
+        expect(tip()).toHaveTextContent("The check for Intra Radical Addition Endocyclic could not be completed, so that family is not ruled out.")
+    })
+
+    it("names every family left open when there are several", async () => {
+        const labels = ["Retroene", "Intra Radical Addition Endocyclic", "Intra Radical Addition Exocyclic", "Radical Addition Multiple Bond", "Aromatic Diels Alder Addition"]
+        const display = none({ reason: "no_family_fits", checked_family_count: 85, inconclusive_families: labels.map((label) => name(label, label)) })
+        render(<ReactionFamilyDisplay display={display} depositorSupplied={null} />)
+        await userEvent.click(screen.getByRole("button", { name: "Why no family is shown for this reaction" }))
+        expect(tip()).toHaveTextContent(`The checks for ${labels.join(", ")} could not be completed, so those families are not ruled out.`)
     })
 
     it.each([

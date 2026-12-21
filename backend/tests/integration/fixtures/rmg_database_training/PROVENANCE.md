@@ -2,11 +2,12 @@
 
 A bounded sample of the training reactions of the RMG-database kinetics families, used by
 `tests/services/test_reaction_family_rmg_training.py` to check the reaction-family derivation on reactions of every
-family, not only the implemented ones.
+family, the excluded ones included.
 
 | File | Role |
 |---|---|
 | `training_reactions.json` | species (SMILES, charge, multiplicity), reactions and, per reaction, the implemented families RMG-Py generates for it |
+| `atom_types.json` | RMG-Py's atom-type definitions (not the surface and electron types), used by `tests/services/test_reaction_family_atom_types.py` |
 | `LICENSE.txt` | RMG-database's MIT notice |
 
 **Source.** [RMG-database](https://github.com/ReactionMechanismGenerator/RMG-database), commit
@@ -16,6 +17,11 @@ family, not only the implemented ones.
 
 **Licence.** MIT. The reactions and species are reduced to SMILES, charge, multiplicity and the reaction label; the
 notice is in `LICENSE.txt`.
+
+**Constructed reactions.** `constructed` in `training_reactions.json` holds, for each implemented family whose training
+set is empty, one reaction RMG-Py generates from the seed reactants listed in the generator, with RMG-Py's verdict.
+
+**Atom types.** From RMG-Py's `rmgpy/molecule/atomtype.py` (MIT), at the version in the file's `provenance`.
 
 **Coverage.** Every family whose `training/reactions.py` holds reactions is represented (`provenance.training_families`),
 including reactions written irreversibly (`=>`) or with a bare `=`. Excluded, and listed in the provenance block with
@@ -34,4 +40,5 @@ generates for the reaction, one family at a time, on every resonance structure o
 comparing products with RMG's resonance-aware isomorphism. `identity` marks a reaction whose two sides hold the same
 species; RMG never generates one, so none is checked against `rmg_families`.
 
-**Regenerate.** `backend/scripts/dev/rmg_training_fixture.py`, run in an environment with RMG-Py (not in CI).
+**Regenerate.** `backend/scripts/dev/rmg_training_fixture.py` with `--atom-types-out`, run in an environment with
+RMG-Py (not in CI).

@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from rdkit import Chem
 from tckdb_schemas.chemistry.resonance import resonance_forms
 
 from app.chemistry.reaction_families import derivation as derivation_module
@@ -24,7 +25,7 @@ from app.chemistry.reaction_families.recipe import (
     fragment_key,
     graph_of,
 )
-from app.chemistry.reaction_families.rmg_groups import RecipeAction
+from app.chemistry.reaction_families.rmg_groups import EXCLUDED_FAMILY_PREFIXES, RecipeAction, family_names
 from app.chemistry.reaction_families.structures import prepare_structure
 
 ARC_RUNS = Path(__file__).resolve().parents[1] / "fixtures" / "arc_runs"
@@ -138,7 +139,7 @@ def test_the_enumeration_bound_makes_a_family_inconclusive_not_a_non_match() -> 
 def test_families_that_are_not_implemented_are_listed_as_not_checked() -> None:
     result = derive([("C", 1), ("[OH]", 2)], [("[CH3]", 2), ("O", 1)])
     assert set(result.checked) == set(IMPLEMENTED_FAMILIES)
-    assert "Retroene" in result.not_checked and "H_Abstraction" not in result.not_checked
+    assert "Cation_R_Recombination" in result.not_checked and "H_Abstraction" not in result.not_checked
     assert len(result.checked) + len(result.not_checked) == 134
 
 
@@ -260,10 +261,10 @@ def test_a_charged_atom_is_not_typed_as_its_neutral_form() -> None:
         ([("[H]", 2), ("[C-]#[S+]", 1)], [("S=[CH]", 2)]),
     ],
 )
-def test_addition_to_charge_separated_co_and_cs_is_not_r_addition_multiplebond(reactants, products) -> None:
+def test_addition_to_charge_separated_co_and_cs_is_the_carbene_addition_family(reactants, products) -> None:
     result = derive(reactants, products)
     assert result.status == "derived"
-    assert families(result) == set()
+    assert families(result) == {"R_Addition_CSm" if "S" in reactants[1][0] else "R_Addition_COm"}
 
 
 def test_addition_to_a_carbon_carbon_double_bond_is_still_found() -> None:
@@ -362,8 +363,8 @@ def test_cdd_is_a_carbon_with_two_double_bonds_and_nothing_else() -> None:
     assert not type_matches(frozenset({"Cdd"}), AtomEnv(6, 0, 2, 0, 0, 0, 0, 0, 1))  # charged
 
 
-def test_the_derivation_method_version_is_five() -> None:
-    assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "5"
+def test_the_derivation_method_version_is_six() -> None:
+    assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "6"
 
 
 @pytest.mark.parametrize("monoxide", ["[C]=O", "[C-]#[O+]"])
@@ -383,12 +384,12 @@ def test_carbon_monoxide_gives_the_same_families_whichever_way_it_is_drawn(monox
         ("[H]", "[CH]=S", "[C-]#[S+]"),
     ],
 )
-def test_addition_to_carbon_monoxide_or_monosulfide_is_not_listed_whichever_way_it_is_drawn(
+def test_addition_to_carbon_monoxide_or_monosulfide_is_its_own_family_whichever_way_it_is_drawn(
     radical, adduct, monochalcogenide
 ) -> None:
     result = derive([(radical, 2), (monochalcogenide, 1)], [(adduct, 2)])
     assert result.status == "derived"
-    assert "R_Addition_MultipleBond" not in families(result)
+    assert families(result) == {"R_Addition_CSm" if "S" in monochalcogenide else "R_Addition_COm"}
 
 
 @pytest.mark.parametrize("drawing", ["[C]=O", "[C]=S"])
@@ -469,12 +470,12 @@ def test_fragment_key_links_a_radical_beside_a_lone_pair_with_its_charge_separat
         ([("[H]", 2), ("[C-]#[S+]", 1)], [("[CH-]=[S+]", 2)]),
     ],
 )
-def test_addition_to_co_or_cs_is_not_r_addition_multiplebond_when_the_product_is_drawn_charge_separated(
+def test_addition_to_co_or_cs_is_its_own_family_when_the_product_is_drawn_charge_separated(
     reactants, products
 ) -> None:
     result = derive(reactants, products)
     assert result.status == "derived"
-    assert "R_Addition_MultipleBond" not in families(result)
+    assert families(result) == {"R_Addition_CSm" if "S" in reactants[1][0] else "R_Addition_COm"}
 
 
 def test_a_built_product_with_a_carbon_lone_pair_and_an_unpaired_electron_is_refused() -> None:
@@ -534,3 +535,149 @@ def test_an_abstraction_giving_a_diamino_phenoxyl_is_derived_with_a_bounded_reso
 
 def test_a_diazo_phenoxyl_drawn_two_ways_is_one_species() -> None:
     assert _key_of("[O]c1cc(N)c(N)cc1C=[N+]=[N-]", 2) == _key_of("[O]c1cc(N)c(N)cc1[CH-][N+]#N", 2)
+
+
+# ---- every neutral gas-phase family --------------------------------------------------------------------------------
+
+
+def test_every_family_of_the_data_set_is_derived_unless_it_is_excluded_by_name() -> None:
+    excluded = {name for name in family_names() if name.startswith(("Surface_", "Cation_"))}
+    assert len(excluded) == 49
+    assert list(IMPLEMENTED_FAMILIES) == sorted(set(family_names()) - excluded)
+    assert len(IMPLEMENTED_FAMILIES) == 85
+    assert set(EXCLUDED_FAMILY_PREFIXES) == {"Surface_", "Cation_"} and all(EXCLUDED_FAMILY_PREFIXES.values())
+
+
+NAMED_REACTIONS = {
+    "Intra_Disproportionation": ([("[CH2]C[CH2]", 3)], [("C=CC", 1)]),
+    "XY_Addition_MultipleBond": ([("CC(C)Cl", 1)], [("C=CC", 1), ("Cl", 1)]),
+    "Ketoenol": ([("C=CO", 1)], [("CC=O", 1)]),
+    "intra_NO2_ONO_conversion": ([("C[N+](=O)[O-]", 1)], [("CON=O", 1)]),
+}
+
+
+@pytest.mark.parametrize("family", sorted(NAMED_REACTIONS))
+@pytest.mark.parametrize("flipped", [False, True], ids=["as_given", "other_way_round"])
+def test_a_named_reaction_derives_exactly_its_family(family, flipped) -> None:
+    reactants, products = NAMED_REACTIONS[family]
+    if flipped:
+        reactants, products = products, reactants
+    result = derive(reactants, products)
+    assert result.status == "derived"
+    assert families(result) == {family}
+
+
+HYDRAZINE_WITHOUT_A_FAMILY = [
+    ([("NN", 1)], [("[H][H]", 1), ("[N-]=[NH2+]", 1)]),
+    ([("NN", 1)], [("[H][H]", 1), ("N=N", 1)]),
+    ([("NN", 1)], [("[NH-][NH3+]", 1)]),
+    ([("[NH-][NH3+]", 1)], [("[H][H]", 1), ("N=N", 1)]),
+    ([("[N-][NH3+]", 2)], [("[H][H]", 1), ("[N]=N", 2)]),
+]
+
+
+@pytest.mark.parametrize(("reactants", "products"), HYDRAZINE_WITHOUT_A_FAMILY)
+def test_a_hydrazine_reaction_rmg_has_no_family_for_derives_nothing(reactants, products) -> None:
+    result = derive(reactants, products)
+    assert (result.status, result.matches, result.inconclusive) == ("derived", [], {})
+
+
+def test_an_excluded_family_is_listed_as_not_checked() -> None:
+    result = derive([("C", 1), ("[OH]", 2)], [("[CH3]", 2), ("O", 1)])
+    assert len(result.checked) == 85 and len(result.not_checked) == 49
+    assert all(name.startswith(("Surface_", "Cation_")) for name in result.not_checked)
+
+
+@pytest.mark.parametrize(
+    ("family", "swaps"),
+    [
+        ("F_Abstraction", {"*1": "*3", "*3": "*1"}),
+        ("Cl_Abstraction", {"*1": "*3", "*3": "*1"}),
+        ("Br_Abstraction", {"*1": "*3", "*3": "*1"}),
+        ("Intra_ene_reaction", {"*1": "*2", "*2": "*1", "*3": "*5", "*5": "*3"}),
+        ("6_membered_central_C-C_shift", {"*1": "*3", "*3": "*1", "*4": "*6", "*6": "*4"}),
+        ("1,2_shiftC", {"*2": "*3", "*3": "*2"}),
+        ("Intra_R_Add_Exo_scission", {"*1": "*3", "*3": "*1"}),
+        ("intra_substitutionS_isomerization", {"*2": "*3", "*3": "*2"}),
+        ("1,2_XY_interchange", {"*1": "*4", "*4": "*1"}),
+        # RMG's reverseMap branch changes no atom label, and these families have no rule of their own.
+        ("intra_halogen_migration", {}),
+        ("Substitution_O", {}),
+        ("1,3_sigmatropic_rearrangement", {}),
+    ],
+)
+def test_the_products_of_an_own_reverse_family_are_relabelled_as_rmg_relabels_them(family, swaps) -> None:
+    from app.chemistry.reaction_families.derivation import product_labels
+
+    labels = {atom: f"*{atom + 1}" for atom in range(6)}
+    assert product_labels(family, labels) == {atom: swaps.get(label, label) for atom, label in labels.items()}
+
+
+def test_an_own_reverse_family_with_forbidden_groups_and_no_labelling_rule_is_not_checked(monkeypatch) -> None:
+    table = dict(derivation_module._PRODUCT_SWAPS)
+    del table["F_Abstraction"]
+    monkeypatch.setattr(derivation_module, "_PRODUCT_SWAPS", table)
+    derivation_module.prepare_family.cache_clear()
+    try:
+        assert derivation_module.prepare_family("F_Abstraction") == "product_labels_not_defined"
+    finally:
+        monkeypatch.undo()
+        derivation_module.prepare_family.cache_clear()
+
+
+def test_a_forbidden_group_rules_out_a_relabelled_product_of_f_abstraction(monkeypatch) -> None:
+    # The product CH2CH2F carries a radical beside its new C-F bond, which F_Abstraction forbids of a reactant.
+    reaction = ([("[CH2][CH2]", 3), ("FC(F)(F)F", 1)], [("[CH2]CF", 2), ("F[C](F)F", 2)])
+    assert "F_Abstraction" not in families(derive(*reaction))
+    monkeypatch.setattr(derivation_module, "product_labels", lambda family, labels: dict(labels))
+    assert "F_Abstraction" in families(derive(*reaction))
+
+
+def test_a_long_radical_has_no_family_left_open_by_a_search_bound() -> None:
+    result = derive([("[CH2]CCCCCCCCC", 2)], [("C[CH]CCCCCCCC", 2)])
+    assert "intra_H_migration" in families(result)
+    assert result.inconclusive == {}
+
+
+def test_a_biradical_recombination_in_a_large_molecule_is_derived() -> None:
+    result = derive([("[CH2]CCCCCCCCC[CH2]", 3)], [("C1CCCCCCCCCC1", 1)])
+    assert "Birad_recombination" in families(result)
+
+
+@pytest.mark.parametrize(
+    ("family", "smiles", "expected"),
+    [
+        ("Birad_recombination", "[CH2]CC[CH2]", 2),
+        ("Birad_recombination", "[CH2]CCF", 0),
+        ("Birad_recombination", "[CH2]C(Cl)C[O]", 2),
+        ("intra_halogen_migration", "[CH2]CC[CH2]", 0),
+        ("intra_halogen_migration", "[CH2]CCF", 1),
+        ("intra_halogen_migration", "[CH2]C(Cl)C[O]", 2),
+    ],
+)
+def test_matching_a_two_piece_template_piece_by_piece_finds_what_one_query_finds(family, smiles, expected) -> None:
+    from dataclasses import replace
+
+    multiplicity = 1 + prepare_radicals(smiles)
+    structure = prepare_structure(smiles, 0, multiplicity)
+    prepared = derivation_module.prepare_family(family)
+    seen = 0
+    for variant in prepared.variants:
+        (compiled,) = variant.compiled
+        assert len(compiled.pieces) == 2
+        whole = replace(compiled, pieces=()).embeddings(structure, 100_000)
+        assert not whole[1]
+        assert compiled.embeddings(structure, 100_000) == whole
+        seen += len(whole[0])
+    assert seen == expected
+
+
+def prepare_radicals(smiles: str) -> int:
+    return sum(a.GetNumRadicalElectrons() for a in Chem.MolFromSmiles(smiles).GetAtoms())
+
+
+def test_a_family_the_unpaired_electrons_rule_out_is_not_left_open_by_a_search_bound() -> None:
+    # Both sides hold one unpaired electron, so a family that pairs two up cannot fit, however large the molecule.
+    result = derive([("C=C[C](C)CCCCC=C(C)C", 2)], [("C=CC1(C)CCCCC1[C](C)C", 2)])
+    assert result.status == "derived"
+    assert "Intra_Disproportionation" not in result.inconclusive

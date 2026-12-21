@@ -21,9 +21,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "rmg_kinetics_families"
+
+#: Families of the data set the derivation does not apply, by name prefix, each with the reason. Every other family
+#: of the manifest is derived.
+EXCLUDED_FAMILY_PREFIXES: Final[Mapping[str, str]] = {
+    "Surface_": "a species on a surface site cannot be stored",
+    "Cation_": "the recipe removes a charge and a free electron takes part, which the matcher does not do",
+}
 
 BOND_ORDER_TOKENS = ("S", "D", "T", "Q", "B", "vdW")
 BOND_ACTIONS = ("FORM_BOND", "BREAK_BOND", "CHANGE_BOND")
@@ -310,6 +317,11 @@ def family_data_version() -> str:
 
 def family_names() -> tuple[str, ...]:
     return tuple(sorted(manifest()["sha256"]))
+
+
+def derivable_family_names() -> tuple[str, ...]:
+    """The families of the data set the derivation applies: all but those of :data:`EXCLUDED_FAMILY_PREFIXES`."""
+    return tuple(n for n in family_names() if not n.startswith(tuple(EXCLUDED_FAMILY_PREFIXES)))
 
 
 @cache

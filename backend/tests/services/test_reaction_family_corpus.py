@@ -33,9 +33,13 @@ KNOWN_UNREADABLE = {
     "OH(5) + CH2(S)(19) <=> H2O(7) + CH(20)",
 }
 
-#: (RMG's label, another derived family) pairs the model's reactions genuinely fit. None so far: any other family
-#: derived for a reaction is a false match.
-ALLOWED_EXTRA_FAMILIES: set[tuple[str, str]] = set()
+#: (RMG's label, another derived family) pairs the model's reactions genuinely fit, and RMG-Py generates both. Any
+#: other family derived for a reaction is a false match. An O atom taking the H of a hydroperoxide gives the same
+#: products as an O atom displacing the peroxy radical.
+ALLOWED_EXTRA_FAMILIES: set[tuple[str, str]] = {("H_Abstraction", "Substitution_O")}
+
+#: The reactions that pair was checked on.
+SUBSTITUTION_O_REACTIONS = 6
 
 
 def _sample() -> list[CorpusReaction]:
@@ -99,6 +103,7 @@ def test_no_family_is_derived_beyond_the_one_rmg_labelled() -> None:
     extras: set[tuple[str, str, str]] = set()
     unreadable: set[str] = set()
     derived = 0
+    second: set[str] = set()
     for reaction in reactions():
         if reaction.family not in IMPLEMENTED_FAMILIES:
             continue
@@ -109,12 +114,15 @@ def test_no_family_is_derived_beyond_the_one_rmg_labelled() -> None:
             unreadable.add(reaction.equation)
             continue
         derived += 1
+        if reaction.family == "H_Abstraction" and "Substitution_O" in {m.family for m in result.matches}:
+            second.add(reaction.equation)
         extras |= {
             (reaction.family, m.family, reaction.equation)
             for m in result.matches
             if m.family != reaction.family and (reaction.family, m.family) not in ALLOWED_EXTRA_FAMILIES
         }
     assert not extras, sorted(extras)[:10]
+    assert len(second) == SUBSTITUTION_O_REACTIONS, second
     assert unreadable <= KNOWN_UNREADABLE, sorted(unreadable - KNOWN_UNREADABLE)
     assert derived >= 1000
 
@@ -132,16 +140,19 @@ def test_a_reaction_is_not_given_a_family_it_does_not_have(family, reactants, pr
     assert "R_Recombination" not in {m.family for m in result.matches}
 
 
-def test_reactions_of_families_that_are_not_implemented_derive_no_implemented_family() -> None:
-    """Precision on the model's reactions of every other family: RMG's label is one this derivation cannot give."""
-    others = [r for r in reactions() if r.family not in IMPLEMENTED_FAMILIES]
-    assert {r.family for r in others} >= {"R_Addition_COm"}
-    wrong = [
-        (r.family, r.equation)
-        for r in others
-        if derive_reaction(_participants(r.reactants), _participants(r.products), with_evidence=False).matches
-    ]
-    assert not wrong, wrong
+def test_the_model_has_no_reaction_of_a_family_that_is_not_derived() -> None:
+    assert {r.family for r in reactions()} <= set(IMPLEMENTED_FAMILIES)
+
+
+@pytest.mark.parametrize("family", ["R_Addition_COm", "1,2-Birad_to_alkene", "Birad_recombination"])
+def test_the_reactions_of_a_family_the_sample_may_skip_derive_it(family) -> None:
+    members = [r for r in reactions() if r.family == family]
+    assert members
+    for reaction in members:
+        result = derive_reaction(
+            _participants(reaction.reactants), _participants(reaction.products), with_evidence=False
+        )
+        assert family in {m.family for m in result.matches}, reaction.equation
 
 
 CF2 = """1    F u0 p3 c0 {3,S}

@@ -4,8 +4,9 @@ Run from ``backend/``::
 
     python scripts/bench/reaction_family_derivation_bench.py
 
-It times the product-match route over the ARC fixture reactions and over every template reaction of the in-repo RMG
-formic-acid model (with RMG's own family label as the recall reference), and the atom-map route on the one fixture
+It times the product-match route over the ARC fixture reactions, over the sample of RMG's training reactions of every
+family, over every template reaction of the in-repo RMG formic-acid model (with RMG's own family label as the recall
+reference) and over a few large cases, and the atom-map route on the one fixture
 that states a map. The product-match numbers include reading the structures; the map numbers are the extra cost of
 the map route on top of the product match for the same reaction.
 """
@@ -21,6 +22,7 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BACKEND))
+TRAINING = BACKEND / "tests" / "integration" / "fixtures" / "rmg_database_training" / "training_reactions.json"
 
 from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES  # noqa: E402
 from app.chemistry.reaction_families.reaction import ParticipantInput, derive_reaction  # noqa: E402
@@ -51,6 +53,12 @@ LARGE = {
     "decyl radical, 1,5 H shift": ([("[CH2]CCCCCCCCC", 2)], [("C[CH]CCCCCCCC", 2)]),
     "undecenyl radical, ring closure": ([("[CH2]CCCCC=CCCCC", 2)], [("C1CCCCC1[CH]CCCC", 2)]),
     "decane + OH, no family fits": ([("CCCCCCCCCC", 1), ("[OH]", 2)], [("CCCCCCCCCCO", 1), ("[H]", 2)]),
+    "dodecane-1,12-diyl biradical, ring closure": ([("[CH2]CCCCCCCCCC[CH2]", 3)], [("C1CCCCCCCCCCC1", 1)]),
+    "three reactants, Baeyer-Villiger": (
+        [("CCCCC(=O)CCCC", 1), ("CCCCOO", 1), ("CCCC(=O)O", 1)],
+        [("CCCCC(O)(OOCCCC)CCCC", 1), ("CCCC(=O)O", 1)],
+    ),
+    "pyrene + H, addition": ([("c1cc2ccc3cccc4ccc(c1)c2c34", 1), ("[H]", 2)], [("[CH]1Cc2cccc3ccc4cccc1c4c23", 2)]),
 }
 
 
@@ -72,6 +80,17 @@ def main() -> None:
         elapsed, _ = timed(side(payload["reactant_keys"]), side(payload["product_keys"]), with_evidence=True)
         arc_times.append(elapsed)
     summarise("product match, ARC fixtures (with evidence)", arc_times)
+
+    fixture = json.loads(TRAINING.read_text(encoding="utf-8"))
+
+    def members(indices: list[int]) -> list[ParticipantInput]:
+        chosen = [fixture["species"][i] for i in indices]
+        return [ParticipantInput(s["smiles"], s["charge"], s["multiplicity"], True) for s in chosen]
+
+    training_times = [
+        timed(members(r["reactants"]), members(r["products"]), with_evidence=False)[0] for r in fixture["reactions"]
+    ]
+    summarise("product match, RMG training sample", training_times)
 
     corpus_times: list[float] = []
     recall: dict[str, list[int]] = collections.defaultdict(lambda: [0, 0, 0])

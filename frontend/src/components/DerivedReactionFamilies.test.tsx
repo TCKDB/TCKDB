@@ -35,7 +35,7 @@ describe("DerivedReactionFamilies", () => {
         expect(container.textContent).toContain("Radical Recombination (product match and reversed)")
     })
 
-    it("shows the warning in the server's words and a search limit in words", () => {
+    it("shows the warning in the server's words and an unfinished check in words", () => {
         const { container } = render(<DerivedReactionFamilies derivation={{
             ...base,
             declared_family_check: "not_derived",
@@ -43,7 +43,7 @@ describe("DerivedReactionFamilies", () => {
             warnings: [{ code: "reaction_family_declared_not_derived", message: "The declared family H_Abstraction is not among the derived families." }],
         }} />)
         expect(container.textContent).toContain("No family derived from the structures.")
-        expect(container.textContent).toContain("Search limit reached for Intra Radical Addition Endocyclic.")
+        expect(container.textContent).toContain("Check not completed for Intra Radical Addition Endocyclic, so not ruled out.")
         expect(container.querySelector(".derived-families-warning")?.textContent).toContain("is not among the derived families")
     })
 
