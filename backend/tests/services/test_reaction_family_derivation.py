@@ -644,9 +644,18 @@ def test_a_biradical_recombination_in_a_large_molecule_is_derived() -> None:
     assert "Birad_recombination" in families(result)
 
 
-@pytest.mark.parametrize("family", ["Birad_recombination", "intra_halogen_migration"])
-@pytest.mark.parametrize("smiles", ["[CH2]CC[CH2]", "[CH2]CCF", "[CH2]C(Cl)C[O]"])
-def test_matching_a_two_piece_template_piece_by_piece_finds_what_one_query_finds(family, smiles) -> None:
+@pytest.mark.parametrize(
+    ("family", "smiles", "expected"),
+    [
+        ("Birad_recombination", "[CH2]CC[CH2]", 2),
+        ("Birad_recombination", "[CH2]CCF", 0),
+        ("Birad_recombination", "[CH2]C(Cl)C[O]", 2),
+        ("intra_halogen_migration", "[CH2]CC[CH2]", 0),
+        ("intra_halogen_migration", "[CH2]CCF", 1),
+        ("intra_halogen_migration", "[CH2]C(Cl)C[O]", 2),
+    ],
+)
+def test_matching_a_two_piece_template_piece_by_piece_finds_what_one_query_finds(family, smiles, expected) -> None:
     from dataclasses import replace
 
     multiplicity = 1 + prepare_radicals(smiles)
@@ -660,7 +669,7 @@ def test_matching_a_two_piece_template_piece_by_piece_finds_what_one_query_finds
         assert not whole[1]
         assert compiled.embeddings(structure, 100_000) == whole
         seen += len(whole[0])
-    assert seen or family == "intra_halogen_migration" or smiles != "[CH2]CC[CH2]"
+    assert seen == expected
 
 
 def prepare_radicals(smiles: str) -> int:

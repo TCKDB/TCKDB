@@ -58,7 +58,7 @@ LARGE = {
         [("CCCCC(=O)CCCC", 1), ("CCCCOO", 1), ("CCCC(=O)O", 1)],
         [("CCCCC(O)(OOCCCC)CCCC", 1), ("CCCC(=O)O", 1)],
     ),
-    "pyrene + H, addition": ([("c1cc2ccc3cccc4ccc(c1)c2c34", 1), ("[H]", 2)], [("[CH]1C=Cc2ccc3cccc4c3c2C1C4", 2)]),
+    "pyrene + H, addition": ([("c1cc2ccc3cccc4ccc(c1)c2c34", 1), ("[H]", 2)], [("[CH]1Cc2cccc3ccc4cccc1c4c23", 2)]),
 }
 
 

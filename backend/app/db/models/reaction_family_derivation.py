@@ -71,7 +71,7 @@ class ReactionEntryFamilyDerivation(Base):
     inputs_digest: Mapped[str] = mapped_column(CHAR(64), nullable=False)
     #: The families the derivation applied.
     checked_families: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
-    #: Families whose search was cut short and found nothing: no verdict, never a non-match.
+    #: Families whose check could not be completed and found nothing: no verdict, never a non-match.
     inconclusive_families: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
