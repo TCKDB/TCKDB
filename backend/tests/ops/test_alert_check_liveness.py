@@ -38,7 +38,7 @@ HEALTHY = {
         "artifact_storage": {
             "healthy": True,
             "reachable": True,
-            "endpoint": "http://minio:9000",
+            "endpoint": "http://seaweedfs:9000",
             "bucket": "tckdb-artifacts",
             "reason": None,
         },

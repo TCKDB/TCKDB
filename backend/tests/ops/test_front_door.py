@@ -39,14 +39,14 @@ UPGRADE = REPO_ROOT / "deploy/scripts/tckdb_selfhost_upgrade.sh"
 SENTINEL = "sentinel-7f3a"
 
 #: What `docker compose config --profiles` answers in the stub.
-ALL_PROFILES = ["caddy", "cloudflare", "mcp", "minio", "selfhost", "worker"]
+ALL_PROFILES = ["caddy", "cloudflare", "mcp", "selfhost", "worker"]
 
 _DOCKER_STUB = r"""#!/bin/bash
 echo "docker $*" >> "$LOG"
 for a in "$@"; do
     if [ "$a" = "--profiles" ]; then
         [ -e "$CONFIG_PROFILES_FAIL" ] && exit 1
-        printf '%s\n' caddy cloudflare mcp minio selfhost worker
+        printf '%s\n' caddy cloudflare mcp selfhost worker
         exit 0
     fi
 done
@@ -315,7 +315,7 @@ def test_down_names_every_profile_in_use_then_every_other_profile(rig: Rig):
     base = rig.prefix().rstrip()
     assert rig.docker_calls() == [
         f"{base} config --profiles",
-        f"{rig.prefix('selfhost', 'caddy', 'cloudflare', 'mcp', 'minio', 'worker')} down",
+        f"{rig.prefix('selfhost', 'caddy', 'cloudflare', 'mcp', 'worker')} down",
     ]
 
 
@@ -323,7 +323,7 @@ def test_down_keeps_the_profiles_in_use_first_and_in_order(rig: Rig):
     result = rig.run("--profile", "worker", "--profile", "selfhost", "down", "--remove-orphans")
     assert result.returncode == 0, result.stderr
     assert rig.docker_calls()[-1] == (
-        f"{rig.prefix('worker', 'selfhost', 'caddy', 'cloudflare', 'mcp', 'minio')} down --remove-orphans"
+        f"{rig.prefix('worker', 'selfhost', 'caddy', 'cloudflare', 'mcp')} down --remove-orphans"
     )
 
 
