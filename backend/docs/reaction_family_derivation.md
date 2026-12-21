@@ -54,9 +54,16 @@ An RMG family that is `inconclusive` does not withhold a TCKDB family: it may or
 told more than was checked, `family_display.inconclusive_families` then names the RMG families that are not ruled out
 (1,2-dihydronaphthalene to naphthalene and H2 shows the TCKDB 1,2-elimination and `Retroene` as not completed).
 
-Reactions these rules do not reach: a shift from silicon to a neighbouring carbon (`[SiH]C` to `C=[SiH2]`) or between
-two sulfur atoms (`SS` to `S=[SH2]`), an elimination across a benzene-ring bond, and an elimination that would leave a
-carbon lone pair in a molecule with an unpaired electron.
+Reactions these rules do not reach:
+
+- a hydrogen shift whose product is drawn with a multiple bond to Si, P or S instead of separated charges, such as
+  `[SiH]C` to `C=[SiH2]` (from carbon to silicon), `SS` to `S=[SH2]` or `[SiH]O` to `[SiH2]=O`;
+- an elimination across a benzene-ring bond;
+- an elimination that would leave a carbon lone pair in a molecule with an unpaired electron, such as methoxy to formyl
+  and H2 (`C[O]` to `[CH]=O` + `[H][H]`).
+
+An RMG family found only by an atom map, because its `product_match` check could not be completed, does not hold back a
+TCKDB family, so both are then listed.
 
 ## Method
 

@@ -983,8 +983,8 @@ def _reaction_entry_result(
     one species (a Z to E isomerisation) then reads ``same_species_different_entries``, and ``symmetric`` is for sides that are the same
     species entries.
     ``reaction_family`` is the seeded family the entry states, what a client filters on, and
-    ``reaction_family_display`` its display name and ``reaction_family_origin`` who defines it; all are null for a family outside the seeded ones, whose text is
-    under ``depositor_supplied``.
+    ``reaction_family_display`` its display name and ``reaction_family_origin`` who defines it; all are null for a
+    family outside the seeded ones, whose text is under ``depositor_supplied``.
     """
     family_name = entry.reaction_family.name if entry.reaction_family else None
     family_display = reaction_family_display_name(family_name) if family_name else None

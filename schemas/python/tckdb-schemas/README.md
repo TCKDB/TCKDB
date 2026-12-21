@@ -63,7 +63,7 @@ tckdb_schemas/
   utils.py                 — text/ORCID normalization helpers
   upload_warning.py        — UploadWarning
   output_log_signature.py  — the program banner an output_log must carry
-  reaction_family.py       — canonical RMG family vocabulary
+  reaction_family.py       — reaction family vocabulary (RMG's names and TCKDB's own)
   fragments/               — reusable upload fragments
   literature.py            — LiteratureUploadRequest
   energy_correction.py     — applied energy-correction payloads

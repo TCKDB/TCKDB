@@ -190,6 +190,15 @@ describe("ReactionFamilyDisplay: a family TCKDB defines", () => {
         expect(tip()).not.toHaveTextContent("None of the RMG families")
     })
 
+    it("does not call a list that holds an RMG family TCKDB's own", async () => {
+        const retroene = { family: "Retroene", display_name: "Retro-ene reaction", origin: "rmg" as const }
+        render(<ReactionFamilyDisplay display={shown([retroene, eliminationOf])} depositorSupplied={null} />)
+        await userEvent.click(screen.getByRole("button", { name: "Why Retro-ene reaction or 1,2-Elimination of H2 are listed" }))
+        expect(tip()).toHaveTextContent("The structures of this reaction fit more than one family, so all are listed.")
+        expect(tip()).not.toHaveTextContent("TCKDB's own")
+        expect(tip()).not.toHaveTextContent("None of the RMG families")
+    })
+
     it("says so for several of TCKDB's families", async () => {
         const both = [own("TCKDB_1,1_H2_elimination", "1,1-Elimination of H2"), eliminationOf]
         render(<ReactionFamilyDisplay display={shown(both)} depositorSupplied={null} />)

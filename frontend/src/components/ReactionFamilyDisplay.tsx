@@ -31,10 +31,10 @@ function WithMark({ text, className, whole = false, children }: { text: string; 
     )
 }
 
-/** What the asterisk says about a derived family. A TCKDB family is listed only when no RMG family checked fits. */
+/** What the asterisk says about a derived family. TCKDB's own wording is used only when every family listed is TCKDB's. */
 function derivedText(display: ReactionFamilyDisplayData): string {
     const several = display.families.length > 1
-    if (display.families.every((item) => item.origin !== "tckdb")) {
+    if (display.families.some((item) => item.origin !== "tckdb")) {
         return several
             ? "The structures of this reaction fit more than one family, so all are listed. TCKDB does not choose between them. The depositor did not state a family."
             : "TCKDB derived this family from the structures of this reaction because the depositor did not state one."

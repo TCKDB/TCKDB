@@ -7,7 +7,8 @@ derivation.
 This is recomputable derived data, neither a result nor a curation record: it is replaced, never appended to, when the
 entry is derived again. A row says what the method named by ``method_version`` found in the family definitions named by
 ``family_data_commit`` (RMG's) and ``tckdb_family_data_digest`` (TCKDB's own), from the inputs ``inputs_digest``
-summarises. A reader that finds any of these different from the current one treats the stored copy as stale and does not trust it.
+summarises. A reader that finds any of these different from the current one treats the stored copy as stale and does
+not trust it.
 
 Two tables, because one entry's matches depend on which atom maps a reader may see:
 
