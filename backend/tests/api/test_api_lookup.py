@@ -720,7 +720,7 @@ class TestReactionLookup:
         # The identifier is what a client filters on; the display name is
         # derived at read time and is never stored.
         assert entry["summary"]["reaction_family"] == "intra_H_migration"
-        assert entry["summary"]["reaction_family_display"] == "Intra Hydrogen migration"
+        assert entry["summary"]["reaction_family_display"] == "Intramolecular hydrogen migration"
 
     def test_the_reaction_is_found_whichever_way_round_it_is_asked_for(self, client):
         client.post("/api/v1/uploads/reactions", json=_reaction_payload())
