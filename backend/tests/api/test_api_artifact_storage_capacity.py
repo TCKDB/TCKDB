@@ -45,8 +45,8 @@ for real, but the *store* does not: "the code set is right" is a different
 claim from "the guard fires on the real condition". The live-store tests in
 ``test_api_status_live_store.py`` cover a real SeaweedFS on CI.
 
-"Full" is not all-or-nothing: a store with a little room left refuses an
-8 MiB artifact and can still accept a 1-byte write in the same second. Some uploads continuing to work
+"Full" is not all-or-nothing: whether a store has room depends on the size of
+the write, so a small write can succeed while a large artifact is refused. Some uploads continuing to work
 is therefore not evidence that the store is well, which is why the refused
 *size* is recorded.
 """
@@ -493,8 +493,8 @@ def test_a_small_write_does_not_clear_a_larger_refusal(capacity_db) -> None:
     one, and without it the two are indistinguishable — to the suite and
     to a reviewer.
 
-    It is not a hypothetical: a store with a little room left **refuses an
-    8 MiB write and accepts a 1-byte write in the same second**. An implementation that cleared on any
+    Whether a store has room depends on the size of the write, so a small
+    write can succeed while a larger one is still refused. An implementation that cleared on any
     successful write would therefore restore a green ``/status`` while
     every real ESS log upload still failed — a false negative in a health
     signal, which is worse than no signal because it is confidently
@@ -849,7 +849,8 @@ def test_a_capacity_report_may_not_clear_a_bucket_quota_refusal(
     """Free disk says nothing about a quota, so it must not clear one.
 
     A 2 MiB write refused for a bucket quota says nothing about the
-    drive, which can still report **437,858,304 bytes (418 MiB) free**.
+    drive, which can still report plenty of free space (the fixture uses
+    437,858,304 bytes, an illustrative value).
     Letting free space answer that refusal would clear the flag on a store
     refusing every upload — the same false negative the small-write rule
     exists to prevent, arriving through a different door.

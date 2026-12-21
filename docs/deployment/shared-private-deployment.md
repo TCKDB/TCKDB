@@ -118,7 +118,7 @@ could pick its own rate-limit key. Caddy and Traefik pass cookies and
 that sets it (Caddy: `header_up X-Real-IP {remote_host}`, as in
 `deploy/caddy/Caddyfile`), or leave `TRUSTED_PROXY_HEADER` unset.
 
-Route only the web UI and the API through the proxy. The database, the
+Route only the web UI and the API through the proxy. The database and the
 object store stay private.
 
 ## Network and firewall

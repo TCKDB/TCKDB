@@ -8,11 +8,10 @@ operator.
 The clearing rule, and why the obvious one is wrong
 ---------------------------------------------------
 The obvious rule is "clear the flag when a write succeeds". It is
-incorrect, and the measurement that shows it is the same one that
-motivated recording a size at all: on a store with a little room left,
-**an 8 MiB write is refused while a 1-byte write succeeds in the same
-second.** Small writes keep landing on a store with no room for any real
-artifact. Clearing on any success would restore a green ``/status`` while
+incorrect for the same reason a size is recorded at all: whether a store
+has room depends on the size of the write, so small writes can keep
+landing on a store with no room for any real artifact. TCKDB therefore
+clears a refusal only on a success at least as large as the refused write. Clearing on any success would restore a green ``/status`` while
 every genuine ESS log upload still failed — a false negative in a health
 signal, which is worse than no signal because it is confidently wrong.
 

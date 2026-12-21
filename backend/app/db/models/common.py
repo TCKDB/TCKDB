@@ -667,8 +667,8 @@ class ArtifactStorageCapacityObservation(str, Enum):
     ==================  =============================================
 
     Why a size and not a boolean: **"full" is not all-or-nothing.**
-    On a store with a little room left, a 4,194,304-byte write is refused
-    while a 1-byte write succeeds in the same second. An
+    Whether a store has room depends on the size of the write, so a
+    small write can succeed while a larger one is still refused. An
     implementation that cleared on any successful write would therefore
     restore a green light while every real artifact upload still failed.
     """
