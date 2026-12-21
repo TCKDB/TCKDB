@@ -92,7 +92,7 @@ def test_the_response_counts_what_matched_and_what_it_could_not_consider(client,
 
     assert report == {
         "family": "H_Abstraction",
-        "display_name": "Hydrogen Abstraction",
+        "display_name": "Hydrogen abstraction",
         "matched_declared": 1,
         "matched_derived": 2,
         "not_considered_missing": 1,
