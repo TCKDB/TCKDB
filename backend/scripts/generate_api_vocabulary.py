@@ -142,9 +142,10 @@ Three things are deliberately absent:
   generated document: [the scientific check
   register](scientific_check_register.md). Copying it here would create a
   second copy to keep in step.
-- **Reaction family names.** A reaction's `family` is an RMG identifier —
+- **Reaction family names.** A reaction's `family` is an identifier —
   `H_Abstraction`, `Disproportionation`, `intra_H_migration` — carried
-  verbatim. There are {family_count} of them seeded and the `reaction_family`
+  verbatim: RMG's, or, for the families TCKDB defines itself, one that starts
+  with `TCKDB_`. There are {family_count} of them seeded and the `reaction_family`
   table holds only an id, that name and a timestamp. The read API returns
   each identifier beside a display name (`display_name` on the
   reaction-families listing, `reaction_family_display` on a reaction entry),

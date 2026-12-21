@@ -52,7 +52,7 @@ from app.db.models.reaction import ReactionEntry, ReactionFamily
 from app.db.models.reaction_family_derivation import ReactionEntryDerivedFamily, ReactionEntryFamilyDerivation
 from app.db.models.software import Software, SoftwareRelease
 from app.db.models.workflow import WorkflowTool, WorkflowToolRelease
-from app.services.reaction_family_derivation import current_version
+from app.services.reaction_family_derivation import current_version, origin_of
 from app.services.software_resolution import software_name_clause, workflow_tool_name_clause
 
 
@@ -300,7 +300,9 @@ def list_reaction_families(session: Session) -> list[dict]:
     The two are separate and never added: an entry is in the first or the second, and the family filter
     matches both.
 
-    ``value`` stays the raw RMG identifier: it is the filter token, and a
+    ``origin`` says who defines the family, ``rmg`` or ``tckdb``.
+
+    ``value`` stays the raw identifier: it is the filter token, and a
     client that echoes a display name back as ``family=`` must not match.
     ``display_name`` is the readable form, taken at read time from the curated table behind
     :func:`app.chemistry.reaction_family_display.reaction_family_display_name`
@@ -312,7 +314,7 @@ def list_reaction_families(session: Session) -> list[dict]:
         .outerjoin(ReactionEntry, ReactionEntry.reaction_family_id == ReactionFamily.id)
         .group_by(ReactionFamily.id, ReactionFamily.name)
     ).all()
-    method_version, commit = current_version()
+    method_version, commit, tckdb_digest = current_version()
     derived = dict(
         session.execute(
             select(
@@ -327,6 +329,7 @@ def list_reaction_families(session: Session) -> list[dict]:
             .where(
                 ReactionEntryFamilyDerivation.method_version == method_version,
                 ReactionEntryFamilyDerivation.family_data_commit == commit,
+                ReactionEntryFamilyDerivation.tckdb_family_data_digest == tckdb_digest,
                 ReactionEntry.reaction_family_id.is_(None),
                 or_(ReactionEntry.reaction_family_raw.is_(None), ReactionEntry.reaction_family_raw == ""),
             )
@@ -337,6 +340,7 @@ def list_reaction_families(session: Session) -> list[dict]:
         {
             "value": name,
             "display_name": reaction_family_display_name(name),
+            "origin": origin_of(name),
             "count": declared,
             "declared_count": declared,
             "derived_count": derived.get(family_id, 0),

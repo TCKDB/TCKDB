@@ -117,6 +117,7 @@ def test_the_family_filter_matches_a_derived_family_and_counts_what_it_could_not
     assert body["family_filter"] == {
         "family": "H_Abstraction",
         "display_name": "Hydrogen abstraction",
+        "origin": "rmg",
         "matched_declared": 1,
         "matched_derived": 1,
         "not_considered_missing": 1,

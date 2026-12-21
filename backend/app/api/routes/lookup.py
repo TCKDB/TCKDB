@@ -91,6 +91,7 @@ from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.schemas.fragments.rate_orientation import RateOrientation
 from app.schemas.reads.depositor_supplied import reaction_entry_depositor_supplied
 from app.schemas.reads.scientific_common import HiddenByDefault, OrderEcho, ReferenceTierEcho, browse_order, is_unset
+from app.services.reaction_family_derivation import origin_of
 from app.services.reaction_orientation import (
     Sides,
     named_entry_orientation,
@@ -982,11 +983,12 @@ def _reaction_entry_result(
     one species (a Z to E isomerisation) then reads ``same_species_different_entries``, and ``symmetric`` is for sides that are the same
     species entries.
     ``reaction_family`` is the seeded family the entry states, what a client filters on, and
-    ``reaction_family_display`` its display name; both are null for a family outside the seeded ones, whose text is
+    ``reaction_family_display`` its display name and ``reaction_family_origin`` who defines it; all are null for a family outside the seeded ones, whose text is
     under ``depositor_supplied``.
     """
     family_name = entry.reaction_family.name if entry.reaction_family else None
     family_display = reaction_family_display_name(family_name) if family_name else None
+    family_origin = origin_of(family_name) if family_name else None
     depositor_supplied = reaction_entry_depositor_supplied(entry.reaction_family_raw, entry.reaction_family_source_note)
 
     kinetics_count = session.scalar(
@@ -1040,6 +1042,7 @@ def _reaction_entry_result(
             "reaction_entry_id": entry.id,
             "reaction_family": family_name,
             "reaction_family_display": family_display,
+            "reaction_family_origin": family_origin.value if family_origin else None,
             "depositor_supplied": depositor_supplied.model_dump() if depositor_supplied else None,
             "kinetics_count": kinetics_count,
             "orientation_vs_query": _orientation_vs_query(

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy import text
-from tckdb_schemas.reaction_family import CANONICAL_REACTION_FAMILIES
+from tckdb_schemas.reaction_family import CANONICAL_REACTION_FAMILIES, TCKDB_REACTION_FAMILIES
 
 from tests.db._resonance_seed import _alembic, scratch_database
 
 REVISION = "b6d1f3a8c2e5"
 PREVIOUS = "e8c4a2f6d1b7"
+#: The list as of this revision: the names later revisions add are not in it.
+LISTED = CANONICAL_REACTION_FAMILIES - TCKDB_REACTION_FAMILIES
 
 ADDED = {
     "Surface_Abstraction_Charge_Separation",
@@ -39,14 +41,14 @@ def _names(engine) -> set[str]:
 
 def test_the_table_before_the_revision_lacks_exactly_the_added_names(scratch_db):
     engine, _ = scratch_db
-    assert _names(engine) == CANONICAL_REACTION_FAMILIES - ADDED
+    assert _names(engine) == LISTED - ADDED
 
 
 def test_upgrade_adds_the_nine_and_the_table_then_equals_the_canonical_list(scratch_db):
     engine, env = scratch_db
     _alembic("upgrade", REVISION, env)
-    assert _names(engine) == CANONICAL_REACTION_FAMILIES
-    assert len(CANONICAL_REACTION_FAMILIES) == 134
+    assert _names(engine) == LISTED
+    assert len(LISTED) == 134
 
 
 def test_upgrade_keeps_a_row_that_is_already_there_and_adds_each_name_once(scratch_db):
@@ -65,7 +67,7 @@ def test_downgrade_removes_the_nine_and_nothing_else(scratch_db):
     engine, env = scratch_db
     _alembic("upgrade", REVISION, env)
     _alembic("downgrade", PREVIOUS, env)
-    assert _names(engine) == CANONICAL_REACTION_FAMILIES - ADDED
+    assert _names(engine) == LISTED - ADDED
 
 
 def test_downgrade_stops_and_changes_nothing_while_a_reaction_entry_uses_an_added_family(scratch_db):
@@ -83,4 +85,4 @@ def test_downgrade_stops_and_changes_nothing_while_a_reaction_entry_uses_an_adde
     done = _alembic("downgrade", PREVIOUS, env, check=False)
     assert done.returncode != 0
     assert "Nothing was changed" in done.stderr
-    assert _names(engine) == CANONICAL_REACTION_FAMILIES
+    assert _names(engine) == LISTED

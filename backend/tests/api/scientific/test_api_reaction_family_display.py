@@ -127,7 +127,7 @@ def test_no_fitting_family_says_how_many_were_checked(client) -> None:
     for display in _every_read(client, entry_id):
         assert display["source"] == "none" and display["families"] == []
         assert display["reason"] == "no_family_fits"
-        assert display["checked_family_count"] == len(derivation["checked_families"]) == 85
+        assert display["checked_family_count"] == len(derivation["checked_families"]) == 88
         assert display["inconclusive_families"] == []
 
 

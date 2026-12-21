@@ -42,6 +42,7 @@ from app.schemas.reads.scientific_reaction_family import (
     ReactionFamilyDerivation,
     ReactionFamilyDerivationStatus,
     ReactionFamilyDisplay,
+    ReactionFamilyOrigin,
     ReactionFamilySource,
     StoredCopyState,
 )
@@ -51,6 +52,7 @@ from app.services.reaction_family_derivation import (
     inputs_digests,
     load_maps,
     load_participants,
+    origin_of,
 )
 from app.services.scientific_read.common import review_floor_predicate, where_visible
 
@@ -79,8 +81,10 @@ _STATUS_ABSENCE = {
 
 
 def family_name(identifier: str) -> FamilyName:
-    """The identifier with the name TCKDB shows for it."""
-    return FamilyName(family=identifier, display_name=reaction_family_display_name(identifier))
+    """The identifier with the name TCKDB shows for it and who defines it."""
+    return FamilyName(
+        family=identifier, display_name=reaction_family_display_name(identifier), origin=origin_of(identifier)
+    )
 
 
 def _sorted_names(identifiers: Iterable[str]) -> list[FamilyName]:
@@ -105,7 +109,7 @@ def store_family_derivations(session: Session, entry_ids: Sequence[int]) -> int:
     participants = load_participants(session, ids)
     maps, _ = load_maps(session, ids, visible_only=False)
     digests = inputs_digests(session, ids, participants)
-    method_version, commit = current_version()
+    method_version, commit, tckdb_digest = current_version()
     release = str(manifest()["release_tag"])
     family_ids = {name: family_id for family_id, name in session.execute(select(ReactionFamily.id, ReactionFamily.name))}
 
@@ -130,6 +134,7 @@ def store_family_derivations(session: Session, entry_ids: Sequence[int]) -> int:
                 "method_version": method_version,
                 "family_data_release": release,
                 "family_data_commit": commit,
+                "tckdb_family_data_digest": tckdb_digest,
                 "inputs_digest": digests[entry_id],
                 "checked_families": list(derivation.checked),
                 "inconclusive_families": sorted(derivation.inconclusive),
@@ -219,7 +224,7 @@ def copy_causes(
 ) -> tuple[dict[int, ReactionEntryFamilyDerivation], dict[int, str]]:
     """The kept header of each entry that has one, and for each entry whether its kept derivation is current and,
     when it is not, why."""
-    method_version, commit = current_version()
+    method_version, commit, tckdb_digest = current_version()
     headers = {
         h.reaction_entry_id: h
         for h in session.scalars(
@@ -232,7 +237,11 @@ def copy_causes(
         header = headers.get(entry_id)
         if header is None:
             causes[entry_id] = CAUSE_MISSING
-        elif header.method_version != method_version or header.family_data_commit != commit:
+        elif (
+            header.method_version != method_version
+            or header.family_data_commit != commit
+            or header.tckdb_family_data_digest != tckdb_digest
+        ):
             causes[entry_id] = CAUSE_STALE_VERSION
         elif header.inputs_digest != digests[entry_id]:
             causes[entry_id] = CAUSE_STALE_INPUTS
@@ -297,7 +306,16 @@ def _derived_display(
         )
     names = _sorted_names(families)
     if names:
-        return ReactionFamilyDisplay(source=ReactionFamilySource.derived, families=names, stored_copy=stored_copy)
+        # Beside a family TCKDB defines, say which RMG families were not ruled out.
+        beside_tckdb = any(n.origin is ReactionFamilyOrigin.tckdb for n in names)
+        return ReactionFamilyDisplay(
+            source=ReactionFamilySource.derived,
+            families=names,
+            inconclusive_families=(
+                [n for n in _sorted_names(inconclusive) if n.origin is ReactionFamilyOrigin.rmg] if beside_tckdb else []
+            ),
+            stored_copy=stored_copy,
+        )
     return ReactionFamilyDisplay(
         source=ReactionFamilySource.none,
         reason=ReactionFamilyAbsence.no_family_fits,

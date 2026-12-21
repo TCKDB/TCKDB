@@ -413,6 +413,8 @@ Notes:
 Notes:
 
 - `reaction_family.name` is unique
+- the seeded names are RMG's family identifiers and the three families TCKDB defines (`TCKDB_` prefix); see
+  `docs/reaction_family_derivation.md`
 - `stoichiometry_hash` is unique when present; it covers the two sides as an unordered pair, so a reaction and
   its reverse are one row
 - a reaction states no family: a family names a direction, so each reaction entry states its own
