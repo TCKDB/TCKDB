@@ -348,10 +348,14 @@ def test_every_default_target_resolves_to_real_files():
     log. Assert the expansion instead of the exit code.
     """
     shell_only = {(checker.BACKEND_ROOT / checker.DEPLOY_SCRIPTS_TARGET).resolve()}
+    single_files = {(checker.BACKEND_ROOT / checker.FRONT_DOOR_TARGET).resolve()}
     for target in checker.default_target_paths():
         assert target.exists(), target
         walked = checker.walk(target)
         assert walked, target
+        if target in single_files:
+            assert walked == [target]
+            continue
         suffix = ".sh" if target in shell_only else ".py"
         assert any(p.suffix == suffix for p in walked), target
 
@@ -798,3 +802,22 @@ def test_test_trees_are_declared_rather_than_forgotten():
 def test_audit_rejects_paths():
     with pytest.raises(SystemExit):
         checker.main(["--audit", "app"])
+
+
+def test_the_front_door_script_is_a_default_target():
+    """``tckdb`` has no suffix, so a directory walk would never find it."""
+    targets = {p.resolve() for p in checker.default_target_paths()}
+    assert (checker.REPO_ROOT / "tckdb").resolve() in targets
+
+
+def test_an_extensionless_shell_script_gets_the_shell_rule(tmp_path):
+    script = tmp_path / "tool"
+    script.write_text('#!/usr/bin/env bash\necho "a \u2014 b"\n', encoding="utf-8")
+    findings = checker.check_file(script)
+    assert [(f.kind, f.line) for f in findings] == [("shell line", 2)]
+
+
+def test_an_extensionless_python_script_is_still_parsed_as_python(tmp_path):
+    script = tmp_path / "tool"
+    script.write_text('#!/usr/bin/env python3\nprint("ok")\n', encoding="utf-8")
+    assert checker.check_file(script) == []

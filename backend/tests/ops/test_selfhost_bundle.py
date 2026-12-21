@@ -45,6 +45,7 @@ TOP = f"tckdb-selfhost-{VERSION}"
 #: Every file a self-host needs, at the path the scripts and the compose file
 #: expect. A file joins the bundle by being added here and to the script.
 ALLOWED = {
+    "tckdb",
     "README.md",
     "VERSION",
     "LICENSE",
@@ -146,7 +147,7 @@ def test_entries_are_normalised(bundle: Path) -> None:
     assert {(m.uid, m.gid) for m in members} == {(0, 0)}
     assert len({m.mtime for m in members}) == 1
     for member in members:
-        if member.isdir() or member.name.endswith(".sh"):
+        if member.isdir() or member.name.endswith(".sh") or member.name == f"{TOP}/tckdb":
             assert member.mode == 0o755, (member.name, oct(member.mode))
         else:
             assert member.mode == 0o644, (member.name, oct(member.mode))
@@ -164,6 +165,23 @@ def test_version_file_and_readme(extracted: Path) -> None:
         assert variable in readme, variable
     curls = [line for line in readme.splitlines() if "curl " in line]
     assert curls and all("curl -f" in line for line in curls), curls
+
+
+def test_bundle_readme_leads_with_the_front_door(extracted: Path) -> None:
+    readme = (extracted / "README.md").read_text()
+    for command in ("./tckdb env", "./tckdb up"):
+        assert command in readme, command
+    assert readme.index("./tckdb up") < readme.index("docker compose --env-file")
+
+
+def test_extracted_front_door_answers_help_and_says_how_to_upgrade(extracted: Path, tmp_path: Path) -> None:
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
+    helped = subprocess.run([str(extracted / "tckdb"), "--help"], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert helped.returncode == 0, helped.stderr
+    assert "USAGE" in helped.stdout
+    upgrade = subprocess.run([str(extracted / "tckdb"), "upgrade"], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert upgrade.returncode == 1
+    assert "Upgrade" in upgrade.stderr
 
 
 def test_sha256_file_checks(bundle: Path) -> None:

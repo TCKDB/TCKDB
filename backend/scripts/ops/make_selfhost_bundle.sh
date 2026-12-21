@@ -3,14 +3,14 @@
 #
 # Writes dist/tckdb-selfhost-<version>.tar.gz and a .sha256 file beside it.
 # The tarball holds one directory, tckdb-selfhost-<version>/, with the compose
-# file, the env templates, the Caddyfile and the operator scripts at the paths
-# they have in the repository, so every script runs unchanged inside it, plus
-# a README.md and a VERSION file. The application itself is the published
-# images; nothing is compiled here.
+# file, the env templates, the Caddyfile, the ./tckdb front door and the
+# operator scripts at the paths they have in the repository, so every script
+# runs unchanged inside it, plus a README.md and a VERSION file. The
+# application itself is the published images; nothing is compiled here.
 #
 # The same tree gives the same bytes: entries sorted by name, owned by 0:0,
-# modes fixed (755 for directories and scripts, 644 otherwise), every mtime
-# set to SOURCE_DATE_EPOCH or else the time of the HEAD commit, and gzip
+# modes fixed (755 for directories, scripts and ./tckdb, 644 otherwise), every
+# mtime set to SOURCE_DATE_EPOCH or else the time of the HEAD commit, and gzip
 # writing no name or timestamp.
 #
 # USAGE
@@ -61,6 +61,7 @@ FILES=(
     .env.db-admin.example
     .env.selfhosted.example
     LICENSE
+    tckdb
     backend/scripts/check_selfhosted_deployment.sh
     backend/scripts/lib/auth_key.sh
     backend/scripts/ops/tckdb-alert-failed.service
@@ -148,22 +149,36 @@ published images \`laxzal/tckdb-api:$VERSION\`, \`laxzal/tckdb-frontend:$VERSION
 You need \`bash\`, \`openssl\` and Docker with Compose v2. From this directory:
 
 \`\`\`bash
+./tckdb env
+./tckdb up
+\`\`\`
+
+The first command asks who should reach TCKDB, writes \`.env.selfhosted\` and
+\`.env.db-admin\` with generated secrets, prints the administrator's password
+once, and prints the start command for your answer. The second starts the
+stack with the profiles in \`.env.selfhosted\`. Then open
+<http://127.0.0.1:8011> and log in.
+
+\`./tckdb\` adds the env files and profiles to every compose command:
+\`./tckdb ps\`, \`./tckdb logs tckdb-api -f\`, \`./tckdb down\` (which stops every profile),
+\`./tckdb status\`, \`./tckdb backup\` and \`./tckdb --help\`. The equivalent of
+\`./tckdb env\` and \`./tckdb up\` is:
+
+\`\`\`bash
 backend/scripts/ops/tckdb_make_env.sh
 docker compose --env-file .env.selfhosted --env-file .env.db-admin \\
     --profile selfhost up -d --wait
 \`\`\`
 
-The first command asks who should reach TCKDB, writes \`.env.selfhosted\` and
-\`.env.db-admin\` with generated secrets, prints the administrator's password
-once, and prints the start command for your answer. Then open
-<http://127.0.0.1:8011> and log in.
+with one \`--profile\` for each profile in \`COMPOSE_PROFILES\` in \`.env.selfhosted\`.
 
 On a server, unpack each release under \`/opt\` and point the symlink
 \`/opt/tckdb\` at the one in use; the example systemd units use that path.
 
 ## Upgrade
 
-1. Back up the database and both env files.
+1. Back up the database (\`TCKDB_BACKUP_DEST=<directory> ./tckdb backup\`) and both
+   env files.
 2. Download, check and unpack the new release's bundle beside this directory:
 
    \`\`\`bash
@@ -183,8 +198,8 @@ On a server, unpack each release under \`/opt\` and point the symlink
    \`TCKDB_FRONTEND_IMAGE_TAG\` or \`TCKDB_MCP_IMAGE_TAG\`, change each to the
    new release or delete the line; a per-image line keeps its image on the
    old tag.
-5. Move the \`/opt/tckdb\` symlink if you use one, then run the same
-   \`up -d --wait\` command from the new directory.
+5. Move the \`/opt/tckdb\` symlink if you use one, then run \`./tckdb up\` from the
+   new directory.
 
 ## Documentation
 
@@ -196,6 +211,7 @@ EOF
 find "$top" -type d -exec chmod 0755 {} +
 find "$top" -type f -exec chmod 0644 {} +
 find "$top" -type f -name '*.sh' -exec chmod 0755 {} +
+chmod 0755 "$top/tckdb"
 
 tarball="$OUT_DIR/$name.tar.gz"
 tmp_out="$(mktemp "$OUT_DIR/.$name.XXXXXX")"

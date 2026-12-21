@@ -36,8 +36,8 @@ A host that runs the API and the frontend as single containers (no compose)
 deploys the service with the script in the repo:
 
 ```bash
-integrations/mcp/scripts/ops/tckdb_mcp_deploy.sh sha-<commit>
-integrations/mcp/scripts/ops/tckdb_mcp_deploy.sh --check
+deploy/scripts/tckdb_mcp_deploy.sh sha-<commit>
+deploy/scripts/tckdb_mcp_deploy.sh --check
 ```
 
 It pulls the image first, keeps the running container stopped under another
