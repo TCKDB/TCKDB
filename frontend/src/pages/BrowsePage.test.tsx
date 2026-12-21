@@ -1459,7 +1459,7 @@ describe("browse page: the 'reaction' kind, end to end", () => {
         expect(row.querySelector(".browse-row-meta")?.textContent).toContain("Hydrogen Abstraction*")
         await user.click(within(row).getByRole("button", { name: "Why Hydrogen Abstraction is marked" }))
         expect(within(row).getByRole("tooltip", { hidden: true })).toHaveAttribute("data-open", "true")
-        expect(screen.getByText(/could not consider 3 reaction entries that state no family: 2 with no stored family derivation and 1 whose stored derivation is out of date/)).toBeVisible()
+        expect(screen.getByRole("note")).toHaveTextContent(/could not consider 3 reaction entries that state no family: 2 with no stored family derivation and 1 whose stored derivation is out of date/)
     })
 
     it("says, for transition state entries, that it is their reaction entry that states no family", async () => {
