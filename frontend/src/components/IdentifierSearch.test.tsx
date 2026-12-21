@@ -627,7 +627,7 @@ describe("reaction mode: a reverse match is labelled on the row itself, the same
         const one = { reaction_ref: "rxn_same" }
         server.use(reactionsBrowseHandler(
             [
-                reactionRecord("rxe_a0000000000000000000000001", "as_queried", { ...one, deposit_position: 3, family: "H_Abstraction" }),
+                reactionRecord("rxe_a0000000000000000000000001", "as_queried", { ...one, deposit_position: 3, family: "H_Abstraction", family_display_name: "Hydrogen Abstraction" }),
                 reactionRecord("rxe_b0000000000000000000000002", "as_queried", { ...one, deposit_position: 2, family: null, depositor_supplied: { reaction_family: "My Own family", reaction_family_source_note: "named in our group notes" } }),
                 reactionRecord("rxe_c0000000000000000000000003", "as_queried", { ...one, deposit_position: 1, family: null }),
             ],
@@ -639,10 +639,28 @@ describe("reaction mode: a reverse match is labelled on the row itself, the same
         const region = await screen.findByRole("region", { name: "Reactions found" })
         const context = within(region).getAllByRole("listitem").map((row) => row.querySelector(".search-result-context")?.textContent)
         expect(context).toEqual([
-            "Version 3 · H Abstraction",
+            "Version 3 · Hydrogen Abstraction",
             "Version 2 · Family stated by the depositor: My Own family",
             "Version 1 · family not recorded",
         ])
+    })
+
+    it("shows a derived family on a search result with an asterisk button, outside the result link", async () => {
+        server.use(reactionsBrowseHandler([
+            reactionRecord("rxe_a0000000000000000000000001", "as_queried", {
+                family: null,
+                family_display: { source: "derived", stored_copy: "current", inconclusive_families: [], families: [{ family: "H_Abstraction", display_name: "Hydrogen Abstraction" }] },
+            }),
+        ], 1).handler)
+        const user = userEvent.setup(); page()
+        await searchReactions(user, "NN")
+
+        const region = await screen.findByRole("region", { name: "Reactions found" })
+        const button = within(region).getByRole("button", { name: "Why Hydrogen Abstraction is marked" })
+        expect(button.closest("a")).toBeNull()
+        expect(region.querySelector(".search-result-context")?.textContent).toContain("Hydrogen Abstraction*")
+        await user.click(button)
+        expect(within(region).getByRole("tooltip", { hidden: true })).toHaveTextContent("TCKDB derived this family")
     })
 
     it("renders no note at all when entry_orientation is absent (an older API) -- never asserts a fact the archive did not send", async () => {

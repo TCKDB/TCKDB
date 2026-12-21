@@ -28,7 +28,11 @@ from ..http_client import TCKDBHttpClient
 TOOL_NAME = "tckdb_search_reactions"
 TOOL_DESCRIPTION = (
     "Search TCKDB reactions and reaction_entries by reactant/product "
-    "SMILES, orientation, family, or public ref. Read-only. Matching is "
+    "SMILES, orientation, family, or public ref. Read-only. The family "
+    "filter matches an entry's declared family, or, when the depositor "
+    "stated none, a family TCKDB derived from the structures; each record's "
+    "family_display and family_match say which, and family_filter counts "
+    "the entries it could not consider. Matching is "
     "containment by default (match=contains): reactants alone means "
     "'every reaction with these among its reactants'; match=exact demands "
     "the whole equation. At least one "

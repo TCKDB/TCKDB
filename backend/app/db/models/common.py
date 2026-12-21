@@ -364,6 +364,28 @@ class ReactionRole(str, Enum):
     product = "product"
 
 
+class ReactionFamilyDerivationState(str, Enum):
+    """Whether the structures of a reaction entry could be read for a family derivation."""
+
+    derived = "derived"
+    structures_missing = "structures_missing"
+    structures_unreadable = "structures_unreadable"
+
+
+class DerivedFamilyRoute(str, Enum):
+    """How a stored derived family was found: from the structures alone, or at a stored atom map."""
+
+    atom_map = "atom_map"
+    product_match = "product_match"
+
+
+class DerivedFamilyDirection(str, Enum):
+    """Whether the reaction is written along the family's own direction or against it."""
+
+    as_written = "as_written"
+    reverse = "reverse"
+
+
 class AtomMapSource(str, Enum):
     """How a reaction atom map was obtained.
 

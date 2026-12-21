@@ -1,6 +1,7 @@
 """The reaction families a reaction entry fits, derived by the server from its structures.
 
-``family`` on a reaction entry is what the depositor declared. This block is the server's own reading: every family
+``family`` on a reaction entry is what the depositor declared; ``family_display`` states which family a row shows
+(the declared one, or the derived ones when none was declared). This block is the server's own reading: every family
 whose recipe turns the reactant structures into the product structures (``product_match``) or, where the entry states
 an atom map, whose recipe applied at the mapped atoms gives exactly the bonds the other side has (``atom_map``). It is
 advisory: it never changes the declared family, and a depositor who declared a family it does not list is told, not
@@ -67,6 +68,84 @@ class InconclusiveReason(str, Enum):
     benzene_bond_change = "benzene_bond_change"
 
 
+class ReactionFamilySource(str, Enum):
+    """Where the family a row shows comes from."""
+
+    declared = "declared"
+    derived = "derived"
+    none = "none"
+
+
+class ReactionFamilyAbsence(str, Enum):
+    """Why a row shows no family, when it states none and the server derived none."""
+
+    no_family_fits = "no_family_fits"
+    structures_missing = "structures_missing"
+    structures_unreadable = "structures_unreadable"
+    not_derived_yet = "not_derived_yet"
+
+
+class StoredCopyState(str, Enum):
+    """Whether the stored derivation of an entry is usable."""
+
+    current = "current"
+    missing = "missing"
+    stale = "stale"
+
+
+class FamilyName(BaseModel):
+    """A family identifier with the name TCKDB shows for it."""
+
+    family: str
+    display_name: str
+
+
+class ReactionFamilyDisplay(BaseModel):
+    """What a row shows as its reaction family, and where it comes from.
+
+    ``declared``: the depositor's family, with no mark; ``families`` is empty when the depositor typed a name outside
+    the vocabulary (the text is in ``depositor_supplied``). ``derived``: the depositor stated none and the server
+    derived these families from the structures; when several fit, all are listed, ordered by display name, and none is
+    chosen. ``none``: nothing to show, and ``reason`` says why.
+
+    ``stored_copy`` says whether the derivation kept for the entry is usable. ``missing`` and ``stale`` rows are
+    derived again for the response where the read can, so the families are right and only the stored copy (the one the
+    family filter searches) is behind.
+    """
+
+    source: ReactionFamilySource
+    families: list[FamilyName] = Field(default_factory=list)
+    reason: ReactionFamilyAbsence | None = None
+    #: How many families the derivation applied; set with ``no_family_fits``.
+    checked_family_count: int | None = None
+    #: Families whose search was cut short and found nothing: not ruled out. Set with ``no_family_fits``.
+    inconclusive_families: list[FamilyName] = Field(default_factory=list)
+    stored_copy: StoredCopyState | None = None
+
+
+class FamilyMatch(str, Enum):
+    """How a row came to match a family filter."""
+
+    declared = "declared"
+    derived = "derived"
+
+
+class FamilyFilterReport(BaseModel):
+    """What a family filter searched.
+
+    The filter matches an entry whose declared family is the requested one, or one that declares none and has a stored
+    derived family that is. An entry that declares none and has no usable stored derivation cannot be considered; the
+    counts say how many such entries the listing otherwise holds.
+    """
+
+    family: str
+    display_name: str
+    matched_declared: int
+    matched_derived: int
+    not_considered_missing: int
+    not_considered_stale: int
+
+
 class ReactionFamilyDataSource(BaseModel):
     """The family definitions the derivation read."""
 
@@ -77,6 +156,7 @@ class ReactionFamilyDataSource(BaseModel):
 
 class DerivedReactionFamily(BaseModel):
     family: str
+    display_name: str
     route: ReactionFamilyRoute
     direction: ReactionFamilyDirection
     #: The transition-state entry whose atom map found this match; null for ``product_match``.
@@ -88,6 +168,7 @@ class DerivedReactionFamily(BaseModel):
 
 class InconclusiveFamily(BaseModel):
     family: str
+    display_name: str
     reason: InconclusiveReason
 
 

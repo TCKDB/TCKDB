@@ -186,6 +186,10 @@ IDENTITY_ATTRIBUTE_COLUMNS: frozenset[tuple[str, str]] = frozenset(
         ("reaction_atom_map", "reaction_entry_id"),
         ("reaction_atom_map", "transition_state_entry_id"),
         ("transition_state_validation_evidence", "transition_state_entry_id"),
+        # The families derived for the entry from those contents: recomputable, and not a use of the entry.
+        ("reaction_entry_family_derivation", "reaction_entry_id"),
+        ("reaction_entry_derived_family", "reaction_entry_id"),
+        ("reaction_entry_derived_family", "transition_state_entry_id"),
         # Claims about the record; the calculations they rest on are counted
         # through ``calculation`` and ``structure_determination_source``.
         ("structure_determination", "species_entry_id"),

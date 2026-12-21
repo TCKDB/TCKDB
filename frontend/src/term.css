@@ -44,6 +44,11 @@
     visibility: hidden;
 }
 
+.term-popover-floating {
+    position: fixed;
+    z-index: 30;
+}
+
 .term-popover[data-open="true"] {
     display: block;
     visibility: visible;

@@ -238,7 +238,8 @@ button:focus-visible, input:focus-visible, .search-results a:focus-visible { out
 }
 .search-result-context {
     display: block;
-    margin-top: .2rem;
+    /* Keeps a button in this line clear of the result link's 24 px target. */
+    margin-top: .45rem;
     color: var(--muted-2);
     font-size: .76rem;
 }

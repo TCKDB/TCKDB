@@ -37,6 +37,7 @@ from app.schemas.reads.scientific_common import (
     WorkflowToolReleaseSummary,
 )
 from app.schemas.reads.scientific_deposit_warnings import RecordWarnings, SubmissionWarnings
+from app.schemas.reads.scientific_reaction_family import FamilyMatch, ReactionFamilyDisplay
 from app.schemas.reads.scientific_species_calculations import (
     CalculationEnergyBlock,
 )
@@ -124,8 +125,15 @@ class TransitionStateReactionContext(BaseModel):
     reaction_entry_ref: str | None = None
     equation: str | None = None
     family: str | None = None
+    #: The name TCKDB shows for ``family``; null when no family is declared.
+    family_display_name: str | None = None
     #: A family name outside the seeded families, as the depositor typed it; ``family`` is null then.
     depositor_supplied: ReactionEntryDepositorSupplied | None = None
+    #: The family to show: the declared one, or the families kept for the entry when none is declared. Read from the
+    #: kept rows only; an entry whose rows are missing or stale reads ``not_derived_yet``.
+    family_display: ReactionFamilyDisplay | None = None
+    #: With a ``family`` filter: whether this entry matched through its declared family or through a derived one.
+    family_match: FamilyMatch | None = None
 
 
 # ---------------------------------------------------------------------------

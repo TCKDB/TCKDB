@@ -342,8 +342,16 @@ class ReactionRecord(TypedDict, total=False):
     availability: Required[JSONDict]
     #: The seeded family the entry states, or ``None``.
     family: str | None
+    #: The name TCKDB shows for ``family``, or ``None``.
+    family_display_name: str | None
     #: Depositor text: ``reaction_family`` and ``reaction_family_source_note`` for a family outside the seeded ones.
     depositor_supplied: JSONDict | None
+    #: The family to show: ``source`` is ``declared`` (the depositor's), ``derived`` (the depositor stated none and the
+    #: server derived these ``families``, all of them when several fit) or ``none`` (with ``reason``); each family
+    #: carries its display name, and ``stored_copy`` says whether the stored derivation is ``current``, ``missing`` or ``stale``.
+    family_display: JSONDict | None
+    #: With a ``family`` filter, how the row matched: ``declared`` or ``derived``.
+    family_match: str | None
     #: The families the server derives for the entry from its structures, beside the declared ``family``: each match
     #: with its route and direction, what was checked, and ``declared_family_check`` with any warning.
     family_derivation: JSONDict | None

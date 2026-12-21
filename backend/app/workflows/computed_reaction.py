@@ -964,6 +964,11 @@ def persist_computed_reaction_upload(
             session.add(participant_row)
             structure_participants.append((key, participant_row))
     session.flush()
+    if request.atom_map is None:
+        # With a map, ``persist_reaction_atom_map`` derives the entry once the map is stored.
+        from app.services.reaction_family_storage import store_family_derivations
+
+        store_family_derivations(session, [canonical_reaction_entry.id])
 
     # ------------------------------------------------------------------
     # 3. Transition state (optional)
@@ -2039,6 +2044,9 @@ def persist_computed_reaction_upload(
                     )
                 )
             session.flush()
+            from app.services.reaction_family_storage import store_family_derivations
+
+            store_family_derivations(session, [kin_entry.id])
 
         ea_kj_mol = (
             convert_ea_to_kj_mol(kin.reported_ea, kin.reported_ea_units)

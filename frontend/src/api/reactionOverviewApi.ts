@@ -4,7 +4,7 @@ import { listRequestEchoSchema, paginationSchema } from "./listEnvelope"
 import { pageQuery, parsePagedRef } from "../domain/paging"
 import { readWithHiddenFallback, type HiddenStatus } from "./hiddenByDefaultFallback"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
-import { reactionFamilyDerivationSchema } from "./reactionFamilyDerivationSchema"
+import { reactionFamilyDerivationSchema, reactionFamilyDisplaySchema } from "./reactionFamilyDerivationSchema"
 
 /**
  * `GET /scientific/reactions/search?reaction_ref=...` --
@@ -45,8 +45,12 @@ const reactionRecordSchema = z.object({
     deposit_position: z.number().int(),
     equation: z.string(),
     family: z.string().nullable().optional(),
+    /** The name TCKDB shows for `family`. */
+    family_display_name: z.string().nullable().optional(),
     /** A family the depositor stated that is not one of TCKDB's; `family` is null then. */
     depositor_supplied: reactionEntryDepositorSuppliedSchema.nullable().optional(),
+    /** The family to show: the declared one, or the ones TCKDB derived from the stored structures. */
+    family_display: reactionFamilyDisplaySchema.nullable().optional(),
     review: recordReviewSchema,
     reactants: z.array(participantSchema),
     products: z.array(participantSchema),

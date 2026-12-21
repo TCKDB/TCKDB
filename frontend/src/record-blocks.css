@@ -280,3 +280,26 @@
 .derived-families-cell {
     margin-top: 0.25rem;
 }
+
+/* A family TCKDB derived, or the absent marker, with the button that explains it. */
+.derived-family {
+    display: inline;
+}
+.family-explained {
+    display: inline;
+    margin-left: .25rem;
+}
+.family-explained .term {
+    min-width: 1.25rem;
+    padding: 0 .2rem;
+    color: var(--accent-700);
+    font-weight: 700;
+    text-align: center;
+}
+.family-explained .term-popover {
+    /* The popover sits inside the nowrap tail; its text wraps as in any other explanation. */
+    white-space: normal;
+}
+.family-tail {
+    white-space: nowrap;
+}

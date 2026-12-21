@@ -1,5 +1,4 @@
 import type { ReactionFamilyDerivation } from "../api/reactionFamilyDerivationSchema"
-import { words } from "../domain/provenanceFormat"
 
 const ROUTE_WORDS = { atom_map: "atom map", product_match: "product match" } as const
 
@@ -13,9 +12,9 @@ export function DerivedReactionFamilies({ derivation }: { derivation: ReactionFa
     const phrases = [...byFamily.values()].map((matches) => {
         const routes = [...new Set(matches.map((match) => ROUTE_WORDS[match.route]))]
         const reversed = matches.every((match) => match.direction === "reverse")
-        return `${words(matches[0].family)} (${[...routes, ...(reversed ? ["reversed"] : [])].join(" and ")})`
+        return `${matches[0].display_name} (${[...routes, ...(reversed ? ["reversed"] : [])].join(" and ")})`
     })
-    const inconclusive = derivation.inconclusive_families.map((item) => words(item.family))
+    const inconclusive = derivation.inconclusive_families.map((item) => item.display_name)
     return (
         <span className="derived-families">
             {phrases.length > 0 ? <>Derived from the structures: {phrases.join("; ")}.</> : <span className="absent">No family derived from the structures.</span>}

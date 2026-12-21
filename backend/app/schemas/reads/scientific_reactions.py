@@ -41,7 +41,12 @@ from app.schemas.reads.scientific_common import (
     reference_item_model,
 )
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
-from app.schemas.reads.scientific_reaction_family import ReactionFamilyDerivation
+from app.schemas.reads.scientific_reaction_family import (
+    FamilyFilterReport,
+    FamilyMatch,
+    ReactionFamilyDerivation,
+    ReactionFamilyDisplay,
+)
 
 PublicRef = Annotated[str, StringConstraints(max_length=_MAX_PUBLIC_REF_LENGTH)]
 
@@ -330,8 +335,14 @@ class ReactionScientificRecord(BaseModel):
     #: neither side.
     entry_orientation: EntryOrientation | None = None
     family: str | None = None
+    #: The name TCKDB shows for ``family``; null when no family is declared.
+    family_display_name: str | None = None
     #: A family name outside the seeded families, as the depositor typed it; ``family`` is null then.
     depositor_supplied: ReactionEntryDepositorSupplied | None = None
+    #: The family to show for this row: the declared one, or the families the server derived when none is declared.
+    family_display: ReactionFamilyDisplay | None = None
+    #: With a ``family`` filter: whether the row matched through its declared family or through a derived one.
+    family_match: FamilyMatch | None = None
     review: RecordReviewBadge
     reactants: list[ReactionParticipantSummary]
     products: list[ReactionParticipantSummary]
@@ -366,6 +377,8 @@ class ScientificReactionSearchResponse(ScientificResponse):
     next_cursor: str | None = None
     #: The snapshot a cursor traversal is pinned to (set on every page that can continue a traversal).
     watermark: WatermarkEcho | None = None
+    #: With a ``family`` filter: what the filter matched and how many entries it could not consider.
+    family_filter: FamilyFilterReport | None = None
 
     #: With include_reference=true: the entries that exist only for reference records (see ``request.reference_tier``),
     #: in the route's own order and never merged into ``records``. Each item is the route's own row, holding only those entries.

@@ -2,7 +2,7 @@ import { z } from "zod"
 import { levelOfTheorySchema, productLevelsSchema, recordReviewSchema, entryFacetFields, reactionEntryDepositorSuppliedSchema } from "./scientificSchemas"
 import { parseScientificResponse, requestScientificJson, ScientificApiError } from "./scientificTransport"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
-import { reactionFamilyDerivationSchema } from "./reactionFamilyDerivationSchema"
+import { reactionFamilyDerivationSchema, reactionFamilyDisplaySchema } from "./reactionFamilyDerivationSchema"
 import { licenseNoticesShape, recordLicenseSchema } from "./licenseSchema"
 
 /**
@@ -79,8 +79,12 @@ const reactionEntrySummarySchema = z.object({
     reaction_ref: z.string(),
     equation: z.string(),
     family: z.string().nullable().optional(),
+    /** The name TCKDB shows for `family`. */
+    family_display_name: z.string().nullable().optional(),
     /** A family the depositor stated that is not one of TCKDB's; `family` is null then. */
     depositor_supplied: reactionEntryDepositorSuppliedSchema.nullable().optional(),
+    /** The family to show: the declared one, or the ones TCKDB derived from the stored structures. */
+    family_display: reactionFamilyDisplaySchema.nullable().optional(),
     review: recordReviewSchema,
     atom_maps: z.array(atomMapBadgeSchema).default([]),
     /** The families the server derives from the structures, beside the declared `family`. */

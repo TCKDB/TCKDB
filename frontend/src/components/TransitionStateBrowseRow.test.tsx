@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 import { cleanup, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import type { TransitionStateBrowseRecord } from "../api/browseApi"
 import { TransitionStateBrowseRow } from "./TransitionStateBrowseRow"
@@ -39,6 +40,7 @@ function record(overrides: Partial<TransitionStateBrowseRecord> = {}): Transitio
             reaction_entry_ref: "rxe_deposit_one",
             equation: "A = B",
             family: "R_Addition_MultipleBond",
+            family_display_name: "Radical Addition Multiple Bond",
         },
         evidence_summary: {
             calculation_count: 4,
@@ -157,8 +159,22 @@ describe("TransitionStateBrowseRow: absent family uses the muted/absent register
         renderRow(record())
         const row = document.querySelector(".ts-browse-row") as HTMLElement
         const meta = row.querySelector(".browse-row-meta") as HTMLElement
-        expect(meta.textContent).toContain("R Addition MultipleBond")
+        expect(meta.textContent).toContain("Radical Addition Multiple Bond")
         expect(meta.querySelector(".absent")).toBeNull()
+    })
+
+    it("shows a derived family with the asterisk button that explains it", async () => {
+        renderRow(record({
+            reaction: {
+                reaction_ref: "rxn_one", reaction_entry_ref: "rxe_one", equation: "A = B", family: null,
+                family_display: { source: "derived", stored_copy: "current", inconclusive_families: [], families: [{ family: "H_Abstraction", display_name: "Hydrogen Abstraction" }] },
+            },
+        }))
+        const row = document.querySelector(".ts-browse-row") as HTMLElement
+        const meta = row.querySelector(".browse-row-meta") as HTMLElement
+        expect(meta.textContent).toContain("Hydrogen Abstraction*")
+        await userEvent.click(within(meta).getByRole("button", { name: "Why Hydrogen Abstraction is marked" }))
+        expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent("TCKDB derived this family")
     })
 
     it("marks a family outside TCKDB's own as the depositor's, and never reads not recorded", () => {

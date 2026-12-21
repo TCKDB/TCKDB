@@ -20067,6 +20067,10 @@
           "direction": {
             "$ref": "#/components/schemas/ReactionFamilyDirection"
           },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
           "evidence": {
             "anyOf": [
               {
@@ -20099,6 +20103,7 @@
         },
         "required": [
           "family",
+          "display_name",
           "route",
           "direction"
         ],
@@ -24740,6 +24745,73 @@
         "title": "FalloffUpload",
         "type": "object"
       },
+      "FamilyFilterReport": {
+        "description": "What a family filter searched.\n\nThe filter matches an entry whose declared family is the requested one, or one that declares none and has a stored\nderived family that is. An entry that declares none and has no usable stored derivation cannot be considered; the\ncounts say how many such entries the listing otherwise holds.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "matched_declared": {
+            "title": "Matched Declared",
+            "type": "integer"
+          },
+          "matched_derived": {
+            "title": "Matched Derived",
+            "type": "integer"
+          },
+          "not_considered_missing": {
+            "title": "Not Considered Missing",
+            "type": "integer"
+          },
+          "not_considered_stale": {
+            "title": "Not Considered Stale",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "family",
+          "display_name",
+          "matched_declared",
+          "matched_derived",
+          "not_considered_missing",
+          "not_considered_stale"
+        ],
+        "title": "FamilyFilterReport",
+        "type": "object"
+      },
+      "FamilyMatch": {
+        "description": "How a row came to match a family filter.",
+        "enum": [
+          "declared",
+          "derived"
+        ],
+        "title": "FamilyMatch",
+        "type": "string"
+      },
+      "FamilyName": {
+        "description": "A family identifier with the name TCKDB shows for it.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          }
+        },
+        "required": [
+          "family",
+          "display_name"
+        ],
+        "title": "FamilyName",
+        "type": "object"
+      },
       "FindingsEligibilityIn": {
         "additionalProperties": false,
         "description": "The defaults a statmech candidate can lift: its review status, and a confirmed finding about a source.\n\nA statmech candidate has no evidence rubric of its own, so ``include_hard_failed_evidence`` is not offered here.",
@@ -27450,6 +27522,10 @@
       },
       "InconclusiveFamily": {
         "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
           "family": {
             "title": "Family",
             "type": "string"
@@ -27460,6 +27536,7 @@
         },
         "required": [
           "family",
+          "display_name",
           "reason"
         ],
         "title": "InconclusiveFamily",
@@ -50569,6 +50646,27 @@
               }
             ]
           },
+          "family_display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyDisplay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "family_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Display Name"
+          },
           "id": {
             "title": "Id",
             "type": "integer",
@@ -50600,6 +50698,17 @@
         ],
         "title": "ReactionEntrySummary",
         "type": "object"
+      },
+      "ReactionFamilyAbsence": {
+        "description": "Why a row shows no family, when it states none and the server derived none.",
+        "enum": [
+          "no_family_fits",
+          "structures_missing",
+          "structures_unreadable",
+          "not_derived_yet"
+        ],
+        "title": "ReactionFamilyAbsence",
+        "type": "string"
       },
       "ReactionFamilyDataSource": {
         "description": "The family definitions the derivation read.",
@@ -50714,6 +50823,64 @@
         "title": "ReactionFamilyDirection",
         "type": "string"
       },
+      "ReactionFamilyDisplay": {
+        "description": "What a row shows as its reaction family, and where it comes from.\n\n``declared``: the depositor's family, with no mark; ``families`` is empty when the depositor typed a name outside\nthe vocabulary (the text is in ``depositor_supplied``). ``derived``: the depositor stated none and the server\nderived these families from the structures; when several fit, all are listed, ordered by display name, and none is\nchosen. ``none``: nothing to show, and ``reason`` says why.\n\n``stored_copy`` says whether the derivation kept for the entry is usable. ``missing`` and ``stale`` rows are\nderived again for the response where the read can, so the families are right and only the stored copy (the one the\nfamily filter searches) is behind.",
+        "properties": {
+          "checked_family_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked Family Count"
+          },
+          "families": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyName"
+            },
+            "title": "Families",
+            "type": "array"
+          },
+          "inconclusive_families": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyName"
+            },
+            "title": "Inconclusive Families",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyAbsence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReactionFamilySource"
+          },
+          "stored_copy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoredCopyState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "ReactionFamilyDisplay",
+        "type": "object"
+      },
       "ReactionFamilyRoute": {
         "description": "How a family was found.",
         "enum": [
@@ -50721,6 +50888,16 @@
           "product_match"
         ],
         "title": "ReactionFamilyRoute",
+        "type": "string"
+      },
+      "ReactionFamilySource": {
+        "description": "Where the family a row shows comes from.",
+        "enum": [
+          "declared",
+          "derived",
+          "none"
+        ],
+        "title": "ReactionFamilySource",
         "type": "string"
       },
       "ReactionFamilyWarning": {
@@ -51682,6 +51859,37 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ReactionFamilyDerivation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "family_display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyDisplay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "family_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Display Name"
+          },
+          "family_match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FamilyMatch"
               },
               {
                 "type": "null"
@@ -54082,6 +54290,37 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ReactionFamilyDerivation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "family_display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyDisplay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "family_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Display Name"
+          },
+          "family_match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FamilyMatch"
               },
               {
                 "type": "null"
@@ -65326,6 +65565,16 @@
       "ScientificReactionSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/reactions/search.",
         "properties": {
+          "family_filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FamilyFilterReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "license_notices": {
             "anyOf": [
               {
@@ -67563,6 +67812,16 @@
       "ScientificTransitionStatesBrowseResponse": {
         "description": "Response envelope for /api/v1/scientific/transition-states/browse.\n\nField-for-field identical to\n:class:`ScientificTransitionStatesSearchResponse` (same reason\n``ScientificSpeciesBrowseResponse`` subclasses its search sibling in\n``scientific_species.py``): a client's parser for the search response\nworks unmodified against a browse response. Declared as its own class\nso the OpenAPI document and generated clients name the two surfaces\nseparately even though nothing about the shape differs.",
         "properties": {
+          "family_filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FamilyFilterReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "license_notices": {
             "anyOf": [
               {
@@ -67642,6 +67901,16 @@
       "ScientificTransitionStatesSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/transition-states/search.\n\nRecords are at the transition-state-entry grain.",
         "properties": {
+          "family_filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FamilyFilterReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "license_notices": {
             "anyOf": [
               {
@@ -75112,6 +75381,16 @@
         ],
         "title": "StorageCapacityStateResponse",
         "type": "object"
+      },
+      "StoredCopyState": {
+        "description": "Whether the stored derivation of an entry is usable.",
+        "enum": [
+          "current",
+          "missing",
+          "stale"
+        ],
+        "title": "StoredCopyState",
+        "type": "string"
       },
       "StoredKineticsApplicabilityDeclaration": {
         "additionalProperties": false,
@@ -86581,6 +86860,37 @@
               }
             ],
             "title": "Family"
+          },
+          "family_display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyDisplay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "family_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Display Name"
+          },
+          "family_match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FamilyMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reaction_entry_id": {
             "anyOf": [
