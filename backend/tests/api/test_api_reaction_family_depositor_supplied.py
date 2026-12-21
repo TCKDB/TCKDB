@@ -56,7 +56,7 @@ def test_lookup_reaction_keeps_depositor_family_text_out_of_the_family_fields(cl
         return summary["reaction_family"], summary["reaction_family_display"], summary["depositor_supplied"]
 
     assert family_fields(raw_id) == (None, None, _RAW)
-    assert family_fields(seeded_id) == ("H_Abstraction", "Hydrogen Abstraction", None)
+    assert family_fields(seeded_id) == ("H_Abstraction", "Hydrogen abstraction", None)
     assert family_fields(none_id) == (None, None, None)
 
 

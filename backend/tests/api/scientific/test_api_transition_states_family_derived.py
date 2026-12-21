@@ -58,13 +58,13 @@ def test_a_transition_state_shows_the_derived_family_of_its_reaction_from_the_ke
 
     display = row["reaction"]["family_display"]
     assert display["source"] == "derived" and display["stored_copy"] == "current"
-    assert [(f["family"], f["display_name"]) for f in display["families"]] == [("H_Abstraction", "Hydrogen Abstraction")]
+    assert [(f["family"], f["display_name"]) for f in display["families"]] == [("H_Abstraction", "Hydrogen abstraction")]
 
 
 def test_a_declared_family_is_shown_with_its_display_name(client, db_session) -> None:
     _, ts_entry = _abstraction(db_session, declared="H_Abstraction")
     reaction = _by_ref(_browse(client))[ts_entry.public_ref]["reaction"]
-    assert reaction["family"] == "H_Abstraction" and reaction["family_display_name"] == "Hydrogen Abstraction"
+    assert reaction["family"] == "H_Abstraction" and reaction["family_display_name"] == "Hydrogen abstraction"
     assert reaction["family_display"]["source"] == "declared"
 
 
@@ -116,7 +116,7 @@ def test_the_family_filter_matches_a_derived_family_and_counts_what_it_could_not
     assert rows[declared.public_ref]["reaction"]["family_match"] == "declared"
     assert body["family_filter"] == {
         "family": "H_Abstraction",
-        "display_name": "Hydrogen Abstraction",
+        "display_name": "Hydrogen abstraction",
         "matched_declared": 1,
         "matched_derived": 1,
         "not_considered_missing": 1,

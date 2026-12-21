@@ -302,10 +302,10 @@ def list_reaction_families(session: Session) -> list[dict]:
 
     ``value`` stays the raw RMG identifier: it is the filter token, and a
     client that echoes a display name back as ``family=`` must not match.
-    ``display_name`` is the readable form, derived at read time by
+    ``display_name`` is the readable form, taken at read time from the curated table behind
     :func:`app.chemistry.reaction_family_display.reaction_family_display_name`
-    — for a handful of families whose meaning is genuinely unresolved it is
-    the identifier itself, unchanged, rather than a half-translation.
+    — TCKDB's curated name for the family, or the identifier itself, unchanged,
+    for a family on the unresolved list or outside the curated table.
     """
     rows = session.execute(
         select(ReactionFamily.id, ReactionFamily.name, func.count(ReactionEntry.id))

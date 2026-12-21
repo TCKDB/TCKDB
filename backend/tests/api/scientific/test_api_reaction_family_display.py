@@ -63,9 +63,9 @@ def test_a_declared_family_is_shown_with_its_display_name_and_nothing_else(clien
     record = _search(client, entry["reaction_entry_ref"])
     for row in (entry, record):
         assert row["family"] == "H_Abstraction"
-        assert row["family_display_name"] == reaction_family_display_name("H_Abstraction") == "Hydrogen Abstraction"
+        assert row["family_display_name"] == reaction_family_display_name("H_Abstraction") == "Hydrogen abstraction"
         assert row["family_display"]["source"] == "declared"
-        assert _names(row["family_display"]) == [("H_Abstraction", "Hydrogen Abstraction")]
+        assert _names(row["family_display"]) == [("H_Abstraction", "Hydrogen abstraction")]
         assert row["family_display"]["reason"] is None
 
 
@@ -80,7 +80,7 @@ def test_one_derived_family_is_shown_when_none_is_declared(client) -> None:
     entry_id = _deposit(client, *ABSTRACTION)
     for display in _every_read(client, entry_id):
         assert display["source"] == "derived"
-        assert _names(display) == [("H_Abstraction", "Hydrogen Abstraction")]
+        assert _names(display) == [("H_Abstraction", "Hydrogen abstraction")]
         assert display["stored_copy"] == "current"
     record = _search(client, _full(client, entry_id)["reaction_entry_ref"])
     assert record["family"] is None and record["family_display_name"] is None
@@ -101,8 +101,8 @@ def test_several_derived_families_are_all_listed_ordered_by_display_name(client,
     for display in _every_read(client, entry_id):
         assert display["source"] == "derived"
         assert _names(display) == [
-            ("Disproportionation", "Disproportionation"),
-            ("H_Abstraction", "Hydrogen Abstraction"),
+            ("H_Abstraction", "Hydrogen abstraction"),
+            ("Disproportionation", "Radical disproportionation"),
         ]
 
 
@@ -118,7 +118,7 @@ def test_a_family_found_by_two_routes_is_listed_once(client, db_session) -> None
         )
     )
     db_session.flush()
-    assert _names(_every_read(client, entry_id)[0]) == [("H_Abstraction", "Hydrogen Abstraction")]
+    assert _names(_every_read(client, entry_id)[0]) == [("H_Abstraction", "Hydrogen abstraction")]
 
 
 def test_no_fitting_family_says_how_many_were_checked(client) -> None:
@@ -138,7 +138,7 @@ def test_a_family_whose_search_was_cut_short_is_named_beside_the_absence(client,
     display = _full(client, entry_id)["family_display"]
     assert display["reason"] == "no_family_fits"
     assert [(f["family"], f["display_name"]) for f in display["inconclusive_families"]] == [
-        ("H_Abstraction", "Hydrogen Abstraction")
+        ("H_Abstraction", "Hydrogen abstraction")
     ]
 
 
@@ -164,7 +164,7 @@ def test_a_missing_stored_copy_is_reported_and_the_family_is_still_shown(client,
     db_session.expire_all()
     for display in _every_read(client, entry_id):
         assert display["stored_copy"] == "missing"
-        assert display["source"] == "derived" and _names(display) == [("H_Abstraction", "Hydrogen Abstraction")]
+        assert display["source"] == "derived" and _names(display) == [("H_Abstraction", "Hydrogen abstraction")]
 
 
 def test_a_stale_stored_copy_is_reported_and_is_not_served(client, db_session) -> None:
@@ -184,9 +184,9 @@ def test_a_stale_stored_copy_is_reported_and_is_not_served(client, db_session) -
     db_session.flush()
     for display in _every_read(client, entry_id):
         assert display["stored_copy"] == "stale"
-        assert _names(display) == [("H_Abstraction", "Hydrogen Abstraction")]
+        assert _names(display) == [("H_Abstraction", "Hydrogen abstraction")]
 
 
 def test_the_derivation_names_the_families_with_the_names_the_display_uses(client) -> None:
     derivation = _full(client, _deposit(client, *ABSTRACTION))["family_derivation"]
-    assert [(m["family"], m["display_name"]) for m in derivation["matches"]] == [("H_Abstraction", "Hydrogen Abstraction")]
+    assert [(m["family"], m["display_name"]) for m in derivation["matches"]] == [("H_Abstraction", "Hydrogen abstraction")]
