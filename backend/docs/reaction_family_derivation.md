@@ -32,10 +32,11 @@ family is kept when the products built are the entry's other side.
   multiplicity. Carbon monoxide and monosulfide are read as the charge-separated `[C-]#[O+]` and `[C-]#[S+]` whichever
   of the two drawings is stored. Products compare by the species identity key, the net charge, the number of unpaired
   electrons and the element and formal charge of each charged atom, taken over the resonance forms of each side. The
-  forms include the move of an unpaired electron onto a lone pair beside it, with no bond changing (a radical on C, N, O or
-  S beside a lone pair on C, N, O or S, never between two oxygens, as RMG applies it). The shift is applied once to the resonance forms of the
-  drawing, to drawings with at most one more charge pair than its least charge-separated form, and the resonance
-  forms of those are added; a drawing whose forms cannot be listed contributes its own charge pattern. Two
+  forms include the move of an unpaired electron onto a lone pair beside it, with no bond changing (a radical on C, N,
+  O or S beside a lone pair on C, N, O or S, never between two oxygens, as RMG applies it). The shift is applied once
+  to the resonance forms of the drawing, to drawings with at most one more charge pair than its least
+  charge-separated form, and the resonance forms of those are added; a drawing whose forms cannot be listed
+  contributes its own charge pattern. Two
   drawings of one species with the charges in different places compare equal (`N#[N+][O-]` and `[N-]=[N+]=O`; NO2 as
   `[O-][N+]=O` and `[O]N=O`; N2H3 as `[NH-][NH2+]` and `[NH]N`; an acyl radical as `C[C-]=[O+]` and `C[C]=O`), while
   ethene and the ethylene biradical, or singlet and triplet oxygen, do not.

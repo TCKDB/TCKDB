@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
 from tckdb_schemas.chemistry.resonance import resonance_forms
 
 from app.chemistry.reaction_families import derivation as derivation_module
+from app.chemistry.reaction_families import recipe as recipe_module
 from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES, Limits
 from app.chemistry.reaction_families.reaction import (
     ParticipantInput,
@@ -493,6 +493,18 @@ def _own_resonance_patterns(smiles: str, multiplicity: int) -> set:
     return {_charge_pattern(form) for form in forms}
 
 
+def _count_resonance_calls(monkeypatch) -> list[int]:
+    calls = [0]
+    original = recipe_module.resonance_forms
+
+    def counted(*args, **kwargs):
+        calls[0] += 1
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(recipe_module, "resonance_forms", counted)
+    return calls
+
+
 @pytest.mark.parametrize(
     ("smiles", "multiplicity"),
     [
@@ -501,22 +513,23 @@ def _own_resonance_patterns(smiles: str, multiplicity: int) -> set:
         ("[CH2]C=CC=CC=CC=C[N+](=O)[O-]", 2),
     ],
 )
-def test_a_radical_with_a_nitro_group_keeps_every_resonance_pattern_and_is_quick(smiles, multiplicity) -> None:
+def test_a_radical_with_a_nitro_group_keeps_every_resonance_pattern_with_a_bounded_search(
+    smiles, multiplicity, monkeypatch
+) -> None:
     structure = prepare_structure(smiles, 0, multiplicity)
-    started = time.perf_counter()
+    calls = _count_resonance_calls(monkeypatch)
     key = fragment_key(graph_of(structure), range(structure.size))
-    elapsed = time.perf_counter() - started
     assert key is not None
-    assert key.patterns >= _own_resonance_patterns(smiles, multiplicity)
-    assert elapsed < 2.0
+    patterns = key.patterns
+    assert calls[0] <= 4
+    assert patterns >= _own_resonance_patterns(smiles, multiplicity)
 
 
-def test_an_abstraction_giving_a_diamino_phenoxyl_is_derived_without_unbounded_resonance_search() -> None:
-    started = time.perf_counter()
+def test_an_abstraction_giving_a_diamino_phenoxyl_is_derived_with_a_bounded_resonance_search(monkeypatch) -> None:
+    calls = _count_resonance_calls(monkeypatch)
     result = derive([("[OH]", 2), ("Nc1ccc(O)cc1N", 1)], [("O", 1), ("[O]c1ccc(N)c(N)c1", 2)])
-    elapsed = time.perf_counter() - started
     assert "H_Abstraction" in families(result)
-    assert elapsed < 10.0
+    assert calls[0] <= 40
 
 
 def test_a_diazo_phenoxyl_drawn_two_ways_is_one_species() -> None:
