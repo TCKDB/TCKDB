@@ -168,3 +168,49 @@ describe("ReactionFamilyNote", () => {
         expect(container.innerHTML).toBe("")
     })
 })
+
+describe("ReactionFamilyDisplay: a family TCKDB defines", () => {
+    const own = (family: string, label: string) => ({ family, display_name: label, origin: "tckdb" as const })
+    const eliminationOf = own("TCKDB_1,2_H2_elimination", "1,2-Elimination of H2")
+    const shown = (families: ReactionFamilyDisplayData["families"], inconclusive: ReactionFamilyDisplayData["families"] = []): ReactionFamilyDisplayData => ({
+        source: "derived", families, inconclusive_families: inconclusive, stored_copy: "current",
+    })
+
+    it("says it is TCKDB's own and that no checked RMG family fits", async () => {
+        render(<ReactionFamilyDisplay display={shown([eliminationOf])} depositorSupplied={null} />)
+        await userEvent.click(screen.getByRole("button", { name: "Why 1,2-Elimination of H2 is marked" }))
+        expect(tip()).toHaveTextContent("TCKDB's own family, derived from the structures of this reaction because the depositor did not state one. None of the RMG families TCKDB checks fits.")
+    })
+
+    it("does not say RMG has none when an RMG check could not be completed", async () => {
+        const retroene = { family: "Retroene", display_name: "Retro-ene reaction", origin: "rmg" as const }
+        render(<ReactionFamilyDisplay display={shown([eliminationOf], [retroene])} depositorSupplied={null} />)
+        await userEvent.click(screen.getByRole("button", { name: "Why 1,2-Elimination of H2 is marked" }))
+        expect(tip()).toHaveTextContent("The check for Retro-ene reaction, an RMG family, could not be completed, so it is not ruled out.")
+        expect(tip()).not.toHaveTextContent("None of the RMG families")
+    })
+
+    it("does not call a list that holds an RMG family TCKDB's own", async () => {
+        const retroene = { family: "Retroene", display_name: "Retro-ene reaction", origin: "rmg" as const }
+        render(<ReactionFamilyDisplay display={shown([retroene, eliminationOf])} depositorSupplied={null} />)
+        await userEvent.click(screen.getByRole("button", { name: "Why Retro-ene reaction or 1,2-Elimination of H2 are listed" }))
+        expect(tip()).toHaveTextContent("The structures of this reaction fit more than one family, so all are listed.")
+        expect(tip()).not.toHaveTextContent("TCKDB's own")
+        expect(tip()).not.toHaveTextContent("None of the RMG families")
+    })
+
+    it("says so for several of TCKDB's families", async () => {
+        const both = [own("TCKDB_1,1_H2_elimination", "1,1-Elimination of H2"), eliminationOf]
+        render(<ReactionFamilyDisplay display={shown(both)} depositorSupplied={null} />)
+        await userEvent.click(screen.getByRole("button", { name: "Why 1,1-Elimination of H2 or 1,2-Elimination of H2 are listed" }))
+        expect(tip()).toHaveTextContent("more than one of TCKDB's own families")
+        expect(tip()).toHaveTextContent("does not choose between them")
+        expect(tip()).toHaveTextContent("None of the RMG families TCKDB checks fits.")
+    })
+
+    it("leaves a declared TCKDB family unmarked", () => {
+        const display: ReactionFamilyDisplayData = { source: "declared", families: [eliminationOf], inconclusive_families: [] }
+        render(<ReactionFamilyDisplay display={display} depositorSupplied={null} />)
+        expect(screen.queryByRole("button")).toBeNull()
+    })
+})

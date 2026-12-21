@@ -16,11 +16,54 @@ names, so a declared family can be missing or wrong. The derivation is advisory.
 
 ## Family data
 
-The family definitions are the `groups.py` file of each RMG-database kinetics family, copied byte for byte into
+Families come from two sources, each with its own folder and manifest. `origin` (`rmg` or `tckdb`) says which, on
+every read that names a family; it is worked out from the manifest that holds the name, and no name is in both.
+
+### RMG families
+
+The RMG definitions are the `groups.py` file of each RMG-database kinetics family, copied byte for byte into
 `backend/data/rmg_kinetics_families/families/`, with RMG-database's MIT notice (`LICENSE.txt`) and a `manifest.json`
 that records the release, the commit, and a sha256 per file. The loader refuses a file whose digest differs from the
 manifest. `family_data` on every derivation names the source release and commit. Nothing from RMG-Py is imported;
 the files are read as data (`ast`, literal arguments only, never executed).
+
+### Families TCKDB defines
+
+Three families cover reactions for which the RMG families TCKDB checks have no rule. Their identifiers start with
+`TCKDB_`. They are written in the same `groups.py` form, read by the same parser and applied by the same matcher, in
+`backend/data/tckdb_reaction_families/` with a `manifest.json` (version and a sha256 per file). `tckdb_family_data`
+on a derivation gives their source, version and a digest over the version and the file digests.
+
+| Identifier | Shown as | Template | Recipe |
+|---|---|---|---|
+| `TCKDB_1,1_H2_elimination` | 1,1-Elimination of H2 | a heavy atom with no unpaired electron and two H | both H leave as H2; the atom gains a lone pair |
+| `TCKDB_1,2_H2_elimination` | 1,2-Elimination of H2 | two heavy atoms (0 or 1 unpaired electron each), single or double bonded, one H on each | both H leave as H2; the bond order rises by one |
+| `TCKDB_1,2_H_shift` | 1,2-Hydrogen shift (closed-shell) | a heavy atom with an H, bonded to a heavy atom with a lone pair, neither with an unpaired electron | the H moves across; the first atom gains a lone pair and the second loses one |
+
+All three are reversible. The numbering is that of the atoms: "1,1" is two hydrogens leaving one heavy atom, "1,2"
+one from each of two adjacent heavy atoms. (RMG's `1,2_NH3_elimination` is shown as a 1,1-elimination of ammonia; its
+identifier counts differently.) Spectator radicals elsewhere in a molecule are allowed. The rules are general, so
+they also apply outside nitrogen chemistry (ethane to ethene and H2, methanol to formaldehyde and H2, silane to
+silylene and H2, hydrogen isocyanide to hydrogen cyanide).
+
+A TCKDB family is listed only when no RMG family fits the reaction by `product_match`; the TCKDB families that fit
+are then left out of the matches and the stored rows. A `product_match` needs no atom map, so the answer does not
+depend on which maps a reader may see. A depositor who declares such a left-out family reads `fits`.
+
+An RMG family that is `inconclusive` does not withhold a TCKDB family: it may or may not fit. So that a reader is not
+told more than was checked, `family_display.inconclusive_families` then names the RMG families that are not ruled out
+(1,2-dihydronaphthalene to naphthalene and H2 shows the TCKDB 1,2-elimination and `Retroene` as not completed).
+
+Reactions these rules do not reach:
+
+- a hydrogen shift whose product is drawn with a multiple bond to Si, P or S instead of separated charges, such as
+  `[SiH]C` to `C=[SiH2]` (from carbon to silicon), `SS` to `S=[SH2]` or `[SiH]O` to `[SiH2]=O`;
+- an elimination across a benzene-ring bond;
+- an elimination that would leave a carbon lone pair in a molecule with an unpaired electron, such as methoxy to formyl
+  and H2 (`C[O]` to `[CH]=O` + `[H][H]`).
+
+An RMG family found only by an atom map, because its `product_match` check could not be completed, does not hold back a
+TCKDB family, so both are then listed.
 
 ## Method
 
@@ -98,7 +141,8 @@ family is kept when the products built are the entry's other side.
 
 `declared_family_check` is one of `fits`, `not_derived`, `not_checked` (the declared family is not implemented),
 `inconclusive`, `no_declared_family`, `declared_outside_vocabulary` (depositor text, never compared) and
-`structures_unavailable`. `not_derived` adds a warning `reaction_family_declared_not_derived` whose message is
+`structures_unavailable`. A TCKDB family that fits reads `fits` even where an RMG family also fits and the TCKDB one
+is not listed. `not_derived` adds a warning `reaction_family_declared_not_derived` whose message is
 TCKDB's own and whose `context.declared_family` is the declared family. The warning lives on the derivation block; it
 is computed on every read.
 
@@ -126,9 +170,9 @@ listed in `inconclusive_families` (`enumeration_limit`), not ruled out.
 
 ## Implemented families
 
-85 families: every family of the data set whose name does not start with `Surface_` or `Cation_`. The list is derived
-from the manifest (`derivable_family_names` in `app/chemistry/reaction_families/rmg_groups.py`), and `checked_families`
-on every derivation names them.
+88 families: 85 of RMG's (every family of its data set whose name does not start with `Surface_` or `Cation_`) and
+the 3 that TCKDB defines. The lists are derived from the manifests (`derivable_family_names` and `tckdb_family_names`
+in `app/chemistry/reaction_families/rmg_groups.py`), and `checked_families` on every derivation names them.
 
 Not checked:
 
@@ -139,8 +183,8 @@ Not checked:
 
 ## What is shown
 
-`family_display` carries `source`, `families` (each with `family` and the server's `display_name`), and for `none` a
-`reason`:
+`family_display` carries `source`, `families` (each with `family`, the server's `display_name` and `origin`), and
+for `none` a `reason`:
 
 | `source` | When | `families` |
 |---|---|---|
@@ -156,7 +200,7 @@ families are right in every case; a missing or stale copy only means the family 
 ## Stored derivations
 
 Two tables hold the result for each reaction entry: `reaction_entry_family_derivation` (one row: status, reason,
-`method_version`, the family data release and commit, an `inputs_digest`, the families checked and the families
+`method_version`, the RMG family data release and commit, the digest of TCKDB's definitions, an `inputs_digest`, the families checked and the families
 inconclusive, and when it was computed) and `reaction_entry_derived_family` (one row per match: family, route,
 direction and, for an `atom_map` match, the transition state entry whose map found it). The rows are derived data:
 they are replaced, never appended, and are not frozen when the entry is approved.
@@ -168,13 +212,14 @@ they are replaced, never appended, and are not frozen when the entry is approved
 - The rows are written in the transaction that creates the entry, and again when an atom map is added to an existing
   entry.
 - `inputs_digest` is a hash of the participants' structures and of the entry's atom maps. A stored copy is `stale`
-  when its `method_version` or family data commit is not the current one, or its digest is not the digest of the
-  entry's inputs now. A copy is `missing` when the entry has no header row. Reads do not serve a stale copy: the family
+  when its `method_version`, RMG family data commit or TCKDB definitions digest is not the current one, or its digest
+  is not the digest of the entry's inputs now. A row kept before the digest column existed has none and is `stale`. A copy is `missing` when the entry has no header row. Reads do not serve a stale copy: the family
   is derived again for the response and the response says the stored copy is missing or stale.
 - `derive_reaction_families.py` (in `backend/scripts/ops/`) fills the rows for entries that have none or that were
   computed under another version, in batches. It prints counts only. Without `--apply` it changes nothing. A
   database that holds entries from before the tables existed needs one `--apply` run after the tables are created, and
-  another after any change to the family rules, `METHOD_VERSION` or the family data.
+  another after any change to the family rules, `METHOD_VERSION` or the family data of either source. Apply the
+  migrations before running code that names a new family: a family with no `reaction_family` row is not stored.
 
 ## The family filter
 
@@ -193,7 +238,7 @@ and `not_considered_stale`, counted over the entries the listing otherwise holds
 ## Cost
 
 On read the derivation is computed for the returned page and held in a bounded in-process cache keyed by the
-participants, the visible maps, the family data commit and `METHOD_VERSION`. On deposit it runs once for the new entry.
+participants, the visible maps, the RMG family data commit, the TCKDB definitions digest and `METHOD_VERSION`. On deposit it runs once for the new entry.
 `backend/scripts/bench/reaction_family_derivation_bench.py` reports the cost per entry and the recall of RMG's own
 labels on the in-repo formic-acid model. The tests also run the derivation on
 a sample of RMG's training reactions of every family (`backend/tests/integration/fixtures/rmg_database_training/`),

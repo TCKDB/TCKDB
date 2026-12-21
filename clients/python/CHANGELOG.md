@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.303.0
+
+A reaction family in `family_display`, `family_derivation` and `family_filter` carries `origin`, `rmg` or `tckdb`, and `family_derivation` adds `tckdb_family_data` beside `family_data`. A deposit may declare one of the three `TCKDB_` families. Depends on `tckdb-schemas>=0.232,<0.233`. No new environment variable.
+
 ## 0.302.0
 
 `ReactionRecord` lists the new fields `family_display_name`, `family_display` and `family_match` of a reaction record. `family_display` says which family to show for an entry: the depositor's, the families the server derived when the depositor stated none (all of them when several fit), or none with the reason. `family_match` says whether a row matched a `family` filter through its declared family or a derived one. The reaction search and browse response also carries `family_filter`, which counts the entries a family filter matched and the ones it could not consider. Depends on `tckdb-schemas>=0.231,<0.232`, unchanged. No migration and no new environment variable.

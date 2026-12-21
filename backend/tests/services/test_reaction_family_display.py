@@ -78,7 +78,7 @@ def _words(name: str) -> list[str]:
 
 
 def test_every_canonical_family_is_named_or_listed_unresolved():
-    assert len(CANONICAL_REACTION_FAMILIES) == 134
+    assert len(CANONICAL_REACTION_FAMILIES) == 137
     named = set(REACTION_FAMILY_NAMES)
     assert named | UNRESOLVED_FAMILIES == set(CANONICAL_REACTION_FAMILIES)
     assert not named & UNRESOLVED_FAMILIES
@@ -99,7 +99,7 @@ def test_named_families_are_not_unresolved():
 def test_every_seeded_family_row_renders(db_session):
     """The display name has to survive the seeded rows, not just the constant."""
     names = list(db_session.scalars(select(ReactionFamily.name)))
-    assert len(names) == 134
+    assert len(names) == 137
     assert set(names) == set(CANONICAL_REACTION_FAMILIES)
     for name in names:
         assert reaction_family_display_name(name)

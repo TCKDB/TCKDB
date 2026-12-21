@@ -4176,6 +4176,7 @@ Table reaction_entry_family_derivation {
   method_version text [not null]
   family_data_release text [not null]
   family_data_commit text [not null]
+  tckdb_family_data_digest text
   inputs_digest varchar(64) [not null]
   checked_families array [not null, default: '{}']
   inconclusive_families array [not null, default: '{}']

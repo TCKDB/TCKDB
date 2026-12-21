@@ -6,8 +6,9 @@ derivation.
 
 This is recomputable derived data, neither a result nor a curation record: it is replaced, never appended to, when the
 entry is derived again. A row says what the method named by ``method_version`` found in the family definitions named by
-``family_data_commit``, from the inputs ``inputs_digest`` summarises. A reader that finds any of the three different
-from the current one treats the stored copy as stale and does not trust it.
+``family_data_commit`` (RMG's) and ``tckdb_family_data_digest`` (TCKDB's own), from the inputs ``inputs_digest``
+summarises. A reader that finds any of these different from the current one treats the stored copy as stale and does
+not trust it.
 
 Two tables, because one entry's matches depend on which atom maps a reader may see:
 
@@ -66,6 +67,9 @@ class ReactionEntryFamilyDerivation(Base):
     method_version: Mapped[str] = mapped_column(Text, nullable=False)
     family_data_release: Mapped[str] = mapped_column(Text, nullable=False)
     family_data_commit: Mapped[str] = mapped_column(Text, nullable=False)
+    #: One digest over the version and files of the family definitions TCKDB wrote. Null on a row computed before
+    #: they existed, which therefore reads as stale.
+    tckdb_family_data_digest: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     #: SHA-256 of the inputs the derivation read: each participant's structure and every stored atom map of the entry,
     #: whether or not a reader may see it. A change in any of them makes the stored copy stale.
     inputs_digest: Mapped[str] = mapped_column(CHAR(64), nullable=False)

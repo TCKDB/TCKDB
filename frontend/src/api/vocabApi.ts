@@ -28,6 +28,8 @@ const vocabEntrySchema = z.object({
     value: z.string(),
     count: z.number(),
     display_name: z.string().optional(),
+    /** `/meta/reaction-families` only: who defines the family. */
+    origin: z.enum(["rmg", "tckdb"]).nullable().optional(),
     /** `/meta/reaction-families` only: entries that state the family, and entries that state none and whose structures TCKDB derived it for. `count` is the first. */
     declared_count: z.number().optional(),
     derived_count: z.number().optional(),

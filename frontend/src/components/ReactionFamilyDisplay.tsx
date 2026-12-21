@@ -31,6 +31,25 @@ function WithMark({ text, className, whole = false, children }: { text: string; 
     )
 }
 
+/** What the asterisk says about a derived family. TCKDB's own wording is used only when every family listed is TCKDB's. */
+function derivedText(display: ReactionFamilyDisplayData): string {
+    const several = display.families.length > 1
+    if (display.families.some((item) => item.origin !== "tckdb")) {
+        return several
+            ? "The structures of this reaction fit more than one family, so all are listed. TCKDB does not choose between them. The depositor did not state a family."
+            : "TCKDB derived this family from the structures of this reaction because the depositor did not state one."
+    }
+    const derived = several
+        ? "The structures of this reaction fit more than one of TCKDB's own families, so all are listed. TCKDB does not choose between them. The depositor did not state a family."
+        : "TCKDB's own family, derived from the structures of this reaction because the depositor did not state one."
+    const open = display.inconclusive_families.map((item) => item.display_name)
+    if (open.length === 0) return `${derived} None of the RMG families TCKDB checks fits.`
+    const [checks, kind, verdict] = open.length === 1
+        ? ["check", "an RMG family", "it is"]
+        : ["checks", "RMG families", "they are"]
+    return `${derived} The ${checks} for ${open.join(", ")}, ${kind}, could not be completed, so ${verdict} not ruled out.`
+}
+
 function absenceText(display: ReactionFamilyDisplayData): string {
     switch (display.reason) {
         case "no_family_fits": {
@@ -88,9 +107,7 @@ export function ReactionFamilyDisplay({ display, family, familyDisplayName, depo
             <span className="derived-family">
                 <WithMark text={names}>
                     <ExplainedMark glyph="*" label={several ? `Why ${names} are listed` : `Why ${names} is marked`}>
-                        {several
-                            ? "The structures of this reaction fit more than one family, so all are listed. TCKDB does not choose between them. The depositor did not state a family."
-                            : "TCKDB derived this family from the structures of this reaction because the depositor did not state one."}
+                        {derivedText(display)}
                     </ExplainedMark>
                 </WithMark>
             </span>

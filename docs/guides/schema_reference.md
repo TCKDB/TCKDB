@@ -3204,6 +3204,7 @@ the gap.
 | `method_version` | TEXT | no | — | — | — | not documented |
 | `family_data_release` | TEXT | no | — | — | — | not documented |
 | `family_data_commit` | TEXT | no | — | — | — | not documented |
+| `tckdb_family_data_digest` | TEXT | yes | — | — | — | not documented |
 | `inputs_digest` | CHAR(64) | no | — | — | — | not documented |
 | `checked_families` | TEXT[] | no | {} | — | — | not documented |
 | `inconclusive_families` | TEXT[] | no | {} | — | — | not documented |

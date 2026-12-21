@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from app.chemistry.reaction_families import derivation as derivation_module
-from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES
+from app.chemistry.reaction_families.derivation import RMG_IMPLEMENTED_FAMILIES as IMPLEMENTED_FAMILIES
 from app.chemistry.reaction_families.reaction import Derivation, ParticipantInput, derive_reaction
 from app.chemistry.reaction_families.rmg_groups import manifest
 from tests.services._reaction_family_corpus import reactions as corpus_reactions

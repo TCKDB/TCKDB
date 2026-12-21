@@ -9,7 +9,16 @@ from pydantic_core import InitErrorDetails
 
 from tckdb_schemas.coded_error import CodedValidationError
 
-CANONICAL_REACTION_FAMILIES = frozenset(
+#: The families TCKDB defines itself, for reactions no RMG family covers. Every other listed name is RMG's.
+TCKDB_REACTION_FAMILIES = frozenset(
+    {
+        "TCKDB_1,1_H2_elimination",
+        "TCKDB_1,2_H2_elimination",
+        "TCKDB_1,2_H_shift",
+    }
+)
+
+CANONICAL_REACTION_FAMILIES = TCKDB_REACTION_FAMILIES | frozenset(
     {
         "1+2_Cycloaddition",
         "1,2-Birad_to_alkene",
@@ -199,7 +208,7 @@ _TOKENS_BY_REACTION_FAMILY = {
 
 
 def find_canonical_reaction_family(value: str | None) -> str | None:
-    """Return the canonical RMG family name for a user-provided label, if known."""
+    """Return the listed family name for a user-provided label, if known."""
 
     if value is None:
         return None
@@ -212,12 +221,12 @@ def find_canonical_reaction_family(value: str | None) -> str | None:
 
 
 def normalize_reaction_family(value: str | None) -> str | None:
-    """Normalize loose user input to a canonical RMG reaction family name."""
+    """Normalize loose user input to a listed reaction family name."""
 
     canonical = find_canonical_reaction_family(value)
     if canonical is None and value is not None and value.strip():
         raise ValueError(
-            f"Unsupported reaction_family {value!r}. Use a canonical RMG kinetics family name."
+            f"Unsupported reaction_family {value!r}. Use a name from TCKDB's list of reaction families."
         )
     return canonical
 

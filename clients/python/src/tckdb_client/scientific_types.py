@@ -348,12 +348,14 @@ class ReactionRecord(TypedDict, total=False):
     depositor_supplied: JSONDict | None
     #: The family to show: ``source`` is ``declared`` (the depositor's), ``derived`` (the depositor stated none and the
     #: server derived these ``families``, all of them when several fit) or ``none`` (with ``reason``); each family
-    #: carries its display name, and ``stored_copy`` says whether the stored derivation is ``current``, ``missing`` or ``stale``.
+    #: carries its display name and ``origin`` (``rmg`` or ``tckdb``, who defines it), and ``stored_copy`` says whether
+    #: the stored derivation is ``current``, ``missing`` or ``stale``.
     family_display: JSONDict | None
     #: With a ``family`` filter, how the row matched: ``declared`` or ``derived``.
     family_match: str | None
     #: The families the server derives for the entry from its structures, beside the declared ``family``: each match
-    #: with its route and direction, what was checked, and ``declared_family_check`` with any warning.
+    #: with its route, direction and ``origin``, what was checked, and ``declared_family_check`` with any warning.
+    #: ``family_data`` names the RMG definitions read and ``tckdb_family_data`` TCKDB's own.
     family_derivation: JSONDict | None
     reaction_id: int
     reaction_entry_id: int

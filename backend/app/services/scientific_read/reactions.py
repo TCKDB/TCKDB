@@ -49,7 +49,7 @@ from app.schemas.reads.scientific_reactions import (
     RequestEcho,
     ScientificReactionSearchResponse,
 )
-from app.services.reaction_family_derivation import derive_for_entries
+from app.services.reaction_family_derivation import derive_for_entries, origin_of
 from app.services.reaction_family_storage import (
     FamilyFilterClassification,
     classify_for_family_filter,
@@ -1360,6 +1360,7 @@ class _FamilyFilter:
         return FamilyFilterReport(
             family=self.family.name,
             display_name=reaction_family_display_name(self.family.name),
+            origin=origin_of(self.family.name),
             matched_declared=sum(1 for e in entries if e.id in self.split.declared),
             matched_derived=sum(1 for e in entries if e.id in self.split.derived),
             not_considered_missing=sum(1 for e in unconsidered if e.id in self.split.missing),

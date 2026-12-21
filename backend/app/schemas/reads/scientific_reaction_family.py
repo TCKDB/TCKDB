@@ -7,6 +7,9 @@ an atom map, whose recipe applied at the mapped atoms gives exactly the bonds th
 advisory: it never changes the declared family, and a depositor who declared a family it does not list is told, not
 refused.
 
+A family is defined by RMG or by TCKDB (``origin``). A TCKDB family is listed only when no RMG family fits the
+reaction; it does not say that RMG has no family, only that none of the RMG families checked was found to fit.
+
 What it does not know
 ---------------------
 * Only the stored drawing of each species is searched. A family whose site exists only in another resonance form of a
@@ -23,6 +26,13 @@ from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel, Field
+
+
+class ReactionFamilyOrigin(str, Enum):
+    """Who defines a family: the RMG database, or TCKDB."""
+
+    rmg = "rmg"
+    tckdb = "tckdb"
 
 
 class ReactionFamilyRoute(str, Enum):
@@ -98,6 +108,7 @@ class FamilyName(BaseModel):
 
     family: str
     display_name: str
+    origin: ReactionFamilyOrigin | None = None
 
 
 class ReactionFamilyDisplay(BaseModel):
@@ -118,7 +129,8 @@ class ReactionFamilyDisplay(BaseModel):
     reason: ReactionFamilyAbsence | None = None
     #: How many families the derivation applied; set with ``no_family_fits``.
     checked_family_count: int | None = None
-    #: Families whose check could not be completed and found nothing: not ruled out. Set with ``no_family_fits``.
+    #: Families whose check could not be completed and found nothing: not ruled out. Set with ``no_family_fits``, and
+    #: with a derived TCKDB family, where they are the RMG families among them.
     inconclusive_families: list[FamilyName] = Field(default_factory=list)
     stored_copy: StoredCopyState | None = None
 
@@ -140,6 +152,7 @@ class FamilyFilterReport(BaseModel):
 
     family: str
     display_name: str
+    origin: ReactionFamilyOrigin | None = None
     matched_declared: int
     matched_derived: int
     not_considered_missing: int
@@ -147,16 +160,26 @@ class FamilyFilterReport(BaseModel):
 
 
 class ReactionFamilyDataSource(BaseModel):
-    """The family definitions the derivation read."""
+    """The RMG family definitions the derivation read."""
 
     source: str
     release: str
     commit: str
 
 
+class TckdbFamilyDataSource(BaseModel):
+    """The family definitions TCKDB wrote that the derivation read."""
+
+    source: str
+    version: str
+    #: One digest over the version and the definition files.
+    digest: str
+
+
 class DerivedReactionFamily(BaseModel):
     family: str
     display_name: str
+    origin: ReactionFamilyOrigin | None = None
     route: ReactionFamilyRoute
     direction: ReactionFamilyDirection
     #: The transition-state entry whose atom map found this match; null for ``product_match``.
@@ -169,6 +192,7 @@ class DerivedReactionFamily(BaseModel):
 class InconclusiveFamily(BaseModel):
     family: str
     display_name: str
+    origin: ReactionFamilyOrigin | None = None
     reason: InconclusiveReason
 
 
@@ -206,6 +230,7 @@ class ReactionFamilyDerivation(BaseModel):
     #: Why the structures could not be used, as a short token; null when ``status`` is ``derived``.
     reason: str | None = None
     family_data: ReactionFamilyDataSource
+    tckdb_family_data: TckdbFamilyDataSource | None = None
     method_version: str
     matches: list[DerivedReactionFamily] = Field(default_factory=list)
     #: The families the derivation applied. Every family of the vocabulary not listed here was not checked.

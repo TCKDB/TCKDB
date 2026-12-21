@@ -21,9 +21,14 @@ BASE = "/api/v1/scientific"
 
 
 def _abstraction(db_session, *, declared: str | None = None, reactant: str = "C", product: str = "[CH3]"):
-    """A reaction entry (reactant + OH -> product + water) with a transition state, and its kept derivation."""
-    reactants = [make_species(db_session, smiles=reactant), make_species(db_session, smiles="[OH]")]
-    products = [make_species(db_session, smiles=product), make_species(db_session, smiles="O")]
+    """Reactant + OH -> product + water, with a transition state and its kept derivation."""
+    return _reaction(db_session, [reactant, "[OH]"], [product, "O"], declared=declared)
+
+
+def _reaction(db_session, left: list[str], right: list[str], *, declared: str | None = None):
+    """A reaction entry with a transition state, and its kept derivation."""
+    reactants = [make_species(db_session, smiles=smiles) for smiles in left]
+    products = [make_species(db_session, smiles=smiles) for smiles in right]
     chem = make_chem_reaction(db_session, reactants=reactants, products=products)
     entry = make_reaction_entry(
         db_session,
@@ -117,9 +122,23 @@ def test_the_family_filter_matches_a_derived_family_and_counts_what_it_could_not
     assert body["family_filter"] == {
         "family": "H_Abstraction",
         "display_name": "Hydrogen abstraction",
+        "origin": "rmg",
         "matched_declared": 1,
         "matched_derived": 1,
         "not_considered_missing": 1,
         "not_considered_stale": 0,
     }
     assert other_ts.public_ref not in rows
+
+
+def test_the_family_filter_finds_declared_and_derived_entries_of_a_tckdb_family(client, db_session) -> None:
+    family = "TCKDB_1,2_H2_elimination"
+    _, derived = _reaction(db_session, ["CC"], ["C=C", "[H][H]"])
+    _, declared = _reaction(db_session, ["CCC"], ["CC=C", "[H][H]"], declared=family)
+    _abstraction(db_session)
+
+    body = _browse(client, family=family)
+
+    matches = {ref: row["reaction"]["family_match"] for ref, row in _by_ref(body).items()}
+    assert matches == {derived.public_ref: "derived", declared.public_ref: "declared"}
+    assert body["family_filter"]["origin"] == "tckdb"

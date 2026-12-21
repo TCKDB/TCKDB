@@ -70,6 +70,7 @@ from app.schemas.reads.scientific_transition_state_search import (
     TransitionStatesBrowseRequest,
     TransitionStatesSearchRequest,
 )
+from app.services.reaction_family_derivation import origin_of
 from app.services.reaction_family_storage import FamilyFilterClassification, classify_for_family_filter, family_displays
 from app.services.scientific_read import levels_of_theory
 from app.services.scientific_read.calculation_provenance_filters import (
@@ -732,6 +733,7 @@ class _FamilyFilter:
         return FamilyFilterReport(
             family=self.family.name,
             display_name=reaction_family_display_name(self.family.name),
+            origin=origin_of(self.family.name),
             matched_declared=sum(1 for cid in ids if entry_of[cid] in self.split.declared),
             matched_derived=sum(1 for cid in ids if entry_of[cid] in self.split.derived),
             not_considered_missing=sum(1 for cid in unconsidered if entry_of[cid] in self.split.missing),

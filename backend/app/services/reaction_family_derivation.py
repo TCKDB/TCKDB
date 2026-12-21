@@ -28,7 +28,12 @@ from app.chemistry.reaction_families.reaction import (
     ParticipantInput,
     derive_reaction,
 )
-from app.chemistry.reaction_families.rmg_groups import manifest
+from app.chemistry.reaction_families.rmg_groups import (
+    family_origin,
+    manifest,
+    tckdb_family_digest,
+    tckdb_manifest,
+)
 from app.chemistry.reaction_family_display import reaction_family_display_name
 from app.db.models.common import MoleculeKind, ReactionRole, SubmissionRecordType
 from app.db.models.geometry import GeometryAtom
@@ -47,8 +52,10 @@ from app.schemas.reads.scientific_reaction_family import (
     ReactionFamilyDerivation,
     ReactionFamilyDerivationStatus,
     ReactionFamilyDirection,
+    ReactionFamilyOrigin,
     ReactionFamilyRoute,
     ReactionFamilyWarning,
+    TckdbFamilyDataSource,
 )
 from app.services.scientific_read.common import review_floor_predicate, where_visible
 
@@ -60,6 +67,7 @@ __all__ = [
     "inputs_digests",
     "load_maps",
     "load_participants",
+    "origin_of",
 ]
 
 WARNING_DECLARED_NOT_DERIVED = "reaction_family_declared_not_derived"
@@ -78,7 +86,7 @@ def _digest(
     source = manifest()
     payload = json.dumps(
         [
-            [source["release_commit"], METHOD_VERSION, with_evidence],
+            [source["release_commit"], tckdb_family_digest(), METHOD_VERSION, with_evidence],
             [[p.smiles, p.charge, p.multiplicity, p.has_structure] for p in reactants],
             [[p.smiles, p.charge, p.multiplicity, p.has_structure] for p in products],
             [[m.key, m.geometries, m.pairs] for m in maps],
@@ -109,9 +117,16 @@ def derive_cached(
     return result
 
 
-def current_version() -> tuple[str, str]:
-    """The method version and the family-data commit a derivation made now is computed under."""
-    return METHOD_VERSION, str(manifest()["release_commit"])
+def origin_of(family: str) -> ReactionFamilyOrigin | None:
+    """Who defines the family, or ``None`` for a name neither RMG's data nor TCKDB's holds."""
+    origin = family_origin(family)
+    return None if origin is None else ReactionFamilyOrigin(origin)
+
+
+def current_version() -> tuple[str, str, str]:
+    """The method version, the RMG family-data commit and the TCKDB definitions digest a derivation made now is
+    computed under."""
+    return METHOD_VERSION, str(manifest()["release_commit"]), tckdb_family_digest()
 
 
 def inputs_digests(
@@ -278,7 +293,7 @@ def _declared_check(
         )
     if derivation.status != "derived":
         return DeclaredFamilyCheck.structures_unavailable, []
-    if any(m.family == declared for m in derivation.matches):
+    if declared in derivation.withheld or any(m.family == declared for m in derivation.matches):
         return DeclaredFamilyCheck.fits, []
     if declared not in derivation.checked:
         return DeclaredFamilyCheck.not_checked, []
@@ -304,11 +319,17 @@ def _read_model(
         family_data=ReactionFamilyDataSource(
             source=str(source["source"]), release=str(source["release_tag"]), commit=str(source["release_commit"])
         ),
+        tckdb_family_data=TckdbFamilyDataSource(
+            source=str(tckdb_manifest()["source"]),
+            version=str(tckdb_manifest()["version"]),
+            digest=tckdb_family_digest(),
+        ),
         method_version=derivation.method_version,
         matches=[
             DerivedReactionFamily(
                 family=m.family,
                 display_name=reaction_family_display_name(m.family),
+                origin=origin_of(m.family),
                 route=ReactionFamilyRoute(m.route),
                 direction=ReactionFamilyDirection(m.direction),
                 transition_state_entry_ref=ts_refs.get(m.map_key) if m.route == ROUTE_ATOM_MAP and m.map_key else None,
@@ -319,7 +340,10 @@ def _read_model(
         checked_families=list(derivation.checked),
         inconclusive_families=[
             InconclusiveFamily(
-                family=name, display_name=reaction_family_display_name(name), reason=InconclusiveReason(reason)
+                family=name,
+                display_name=reaction_family_display_name(name),
+                origin=origin_of(name),
+                reason=InconclusiveReason(reason),
             )
             for name, reason in sorted(derivation.inconclusive.items())
         ],

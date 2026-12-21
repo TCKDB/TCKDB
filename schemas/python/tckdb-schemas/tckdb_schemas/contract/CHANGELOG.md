@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.232.0 - Three reaction families defined by TCKDB
+
+`CANONICAL_REACTION_FAMILIES` also lists `TCKDB_1,1_H2_elimination`, `TCKDB_1,2_H2_elimination` and `TCKDB_1,2_H_shift`, which a deposit may declare like any other listed name. The new `TCKDB_REACTION_FAMILIES` holds those three; every other listed name is RMG's. No schema shape changed. The server side adds a migration.
+
 ## 0.231.0 - A constrained optimisation is not a stationary point
 
 No schema shape, refusal code or warning code changed. A frequency whose conformer's primary optimisation states `constraints` is not judged against the declared species-entry kind (`n_imag_contradicts_minimum` and the other kind findings); `hessian_method_refined` is still raised. New in `tckdb_schemas.bundle_source_rules`: `is_constrained_primary`, `anchored_calculations_by_conformer_key`, `minimum_rule_exempt_conformer_keys`, `minimum_rule_exempt_calculation_keys`.

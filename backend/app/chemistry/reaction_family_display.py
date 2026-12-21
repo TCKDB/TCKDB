@@ -1,12 +1,13 @@
-"""Display names for RMG reaction-family identifiers.
+"""Display names for reaction-family identifiers.
 
 ``reaction_family`` stores 134 RMG identifiers verbatim, for example
 ``H_Abstraction``, ``R_Addition_MultipleBond`` and
-``Surface_Adsorption_Bidentate``. RMG publishes no full names for them, so
-:data:`REACTION_FAMILY_NAMES` holds a curated name for each one. Each name was
-checked against the family's recipe (bonds broken and formed, radicals gained
-and lost) and its templates in ``backend/data/rmg_kinetics_families``, and
-describes what the rule does.
+``Surface_Adsorption_Bidentate``, and 3 identifiers of families TCKDB defines,
+marked by the ``TCKDB_`` prefix. RMG publishes no full names, so
+:data:`REACTION_FAMILY_NAMES` holds a curated name for each identifier. Each
+name was checked against the family's recipe (bonds broken and formed, radicals
+gained and lost) and its templates in ``backend/data/rmg_kinetics_families`` or
+``backend/data/tckdb_reaction_families``, and describes what the rule does.
 
 Naming convention:
 
@@ -109,6 +110,9 @@ REACTION_FAMILY_NAMES: dict[str, str] = {
     "Singlet_Carbene_Intra_Disproportionation": "1,2-Hydrogen shift in a singlet carbene",
     "Singlet_Val6_to_triplet": "Singlet-to-triplet relaxation of O2, S2 or SO",
     "SubstitutionS": "Homolytic substitution at sulfur",
+    "TCKDB_1,1_H2_elimination": "1,1-Elimination of H2",
+    "TCKDB_1,2_H2_elimination": "1,2-Elimination of H2",
+    "TCKDB_1,2_H_shift": "1,2-Hydrogen shift (closed-shell)",
     "Substitution_O": "Homolytic substitution at oxygen",
     "Surface_Abstraction": "Surface abstraction by a multiply bound adsorbate",
     "Surface_Abstraction_Beta": "Surface abstraction at the beta position of an adsorbate",
@@ -184,7 +188,7 @@ def is_unresolved_reaction_family(name: str) -> bool:
 
 
 def reaction_family_display_name(name: str) -> str:
-    """Return the display name for an RMG reaction-family identifier.
+    """Return the display name for a reaction-family identifier.
 
     ``H_Abstraction`` -> "Hydrogen abstraction";
     ``Surface_Adsorption_Bidentate`` -> "Bidentate adsorption". An unresolved

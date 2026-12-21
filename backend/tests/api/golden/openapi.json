@@ -20086,6 +20086,16 @@
             "title": "Family",
             "type": "string"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "route": {
             "$ref": "#/components/schemas/ReactionFamilyRoute"
           },
@@ -24771,6 +24781,16 @@
           "not_considered_stale": {
             "title": "Not Considered Stale",
             "type": "integer"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -24803,6 +24823,16 @@
           "family": {
             "title": "Family",
             "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -27529,6 +27559,16 @@
           "family": {
             "title": "Family",
             "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionFamilyOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reason": {
             "$ref": "#/components/schemas/InconclusiveReason"
@@ -50711,7 +50751,7 @@
         "type": "string"
       },
       "ReactionFamilyDataSource": {
-        "description": "The family definitions the derivation read.",
+        "description": "The RMG family definitions the derivation read.",
         "properties": {
           "commit": {
             "title": "Commit",
@@ -50787,6 +50827,16 @@
           },
           "status": {
             "$ref": "#/components/schemas/ReactionFamilyDerivationStatus"
+          },
+          "tckdb_family_data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TckdbFamilyDataSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "warnings": {
             "items": {
@@ -50880,6 +50930,15 @@
         ],
         "title": "ReactionFamilyDisplay",
         "type": "object"
+      },
+      "ReactionFamilyOrigin": {
+        "description": "Who defines a family: the RMG database, or TCKDB.",
+        "enum": [
+          "rmg",
+          "tckdb"
+        ],
+        "title": "ReactionFamilyOrigin",
+        "type": "string"
       },
       "ReactionFamilyRoute": {
         "description": "How a family was found.",
@@ -80190,6 +80249,30 @@
           "is_designated_reaction_coordinate"
         ],
         "title": "TauRankedModeEntry",
+        "type": "object"
+      },
+      "TckdbFamilyDataSource": {
+        "description": "The family definitions TCKDB wrote that the derivation read.",
+        "properties": {
+          "digest": {
+            "title": "Digest",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "version",
+          "digest"
+        ],
+        "title": "TckdbFamilyDataSource",
         "type": "object"
       },
       "TemperatureCoverage": {

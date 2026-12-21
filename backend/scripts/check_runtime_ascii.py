@@ -215,6 +215,11 @@ UNSCANNED_BY_DESIGN: tuple[tuple[str, str], ...] = (
         "is emitted",
     ),
     (
+        "backend/data/tckdb_reaction_families",
+        "reaction-family definition files TCKDB wrote in the same form, read "
+        "as data, never imported or run; none of their text is emitted",
+    ),
+    (
         "backend/main.py",
         "the ASGI entry point: three statements and no string literal at "
         "all. Everything it serves is emitted from backend/app, which is "
