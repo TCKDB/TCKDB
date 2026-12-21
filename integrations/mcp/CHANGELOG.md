@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.0
+
+- `tckdb_search_reactions` results carry `family_display`, `family_display_name` and `family_match` on each record and `family_filter` on the envelope. The `family` filter now also matches a family TCKDB derived from the structures when the depositor stated none; `family_match` says which kind of match a record is, and `family_filter` counts the entries the filter could not consider. The tool passes the server envelope through unchanged, so no input changed.
+
 ## 0.27.1
 
 - `tckdb_health` calls `{TCKDB_BASE_URL}/health` (`/api/v1/health` with the default). It called `/health` at the server root, which the API does not serve, so the tool reported `http_404` against a healthy API.

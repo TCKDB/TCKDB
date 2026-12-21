@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.302.0
+
+`ReactionRecord` lists the new fields `family_display_name`, `family_display` and `family_match` of a reaction record. `family_display` says which family to show for an entry: the depositor's, the families the server derived when the depositor stated none (all of them when several fit), or none with the reason. `family_match` says whether a row matched a `family` filter through its declared family or a derived one. The reaction search and browse response also carries `family_filter`, which counts the entries a family filter matched and the ones it could not consider. Depends on `tckdb-schemas>=0.231,<0.232`, unchanged. No migration and no new environment variable.
+
 ## 0.301.0
 
 `ReactionRecord` lists the new `family_derivation` field of a reaction search record: the families the server derives for the entry from its structures, each with its route and direction, and the check of the declared family. Depends on `tckdb-schemas>=0.231,<0.232`, unchanged. No migration and no new environment variable.
