@@ -24,6 +24,7 @@ __all__ = [
     "RecipeRefused",
     "WorkGraph",
     "apply_recipe",
+    "carbene_radical",
     "combine",
     "fragment_key",
     "fragment_structure",
@@ -229,7 +230,11 @@ def fragment_structure(graph: WorkGraph, atoms: Sequence[int]) -> Structure | No
     except (ValueError, RuntimeError):
         return None
     bonds = tuple(
-        sorted((min(local[a], local[b]), max(local[a], local[b]), order) for (a, b), order in graph.bonds.items() if a in local)
+        sorted(
+            (min(local[a], local[b]), max(local[a], local[b]), order)
+            for (a, b), order in graph.bonds.items()
+            if a in local
+        )
     )
     benzene = frozenset((min(local[a], local[b]), max(local[a], local[b])) for a, b in graph.benzene if a in local)
     elements = tuple(graph.elements[atom] for atom in atoms)
@@ -257,6 +262,99 @@ def _charge_pattern(mol: Chem.Mol) -> tuple[tuple[int, int], ...]:
     return tuple(sorted((a.GetAtomicNum(), a.GetFormalCharge()) for a in mol.GetAtoms() if a.GetFormalCharge()))
 
 
+def _lone_pair_count(atom: Chem.Atom) -> int:
+    """Lone pairs of an atom drawn with explicit hydrogens: what the octet leaves after charge, bonds and radicals."""
+    left = _OUTER_ELECTRONS(atom.GetAtomicNum()) - atom.GetFormalCharge() - atom.GetTotalValence()
+    return (left - atom.GetNumRadicalElectrons()) // 2
+
+
+def _takes_lone_pair(atom: Chem.Atom, neighbour: Chem.Atom) -> bool:
+    """Whether an unpaired electron on ``atom`` may pair up with a lone pair of ``neighbour`` (it then moves one over)."""
+    if atom.GetNumRadicalElectrons() < 1:
+        return False
+    pairs = _lone_pair_count(atom)
+    element = atom.GetAtomicNum()
+    if not (
+        (element == 6 and pairs == 0)
+        or (element == 7 and pairs in (0, 1))
+        or (element == 8 and pairs in (1, 2))
+        or (element == 16 and pairs in (0, 1, 2))
+    ):
+        return False
+    pairs = _lone_pair_count(neighbour)
+    other = neighbour.GetAtomicNum()
+    return (
+        (other == 6 and pairs == 1)
+        or (other == 7 and pairs in (1, 2))
+        or (other == 8 and pairs in (2, 3) and element != 8)  # RO[O] does not become R[O+][O-]
+        or (other == 16 and pairs in (1, 2, 3))
+    )
+
+
+def _lone_pair_radical_shifts(mol: Chem.Mol) -> list[Chem.Mol]:
+    """The drawings reached by moving one unpaired electron onto a lone pair of a neighbour, bonds unchanged.
+
+    The atom that held the unpaired electron takes a lone pair and a charge of -1; the neighbour keeps the unpaired
+    electron and takes a charge of +1 (``O=[N]-[O]`` and ``O=[N+]-[O-]``; ``[NH]N`` and ``[NH-][NH2+]``).
+    """
+    shifted: list[Chem.Mol] = []
+    for atom in mol.GetAtoms():
+        for neighbour in atom.GetNeighbors():
+            if not _takes_lone_pair(atom, neighbour):
+                continue
+            work = Chem.RWMol(mol)
+            first, second = work.GetAtomWithIdx(atom.GetIdx()), work.GetAtomWithIdx(neighbour.GetIdx())
+            first.SetNumRadicalElectrons(first.GetNumRadicalElectrons() - 1)
+            first.SetFormalCharge(first.GetFormalCharge() - 1)
+            second.SetNumRadicalElectrons(second.GetNumRadicalElectrons() + 1)
+            second.SetFormalCharge(second.GetFormalCharge() + 1)
+            try:
+                Chem.SanitizeMol(work)
+            except (ValueError, RuntimeError):
+                continue
+            shifted.append(work.GetMol())
+    return shifted
+
+
+def _charged_atoms(mol: Chem.Mol) -> int:
+    return sum(1 for a in mol.GetAtoms() if a.GetFormalCharge())
+
+
+def _pattern_closure(mol: Chem.Mol) -> set[tuple[tuple[int, int], ...]] | None:
+    """Charge patterns over the resonance forms of ``mol`` and of the drawings one lone-pair/radical shift from them.
+
+    A shifted drawing is kept only when it has at most one more charge pair than the least charge-separated resonance
+    form, and each resonance class is listed once. A shifted drawing whose own forms cannot be listed adds its own
+    pattern. ``None`` when the forms of ``mol`` itself cannot be listed.
+    """
+    forms, capped = resonance_forms(mol)
+    if capped:
+        return None
+    patterns = {_charge_pattern(form) for form in forms}
+    seen = {Chem.MolToSmiles(form) for form in forms}
+    limit = min(_charged_atoms(form) for form in forms) + 2
+    for form in forms:
+        for shifted in _lone_pair_radical_shifts(form):
+            token = Chem.MolToSmiles(shifted)
+            if token in seen or _charged_atoms(shifted) > limit:
+                continue
+            seen.add(token)
+            shifted_forms, shifted_capped = resonance_forms(shifted)
+            if shifted_capped:
+                patterns.add(_charge_pattern(shifted))
+                continue
+            seen.update(Chem.MolToSmiles(f) for f in shifted_forms)
+            patterns.update(_charge_pattern(f) for f in shifted_forms)
+    return patterns
+
+
+def carbene_radical(graph: WorkGraph, atoms: Sequence[int]) -> bool:
+    """Whether a fragment holds a carbon lone pair and an unpaired electron together (a carbene radical)."""
+    return any(graph.elements[a] == 6 and graph.lone_pairs[a] > 0 for a in atoms) and any(
+        graph.radicals[a] > 0 for a in atoms
+    )
+
+
 class FragmentKey:
     """What two fragments must share to be the same species.
 
@@ -265,7 +363,8 @@ class FragmentKey:
     charge-separated ``[C-]#[O+]`` and the neutral ``[C]=O`` share one), so the element and formal charge of every
     charged atom must agree as well; but only up to resonance, since one species is drawn with its charges in
     different places (``N#[N+][O-]`` and ``[N-]=[N+]=O``): two keys are equal when they share the base and a charge
-    pattern of some resonance form of each.
+    pattern of some resonance form of each. The forms include the move of an unpaired electron to a lone pair beside
+    it (``[O-][N+]=O`` and ``[O]N=O``; ``C[C-]=[O+]`` and ``C[C]=O``), which leaves every bond as it is.
     """
 
     __slots__ = ("_mol", "_patterns", "base")
@@ -282,8 +381,7 @@ class FragmentKey:
             own = _charge_pattern(self._mol)
             try:
                 with rdBase.BlockLogs():
-                    forms, capped = resonance_forms(self._mol)
-                found = {own} if capped else {_charge_pattern(form) for form in forms} | {own}
+                    found = (_pattern_closure(self._mol) or set()) | {own}
             except (ValueError, RuntimeError):
                 found = {own}
             self._patterns = frozenset(found)

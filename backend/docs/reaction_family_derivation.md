@@ -31,12 +31,22 @@ family is kept when the products built are the entry's other side.
 - Structures are the stored species drawing with explicit hydrogens, radicals and lone pairs from the charge and
   multiplicity. Carbon monoxide and monosulfide are read as the charge-separated `[C-]#[O+]` and `[C-]#[S+]` whichever
   of the two drawings is stored. Products compare by the species identity key, the net charge, the number of unpaired
-  electrons and the element and formal charge of each charged atom, taken over the resonance forms of each side: two
-  drawings of one species with the charges in different places compare equal (`N#[N+][O-]` and `[N-]=[N+]=O`), while
-  ethene and the ethylene biradical, singlet and triplet oxygen, or an acyl radical and its charge-separated drawing do
-  not. A neutral drawing and a charge-separated drawing that no resonance move links (HNO2 and NO2 drawn charge-separated
-  against neutral, the nitrene and amino-radical forms of N2H3) are not recognised as one species, so a family that
-  needs the link is not derived; so is the addition of a hydrogen to the oxygen of nitrous oxide.
+  electrons and the element and formal charge of each charged atom, taken over the resonance forms of each side. The
+  forms include the move of an unpaired electron onto a lone pair beside it, with no bond changing (a radical on C, N,
+  O or S beside a lone pair on C, N, O or S, never between two oxygens, as RMG applies it). The shift is applied once
+  to the resonance forms of the drawing, to drawings with at most one more charge pair than its least
+  charge-separated form, and the resonance forms of those are added; a drawing whose forms cannot be listed
+  contributes its own charge pattern. Two
+  drawings of one species with the charges in different places compare equal (`N#[N+][O-]` and `[N-]=[N+]=O`; NO2 as
+  `[O-][N+]=O` and `[O]N=O`; N2H3 as `[NH-][NH2+]` and `[NH]N`; an acyl radical as `C[C-]=[O+]` and `C[C]=O`), while
+  ethene and the ethylene biradical, or singlet and triplet oxygen, do not.
+- A product the recipe builds with a lone pair on a carbon and an unpaired electron anywhere in the same molecule is
+  refused, as RMG's default species constraint (`maximumCarbeneRadicals = 0`) refuses it, and the candidate is
+  dropped. The stored products are never
+  tested this way.
+- The recipe is applied to the stored drawing of each reactant only, so a reaction can be derived from one drawing of a
+  species and not from another that RMG treats as the same (the addition of a hydrogen to the oxygen of nitrous oxide is
+  derived from `[N-]=[N+]=O` and not from `N#[N+][O-]`).
 - Forbidden groups: each family's `forbidden` groups rule out a candidate, as RMG does, when one applies to a reactant
   or to a product the recipe builds. A group applies to a molecule only if the labels of the group are exactly the
   labels the molecule's atoms carry from the template, and only at a match that puts each labelled atom on the group
@@ -83,8 +93,8 @@ A reaction of a family that is not implemented can still fit an implemented fami
 that family too (an ene reaction that is also a hydrogen shift, a chlorine abstraction whose products also arise by
 moving the hydrogen). The implemented family is listed; the family RMG files the reaction under is not checked, so it
 is not listed. Addition to carbon monoxide or monosulfide is not listed under `R_Addition_MultipleBond`, whichever
-drawing of the monoxide or monosulfide is stored: the template matches it, but the product it builds is
-charge-separated where the acyl or thioacyl product is not.
+drawing of the monoxide, monosulfide or adduct is stored: the product the family builds has a carbon lone pair and an
+unpaired electron.
 
 A product that cannot be built as a molecule is not checked against the family's forbidden groups; the family is
 listed in `inconclusive_families` (`enumeration_limit`), not ruled out.

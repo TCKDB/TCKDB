@@ -36,6 +36,7 @@ from app.chemistry.reaction_families.recipe import (
     RecipeRefused,
     WorkGraph,
     apply_recipe,
+    carbene_radical,
     combine,
     formula_signature,
     fragment_key,
@@ -84,7 +85,7 @@ IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = (
 )
 
 #: Changes whenever the matching or recipe application can give a different answer for the same inputs.
-METHOD_VERSION: Final = "4"
+METHOD_VERSION: Final = "5"
 
 ENUMERATION_LIMIT: Final = "enumeration_limit"
 AS_WRITTEN: Final = "as_written"
@@ -336,6 +337,8 @@ def _try_family(
                     limit_hit = limit_hit or "benzene_bond_change"
                     continue
                 parts = fragments(result)
+                if any(carbene_radical(result, part) for part in parts):
+                    continue  # refused as RMG's default maximumCarbeneRadicals = 0 refuses a carbene radical
                 if len(parts) == prepared.product_num and accept(result, parts):
                     verdict = _forbidden_verdict(prepared, source, groups, chosen, result, parts, limits, cache)
                     if verdict is None:
