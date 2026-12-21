@@ -234,6 +234,7 @@ def _transition_state_entry_owned() -> tuple[OwnedTable, ...]:
     return (
         atom_map,
         evidence,
+        _direct("reaction_entry_derived_family", "transition_state_entry_id", "transition_state_entry"),
         _via("reaction_atom_map_pair", "atom_map_id", atom_map),
         _via("transition_state_validation_energy", "evidence_id", evidence),
     )
