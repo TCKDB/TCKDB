@@ -140,7 +140,7 @@ def write_atom_types(out: Path, rmg_py: str) -> None:
         types[label] = {
             "generic": sorted(a.label for a in atom_type.generic),
             "specific": [a.label for a in atom_type.specific],
-            "features": {name: list(value) for name, value in zip(ATOM_FEATURES, atom_type.get_features())},
+            "features": {ATOM_FEATURES[i]: list(value) for i, value in enumerate(atom_type.get_features())},
         }
     provenance = {"source": "RMG-Py rmgpy/molecule/atomtype.py", "rmg_py": rmg_py, "licence": "MIT (see LICENSE.txt)"}
     lines = ",\n".join(f" {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in types.items())
