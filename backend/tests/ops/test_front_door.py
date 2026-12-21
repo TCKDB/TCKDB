@@ -418,6 +418,27 @@ def test_env_runs_the_make_env_script_with_its_arguments_and_needs_no_env_file(r
     ]
 
 
+def test_env_writes_beside_a_named_env_file(rig: Rig, tmp_path: Path):
+    target = tmp_path / "site" / ".env.selfhosted"
+    result = rig.run("env", "--access", "https", TCKDB_ENV_FILE=str(target))
+    assert result.returncode == 0, result.stderr
+    assert rig.calls()[0].startswith(f"SCRIPT tckdb_make_env.sh --dir {target.parent} --access https")
+
+
+def test_env_keeps_an_explicit_dir(rig: Rig, tmp_path: Path):
+    result = rig.run("env", "--dir", "/srv/x", TCKDB_ENV_FILE=str(tmp_path / ".env.selfhosted"))
+    assert result.returncode == 0, result.stderr
+    assert rig.calls()[0].startswith("SCRIPT tckdb_make_env.sh --dir /srv/x |")
+
+
+@pytest.mark.parametrize("command", ["env", "backup"])
+def test_a_profile_flag_is_refused_where_it_does_not_apply(rig: Rig, command: str):
+    result = rig.run("--profile", "caddy", command)
+    assert result.returncode == 2
+    assert "does not apply" in result.stderr
+    assert rig.calls() == []
+
+
 def test_upgrade_runs_the_upgrade_script_with_its_arguments_and_the_env_files(rig: Rig):
     result = rig.run("upgrade", "--release", "0.5.0")
     assert result.returncode == 0, result.stderr
@@ -465,6 +486,7 @@ def test_upgrade_without_the_upgrade_script_says_how_to_upgrade_instead(rig: Rig
         ("", "", "http://127.0.0.1:8011/api/v1/status"),
         ("0.0.0.0", "", "http://127.0.0.1:8011/api/v1/status"),
         ("::", "", "http://[::1]:8011/api/v1/status"),
+        ("[::1]", "", "http://[::1]:8011/api/v1/status"),
         ("192.168.1.20", "9000", "http://192.168.1.20:9000/api/v1/status"),
         ("fd00::5", "8080", "http://[fd00::5]:8080/api/v1/status"),
     ],

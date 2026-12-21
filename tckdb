@@ -133,8 +133,17 @@ case "$ENV_FILE" in /*) ;; *) ENV_FILE="$PWD/$ENV_FILE" ;; esac
 ADMIN_ENV_FILE="${TCKDB_ADMIN_ENV_FILE:-$(dirname "$ENV_FILE")/.env.db-admin}"
 case "$ADMIN_ENV_FILE" in /*) ;; *) ADMIN_ENV_FILE="$PWD/$ADMIN_ENV_FILE" ;; esac
 
+if [[ "$COMMAND" == env || "$COMMAND" == backup ]] && [[ -n "${PROFILE_ARGS[*]-}" ]]; then
+    usage_error "--profile does not apply to '$COMMAND'"
+fi
+
 if [[ "$COMMAND" == env ]]; then
-    exec "$REPO_ROOT/backend/scripts/ops/tckdb_make_env.sh" "$@"
+    # Write the files where TCKDB_ENV_FILE points unless --dir says otherwise.
+    DIR_ARGS=()
+    if [[ -n "${TCKDB_ENV_FILE:-}" ]] && ! printf '%s\n' "$@" | grep -qx -- '--dir'; then
+        DIR_ARGS=(--dir "$(dirname "$ENV_FILE")")
+    fi
+    exec "$REPO_ROOT/backend/scripts/ops/tckdb_make_env.sh" ${DIR_ARGS[@]+"${DIR_ARGS[@]}"} "$@"
 fi
 
 if [[ "$COMMAND" == backup ]]; then
@@ -211,7 +220,7 @@ case "$COMMAND" in
         if [[ -z "$status_url" ]]; then
             # An exported value wins over the env file, as it does for compose.
             bind="${TCKDB_WEB_BIND-$(env_value TCKDB_WEB_BIND)}"
-            case "$bind" in ""|0.0.0.0) bind=127.0.0.1 ;; "::") bind="[::1]" ;; *:*) bind="[$bind]" ;; esac
+            case "$bind" in ""|0.0.0.0) bind=127.0.0.1 ;; "::") bind="[::1]" ;; \[*\]) ;; *:*) bind="[$bind]" ;; esac
             port="${TCKDB_WEB_PORT-$(env_value TCKDB_WEB_PORT)}"
             status_url="http://$bind:${port:-8011}/api/v1/status"
         fi

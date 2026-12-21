@@ -333,7 +333,7 @@ health_url="${TCKDB_HEALTH_URL:-}"
 if [[ -z "$health_url" ]]; then
     # An exported value wins over the env file, as it does for compose.
     bind="${TCKDB_WEB_BIND-$(env_value TCKDB_WEB_BIND)}"
-    case "$bind" in ""|0.0.0.0) bind=127.0.0.1 ;; "::") bind="[::1]" ;; *:*) bind="[$bind]" ;; esac
+    case "$bind" in ""|0.0.0.0) bind=127.0.0.1 ;; "::") bind="[::1]" ;; \[*\]) ;; *:*) bind="[$bind]" ;; esac
     port="${TCKDB_WEB_PORT-$(env_value TCKDB_WEB_PORT)}"
     health_url="http://$bind:${port:-8011}/api/v1/health"
 fi
