@@ -412,7 +412,8 @@ def test_profiles_come_from_the_flag_then_the_variable_then_the_env_file_then_se
     result = stack.run(*args, **extra_env)
     assert result.returncode == 0, result.stdout + result.stderr
     up = next(c for c in stack.calls() if " up " in f"{c} ")
-    assert [p for p in up.split("--profile ")[1:]] == [f"{p} " if i < len(profiles) - 1 else f"{p} up -d --wait" for i, p in enumerate(profiles)]
+    given = up.split(" up -d --wait")[0].split("--profile ")[1:]
+    assert [p.strip() for p in given] == profiles
 
 
 def test_the_mcp_profile_adds_and_pins_the_mcp_image(stack: Stack) -> None:
