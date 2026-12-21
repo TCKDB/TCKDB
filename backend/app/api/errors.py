@@ -756,8 +756,8 @@ def _artifact_storage_unavailable_handler(
         #
         # * It is registered with exactly this meaning (RFC 4918 §11.5 --
         #   "the server is unable to store the representation needed to
-        #   complete the request"), and it is what the store itself
-        #   answers: MinIO returns 507 with ``XMinioStorageFull``.
+        #   complete the request"), and it is the status S3-compatible stores
+        #   document for this condition (``InsufficientStorage``).
         # * It is not in the client's default retry set
         #   (``tckdb_client.retry.DEFAULT_RETRY_STATUS_CODES`` is 429, 502,
         #   503, 504), so a well-behaved client stops after one attempt on

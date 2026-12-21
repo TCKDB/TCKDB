@@ -7,15 +7,13 @@ code it gives any internal fault (measured against 4.47). The S3 answer
 alone therefore cannot say "full", so :mod:`app.services.artifact_storage`
 leaves ``InternalError`` unclassified. This module is the second opinion the
 write path asks for **after** a write was refused, and the number the
-``/status`` headroom warning reads before one is. It is the SeaweedFS
-counterpart of :mod:`app.services.artifact_storage_admin`, which does the
-same for MinIO, and it follows that module's contract: every failure is
-``None``, meaning *no opinion*, and nothing here raises.
+``/status`` headroom warning reads before one is. Its contract is that
+every failure is ``None``, meaning *no opinion*, and nothing here raises.
 
 It is off unless ``S3_SEAWEEDFS_MASTER_URL`` is set. Unset, every function
 here answers ``None`` without making a request, which is exactly the
-behaviour before this module existed, so AWS S3, GCS and MinIO deployments
-are unaffected.
+behaviour before this module existed, so AWS S3 and other S3-compatible
+deployments are unaffected.
 
 Three ways to run out of room, all measured
 -------------------------------------------
@@ -181,8 +179,8 @@ VOLUME_SERVER_PORT = 9340
 
 #: Per socket operation. The write-path check runs after a refusal, inside an
 #: upload request that has already spent botocore's retries; the headroom
-#: check runs inline on ``/status``. The same figure as the MinIO admin probe,
-#: pinned alongside it by a test.
+#: check runs inline on ``/status``; a test pins it against the ``/status``
+#: probe deadline.
 _TIMEOUT_SECONDS = 2.0
 
 #: The whole probe, both requests together. A socket timeout bounds each

@@ -30,35 +30,25 @@ unreachable          503     ``artifact_storage_unavailable``
 object missing        502    ``artifact_object_missing``
 ===================  ======  ==============================
 
-The error codes the "full" cases use are the stores' real answers, not taken from
-documentation: MinIO ``RELEASE.2025-09-07T16-13-09Z`` was filled on a
-size-capped scratch volume and answered ``XMinioStorageFull`` at HTTP 507,
-and refused a write with ``XMinioAdminBucketQuotaExceeded`` at HTTP 400
-once a hard bucket quota had been passed. See ``_STORAGE_FULL_CODES``.
+The "full" cases use codes S3-compatible stores document (``QuotaExceeded``,
+``InsufficientStorage``); a code outside ``_STORAGE_FULL_CODES`` is a retryable
+503, not a full store.
 
 The ``/status`` half of the same defect is asserted in
 ``test_api_status.py`` — a full store is invisible to a read-only probe,
 which is the more serious half and has its own tests.
 
-What these tests cannot do, and what was done instead
------------------------------------------------------
+What these tests cannot do
+--------------------------
 Only the transport is faked here, so ``store_artifact`` and the handler run
-for real — but the *store* does not, and "the code set is right" is a
-different claim from "the guard fires on the real condition". So the whole
-chain was also run once against a scratch MinIO filled for real, through
-real botocore: the upload answered ``507 artifact_storage_full``, ``/status``
-went degraded naming ``XMinioStorageFull`` and the refused byte count, and
-``head_object`` on the refused key answered 404 (no orphan). That run is
-deliberately not committed — it needs a container on a fixed port and a
-volume filled to its threshold, which is not something a unit suite should
-do on every invocation.
+for real, but the *store* does not: "the code set is right" is a different
+claim from "the guard fires on the real condition". The live-store tests in
+``test_api_status_live_store.py`` cover a real SeaweedFS on CI.
 
-It is worth knowing what that run showed, because it is counter-intuitive
-and it is why the refused *size* is recorded: **"full" is not
-all-or-nothing.** MinIO's threshold check is sized against the incoming
-object, so the same store that refused an 8 MiB artifact accepted a 1-byte
-write in the same second. Some uploads continuing to work is therefore not
-evidence that the store is well.
+"Full" is not all-or-nothing: a store with a little room left refuses an
+8 MiB artifact and can still accept a 1-byte write in the same second. Some uploads continuing to work
+is therefore not evidence that the store is well, which is why the refused
+*size* is recorded.
 """
 
 from __future__ import annotations
@@ -159,14 +149,13 @@ class _HealthyStore:
 class _FullStore(_HealthyStore):
     """Answers every read, refuses every write. What a full store *is*.
 
-    Measured behaviour, and the reason this is not a subclass that fails
-    everything: on a MinIO filled past its free-space threshold,
-    ``head_bucket``, ``head_object``, ``get_object`` and ``list_objects``
-    all succeed. Only the write is refused. A fake that broke reads too
-    would let a wrong implementation pass.
+    The reason this is not a subclass that fails everything: on a full
+    store ``head_bucket``, ``head_object``, ``get_object`` and
+    ``list_objects`` all succeed and only the write is refused. A fake that
+    broke reads too would let a wrong implementation pass.
     """
 
-    def __init__(self, code: str = "XMinioStorageFull", status: int = 507) -> None:
+    def __init__(self, code: str = "InsufficientStorage", status: int = 507) -> None:
         super().__init__()
         self._code = code
         self._status = status
@@ -179,7 +168,7 @@ class _UnreachableStore:
     """No HTTP response at all: the ordinary outage."""
 
     def head_bucket(self, Bucket):
-        raise EndpointConnectionError(endpoint_url="http://minio.test:9000")
+        raise EndpointConnectionError(endpoint_url="http://store.test:9000")
 
 
 @pytest.fixture
@@ -283,16 +272,11 @@ def test_a_healthy_store_accepts_the_upload(client, use_store) -> None:
 @pytest.mark.parametrize(
     ("s3_code", "s3_status"),
     [
-        # Measured: MinIO's drive free-space threshold, at HTTP 507.
-        ("XMinioStorageFull", 507),
-        # Measured: MinIO's hard bucket quota, at HTTP 400. TCKDB reports
-        # 507 for this too -- the upstream 400 classifies MinIO's own API
-        # call, not the depositor's request, and the depositor did nothing
-        # wrong in either case.
-        ("XMinioAdminBucketQuotaExceeded", 400),
-        # Documented spellings from other S3-compatible implementations,
-        # carried because an unrecognised spelling reproduces this defect
-        # exactly.
+        # Documented spellings from S3-compatible implementations, carried
+        # because an unrecognised spelling reproduces this defect exactly.
+        # TCKDB reports 507 for a quota too: the upstream 4xx classifies the
+        # store's own API call, not the depositor's request.
+        ("QuotaExceeded", 400),
         ("QuotaExceeded", 403),
         ("InsufficientStorage", 507),
     ],
@@ -328,6 +312,48 @@ def test_a_full_store_is_507_and_says_an_operator_must_act(
     # after one attempt. If this status ever moves into that set, the
     # advice above becomes unenforceable.
     assert response.status_code not in {429, 502, 503, 504}
+
+
+def test_the_full_codes_are_the_two_generic_spellings() -> None:
+    assert artifact_storage._STORAGE_FULL_CODES == {"QuotaExceeded", "InsufficientStorage"}
+    assert capacity._QUOTA_CODES == {"QuotaExceeded", "SeaweedFSBucketQuotaExceeded"}
+
+
+@pytest.mark.parametrize(
+    "s3_code",
+    ["XVendorStorageFull", "XVendorStorageFullError", "XVendorBucketQuotaExceeded"],
+)
+def test_a_code_no_supported_store_returns_is_not_a_full_store(
+    client, use_store, capacity_db, s3_code
+) -> None:
+    """An unrecognised code is the ordinary retryable 503, and records no refusal."""
+    use_store(_FullStore(code=s3_code, status=507))
+    calc_id = _a_calculation(client)
+
+    response = client.post(
+        artifacts_url(client, calc_id), json=_artifact_request()
+    )
+    assert response.status_code == 503, response.text
+    assert response.json()["code"] == "artifact_storage_unavailable"
+    assert _outstanding(capacity_db) is None
+
+
+@pytest.mark.parametrize(
+    ("s3_code", "clearable"),
+    [("InsufficientStorage", True), ("QuotaExceeded", False), ("SeaweedFSBucketQuotaExceeded", False)],
+)
+def test_only_a_quota_refusal_is_beyond_a_capacity_report(
+    capacity_db, s3_code, clearable
+) -> None:
+    capacity.record_refusal(
+        s3_code=s3_code,
+        attempted_bytes=1024,
+        detail="refused",
+        session_factory=capacity_db,
+    )
+    observation = _outstanding(capacity_db)
+    assert observation is not None
+    assert observation.clearable_by_capacity_report is clearable
 
 
 def test_an_unreachable_store_is_still_503_and_still_says_retry(
@@ -444,7 +470,7 @@ def test_the_log_records_the_refusal_and_a_big_enough_write_clears_it(
 
     observation = _outstanding(capacity_db)
     assert observation is not None
-    assert observation.s3_code == "XMinioStorageFull"
+    assert observation.s3_code == "InsufficientStorage"
     assert observation.attempted_bytes == len(_BYTES)
 
     # A real write of the same size -- which is "at least the refused
@@ -467,11 +493,8 @@ def test_a_small_write_does_not_clear_a_larger_refusal(capacity_db) -> None:
     one, and without it the two are indistinguishable — to the suite and
     to a reviewer.
 
-    It is not a hypothetical. With MinIO
-    ``RELEASE.2025-09-07T16-13-09Z`` on a volume filled to its free-space
-    threshold, **the same store refused an 8 MiB write and accepted a
-    1-byte write in the same second**: MinIO sizes its threshold check
-    against the incoming object. An implementation that cleared on any
+    It is not a hypothetical: a store with a little room left **refuses an
+    8 MiB write and accepts a 1-byte write in the same second**. An implementation that cleared on any
     successful write would therefore restore a green ``/status`` while
     every real ESS log upload still failed — a false negative in a health
     signal, which is worse than no signal because it is confidently
@@ -583,7 +606,7 @@ def test_a_refusal_of_unknown_size_is_not_cleared_by_any_write(
     reintroduced through the one path that has no size to check.
     """
     capacity.record_refusal(
-        s3_code="XMinioStorageFull",
+        s3_code="InsufficientStorage",
         attempted_bytes=None,
         detail="copy_object refused",
         session_factory=capacity_db,
@@ -601,7 +624,7 @@ def test_a_refusal_of_unknown_size_is_not_cleared_by_any_write(
 
 @pytest.mark.parametrize(
     ("create_code", "expect_full"),
-    [("XMinioStorageFull", True), ("AccessDenied", False)],
+    [("InsufficientStorage", True), ("AccessDenied", False)],
 )
 def test_a_refusing_create_bucket_leaves_as_the_typed_exception(
     create_code, expect_full, capacity_db
@@ -642,14 +665,14 @@ def test_a_full_store_refusing_a_server_side_copy_is_classified_too(
     """``copy_object`` is a write, and the reclaim sweep is what runs on a
     full store.
 
-    Measured: MinIO answers ``XMinioStorageFull`` at 507 on ``copy_object``
-    exactly as on ``put_object``. An operator reaching for the reclaim tool
+    A full store refuses ``copy_object`` exactly as it refuses
+    ``put_object``. An operator reaching for the reclaim tool
     to free space is the worst audience for "storage unavailable, retry".
     """
 
     class _FullOnCopy(_HealthyStore):
         def copy_object(self, Bucket, Key, CopySource):
-            raise _client_error("XMinioStorageFull", 507, "CopyObject")
+            raise _client_error("InsufficientStorage", 507, "CopyObject")
 
     with pytest.raises(artifact_storage.ArtifactStorageUnavailable) as caught:
         artifact_storage.hold_artifact_object(
@@ -718,7 +741,7 @@ def test_an_operator_can_clear_a_refusal_explicitly(
         db_session,
         observation=capacity.ArtifactStorageCapacityObservation.refused,
         observed_bytes=8 * 1024 * 1024,
-        s3_code="XMinioStorageFull",
+        s3_code="InsufficientStorage",
         detail="scripted refusal",
     )
     assert capacity.current_full_state(db_session) is not None
@@ -730,7 +753,7 @@ def test_an_operator_can_clear_a_refusal_explicitly(
 
     response = client.post(
         "/api/v1/admin/artifact-storage/capacity/clear",
-        json={"reason": "added a 2 TB disk and restarted MinIO"},
+        json={"reason": "added a 2 TB disk and restarted the store"},
     )
     assert response.status_code == 200, response.text
     assert response.json()["storage_full"] is False
@@ -745,7 +768,7 @@ def test_an_operator_can_clear_a_refusal_explicitly(
         capacity.ArtifactStorageCapacityObservation.refused,
         capacity.ArtifactStorageCapacityObservation.operator_clear,
     ]
-    assert rows[-1].detail == "added a 2 TB disk and restarted MinIO"
+    assert rows[-1].detail == "added a 2 TB disk and restarted the store"
     assert rows[-1].created_by == _api_admin_user
 
 
@@ -776,7 +799,7 @@ def test_the_operator_view_exposes_no_row_ids(
         db_session,
         observation=capacity.ArtifactStorageCapacityObservation.refused,
         observed_bytes=4096,
-        s3_code="XMinioStorageFull",
+        s3_code="InsufficientStorage",
         detail="scripted refusal for sha=deadbeefdeadbeef",
     )
     body = client.get("/api/v1/admin/artifact-storage/capacity").json()
@@ -799,13 +822,11 @@ def test_the_operator_view_exposes_no_row_ids(
 def test_a_capacity_report_clears_a_disk_full_refusal(capacity_db) -> None:
     """Recovery without waiting for a depositor to happen along.
 
-    The number is the one MinIO's admin API reports. On a 64 MiB
-    scratch volume: ``availspace`` was 4,030,464 at the instant a
-    4,194,304-byte write was refused, so the comparison is meaningful
-    rather than nominal.
+    The free-space figure sits just below the refused size, so the
+    comparison is meaningful rather than nominal.
     """
     capacity.record_refusal(
-        s3_code="XMinioStorageFull",
+        s3_code="InsufficientStorage",
         attempted_bytes=4_194_304,
         detail="Storage backend has reached its minimum free drive threshold.",
         session_factory=capacity_db,
@@ -827,15 +848,14 @@ def test_a_capacity_report_may_not_clear_a_bucket_quota_refusal(
 ) -> None:
     """Free disk says nothing about a quota, so it must not clear one.
 
-    With MinIO and ``mc quota set --size 20MiB``: a 2 MiB
-    write was refused with ``XMinioAdminBucketQuotaExceeded`` while the
-    admin API reported **437,858,304 bytes (418 MiB) free** on the drive.
+    A 2 MiB write refused for a bucket quota says nothing about the
+    drive, which can still report **437,858,304 bytes (418 MiB) free**.
     Letting free space answer that refusal would clear the flag on a store
     refusing every upload — the same false negative the small-write rule
     exists to prevent, arriving through a different door.
     """
     capacity.record_refusal(
-        s3_code="XMinioAdminBucketQuotaExceeded",
+        s3_code="QuotaExceeded",
         attempted_bytes=2_097_152,
         detail="Bucket quota exceeded",
         session_factory=capacity_db,
@@ -1025,7 +1045,7 @@ def test_access_denied_earns_no_capacity_opinion(
 # refused with ``InternalError``/500 while free disk and free slots read
 # healthy, and a signed ``GET /{bucket}?seaweedfs-quota`` plus the SOSAPI
 # capacity object said no room was left. Same shape and status semantics as
-# the MinIO quota refusal: 507, degraded, and not clearable by free space.
+# any other quota refusal: 507, degraded, and not clearable by free space.
 
 #: Recorded (fixture ``quota_enforced``).
 _QUOTA_EXHAUSTED = seaweedfs.SeaweedQuota(
@@ -1092,7 +1112,7 @@ def test_a_refusal_on_an_exhausted_seaweedfs_quota_is_full_and_a_quota(
     assert observation is not None
     assert observation.s3_code == seaweedfs.QUOTA_EXCEEDED_CODE
     assert observation.attempted_bytes == len(_BYTES)
-    # The MinIO quota semantics: free space cannot answer it.
+    # Quota semantics: free space cannot answer it.
     assert observation.clearable_by_capacity_report is False
 
     with capacity_db() as session:
@@ -1114,8 +1134,8 @@ def test_a_quota_refusal_is_not_cleared_by_free_space_on_status(
     client, capacity_db, quota_answers, status_sees_only_seaweedfs
 ) -> None:
     """The store reports ample room, and the quota is still exceeded: the
-    refusal must survive the ``/status`` poll (MinIO measured 418 MiB free
-    while a 2 MiB write was refused)."""
+    refusal must survive the ``/status`` poll (a quota can be exceeded with
+    hundreds of MiB of disk free)."""
     quota_answers(_QUOTA_EXHAUSTED)
     _refused(capacity_db)
 
@@ -1253,22 +1273,16 @@ def test_a_seaweedfs_quota_reaches_the_depositor_as_507(
 
 @pytest.fixture
 def status_sees_only_seaweedfs(monkeypatch):
-    """``/status`` with a bucket that answers and no MinIO admin opinion.
+    """``/status`` with a bucket that answers.
 
-    A full SeaweedFS still answers ``HeadBucket``, and the MinIO
-    admin probes must not reach whatever store the machine running the test
-    happens to have on 9000.
+    A full SeaweedFS still answers ``HeadBucket``; the bucket probe must not
+    reach whatever store the machine running the test happens to have on
+    9000.
     """
     monkeypatch.setattr(
         health,
         "_probe_bucket",
         lambda: {"healthy": True, "reachable": True, "reason": None},
-    )
-    monkeypatch.setattr(
-        health.artifact_storage_admin, "report_free_bytes", lambda **_k: None
-    )
-    monkeypatch.setattr(
-        health.artifact_storage_admin, "report_bucket_quota_bytes", lambda **_k: None
     )
 
 
