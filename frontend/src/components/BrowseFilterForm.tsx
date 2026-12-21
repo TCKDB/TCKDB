@@ -135,7 +135,7 @@ function CompositionFields({ filters, onChange, formulaNote, formulaError }: {
  */
 function TransitionStateFindabilityFields({ filters, onChange }: { filters: BrowseFilters; onChange: (patch: Partial<BrowseFilters>) => void }) {
     const familyVocab = useVocabulary(loadReactionFamilies)
-    // Only families actually used by >=1 reaction -- `/meta/reaction-
+    // Only families that >=1 reaction entry states or has derived for it -- `/meta/reaction-
     // families` deliberately lists the FULL seeded vocabulary (0-count
     // rows included, see its own docstring), which is the right answer
     // for a caller enumerating valid tokens but the wrong one for a
@@ -145,7 +145,7 @@ function TransitionStateFindabilityFields({ filters, onChange }: { filters: Brow
     // method/basis/software vocabularies above only ever list values a
     // real calculation actually uses.
     const entries = familyVocab.status === "ready"
-        ? familyVocab.entries.filter((entry) => entry.count > 0)
+        ? familyVocab.entries.filter((entry) => entry.count + (entry.derived_count ?? 0) > 0)
         : []
     return <>
         <TextField
@@ -165,16 +165,13 @@ function TransitionStateFindabilityFields({ filters, onChange }: { filters: Brow
             >
                 <option value="">Any</option>
                 {/* `display_name` ("Radical Addition Multiple Bond") is the
-                    readable label; `value` ("R_Addition_MultipleBond") is
-                    the filter token sent on the wire -- rendering
-                    `token(entry.value)` here would give "R Addition
-                    MultipleBond", a naive underscore-to-space substitution
-                    that mangles the word boundary inside "MultipleBond".
-                    Falls back to `token(entry.value)` only if the archive
+                    server's readable label; `value` ("R_Addition_MultipleBond")
+                    is the filter token sent on the wire. The identifier is
+                    shown as it is, never reformatted here, if the archive
                     ever omits `display_name` for a family. */}
                 {entries.map((entry) => (
                     <option key={entry.value} value={entry.value}>
-                        {entry.display_name ?? token(entry.value)}
+                        {entry.display_name ?? entry.value}
                     </option>
                 ))}
             </select>
@@ -215,7 +212,7 @@ function TransitionStateFindabilityFields({ filters, onChange }: { filters: Brow
 function ReactionFindabilityFields({ filters, onChange }: { filters: BrowseFilters; onChange: (patch: Partial<BrowseFilters>) => void }) {
     const familyVocab = useVocabulary(loadReactionFamilies)
     const entries = familyVocab.status === "ready"
-        ? familyVocab.entries.filter((entry) => entry.count > 0)
+        ? familyVocab.entries.filter((entry) => entry.count + (entry.derived_count ?? 0) > 0)
         : []
     return <>
         <TextField
@@ -250,7 +247,7 @@ function ReactionFindabilityFields({ filters, onChange }: { filters: BrowseFilte
                 <option value="">Any</option>
                 {entries.map((entry) => (
                     <option key={entry.value} value={entry.value}>
-                        {entry.display_name ?? token(entry.value)}
+                        {entry.display_name ?? entry.value}
                     </option>
                 ))}
             </select>

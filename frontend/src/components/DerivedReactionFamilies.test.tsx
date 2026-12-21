@@ -20,30 +20,30 @@ describe("DerivedReactionFamilies", () => {
         const { container } = render(<DerivedReactionFamilies derivation={{
             ...base,
             matches: [
-                { family: "H_Abstraction", route: "atom_map", direction: "as_written" },
-                { family: "H_Abstraction", route: "product_match", direction: "as_written" },
+                { family: "H_Abstraction", display_name: "Hydrogen Abstraction", route: "atom_map", direction: "as_written" },
+                { family: "H_Abstraction", display_name: "Hydrogen Abstraction", route: "product_match", direction: "as_written" },
             ],
         }} />)
-        expect(container.textContent).toBe("Derived from the structures: H Abstraction (atom map and product match).")
+        expect(container.textContent).toBe("Derived from the structures: Hydrogen Abstraction (atom map and product match).")
     })
 
     it("says a family runs in reverse when the reaction is written the other way", () => {
         const { container } = render(<DerivedReactionFamilies derivation={{
             ...base,
-            matches: [{ family: "R_Recombination", route: "product_match", direction: "reverse" }],
+            matches: [{ family: "R_Recombination", display_name: "Radical Recombination", route: "product_match", direction: "reverse" }],
         }} />)
-        expect(container.textContent).toContain("R Recombination (product match and reversed)")
+        expect(container.textContent).toContain("Radical Recombination (product match and reversed)")
     })
 
     it("shows the warning in the server's words and a search limit in words", () => {
         const { container } = render(<DerivedReactionFamilies derivation={{
             ...base,
             declared_family_check: "not_derived",
-            inconclusive_families: [{ family: "Intra_R_Add_Endocyclic", reason: "enumeration_limit" }],
+            inconclusive_families: [{ family: "Intra_R_Add_Endocyclic", display_name: "Intra Radical Addition Endocyclic", reason: "enumeration_limit" }],
             warnings: [{ code: "reaction_family_declared_not_derived", message: "The declared family H_Abstraction is not among the derived families." }],
         }} />)
         expect(container.textContent).toContain("No family derived from the structures.")
-        expect(container.textContent).toContain("Search limit reached for Intra R Add Endocyclic.")
+        expect(container.textContent).toContain("Search limit reached for Intra Radical Addition Endocyclic.")
         expect(container.querySelector(".derived-families-warning")?.textContent).toContain("is not among the derived families")
     })
 

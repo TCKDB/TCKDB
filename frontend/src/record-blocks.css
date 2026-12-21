@@ -280,3 +280,48 @@
 .derived-families-cell {
     margin-top: 0.25rem;
 }
+
+/* A family TCKDB derived, or the absent marker, with the button that explains it. */
+.derived-family {
+    display: inline;
+}
+.family-explained {
+    position: relative;
+    z-index: 1;
+    display: inline;
+}
+.family-mark {
+    margin-left: .15rem;
+    padding: 0 .35rem;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--accent-700);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+.family-mark:hover,
+.family-mark[aria-expanded="true"] {
+    background: var(--surface-sunken);
+}
+.family-mark:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.family-explanation {
+    display: block;
+    max-width: var(--measure-prose);
+    margin-top: .25rem;
+    padding: var(--s-2) var(--s-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-sunken);
+    color: var(--ink-2);
+    font: var(--type-note-font);
+}
+.family-explanation[hidden] {
+    display: none;
+}

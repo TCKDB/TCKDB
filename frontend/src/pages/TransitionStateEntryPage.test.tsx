@@ -160,6 +160,7 @@ function mockRecord(overrides: Record<string, unknown> = {}) {
             reaction_entry_ref: "rxe_snamm2m4daoyiw6ljc3cvmfabm",
             equation: "C1=C[C]2C=CCC2C=C1 = C1=Cc2ccccc2C1 + [H]",
             family: "R_Addition_MultipleBond",
+            family_display_name: "Radical Addition Multiple Bond",
         },
         evidence_summary: {
             calculation_count: 4,
@@ -213,6 +214,20 @@ function mockRecord(overrides: Record<string, unknown> = {}) {
 }
 
 describe("TransitionStateEntryPage", () => {
+    it("shows the families TCKDB derived for the reaction, with an asterisk button that explains them", async () => {
+        const base = mockRecord() as { reaction: Record<string, unknown> }
+        server.use(http.get(`/api/v1/scientific/transition-state-entries/${ENTRY_REF}`, () => HttpResponse.json({
+            record: { ...base, reaction: { ...base.reaction, family: null, family_display_name: null, family_display: { source: "derived", stored_copy: "current", inconclusive_families: [], families: [{ family: "H_Abstraction", display_name: "Hydrogen Abstraction" }, { family: "R_Recombination", display_name: "Radical Recombination" }] } } },
+        })))
+        const user = userEvent.setup()
+        page()
+        const heading = await screen.findByRole("heading", { level: 2, name: "Reaction" })
+        const section = heading.closest("section") as HTMLElement
+        expect(within(section).getByText("Family", { selector: "dt" }).nextElementSibling?.textContent).toContain("Hydrogen Abstraction or Radical Recombination*")
+        await user.click(within(section).getByRole("button", { name: "Why several families are shown" }))
+        expect(within(section).getByRole("note")).toHaveTextContent("does not choose between them")
+    })
+
     // The breadcrumb's "Browse" crumb points at the transition-state
     // browse kind's own canonical path, not `/species?kind=transition_state`.
     it("the breadcrumb starts at the Reactions list", async () => {
@@ -255,7 +270,7 @@ describe("TransitionStateEntryPage", () => {
         expect(screen.queryAllByText(/no canonical SMILES/i)).toHaveLength(0)
 
         // Reaction context the API serves.
-        expect(screen.getByText("R Addition MultipleBond")).toBeVisible()
+        expect(screen.getByText("Radical Addition Multiple Bond")).toBeVisible()
         expect(screen.getByRole("link", { name: "Reaction: All versions" }))
             .toHaveAttribute("href", "/reactions/rxn_nu4c52up4c4hqtbtxufwbscq3a")
         // `/reactions/:ref` is a real chooser page now (`ReactionOverviewPage`)

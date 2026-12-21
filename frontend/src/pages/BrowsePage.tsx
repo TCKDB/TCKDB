@@ -198,6 +198,30 @@ export default function BrowsePage() {
  * The reference-only entries the wall left out of this listing, with their own count line and block. Keyed on the kind
  * and filters, so changing either closes the block and starts its next opening at the first window.
  */
+/**
+ * What a `family` filter could not consider: reaction entries that state no family and whose stored derivation is
+ * missing or out of date. They are neither matched nor ruled out, so the count is stated.
+ */
+function FamilyFilterNote({ kind, result }: { kind: BrowseKind; result: BrowseResult }) {
+    if (kind !== "reaction" && kind !== "transition_state") return null
+    if (result.kind !== "reaction" && result.kind !== "transition_state") return null
+    const report = result.familyFilter
+    if (!report) return null
+    const missing = report.not_considered_missing
+    const stale = report.not_considered_stale
+    if (missing + stale === 0) return null
+    const parts = [
+        missing > 0 ? `${missing} with no stored family derivation` : null,
+        stale > 0 ? `${stale} whose stored derivation is out of date` : null,
+    ].filter((part): part is string => part !== null)
+    const noun = kind === "reaction" ? "reaction entries" : "transition state entries"
+    return (
+        <p className="browse-note" role="note">
+            The family filter could not consider {missing + stale} {noun} that state no family: {parts.join(" and ")}. Entries that state a family were all searched.
+        </p>
+    )
+}
+
 function BrowseReference({ kind, filters, result }: { kind: BrowseKind; filters: BrowseFilters; result: BrowseResult }) {
     const listRef = referenceBrowseRef(kind, filters)
     return (
@@ -324,7 +348,7 @@ function browseParts({ kind, filters, offset, setOffset, state, heldEcho }: {
                 : (result.referenceTier?.not_shown ?? 0) > 0 ? referenceOnlyEmptyMessage(kind)
                     : (result.withoutData?.not_shown ?? 0) > 0 ? withoutDataOnlyEmptyMessage(kind) : archiveEmptyMessage(kind)
         return {
-            lead: <p className="browse-empty">{message}</p>,
+            lead: <><p className="browse-empty">{message}</p><FamilyFilterNote kind={kind} result={result} /></>,
             echo: result.withoutData,
             rest: <>
                 {pagination.total > 0 && (
@@ -346,9 +370,12 @@ function browseParts({ kind, filters, offset, setOffset, state, heldEcho }: {
 
     return {
         lead: (
-            <p className="browse-count">
-                {pagination.total} {pagination.total === 1 ? "record" : "records"} · showing {rangeStart}–{rangeEnd}
-            </p>
+            <>
+                <p className="browse-count">
+                    {pagination.total} {pagination.total === 1 ? "record" : "records"} · showing {rangeStart}–{rangeEnd}
+                </p>
+                <FamilyFilterNote kind={kind} result={result} />
+            </>
         ),
         echo: result.withoutData,
         rest: <>

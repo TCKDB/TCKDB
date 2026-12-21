@@ -82,7 +82,7 @@ function tsRecord(overrides: {
         },
         reaction: {
             reaction_ref: overrides.reactionRef, reaction_entry_ref: `rxe_${overrides.reactionRef}`,
-            equation: overrides.equation, family: overrides.family,
+            equation: overrides.equation, family: overrides.family, family_display_name: overrides.family ? SERVED_FAMILY_NAMES[overrides.family] : null,
         },
         evidence_summary: {
             calculation_count: 4, has_opt: true, has_freq: true, has_sp: true, has_irc: overrides.hasIrc,
@@ -116,6 +116,12 @@ const twoSpecies = [
     }),
     speciesRecord({ speciesRef: "spc_methyl", formula: "CH3", smiles: "[CH3]", charge: 0, multiplicity: 2, entryRef: "spe_methyl" }),
 ]
+
+/** The names the server serves beside a family identifier. */
+const SERVED_FAMILY_NAMES: Record<string, string> = {
+    R_Addition_MultipleBond: "Radical Addition Multiple Bond",
+    H_Abstraction: "Hydrogen Abstraction",
+}
 
 const twoTs = [
     tsRecord({
@@ -982,14 +988,14 @@ describe("browse page: a species row and a TS row each render their OWN fields",
         const rowTwo = rows[1] as HTMLElement
 
         expect(within(rowOne).getByText("A → B")).toBeVisible()
-        expect(within(rowOne).getByText(/R Addition MultipleBond/)).toBeVisible()
+        expect(within(rowOne).getByText(/Radical Addition Multiple Bond/)).toBeVisible()
         expect(within(rowOne).getByText(/charge 0 · spin doublet/)).toBeVisible()
         expect(within(rowOne).getByText(/Evidence: opt · freq · sp · irc · geometry validation \(4 calculations\)/)).toBeVisible()
         expect(within(rowOne).queryByText(/scf stability/)).not.toBeInTheDocument()
         expect(within(rowOne).queryByText("C → D + [H]")).not.toBeInTheDocument()
 
         expect(within(rowTwo).getByText("C → D + [H]")).toBeVisible()
-        expect(within(rowTwo).getByText(/H Abstraction/)).toBeVisible()
+        expect(within(rowTwo).getByText(/Hydrogen Abstraction/)).toBeVisible()
         expect(within(rowTwo).getByText(/charge −1 · spin singlet/)).toBeVisible()
         expect(within(rowTwo).getByText(/Evidence: opt · freq · sp · scf stability \(4 calculations\)/)).toBeVisible()
         expect(within(rowTwo).queryByText(/geometry validation/)).not.toBeInTheDocument()
@@ -1182,6 +1188,7 @@ function reactionRecord(overrides: {
         equation: overrides.equation,
         entry_orientation: overrides.entryOrientation ?? "as_queried",
         family: overrides.family,
+        family_display_name: overrides.family ? SERVED_FAMILY_NAMES[overrides.family] : null,
         review: { status: overrides.reviewStatus ?? "not_reviewed", reviewed_at: null, reviewer_kind: null },
         reactants: overrides.reactants.map((p, index) => (
             { species_entry_ref: p.ref, species_entry_label: null, smiles: p.smiles, formula: p.formula, stoichiometry: 1, participant_index: index + 1 }
@@ -1387,7 +1394,7 @@ describe("browse page: the 'reaction' kind, end to end", () => {
         // (the same naive underscore-to-space convention
         // `TransitionStateBrowseRow` already uses) -- not the vocab
         // dropdown's `display_name`, which only labels the FILTER select.
-        expect(within(first).getByText("R Addition MultipleBond")).toBeVisible()
+        expect(within(first).getByText("Radical Addition Multiple Bond")).toBeVisible()
         expect(within(first).getByText("not reviewed")).toBeVisible()
         expect(within(first).getByText("1 kinetics")).toBeVisible()
         expect(within(first).getByText("has transition state")).toBeVisible()
@@ -1401,7 +1408,7 @@ describe("browse page: the 'reaction' kind, end to end", () => {
         expect(within(second).getByText("no transition state deposited")).toBeVisible()
 
         // The second row must NOT show the first row's values.
-        expect(within(second).queryByText("R Addition MultipleBond")).not.toBeInTheDocument()
+        expect(within(second).queryByText("Radical Addition Multiple Bond")).not.toBeInTheDocument()
         expect(within(second).queryByText("1 kinetics")).not.toBeInTheDocument()
     })
 
@@ -1424,6 +1431,35 @@ describe("browse page: the 'reaction' kind, end to end", () => {
 
         await user.selectOptions(screen.getByLabelText("Family"), "Hydrogen Abstraction")
         await waitFor(() => expect(capturedUrl?.searchParams.get("family")).toBe("H_Abstraction"))
+    })
+
+    it("shows a derived family on a browse row, and says how many entries the family filter could not consider", async () => {
+        const user = userEvent.setup()
+        const record = {
+            ...reactionRecord({
+                reactionEntryRef: "rxe_derived", reactionRef: "rxn_derived", equation: "O + [CH3] = C + [OH]",
+                family: null, hasKinetics: false, hasTransitionState: false,
+                reactants: [{ ref: "spe_o", smiles: "[O]", formula: "O" }],
+                products: [{ ref: "spe_oh", smiles: "[OH]", formula: "OH" }],
+            }),
+            family_display: { source: "derived", stored_copy: "current", inconclusive_families: [], families: [{ family: "H_Abstraction", display_name: "Hydrogen Abstraction" }] },
+            family_match: "derived",
+        }
+        server.use(
+            ...handlers(),
+            http.get("/api/v1/scientific/reactions/browse", () => HttpResponse.json({
+                ...reactionEnvelope(0, 20, [record]),
+                family_filter: { family: "H_Abstraction", display_name: "Hydrogen Abstraction", matched_declared: 0, matched_derived: 1, not_considered_missing: 2, not_considered_stale: 1 },
+            })),
+            reactionFamilyVocabHandler(),
+        )
+        renderAt("/reactions?family=H_Abstraction")
+        await screen.findByText(/records? · showing/)
+        const row = document.querySelector(".reaction-browse-row") as HTMLElement
+        expect(row.querySelector(".browse-row-meta")?.textContent).toContain("Hydrogen Abstraction*")
+        await user.click(within(row).getByRole("button", { name: "Why this family is marked" }))
+        expect(within(row).getByRole("note")).toBeVisible()
+        expect(screen.getByText(/could not consider 3 reaction entries that state no family: 2 with no stored family derivation and 1 whose stored derivation is out of date/)).toBeVisible()
     })
 
     it("the two structure filters reach the outgoing request as SEPARATE params", async () => {

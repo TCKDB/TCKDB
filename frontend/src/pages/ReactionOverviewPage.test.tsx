@@ -227,9 +227,10 @@ describe("ReactionOverviewPage", () => {
         const response = searchResponse()
         response.records[0].family = "H_Abstraction" as unknown as null
         Object.assign(response.records[0], {
+            family_display_name: "Hydrogen Abstraction",
             family_derivation: {
                 status: "derived", method_version: "1", checked_families: ["H_Abstraction"], inconclusive_families: [], warnings: [],
-                matches: [{ family: "H_Abstraction", route: "product_match", direction: "as_written" }],
+                matches: [{ family: "H_Abstraction", display_name: "Hydrogen Abstraction", route: "product_match", direction: "as_written" }],
                 declared_family_check: "fits",
             },
         })
@@ -237,19 +238,34 @@ describe("ReactionOverviewPage", () => {
         page(REACTION_REF)
         await screen.findByRole("link", { name: "Reaction entry: Version 1" })
         const cells = screen.getAllByRole("row").slice(1).map((row) => cellOf(row, "Family") as HTMLElement)
-        expect(cells[0].textContent).toBe("H AbstractionDerived from the structures: H Abstraction (product match).")
+        expect(cells[0].textContent).toBe("Hydrogen AbstractionDerived from the structures: Hydrogen Abstraction (product match).")
         expect(cells[1].querySelector(".derived-families")).toBeNull()
+    })
+
+    it("shows the families derived for an entry that states none, marked, in the Family column", async () => {
+        const response = searchResponse()
+        response.records[0].family = null
+        Object.assign(response.records[0], { family_display: { source: "derived", stored_copy: "current", inconclusive_families: [], families: [{ family: "H_Abstraction", display_name: "Hydrogen Abstraction" }, { family: "R_Recombination", display_name: "Radical Recombination" }] } })
+        server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(response)))
+        page(REACTION_REF)
+        await screen.findByRole("link", { name: "Reaction entry: Version 1" })
+        const cell = cellOf(screen.getAllByRole("row")[1], "Family") as HTMLElement
+        expect(cell.textContent).toContain("Hydrogen Abstraction or Radical Recombination*")
+        fireEvent.click(within(cell).getByRole("button", { name: "Why several families are shown" }))
+        expect(within(cell).getByRole("note")).toBeVisible()
     })
 
     it("states the family per entry, never one family or a reversibility for the whole reaction", async () => {
         const response = searchResponse()
         response.records[0].family = "H_Abstraction" as unknown as null
+        Object.assign(response.records[0], { family_display_name: "Hydrogen Abstraction" })
         response.records[1].family = "Disproportionation" as unknown as null
+        Object.assign(response.records[1], { family_display_name: "Disproportionation" })
         server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(response)))
         page(REACTION_REF)
         await screen.findByRole("link", { name: "Reaction entry: Version 1" })
         const rows = screen.getAllByRole("row").slice(1)
-        expect(cellOf(rows[0], "Family")?.textContent).toBe("H Abstraction")
+        expect(cellOf(rows[0], "Family")?.textContent).toBe("Hydrogen Abstraction")
         expect(cellOf(rows[1], "Family")?.textContent).toBe("Disproportionation")
         const header = document.querySelector(".record-identity-facts") as HTMLElement
         expect(within(header).queryByText("Family")).not.toBeInTheDocument()
