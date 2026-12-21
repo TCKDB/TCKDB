@@ -65,7 +65,7 @@ RMG_SHORTHAND_TOKENS = frozenset(
 PROPER_NOUNS = frozenset({"Diels", "Alder", "Baeyer", "Villiger", "Eley", "Rideal", "Korcek", "Criegee", "Russell", "Waals"})
 FORMULA = re.compile(r"^(?:[A-Z][a-z]?\d*)+(?:-(?:[A-Z][a-z]?\d*)+)*$")
 
-MAX_NAME_LENGTH = 85
+MAX_NAME_LENGTH = 80
 
 
 def _words(name: str) -> list[str]:
@@ -138,11 +138,14 @@ def test_names_follow_the_convention():
         assert first_letter.isupper(), where
         words = _words(name)
         lead = next(i for i, w in enumerate(words) if any(ch.isalpha() for ch in w))
-        for word in words[lead + 1 :]:
-            if not word or not word[0].isupper():
-                continue
+        for index, word in enumerate(words[lead:]):
             parts = word.split("-")
-            assert FORMULA.match(word) or all(p in PROPER_NOUNS for p in parts), f"{where} word {word!r}"
+            for part_index, part in enumerate(parts):
+                if not part or not part[0].isupper():
+                    continue
+                if index == 0 and not any(ch.isalpha() for p in parts[:part_index] for ch in p):
+                    continue  # the sentence-initial capital
+                assert FORMULA.match(part) or part in PROPER_NOUNS, f"{where} part {part!r} of {word!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -157,6 +160,11 @@ def test_names_follow_the_convention():
         ("Birad_recombination", "Intramolecular biradical recombination (ring closure)"),
         ("Li_Abstraction", "Fluorine or chlorine abstraction by a lithium atom"),
         ("Ketoenol", "Keto-enol tautomerism"),
+        ("Intra_2+2_cycloaddition_Cd", "Electrocyclic ring closure of a 1,3-diene to a cyclobutene (4-pi)"),
+        ("Intra_Diels_alder_monocyclic", "Electrocyclic ring closure of a hexatriene to a cyclohexadiene (6-pi)"),
+        ("1,2_NH3_elimination", "1,1-Elimination of NH3 from a hydrazine-type N-N bond"),
+        ("1,2_Insertion_CO", "1,2-Insertion of carbon monoxide or carbon monosulfide into a single bond"),
+        ("CO_Disproportionation", "Disproportionation of a formyl or thioformyl radical to CO or CS"),
         ("HO2_Elimination_from_PeroxyRadical", "HO2 elimination from a peroxy radical"),
         ("R_Addition_COm", "Radical addition to carbon monoxide"),
         ("R_Addition_MultipleBond", "Radical addition to a multiple bond"),

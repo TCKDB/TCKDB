@@ -16,7 +16,8 @@ Naming convention:
 * ASCII only. Formulas use plain digits (``CO2``, not a subscript form), and
   every hyphen is the ASCII hyphen-minus, including those joining surnames.
 * Greek letters are spelled out (``beta``); pericyclic counts use brackets
-  (``[2+2]``, ``[3,3]``).
+  (``[2+2]``, ``[3,3]``); electrocyclic ring closures give the electron
+  count in brackets (``(6-pi)``).
 * Spelling follows IUPAC (``isomerization``, ``catalysed``, ``centre``).
 
 A family listed in :data:`UNRESOLVED_FAMILIES`, or any identifier that is not
@@ -34,20 +35,20 @@ REACTION_FAMILY_NAMES: dict[str, str] = {
     "1+2_Cycloaddition": "[1+2] Cycloaddition of a singlet carbene or atom to a multiple bond",
     "1,2-Birad_to_alkene": "1,2-Biradical to alkene",
     "1,2_Elimination_LiR": "1,2-Elimination of a lithium compound",
-    "1,2_Insertion_CO": "1,2-Insertion of carbon monoxide into a single bond",
+    "1,2_Insertion_CO": "1,2-Insertion of carbon monoxide or carbon monosulfide into a single bond",
     "1,2_Insertion_carbene": "1,2-Insertion of a singlet carbene into a single bond",
     "1,2_Intra_Elimination_LiR": "1,2-Elimination of a lithium compound with ring opening",
-    "1,2_NH3_elimination": "1,2-Elimination of NH3",
+    "1,2_NH3_elimination": "1,1-Elimination of NH3 from a hydrazine-type N-N bond",
     "1,2_XY_interchange": "1,2-Interchange of halogen or oxygen substituents",
     "1,2_shiftC": "1,2-Shift of a carbon group to a carbon radical centre",
     "1,2_shiftS": "1,2-Shift of a carbon group from sulfur to a radical centre",
     "1,3_Insertion_CO2": "1,3-Insertion of CO2 into a single bond",
     "1,3_Insertion_ROR": "1,3-Insertion of a double bond into a single bond to oxygen",
     "1,3_Insertion_RSR": "1,3-Insertion of a double bond into a single bond to sulfur",
-    "1,3_NH3_elimination": "1,3-Elimination of NH3",
+    "1,3_NH3_elimination": "1,2-Elimination of NH3 forming a multiple bond",
     "1,3_sigmatropic_rearrangement": "[1,3]-Sigmatropic rearrangement",
     "1,4_Cyclic_birad_scission": "Ring-opening scission of a cyclic 1,4-biradical",
-    "1,4_Linear_birad_scission": "Scission of a linear 1,4-biradical into two alkenes",
+    "1,4_Linear_birad_scission": "Scission of a linear 1,4-biradical into two unsaturated molecules",
     "2+2_cycloaddition": "[2+2] Cycloaddition",
     "6_membered_central_C-C_shift": "[3,3]-Sigmatropic shift of a central C-C bond",
     "Baeyer-Villiger_step1_cat": "Baeyer-Villiger step 1: acid-catalysed Criegee intermediate formation",
@@ -57,7 +58,7 @@ REACTION_FAMILY_NAMES: dict[str, str] = {
     "Birad_R_Recombination": "Biradical-radical recombination",
     "Birad_recombination": "Intramolecular biradical recombination (ring closure)",
     "Br_Abstraction": "Bromine abstraction",
-    "CO_Disproportionation": "Disproportionation of a formyl radical to carbon monoxide",
+    "CO_Disproportionation": "Disproportionation of a formyl or thioformyl radical to CO or CS",
     "Cation_Addition_MultipleBond": "Lithium cation addition to a multiple bond",
     "Cation_Addition_MultipleBond_Disprop": "Lithium cation addition to a multiple bond with concerted beta-scission",
     "Cation_Li_Abstraction": "Halogen or hydrogen abstraction by a lithium cation",
@@ -65,7 +66,7 @@ REACTION_FAMILY_NAMES: dict[str, str] = {
     "Cation_NO_Substitution": "Substitution at oxygen or nitrogen by a lithium cation",
     "Cation_R_Recombination": "Lithium cation-radical recombination",
     "Cl_Abstraction": "Chlorine abstraction",
-    "Concerted_Intra_Diels_alder_monocyclic_1,2_shiftH": "Concerted intramolecular Diels-Alder ring closure with a 1,2-hydrogen shift",
+    "Concerted_Intra_Diels_alder_monocyclic_1,2_shiftH": "Electrocyclic ring closure (6-pi) with a concerted 1,2-hydrogen shift",
     "Cyclic_Ether_Formation": "Cyclic ether formation",
     "Cyclic_Thioether_Formation": "Cyclic thioether formation",
     "Cyclopentadiene_scission": "Cyclopentadiene ring scission to a singlet carbene",
@@ -77,9 +78,9 @@ REACTION_FAMILY_NAMES: dict[str, str] = {
     "H2_Loss": "H2 elimination from a 1,4-cyclohexadiene",
     "HO2_Elimination_from_PeroxyRadical": "HO2 elimination from a peroxy radical",
     "H_Abstraction": "Hydrogen abstraction",
-    "Intra_2+2_cycloaddition_Cd": "Intramolecular [2+2] cycloaddition of a 1,3-diene to a cyclobutene",
+    "Intra_2+2_cycloaddition_Cd": "Electrocyclic ring closure of a 1,3-diene to a cyclobutene (4-pi)",
     "Intra_5_membered_conjugated_C=C_C=C_addition": "Five-membered ring closure of a vinylallene to a singlet carbene",
-    "Intra_Diels_alder_monocyclic": "Intramolecular Diels-Alder ring closure to a six-membered ring",
+    "Intra_Diels_alder_monocyclic": "Electrocyclic ring closure of a hexatriene to a cyclohexadiene (6-pi)",
     "Intra_Disproportionation": "Intramolecular radical disproportionation",
     "Intra_RH_Add_Endocyclic": "Intramolecular R-H addition across a double bond (endocyclic)",
     "Intra_RH_Add_Exocyclic": "Intramolecular R-H addition across a multiple bond (exocyclic)",
@@ -160,8 +161,8 @@ REACTION_FAMILY_NAMES: dict[str, str] = {
     "intra_NO2_ONO_conversion": "Nitro-nitrite isomerization",
     "intra_OH_migration": "Intramolecular OH migration",
     "intra_halogen_migration": "Intramolecular halogen migration",
-    "intra_substitutionCS_cyclization": "Intramolecular homolytic substitution at carbon displacing sulfur (cyclization)",
-    "intra_substitutionCS_isomerization": "Intramolecular homolytic substitution at carbon displacing sulfur (isomerization)",
+    "intra_substitutionCS_cyclization": "Intramolecular homolytic substitution of sulfur at carbon (cyclization)",
+    "intra_substitutionCS_isomerization": "Intramolecular homolytic substitution of sulfur at carbon (isomerization)",
     "intra_substitutionS_cyclization": "Intramolecular homolytic substitution at sulfur (cyclization)",
     "intra_substitutionS_isomerization": "Intramolecular homolytic substitution at sulfur (isomerization)",
     "lone_electron_pair_bond": "Lone-pair donation from a trivalent nitrogen to a singlet oxygen atom",
