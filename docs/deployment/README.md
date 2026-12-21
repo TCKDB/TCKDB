@@ -562,7 +562,7 @@ together with a fresh volume.
 ## Good to know
 
 - The `selfhost` profile always uses the bundled SeaweedFS. For an external
-  S3 store (AWS S3, Google Cloud Storage, an existing MinIO), run the API
+  S3 store (AWS S3, Google Cloud Storage, another S3 service), run the API
   container with `backend/scripts/ops/tckdb_deploy.sh` instead. Its header
   lists the settings; `tckdb_deploy.sh --help` prints it, as `--help` does
   for every script in `backend/scripts/ops/`, `tckdb_backup.sh` included.
@@ -585,5 +585,4 @@ together with a fresh volume.
 - Operator runbooks on GitHub:
   [migrations on a live database](../../backend/docs/deployment/migrations.md),
   [monitoring](../../backend/docs/deployment/monitoring.md),
-  [moving from MinIO to SeaweedFS](../../backend/docs/deployment/migrating_minio_to_seaweedfs.md),
   [cutting a citable dataset release](../../backend/docs/deployment/cutting_a_dataset_release.md).

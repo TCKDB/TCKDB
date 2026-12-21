@@ -28,7 +28,7 @@
 #   COMPOSE_ADMIN_ENV_FILE  operator env file, also passed when it exists
 #                     (default: .env.db-admin)
 #   STORAGE_SERVICE   compose service holding the S3 store (default:
-#                     seaweedfs; set to minio on a MinIO deployment)
+#                     seaweedfs)
 #   TCKDB_BASE_URL    API base URL to probe
 #                     (default: http://127.0.0.1:<env file's TCKDB_API_PORT or 8010>/api/v1)
 #   DB_NAME           DB to inspect (default: the env file's, else tckdb)

@@ -699,7 +699,7 @@ def test_the_same_ml_export_under_its_cap_is_accepted(
 
 
 class _InMemoryObjectStore:
-    """A stand-in for S3/MinIO whose contents the test controls.
+    """A stand-in for an S3 store whose contents the test controls.
 
     Only the transport is faked. ``store_artifact`` and
     ``load_artifact_bytes`` run for real against it, so the digest

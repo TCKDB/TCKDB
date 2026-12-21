@@ -347,7 +347,7 @@ def _isolated_session(db_conn) -> Iterator[Session]:
 
 
 def _patch_artifact_storage(monkeypatch) -> list[str]:
-    """Stub out the S3 write so artifact tests don't require MinIO.
+    """Stub out the S3 write so artifact tests don't require an object store.
 
     Returns the list that will be appended to with each URI written.
     """

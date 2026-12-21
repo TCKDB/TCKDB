@@ -119,7 +119,7 @@ that sets it (Caddy: `header_up X-Real-IP {remote_host}`, as in
 `deploy/caddy/Caddyfile`), or leave `TRUSTED_PROXY_HEADER` unset.
 
 Route only the web UI and the API through the proxy. The database, the
-object store and the MinIO console stay private.
+object store stay private.
 
 ## Network and firewall
 

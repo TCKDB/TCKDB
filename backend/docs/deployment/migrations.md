@@ -96,7 +96,7 @@ PGPASSWORD=$DB_PASSWORD pg_dump \
 
 For larger databases, use `pg_dump --format=custom --compress=9` and `pg_restore`. Verify the dump file is non-empty before proceeding.
 
-Artifact storage (SeaweedFS, MinIO or another S3 store) is a separate concern. If the migration touches artifact-referencing columns, mirror the object store too — see the backup section in [shared-private-deployment.md](../../../docs/deployment/shared-private-deployment.md#backup-and-restore-basics). Moving the object store itself (MinIO to SeaweedFS) needs no Alembic revision and changes no row: see [migrating_minio_to_seaweedfs.md](migrating_minio_to_seaweedfs.md).
+Artifact storage (SeaweedFS or another S3 store) is a separate concern. If the migration touches artifact-referencing columns, mirror the object store too — see the backup section in [shared-private-deployment.md](../../../docs/deployment/shared-private-deployment.md#backup-and-restore-basics). Moving the object store itself needs no Alembic revision and changes no row; `backend/scripts/ops/migrate_object_store.py` copies the objects.
 
 ### 3. Read the revision docstrings
 
@@ -301,7 +301,7 @@ python backend/scripts/ops/compress_stored_artifacts.py --apply --i-know-this-is
 ```
 
 - Back up the database and the object store first.
-- Each compressed object is read back and must decompress to the original digest before its rows are switched; the raw object is deleted last. Disk is freed in the object store only after its own compaction (SeaweedFS volume vacuum, MinIO scanner).
+- Each compressed object is read back and must decompress to the original digest before its rows are switched; the raw object is deleted last. Disk is freed in the object store only after its own compaction (SeaweedFS volume vacuum).
 - A digest whose stored object does not match its SHA-256 is left as it is, recorded as an integrity finding, and makes the run exit 1.
 - Before a downgrade past this revision run it with `--to-raw --apply --i-know-this-is-deployed`; the downgrade refuses while any row is stored compressed.
 
