@@ -417,13 +417,13 @@ the two env files carry over.
 `init` runs the migrations before the new API starts.
 
 **From a git checkout.** Run `git pull`, then steps 4 and 6 in the same
-directory. Or let `backend/scripts/ops/tckdb_selfhost_upgrade.sh` do it, with
+directory. Or let `deploy/scripts/tckdb_selfhost_upgrade.sh` do it, with
 `TCKDB_BACKUP_DEST` set to the directory for the backup:
 
 ```bash
-TCKDB_BACKUP_DEST=/srv/tckdb/backups backend/scripts/ops/tckdb_selfhost_upgrade.sh --check
-TCKDB_BACKUP_DEST=/srv/tckdb/backups backend/scripts/ops/tckdb_selfhost_upgrade.sh
-TCKDB_BACKUP_DEST=/srv/tckdb/backups backend/scripts/ops/tckdb_selfhost_upgrade.sh --release 0.5.0
+TCKDB_BACKUP_DEST=/srv/tckdb/backups deploy/scripts/tckdb_selfhost_upgrade.sh --check
+TCKDB_BACKUP_DEST=/srv/tckdb/backups deploy/scripts/tckdb_selfhost_upgrade.sh
+TCKDB_BACKUP_DEST=/srv/tckdb/backups deploy/scripts/tckdb_selfhost_upgrade.sh --release 0.5.0
 ```
 
 - `--check` shows the running tag of each image and the newest one available,
@@ -444,13 +444,14 @@ TCKDB_BACKUP_DEST=/srv/tckdb/backups backend/scripts/ops/tckdb_selfhost_upgrade.
 If the health check fails, the script puts the previous tags and commit back
 and starts the stack again. It never restores the database: if a migration
 ran, restore it yourself from the backup the script names. Run
-`backend/scripts/ops/tckdb_selfhost_upgrade.sh --help` for every setting.
+`deploy/scripts/tckdb_selfhost_upgrade.sh --help` for every setting.
 
 **Another image.** To run a tag other than the default, set
 `TCKDB_IMAGE_TAG=<tag>` in `.env.selfhosted` and run `up -d --wait`. The tag
 is a release such as `0.4.1` or `sha-<commit>`. One tag then names every TCKDB
 image, so a `sha-` tag must come from a commit that built each of them. A
-release tag always does.
+release tag carries every image that existed at that release; see
+[Serve MCP over HTTP](mcp_over_http.md) for the MCP image.
 
 Each image can have its own tag instead, which is what lets a host follow
 `main`: an image is built only when its own paths change, so no single commit

@@ -20,7 +20,8 @@ from pathlib import Path
 import pytest
 
 OPS_DIR = Path(__file__).resolve().parents[2] / "scripts" / "ops"
-SCRIPTS = sorted(OPS_DIR.glob("*.sh"))
+DEPLOY_DIR = Path(__file__).resolve().parents[3] / "deploy" / "scripts"
+SCRIPTS = sorted([*OPS_DIR.glob("*.sh"), *DEPLOY_DIR.glob("*.sh")])
 
 #: Scripts that print their whole header comment as usage. The storage
 #: firewall script prints only its synopsis lines.
@@ -100,7 +101,7 @@ def test_help_prints_usage_and_does_nothing_else(script, args, sandbox):
 
 @pytest.mark.parametrize("name", sorted(HEADER_USAGE))
 def test_header_usage_names_every_variable_the_script_reads(name, sandbox):
-    script = OPS_DIR / name
+    script = next(s for s in SCRIPTS if s.name == name)
     code = "\n".join(line for line in script.read_text().splitlines() if not line.lstrip().startswith("#"))
     read = set(re.findall(r"\$\{(TCKDB_[A-Z0-9_]+)", code))
     assert read, f"{name} reads no TCKDB_* variable; the pattern is wrong"

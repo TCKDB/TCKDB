@@ -87,7 +87,7 @@ for arg in "$@"; do
 done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 # The paths that build each image: `on.push.paths` of the matching
 # .github/workflows/build-<image>-image.yml, verbatim. A test keeps them equal.
@@ -142,7 +142,7 @@ command -v docker >/dev/null 2>&1 || die "docker is required"
 command -v curl >/dev/null 2>&1 || die "curl is required"
 IN_GIT=""
 if git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then IN_GIT=1; fi
-if [[ "$MODE" == follow && -z "$IN_GIT" ]]; then
+if [[ -z "$MODE_CHECK" && "$MODE" == follow && -z "$IN_GIT" ]]; then
     die "$REPO_ROOT is not a git checkout; use --release VERSION to set the images to a release"
 fi
 
@@ -262,7 +262,7 @@ fi
 # Change: backup, save state, move the checkout, write tags, pull, up, verify.
 # ---------------------------------------------------------------------------
 say "backing up the database to $BACKUP_DEST"
-TCKDB_ENV_FILE="$ENV_FILE" TCKDB_BACKUP_DEST="$BACKUP_DEST" "$SCRIPT_DIR/tckdb_backup.sh" \
+TCKDB_ENV_FILE="$ENV_FILE" TCKDB_BACKUP_DEST="$BACKUP_DEST" "$REPO_ROOT/backend/scripts/ops/tckdb_backup.sh" \
     || die "the backup failed; nothing was changed"
 BACKUP_FILE="$(ls -t "$BACKUP_DEST"/tckdb_*.sql.gz 2>/dev/null | head -n 1 || true)"
 [[ -n "$BACKUP_FILE" ]] || BACKUP_FILE="a file named tckdb_*.sql.gz in $BACKUP_DEST"
@@ -286,7 +286,8 @@ trap cleanup EXIT
 restore_state() {
     cat "$SAVED_ENV" >"$ENV_FILE"
     if [[ "$MODE" == follow ]]; then
-        git -C "$REPO_ROOT" reset --keep "$PREV_COMMIT" >/dev/null
+        git -C "$REPO_ROOT" reset --keep "$PREV_COMMIT" >/dev/null \
+            || echo "error: could not move the checkout back to $PREV_COMMIT; run: git -C $REPO_ROOT reset --keep $PREV_COMMIT" >&2
     fi
 }
 
@@ -330,9 +331,10 @@ fi
 
 health_url="${TCKDB_HEALTH_URL:-}"
 if [[ -z "$health_url" ]]; then
-    bind="$(env_value TCKDB_WEB_BIND)"
+    # An exported value wins over the env file, as it does for compose.
+    bind="${TCKDB_WEB_BIND-$(env_value TCKDB_WEB_BIND)}"
     case "$bind" in ""|0.0.0.0) bind=127.0.0.1 ;; "::") bind="[::1]" ;; *:*) bind="[$bind]" ;; esac
-    port="$(env_value TCKDB_WEB_PORT)"
+    port="${TCKDB_WEB_PORT-$(env_value TCKDB_WEB_PORT)}"
     health_url="http://$bind:${port:-8011}/api/v1/health"
 fi
 

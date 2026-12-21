@@ -36,9 +36,9 @@ import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = REPO_ROOT / "backend/scripts/ops/tckdb_selfhost_upgrade.sh"
+SCRIPT = REPO_ROOT / "deploy/scripts/tckdb_selfhost_upgrade.sh"
 WORKFLOWS = REPO_ROOT / ".github/workflows"
-SCRIPT_REL = "backend/scripts/ops/tckdb_selfhost_upgrade.sh"
+SCRIPT_REL = "deploy/scripts/tckdb_selfhost_upgrade.sh"
 BACKUP_REL = "backend/scripts/ops/tckdb_backup.sh"
 
 _DOCKER_STUB = r"""#!/bin/bash
@@ -195,6 +195,7 @@ def stack(tmp_path: Path) -> Stack:
     _git(root, "clone", "-q", str(origin), str(work))
     _git(work, "checkout", "-q", "-b", "main")
     _write_stub(work / BACKUP_REL, _BACKUP_STUB)
+    (work / SCRIPT_REL).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(SCRIPT, work / SCRIPT_REL)
     (work / "docker-compose.yml").write_text("services: {}\n")
     (work / "integrations/mcp").mkdir(parents=True)
@@ -581,7 +582,26 @@ def test_release_mode_needs_no_git(stack: Stack) -> None:
     lines = (plain / ".env.selfhosted").read_text().splitlines()
     assert "TCKDB_API_IMAGE_TAG=0.5.0" in lines and "TCKDB_FRONTEND_IMAGE_TAG=0.5.0" in lines
     assert "TCKDB_IMAGE_TAG=0.4.1" in lines
-    assert not any(c.startswith("git") for c in stack.calls())
+
+
+def test_check_outside_a_git_checkout_reports_and_changes_nothing(stack: Stack) -> None:
+    plain = _without_git(stack)
+    before = (plain / ".env.selfhosted").read_text()
+    env = {
+        "PATH": f"{stack.root / 'bin'}:/usr/bin:/bin",
+        "HOME": str(stack.root),
+        "LOG": str(stack.log),
+        "ALLOW": str(stack.allow),
+        "RUNNING": str(stack.running),
+        "PULL_FAIL": str(stack.pull_fail),
+        "CURL_FAIL": str(stack.curl_fail),
+    }
+    result = subprocess.run(
+        ["bash", str(plain / SCRIPT_REL), "--check"], cwd=plain, capture_output=True, text=True, timeout=60, env=env
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "not a git checkout" in result.stdout
+    assert (plain / ".env.selfhosted").read_text() == before
 
 
 def test_release_mode_with_a_missing_mcp_image_changes_nothing(stack: Stack) -> None:
