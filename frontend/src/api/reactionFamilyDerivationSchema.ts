@@ -1,10 +1,14 @@
 import { z } from "zod"
 
+/** Who defines a family: the RMG database, or TCKDB. */
+export const familyOriginSchema = z.enum(["rmg", "tckdb"]).nullable().optional()
+
 /** One family the server derived for a reaction entry, with how it was found. */
 const derivedFamilySchema = z.object({
     family: z.string(),
     /** The name TCKDB shows for `family`. */
     display_name: z.string(),
+    origin: familyOriginSchema,
     route: z.enum(["atom_map", "product_match"]),
     direction: z.enum(["as_written", "reverse"]),
     transition_state_entry_ref: z.string().nullable().optional(),
@@ -27,7 +31,7 @@ export const reactionFamilyDerivationSchema = z.object({
 
 export type ReactionFamilyDerivation = z.infer<typeof reactionFamilyDerivationSchema>
 
-const familyNameSchema = z.object({ family: z.string(), display_name: z.string() }).passthrough()
+const familyNameSchema = z.object({ family: z.string(), display_name: z.string(), origin: familyOriginSchema }).passthrough()
 
 /**
  * Which family a row shows, and where it comes from: the depositor's (`declared`), the ones the server derived when the
@@ -39,7 +43,7 @@ export const reactionFamilyDisplaySchema = z.object({
     reason: z.enum(["no_family_fits", "structures_missing", "structures_unreadable", "not_derived_yet"]).nullable().optional(),
     /** How many families the derivation applied; set with `no_family_fits`. */
     checked_family_count: z.number().nullable().optional(),
-    /** Families whose check could not be completed and found nothing: not ruled out. */
+    /** Families whose check could not be completed and found nothing: not ruled out. Beside a derived TCKDB family, the RMG ones. */
     inconclusive_families: z.array(familyNameSchema).default([]),
     stored_copy: z.enum(["current", "missing", "stale"]).nullable().optional(),
 }).passthrough()
@@ -50,6 +54,7 @@ export type ReactionFamilyDisplayData = z.infer<typeof reactionFamilyDisplaySche
 export const familyFilterReportSchema = z.object({
     family: z.string(),
     display_name: z.string(),
+    origin: familyOriginSchema,
     matched_declared: z.number(),
     matched_derived: z.number(),
     not_considered_missing: z.number(),

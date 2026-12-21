@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from "react"
 import type { BrowseFilters, BrowseKind } from "../api/browseApi"
 import { loadBasisSets, loadMethods, loadReactionFamilies, loadSoftwareNames, loadSoftwareVersions, loadWorkflowToolNames, loadWorkflowToolVersions } from "../api/vocabApi"
-import type { VocabRecordKind } from "../api/vocabApi"
+import type { VocabEntry, VocabRecordKind } from "../api/vocabApi"
 import type { VersionVocabularyState, VocabularyState } from "../hooks/useVocabulary"
 import { useVersionVocabulary, useVocabulary } from "../hooks/useVocabulary"
 import { Term } from "./Term"
@@ -116,6 +116,12 @@ function CompositionFields({ filters, onChange, formulaNote, formulaError }: {
     </>
 }
 
+/** A family option's text: the server's name, marked when the family is TCKDB's own and not RMG's. */
+function familyOptionText(entry: VocabEntry): string {
+    const name = entry.display_name ?? entry.value
+    return entry.origin === "tckdb" ? `${name} (TCKDB)` : name
+}
+
 /**
  * The TS-kind counterpart of `CompositionFields`: `/transition-states/
  * browse` has no formula/elements/heavy-atom axis of its own (a
@@ -171,7 +177,7 @@ function TransitionStateFindabilityFields({ filters, onChange }: { filters: Brow
                     ever omits `display_name` for a family. */}
                 {entries.map((entry) => (
                     <option key={entry.value} value={entry.value}>
-                        {entry.display_name ?? entry.value}
+                        {familyOptionText(entry)}
                     </option>
                 ))}
             </select>
@@ -247,7 +253,7 @@ function ReactionFindabilityFields({ filters, onChange }: { filters: BrowseFilte
                 <option value="">Any</option>
                 {entries.map((entry) => (
                     <option key={entry.value} value={entry.value}>
-                        {entry.display_name ?? entry.value}
+                        {familyOptionText(entry)}
                     </option>
                 ))}
             </select>

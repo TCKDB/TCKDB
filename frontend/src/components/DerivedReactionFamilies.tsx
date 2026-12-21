@@ -12,7 +12,8 @@ export function DerivedReactionFamilies({ derivation }: { derivation: ReactionFa
     const phrases = [...byFamily.values()].map((matches) => {
         const routes = [...new Set(matches.map((match) => ROUTE_WORDS[match.route]))]
         const reversed = matches.every((match) => match.direction === "reverse")
-        return `${matches[0].display_name} (${[...routes, ...(reversed ? ["reversed"] : [])].join(" and ")})`
+        const own = matches[0].origin === "tckdb" ? "TCKDB family, " : ""
+        return `${matches[0].display_name} (${own}${[...routes, ...(reversed ? ["reversed"] : [])].join(" and ")})`
     })
     const inconclusive = derivation.inconclusive_families.map((item) => item.display_name)
     return (

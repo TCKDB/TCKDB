@@ -645,6 +645,18 @@ describe("structure search fields render on species/vdw, not on transition_state
 })
 
 describe("Family select: only used families, readable labels", () => {
+    it.each(["transition_state", "reaction"] as const)("marks a family TCKDB defines in the %s options and leaves RMG's as they are", async (kind) => {
+        server.use(...metaHandlers())
+        server.use(http.get("/api/v1/scientific/meta/reaction-families", () => HttpResponse.json({ results: [
+            { value: "H_Abstraction", display_name: "Hydrogen Abstraction", origin: "rmg", count: 3 },
+            { value: "TCKDB_1,2_H2_elimination", display_name: "1,2-Elimination of H2", origin: "tckdb", count: 0, derived_count: 1 },
+        ] })))
+        renderForm(kind)
+        const family = await screen.findByLabelText("Family") as HTMLSelectElement
+        await waitFor(() => expect([...family.querySelectorAll("option")].map((o) => o.textContent))
+            .toEqual(["Any", "Hydrogen Abstraction", "1,2-Elimination of H2 (TCKDB)"]))
+    })
+
     it("lists only families with count > 0, using display_name rather than a naive underscore-to-space rendering", async () => {
         server.use(...metaHandlers())
         renderForm("transition_state")

@@ -35,6 +35,14 @@ describe("DerivedReactionFamilies", () => {
         expect(container.textContent).toContain("Radical Recombination (product match and reversed)")
     })
 
+    it("says which family is TCKDB's own", () => {
+        const { container } = render(<DerivedReactionFamilies derivation={{
+            ...base,
+            matches: [{ family: "TCKDB_1,2_H2_elimination", display_name: "1,2-Elimination of H2", origin: "tckdb", route: "product_match", direction: "reverse" }],
+        }} />)
+        expect(container.textContent).toBe("Derived from the structures: 1,2-Elimination of H2 (TCKDB family, product match and reversed).")
+    })
+
     it("shows the warning in the server's words and an unfinished check in words", () => {
         const { container } = render(<DerivedReactionFamilies derivation={{
             ...base,
