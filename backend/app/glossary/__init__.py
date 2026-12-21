@@ -61,11 +61,10 @@ What is deliberately absent
   document. Duplicating it here would create a second copy to keep in
   step. This document links to it.
 * **Reaction family names.** ``reaction_family`` carries ``id``,
-  ``name`` and ``created_at`` and nothing else: there is no display
-  name and no description column, so "Hydrogen Abstraction" for
-  ``H_Abstraction`` exists nowhere in the database and inventing 125 of
-  them would be exactly the confident fiction this generator exists to
-  prevent. The gap is recorded in the rendered document instead.
+  ``name`` and ``created_at`` and nothing else. The read API serves a
+  display name beside each identifier, taken from the curated table in
+  :mod:`app.chemistry.reaction_family_display`; this document does not
+  list them.
 * **Prose per refusal code.** :mod:`app.api.code_catalogue` deliberately
   carries no description of what each code means — the refusal already
   has a sentence, the one the depositor receives, and a second copy is

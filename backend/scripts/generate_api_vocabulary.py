@@ -145,11 +145,11 @@ Three things are deliberately absent:
 - **Reaction family names.** A reaction's `family` is an RMG identifier —
   `H_Abstraction`, `Disproportionation`, `intra_H_migration` — carried
   verbatim. There are {family_count} of them seeded and the `reaction_family`
-  table holds only an id, that name and a timestamp: **no display name and no
-  description column exist**, so "Hydrogen Abstraction" is not a fact this
-  database holds and inventing {family_count} of them here would be fiction
-  with a generator's credibility. Recorded as a gap; giving families human-readable names is a
-  schema decision, not a documentation one.
+  table holds only an id, that name and a timestamp. The read API returns
+  each identifier beside a display name (`display_name` on the
+  reaction-families listing, `reaction_family_display` on a reaction entry),
+  taken from the curated table in `app/chemistry/reaction_family_display.py`.
+  This document does not list those names.
 - **A definition per refusal code.** The code catalogue deliberately carries no
   prose — the refusal already has a sentence, the one you receive in `detail`,
   and a second copy would drift from it. The code table below therefore renders
