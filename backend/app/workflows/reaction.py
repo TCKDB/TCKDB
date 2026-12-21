@@ -46,6 +46,13 @@ def _resolve_participant_upload(
     )
 
 
+def _store_family_derivations(session: Session, entry_ids: list[int]) -> None:
+    """Keep the families derived for the entries. Imported here: the derivation reaches the scientific-check registry."""
+    from app.services.reaction_family_storage import store_family_derivations
+
+    store_family_derivations(session, entry_ids)
+
+
 def persist_reaction_upload(
     session: Session,
     request: ReactionUploadRequest,
@@ -130,6 +137,7 @@ def persist_reaction_upload(
         )
 
     session.flush()
+    _store_family_derivations(session, [reaction_entry.id])
 
     targets: list[RecordRef] = [
         RecordRef(SubmissionRecordType.reaction_entry, reaction_entry.id),

@@ -366,6 +366,11 @@ def persist_reaction_atom_map(
         },
         transition_state_geometry_id=transition_state_geometry_id,
     )
+    # The entry now has a map the derivation reads, so the families kept for it are derived again. Imported here:
+    # the derivation reaches the scientific-check registry, which imports this module.
+    from app.services.reaction_family_storage import store_family_derivations
+
+    store_family_derivations(session, [reaction_entry_id])
     return row
 
 
