@@ -294,7 +294,9 @@ def list_reaction_families(session: Session) -> list[dict]:
 
     ``declared_count`` is that number (``count`` carries the same value, as before). ``derived_count`` is how many
     entries that state no family have the family among the ones TCKDB derived for them and kept. Only a kept
-    derivation computed under the current method and family data is counted. Neither count applies a profile.
+    derivation computed under the current method and family data is counted; whether the entry's structures
+    changed since is not checked, so a filter by the family can still set such an entry aside as out of date until
+    the refresh script has run. Neither count applies a profile.
     The two are separate and never added: an entry is in the first or the second, and the family filter
     matches both.
 

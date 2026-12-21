@@ -173,8 +173,8 @@ describe("TransitionStateBrowseRow: absent family uses the muted/absent register
         const row = document.querySelector(".ts-browse-row") as HTMLElement
         const meta = row.querySelector(".browse-row-meta") as HTMLElement
         expect(meta.textContent).toContain("Hydrogen Abstraction*")
-        await userEvent.click(within(meta).getByRole("button", { name: "Why this family is marked" }))
-        expect(screen.getByRole("note")).toHaveTextContent("TCKDB derived this family")
+        await userEvent.click(within(meta).getByRole("button", { name: "Why Hydrogen Abstraction is marked" }))
+        expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent("TCKDB derived this family")
     })
 
     it("marks a family outside TCKDB's own as the depositor's, and never reads not recorded", () => {

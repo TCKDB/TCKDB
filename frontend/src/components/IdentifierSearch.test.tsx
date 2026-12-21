@@ -656,11 +656,11 @@ describe("reaction mode: a reverse match is labelled on the row itself, the same
         await searchReactions(user, "NN")
 
         const region = await screen.findByRole("region", { name: "Reactions found" })
-        const button = within(region).getByRole("button", { name: "Why this family is marked" })
+        const button = within(region).getByRole("button", { name: "Why Hydrogen Abstraction is marked" })
         expect(button.closest("a")).toBeNull()
         expect(region.querySelector(".search-result-context")?.textContent).toContain("Hydrogen Abstraction*")
         await user.click(button)
-        expect(within(region).getByRole("note")).toHaveTextContent("TCKDB derived this family")
+        expect(within(region).getByRole("tooltip", { hidden: true })).toHaveTextContent("TCKDB derived this family")
     })
 
     it("renders no note at all when entry_orientation is absent (an older API) -- never asserts a fact the archive did not send", async () => {

@@ -70,7 +70,7 @@ from app.schemas.reads.scientific_transition_state_search import (
     TransitionStatesBrowseRequest,
     TransitionStatesSearchRequest,
 )
-from app.services.reaction_family_storage import FamilyFilterClassification, classify_for_family_filter
+from app.services.reaction_family_storage import FamilyFilterClassification, classify_for_family_filter, family_displays
 from app.services.scientific_read import levels_of_theory
 from app.services.scientific_read.calculation_provenance_filters import (
     apply_calculation_provenance_filter,
@@ -840,6 +840,10 @@ def _materialize_records(
     # Cache reaction context per reaction_entry_id to avoid re-querying
     # the participants when several TS entries share a parent.
     reaction_cache: dict[int | None, Any] = {}
+    # The family each reaction entry on the page shows, read for the whole page at once.
+    page_family_displays = family_displays(
+        session, sorted({t.reaction_entry_id for t in ts_rows if t.reaction_entry_id is not None})
+    )
 
     # Levels of theory for the whole page in one grouped statement. Left to
     # the per-record builder this is a statement per record -- the exact
@@ -892,7 +896,9 @@ def _materialize_records(
         ts_core = _build_ts_core_block(ts, ts_badge)
         re_id = ts.reaction_entry_id
         if re_id not in reaction_cache:
-            reaction_cache[re_id] = _build_reaction_context(session, re_id)
+            reaction_cache[re_id] = _build_reaction_context(
+                session, re_id, family_display=page_family_displays.get(re_id) if re_id is not None else None
+            )
             if family_match is not None and re_id in family_match:
                 reaction_cache[re_id] = reaction_cache[re_id].model_copy(update={"family_match": family_match[re_id]})
         reaction = reaction_cache[re_id]

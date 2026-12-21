@@ -125,9 +125,9 @@ describe("ReactionBrowseRow: family", () => {
         }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
         expect(row.querySelector(".browse-row-meta")?.textContent).toContain("Hydrogen Abstraction or Radical Recombination*")
-        const button = within(row).getByRole("button", { name: "Why several families are shown" })
+        const button = within(row).getByRole("button", { name: "Why Hydrogen Abstraction or Radical Recombination are listed" })
         await userEvent.click(button)
-        expect(screen.getByRole("note")).toHaveTextContent("does not choose between them")
+        expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent("does not choose between them")
     })
 
     it("explains a missing family with a button, not only the words 'family not recorded'", async () => {
@@ -138,8 +138,8 @@ describe("ReactionBrowseRow: family", () => {
         }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
         expect(within(row).getByText("family not recorded")).toBeVisible()
-        await userEvent.click(within(row).getByRole("button", { name: "Why no family is shown" }))
-        expect(screen.getByRole("note")).toHaveTextContent("None of the 12 families TCKDB checks fits")
+        await userEvent.click(within(row).getByRole("button", { name: "Why no family is shown for this reaction" }))
+        expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent("None of the 12 families TCKDB checks fits")
     })
 
     it("renders 'family not recorded' in the .absent register when family is null", () => {

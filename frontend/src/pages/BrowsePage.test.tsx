@@ -1457,9 +1457,25 @@ describe("browse page: the 'reaction' kind, end to end", () => {
         await screen.findByText(/records? · showing/)
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
         expect(row.querySelector(".browse-row-meta")?.textContent).toContain("Hydrogen Abstraction*")
-        await user.click(within(row).getByRole("button", { name: "Why this family is marked" }))
-        expect(within(row).getByRole("note")).toBeVisible()
+        await user.click(within(row).getByRole("button", { name: "Why Hydrogen Abstraction is marked" }))
+        expect(within(row).getByRole("tooltip", { hidden: true })).toHaveAttribute("data-open", "true")
         expect(screen.getByText(/could not consider 3 reaction entries that state no family: 2 with no stored family derivation and 1 whose stored derivation is out of date/)).toBeVisible()
+    })
+
+    it("says, for transition state entries, that it is their reaction entry that states no family", async () => {
+        server.use(
+            http.get("/api/v1/scientific/transition-states/browse", () => HttpResponse.json({
+                ...tsEnvelope(0, 20, twoTs),
+                family_filter: { family: "H_Abstraction", display_name: "Hydrogen Abstraction", matched_declared: 0, matched_derived: 0, not_considered_missing: 4, not_considered_stale: 0 },
+            })),
+            ...handlers(),
+            reactionFamilyVocabHandler(),
+        )
+        renderAt("/transition-states?family=H_Abstraction")
+        await screen.findByText(/records? · showing/)
+        const note = screen.getByRole("note")
+        expect(note).toHaveTextContent("could not consider 4 transition state entries whose reaction entry states no family")
+        expect(note.textContent).not.toMatch(/entries that state no family/)
     })
 
     it("the two structure filters reach the outgoing request as SEPARATE params", async () => {

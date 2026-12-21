@@ -330,7 +330,7 @@ def search_reactions(
         include_deprecated=request.include_deprecated,
     )
     if scope_entries:
-        # The caller searches RECORDS on these entries: an entry is a scoping parent and never withhold one.
+        # The caller searches RECORDS on these entries: an entry is a scoping parent and never withholds one.
         visible = set(RecordReviewStatus)
     unconsidered: list[ReactionEntry] = []
     if family_filter is not None:

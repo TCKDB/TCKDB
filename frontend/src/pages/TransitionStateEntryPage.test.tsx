@@ -224,8 +224,8 @@ describe("TransitionStateEntryPage", () => {
         const heading = await screen.findByRole("heading", { level: 2, name: "Reaction" })
         const section = heading.closest("section") as HTMLElement
         expect(within(section).getByText("Family", { selector: "dt" }).nextElementSibling?.textContent).toContain("Hydrogen Abstraction or Radical Recombination*")
-        await user.click(within(section).getByRole("button", { name: "Why several families are shown" }))
-        expect(within(section).getByRole("note")).toHaveTextContent("does not choose between them")
+        await user.click(within(section).getByRole("button", { name: "Why Hydrogen Abstraction or Radical Recombination are listed" }))
+        expect(within(section).getByRole("tooltip", { hidden: true })).toHaveTextContent("does not choose between them")
     })
 
     // The breadcrumb's "Browse" crumb points at the transition-state

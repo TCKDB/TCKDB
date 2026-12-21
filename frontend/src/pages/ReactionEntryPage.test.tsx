@@ -1393,8 +1393,8 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         const header = title.closest("header") as HTMLElement
         const family = within(header).getByText("Family", { selector: "dt" }).nextElementSibling as HTMLElement
         expect(family.textContent).toContain("Hydrogen Abstraction*")
-        await user.click(within(family).getByRole("button", { name: "Why this family is marked" }))
-        expect(within(family).getByRole("note")).toHaveTextContent("TCKDB derived this family from the structures")
+        await user.click(within(family).getByRole("button", { name: "Why Hydrogen Abstraction is marked" }))
+        expect(within(family).getByRole("tooltip", { hidden: true })).toHaveTextContent("TCKDB derived this family from the structures")
         expect(document.querySelector(".record-lede")).toHaveTextContent("Family Hydrogen Abstraction, derived by TCKDB, 1 rate record")
     })
 

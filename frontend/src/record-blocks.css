@@ -286,48 +286,20 @@
     display: inline;
 }
 .family-explained {
-    position: relative;
-    z-index: 1;
     display: inline;
+    margin-left: .25rem;
 }
-.family-mark {
-    margin-left: 0;
-    padding: 0 .3rem;
-    line-height: 1;
-    vertical-align: baseline;
-    min-width: 1.5rem;
-    min-height: 1.5rem;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
+.family-explained .term {
+    min-width: 1.25rem;
+    padding: 0 .2rem;
     color: var(--accent-700);
-    font: inherit;
     font-weight: 700;
-    cursor: pointer;
+    text-align: center;
 }
-.family-mark:hover,
-.family-mark[aria-expanded="true"] {
-    background: var(--surface-sunken);
+.family-explained .term-popover {
+    /* The popover sits inside the nowrap tail; its text wraps as in any other explanation. */
+    white-space: normal;
 }
 .family-tail {
     white-space: nowrap;
-}
-.family-mark:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-}
-.family-explanation {
-    display: block;
-    white-space: normal;
-    max-width: var(--measure-prose);
-    margin-top: .25rem;
-    padding: var(--s-2) var(--s-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--surface-sunken);
-    color: var(--ink-2);
-    font: var(--type-note-font);
-}
-.family-explanation[hidden] {
-    display: none;
 }

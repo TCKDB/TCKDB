@@ -26,6 +26,7 @@ import { TransitionStateBrowseRow } from "../components/TransitionStateBrowseRow
 import { archiveEmptyMessage, filteredEmptyMessage, pagedPastEndMessage, referenceOnlyEmptyMessage, withoutDataOnlyEmptyMessage } from "../domain/browseEmptyState"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import type { BrowseState } from "../hooks/useBrowse"
+import { useAnnounce } from "../hooks/useAnnounce"
 import { useBrowse } from "../hooks/useBrowse"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { NARROW_QUERY, useMediaQuery } from "../hooks/useMediaQuery"
@@ -195,14 +196,10 @@ export default function BrowsePage() {
 }
 
 /**
- * The reference-only entries the wall left out of this listing, with their own count line and block. Keyed on the kind
- * and filters, so changing either closes the block and starts its next opening at the first window.
- */
-/**
  * What a `family` filter could not consider: reaction entries that state no family and whose stored derivation is
- * missing or out of date. They are neither matched nor ruled out, so the count is stated.
+ * missing or out of date. They are neither matched nor ruled out, so the count is stated, and read out when it appears.
  */
-function FamilyFilterNote({ kind, result }: { kind: BrowseKind; result: BrowseResult }) {
+function familyFilterNoteText(kind: BrowseKind, result: BrowseResult): string | null {
     if (kind !== "reaction" && kind !== "transition_state") return null
     if (result.kind !== "reaction" && result.kind !== "transition_state") return null
     const report = result.familyFilter
@@ -214,14 +211,26 @@ function FamilyFilterNote({ kind, result }: { kind: BrowseKind; result: BrowseRe
         missing > 0 ? `${missing} with no stored family derivation` : null,
         stale > 0 ? `${stale} whose stored derivation is out of date` : null,
     ].filter((part): part is string => part !== null)
-    const noun = kind === "reaction" ? "reaction entries" : "transition state entries"
-    return (
-        <p className="browse-note" role="note">
-            The family filter could not consider {missing + stale} {noun} that state no family: {parts.join(" and ")}. Entries that state a family were all searched.
-        </p>
-    )
+    const noun = kind === "reaction"
+        ? "reaction entries that state no family"
+        : "transition state entries whose reaction entry states no family"
+    return `The family filter could not consider ${missing + stale} ${noun}: ${parts.join(" and ")}. Entries that state a family were all searched.`
 }
 
+function FamilyFilterNote({ kind, result }: { kind: BrowseKind; result: BrowseResult }) {
+    const announce = useAnnounce()
+    const text = familyFilterNoteText(kind, result)
+    useEffect(() => {
+        if (text) announce(text)
+    }, [text, announce])
+    if (!text) return null
+    return <p className="browse-note" role="note">{text}</p>
+}
+
+/**
+ * The reference-only entries the wall left out of this listing, with their own count line and block. Keyed on the kind
+ * and filters, so changing either closes the block and starts its next opening at the first window.
+ */
 function BrowseReference({ kind, filters, result }: { kind: BrowseKind; filters: BrowseFilters; result: BrowseResult }) {
     const listRef = referenceBrowseRef(kind, filters)
     return (

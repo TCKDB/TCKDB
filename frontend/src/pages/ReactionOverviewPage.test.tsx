@@ -251,8 +251,8 @@ describe("ReactionOverviewPage", () => {
         await screen.findByRole("link", { name: "Reaction entry: Version 1" })
         const cell = cellOf(screen.getAllByRole("row")[1], "Family") as HTMLElement
         expect(cell.textContent).toContain("Hydrogen Abstraction or Radical Recombination*")
-        fireEvent.click(within(cell).getByRole("button", { name: "Why several families are shown" }))
-        expect(within(cell).getByRole("note")).toBeVisible()
+        fireEvent.click(within(cell).getByRole("button", { name: "Why Hydrogen Abstraction or Radical Recombination are listed" }))
+        expect(within(cell).getByRole("tooltip", { hidden: true })).toHaveAttribute("data-open", "true")
     })
 
     it("states the family per entry, never one family or a reversibility for the whole reaction", async () => {

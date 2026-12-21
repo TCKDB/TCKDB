@@ -1,52 +1,20 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import type { ReactionFamilyDisplayData } from "../api/reactionFamilyDerivationSchema"
+import type { ReactNode } from "react"
 import { DepositorNote } from "./DepositorNote"
+import { Term } from "./Term"
 
 /** The family text a depositor gave that is not one of TCKDB's reaction families, with its note. */
 export type DepositorFamily = { reaction_family: string; reaction_family_source_note?: string | null }
 
 /**
- * A mark that stands beside a value and explains it. A button, so the keyboard reaches it and a screen reader names it;
- * the explanation is always in the page, named by `aria-describedby`, and shown by a click, a tap, Enter or Space. Escape
- * closes it, and so does a press anywhere else.
+ * A mark that stands beside a value and explains it, with the site's own explanation control (`Term`): a button the
+ * keyboard reaches and a screen reader names, whose explanation floats over the page, so opening or closing it never
+ * moves the mark or anything around it.
  */
-function ExplainedMark({ glyph, label, children }: { glyph: string; label: string; children: ReactNode }) {
-    const [open, setOpen] = useState(false)
-    const panel = useId()
-    const wrapper = useRef<HTMLSpanElement>(null)
-    const button = useRef<HTMLButtonElement>(null)
-    useEffect(() => {
-        if (!open) return
-        const close = (event: PointerEvent) => {
-            if (!wrapper.current?.contains(event.target as Node)) setOpen(false)
-        }
-        document.addEventListener("pointerdown", close)
-        return () => document.removeEventListener("pointerdown", close)
-    }, [open])
+function ExplainedMark({ glyph, label, children }: { glyph: string; label: string; children: string }) {
     return (
-        <span
-            className="family-explained"
-            onKeyDown={(event) => {
-                if (event.key !== "Escape" || !open) return
-                event.stopPropagation()
-                setOpen(false)
-                button.current?.focus()
-            }}
-            ref={wrapper}
-        >
-            <button
-                aria-controls={panel}
-                aria-describedby={panel}
-                aria-expanded={open}
-                aria-label={label}
-                className="family-mark"
-                onClick={() => setOpen((value) => !value)}
-                ref={button}
-                type="button"
-            >
-                <span aria-hidden="true">{glyph}</span>
-            </button>
-            <span className="family-explanation" hidden={!open} id={panel} role="note">{children}</span>
+        <span className="family-explained">
+            <Term label={label} note={children}>{glyph}</Term>
         </span>
     )
 }
@@ -114,10 +82,11 @@ export function ReactionFamilyDisplay({ display, family, familyDisplayName, depo
     }
     if (display?.source === "derived" && display.families.length > 0) {
         const several = display.families.length > 1
+        const names = display.families.map((item) => item.display_name).join(" or ")
         return (
             <span className="derived-family">
-                <WithMark text={display.families.map((item) => item.display_name).join(" or ")}>
-                    <ExplainedMark glyph="*" label={several ? "Why several families are shown" : "Why this family is marked"}>
+                <WithMark text={names}>
+                    <ExplainedMark glyph="*" label={several ? `Why ${names} are listed` : `Why ${names} is marked`}>
                         {several
                             ? "The structures of this reaction fit more than one family, so all are listed. TCKDB does not choose between them. The depositor did not state a family."
                             : "TCKDB derived this family from the structures of this reaction because the depositor did not state one."}
@@ -130,7 +99,7 @@ export function ReactionFamilyDisplay({ display, family, familyDisplayName, depo
         return (
             <span className="derived-family">
                 <WithMark text={absent} className="absent" whole>
-                    <ExplainedMark glyph="?" label="Why no family is shown">{absenceText(display)}</ExplainedMark>
+                    <ExplainedMark glyph="?" label="Why no family is shown for this reaction">{absenceText(display)}</ExplainedMark>
                 </WithMark>
             </span>
         )
