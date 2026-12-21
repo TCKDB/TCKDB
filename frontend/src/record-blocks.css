@@ -291,8 +291,10 @@
     display: inline;
 }
 .family-mark {
-    margin-left: .15rem;
-    padding: 0 .35rem;
+    margin-left: 0;
+    padding: 0 .3rem;
+    line-height: 1;
+    vertical-align: baseline;
     min-width: 1.5rem;
     min-height: 1.5rem;
     border: 0;
@@ -307,12 +309,16 @@
 .family-mark[aria-expanded="true"] {
     background: var(--surface-sunken);
 }
+.family-tail {
+    white-space: nowrap;
+}
 .family-mark:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
 }
 .family-explanation {
     display: block;
+    white-space: normal;
     max-width: var(--measure-prose);
     margin-top: .25rem;
     padding: var(--s-2) var(--s-3);

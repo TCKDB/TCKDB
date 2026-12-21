@@ -51,6 +51,18 @@ function ExplainedMark({ glyph, label, children }: { glyph: string; label: strin
     )
 }
 
+/** Text with a mark after it. The last word and the mark are kept together, so the mark never wraps onto a line of its own. */
+function WithMark({ text, className, whole = false, children }: { text: string; className?: string; whole?: boolean; children: ReactNode }) {
+    if (whole) return <span className="family-tail"><span className={className}>{text}</span>{children}</span>
+    const cut = text.lastIndexOf(" ") + 1
+    return (
+        <>
+            {text.slice(0, cut)}
+            <span className="family-tail">{text.slice(cut)}{children}</span>
+        </>
+    )
+}
+
 function absenceText(display: ReactionFamilyDisplayData): string {
     switch (display.reason) {
         case "no_family_fits": {
@@ -104,20 +116,22 @@ export function ReactionFamilyDisplay({ display, family, familyDisplayName, depo
         const several = display.families.length > 1
         return (
             <span className="derived-family">
-                {display.families.map((item) => item.display_name).join(" or ")}
-                <ExplainedMark glyph="*" label={several ? "Why several families are shown" : "Why this family is marked"}>
-                    {several
-                        ? "The structures of this reaction fit more than one family, so all are listed. TCKDB does not choose between them. The depositor did not state a family."
-                        : "TCKDB derived this family from the structures of this reaction because the depositor did not state one."}
-                </ExplainedMark>
+                <WithMark text={display.families.map((item) => item.display_name).join(" or ")}>
+                    <ExplainedMark glyph="*" label={several ? "Why several families are shown" : "Why this family is marked"}>
+                        {several
+                            ? "The structures of this reaction fit more than one family, so all are listed. TCKDB does not choose between them. The depositor did not state a family."
+                            : "TCKDB derived this family from the structures of this reaction because the depositor did not state one."}
+                    </ExplainedMark>
+                </WithMark>
             </span>
         )
     }
     if (display?.source === "none" && display.reason) {
         return (
             <span className="derived-family">
-                <span className="absent">{absent}</span>
-                <ExplainedMark glyph="?" label="Why no family is shown">{absenceText(display)}</ExplainedMark>
+                <WithMark text={absent} className="absent" whole>
+                    <ExplainedMark glyph="?" label="Why no family is shown">{absenceText(display)}</ExplainedMark>
+                </WithMark>
             </span>
         )
     }
