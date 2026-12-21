@@ -132,6 +132,18 @@ def test_a_reaction_is_not_given_a_family_it_does_not_have(family, reactants, pr
     assert "R_Recombination" not in {m.family for m in result.matches}
 
 
+def test_reactions_of_families_that_are_not_implemented_derive_no_implemented_family() -> None:
+    """Precision on the model's reactions of every other family: RMG's label is one this derivation cannot give."""
+    others = [r for r in reactions() if r.family not in IMPLEMENTED_FAMILIES]
+    assert {r.family for r in others} >= {"R_Addition_COm"}
+    wrong = [
+        (r.family, r.equation)
+        for r in others
+        if derive_reaction(_participants(r.reactants), _participants(r.products), with_evidence=False).matches
+    ]
+    assert not wrong, wrong
+
+
 CF2 = """1    F u0 p3 c0 {3,S}
 2    F u0 p3 c0 {3,S}
 3 *2 C u0 p1 c0 {1,S} {2,S}"""

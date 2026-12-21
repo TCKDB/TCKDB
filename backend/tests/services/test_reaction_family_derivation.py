@@ -241,3 +241,123 @@ def test_a_charged_atom_is_not_typed_as_its_neutral_form() -> None:
     oxonium = AtomEnv(8, 2, 0, 0, 0, 0, 0, 2, 1)
     assert not type_matches(frozenset({"Cs"}), cation) and type_matches(frozenset({"Cs"}), neutral)
     assert not type_matches(frozenset({"O2s"}), oxonium)
+
+
+@pytest.mark.parametrize(
+    "reactants,products",
+    [
+        ([("[C-]#[O+]", 1), ("[CH3]", 2)], [("C[C]=O", 2)]),
+        ([("[H]", 2), ("[C-]#[S+]", 1)], [("S=[CH]", 2)]),
+    ],
+)
+def test_addition_to_charge_separated_co_and_cs_is_not_r_addition_multiplebond(reactants, products) -> None:
+    result = derive(reactants, products)
+    assert result.status == "derived"
+    assert families(result) == set()
+
+
+def test_addition_to_a_carbon_carbon_double_bond_is_still_found() -> None:
+    assert "R_Addition_MultipleBond" in families(derive([("C=C", 1), ("[CH3]", 2)], [("[CH2]CC", 2)]))
+
+
+def _key_of(smiles: str, multiplicity: int):
+    from app.chemistry.reaction_families.recipe import fragment_key, graph_of
+    from app.chemistry.reaction_families.structures import prepare_structure
+
+    structure = prepare_structure(smiles, 0, multiplicity)
+    return fragment_key(graph_of(structure), range(structure.size))
+
+
+def test_fragment_key_tells_a_charge_separated_acetyl_from_acetyl() -> None:
+    assert _key_of("C[C-]=[O+]", 2) != _key_of("C[C]=O", 2)
+    assert _key_of("C[C]=O", 2) == _key_of("C[C]=O", 2)
+
+
+def test_fragment_key_does_not_tell_resonance_drawings_of_one_species_apart() -> None:
+    from app.chemistry.reaction_families.recipe import WorkGraph, fragment_key, graph_of
+    from app.chemistry.reaction_families.structures import prepare_structure
+
+    allyl = prepare_structure("[CH2]C=C", 0, 2)
+    graph = graph_of(allyl)
+    carbons = [i for i, element in enumerate(allyl.elements) if element == 6]
+    terminal = next(c for c in carbons if allyl.radicals[c])
+    middle = next(c for c in carbons if c != terminal and (min(c, terminal), max(c, terminal)) in graph.bonds)
+    far = next(c for c in carbons if c not in (terminal, middle))
+    flipped = WorkGraph(
+        list(graph.elements),
+        [1 if i == far else 0 if i == terminal else r for i, r in enumerate(graph.radicals)],
+        list(graph.lone_pairs),
+        {**graph.bonds, tuple(sorted((terminal, middle))): 2, tuple(sorted((middle, far))): 1},
+        set(),
+    )
+    assert fragment_key(flipped, range(allyl.size)) == fragment_key(graph, range(allyl.size))
+
+
+def test_the_ethylene_biradical_is_still_not_ethene() -> None:
+    assert _key_of("C=C", 1) != _key_of("[CH2][CH2]", 3)
+
+
+def test_forbidden_reactant_group_rejects_ho2_disproportionation_to_singlet_o2() -> None:
+    result = derive([("O[O]", 2), ("[NH2]", 2)], [("N", 1), ("O=O", 1)])
+    assert "Disproportionation" not in families(result)
+
+
+def test_forbidden_groups_rule_out_h_abstraction_either_way_round_with_rmgs_product_labels() -> None:
+    result = derive([("[CH2][CH2]", 3), ("C", 1)], [("C[CH2]", 2), ("[CH3]", 2)])
+    assert "H_Abstraction" not in families(result)
+
+
+def _group_and_structure(group_text: str, smiles: str):
+    from app.chemistry.reaction_families.group_query import compile_group
+    from app.chemistry.reaction_families.rmg_groups import parse_adjacency_list
+    from app.chemistry.reaction_families.structures import prepare_structure
+
+    group = parse_adjacency_list(group_text)
+    structure = prepare_structure(smiles, 0, 1)
+    embeddings, truncated = compile_group(group).embeddings(structure, 400)
+    assert embeddings and not truncated
+    return group, embeddings
+
+
+@pytest.mark.parametrize(
+    "labels,fires",
+    [
+        ({0: "*1", 1: "*2"}, True),  # the molecule's labels are exactly the group's
+        ({0: "*1"}, False),  # the group names a label the molecule lacks
+        ({0: "*1", 1: "*2", 2: "*3"}, False),  # the molecule has a label the group lacks
+        ({0: "*2", 1: "*1"}, True),  # labelled atoms may sit at either end of a symmetric group
+        ({2: "*1", 1: "*2"}, False),  # a labelled atom outside the match is not pinned to its group atom
+    ],
+)
+def test_forbidden_group_fires_only_when_its_labels_are_the_molecules_labels(labels, fires) -> None:
+    from app.chemistry.reaction_families.group_query import matches_with_labels
+
+    group, embeddings = _group_and_structure("1 *1 Cs u0 {2,S}\n2 *2 Cs u0 {1,S}\n", "CC")
+    assert matches_with_labels(group, embeddings, labels) is fires
+
+
+def test_a_label_on_the_wrong_group_atom_does_not_fire() -> None:
+    from app.chemistry.reaction_families.group_query import matches_with_labels
+
+    group, embeddings = _group_and_structure("1 *1 Cs u0 {2,S}\n2 *2 Cs u0 {3,S} {1,S}\n3 *3 Cs u0 {2,S}\n", "CCC")
+    # In propane the middle carbon is atom 1; the group's middle atom is *2.
+    assert matches_with_labels(group, embeddings, {0: "*1", 1: "*2", 2: "*3"}) is True
+    assert matches_with_labels(group, embeddings, {1: "*1", 0: "*2", 2: "*3"}) is False
+
+
+def test_cdd_is_a_carbon_with_two_double_bonds_and_nothing_else() -> None:
+    from app.chemistry.reaction_families.atom_types import AtomEnv, is_supported, type_matches
+
+    assert is_supported("Cdd")
+    allene_centre = AtomEnv(6, 0, 2, 0, 0, 0, 0, 0)
+    carbon_dioxide = AtomEnv(6, 0, 2, 0, 0, 2, 0, 0)
+    methylene = AtomEnv(6, 2, 1, 0, 0, 0, 0, 0)
+    assert type_matches(frozenset({"Cdd"}), allene_centre)
+    assert type_matches(frozenset({"Cdd"}), carbon_dioxide)
+    assert not type_matches(frozenset({"Cdd"}), methylene)
+    assert not type_matches(frozenset({"Cdd"}), AtomEnv(6, 0, 2, 0, 0, 0, 0, 1))  # carbene lone pair
+    assert not type_matches(frozenset({"Cdd"}), AtomEnv(6, 0, 2, 0, 0, 0, 0, 0, 1))  # charged
+
+
+def test_the_derivation_method_version_is_four() -> None:
+    assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "4"

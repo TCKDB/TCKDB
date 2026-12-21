@@ -14,7 +14,7 @@ from tckdb_schemas.chemistry.constitution import constitution_mol
 
 from app.chemistry.identity_key import species_identity_key
 from app.chemistry.reaction_families.rmg_groups import Group, RecipeAction
-from app.chemistry.reaction_families.structures import Structure
+from app.chemistry.reaction_families.structures import Structure, atom_environments
 
 __all__ = [
     "FragmentKey",
@@ -24,6 +24,7 @@ __all__ = [
     "apply_recipe",
     "combine",
     "fragment_key",
+    "fragment_structure",
     "fragments",
     "graph_of",
 ]
@@ -208,23 +209,67 @@ def fragment_mol(graph: WorkGraph, atoms: Sequence[int], *, atom_maps: bool = Fa
     return mol
 
 
-#: A fragment's electronic state: identity key, net charge, unpaired electrons.
-FragmentKey = tuple[str, int, int]
+def fragment_structure(graph: WorkGraph, atoms: Sequence[int]) -> Structure | None:
+    """A fragment as a :class:`Structure` (atoms numbered by their place in *atoms*), or ``None`` when it is not valid.
+
+    Typed the way a stored participant is, so a template group is matched on it exactly as on a reactant.
+    """
+    mol = fragment_mol(graph, atoms)
+    if mol is None:
+        return None
+    local = {atom: position for position, atom in enumerate(atoms)}
+    ring_info = mol.GetRingInfo()
+    in_ring = tuple(ring_info.NumAtomRings(i) > 0 for i in range(mol.GetNumAtoms()))
+    try:
+        with rdBase.BlockLogs():
+            Chem.Kekulize(mol, clearAromaticFlags=True)
+    except (ValueError, RuntimeError):
+        return None
+    bonds = tuple(
+        sorted((min(local[a], local[b]), max(local[a], local[b]), order) for (a, b), order in graph.bonds.items() if a in local)
+    )
+    benzene = frozenset((min(local[a], local[b]), max(local[a], local[b])) for a, b in graph.benzene if a in local)
+    elements = tuple(graph.elements[atom] for atom in atoms)
+    radicals = tuple(graph.radicals[atom] for atom in atoms)
+    lone_pairs = tuple(graph.lone_pairs[atom] for atom in atoms)
+    charges = tuple(a.GetFormalCharge() for a in mol.GetAtoms())
+    return Structure(
+        smiles="",
+        charge=sum(charges),
+        multiplicity=sum(radicals) + 1,
+        elements=elements,
+        radicals=radicals,
+        lone_pairs=lone_pairs,
+        charges=charges,
+        in_ring=in_ring,
+        environments=atom_environments(elements, bonds, benzene, lone_pairs, charges),
+        bonds=bonds,
+        benzene=benzene,
+        mol=mol,
+    )
+
+
+#: A fragment's electronic state: identity key, net charge, unpaired electrons, and the (element, formal charge) of
+#: each charged atom in sorted order.
+FragmentKey = tuple[str, int, int, tuple[tuple[int, int], ...]]
 
 
 def fragment_key(graph: WorkGraph, atoms: Sequence[int]) -> FragmentKey | None:
-    """What two fragments must share to be the same species: identity key, charge and unpaired electrons.
+    """What two fragments must share to be the same species: identity key, charge, unpaired electrons and charged atoms.
 
     The identity key is blind to bond order and radicals (ethene and the ethylene biradical share one), so the
-    unpaired electrons are part of the key. ``None`` when the fragment is not a valid molecule.
+    unpaired electrons are part of the key. It is blind to formal charges inside the fragment too (the charge-separated
+    ``[C-]#[O+]`` product ``R[C-]=[O+]`` and the acyl radical ``R[C]=O`` share one), so the element and formal charge
+    of every charged atom are part of the key. ``None`` when the fragment is not a valid molecule.
     """
     mol = fragment_mol(graph, atoms)
     if mol is None:
         return None
     charge = sum(a.GetFormalCharge() for a in mol.GetAtoms())
     unpaired = sum(graph.radicals[atom] for atom in atoms)
+    charged = tuple(sorted((a.GetAtomicNum(), a.GetFormalCharge()) for a in mol.GetAtoms() if a.GetFormalCharge()))
     try:
         with rdBase.BlockLogs():
-            return species_identity_key(constitution_mol(mol)), charge, unpaired
+            return species_identity_key(constitution_mol(mol)), charge, unpaired, charged
     except (ValueError, RuntimeError):
         return None

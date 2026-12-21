@@ -4,8 +4,9 @@ A group atom names one or more types (``Cs``, ``[Cd,Ct]``). Whether a structure 
 element and the bonds around it. A type this table does not define is not guessed: :func:`is_supported` is false and
 the family that uses it is reported as not checked.
 
-The lone-pair counts follow RMG: ``Cs``, ``Cd``, ``CO``, ``CS``, ``Ct`` and ``Cb`` are carbons without a lone pair (a
-singlet carbene carbon is ``C2s``), ``O2s``/``O2d``/``S2s``/``S2d`` have two. ``Cb`` counts one or two benzene bonds;
+The lone-pair counts follow RMG: ``Cs``, ``Cd``, ``Cdd``, ``CO``, ``CS``, ``Ct`` and ``Cb`` are carbons without a lone
+pair (a singlet carbene carbon is ``C2s``), ``O2s``/``O2d``/``S2s``/``S2d`` have two. ``Cdd`` is a carbon whose bonds are
+two double bonds (``O=C=O``, ``C=C=C``). ``Cb`` counts one or two benzene bonds;
 the three-bond fused-ring type ``Cbf`` is not defined, so a template naming it is reported as not checked. Radical
 count is not part of a type; the template's own ``u`` set tests it. The carbon, oxygen and sulfur types below require a
 formal charge of zero, so a charged form of an atom is not typed as its neutral one (a charge-separated ``[C-]#[O+]``
@@ -76,6 +77,7 @@ _TESTS: Final[dict[str, _Test]] = {
     "Cd": lambda env: _closed_carbon(env) and _only_carbon_double(env) and not env.double_to_oxygen and not env.double_to_sulfur,
     "CO": lambda env: _closed_carbon(env) and _only_carbon_double(env) and env.double_to_oxygen == 1,
     "CS": lambda env: _closed_carbon(env) and _only_carbon_double(env) and env.double_to_sulfur == 1,
+    "Cdd": lambda env: _closed_carbon(env) and env.double == 2 and env.single == 0 and env.triple == 0 and env.benzene == 0,
     "Ct": lambda env: _closed_carbon(env) and env.triple == 1 and env.double == 0 and env.benzene == 0,
     "Cb": lambda env: _closed_carbon(env) and 1 <= env.benzene <= 2,
     "C2s": lambda env: env.element == 6 and env.charge == 0 and _no_multiple(env) and env.single == 2 and env.lone_pairs == 1,
@@ -100,7 +102,7 @@ def element_numbers(names: frozenset[str]) -> frozenset[int] | None:
             return None
         if name in _ELEMENT_ONLY:
             numbers.add(_ELEMENT_ONLY[name])
-        elif name in ("Cs", "Cd", "CO", "CS", "Ct", "Cb", "C2s"):
+        elif name in ("Cs", "Cd", "CO", "CS", "Cdd", "Ct", "Cb", "C2s"):
             numbers.add(6)
         elif name in ("Sis", "Sid"):
             numbers.add(14)
