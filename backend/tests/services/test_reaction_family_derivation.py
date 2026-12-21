@@ -268,8 +268,8 @@ def _key_of(smiles: str, multiplicity: int):
     return fragment_key(graph_of(structure), range(structure.size))
 
 
-def test_fragment_key_tells_a_charge_separated_acetyl_from_acetyl() -> None:
-    assert _key_of("C[C-]=[O+]", 2) != _key_of("C[C]=O", 2)
+def test_fragment_key_does_not_tell_a_charge_separated_acetyl_from_acetyl() -> None:
+    assert _key_of("C[C-]=[O+]", 2) == _key_of("C[C]=O", 2)
     assert _key_of("C[C]=O", 2) == _key_of("C[C]=O", 2)
 
 
@@ -359,8 +359,8 @@ def test_cdd_is_a_carbon_with_two_double_bonds_and_nothing_else() -> None:
     assert not type_matches(frozenset({"Cdd"}), AtomEnv(6, 0, 2, 0, 0, 0, 0, 0, 1))  # charged
 
 
-def test_the_derivation_method_version_is_four() -> None:
-    assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "4"
+def test_the_derivation_method_version_is_five() -> None:
+    assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "5"
 
 
 @pytest.mark.parametrize("monoxide", ["[C]=O", "[C-]#[O+]"])
@@ -435,3 +435,56 @@ def test_a_product_that_cannot_be_built_is_not_checked_not_ruled_out(monkeypatch
     result = derive(reactants, products)
     assert "H_Abstraction" not in families(result)
     assert result.inconclusive.get("H_Abstraction") == "enumeration_limit"
+
+
+@pytest.mark.parametrize(
+    ("reactants", "products"),
+    [
+        ([("[NH]N", 2)], [("[N-][NH3+]", 2)]),
+        ([("[N-][NH3+]", 2)], [("[NH]N", 2)]),
+    ],
+)
+def test_a_one_two_hydrogen_shift_between_aminonitrene_and_hydrazinyl_is_intra_h_migration(
+    reactants, products
+) -> None:
+    assert "intra_H_migration" in families(derive(reactants, products))
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (("[NH-][NH2+]", 2), ("[NH]N", 2)),
+        (("[O-][N+]=O", 2), ("[O]N=O", 2)),
+        (("[NH-][NH+]", 3), ("[NH][NH]", 3)),
+    ],
+)
+def test_fragment_key_links_a_radical_beside_a_lone_pair_with_its_charge_separated_drawing(first, second) -> None:
+    assert _key_of(*first) == _key_of(*second)
+
+
+@pytest.mark.parametrize(
+    ("reactants", "products"),
+    [
+        ([("[C-]#[O+]", 1), ("[CH3]", 2)], [("C[C-]=[O+]", 2)]),
+        ([("[H]", 2), ("[C-]#[S+]", 1)], [("[CH-]=[S+]", 2)]),
+    ],
+)
+def test_addition_to_co_or_cs_is_not_r_addition_multiplebond_when_the_product_is_drawn_charge_separated(
+    reactants, products
+) -> None:
+    result = derive(reactants, products)
+    assert result.status == "derived"
+    assert "R_Addition_MultipleBond" not in families(result)
+
+
+def test_a_built_product_with_a_carbon_lone_pair_and_an_unpaired_electron_is_refused() -> None:
+    from app.chemistry.reaction_families.recipe import carbene_radical, graph_of
+    from app.chemistry.reaction_families.structures import prepare_structure
+
+    def refused(smiles: str, multiplicity: int) -> bool:
+        structure = prepare_structure(smiles, 0, multiplicity)
+        return carbene_radical(graph_of(structure), range(structure.size))
+
+    assert refused("C[C-]=[O+]", 2)
+    assert not refused("C[C]=O", 2)
+    assert not refused("[CH2]", 1)  # a carbene lone pair with no unpaired electron

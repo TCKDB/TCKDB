@@ -53,32 +53,14 @@ ALLOWED_SECOND_FAMILIES: dict[tuple[str, str], str] = {
 
 #: Families RMG-Py generates for a reaction that are not derived, as (folder family, label, family): why.
 RECALL_MISSES: dict[tuple[str, str, str], str] = {
-    (
-        "H_Abstraction",
-        label,
-        "H_Abstraction",
-    ): "HNO2 is drawn charge-separated and NO2 neutral; RMG links them by resonance"
-    for label in (
-        "HNO2 + CH3_r3 <=> CH4b + NO2_p",
-        "HNO2 + H <=> H2_p + NO2_p",
-        "HNO2 + NH2_r3 <=> NH3_p23 + NO2_p",
-        "HNO2 + OH <=> H2O_p + NO2_p",
-        "HNO2 + O_rad <=> OH_p23 + NO2_p",
+    ("H_Abstraction", label, "Disproportionation"): (
+        "H2NN(S) is drawn charge-separated; the family builds the neutral singlet nitrene"
     )
-} | {
-    ("H_Abstraction", "NH_r3 + N2H3_r12b <=> NH2_p23 + N2H2(T)_p1", "H_Abstraction"): (
-        "N2H3 is drawn charge-separated and N2H2 neutral; RMG links them by resonance"
-    ),
-    **{
-        ("H_Abstraction", label, "Disproportionation"): (
-            "H2NN(S) is drawn charge-separated; the family builds the neutral singlet nitrene"
-        )
-        for label in (
-            "N2H3_r12 + CH3_r3 <=> CH4p + H2NN(S)_p23",
-            "NH2_r3 + N2H3_r12 <=> NH3_p23 + H2NN(S)_p23",
-            "OH + N2H3_r12 <=> H2O_p + H2NN(S)_p23",
-        )
-    },
+    for label in (
+        "N2H3_r12 + CH3_r3 <=> CH4p + H2NN(S)_p23",
+        "NH2_r3 + N2H3_r12 <=> NH3_p23 + H2NN(S)_p23",
+        "OH + N2H3_r12 <=> H2O_p + H2NN(S)_p23",
+    )
 }
 
 #: Reactions whose structures cannot be read as one electronic state, as (folder family, label): why.
