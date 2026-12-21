@@ -38,6 +38,11 @@ class CorpusReaction:
 
 
 def _species_from_adjacency_list(name: str, text: str) -> CorpusSpecies:
+    """A species read from an RMG adjacency list.
+
+    The multiplicity is the list's own ``multiplicity`` line, else its unpaired electrons plus one (RMG's rule), never
+    the radicals RDKit adds back when it sanitises the drawing: a singlet carbene written with a lone pair has none.
+    """
     group = parse_adjacency_list(text)
     table = Chem.GetPeriodicTable()
     rw = Chem.RWMol()
@@ -46,25 +51,36 @@ def _species_from_adjacency_list(name: str, text: str) -> CorpusSpecies:
         (symbol,) = atom.atom_types
         position[atom.index] = rw.AddAtom(Chem.Atom(symbol))
     used = dict.fromkeys(position, 0)
+    aromatic: set[int] = set()
     for bond in group.bonds:
         (order,) = bond.orders
+        if order == "B":
+            rw.AddBond(position[bond.first], position[bond.second], Chem.BondType.AROMATIC)
+            rw.GetBondBetweenAtoms(position[bond.first], position[bond.second]).SetIsAromatic(True)
+            aromatic |= {bond.first, bond.second}
+            used[bond.first] += 1.5
+            used[bond.second] += 1.5
+            continue
         rw.AddBond(position[bond.first], position[bond.second], _ORDER[order])
         used[bond.first] += {"S": 1, "D": 2, "T": 3}[order]
         used[bond.second] += {"S": 1, "D": 2, "T": 3}[order]
     charge = 0
+    unpaired = 0
     for atom in group.atoms:
         (radicals,) = atom.radicals or {0}
         (charges,) = atom.charges or {0}
         charge += charges
+        unpaired += radicals
         rd_atom = rw.GetAtomWithIdx(position[atom.index])
         rd_atom.SetFormalCharge(charges)
         rd_atom.SetNumRadicalElectrons(radicals)
         rd_atom.SetNoImplicit(True)
-        assert table.GetNOuterElecs(rd_atom.GetAtomicNum()) - charges - used[atom.index] - radicals >= 0
+        rd_atom.SetIsAromatic(atom.index in aromatic)
+        if atom.index not in aromatic:  # a fused-ring atom has three half bonds, one more than its valence
+            assert table.GetNOuterElecs(rd_atom.GetAtomicNum()) - charges - used[atom.index] - radicals >= 0
     mol = rw.GetMol()
     Chem.SanitizeMol(mol)
-    drawn = sum(a.GetNumRadicalElectrons() for a in mol.GetAtoms())
-    (multiplicity,) = group.multiplicity or {drawn + 1}
+    (multiplicity,) = group.multiplicity or {unpaired + 1}
     return CorpusSpecies(name, Chem.MolToSmiles(mol), charge, multiplicity)
 
 
