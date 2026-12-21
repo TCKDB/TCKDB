@@ -353,7 +353,8 @@ To roll back:
    `docker compose --env-file .env.selfhosted --env-file .env.db-admin stop cloudflared`
    (or stop your proxy).
 2. Point `/opt/tckdb` back at the previous release's directory, or set
-   `TCKDB_IMAGE_TAG` back to the previous tag.
+   `TCKDB_IMAGE_TAG`, or the per-image `TCKDB_API_IMAGE_TAG`,
+   `TCKDB_FRONTEND_IMAGE_TAG` and `TCKDB_MCP_IMAGE_TAG`, back to the previous tags.
 3. If the upgrade ran a migration, [restore](#restore) the last backup.
 4. Run `up -d --wait`, check it, then start the ingress again.
 

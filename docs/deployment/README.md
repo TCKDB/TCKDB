@@ -405,9 +405,11 @@ the two env files carry over.
     to `deploy/caddy/Caddyfile`. The new bundle has its own Caddyfile, so
     carry an edit over rather than the old file.
 
-4. If `.env.selfhosted` sets `TCKDB_IMAGE_TAG`, delete the line or change it
-   to the new release. Unset, the new compose file's default is used, which is
-   the bundle's version.
+4. If `.env.selfhosted` sets `TCKDB_IMAGE_TAG`, `TCKDB_API_IMAGE_TAG`,
+   `TCKDB_FRONTEND_IMAGE_TAG` or `TCKDB_MCP_IMAGE_TAG`, delete each line or
+   change it to the new release. A per-image line keeps its image on the old
+   tag. Unset, the new compose file's default is used, which is the bundle's
+   version.
 5. With a symlink, point it at the new directory:
    `sudo ln -sfn /opt/tckdb-selfhost-<new version> /opt/tckdb`.
 6. In the new directory, run the `up -d --wait` command again.
@@ -415,18 +417,61 @@ the two env files carry over.
 `init` runs the migrations before the new API starts.
 
 **From a git checkout.** Run `git pull`, then steps 4 and 6 in the same
-directory.
+directory. Or let `backend/scripts/ops/tckdb_selfhost_upgrade.sh` do it, with
+`TCKDB_BACKUP_DEST` set to the directory for the backup:
+
+```bash
+TCKDB_BACKUP_DEST=/srv/tckdb/backups backend/scripts/ops/tckdb_selfhost_upgrade.sh --check
+TCKDB_BACKUP_DEST=/srv/tckdb/backups backend/scripts/ops/tckdb_selfhost_upgrade.sh
+TCKDB_BACKUP_DEST=/srv/tckdb/backups backend/scripts/ops/tckdb_selfhost_upgrade.sh --release 0.5.0
+```
+
+- `--check` shows the running tag of each image and the newest one available,
+  and changes nothing.
+- With no option it follows `main`. It refuses if the working tree has
+  uncommitted changes to tracked files, fetches, and pins each image to
+  `sha-<commit>` of the newest `origin/main` commit that touched that image's
+  build paths. If one of those tags is not in the registry (the build is
+  queued or failed), it stops and names the image before changing anything.
+  Otherwise it backs up the database, fast-forwards the checkout, writes the
+  per-image tags into `.env.selfhosted`, pulls the TCKDB images, runs
+  `up -d --wait` and checks `/api/v1/health`.
+- `--release <version>` sets every image to a release instead and needs no git.
+- The profiles come from `--profile` (repeatable), else
+  `TCKDB_COMPOSE_PROFILES`, else `COMPOSE_PROFILES` in `.env.selfhosted`, else
+  `selfhost`.
+
+If the health check fails, the script puts the previous tags and commit back
+and starts the stack again. It never restores the database: if a migration
+ran, restore it yourself from the backup the script names. Run
+`backend/scripts/ops/tckdb_selfhost_upgrade.sh --help` for every setting.
 
 **Another image.** To run a tag other than the default, set
 `TCKDB_IMAGE_TAG=<tag>` in `.env.selfhosted` and run `up -d --wait`. The tag
-is a release such as `0.4.1` or `sha-<commit>`. One tag names both the API and
-the web UI image, so a `sha-` tag must come from a commit that built both. A
-release tag always does. Keep the tag in the env file. Passed only on the
-command line, it reverts to the compose default on the next `up`.
+is a release such as `0.4.1` or `sha-<commit>`. One tag then names every TCKDB
+image, so a `sha-` tag must come from a commit that built each of them. A
+release tag always does.
+
+Each image can have its own tag instead, which is what lets a host follow
+`main`: an image is built only when its own paths change, so no single commit
+usually has all of them.
+
+| Variable | Image | Services |
+|---|---|---|
+| `TCKDB_API_IMAGE_TAG` | `laxzal/tckdb-api` | `tckdb-api`, `init`, `worker` |
+| `TCKDB_FRONTEND_IMAGE_TAG` | `laxzal/tckdb-frontend` | `frontend` |
+| `TCKDB_MCP_IMAGE_TAG` | `laxzal/tckdb-mcp` | `tckdb-mcp` |
+
+Each falls back to `TCKDB_IMAGE_TAG`, and that to the release in the compose
+file. `tckdb-api`, `init` and `worker` share one variable so the migrations
+`init` runs always belong to the API that starts. A `sha-` tag for one image
+needs only a commit that built that image. Keep the tags in the env file.
+Passed only on the command line, they revert to the compose default on the
+next `up`.
 
 To roll back, point the symlink back and run the `up -d --wait` command from
-the old directory, or set the previous tag. If the upgrade ran a migration, restore the database backup
-as well.
+the old directory, or set the previous tags. If the upgrade ran a migration,
+restore the database backup as well.
 
 ## Back up
 
