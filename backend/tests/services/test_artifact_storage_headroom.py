@@ -68,13 +68,18 @@ def test_an_unconfigured_store_is_asked_nothing(monkeypatch) -> None:
     every deployment that is not SeaweedFS.
     """
 
-    def _no_network(*_a, **_kw):
-        raise AssertionError("a probe went to the network with no store configured")
+    # Recorded rather than raised: the probe swallows every exception, so an
+    # assertion error inside it would let a regression pass unseen.
+    network: list[str] = []
 
-    monkeypatch.setattr(urllib.request, "urlopen", _no_network)
-    monkeypatch.setattr(seaweedfs, "report_capacity", _no_network)
+    def _record(*_a, **_kw):
+        network.append("request")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _record)
+    monkeypatch.setattr(seaweedfs, "report_capacity", _record)
     assert _headroom() is None
     assert _headroom(seaweedfs_master_url="") is None
+    assert network == []
 
 
 def test_the_report_carries_only_what_seaweedfs_can_say(monkeypatch) -> None:

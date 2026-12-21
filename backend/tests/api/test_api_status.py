@@ -793,13 +793,14 @@ def test_a_refusal_is_answered_by_seaweedfs_alone(
         artifact_storage_seaweedfs, "report_capacity", lambda **_kw: _room(2 * 1024**3)
     )
 
-    def _no_http(*_a, **_kw):
-        raise AssertionError("an HTTP request left the process")
-
-    monkeypatch.setattr(urllib.request, "urlopen", _no_http)
+    requests: list[str] = []
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda *_a, **_kw: requests.append("http")
+    )
 
     block = client.get("/api/v1/status").json()["components"]["artifact_storage"]
     assert block["storage_full"] is False
+    assert requests == [], "a request left the process to settle a refusal"
 
 
 def test_a_healthy_poll_asks_nothing_and_records_nothing(
