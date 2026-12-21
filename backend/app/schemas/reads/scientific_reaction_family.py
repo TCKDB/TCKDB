@@ -13,8 +13,8 @@ What it does not know
   reactant is not found, so a correctly declared family can read ``not_derived``.
 * Only the families in ``checked_families`` are applied. A declared family outside that list reads ``not_checked``,
   which says nothing about whether it fits.
-* A family whose search was cut short by a count bound and found nothing is under ``inconclusive_families`` and is
-  never read as a non-match.
+* A family whose check could not be completed (a count bound was reached, or the recipe would change a benzene bond)
+  and found nothing is under ``inconclusive_families`` and is never read as a non-match.
 """
 
 from __future__ import annotations
@@ -118,7 +118,7 @@ class ReactionFamilyDisplay(BaseModel):
     reason: ReactionFamilyAbsence | None = None
     #: How many families the derivation applied; set with ``no_family_fits``.
     checked_family_count: int | None = None
-    #: Families whose search was cut short and found nothing: not ruled out. Set with ``no_family_fits``.
+    #: Families whose check could not be completed and found nothing: not ruled out. Set with ``no_family_fits``.
     inconclusive_families: list[FamilyName] = Field(default_factory=list)
     stored_copy: StoredCopyState | None = None
 

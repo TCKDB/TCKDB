@@ -9,6 +9,9 @@ A candidate is dropped when a forbidden group of the family applies to a reactan
 RMG drops it: a forbidden group applies to a molecule only when its labels are exactly the labels the molecule's atoms
 carry from the template.
 
+A family and direction whose recipe could not give the other side (its number of molecules or of unpaired electrons)
+is skipped before any matching.
+
 Every enumeration is bounded by a count; a family cut short by a bound and with no match is reported as inconclusive,
 never as a non-match.
 """
