@@ -80,8 +80,8 @@ A reaction of a family that is not implemented can still fit an implemented fami
 that family too (an ene reaction that is also a hydrogen shift, a chlorine abstraction whose products also arise by
 moving the hydrogen). The implemented family is listed; the family RMG files the reaction under is not checked, so it
 is not listed. Addition to carbon monoxide or monosulfide is not listed under `R_Addition_MultipleBond`, whichever
-drawing of the monoxide or monosulfide is stored: the template does not take the charge-separated atoms, and the
-product the template would build is charge-separated where the acyl or thioacyl product is not.
+drawing of the monoxide or monosulfide is stored: the template matches it, but the product it builds is
+charge-separated where the acyl or thioacyl product is not.
 
 A product that cannot be built as a molecule is not checked against the family's forbidden groups; the family is
 listed in `inconclusive_families` (`enumeration_limit`), not ruled out.

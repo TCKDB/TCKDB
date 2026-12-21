@@ -102,10 +102,13 @@ def atom_environments(
 
 #: Carbon monoxide and monosulfide are one species whether drawn ``[C]=O`` or ``[C-]#[O+]`` (the identity key does
 #: not tell them apart), but RMG's templates type only the charge-separated drawing, so that is the one derived on.
+#: Only the singlet is swapped: a stated triplet is read as drawn.
 _CHARGE_SEPARATED = {"[C]=O": "[C-]#[O+]", "[C]=S": "[C-]#[S+]"}
 
 
-def _charge_separated_monoxide(drawn: Chem.Mol) -> Chem.Mol:
+def _charge_separated_monoxide(drawn: Chem.Mol, multiplicity: int) -> Chem.Mol:
+    if multiplicity != 1:
+        return drawn
     replacement = _CHARGE_SEPARATED.get(Chem.MolToSmiles(drawn))
     return Chem.MolFromSmiles(replacement) if replacement else drawn
 
@@ -117,7 +120,7 @@ def prepare_structure(smiles: str, charge: int, multiplicity: int) -> Structure:
             drawn = drawn_identity_mol_from_smiles(smiles)
     except ValueError as error:  # CodedValidationError is a ValueError
         raise StructureUnreadable("smiles_not_readable") from error
-    drawn = _charge_separated_monoxide(drawn)
+    drawn = _charge_separated_monoxide(drawn, multiplicity)
     mol = Chem.AddHs(drawn)
     Chem.SanitizeMol(mol)
     if sum(a.GetFormalCharge() for a in mol.GetAtoms()) != charge:

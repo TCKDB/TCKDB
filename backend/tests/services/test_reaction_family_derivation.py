@@ -388,6 +388,14 @@ def test_addition_to_carbon_monoxide_or_monosulfide_is_not_listed_whichever_way_
     assert "R_Addition_MultipleBond" not in families(result)
 
 
+@pytest.mark.parametrize("drawing", ["[C]=O", "[C]=S"])
+def test_a_triplet_monoxide_is_read_as_drawn(drawing) -> None:
+    from app.chemistry.reaction_families.structures import prepare_structure
+
+    structure = prepare_structure(drawing, 0, 3)
+    assert sum(structure.radicals) == 2
+
+
 def test_fragment_key_does_not_tell_charge_resonance_drawings_of_one_species_apart() -> None:
     assert _key_of("N#[N+][O-]", 1) == _key_of("[N-]=[N+]=O", 1)
 
