@@ -16,7 +16,8 @@ WHAT IS IN SCOPE, AND WHY IT IS DRAWN THIS NARROWLY
     Python that runs on a *contributor's* machine
     (``clients/python/src/tckdb_client`` and the MCP integration
     ``integrations/mcp/src/tckdb_mcp``); and ``frontend/scripts`` runs in
-    CI or on the deployment host.
+    CI or on the deployment host. The operator script ``tckdb`` at the
+    repository root is a target too; a single file is a valid target.
 
     ``tckdb_mcp`` has no violations: it is here for coverage, so the
     next string written into it is checked by the pull request that
@@ -131,6 +132,10 @@ FRONTEND_SCRIPTS_TARGET = "../frontend/scripts"
 #: Operator scripts run on the server; their messages are runtime text.
 DEPLOY_SCRIPTS_TARGET = "../deploy/scripts"
 
+#: The operator front door at the repository root: a bash script with no suffix,
+#: so a directory walk would never find it. Its messages are runtime text.
+FRONT_DOOR_TARGET = "../tckdb"
+
 #: Checked by default, as paths relative to ``BACKEND_ROOT``.
 #:
 #: ``app`` because it is the deployed code. ``scripts`` because several of
@@ -166,6 +171,7 @@ DEFAULT_TARGETS = (
     MCP_INTEGRATION_TARGET,
     FRONTEND_SCRIPTS_TARGET,
     DEPLOY_SCRIPTS_TARGET,
+    FRONT_DOOR_TARGET,
 )
 
 
@@ -553,9 +559,18 @@ def check_shell_source(source: str, path: Path) -> list[Finding]:
     return findings
 
 
+def _is_shell_script(path: Path, source: str) -> bool:
+    """A ``*.sh`` file, or a file whose first line is a bash/sh shebang."""
+    if path.suffix == ".sh":
+        return True
+    first = source.split("\n", 1)[0]
+    words = first[2:].split() if first.startswith("#!") else []
+    return bool(words) and words[-1].rsplit("/", 1)[-1] in ("bash", "sh")
+
+
 def check_file(path: Path) -> list[Finding]:
     source = path.read_text(encoding="utf-8")
-    if path.suffix == ".sh":
+    if _is_shell_script(path, source):
         return check_shell_source(source, path)
     return check_source(source, path)
 
