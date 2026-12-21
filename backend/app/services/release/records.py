@@ -261,6 +261,9 @@ RECORD_CHILD_EXCLUSIONS: dict[tuple[str, str], str] = {
     ("transition_state_entry", "kinetics_determination"): (
         "identity shared by kinetics records, and embedded under each of them"
     ),
+    ("transition_state_entry", "reaction_entry_derived_family"): (
+        "derived from the reaction entry's structures and maps, and recomputed; not content of the saddle point"
+    ),
     ("transport", "network_solve_transport"): (
         "owned by its network_solve parent, and shipped under network_solve; it cites the transport record by ref"
     ),
