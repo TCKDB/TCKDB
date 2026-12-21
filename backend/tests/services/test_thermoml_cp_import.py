@@ -84,7 +84,7 @@ def _fluoroethane_article_with_nonce(nonce: str) -> ArticleBytes:
     declaration so the content -- and its SHA-256 -- is unique to one test
     run. Used only where a test needs a content-addressed object-store key
     nobody else (this file's own other tests, or a concurrent pytest run
-    against the same shared local MinIO) could plausibly also write, so a
+    against the same shared local object store) could plausibly also write, so a
     "does this key exist" check is not a false-positive risk.
     """
     xml = (FIXTURES / "cp_gas_single_component.xml").read_text(encoding="utf-8")
@@ -269,7 +269,7 @@ class TestDryRunVsCommit:
 
     def test_dry_run_does_not_write_to_object_store(self, db_session, curator):
         """A dry run (``commit=False``) must never upload the article bytes
-        to S3/MinIO -- only ``commit=True`` may. ``_raw_uri_for`` computes
+        to S3 -- only ``commit=True`` may. ``_raw_uri_for`` computes
         the would-be content-addressed key locally instead.
 
         Mutation: in ``_raw_uri_for``, make the ``if not commit:`` guard
@@ -294,7 +294,7 @@ class TestDryRunVsCommit:
         try:
             _get_s3_client().head_bucket(Bucket=S3_BUCKET)
         except Exception as exc:  # any failure at all means "no store"
-            pytest.fail(f"object store unreachable; this test needs MinIO: {exc!r}")
+            pytest.fail(f"object store unreachable; this test needs an object store: {exc!r}")
 
         article = _fluoroethane_article_with_nonce(uuid.uuid4().hex)
         sha256 = article.xml_sha256
@@ -329,7 +329,7 @@ class TestDryRunVsCommit:
         finally:
             # Defensive: only fires if the guard regressed and the object
             # was actually written, so a red run of this test doesn't
-            # litter the shared local MinIO for the next one. This is a
+            # litter the shared local object store for the next one. This is a
             # deliberate exception to ``delete_artifact_object``'s "only
             # ``hold_artifact_object`` may call this" contract: the key is
             # nonce-unique, no row references it, and the transaction has

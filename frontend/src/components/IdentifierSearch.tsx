@@ -20,7 +20,7 @@ import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { useAnnounce } from "../hooks/useAnnounce"
 import { SpeciesFace } from "./Formula"
 import { ReactionEquation } from "./ReactionEquation"
-import { ReactionFamilyValue } from "./ReactionFamilyValue"
+import { ReactionFamilyDisplay } from "./ReactionFamilyDisplay"
 import { versionWords } from "../domain/recordWords"
 import { arrowGlyph, WRITTEN_OPPOSITE_NOTE } from "../domain/reactionEquation"
 import { SectionErrorBoundary } from "./SectionErrorBoundary"
@@ -634,9 +634,9 @@ function ReactionResultsSection({ result }: { result: ReactionResultState }) {
 /**
  * One reaction row. Reuses `ReactionEquation` (not a fork) with
  * `linkParticipants={false}`, the exact opt-out `ReactionBrowseRow`
- * already uses for the identical reason: the row itself is wrapped in ONE
+ * already uses for the identical reason: the equation is wrapped in ONE
  * `<Link>` to `/reaction-entries/:ref`, and per-participant links would
- * nest `<a>` inside `<a>`.
+ * nest `<a>` inside `<a>`. The version and family line sits beside the link, not in it.
  *
  * `entryOrientation === "opposite"` renders the same note `ReactionBrowseRow.tsx` shows on `/reactions` for an
  * entry written the other way round from the query.
@@ -651,12 +651,19 @@ function ReactionMatchRow({ match }: { match: ReactionParticipationMatch }) {
                     linkParticipants={false}
                 />
             </span>
-            {" "}
-            <span className="search-result-context">
-                {match.depositPosition !== null && <>{versionWords(match.depositPosition)} · </>}
-                <ReactionFamilyValue family={match.family} depositorSupplied={match.depositorSupplied} prefix="Family" absent="family not recorded" />
-            </span>
         </Link>
+        {/* Outside the link: the family can carry a button that explains it, and a button does not belong inside an anchor. */}
+        <span className="search-result-context">
+            {match.depositPosition !== null && <>{versionWords(match.depositPosition)} · </>}
+            <ReactionFamilyDisplay
+                display={match.familyDisplay}
+                family={match.family}
+                familyDisplayName={match.familyDisplayName}
+                depositorSupplied={match.depositorSupplied}
+                prefix="Family"
+                absent="family not recorded"
+            />
+        </span>
         {match.entryOrientation === "opposite" && (
             <span className="search-result-evidence">{WRITTEN_OPPOSITE_NOTE}</span>
         )}

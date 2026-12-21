@@ -3,7 +3,7 @@
  *
  * Binary units, not decimal: the number being rendered is an object-store
  * refusal's `attempted_bytes`, and every tool an operator would compare it
- * against -- `du`, `df -h`, MinIO's own console -- reports powers of 1024.
+ * against -- `du`, `df -h` -- reports powers of 1024.
  * Rendering 1048576 as "1.0 MB" when `du` calls it "1.0M" invites an
  * operator to conclude the two disagree.
  */

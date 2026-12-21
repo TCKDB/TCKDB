@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import threading
 import time
+import urllib.request
 
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
@@ -31,13 +32,11 @@ from app.api.routes import health
 from app.db.models.artifact_storage_capacity import ArtifactStorageCapacityEvent
 from app.services import (
     artifact_storage,
-    artifact_storage_admin,
-    artifact_storage_headroom,
     artifact_storage_seaweedfs,
 )
 from app.services import artifact_storage_capacity as capacity
 
-PROBE_ENDPOINT = "http://minio.test:9000"
+PROBE_ENDPOINT = "http://store.test:9000"
 PROBE_BUCKET = "tckdb-artifacts-test"
 
 
@@ -107,8 +106,8 @@ def storage_probe(monkeypatch):
 def healthy_storage(storage_probe) -> None:
     """Default the storage component to healthy.
 
-    Tests about *other* components must not depend on whether a MinIO
-    happens to be running on the machine executing them.
+    Tests about *other* components must not depend on whether an object
+    store happens to be running on the machine executing them.
     """
     storage_probe(None)
 
@@ -471,32 +470,31 @@ def capacity_db(db_engine, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_capacity_probe_by_default(monkeypatch):
-    """No test reaches a real MinIO admin API unless it says to.
+    """No test reaches a real capacity probe unless it says to.
 
-    Default is "no opinion" from **both** admin probes, which is what a
-    non-MinIO store answers: it leaves a recorded refusal untouched and
-    leaves the headroom report with no arms, so no warning is raised.
-
-    The quota cache is cleared around every test. It is module-level and
-    keyed by ``(endpoint, bucket)``, both of which are constant across this
-    file -- so without this, the first test to set a quota would set it for
-    every test scheduled after it, and ``pytest-randomly`` would make that
-    a different set every run.
+    Default is "no opinion", which is what a store with no
+    ``S3_SEAWEEDFS_MASTER_URL`` answers: it leaves a recorded refusal
+    untouched and leaves the headroom report with no arms, so no warning is
+    raised. CI sets the variable for the live tests, and a real store's room
+    would answer refusals recorded here.
     """
-    artifact_storage_headroom.clear_quota_cache()
-    monkeypatch.setattr(
-        artifact_storage_admin, "report_free_bytes", lambda **_kwargs: None
-    )
-    monkeypatch.setattr(
-        artifact_storage_admin, "report_bucket_quota_bytes", lambda **_kwargs: None
-    )
-    # Nor a real SeaweedFS: CI sets S3_SEAWEEDFS_MASTER_URL for the live
-    # tests, and a real store's room would answer refusals recorded here.
     monkeypatch.setattr(
         artifact_storage_seaweedfs, "report_capacity", lambda **_kwargs: None
     )
     yield
-    artifact_storage_headroom.clear_quota_cache()
+
+
+def _room(room_bytes: int) -> artifact_storage_seaweedfs.SeaweedCapacity:
+    """What a SeaweedFS with *room_bytes* of room on disk and in slots reports."""
+    return artifact_storage_seaweedfs.SeaweedCapacity(
+        disk_free_bytes=room_bytes,
+        disk_room_bytes=room_bytes,
+        below_min_free=False,
+        slot_room_bytes=room_bytes,
+        volume_size_limit_bytes=64 * 1024 * 1024,
+        free_slots=1,
+        max_slots=3,
+    )
 
 
 def _observe_a_full_store(factory, attempted_bytes: int = 4_194_304) -> None:
@@ -507,11 +505,11 @@ def _observe_a_full_store(factory, attempted_bytes: int = 4_194_304) -> None:
     does not produce.
     """
     capacity.record_refusal(
-        s3_code="XMinioStorageFull",
+        s3_code="InsufficientStorage",
         attempted_bytes=attempted_bytes,
         detail=(
             "Artifact storage write failed for sha=deadbeef: "
-            "Storage backend has reached its minimum free drive threshold."
+            "the store has no room for the object."
         ),
         session_factory=factory,
     )
@@ -520,13 +518,12 @@ def _observe_a_full_store(factory, attempted_bytes: int = 4_194_304) -> None:
 def test_the_read_only_probe_cannot_see_a_full_store(client, storage_probe) -> None:
     """The negative finding, pinned so nobody re-derives it the hard way.
 
-    With MinIO ``RELEASE.2025-09-07T16-13-09Z`` on a volume
-    filled to its free-space threshold: ``head_bucket`` returns 200, every
-    read succeeds, and even a 1-byte write succeeds on the same store that
-    refuses a 4 MiB one. So the probe ``/status`` performs is *incapable*
-    of distinguishing a full store from a healthy one, and this asserts
-    that plainly: with nothing but the probe to go on, a store that refuses
-    every real upload reads healthy.
+    ``head_bucket`` returns 200 on a full store, every read succeeds, and a
+    nearly full store still accepts a 1-byte write that it would refuse at
+    4 MiB. So the probe ``/status`` performs is *incapable* of
+    distinguishing a full store from a healthy one, and this asserts that
+    plainly: with nothing but the probe to go on, a store that refuses every
+    real upload reads healthy.
 
     That is what makes the observation below necessary. It is not a
     redundant second signal — it is the only signal there is.
@@ -562,7 +559,7 @@ def test_a_full_store_degrades_status_and_says_what_to_do(
     # must not be confused with one.
     assert block["reachable"] is True
     assert "want of room" in block["reason"], block["reason"]
-    assert "XMinioStorageFull" in block["reason"], block["reason"]
+    assert "InsufficientStorage" in block["reason"], block["reason"]
     # Sized, so an operator can tell "nearly full" from "nothing fits".
     assert "4,194,304-byte" in block["reason"], block["reason"]
     # The other components are untouched -- which is exactly why nothing
@@ -641,12 +638,11 @@ def test_the_probe_deadline_is_short_enough_to_poll(client) -> None:
     # The capacity probe runs inline, *after* the bucket probe, so the two
     # budgets add. Asserted together because either one alone looks fine and
     # the sum is what an operator's poll actually waits for.
-    assert artifact_storage_admin._TIMEOUT_SECONDS <= 2.0
     # The SeaweedFS probe asks two servers, each on this budget.
     assert artifact_storage_seaweedfs._TIMEOUT_SECONDS <= 2.0
     assert (
         health._STORAGE_PROBE_DEADLINE_SECONDS
-        + artifact_storage_admin._TIMEOUT_SECONDS
+        + artifact_storage_seaweedfs._TIMEOUT_SECONDS
     ) <= 6.0
 
 
@@ -682,7 +678,7 @@ def test_status_reads_a_refusal_no_code_in_this_process_ever_saw(
                 ArtifactStorageCapacityEvent(
                     observation=capacity.ArtifactStorageCapacityObservation.refused,
                     observed_bytes=4_194_304,
-                    s3_code="XMinioStorageFull",
+                    s3_code="InsufficientStorage",
                     detail="written by nothing in this process",
                 )
             )
@@ -758,17 +754,16 @@ def test_a_capacity_report_of_enough_free_space_clears_it_on_status(
     """Recovery noticed by ``/status`` itself, not by the next depositor.
 
     The write path alone only learns the store recovered when someone
-    happens to upload something large enough, which could be days. MinIO's
-    admin API reports free space with the credentials this process already
-    holds, so ``/status`` asks — but only while a refusal is outstanding.
+    happens to upload something large enough, which could be days. A
+    configured SeaweedFS reports its room, so ``/status`` asks, but only
+    while a refusal is outstanding.
     """
     storage_probe(None)
     _observe_a_full_store(capacity_db, attempted_bytes=4_194_304)
 
-    # Still tight: measured, ``availspace`` was 4,030,464 at the instant a
-    # 4,194,304-byte write was refused. Not enough is not enough.
+    # Still tight: just below the refused size. Not enough is not enough.
     monkeypatch.setattr(
-        artifact_storage_admin, "report_free_bytes", lambda **_kwargs: 4_030_464
+        artifact_storage_seaweedfs, "report_capacity", lambda **_kw: _room(4_030_464)
     )
     block = client.get("/api/v1/status").json()["components"]["artifact_storage"]
     assert block["storage_full"] is True, (
@@ -777,24 +772,41 @@ def test_a_capacity_report_of_enough_free_space_clears_it_on_status(
 
     # An operator added a disk.
     monkeypatch.setattr(
-        artifact_storage_admin, "report_free_bytes", lambda **_kwargs: 2 * 1024**3
+        artifact_storage_seaweedfs, "report_capacity", lambda **_kw: _room(2 * 1024**3)
     )
     block = client.get("/api/v1/status").json()["components"]["artifact_storage"]
     assert block["storage_full"] is False
     assert block["healthy"] is True
 
 
-def test_a_healthy_poll_asks_once_and_records_nothing(
+def test_a_refusal_is_answered_by_seaweedfs_alone(
     client, storage_probe, capacity_db, monkeypatch
 ) -> None:
-    """A healthy poll writes no row, and asks the store at most one question.
+    """No request goes to the S3 endpoint to settle a refusal.
 
-    The free-space probe runs on every poll: with the "approaching full"
-    warning it is the only way to see a store filling up **before** a
-    depositor is refused -- one call, not two, and the cheap half of the
-    report (the ledger sum) is a local database aggregate.
+    The only capacity opinion is the SeaweedFS master's; the S3 endpoint
+    has none to give, so asking it would be a round trip spent on nothing.
+    """
+    storage_probe(None)
+    _observe_a_full_store(capacity_db)
+    monkeypatch.setattr(
+        artifact_storage_seaweedfs, "report_capacity", lambda **_kw: _room(2 * 1024**3)
+    )
 
-    What is load-bearing here is asserted rather than implied:
+    requests: list[str] = []
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda *_a, **_kw: requests.append("http")
+    )
+
+    block = client.get("/api/v1/status").json()["components"]["artifact_storage"]
+    assert block["storage_full"] is False
+    assert requests == [], "a request left the process to settle a refusal"
+
+
+def test_a_healthy_poll_asks_nothing_and_records_nothing(
+    client, storage_probe, capacity_db, monkeypatch
+) -> None:
+    """A healthy poll writes no row and never enters the refusal-clearing path.
 
     * **No row is written.** "A row per poll would turn the log into a
       metric series" -- the capacity log records incidents, and a warning
@@ -802,20 +814,9 @@ def test_a_healthy_poll_asks_once_and_records_nothing(
     * **The refusal-clearing path is not entered.** ``note_capacity_report``
       is what could *clear* a recorded refusal, and a healthy poll has no
       business calling it.
-    * **The probe is not called twice.** One admin round trip per poll is
-      the budget; two would double the worst case on the ``/status``
-      thread, which is the one request that has to answer while things are
-      broken.
     """
     storage_probe(None)
-    calls: list[dict] = []
     reports: list[dict] = []
-
-    def _record(**kwargs):
-        calls.append(kwargs)
-        return 2 * 1024**3
-
-    monkeypatch.setattr(artifact_storage_admin, "report_free_bytes", _record)
     monkeypatch.setattr(
         capacity, "note_capacity_report", lambda **kw: reports.append(kw)
     )
@@ -825,9 +826,6 @@ def test_a_healthy_poll_asks_once_and_records_nothing(
     body = client.get("/api/v1/status").json()
 
     assert body["components"]["artifact_storage"]["healthy"] is True
-    assert len(calls) == 1, (
-        f"a healthy poll made {len(calls)} admin round trips; the budget is one"
-    )
     assert reports == [], "a healthy poll wrote a capacity report"
     with capacity_db() as session:
         assert session.query(ArtifactStorageCapacityEvent).count() == before, (
@@ -837,20 +835,17 @@ def test_a_healthy_poll_asks_once_and_records_nothing(
 
 
 def test_a_store_with_no_capacity_opinion_leaves_the_refusal_standing(
-    client, storage_probe, capacity_db, monkeypatch
+    client, storage_probe, capacity_db
 ) -> None:
-    """A non-MinIO store answers nothing, and nothing is not "there is room".
+    """A store that answers nothing, and nothing is not "there is room".
 
-    ``report_free_bytes`` returns ``None`` for AWS S3, a 403, a 404, a
-    timeout, or an unfamiliar body. Every one of those must leave the
-    write path's own evidence exactly as it was — a probe that could clear
-    a refusal by failing would be worse than no probe.
+    ``report_capacity`` returns ``None`` for a store with no master URL, a
+    403, a 404, a timeout, or an unfamiliar body. Every one of those must
+    leave the write path's own evidence exactly as it was: a probe that
+    could clear a refusal by failing would be worse than no probe.
     """
     storage_probe(None)
     _observe_a_full_store(capacity_db)
-    monkeypatch.setattr(
-        artifact_storage_admin, "report_free_bytes", lambda **_kwargs: None
-    )
 
     block = client.get("/api/v1/status").json()["components"]["artifact_storage"]
     assert block["storage_full"] is True
@@ -860,15 +855,14 @@ def test_a_store_with_no_capacity_opinion_leaves_the_refusal_standing(
 def test_a_capacity_report_cannot_clear_a_bucket_quota_refusal_on_status(
     client, storage_probe, capacity_db, monkeypatch
 ) -> None:
-    """Measured: 418 MiB free while a 2 MiB write was refused for quota.
+    """A quota refusal is invisible to a free-space number.
 
-    A quota refusal is invisible to a free-space number, so ``/status``
-    must not consult one to clear it — and must not even ask, since the
-    answer could not be used.
+    ``/status`` must not consult one to clear it, and must not even ask,
+    since the answer could not be used.
     """
     storage_probe(None)
     capacity.record_refusal(
-        s3_code="XMinioAdminBucketQuotaExceeded",
+        s3_code="QuotaExceeded",
         attempted_bytes=2_097_152,
         detail="Bucket quota exceeded",
         session_factory=capacity_db,
@@ -877,9 +871,9 @@ def test_a_capacity_report_cannot_clear_a_bucket_quota_refusal_on_status(
 
     def _record(**kwargs):
         calls.append(kwargs)
-        return 437_858_304
+        return _room(437_858_304)
 
-    monkeypatch.setattr(artifact_storage_admin, "report_free_bytes", _record)
+    monkeypatch.setattr(artifact_storage_seaweedfs, "report_capacity", _record)
 
     block = client.get("/api/v1/status").json()["components"]["artifact_storage"]
     assert block["storage_full"] is True, (
@@ -912,12 +906,7 @@ def _artifact_warnings(body: dict) -> list[dict]:
 def test_ample_headroom_raises_no_warning(client, storage_probe, monkeypatch) -> None:
     """The common case, and the one a noisy implementation would ruin."""
     storage_probe(None)
-    monkeypatch.setattr(
-        artifact_storage_admin, "report_free_bytes", lambda **_k: 50 * 1024**3
-    )
-    monkeypatch.setattr(
-        artifact_storage_admin, "report_bucket_quota_bytes", lambda **_k: 200 * 1024**3
-    )
+    _seaweed_reports(monkeypatch, _room(50 * 1024**3))
 
     body = client.get("/api/v1/status").json()
     assert body["warnings"] == []
@@ -938,9 +927,7 @@ def test_headroom_below_the_artifact_ceiling_warns_without_degrading(
     stays empty, and the notice lands in ``warnings``.
     """
     storage_probe(None)
-    monkeypatch.setattr(
-        artifact_storage_admin, "report_free_bytes", lambda **_k: CEILING // 2
-    )
+    _seaweed_reports(monkeypatch, _room(CEILING // 2))
 
     body = client.get("/api/v1/status").json()
 
@@ -964,6 +951,26 @@ def test_headroom_below_the_artifact_ceiling_warns_without_degrading(
     assert "%" not in warning["summary"]
 
 
+def test_the_warning_carries_only_what_seaweedfs_can_say(
+    client, storage_probe, monkeypatch
+) -> None:
+    storage_probe(None)
+    _seaweed_reports(monkeypatch, _room(CEILING // 2))
+
+    warning = _artifact_warnings(client.get("/api/v1/status").json())[0]
+    assert set(warning) == {
+        "component",
+        "code",
+        "summary",
+        "headroom_bytes",
+        "max_artifact_bytes",
+        "source",
+        "measured_at",
+        "free_bytes",
+        "volume_slot_bytes",
+    }
+
+
 def test_a_warning_is_quiet_where_a_refusal_is_loud(
     client, storage_probe, capacity_db, monkeypatch
 ) -> None:
@@ -978,12 +985,10 @@ def test_a_warning_is_quiet_where_a_refusal_is_loud(
     storage_probe(None)
     # Below the 4 MiB refusal recorded further down, deliberately: a
     # free-space number at or above the refused size *answers* the refusal
-    # (that is what ``report_free_bytes`` is for), and the store would go
+    # (that is what the capacity report is for), and the store would go
     # green again mid-test. Being genuinely short of room is the state this
     # test is about.
-    monkeypatch.setattr(
-        artifact_storage_admin, "report_free_bytes", lambda **_k: 1_000_000
-    )
+    _seaweed_reports(monkeypatch, _room(1_000_000))
 
     warned = client.get("/api/v1/status").json()
     assert warned["degraded"] == []
@@ -1005,58 +1010,18 @@ def test_a_warning_is_quiet_where_a_refusal_is_loud(
     )
 
 
-def test_a_quota_that_is_nearly_used_up_warns_and_names_the_quota(
-    client, storage_probe, monkeypatch
-) -> None:
-    """The arm free space cannot see.
-
-    Measured: 418 MiB of free disk while a 2 MiB write was refused for
-    quota. An operator handed only "free space" here would go looking at
-    the disk. So the warning names its source, and the remedy in the
-    summary is "raise the quota", not "free disk".
-    """
-    storage_probe(None)
-    monkeypatch.setattr(
-        artifact_storage_admin, "report_free_bytes", lambda **_k: 400 * 1024**2
-    )
-    monkeypatch.setattr(
-        artifact_storage_admin,
-        "report_bucket_quota_bytes",
-        lambda **_k: 20 * 1024**2,
-    )
-
-    body = client.get("/api/v1/status").json()
-    warning = _artifact_warnings(body)[0]
-
-    assert body["degraded"] == []
-    assert warning["source"] == "bucket_quota"
-    assert warning["quota_bytes"] == 20 * 1024**2
-    assert warning["ledger_bytes"] is not None
-    assert warning["quota_age_seconds"] == 0.0, (
-        "a freshly fetched quota must report zero age, not None"
-    )
-    assert "quota" in warning["summary"]
-
-
-def test_an_unreachable_quota_api_is_no_opinion_and_no_warning(
+def test_a_store_that_will_not_answer_is_no_opinion_and_no_warning(
     client, storage_probe, monkeypatch
 ) -> None:
     """A store that will not answer is not a store that is full.
 
-    AWS S3, a proxy that does not route the admin API, a credential
-    without ``admin:GetBucketQuota``, a timeout. Every one of them returns
-    ``None``, and ``None`` must never become a warning -- a monitor that
-    cries wolf whenever it cannot see is a monitor that gets turned off.
+    No master URL, a proxy that does not route the status pages, a timeout.
+    Every one of them returns ``None``, and ``None`` must never become a
+    warning -- a monitor that cries wolf whenever it cannot see is a monitor
+    that gets turned off.
     """
     storage_probe(None)
-
-    def _unreachable(**_kwargs):
-        return None
-
-    monkeypatch.setattr(
-        artifact_storage_admin, "report_bucket_quota_bytes", _unreachable
-    )
-    monkeypatch.setattr(artifact_storage_admin, "report_free_bytes", _unreachable)
+    _seaweed_reports(monkeypatch, None)
 
     body = client.get("/api/v1/status").json()
     assert body["warnings"] == []
@@ -1065,53 +1030,18 @@ def test_an_unreachable_quota_api_is_no_opinion_and_no_warning(
     assert body["components"]["artifact_storage"]["healthy"] is True
 
 
-def test_no_quota_configured_leaves_the_free_space_arm_to_answer(
-    client, storage_probe, monkeypatch
-) -> None:
-    """The default deployment: MinIO with no bucket quota set.
-
-    ``quota: 0`` means "not configured", so that arm has no opinion --
-    which must not silence the other one, or the feature would do nothing
-    on the deployment it was written for.
-    """
-    storage_probe(None)
-    monkeypatch.setattr(
-        artifact_storage_admin, "report_bucket_quota_bytes", lambda **_k: None
-    )
-    monkeypatch.setattr(
-        artifact_storage_admin, "report_free_bytes", lambda **_k: 1024
-    )
-
-    body = client.get("/api/v1/status").json()
-    warning = _artifact_warnings(body)[0]
-    assert warning["source"] == "free_space"
-    assert warning["quota_bytes"] is None
-    assert warning["quota_age_seconds"] is None
-    assert body["degraded"] == []
-
-
 def test_an_unreachable_store_is_not_also_told_it_is_getting_full(
     client, storage_probe, monkeypatch
 ) -> None:
     """One fault, one message.
 
-    The probe would cost up to two admin round trips against an endpoint
-    that has already failed to answer -- added to the one poll that most
-    needs to answer quickly -- and "you are running out of room" is not
-    what an operator staring at an unreachable object store needs to read.
+    The probe would cost up to two round trips against an endpoint that has
+    already failed to answer -- added to the one poll that most needs to
+    answer quickly -- and "you are running out of room" is not what an
+    operator staring at an unreachable object store needs to read.
     """
     storage_probe(EndpointConnectionError(endpoint_url=PROBE_ENDPOINT))
-    asked: list[str] = []
-    monkeypatch.setattr(
-        artifact_storage_admin,
-        "report_free_bytes",
-        lambda **_k: asked.append("free") or 1,
-    )
-    monkeypatch.setattr(
-        artifact_storage_admin,
-        "report_bucket_quota_bytes",
-        lambda **_k: asked.append("quota") or 1,
-    )
+    asked = _seaweed_reports(monkeypatch, _room(1))
 
     body = client.get("/api/v1/status").json()
     assert body["degraded"] == ["artifact_storage"]
@@ -1222,10 +1152,10 @@ def test_seaweedfs_with_room_raises_no_warning(
     [
         ("http://127.0.0.1:9000", "http://127.0.0.1:9000"),
         ("https://s3.example.com", "https://s3.example.com"),
-        ("http://minio:9000/some/path?x=1", "http://minio:9000"),
+        ("http://store:9000/some/path?x=1", "http://store:9000"),
         # /status is public. A credential pasted into the endpoint URL must
         # not ride out on it.
-        ("http://key:secret@minio:9000", "http://minio:9000"),
+        ("http://key:secret@store:9000", "http://store:9000"),
         ("", "(unset)"),
         ("not a url", "(unparseable)"),
     ],

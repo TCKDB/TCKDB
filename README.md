@@ -73,7 +73,7 @@ reverse proxy or a tunnel in front of port 8010; the
 Caddy, Cloudflare Tunnel and Tailscale.
 
 Raw output files go to an S3-compatible store. The Compose file runs
-SeaweedFS; to use AWS S3, Google Cloud Storage, MinIO or another S3 service
+SeaweedFS; to use AWS S3, Google Cloud Storage or another S3 service
 instead, set `S3_ENDPOINT_URL` and the keys in `.env.selfhosted`.
 
 ## Query it

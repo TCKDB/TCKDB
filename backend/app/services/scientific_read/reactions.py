@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.error_contract import CodedValueError
+from app.chemistry.reaction_family_display import reaction_family_display_name
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
     CalculationType,
@@ -36,6 +38,7 @@ from app.schemas.reads.scientific_common import (
     RecordReviewBadge,
     browse_order,
 )
+from app.schemas.reads.scientific_reaction_family import FamilyFilterReport, FamilyMatch
 from app.schemas.reads.scientific_reactions import (
     ReactionAvailability,
     ReactionMatchMode,
@@ -47,6 +50,11 @@ from app.schemas.reads.scientific_reactions import (
     ScientificReactionSearchResponse,
 )
 from app.services.reaction_family_derivation import derive_for_entries
+from app.services.reaction_family_storage import (
+    FamilyFilterClassification,
+    classify_for_family_filter,
+    family_displays,
+)
 from app.services.reaction_orientation import entry_readings, named_entry_orientation, same_species_orientation
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
@@ -280,19 +288,19 @@ def search_reactions(
     entries = [e for e in entries if chem_reactions[e.reaction_id].merged_into_chem_reaction_id is None]
 
     # Filter by family if requested.
+    family_filter: _FamilyFilter | None = None
     if request.family is not None:
         family = session.scalar(
             select(ReactionFamily).where(ReactionFamily.name == request.family)
         )
         if family is None:
             return _empty_response(request, includes, offset, limit)
-        entries = [
-            e
-            for e in entries
-            if e.reaction_family_id == family.id
-        ]
+        family_filter = _FamilyFilter.of(session, family, entries)
+        entries = family_filter.candidates(entries)
     if walled:
         entries, reference_only = reference_tier.apply_entry_wall(session, SubmissionRecordType.reaction_entry, entries)
+        if family_filter is not None:
+            reference_only = family_filter.considered(reference_only)
         reference_tier.count_reference_entries(
             session,
             SubmissionRecordType.reaction_entry,
@@ -302,7 +310,13 @@ def search_reactions(
             min_review_status=request.min_review_status,
         )
     if not entries:
-        return _empty_response(request, includes, offset, limit)
+        return _empty_response(
+            request,
+            includes,
+            offset,
+            limit,
+            family_filter=family_filter.report([], []) if family_filter is not None else None,
+        )
 
     # Bulk fetch review badges for the entries.
     badges = fetch_review_badges(
@@ -318,6 +332,10 @@ def search_reactions(
     if scope_entries:
         # The caller searches RECORDS on these entries: an entry is a scoping parent and never withholds one.
         visible = set(RecordReviewStatus)
+    unconsidered: list[ReactionEntry] = []
+    if family_filter is not None:
+        entries, unconsidered = family_filter.set_aside_unconsidered(entries)
+        unconsidered = [e for e in unconsidered if badges[e.id].status in visible]
     if not scope_entries:
         record_hidden_by_default(
             hidden_by_default_from_statuses(
@@ -329,9 +347,10 @@ def search_reactions(
         )
     entries = [e for e in entries if badges[e.id].status in visible]
     entries = paging.snapshot(entries, id_of=lambda e: e.id)
+    family_report = family_filter.report(entries, unconsidered) if family_filter is not None else None
 
     if not entries:
-        return _empty_response(request, includes, offset, limit)
+        return _empty_response(request, includes, offset, limit, family_filter=family_report)
 
     # Bulk fetch participants and availability for surviving entries.
     participants_by_entry = _load_participants(session, [e.id for e in entries])
@@ -406,7 +425,7 @@ def search_reactions(
     summary = review_summary(badges[e.id] for e in entries)
 
     page = paging.window(records, key_of=_reaction_key({e.id: e.created_at for e in entries}))
-    returned_records = _with_family_derivations(session, page.items)
+    returned_records = _with_family_derivations(session, page.items, family_filter)
 
     return ScientificReactionSearchResponse(
         request=RequestEcho(
@@ -416,6 +435,7 @@ def search_reactions(
         ),
         review_summary=summary,
         records=returned_records,
+        family_filter=family_report,
         pagination=build_pagination(
             offset=offset,
             limit=limit,
@@ -565,19 +585,19 @@ def browse_reactions(
     }
     entries = [e for e in entries if chem_reactions[e.reaction_id].merged_into_chem_reaction_id is None]
 
+    family_filter: _FamilyFilter | None = None
     if request.family is not None:
         family = session.scalar(
             select(ReactionFamily).where(ReactionFamily.name == request.family)
         )
         if family is None:
             return _empty_browse_response(request, offset, limit)
-        entries = [
-            e
-            for e in entries
-            if e.reaction_family_id == family.id
-        ]
+        family_filter = _FamilyFilter.of(session, family, entries)
+        entries = family_filter.candidates(entries)
     if walled:
         entries, reference_only = reference_tier.apply_entry_wall(session, SubmissionRecordType.reaction_entry, entries)
+        if family_filter is not None:
+            reference_only = family_filter.considered(reference_only)
         if reference_only and (request.has_kinetics is not None or request.has_transition_state is not None):
             # The same availability filters the listing applies below, so the count equals the reference list.
             availability = _compute_availability(session, [e.id for e in reference_only])
@@ -596,7 +616,9 @@ def browse_reactions(
             min_review_status=request.min_review_status,
         )
     if not entries:
-        return _empty_browse_response(request, offset, limit)
+        return _empty_browse_response(
+            request, offset, limit, family_filter=family_filter.report([], []) if family_filter is not None else None
+        )
 
     badges = fetch_review_badges(
         session,
@@ -608,6 +630,19 @@ def browse_reactions(
         include_rejected=request.include_rejected,
         include_deprecated=request.include_deprecated,
     )
+    unconsidered: list[ReactionEntry] = []
+    if family_filter is not None:
+        entries, unconsidered = family_filter.set_aside_unconsidered(entries)
+        unconsidered = [e for e in unconsidered if badges[e.id].status in visible]
+        if unconsidered and (request.has_kinetics is not None or request.has_transition_state is not None):
+            # The same availability filters the listing applies below, so the count is of entries it would list.
+            unavailable = _compute_availability(session, [e.id for e in unconsidered])
+            unconsidered = [
+                e
+                for e in unconsidered
+                if request.has_kinetics in (None, unavailable[e.id].has_kinetics)
+                and request.has_transition_state in (None, unavailable[e.id].has_transition_state)
+            ]
     record_hidden_by_default(
         hidden_by_default_from_statuses(
             (badges[e.id].status for e in entries),
@@ -619,7 +654,12 @@ def browse_reactions(
     entries = [e for e in entries if badges[e.id].status in visible]
     entries = paging.snapshot(entries, id_of=lambda e: e.id)
     if not entries:
-        return _empty_browse_response(request, offset, limit)
+        return _empty_browse_response(
+            request,
+            offset,
+            limit,
+            family_filter=family_filter.report([], unconsidered) if family_filter is not None else None,
+        )
 
     availability_by_entry = _compute_availability(session, [e.id for e in entries])
     if request.has_kinetics is not None:
@@ -635,8 +675,9 @@ def browse_reactions(
             if availability_by_entry[e.id].has_transition_state
             == request.has_transition_state
         ]
+    family_report = family_filter.report(entries, unconsidered) if family_filter is not None else None
     if not entries:
-        return _empty_browse_response(request, offset, limit)
+        return _empty_browse_response(request, offset, limit, family_filter=family_report)
 
     participants_by_entry = _load_participants(session, [e.id for e in entries])
     species_by_entry = _entry_species_ids(session, [e.id for e in entries])
@@ -708,7 +749,7 @@ def browse_reactions(
     summary = review_summary(badges[e.id] for e in entries)
 
     page = paging.window(records, key_of=_reaction_key({e.id: e.created_at for e in entries}))
-    page_records = _with_family_derivations(session, page.items)
+    page_records = _with_family_derivations(session, page.items, family_filter)
 
     return ScientificReactionSearchResponse(
         request=RequestEcho(
@@ -718,6 +759,7 @@ def browse_reactions(
         ),
         review_summary=summary,
         records=page_records,
+        family_filter=family_report,
         pagination=build_pagination(
             offset=offset,
             limit=limit,
@@ -1289,12 +1331,67 @@ def reaction_entry_deposit_positions(
     return {entry_id: int(position) for entry_id, position in rows}
 
 
+@dataclass
+class _FamilyFilter:
+    """One request's family filter: the family asked for and how each candidate entry stands against it."""
+
+    family: ReactionFamily
+    split: FamilyFilterClassification
+
+    @classmethod
+    def of(cls, session: Session, family: ReactionFamily, entries: list[ReactionEntry]) -> _FamilyFilter:
+        return cls(family, classify_for_family_filter(session, entries, family.id))
+
+    def candidates(self, entries: list[ReactionEntry]) -> list[ReactionEntry]:
+        """The entries that match, and the undeclared ones the filter could not consider (set aside later, once the
+        listing's own visibility has been applied, so the counts are of entries the listing would show)."""
+        return [e for e in entries if e.id in self.split.kept]
+
+    def considered(self, entries: list[ReactionEntry]) -> list[ReactionEntry]:
+        return [e for e in entries if e.id not in self.split.not_considered]
+
+    def set_aside_unconsidered(self, entries: list[ReactionEntry]) -> tuple[list[ReactionEntry], list[ReactionEntry]]:
+        return (
+            [e for e in entries if e.id not in self.split.not_considered],
+            [e for e in entries if e.id in self.split.not_considered],
+        )
+
+    def report(self, entries: list[ReactionEntry], unconsidered: list[ReactionEntry]) -> FamilyFilterReport:
+        return FamilyFilterReport(
+            family=self.family.name,
+            display_name=reaction_family_display_name(self.family.name),
+            matched_declared=sum(1 for e in entries if e.id in self.split.declared),
+            matched_derived=sum(1 for e in entries if e.id in self.split.derived),
+            not_considered_missing=sum(1 for e in unconsidered if e.id in self.split.missing),
+            not_considered_stale=sum(1 for e in unconsidered if e.id in self.split.stale),
+        )
+
+    def match_of(self, entry_id: int) -> FamilyMatch | None:
+        match = self.split.match_of(entry_id)
+        return FamilyMatch(match) if match else None
+
+
 def _with_family_derivations(
-    session: Session, records: list[ReactionScientificRecord]
+    session: Session, records: list[ReactionScientificRecord], family_filter: _FamilyFilter | None = None
 ) -> list[ReactionScientificRecord]:
-    """The returned page's records with the families the server derives for them; only the page is derived."""
-    derived = derive_for_entries(session, [r.reaction_entry_id for r in records], with_evidence=False)
-    return [r.model_copy(update={"family_derivation": derived[r.reaction_entry_id]}) for r in records]
+    """The returned page's records with the families the server derives for them and the family each shows.
+
+    Only the page is derived. ``family_display`` comes from the kept derivation when it is current and from the
+    derivation made here otherwise.
+    """
+    ids = [r.reaction_entry_id for r in records]
+    derived = derive_for_entries(session, ids, with_evidence=False)
+    displays = family_displays(session, ids, derivations=derived)
+    return [
+        r.model_copy(
+            update={
+                "family_derivation": derived[r.reaction_entry_id],
+                "family_display": displays[r.reaction_entry_id],
+                "family_match": family_filter.match_of(r.reaction_entry_id) if family_filter is not None else None,
+            }
+        )
+        for r in records
+    ]
 
 
 def _materialize_and_sort_reaction_records(
@@ -1360,6 +1457,11 @@ def _materialize_and_sort_reaction_records(
                 family=(
                     family_name_by_id.get(e.reaction_family_id)
                     if e.reaction_family_id is not None
+                    else None
+                ),
+                family_display_name=(
+                    reaction_family_display_name(family_name_by_id[e.reaction_family_id])
+                    if e.reaction_family_id in family_name_by_id
                     else None
                 ),
                 depositor_supplied=reaction_entry_depositor_supplied(
@@ -1431,6 +1533,7 @@ def _empty_response(
     includes: set[str],
     offset: int,
     limit: int,
+    family_filter: FamilyFilterReport | None = None,
 ) -> ScientificReactionSearchResponse:
     return ScientificReactionSearchResponse(
         request=RequestEcho(
@@ -1440,6 +1543,7 @@ def _empty_response(
         ),
         review_summary=review_summary([]),
         records=[],
+        family_filter=family_filter,
         pagination=build_pagination(
             offset=offset, limit=limit, returned=0, total=0
         ),
@@ -1472,6 +1576,7 @@ def _empty_browse_response(
     request: ReactionsBrowseRequest,
     offset: int,
     limit: int,
+    family_filter: FamilyFilterReport | None = None,
 ) -> ScientificReactionSearchResponse:
     return ScientificReactionSearchResponse(
         request=RequestEcho(
@@ -1481,6 +1586,7 @@ def _empty_browse_response(
         ),
         review_summary=review_summary([]),
         records=[],
+        family_filter=family_filter,
         pagination=build_pagination(
             offset=offset, limit=limit, returned=0, total=0
         ),

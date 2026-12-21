@@ -493,3 +493,39 @@ def test_reaction_families_carry_a_readable_display_name(client, db_session):
         == "Surface removal of two fluorine atoms from a cyclic carbonate"
     )
     assert all(r["display_name"] for r in body["results"])
+
+
+def test_reaction_families_count_declared_and_derived_entries_apart(client):
+    """An entry that states a family counts as declared; one that states none counts under what TCKDB derived for it."""
+
+    def side(*specs):
+        return [{"species_entry": {"smiles": s, "charge": 0, "multiplicity": m}} for s, m in specs]
+
+    def deposit(reactants, products, **family):
+        response = client.post(
+            "/api/v1/uploads/reactions",
+            json={"reactants": side(*reactants), "products": side(*products), **family},
+        )
+        assert response.status_code == 201, response.text[:400]
+
+    def counts() -> dict[str, tuple[int, int, int]]:
+        body = client.get("/api/v1/scientific/meta/reaction-families").json()
+        return {r["value"]: (r["count"], r["declared_count"], r["derived_count"]) for r in body["results"]}
+
+    before = counts()
+    abstraction = ([("C", 1), ("[OH]", 2)], [("[CH3]", 2), ("O", 1)])
+    deposit(*abstraction, reaction_family="H_Abstraction")
+    deposit(*abstraction)
+    deposit([("CC", 1), ("[OH]", 2)], [("[CH2]C", 2), ("O", 1)])
+    deposit([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)], reaction_family="Disproportionation")
+    after = counts()
+
+    assert after["H_Abstraction"] == (
+        before["H_Abstraction"][0] + 1,
+        before["H_Abstraction"][1] + 1,
+        before["H_Abstraction"][2] + 2,
+    )
+    # A declared family adds nothing to the derived count, and a derived one nothing to the declared count.
+    assert after["Disproportionation"][1] == before["Disproportionation"][1] + 1
+    assert after["Disproportionation"][2] == before["Disproportionation"][2]
+    assert after["R_Recombination"][2] == before["R_Recombination"][2]

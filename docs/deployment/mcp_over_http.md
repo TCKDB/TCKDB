@@ -27,7 +27,8 @@ the container answers `502` on that one path and is otherwise unaffected.
 The image is `laxzal/tckdb-mcp`, built by `build-mcp-image.yml` from `main`
 (tag `sha-<commit>`) and from release tags (tag `<version>`). A release before
 the one that first includes the image has no `tckdb-mcp` tag, so until then set
-`TCKDB_IMAGE_TAG` to a `sha-<commit>` tag that does.
+`TCKDB_MCP_IMAGE_TAG` to a `sha-<commit>` tag that does. The API and web UI
+stay on their own tag.
 
 ## Deploy without compose
 
@@ -35,8 +36,8 @@ A host that runs the API and the frontend as single containers (no compose)
 deploys the service with the script in the repo:
 
 ```bash
-integrations/mcp/scripts/ops/tckdb_mcp_deploy.sh sha-<commit>
-integrations/mcp/scripts/ops/tckdb_mcp_deploy.sh --check
+deploy/scripts/tckdb_mcp_deploy.sh sha-<commit>
+deploy/scripts/tckdb_mcp_deploy.sh --check
 ```
 
 It pulls the image first, keeps the running container stopped under another

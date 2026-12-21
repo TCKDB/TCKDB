@@ -3,7 +3,7 @@ import type { ReactionBrowseRecord } from "../api/browseApi"
 import { BrowseEnergyLevels } from "./BrowseEnergyLevels"
 import { equationText, WRITTEN_OPPOSITE_NOTE, type EquationParticipantInput } from "../domain/reactionEquation"
 import { ReactionEquation } from "./ReactionEquation"
-import { ReactionFamilyValue } from "./ReactionFamilyValue"
+import { ReactionFamilyDisplay } from "./ReactionFamilyDisplay"
 import { ReferenceChip } from "./ReferenceTier"
 
 function token(value: string) {
@@ -133,7 +133,14 @@ export function ReactionBrowseRow({ record, reference = false }: { record: React
                     )}
                 </p>
                 <span className="browse-row-meta">
-                    <ReactionFamilyValue family={record.family} depositorSupplied={record.depositor_supplied} prefix="Family" absent="family not recorded" />
+                    <ReactionFamilyDisplay
+                        display={record.family_display}
+                        family={record.family}
+                        familyDisplayName={record.family_display_name}
+                        depositorSupplied={record.depositor_supplied}
+                        prefix="Family"
+                        absent="family not recorded"
+                    />
                 </span>
             </div>
             <ul className="browse-row-entries">

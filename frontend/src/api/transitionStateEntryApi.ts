@@ -5,6 +5,7 @@ import { pageQuery, type PageRequest } from "../domain/paging"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { depositWarningsEnvelopeShape, pickDepositWarnings, type DepositWarnings } from "./depositWarningsSchema"
 import { trustFragmentSchema } from "./trustSchema"
+import { reactionFamilyDisplaySchema } from "./reactionFamilyDerivationSchema"
 
 /**
  * `GET /scientific/transition-state-entries/{ref}` --
@@ -56,8 +57,12 @@ const reactionContextSchema = z.object({
     reaction_entry_ref: z.string().nullable().optional(),
     equation: z.string().nullable().optional(),
     family: z.string().nullable().optional(),
+    /** The name TCKDB shows for `family`. */
+    family_display_name: z.string().nullable().optional(),
     /** A family the depositor stated that is not one of TCKDB's; `family` is null then. */
     depositor_supplied: reactionEntryDepositorSuppliedSchema.nullable().optional(),
+    /** The family to show: the declared one, or the ones TCKDB derived and stored. */
+    family_display: reactionFamilyDisplaySchema.nullable().optional(),
 }).passthrough()
 
 const evidenceSummarySchema = z.object({

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { cleanup, render, within } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import type { ReactionBrowseRecord } from "../api/browseApi"
 // Needed for the computed-style assertions below (the stretched-link/
@@ -34,6 +35,7 @@ function record(overrides: Partial<ReactionBrowseRecord> = {}): ReactionBrowseRe
         reaction_entry_ref: "rxe_one",
         equation: "O + [CH3] = C + [OH]",
         family: "R_Addition_MultipleBond",
+        family_display_name: "Radical Addition Multiple Bond",
         review: { status: "not_reviewed" },
         reactants: [
             { species_entry_ref: "spe_o", species_entry_label: null, smiles: "[O]", formula: "O", stoichiometry: 1, participant_index: 1 },
@@ -98,10 +100,10 @@ describe("ReactionBrowseRow: equation rendering (via the shared ReactionEquation
 // assert from absence" rule ("not recorded", not a claim the family does
 // not exist).
 describe("ReactionBrowseRow: family", () => {
-    it("renders the family, token-formatted, as plain text", () => {
+    it("renders the family under the server's display name, as plain text", () => {
         renderRow(record({ family: "R_Addition_MultipleBond" }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        expect(within(row).getByText("R Addition MultipleBond")).toBeVisible()
+        expect(within(row).getByText("Radical Addition Multiple Bond")).toBeVisible()
         expect(row.querySelector(".absent")).toBeNull()
     })
 
@@ -110,6 +112,34 @@ describe("ReactionBrowseRow: family", () => {
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
         expect(row.querySelector(".depositor-stated")?.textContent).toBe("Family stated by the depositor: My Own family")
         expect(within(row).queryByText(/not recorded/)).not.toBeInTheDocument()
+    })
+
+    it("shows the families TCKDB derived, joined with 'or', with an asterisk button that opens the explanation", async () => {
+        renderRow(record({
+            family: null,
+            family_display_name: null,
+            family_display: {
+                source: "derived", stored_copy: "current", inconclusive_families: [],
+                families: [{ family: "H_Abstraction", display_name: "Hydrogen Abstraction" }, { family: "R_Recombination", display_name: "Radical Recombination" }],
+            },
+        }))
+        const row = document.querySelector(".reaction-browse-row") as HTMLElement
+        expect(row.querySelector(".browse-row-meta")?.textContent).toContain("Hydrogen Abstraction or Radical Recombination*")
+        const button = within(row).getByRole("button", { name: "Why Hydrogen Abstraction or Radical Recombination are listed" })
+        await userEvent.click(button)
+        expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent("does not choose between them")
+    })
+
+    it("explains a missing family with a button, not only the words 'family not recorded'", async () => {
+        renderRow(record({
+            family: null,
+            family_display_name: null,
+            family_display: { source: "none", reason: "no_family_fits", checked_family_count: 12, families: [], inconclusive_families: [] },
+        }))
+        const row = document.querySelector(".reaction-browse-row") as HTMLElement
+        expect(within(row).getByText("family not recorded")).toBeVisible()
+        await userEvent.click(within(row).getByRole("button", { name: "Why no family is shown for this reaction" }))
+        expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent("None of the 12 families TCKDB checks fits")
     })
 
     it("renders 'family not recorded' in the .absent register when family is null", () => {

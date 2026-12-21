@@ -86,10 +86,10 @@ class ArtifactStorageCapacityEvent(Base, TimestampMixin, CreatedByMixin):
     #: by any size comparison and therefore clearable only by an operator.
     observed_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
 
-    #: The store's own error code on a refusal, e.g. ``XMinioStorageFull``.
+    #: The store's own error code on a refusal, e.g. ``InsufficientStorage``.
     #: Kept because it decides what may clear the refusal: a bucket-quota
-    #: refusal is invisible to a free-space report (measured — 418 MiB
-    #: free while a 2 MiB write was refused), so a capacity report must
+    #: refusal is invisible to a free-space report (a quota can be
+    #: exhausted with plenty of disk free), so a capacity report must
     #: not be allowed to answer one.
     s3_code: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 

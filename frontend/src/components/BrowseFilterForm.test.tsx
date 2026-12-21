@@ -662,6 +662,18 @@ describe("Family select: only used families, readable labels", () => {
         expect(screen.queryByText("R Addition MultipleBond")).not.toBeInTheDocument()
     })
 
+    it("lists a family no entry states but TCKDB derived for some entry, and still hides one with neither", async () => {
+        server.use(http.get("/api/v1/scientific/meta/reaction-families", () => HttpResponse.json({ results: [
+            { value: "R_Addition_MultipleBond", display_name: "Radical Addition Multiple Bond", count: 0, declared_count: 0, derived_count: 2 },
+            { value: "H_Abstraction", display_name: "Hydrogen Abstraction", count: 3, declared_count: 3, derived_count: 0 },
+            { value: "Never_Used_Family", display_name: "Never Used Family", count: 0, declared_count: 0, derived_count: 0 },
+        ] })), ...metaHandlers())
+        renderForm("reaction")
+        const family = screen.getByLabelText("Family") as HTMLSelectElement
+        await waitFor(() => expect(family.querySelectorAll("option")).toHaveLength(3))
+        expect([...family.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Any", "Radical Addition Multiple Bond", "Hydrogen Abstraction"])
+    })
+
     it("selecting a family by its display_name sends the underlying value on the wire", async () => {
         const user = userEvent.setup()
         server.use(...metaHandlers())

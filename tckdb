@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+# tckdb: one front door for operating a compose self-host.
+#
+# Every compose command is run from the repository root with the same flags: the
+# stack's env file, the admin env file beside it when there is one, and the
+# profiles in use. So the commands below need none of those flags, and `down`
+# cannot leave a profile's container behind.
+#
+# USAGE
+#   ./tckdb [--profile NAME]... COMMAND [ARGS...]
+#   ./tckdb -h | --help
+#   ./tckdb COMMAND --help
+#
+# COMMANDS
+#   env [ARGS]        write the env files: runs backend/scripts/ops/tckdb_make_env.sh
+#                     with ARGS (it writes to the repository root unless --dir is given)
+#   up                docker compose up -d --wait
+#   down [ARGS]       docker compose down with every profile in use and every
+#                     other profile the compose file defines; -v deletes the volumes
+#   restart [SERVICE] docker compose restart
+#   ps                docker compose ps
+#   logs [SERVICE] [-f]  docker compose logs
+#   pull              docker compose pull
+#   config [ARGS]     docker compose config; with no ARGS, lists the services the
+#                     profiles enable (the full model prints every secret)
+#   upgrade [ARGS]    run deploy/scripts/tckdb_selfhost_upgrade.sh with ARGS
+#   backup            run backend/scripts/ops/tckdb_backup.sh with the env file set
+#   compose ARGS      any other docker compose command, with the flags added
+#   status            ps, then GET /api/v1/status on the stack's bind address and port
+#
+# OPTIONS
+#   --profile NAME    compose profile; repeat for several. Without it the profiles
+#                     come from TCKDB_COMPOSE_PROFILES, else COMPOSE_PROFILES in the
+#                     env file, else `selfhost`
+#   -h, --help        show this help; after a command, that command's help
+#
+# ENVIRONMENT
+#   TCKDB_ENV_FILE          the stack's env file, default <repository>/.env.selfhosted
+#   TCKDB_ADMIN_ENV_FILE    the second env file, default .env.db-admin beside the
+#                           first; passed to compose when it exists
+#   TCKDB_COMPOSE_PROFILES  comma-separated profiles when no --profile is given
+#   TCKDB_STATUS_URL        the URL `status` requests, default
+#                           http://<TCKDB_WEB_BIND>:<TCKDB_WEB_PORT>/api/v1/status
+#   TCKDB_WEB_BIND          read for the default status URL, else from the env file
+#                           (127.0.0.1 when unset; 0.0.0.0 is reached as 127.0.0.1)
+#   TCKDB_WEB_PORT          read for the default status URL, else from the env file
+#                           (8011 when unset)
+#
+# EXAMPLES
+#   ./tckdb env --access https --domain tckdb.example.org --acme-email admin@example.org
+#   ./tckdb up
+#   ./tckdb logs tckdb-api -f
+#   TCKDB_BACKUP_DEST=/srv/tckdb/backups ./tckdb backup
+#   TCKDB_BACKUP_DEST=/srv/tckdb/backups ./tckdb upgrade --release 0.5.0
+#   ./tckdb down
+#
+# EXIT CODES
+#   0  done (or --help)
+#   1  failed, or the env file is missing
+#   2  usage error
+#   anything else is the exit code of the command that ran
+set -euo pipefail
+
+usage() { sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; }
+die() { echo "error: $*" >&2; exit 1; }
+COMMAND_LIST="env up down restart ps logs pull config upgrade backup compose status"
+usage_error() {
+    echo "error: $*" >&2
+    echo "commands: $COMMAND_LIST" >&2
+    echo "run with --help for usage" >&2
+    exit 2
+}
+
+REPO_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+
+command_help() {
+    case "$1" in
+        up) echo "tckdb up: docker compose up -d --wait with the stack's env files and profiles." ;;
+        down) echo "tckdb down [ARGS]: docker compose down with every profile in use, then every other profile the compose file defines. ARGS follow down, so -v deletes the volumes." ;;
+        restart) echo "tckdb restart [SERVICE]: docker compose restart." ;;
+        ps) echo "tckdb ps: docker compose ps." ;;
+        logs) echo "tckdb logs [SERVICE] [-f]: docker compose logs." ;;
+        pull) echo "tckdb pull: docker compose pull." ;;
+        config) echo "tckdb config [ARGS]: docker compose config. With no ARGS it runs config --services, which lists the services and shows no secret; with ARGS the full model can print every password in the env files." ;;
+        compose) echo "tckdb compose ARGS: docker compose ARGS with the env files and profiles added, such as: tckdb compose exec -T db true" ;;
+        status) echo "tckdb status: docker compose ps, then GET /api/v1/status on TCKDB_WEB_BIND:TCKDB_WEB_PORT (TCKDB_STATUS_URL overrides). Exits 1 if either fails." ;;
+        upgrade)
+            echo "tckdb upgrade [ARGS]: run deploy/scripts/tckdb_selfhost_upgrade.sh with ARGS, the env files and any global --profile flags."
+            echo "A release bundle does not carry that script; its README has the Upgrade steps."
+            ;;
+    esac
+}
+
+# ---------------------------------------------------------------------------
+# Global options, then the command
+# ---------------------------------------------------------------------------
+PROFILE_ARGS=() unknown=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -h|--help) usage; exit 0 ;;
+        --profile)
+            case "${2:-}" in -h|--help) usage; exit 0 ;; esac
+            [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || usage_error "--profile needs a name"
+            PROFILE_ARGS+=("$2"); shift 2 ;;
+        -*) [[ -n "$unknown" ]] || unknown="$1"; shift ;;
+        *) break ;;
+    esac
+done
+[[ -z "$unknown" ]] || usage_error "unknown option '$unknown'"
+[[ $# -gt 0 ]] || usage_error "no command given"
+COMMAND="$1"; shift
+
+case "$COMMAND" in
+    env|up|down|restart|ps|logs|pull|config|upgrade|backup|compose|status) ;;
+    *) usage_error "unknown command '$COMMAND'" ;;
+esac
+
+case "$COMMAND" in
+    env|backup) ;; # the script's own --help answers
+    upgrade)
+        if [[ ! -f "$REPO_ROOT/deploy/scripts/tckdb_selfhost_upgrade.sh" ]]; then
+            case "${1:-}" in -h|--help) command_help upgrade; exit 0 ;; esac
+        fi ;;
+    *)
+        case "${1:-}" in -h|--help) command_help "$COMMAND"; exit 0 ;; esac ;;
+esac
+
+# ---------------------------------------------------------------------------
+# Scripts that take the arguments unchanged
+# ---------------------------------------------------------------------------
+ENV_FILE="${TCKDB_ENV_FILE:-$REPO_ROOT/.env.selfhosted}"
+case "$ENV_FILE" in /*) ;; *) ENV_FILE="$PWD/$ENV_FILE" ;; esac
+ADMIN_ENV_FILE="${TCKDB_ADMIN_ENV_FILE:-$(dirname "$ENV_FILE")/.env.db-admin}"
+case "$ADMIN_ENV_FILE" in /*) ;; *) ADMIN_ENV_FILE="$PWD/$ADMIN_ENV_FILE" ;; esac
+
+if [[ "$COMMAND" == env || "$COMMAND" == backup ]] && [[ -n "${PROFILE_ARGS[*]-}" ]]; then
+    usage_error "--profile does not apply to '$COMMAND'"
+fi
+
+if [[ "$COMMAND" == env ]]; then
+    # Write the files where TCKDB_ENV_FILE points unless --dir says otherwise.
+    DIR_ARGS=()
+    if [[ -n "${TCKDB_ENV_FILE:-}" ]] && ! printf '%s\n' "$@" | grep -qx -- '--dir'; then
+        DIR_ARGS=(--dir "$(dirname "$ENV_FILE")")
+    fi
+    exec "$REPO_ROOT/backend/scripts/ops/tckdb_make_env.sh" ${DIR_ARGS[@]+"${DIR_ARGS[@]}"} "$@"
+fi
+
+if [[ "$COMMAND" == backup ]]; then
+    TCKDB_ENV_FILE="$ENV_FILE" exec "$REPO_ROOT/backend/scripts/ops/tckdb_backup.sh" "$@"
+fi
+
+if [[ "$COMMAND" == upgrade ]]; then
+    UPGRADE="$REPO_ROOT/deploy/scripts/tckdb_selfhost_upgrade.sh"
+    [[ -f "$UPGRADE" ]] \
+        || die "this directory has no upgrade script; upgrade by unpacking the new release beside it, as the Upgrade section of README.md describes"
+    PROFILE_FLAGS=()
+    for p in ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"}; do PROFILE_FLAGS+=(--profile "$p"); done
+    TCKDB_ENV_FILE="$ENV_FILE" TCKDB_ADMIN_ENV_FILE="$ADMIN_ENV_FILE" \
+        exec "$UPGRADE" ${PROFILE_FLAGS[@]+"${PROFILE_FLAGS[@]}"} "$@"
+fi
+
+# ---------------------------------------------------------------------------
+# Compose commands
+# ---------------------------------------------------------------------------
+[[ -f "$ENV_FILE" ]] || die "env file not found: $ENV_FILE (create it with: ./tckdb env, or set TCKDB_ENV_FILE)"
+command -v docker >/dev/null 2>&1 || die "docker is required"
+
+env_value() { # last uncommented KEY=value in the env file, quotes removed
+    local value
+    value="$(sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1)"
+    value="${value%\"}"; value="${value#\"}"; value="${value%\'}"; value="${value#\'}"
+    printf '%s' "$value"
+}
+
+# Profiles: --profile, else TCKDB_COMPOSE_PROFILES, else COMPOSE_PROFILES in the
+# env file, else selfhost.
+if [[ ${#PROFILE_ARGS[@]} -eq 0 ]]; then
+    profile_list="${TCKDB_COMPOSE_PROFILES:-}"
+    [[ -n "$profile_list" ]] || profile_list="$(env_value COMPOSE_PROFILES)"
+    [[ -n "$profile_list" ]] || profile_list="selfhost"
+    IFS=',' read -r -a PROFILE_ARGS <<<"$profile_list"
+fi
+PROFILES=()
+for p in "${PROFILE_ARGS[@]}"; do
+    p="${p//[[:space:]]/}"
+    [[ -z "$p" ]] || PROFILES+=("$p")
+done
+[[ ${#PROFILES[@]} -gt 0 ]] || usage_error "no compose profile given"
+
+COMPOSE_BASE=(docker compose --env-file "$ENV_FILE")
+[[ ! -f "$ADMIN_ENV_FILE" ]] || COMPOSE_BASE+=(--env-file "$ADMIN_ENV_FILE")
+COMPOSE=("${COMPOSE_BASE[@]}")
+for p in "${PROFILES[@]}"; do COMPOSE+=(--profile "$p"); done
+
+cd "$REPO_ROOT"
+
+case "$COMMAND" in
+    up) exec "${COMPOSE[@]}" up -d --wait "$@" ;;
+    restart|ps|logs|pull) exec "${COMPOSE[@]}" "$COMMAND" "$@" ;;
+    compose) exec "${COMPOSE[@]}" "$@" ;;
+    config)
+        [[ $# -gt 0 ]] || set -- --services
+        exec "${COMPOSE[@]}" config "$@" ;;
+    down)
+        # The profiles in use first, then every other one the compose file
+        # defines, so a container started under any profile is stopped.
+        all_profiles="$("${COMPOSE_BASE[@]}" config --profiles)" \
+            || die "could not list the compose profiles, so down would miss containers; nothing was stopped"
+        DOWN=("${COMPOSE[@]}")
+        while IFS= read -r name; do
+            [[ -n "$name" ]] || continue
+            seen=""
+            for p in "${PROFILES[@]}"; do [[ "$p" == "$name" ]] && seen=1; done
+            [[ -n "$seen" ]] || DOWN+=(--profile "$name")
+        done <<<"$all_profiles"
+        exec "${DOWN[@]}" down "$@" ;;
+    status)
+        status_url="${TCKDB_STATUS_URL:-}"
+        if [[ -z "$status_url" ]]; then
+            # An exported value wins over the env file, as it does for compose.
+            bind="${TCKDB_WEB_BIND-$(env_value TCKDB_WEB_BIND)}"
+            case "$bind" in ""|0.0.0.0) bind=127.0.0.1 ;; "::") bind="[::1]" ;; \[*\]) ;; *:*) bind="[$bind]" ;; esac
+            port="${TCKDB_WEB_PORT-$(env_value TCKDB_WEB_PORT)}"
+            status_url="http://$bind:${port:-8011}/api/v1/status"
+        fi
+        command -v curl >/dev/null 2>&1 || die "curl is required"
+        failed=0
+        "${COMPOSE[@]}" ps || failed=1
+        if ! curl -fsS --max-time 10 "$status_url"; then
+            echo "error: GET $status_url failed; the status route did not answer" >&2
+            failed=1
+        else
+            echo
+        fi
+        exit "$failed" ;;
+esac

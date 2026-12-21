@@ -6,7 +6,7 @@ idempotency (including cross-calc-id isolation), and safe pass-2 storage
 failure handling.
 
 S3 writes are stubbed with a per-test fake so the suite does not
-require a live MinIO; storage round-trips are covered by
+require a live object store; storage round-trips are covered by
 ``backend/tests/services/test_artifact_storage.py``.
 """
 

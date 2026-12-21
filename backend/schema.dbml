@@ -256,6 +256,16 @@ enum DatasetReleaseStatus {
   withdrawn
 }
 
+enum DerivedFamilyDirection {
+  as_written
+  reverse
+}
+
+enum DerivedFamilyRoute {
+  atom_map
+  product_match
+}
+
 enum EnergyComponentKind {
   total
   reference
@@ -759,6 +769,12 @@ enum RateTreatment {
   vrc_tst
   variational_tst_scan
   capture
+}
+
+enum ReactionFamilyDerivationState {
+  derived
+  structures_missing
+  structures_unreadable
 }
 
 enum ReactionRole {
@@ -4129,6 +4145,47 @@ Table reaction_entry {
   checks {
     `reaction_family_raw IS NULL OR reaction_family_source_note IS NOT NULL` [name: 'ck_reaction_entry_reaction_family_raw_requires_source_note']
   }
+}
+
+Table reaction_entry_derived_family {
+  id bigint [pk, not null]
+  reaction_entry_id bigint [not null, ref: > reaction_entry.id]
+  reaction_family_id bigint [not null, ref: > reaction_family.id]
+  route DerivedFamilyRoute [not null]
+  direction DerivedFamilyDirection [not null]
+  transition_state_entry_id bigint [ref: > transition_state_entry.id]
+
+  indexes {
+    (reaction_family_id, reaction_entry_id) [name: 'ix_reaction_entry_derived_family_family']
+    transition_state_entry_id [name: 'ix_reaction_entry_derived_family_ts_entry']
+    (reaction_entry_id, reaction_family_id, direction, transition_state_entry_id) [unique, name: 'uq_reaction_entry_derived_family_atom_map']
+    (reaction_entry_id, reaction_family_id, direction) [unique, name: 'uq_reaction_entry_derived_family_product_match']
+  }
+
+  checks {
+    `(route = 'atom_map') = (transition_state_entry_id IS NOT NULL)` [name: 'ck_reaction_entry_derived_family_ts_entry_iff_atom_map']
+  }
+
+  Note: 'One family a reaction entry fits, by one route.'
+}
+
+Table reaction_entry_family_derivation {
+  reaction_entry_id bigint [pk, not null, ref: > reaction_entry.id]
+  status ReactionFamilyDerivationState [not null]
+  reason text
+  method_version text [not null]
+  family_data_release text [not null]
+  family_data_commit text [not null]
+  inputs_digest varchar(64) [not null]
+  checked_families array [not null, default: '{}']
+  inconclusive_families array [not null, default: '{}']
+  computed_at timestamp [not null, default: 'now']
+
+  checks {
+    `(status = 'derived') = (reason IS NULL)` [name: 'ck_reaction_entry_family_derivation_reason_iff_not_derived']
+  }
+
+  Note: 'The derivation of one reaction entry: its status and the version it was computed under.'
 }
 
 Table reaction_entry_structure_participant {

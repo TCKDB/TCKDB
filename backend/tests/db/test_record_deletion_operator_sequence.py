@@ -23,6 +23,7 @@ from app.db.models.common import (
     SubmissionRecordType,
 )
 from app.db.models.network_pdep import NetworkChannel, NetworkSolve
+from app.db.models.reaction_family_derivation import ReactionEntryDerivedFamily, ReactionEntryFamilyDerivation
 from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
 from app.services.record_review import ensure_record_review
 from app.workflows.network_pdep import persist_network_pdep_upload
@@ -132,6 +133,9 @@ def _stopped_world(engine, *, cited: bool = False) -> dict:
         conn.execute(text("ALTER TABLE record_review_event ADD COLUMN submission_audit_event_id bigint"))
         conn.execute(text("ALTER TABLE network_solve_energy_transfer ADD COLUMN scientific_origin scientific_origin_kind"))
         conn.execute(text("ALTER TABLE network_solve_energy_transfer ADD COLUMN literature_id bigint"))
+    # The deposit stores the families derived for each reaction entry, in the tables the family-derivation revision adds.
+    for table in (ReactionEntryFamilyDerivation.__table__, ReactionEntryDerivedFamily.__table__):
+        table.create(engine)
     with Session(engine) as session, session.begin():
         session.add(AppUser(username=ADMIN, role=AppUserRole.admin))
         actor = AppUser(username="ops-depositor", role=AppUserRole.user)
@@ -174,6 +178,9 @@ def _stopped_world(engine, *, cited: bool = False) -> dict:
         conn.execute(text("ALTER TABLE record_review_event DROP COLUMN submission_audit_event_id"))
         conn.execute(text("ALTER TABLE network_solve_energy_transfer DROP COLUMN scientific_origin"))
         conn.execute(text("ALTER TABLE network_solve_energy_transfer DROP COLUMN literature_id"))
+        conn.execute(text("DROP TABLE reaction_entry_derived_family, reaction_entry_family_derivation"))
+        for enum in ("reaction_family_derivation_state", "derived_family_route", "derived_family_direction"):
+            conn.execute(text(f"DROP TYPE {enum}"))
         conn.execute(text("SET LOCAL session_replication_role = replica"))
         conn.execute(
             text("UPDATE network_solve SET me_method = 'modified strong collision', software_release_id = NULL")

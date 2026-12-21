@@ -8,13 +8,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import permutations
 
 from rdkit import Chem, rdBase
 from tckdb_schemas.chemistry.constitution import constitution_mol
+from tckdb_schemas.chemistry.resonance import resonance_forms
 
 from app.chemistry.identity_key import species_identity_key
 from app.chemistry.reaction_families.rmg_groups import Group, RecipeAction
-from app.chemistry.reaction_families.structures import Structure
+from app.chemistry.reaction_families.structures import Structure, atom_environments
 
 __all__ = [
     "FragmentKey",
@@ -24,8 +26,10 @@ __all__ = [
     "apply_recipe",
     "combine",
     "fragment_key",
+    "fragment_structure",
     "fragments",
     "graph_of",
+    "keys_match",
 ]
 
 _OUTER_ELECTRONS = Chem.GetPeriodicTable().GetNOuterElecs
@@ -208,16 +212,110 @@ def fragment_mol(graph: WorkGraph, atoms: Sequence[int], *, atom_maps: bool = Fa
     return mol
 
 
-#: A fragment's electronic state: identity key, net charge, unpaired electrons.
-FragmentKey = tuple[str, int, int]
+def fragment_structure(graph: WorkGraph, atoms: Sequence[int]) -> Structure | None:
+    """A fragment as a :class:`Structure` (atoms numbered by their place in *atoms*), or ``None`` when it is not valid.
+
+    Typed the way a stored participant is, so a template group is matched on it exactly as on a reactant.
+    """
+    mol = fragment_mol(graph, atoms)
+    if mol is None:
+        return None
+    local = {atom: position for position, atom in enumerate(atoms)}
+    ring_info = mol.GetRingInfo()
+    in_ring = tuple(ring_info.NumAtomRings(i) > 0 for i in range(mol.GetNumAtoms()))
+    try:
+        with rdBase.BlockLogs():
+            Chem.Kekulize(mol, clearAromaticFlags=True)
+    except (ValueError, RuntimeError):
+        return None
+    bonds = tuple(
+        sorted((min(local[a], local[b]), max(local[a], local[b]), order) for (a, b), order in graph.bonds.items() if a in local)
+    )
+    benzene = frozenset((min(local[a], local[b]), max(local[a], local[b])) for a, b in graph.benzene if a in local)
+    elements = tuple(graph.elements[atom] for atom in atoms)
+    radicals = tuple(graph.radicals[atom] for atom in atoms)
+    lone_pairs = tuple(graph.lone_pairs[atom] for atom in atoms)
+    charges = tuple(a.GetFormalCharge() for a in mol.GetAtoms())
+    return Structure(
+        smiles="",
+        charge=sum(charges),
+        multiplicity=sum(radicals) + 1,
+        elements=elements,
+        radicals=radicals,
+        lone_pairs=lone_pairs,
+        charges=charges,
+        in_ring=in_ring,
+        environments=atom_environments(elements, bonds, benzene, lone_pairs, charges),
+        bonds=bonds,
+        benzene=benzene,
+        mol=mol,
+    )
+
+
+def _charge_pattern(mol: Chem.Mol) -> tuple[tuple[int, int], ...]:
+    """The (element, formal charge) of every charged atom of ``mol``, sorted."""
+    return tuple(sorted((a.GetAtomicNum(), a.GetFormalCharge()) for a in mol.GetAtoms() if a.GetFormalCharge()))
+
+
+class FragmentKey:
+    """What two fragments must share to be the same species.
+
+    The identity key is blind to bond order and radicals (ethene and the ethylene biradical share one), so the net
+    charge and the unpaired electrons are part of the key. It is blind to formal charges inside the fragment too (the
+    charge-separated ``[C-]#[O+]`` and the neutral ``[C]=O`` share one), so the element and formal charge of every
+    charged atom must agree as well; but only up to resonance, since one species is drawn with its charges in
+    different places (``N#[N+][O-]`` and ``[N-]=[N+]=O``): two keys are equal when they share the base and a charge
+    pattern of some resonance form of each.
+    """
+
+    __slots__ = ("_mol", "_patterns", "base")
+
+    def __init__(self, base: tuple[str, int, int], mol: Chem.Mol) -> None:
+        self.base = base
+        self._mol = mol
+        self._patterns: frozenset[tuple[tuple[int, int], ...]] | None = None
+
+    @property
+    def patterns(self) -> frozenset[tuple[tuple[int, int], ...]]:
+        """The charge pattern of every resonance form of the fragment (its own when the forms cannot be listed)."""
+        if self._patterns is None:
+            own = _charge_pattern(self._mol)
+            try:
+                with rdBase.BlockLogs():
+                    forms, capped = resonance_forms(self._mol)
+                found = {own} if capped else {_charge_pattern(form) for form in forms} | {own}
+            except (ValueError, RuntimeError):
+                found = {own}
+            self._patterns = frozenset(found)
+        return self._patterns
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, FragmentKey):
+            return NotImplemented
+        return self.base == other.base and bool(self.patterns & other.patterns)
+
+    __hash__ = None  # type: ignore[assignment]
+
+
+def keys_match(built: Sequence[FragmentKey], target: Sequence[FragmentKey]) -> bool:
+    """Whether the two lists hold the same species, in any order."""
+    if sorted(k.base for k in built) != sorted(k.base for k in target):
+        return False
+    groups: dict[tuple[str, int, int], list[FragmentKey]] = {}
+    for key in target:
+        groups.setdefault(key.base, []).append(key)
+    for base, wanted in groups.items():
+        have = [k for k in built if k.base == base]
+        if len(have) == 1:
+            if have[0] != wanted[0]:
+                return False
+        elif not any(all(a == b for a, b in zip(order, wanted, strict=True)) for order in permutations(have)):
+            return False
+    return True
 
 
 def fragment_key(graph: WorkGraph, atoms: Sequence[int]) -> FragmentKey | None:
-    """What two fragments must share to be the same species: identity key, charge and unpaired electrons.
-
-    The identity key is blind to bond order and radicals (ethene and the ethylene biradical share one), so the
-    unpaired electrons are part of the key. ``None`` when the fragment is not a valid molecule.
-    """
+    """The :class:`FragmentKey` of a fragment, or ``None`` when it is not a valid molecule."""
     mol = fragment_mol(graph, atoms)
     if mol is None:
         return None
@@ -225,6 +323,6 @@ def fragment_key(graph: WorkGraph, atoms: Sequence[int]) -> FragmentKey | None:
     unpaired = sum(graph.radicals[atom] for atom in atoms)
     try:
         with rdBase.BlockLogs():
-            return species_identity_key(constitution_mol(mol)), charge, unpaired
+            return FragmentKey((species_identity_key(constitution_mol(mol)), charge, unpaired), mol)
     except (ValueError, RuntimeError):
         return None

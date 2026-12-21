@@ -36,7 +36,7 @@ import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { equationText, writtenEquation } from "../domain/reactionEquation"
 import { DerivedReactionFamilies } from "../components/DerivedReactionFamilies"
-import { ReactionFamilyValue } from "../components/ReactionFamilyValue"
+import { ReactionFamilyDisplay } from "../components/ReactionFamilyDisplay"
 import { recordColumn, valueColumn } from "../components/table/columns"
 import { RecordTable } from "../components/table/RecordTable"
 
@@ -124,7 +124,12 @@ const ENTRY_COLUMNS = [
         id: "family", header: "Family", numeric: false, priority: 1,
         cell: (record) => (
             <>
-                <ReactionFamilyValue family={record.family} depositorSupplied={record.depositor_supplied} />
+                <ReactionFamilyDisplay
+                    display={record.family_display}
+                    family={record.family}
+                    familyDisplayName={record.family_display_name}
+                    depositorSupplied={record.depositor_supplied}
+                />
                 {record.family_derivation && <div className="derived-families-cell"><DerivedReactionFamilies derivation={record.family_derivation} /></div>}
             </>
         ),

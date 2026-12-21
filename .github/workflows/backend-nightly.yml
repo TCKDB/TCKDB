@@ -69,23 +69,19 @@ jobs:
           --health-retries 10
 
       seaweedfs:
-        # The S3 object store the artifact tests write to. It was MinIO until
-        # 2026-09-24, when MinIO withdrew its public images from every
-        # registry (after `minio/minio:latest` had already vanished from
-        # Docker Hub on 2026-09-12 and failed every backend gate before
-        # checkout). SeaweedFS replaces it as the default store TCKDB ships
-        # (#541): Apache-2.0, actively released, one binary serving S3, with
-        # linux/amd64 and linux/arm64 images published by the project.
+        # The S3 object store the artifact tests write to: the default store
+        # TCKDB ships (Apache-2.0, one binary serving S3, with linux/amd64
+        # and linux/arm64 images published by the project).
         #
         # Pinned by digest, not by tag. This is release 4.47 (the multi-arch
         # index digest), pulled from the GHCR mirror (mirror-ci-images.yml).
         #
         # `weed mini` runs master, volume, filer and S3 gateway in one
-        # process. The S3 gateway listens on 9000, where MinIO did, so
-        # S3_ENDPOINT_URL is unchanged. AWS_ACCESS_KEY_ID/SECRET become its
-        # admin identity; without them SeaweedFS accepts ANY request,
-        # signed or not. Telemetry, WebDAV, the admin UI and the Iceberg and
-        # Lance endpoints are off because nothing here uses them.
+        # process. The S3 gateway listens on 9000, the port S3_ENDPOINT_URL
+        # names. AWS_ACCESS_KEY_ID/SECRET become its admin identity; without
+        # them SeaweedFS accepts ANY request, signed or not. Telemetry,
+        # WebDAV, the admin UI and the Iceberg and Lance endpoints are off
+        # because nothing here uses them.
         image: ghcr.io/tckdb/seaweedfs@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882
         credentials:
           username: ${{ github.actor }}

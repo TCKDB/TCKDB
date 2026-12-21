@@ -3171,6 +3171,48 @@ the gap.
 
 - `ck_reaction_entry_reaction_family_raw_requires_source_note`: `reaction_family_raw IS NULL OR reaction_family_source_note IS NOT NULL`
 
+### `reaction_entry_derived_family`
+
+**Role:** role not stated on the model
+
+**Purpose:** One family a reaction entry fits, by one route.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `id` | BIGINT | no | — | — | — | not documented |
+| `reaction_entry_id` | BIGINT | no | — | reaction_entry.id | — | not documented |
+| `reaction_family_id` | BIGINT | no | — | reaction_family.id | — | not documented |
+| `route` | DerivedFamilyRoute (enum) | no | — | — | `atom_map`, `product_match` | not documented |
+| `direction` | DerivedFamilyDirection (enum) | no | — | — | `as_written`, `reverse` | not documented |
+| `transition_state_entry_id` | BIGINT | yes | — | transition_state_entry.id | — | not documented |
+
+**Check constraints:**
+
+- `ck_reaction_entry_derived_family_ts_entry_iff_atom_map`: `(route = 'atom_map') = (transition_state_entry_id IS NOT NULL)`
+
+### `reaction_entry_family_derivation`
+
+**Role:** role not stated on the model
+
+**Purpose:** The derivation of one reaction entry: its status and the version it was computed under.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `reaction_entry_id` | BIGINT | no | — | reaction_entry.id | — | not documented |
+| `status` | ReactionFamilyDerivationState (enum) | no | — | — | `derived`, `structures_missing`, `structures_unreadable` | not documented |
+| `reason` | TEXT | yes | — | — | — | not documented |
+| `method_version` | TEXT | no | — | — | — | not documented |
+| `family_data_release` | TEXT | no | — | — | — | not documented |
+| `family_data_commit` | TEXT | no | — | — | — | not documented |
+| `inputs_digest` | CHAR(64) | no | — | — | — | not documented |
+| `checked_families` | TEXT[] | no | {} | — | — | not documented |
+| `inconclusive_families` | TEXT[] | no | {} | — | — | not documented |
+| `computed_at` | TIMESTAMP WITH TIME ZONE | no | now() | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_reaction_entry_family_derivation_reason_iff_not_derived`: `(status = 'derived') = (reason IS NULL)`
+
 ### `reaction_entry_structure_participant`
 
 **Role:** role not stated on the model

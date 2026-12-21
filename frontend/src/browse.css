@@ -649,3 +649,11 @@ span.browse-row-title {
 .browse-row-entries {
     flex-wrap: wrap;
 }
+
+/* A note under the record count: what the family filter could not consider. */
+.browse-note {
+    margin: 0 0 var(--s-3);
+    max-width: var(--measure-prose);
+    color: var(--muted);
+    font: var(--type-note-font);
+}

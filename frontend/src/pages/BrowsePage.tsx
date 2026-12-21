@@ -26,6 +26,7 @@ import { TransitionStateBrowseRow } from "../components/TransitionStateBrowseRow
 import { archiveEmptyMessage, filteredEmptyMessage, pagedPastEndMessage, referenceOnlyEmptyMessage, withoutDataOnlyEmptyMessage } from "../domain/browseEmptyState"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import type { BrowseState } from "../hooks/useBrowse"
+import { useAnnounce } from "../hooks/useAnnounce"
 import { useBrowse } from "../hooks/useBrowse"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { NARROW_QUERY, useMediaQuery } from "../hooks/useMediaQuery"
@@ -195,6 +196,38 @@ export default function BrowsePage() {
 }
 
 /**
+ * What a `family` filter could not consider: reaction entries that state no family and whose stored derivation is
+ * missing or out of date. They are neither matched nor ruled out, so the count is stated, and read out when it appears.
+ */
+function familyFilterNoteText(kind: BrowseKind, result: BrowseResult): string | null {
+    if (kind !== "reaction" && kind !== "transition_state") return null
+    if (result.kind !== "reaction" && result.kind !== "transition_state") return null
+    const report = result.familyFilter
+    if (!report) return null
+    const missing = report.not_considered_missing
+    const stale = report.not_considered_stale
+    if (missing + stale === 0) return null
+    const parts = [
+        missing > 0 ? `${missing} with no stored family derivation` : null,
+        stale > 0 ? `${stale} whose stored derivation is out of date` : null,
+    ].filter((part): part is string => part !== null)
+    const noun = kind === "reaction"
+        ? "reaction entries that state no family"
+        : "transition state entries whose reaction entry states no family"
+    return `The family filter could not consider ${missing + stale} ${noun}: ${parts.join(" and ")}. Entries that state a family were all searched.`
+}
+
+function FamilyFilterNote({ kind, result }: { kind: BrowseKind; result: BrowseResult }) {
+    const announce = useAnnounce()
+    const text = familyFilterNoteText(kind, result)
+    useEffect(() => {
+        if (text) announce(text)
+    }, [text, announce])
+    if (!text) return null
+    return <p className="browse-note" role="note">{text}</p>
+}
+
+/**
  * The reference-only entries the wall left out of this listing, with their own count line and block. Keyed on the kind
  * and filters, so changing either closes the block and starts its next opening at the first window.
  */
@@ -324,7 +357,7 @@ function browseParts({ kind, filters, offset, setOffset, state, heldEcho }: {
                 : (result.referenceTier?.not_shown ?? 0) > 0 ? referenceOnlyEmptyMessage(kind)
                     : (result.withoutData?.not_shown ?? 0) > 0 ? withoutDataOnlyEmptyMessage(kind) : archiveEmptyMessage(kind)
         return {
-            lead: <p className="browse-empty">{message}</p>,
+            lead: <><p className="browse-empty">{message}</p><FamilyFilterNote kind={kind} result={result} /></>,
             echo: result.withoutData,
             rest: <>
                 {pagination.total > 0 && (
@@ -346,9 +379,12 @@ function browseParts({ kind, filters, offset, setOffset, state, heldEcho }: {
 
     return {
         lead: (
-            <p className="browse-count">
-                {pagination.total} {pagination.total === 1 ? "record" : "records"} · showing {rangeStart}–{rangeEnd}
-            </p>
+            <>
+                <p className="browse-count">
+                    {pagination.total} {pagination.total === 1 ? "record" : "records"} · showing {rangeStart}–{rangeEnd}
+                </p>
+                <FamilyFilterNote kind={kind} result={result} />
+            </>
         ),
         echo: result.withoutData,
         rest: <>

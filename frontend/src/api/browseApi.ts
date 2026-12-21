@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { levelOfTheorySchema, recordReviewSchema, entryFacetFields, reactionEntryDepositorSuppliedSchema } from "./scientificSchemas"
+import { familyFilterReportSchema, familyMatchSchema, reactionFamilyDisplaySchema, type FamilyFilterReport } from "./reactionFamilyDerivationSchema"
 import { scientificSpeciesRecordSchema } from "./scientificSpeciesSchemas"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { listRequestEchoSchema, referenceTierOf, withoutDataOf, withReferenceEntries, type ReferenceTierEcho, type WithoutDataEcho } from "./listEnvelope"
@@ -610,8 +611,14 @@ const reactionContextSchema = z.object({
     reaction_entry_ref: z.string().nullable().optional(),
     equation: z.string().nullable().optional(),
     family: z.string().nullable().optional(),
+    /** The name TCKDB shows for `family`. */
+    family_display_name: z.string().nullable().optional(),
     /** A family the depositor stated that is not one of TCKDB's; `family` is null then. */
     depositor_supplied: reactionEntryDepositorSuppliedSchema.nullable().optional(),
+    /** The family to show: the declared one, or the ones TCKDB derived from the stored structures. */
+    family_display: reactionFamilyDisplaySchema.nullable().optional(),
+    /** With a `family` filter: whether this row matched through its declared family or a derived one. */
+    family_match: familyMatchSchema.nullable().optional(),
 }).passthrough()
 
 // Mirrors `calculationSummarySchema`'s own inline `software_release` shape
@@ -673,6 +680,7 @@ export type TransitionStateBrowseRecord = z.infer<typeof transitionStateBrowseRe
 const transitionStateBrowseResponseSchema = z.object({
     records: z.array(transitionStateBrowseRecordSchema),
     pagination: paginationSchema,
+    family_filter: familyFilterReportSchema.nullable().optional(),
 }).passthrough()
 
 /**
@@ -720,8 +728,14 @@ export const reactionBrowseRecordSchema = z.object({
     /** The entry's version number among the entries of its reaction. */
     deposit_position: z.number().int().nullable().optional(),
     family: z.string().nullable().optional(),
+    /** The name TCKDB shows for `family`. */
+    family_display_name: z.string().nullable().optional(),
     /** A family the depositor stated that is not one of TCKDB's; `family` is null then. */
     depositor_supplied: reactionEntryDepositorSuppliedSchema.nullable().optional(),
+    /** The family to show: the declared one, or the ones TCKDB derived from the stored structures. */
+    family_display: reactionFamilyDisplaySchema.nullable().optional(),
+    /** With a `family` filter: whether this row matched through its declared family or a derived one. */
+    family_match: familyMatchSchema.nullable().optional(),
     review: recordReviewSchema,
     reactants: z.array(reactionParticipantSchema),
     products: z.array(reactionParticipantSchema),
@@ -733,6 +747,7 @@ const reactionBrowseResponseSchema = z.object({
     records: z.array(reactionBrowseRecordSchema),
     pagination: paginationSchema,
     request: listRequestEchoSchema.optional(),
+    family_filter: familyFilterReportSchema.nullable().optional(),
 }).passthrough()
 
 // ---------------------------------------------------------------------------
@@ -745,8 +760,8 @@ const reactionBrowseResponseSchema = z.object({
  */
 export type BrowseResult =
     | { kind: "species" | "vdw"; records: SpeciesBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null; withoutData: WithoutDataEcho | null; formulaTyped: string | null; formulaSearched: string | null }
-    | { kind: "transition_state"; records: TransitionStateBrowseRecord[]; pagination: BrowsePagination; referenceTier: null; withoutData: null }
-    | { kind: "reaction"; records: ReactionBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null; withoutData: null }
+    | { kind: "transition_state"; records: TransitionStateBrowseRecord[]; pagination: BrowsePagination; referenceTier: null; withoutData: null; familyFilter: FamilyFilterReport | null }
+    | { kind: "reaction"; records: ReactionBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null; withoutData: null; familyFilter: FamilyFilterReport | null }
 
 /** `includeWithoutData` lists the species entries that hold no data; it applies to species and vdw only. */
 export async function loadBrowse(
@@ -757,13 +772,13 @@ export async function loadBrowse(
         const payload = await requestScientificJson(`/api/v1/scientific/transition-states/browse?${query}`, signal)
         const parsed = parseScientificResponse(transitionStateBrowseResponseSchema, payload, "transition state browse")
         // A count-only route: there is no reference list to open, so no count is offered.
-        return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: null, withoutData: null }
+        return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: null, withoutData: null, familyFilter: parsed.family_filter ?? null }
     }
     if (kind === "reaction") {
         const query = buildReactionBrowseQuery(filters, offset, limit)
         const payload = await requestScientificJson(`/api/v1/scientific/reactions/browse?${query}`, signal)
         const parsed = parseScientificResponse(reactionBrowseResponseSchema, payload, "reaction browse")
-        return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: referenceTierOf(parsed), withoutData: null }
+        return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: referenceTierOf(parsed), withoutData: null, familyFilter: parsed.family_filter ?? null }
     }
     const query = buildSpeciesBrowseQuery(kind, filters, offset, limit, includeWithoutData)
     const payload = await requestScientificJson(`/api/v1/scientific/species/browse?${query}`, signal)

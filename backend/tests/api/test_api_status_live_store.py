@@ -4,18 +4,14 @@ Every other storage test in ``test_api_status.py`` scripts the store's
 answer, which is right for pinning TCKDB's side of each condition and says
 nothing about whether a real server gives those answers. These tests ask
 the store the suite is actually configured for -- on CI, the SeaweedFS
-service container that replaced MinIO as the default store TCKDB ships
+service container, the default store TCKDB ships.
 
 What SeaweedFS 4.47 does, which these tests pin:
 
-* The MinIO admin paths the headroom probe uses
-  (``/minio/admin/v3/info``, ``/minio/admin/v3/get-bucket-quota``) answer
-  **404 NoSuchBucket**: SeaweedFS reads ``minio`` as a bucket name. The
-  probe's contract turns every HTTP error into "no opinion". That is the
-  correct answer and the one asserted here: a store TCKDB cannot ask about
-  capacity must read as silent, never as low and never as broken.
-  SeaweedFS is asked in its own terms instead, through
-  ``S3_SEAWEEDFS_MASTER_URL``; the last tests here read that signal from
+* A store TCKDB is not told how to ask about capacity reads as silent,
+  never as low and never as broken. SeaweedFS is asked in its own terms,
+  through ``S3_SEAWEEDFS_MASTER_URL``; without it the headroom probe makes
+  no request and has no opinion. The last tests here read that signal from
   the real store and prove the store's internal ports are locked down.
 * ``HeadBucket`` answers 200 on an existing bucket, so the storage
   component is healthy.
@@ -48,7 +44,6 @@ from sqlalchemy.orm import sessionmaker
 from app.api.routes import health
 from app.services import (
     artifact_storage,
-    artifact_storage_admin,
     artifact_storage_headroom,
     artifact_storage_seaweedfs,
 )
@@ -74,9 +69,7 @@ def live_store():
     server = store_server_header(bucket=True)
     if server is None:
         unavailable(f"{store_description()} did not answer HeadBucket")
-    artifact_storage_headroom.clear_quota_cache()
-    yield server
-    artifact_storage_headroom.clear_quota_cache()
+    return server
 
 
 def test_status_reports_the_configured_store_healthy(client, live_store) -> None:
@@ -125,36 +118,10 @@ def test_the_store_refuses_an_unsigned_request(live_store) -> None:
     assert status == 403, refused.value.response
 
 
-def test_seaweedfs_gives_the_minio_admin_probes_no_opinion(live_store) -> None:
-    if not live_store.startswith("SeaweedFS"):
-        message = (
-            f"{store_description()} identifies as {live_store!r}, not SeaweedFS; "
-            "this pins SeaweedFS's answer to the MinIO admin API"
-        )
-        if on_ci():
-            # CI's store is SeaweedFS. If that changes, revisit this test on
-            # purpose rather than letting it skip.
-            pytest.fail(message)
-        pytest.skip(message)
-
-    credentials = {
-        "endpoint_url": artifact_storage.S3_ENDPOINT_URL,
-        "access_key": artifact_storage.S3_ACCESS_KEY,
-        "secret_key": artifact_storage.S3_SECRET_KEY,
-    }
-    assert artifact_storage_admin.report_free_bytes(**credentials) is None
+def test_an_unconfigured_store_gives_the_headroom_probe_no_opinion(live_store) -> None:
+    """Without ``seaweedfs_master_url`` no request is made and nothing is said."""
     assert (
-        artifact_storage_admin.report_bucket_quota_bytes(
-            bucket=artifact_storage.S3_BUCKET, **credentials
-        )
-        is None
-    )
-    # Without ``seaweedfs_master_url`` only the MinIO arms are consulted,
-    # and against SeaweedFS both are silent.
-    assert (
-        artifact_storage_headroom.current_headroom(
-            bucket=artifact_storage.S3_BUCKET, **credentials
-        )
+        artifact_storage_headroom.current_headroom(bucket=artifact_storage.S3_BUCKET)
         is None
     )
 
@@ -231,10 +198,7 @@ def test_the_seaweedfs_capacity_signal_is_readable(seaweedfs_master, monkeypatch
 
     monkeypatch.setattr(artifact_storage_seaweedfs, "report_capacity", recording_read)
     report = artifact_storage_headroom.current_headroom(
-        endpoint_url=artifact_storage.S3_ENDPOINT_URL,
         bucket=artifact_storage.S3_BUCKET,
-        access_key=artifact_storage.S3_ACCESS_KEY,
-        secret_key=artifact_storage.S3_SECRET_KEY,
         seaweedfs_master_url=seaweedfs_master,
     )
     assert len(seen) == 1 and seen[0] is not None, seen

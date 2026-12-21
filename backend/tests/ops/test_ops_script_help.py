@@ -20,7 +20,9 @@ from pathlib import Path
 import pytest
 
 OPS_DIR = Path(__file__).resolve().parents[2] / "scripts" / "ops"
-SCRIPTS = sorted(OPS_DIR.glob("*.sh"))
+DEPLOY_DIR = Path(__file__).resolve().parents[3] / "deploy" / "scripts"
+FRONT_DOOR = Path(__file__).resolve().parents[3] / "tckdb"
+SCRIPTS = sorted([*OPS_DIR.glob("*.sh"), *DEPLOY_DIR.glob("*.sh"), FRONT_DOOR])
 
 #: Scripts that print their whole header comment as usage. The storage
 #: firewall script prints only its synopsis lines.
@@ -30,6 +32,9 @@ HEADER_USAGE = {
     "tckdb_ci_watchdog.sh",
     "tckdb_deploy.sh",
     "tckdb_make_env.sh",
+    "tckdb_mcp_deploy.sh",
+    "tckdb_selfhost_upgrade.sh",
+    "tckdb",
 }
 
 STUBBED = ("docker", "curl", "ssh", "pg_dump", "psql", "systemctl", "sudo", "iptables", "ip6tables")
@@ -54,6 +59,7 @@ def sandbox(tmp_path):
 
 def test_every_ops_shell_script_is_covered():
     assert {s.name for s in SCRIPTS} >= HEADER_USAGE | {"tckdb_storage_hostfw.sh"}
+    assert FRONT_DOOR in SCRIPTS and (DEPLOY_DIR / "tckdb_mcp_deploy.sh") in SCRIPTS
 
 
 #: Scripts that refuse an unknown flag where they meet it, before they read ``--help``: (exit code, stderr fragments).
@@ -99,7 +105,7 @@ def test_help_prints_usage_and_does_nothing_else(script, args, sandbox):
 
 @pytest.mark.parametrize("name", sorted(HEADER_USAGE))
 def test_header_usage_names_every_variable_the_script_reads(name, sandbox):
-    script = OPS_DIR / name
+    script = next(s for s in SCRIPTS if s.name == name)
     code = "\n".join(line for line in script.read_text().splitlines() if not line.lstrip().startswith("#"))
     read = set(re.findall(r"\$\{(TCKDB_[A-Z0-9_]+)", code))
     assert read, f"{name} reads no TCKDB_* variable; the pattern is wrong"

@@ -7,6 +7,7 @@ the group: atom types, radical and lone-pair counts, charge, ring membership and
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from rdkit import Chem, rdBase
@@ -15,7 +16,7 @@ from app.chemistry.reaction_families.atom_types import element_numbers, is_suppo
 from app.chemistry.reaction_families.rmg_groups import Group
 from app.chemistry.reaction_families.structures import Structure
 
-__all__ = ["CompiledGroup", "Embedding", "UnsupportedGroup", "compile_group"]
+__all__ = ["CompiledGroup", "Embedding", "UnsupportedGroup", "compile_group", "group_labels", "matches_with_labels"]
 
 #: group atom index -> structure atom index
 Embedding = dict[int, int]
@@ -69,6 +70,28 @@ class CompiledGroup:
             if bond_token(structure, first, second) not in bond.orders:
                 return False
         return True
+
+
+def group_labels(group: Group) -> frozenset[str]:
+    """The atom labels a group carries."""
+    return frozenset(atom.label for atom in group.atoms if atom.label)
+
+
+def matches_with_labels(group: Group, embeddings: Sequence[Embedding], labels: Mapping[int, str]) -> bool:
+    """Whether a labelled structure matches a group the way RMG matches a forbidden group.
+
+    ``labels`` maps the structure atoms that carry a label to that label. The group applies only when its labels are
+    exactly the structure's labels, and then only through an embedding that places every labelled structure atom on a
+    group atom with the same label. A group with fewer labels than the structure never applies, nor one with more.
+    """
+    if group_labels(group) != frozenset(labels.values()):
+        return False
+    label_of = {atom.index: atom.label for atom in group.atoms}
+    for embedding in embeddings:
+        placed = {structure_atom: group_atom for group_atom, structure_atom in embedding.items()}
+        if all(atom in placed and label_of[placed[atom]] == label for atom, label in labels.items()):
+            return True
+    return False
 
 
 def bond_token(structure: Structure, first: int, second: int) -> str:

@@ -45,6 +45,7 @@ TOP = f"tckdb-selfhost-{VERSION}"
 #: Every file a self-host needs, at the path the scripts and the compose file
 #: expect. A file joins the bundle by being added here and to the script.
 ALLOWED = {
+    "tckdb",
     "README.md",
     "VERSION",
     "LICENSE",
@@ -146,7 +147,7 @@ def test_entries_are_normalised(bundle: Path) -> None:
     assert {(m.uid, m.gid) for m in members} == {(0, 0)}
     assert len({m.mtime for m in members}) == 1
     for member in members:
-        if member.isdir() or member.name.endswith(".sh"):
+        if member.isdir() or member.name.endswith(".sh") or member.name == f"{TOP}/tckdb":
             assert member.mode == 0o755, (member.name, oct(member.mode))
         else:
             assert member.mode == 0o644, (member.name, oct(member.mode))
@@ -160,8 +161,27 @@ def test_version_file_and_readme(extracted: Path) -> None:
     assert "--env-file .env.selfhosted --env-file .env.db-admin" in readme
     assert ".env.selfhosted" in readme and ".env.db-admin" in readme
     assert "COMPOSE_PROJECT_NAME" in readme and "/opt/tckdb" in readme
+    for variable in ("TCKDB_IMAGE_TAG", "TCKDB_API_IMAGE_TAG", "TCKDB_FRONTEND_IMAGE_TAG", "TCKDB_MCP_IMAGE_TAG"):
+        assert variable in readme, variable
     curls = [line for line in readme.splitlines() if "curl " in line]
     assert curls and all("curl -f" in line for line in curls), curls
+
+
+def test_bundle_readme_leads_with_the_front_door(extracted: Path) -> None:
+    readme = (extracted / "README.md").read_text()
+    for command in ("./tckdb env", "./tckdb up"):
+        assert command in readme, command
+    assert readme.index("./tckdb up") < readme.index("docker compose --env-file")
+
+
+def test_extracted_front_door_answers_help_and_says_how_to_upgrade(extracted: Path, tmp_path: Path) -> None:
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
+    helped = subprocess.run([str(extracted / "tckdb"), "--help"], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert helped.returncode == 0, helped.stderr
+    assert "USAGE" in helped.stdout
+    upgrade = subprocess.run([str(extracted / "tckdb"), "upgrade"], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert upgrade.returncode == 1
+    assert "Upgrade" in upgrade.stderr
 
 
 def test_sha256_file_checks(bundle: Path) -> None:
@@ -274,6 +294,29 @@ def test_extracted_bundle_configures_every_documented_profile(extracted: Path, a
         assert set(model["services"]) == expected, profile_args
         image = model["services"]["tckdb-api"]["image"]
         assert image == f"laxzal/tckdb-api:{VERSION}"
+        assert model["services"]["frontend"]["image"] == f"laxzal/tckdb-frontend:{VERSION}"
+
+
+def test_extracted_bundle_starts_every_image_at_the_release(extracted: Path) -> None:
+    if not _docker_compose_available():
+        pytest.skip("docker compose is not installed")
+    _make_env(extracted, "--access", "local")
+    result = subprocess.run(
+        [
+            "docker", "compose", "--env-file", ".env.selfhosted", "--env-file", ".env.db-admin",
+            "--profile", "selfhost", "--profile", "mcp", "--profile", "worker", "config", "--format", "json",
+        ],
+        cwd=extracted,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env={"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", str(extracted))},
+    )
+    assert result.returncode == 0, result.stderr
+    services = json.loads(result.stdout)["services"]
+    images = {n: s["image"] for n, s in services.items() if s["image"].startswith("laxzal/tckdb-")}
+    assert set(images) == {"init", "tckdb-api", "worker", "frontend", "tckdb-mcp"}
+    assert {image.rsplit(":", 1)[1] for image in images.values()} == {VERSION}
 
 
 # ---------------------------------------------------------------------------
@@ -327,9 +370,11 @@ def test_refuses_when_pyproject_disagrees_with_the_compose_tag(repo_copy: Path, 
 def test_refuses_when_compose_images_disagree(repo_copy: Path, tmp_path: Path) -> None:
     compose = repo_copy / "docker-compose.yml"
     text = compose.read_text()
-    needle = f"laxzal/tckdb-frontend:${{TCKDB_IMAGE_TAG:-{VERSION}}}"
+    needle = f"laxzal/tckdb-frontend:${{TCKDB_FRONTEND_IMAGE_TAG:-${{TCKDB_IMAGE_TAG:-{VERSION}}}}}"
     assert needle in text
-    compose.write_text(text.replace(needle, "laxzal/tckdb-frontend:${TCKDB_IMAGE_TAG:-0.0.1}"))
+    compose.write_text(
+        text.replace(needle, "laxzal/tckdb-frontend:${TCKDB_FRONTEND_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.0.1}}")
+    )
     result = _build(
         tmp_path / "out",
         VERSION,
@@ -341,15 +386,13 @@ def test_refuses_when_compose_images_disagree(repo_copy: Path, tmp_path: Path) -
 
 
 @pytest.mark.parametrize("image", ["tckdb-api2", "tckdb-upload-worker", "tckdb_web"])
-def test_refuses_any_tckdb_image_name_with_another_default(repo_copy: Path, tmp_path: Path, image: str) -> None:
+@pytest.mark.parametrize("form", ["shared", "per-image"])
+def test_refuses_any_tckdb_image_name_with_another_default(
+    repo_copy: Path, tmp_path: Path, image: str, form: str
+) -> None:
+    tag = "${TCKDB_IMAGE_TAG:-0.0.2}" if form == "shared" else "${TCKDB_EXTRA_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.0.2}}"
     compose = repo_copy / "docker-compose.yml"
-    compose.write_text(
-        compose.read_text().replace(
-            "  worker:\n",
-            f"  extra:\n    image: laxzal/{image}:${{TCKDB_IMAGE_TAG:-0.0.2}}\n  worker:\n",
-            1,
-        )
-    )
+    compose.write_text(compose.read_text().replace("  worker:\n", f"  extra:\n    image: laxzal/{image}:{tag}\n  worker:\n", 1))
     result = _build(
         tmp_path / "out",
         VERSION,
@@ -358,6 +401,21 @@ def test_refuses_any_tckdb_image_name_with_another_default(repo_copy: Path, tmp_
     )
     assert result.returncode == 1, result.stdout + result.stderr
     assert "0.0.2" in result.stderr
+
+
+@pytest.mark.parametrize("tag", ["${OTHER}", "0.4.1", "${TCKDB_IMAGE_TAG}", "${TCKDB_X_IMAGE_TAG:-${OTHER:-0.4.1}}"])
+def test_refuses_an_image_line_whose_default_it_cannot_read(repo_copy: Path, tmp_path: Path, tag: str) -> None:
+    compose = repo_copy / "docker-compose.yml"
+    compose.write_text(compose.read_text().replace("  worker:\n", f"  extra:\n    image: laxzal/tckdb-api:{tag}\n  worker:\n", 1))
+    result = _build(
+        tmp_path / "out",
+        VERSION,
+        script=repo_copy / "backend/scripts/ops/make_selfhost_bundle.sh",
+        env={"SOURCE_DATE_EPOCH": "1700000000"},
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "laxzal/tckdb-api:" + tag in result.stderr
+    assert not (tmp_path / "out" / f"{TOP}.tar.gz").exists()
 
 
 # ---------------------------------------------------------------------------

@@ -2,6 +2,7 @@ import { z } from "zod"
 import type { EquationParticipantInput } from "../domain/reactionEquation"
 import { buildReactionBrowseQuery, EMPTY_BROWSE_FILTERS, reactionBrowseRecordSchema } from "./browseApi"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
+import type { ReactionFamilyDisplayData } from "./reactionFamilyDerivationSchema"
 export { ScientificApiError, ScientificRateLimitError } from "./scientificTransport"
 
 const entrySchema = z.object({
@@ -161,7 +162,11 @@ export type ReactionParticipationMatch = {
     /** The entry's version number among the entries of its reaction; null when the read does not say. */
     depositPosition: number | null
     family: string | null
+    /** The name TCKDB shows for `family`; null when none is declared. */
+    familyDisplayName: string | null
     depositorSupplied: { reaction_family: string; reaction_family_source_note?: string | null } | null
+    /** The family to show: the declared one, or the ones TCKDB derived when the depositor stated none. */
+    familyDisplay: ReactionFamilyDisplayData | null
 }
 
 export type ReactionSearchResult = {
@@ -222,7 +227,9 @@ export async function searchReactionEquation(
             entryOrientation: record.entry_orientation ?? null,
             depositPosition: record.deposit_position ?? null,
             family: record.family ?? null,
+            familyDisplayName: record.family_display_name ?? null,
             depositorSupplied: record.depositor_supplied ?? null,
+            familyDisplay: record.family_display ?? null,
         })),
         total: parsed.pagination.total,
     }

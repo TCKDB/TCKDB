@@ -23,7 +23,6 @@ FORBIDDEN_PREFIXES = (
     "requests",
     "httpx",
     "boto3",
-    "minio",
 )
 
 
@@ -100,7 +99,7 @@ def test_no_forbidden_runtime_imports() -> None:
         "import tckdb_schemas.workflows.transport_upload\n"
         "forbidden = (\n"
         "    'app', 'backend', 'fastapi', 'sqlalchemy', 'alembic',\n"
-        "    'rdkit', 'requests', 'httpx', 'boto3', 'minio',\n"
+        "    'rdkit', 'requests', 'httpx', 'boto3',\n"
         ")\n"
         "bad = [n for n in sys.modules if n.split('.', 1)[0] in forbidden]\n"
         "if bad:\n"

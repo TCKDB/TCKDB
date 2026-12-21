@@ -21,6 +21,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.api.errors import not_found
+from app.chemistry.reaction_family_display import reaction_family_display_name
 from app.db.models.calculation import (
     Calculation,
     CalculationDependency,
@@ -63,6 +64,7 @@ from app.schemas.reads.scientific_common import (
     SoftwareReleaseSummary,
     WorkflowToolReleaseSummary,
 )
+from app.schemas.reads.scientific_reaction_family import ReactionFamilyDisplay
 from app.schemas.reads.scientific_transition_state import (
     AvailableTransitionStateSections,
     RequestEcho,
@@ -91,6 +93,7 @@ from app.schemas.reads.scientific_transition_state import (
     TransitionStateValidationEvidenceSummary,
 )
 from app.services.deposit_warnings import deposit_warning_envelope
+from app.services.reaction_family_storage import family_displays
 from app.services.scientific_read import levels_of_theory
 from app.services.scientific_read.catalogue_names import catalogue_names
 from app.services.scientific_read.common import (
@@ -909,9 +912,15 @@ def _build_ts_core_block(
 
 
 def _build_reaction_context(
-    session: Session, reaction_entry_id: int | None
+    session: Session,
+    reaction_entry_id: int | None,
+    *,
+    family_display: ReactionFamilyDisplay | None = None,
 ) -> TransitionStateReactionContext:
     """Resolve reaction-entry → reaction context for a TS.
+
+    ``family_display`` is the family the entry shows, when the caller already read it for a whole page; without it
+    the entry's own is read.
 
     Returns a context with all-None fields when *reaction_entry_id* is
     None (defensive — the schema forbids this, but we surface a usable
@@ -951,7 +960,9 @@ def _build_reaction_context(
         reaction_entry_ref=row.entry_ref,
         equation=equation,
         family=family_name,
+        family_display_name=reaction_family_display_name(family_name) if family_name else None,
         depositor_supplied=reaction_entry_depositor_supplied(row.family_raw, row.family_note),
+        family_display=family_display or family_displays(session, [row.entry_id])[row.entry_id],
     )
 
 

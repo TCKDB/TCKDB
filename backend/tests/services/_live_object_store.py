@@ -8,7 +8,7 @@ store is a skip, so a developer without one can still run the suite.
 **On CI a missing store is a failure.** The workflows start one, so not
 reaching it means the service container or the ``S3_*`` settings are
 wrong, and a skip would turn exactly that into a green gate that tested
-nothing. Before this helper, the real-store tests skipped with "MinIO not
+nothing. Before this helper, the real-store tests skipped with "object store not
 running" whenever the store could not be listed, on CI as well: had the
 object store service been swapped for one the tests could not reach, every
 one of them would have skipped and every gate would have passed.

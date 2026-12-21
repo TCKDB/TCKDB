@@ -112,7 +112,7 @@ def _stores(source_objects=None, dest_objects=None):
 
 
 def _configs(dest_bucket: str = BUCKET):
-    src = tool.StoreConfig("http://minio:9000", BUCKET, "us-east-1", "src-key", "SRC-SECRET-541")
+    src = tool.StoreConfig("http://old-store:9000", BUCKET, "us-east-1", "src-key", "SRC-SECRET-541")
     dst = tool.StoreConfig("http://seaweedfs:9000", dest_bucket, "us-east-1", "dst-key", "DST-SECRET-541")
     return src, dst
 
@@ -494,7 +494,7 @@ def test_destination_credentials_fall_back_to_the_source() -> None:
 def test_copying_a_bucket_onto_itself_is_refused() -> None:
     with pytest.raises(tool.UsageError, match="same bucket"):
         tool.resolve_stores(
-            _args("--source-endpoint", "http://minio:9000", "--dest-endpoint", "http://minio:9000/"), {}
+            _args("--source-endpoint", "http://old-store:9000", "--dest-endpoint", "http://old-store:9000/"), {}
         )
 
 
@@ -504,7 +504,7 @@ def _wire(monkeypatch, clients: dict[str, FakeS3]) -> None:
 
 @pytest.mark.parametrize("mode", ["--commit", "--verify-only"])
 def test_one_store_under_two_names_is_refused(db_session, monkeypatch, mode) -> None:
-    """``127.0.0.1`` and ``localhost`` are the same MinIO."""
+    """``127.0.0.1`` and ``localhost`` are the same store."""
     objects = _source_objects()
     store = FakeS3({BUCKET: dict(objects)})
     _wire(monkeypatch, {"http://127.0.0.1:19546": store, "http://localhost:19546": store})
@@ -530,9 +530,9 @@ def test_distinct_stores_pass_the_probe_and_it_is_removed(monkeypatch) -> None:
 def test_verify_only_names_a_missing_destination_bucket(db_session, monkeypatch) -> None:
     """Not "a store did not answer (NoSuchBucket)"."""
     source, dest = _stores()
-    _wire(monkeypatch, {"http://minio:9000": source, "http://seaweedfs:9000": dest})
+    _wire(monkeypatch, {"http://old-store:9000": source, "http://seaweedfs:9000": dest})
     code, report = tool.run(
-        _args("--verify-only", "--source-endpoint", "http://minio:9000", "--source-bucket", BUCKET,
+        _args("--verify-only", "--source-endpoint", "http://old-store:9000", "--source-bucket", BUCKET,
               "--dest-bucket", "no-such-bucket"),
         session=db_session, env={"DEST_S3_ENDPOINT_URL": "http://seaweedfs:9000"}, log=lambda _m: None,
     )
@@ -548,12 +548,12 @@ def test_endpoints_are_reported_without_userinfo() -> None:
 def test_a_whole_run_never_prints_a_secret_or_writes_to_the_source(db_session, monkeypatch) -> None:
     objects = _source_objects()
     source, dest = _stores()
-    _wire(monkeypatch, {"http://minio:9000": source, "http://seaweedfs:9000": dest})
+    _wire(monkeypatch, {"http://old-store:9000": source, "http://seaweedfs:9000": dest})
     _attach_rows(db_session, _referenced(objects), bucket=BUCKET)
     logged: list[str] = []
 
     code, report = tool.run(
-        _args("--commit", "--source-endpoint", "http://minio:9000", "--source-bucket", BUCKET),
+        _args("--commit", "--source-endpoint", "http://old-store:9000", "--source-bucket", BUCKET),
         session=db_session,
         env={
             "DEST_S3_ENDPOINT_URL": "http://seaweedfs:9000",
@@ -636,12 +636,12 @@ def test_a_dry_run_flags_references_the_source_cannot_supply(db_session, monkeyp
     """A row whose file is already gone from the source is found before any copy."""
     objects = _source_objects()
     source, dest = _stores()
-    _wire(monkeypatch, {"http://minio:9000": source, "http://seaweedfs:9000": dest})
+    _wire(monkeypatch, {"http://old-store:9000": source, "http://seaweedfs:9000": dest})
     lost = b"a log nobody kept\n"
     _attach_rows(db_session, {**_referenced(objects), _ca(lost): lost}, bucket=BUCKET)
 
     code, report = tool.run(
-        _args("--source-endpoint", "http://minio:9000", "--source-bucket", BUCKET),
+        _args("--source-endpoint", "http://old-store:9000", "--source-bucket", BUCKET),
         session=db_session,
         env={"DEST_S3_ENDPOINT_URL": "http://seaweedfs:9000"},
         log=lambda _m: None,
@@ -680,9 +680,8 @@ def test_a_real_migration_copies_verifies_rolls_back_safely_and_serves_downloads
     backwards over damaged copies, and download.
 
     The destination is a second server when ``TCKDB_MIGRATE_TEST_DEST_ENDPOINT_URL``
-    (with ``..._ACCESS_KEY`` / ``..._SECRET_KEY``) names one -- that is how
-    MinIO -> SeaweedFS was measured -- and otherwise a second bucket on the
-    suite's own store, which is what CI runs.
+    (with ``..._ACCESS_KEY`` / ``..._SECRET_KEY``) names one, and otherwise a
+    second bucket on the suite's own store, which is what CI runs.
     """
     if store_server_header() is None:
         unavailable(f"{store_description()} did not answer ListBuckets")

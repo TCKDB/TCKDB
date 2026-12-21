@@ -363,7 +363,7 @@ class TestCodedRefusals:
         anything is written -- not just before the response claims
         success. Otherwise
         ``external_source``/``external_source_
-        record``/``literature`` rows and a MinIO object would be committed for a
+        record``/``literature`` rows and an object-store object would be committed for a
         liquid-only upload despite the 422, with no submission wrapping
         them (and ``audit_sync_upload_failure`` then recording a *second*,
         failed submission on top).

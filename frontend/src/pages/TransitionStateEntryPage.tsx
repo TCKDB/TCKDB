@@ -51,7 +51,7 @@ import { useLoaded } from "../hooks/useLoaded"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useTransitionStateSiblings } from "../hooks/useTransitionStateSiblings"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
-import { ReactionFamilyNote, ReactionFamilyValue } from "../components/ReactionFamilyValue"
+import { ReactionFamilyDisplay, ReactionFamilyNote } from "../components/ReactionFamilyDisplay"
 import { TableScroll } from "../components/TableScroll"
 import { recordColumn, valueColumn } from "../components/table/columns"
 import { RecordTable } from "../components/table/RecordTable"
@@ -416,7 +416,14 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
                         Reaction
                     </SectionHeading>
                     <dl className="kv-list">
-                        <div><dt>Family</dt><dd><ReactionFamilyValue family={reaction.family} depositorSupplied={reaction.depositor_supplied} /></dd></div>
+                        <div><dt>Family</dt><dd>
+                            <ReactionFamilyDisplay
+                                display={reaction.family_display}
+                                family={reaction.family}
+                                familyDisplayName={reaction.family_display_name}
+                                depositorSupplied={reaction.depositor_supplied}
+                            />
+                        </dd></div>
                         {reaction.reaction_ref && (
                             <div>
                                 <dt>Reaction record</dt>

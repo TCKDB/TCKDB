@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 """Copy every stored object from one S3-compatible store to another, and prove it.
 
-Moves a deployment between two S3-compatible stores (for example MinIO to
-SeaweedFS); nothing here is specific to either. Source and destination are
-any two S3-compatible stores, and the runbook's rollback runs it the other way. The
-operator runbook is ``backend/docs/deployment/migrating_minio_to_seaweedfs.md``.
+Moves a deployment between two S3-compatible stores (for example one
+SeaweedFS to another, or AWS S3 to SeaweedFS); nothing here is specific to
+any store. Source and destination are any two S3-compatible stores, and a
+rollback runs it the other way.
 
 Why a copy is the whole migration. Every database reference to a stored
 object is a bucket and a key, never an endpoint: ``calculation_artifact.uri``
@@ -30,8 +30,8 @@ Usage (inside the API image, where ``S3_*`` already name the source)::
 The destination's credentials and bucket come from ``--dest-*`` flags or
 ``DEST_S3_ENDPOINT_URL`` / ``DEST_S3_ACCESS_KEY`` / ``DEST_S3_SECRET_KEY`` /
 ``DEST_S3_BUCKET`` / ``DEST_S3_REGION``; any left unset is taken from the
-source, which is right for the compose file, where SeaweedFS and MinIO read
-the same ``S3_ACCESS_KEY`` / ``S3_SECRET_KEY``. These are inputs to this tool
+source, which is right when both stores read the same ``S3_ACCESS_KEY`` /
+``S3_SECRET_KEY``. These are inputs to this tool
 only, not application settings. Secrets are never printed.
 
 **Which side is right is decided by the digest, not by the direction.**

@@ -29,10 +29,24 @@ curl -fLO https://github.com/TCKDB/TCKDB/releases/download/v$VERSION/tckdb-selfh
 sha256sum -c tckdb-selfhost-$VERSION.tar.gz.sha256
 tar xzf tckdb-selfhost-$VERSION.tar.gz
 cd tckdb-selfhost-$VERSION
+./tckdb env
+./tckdb up
+```
+
+`./tckdb` is the one command for everything below. It runs `docker compose`
+from this directory with the env files and the profiles from
+`.env.selfhosted`, so you never type those flags. `./tckdb --help` lists its
+commands. The last two lines are the same as:
+
+```bash
 backend/scripts/ops/tckdb_make_env.sh
 docker compose --env-file .env.selfhosted --env-file .env.db-admin \
     --profile selfhost up -d --wait
 ```
+
+Give `--profile` once for each profile in `COMPOSE_PROFILES`. A single
+`--profile selfhost` replaces that list, so a stack made with `--access https`
+or `--access cloudflare` would start without Caddy or the tunnel.
 
 On macOS, check the download with `shasum -a 256 -c` instead of `sha256sum -c`.
 
@@ -60,8 +74,8 @@ changes.
 two commands. There `make selfhost` does both in one go, running the env
 script only if the env files are missing.
 
-**2. Make the env files.** `tckdb_make_env.sh` asks a few questions. Press
-Enter to take the default:
+**2. Make the env files.** `./tckdb env` runs `tckdb_make_env.sh`, which asks
+a few questions. Press Enter to take the default:
 
 | Question | Default |
 |---|---|
@@ -80,10 +94,11 @@ It writes two files, both readable by you only:
 It generates every password and prints the administrator's password once.
 Save it. `--yes` takes every default without asking, each question has a
 flag, and `--set KEY=VALUE` sets anything else, such as
-`--set TCKDB_WEB_PORT=9011`. Run `tckdb_make_env.sh --help` for the list.
+`--set TCKDB_WEB_PORT=9011`. Run `./tckdb env --help` for the list.
 It will not overwrite existing files unless you pass `--force`.
 
-**3. Start the stack.** Compose starts the services in this order:
+**3. Start the stack.** `./tckdb up` runs `up -d --wait`. Compose starts the
+services in this order:
 
 1. `db` (Postgres with the RDKit cartridge) and `seaweedfs` (the S3 object store).
 2. `init` sets up the database roles, runs the migrations, creates the first
@@ -101,6 +116,29 @@ seconds after unpacking the bundle.
 
 The stack refuses to start while a secret is empty or still a `change-me`
 placeholder.
+
+## Day to day
+
+Run these from the install directory. Each is `docker compose` with the env
+files and profiles added, except the ones that run a script.
+
+| Command | What it does |
+|---|---|
+| `./tckdb up` | start or update the stack, and wait until it is healthy |
+| `./tckdb down` | stop and remove the containers of every profile; the data stays |
+| `./tckdb restart [service]` | restart one service or all of them |
+| `./tckdb ps` | list the containers |
+| `./tckdb logs tckdb-api -f` | follow a service's log (`tckdb-api` is the API; leave the name out for all) |
+| `./tckdb pull` | pull the images |
+| `./tckdb status` | the container list, then the API's `/api/v1/status` |
+| `./tckdb config` | list the services the profiles enable |
+| `./tckdb upgrade` | upgrade a git checkout, see [Upgrade](#upgrade) |
+| `./tckdb backup` | back up the database, see [Back up](#back-up) |
+| `./tckdb compose ...` | any other compose command, such as `./tckdb compose exec -T db true` |
+
+`TCKDB_ENV_FILE` names a different env file, and `--profile NAME` before the
+command chooses the profiles for that one command. `./tckdb COMMAND --help`
+describes a command.
 
 ## What you get
 
@@ -135,12 +173,14 @@ those two values. More users, roles and key handling are on
 
 ```bash
 backend/scripts/check_selfhosted_deployment.sh
+./tckdb status
 ```
 
-It checks that no secret is a placeholder, that every container is running
-and healthy, that the RDKit extension is installed, that the database is at
-the latest migration, and that the API answers. It exits non-zero if any
-check fails.
+The first checks that no secret is a placeholder, that every container is
+running and healthy, that the RDKit extension is installed, that the database
+is at the latest migration, and that the API answers. It exits non-zero if any
+check fails. `./tckdb status` is the quick look: the container list and the
+status route.
 
 ## Make it reachable
 
@@ -162,8 +202,10 @@ prints the start command.
 
 The database (5432), the object store (9000) and the API port (8010) stay on
 127.0.0.1 in every option. The script records the profiles in
-`.env.selfhosted` as `COMPOSE_PROFILES`, so `make selfhost`, and any
-`docker compose` command given no `--profile`, starts the right services.
+`.env.selfhosted` as `COMPOSE_PROFILES`, so `./tckdb up`, `./tckdb down` and
+`make selfhost` use the right ones. Each `./tckdb up` below is the same as
+`docker compose --env-file .env.selfhosted --env-file .env.db-admin` followed
+by one `--profile` for each profile in the table and `up -d --wait`.
 
 ### 1. This machine only
 
@@ -175,9 +217,8 @@ You need this machine's IPv4 address on the lab network. If the machine
 runs a firewall, allow TCP 8011 from the lab.
 
 ```bash
-backend/scripts/ops/tckdb_make_env.sh --access lan --lan-address 192.168.1.20
-docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-    --profile selfhost up -d --wait
+./tckdb env --access lan --lan-address 192.168.1.20
+./tckdb up
 ```
 
 Options 2 and 3 need release 0.3.0 or newer; the default tag is. With 0.2.0 the API
@@ -224,10 +265,8 @@ You need:
   certificate.
 
 ```bash
-backend/scripts/ops/tckdb_make_env.sh --access https --domain tckdb.example.org \
-    --acme-email admin@example.org
-docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-    --profile selfhost --profile caddy up -d --wait
+./tckdb env --access https --domain tckdb.example.org --acme-email admin@example.org
+./tckdb up
 ```
 
 Options 2 and 3 need release 0.3.0 or newer; the default tag is.
@@ -247,7 +286,7 @@ Check:
 
 ```bash
 curl -i https://tckdb.example.org/api/v1/health
-docker compose --env-file .env.selfhosted --env-file .env.db-admin logs caddy
+./tckdb logs caddy
 ```
 
 If no certificate arrives, the Caddy log says why. Usually the DNS record
@@ -264,9 +303,8 @@ Copy its token. Give the tunnel a public hostname with the service
 `http://127.0.0.1:8011`.
 
 ```bash
-backend/scripts/ops/tckdb_make_env.sh --access cloudflare --domain tckdb.example.org
-docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-    --profile selfhost --profile cloudflare up -d --wait
+./tckdb env --access cloudflare --domain tckdb.example.org
+./tckdb up
 ```
 
 The script asks for the token. Without a terminal, add
@@ -280,9 +318,8 @@ details.
 server, with MagicDNS and HTTPS certificates turned on for the tailnet.
 
 ```bash
-backend/scripts/ops/tckdb_make_env.sh --public-url https://tckdb.your-tailnet.ts.net
-docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-    --profile selfhost up -d --wait
+./tckdb env --public-url https://tckdb.your-tailnet.ts.net
+./tckdb up
 tailscale serve --bg 8011
 ```
 
@@ -320,10 +357,8 @@ review still need a login.
 4. Make the env files with that address and start TCKDB:
 
     ```bash
-    backend/scripts/ops/tckdb_make_env.sh --public-url https://<machine>.<tailnet>.ts.net \
-        --mode hosted_public
-    docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-        --profile selfhost up -d --wait
+    ./tckdb env --public-url https://<machine>.<tailnet>.ts.net --mode hosted_public
+    ./tckdb up
     ```
 
 5. Open it to the internet:
@@ -374,8 +409,8 @@ request looks like it came from the proxy.
 
 Edit `.env.selfhosted` to match the option: `TCKDB_WEB_BIND`,
 `TCKDB_PUBLIC_BASE_URL`, `TRUSTED_PROXY_HEADER`, `DEPLOYMENT_MODE`, the two
-cookie settings, `TCKDB_DOMAIN` and `COMPOSE_PROFILES`. Then run `up -d --wait`
-with the option's profiles. Compose recreates the containers whose settings
+cookie settings, `TCKDB_DOMAIN` and `COMPOSE_PROFILES`. Then run `./tckdb up`,
+which uses the profiles in `COMPOSE_PROFILES`. Compose recreates the containers whose settings
 changed. Don't rerun the script with `--force`: it makes new database
 passwords, which the existing database refuses.
 
@@ -388,7 +423,7 @@ the two env files carry over.
 2. Download, check and unpack the new release's bundle beside the old
    directory, as in [Install](#install).
 3. Copy `.env.selfhosted` and `.env.db-admin` from the old directory into the
-   new one. Don't run `tckdb_make_env.sh` in the new directory: it makes new
+   new one. Don't run `./tckdb env` in the new directory: it makes new
    passwords, which the existing database refuses.
 
     The env files carry `COMPOSE_PROJECT_NAME`, and that is what makes the new
@@ -405,42 +440,98 @@ the two env files carry over.
     to `deploy/caddy/Caddyfile`. The new bundle has its own Caddyfile, so
     carry an edit over rather than the old file.
 
-4. If `.env.selfhosted` sets `TCKDB_IMAGE_TAG`, delete the line or change it
-   to the new release. Unset, the new compose file's default is used, which is
-   the bundle's version.
+4. If `.env.selfhosted` sets `TCKDB_IMAGE_TAG`, `TCKDB_API_IMAGE_TAG`,
+   `TCKDB_FRONTEND_IMAGE_TAG` or `TCKDB_MCP_IMAGE_TAG`, delete each line or
+   change it to the new release. A per-image line keeps its image on the old
+   tag. Unset, the new compose file's default is used, which is the bundle's
+   version.
 5. With a symlink, point it at the new directory:
    `sudo ln -sfn /opt/tckdb-selfhost-<new version> /opt/tckdb`.
-6. In the new directory, run the `up -d --wait` command again.
+6. In the new directory, run `./tckdb up` again.
 
 `init` runs the migrations before the new API starts.
 
 **From a git checkout.** Run `git pull`, then steps 4 and 6 in the same
-directory.
+directory. Or let `./tckdb upgrade` do it, with `TCKDB_BACKUP_DEST` set to
+the directory for the backup. It runs `deploy/scripts/tckdb_selfhost_upgrade.sh`
+with your arguments, and the script can be run directly with the same effect.
+A release bundle has no upgrade script: use the steps above.
+
+```bash
+TCKDB_BACKUP_DEST=/srv/tckdb/backups ./tckdb upgrade --check
+TCKDB_BACKUP_DEST=/srv/tckdb/backups ./tckdb upgrade
+TCKDB_BACKUP_DEST=/srv/tckdb/backups ./tckdb upgrade --release 0.5.0
+```
+
+- `--check` shows the running tag of each image and the newest one available,
+  and changes nothing.
+- With no option it follows `main`. It refuses if the working tree has
+  uncommitted changes to tracked files, fetches, and pins each image to
+  `sha-<commit>` of the newest `origin/main` commit that touched that image's
+  build paths. If one of those tags is not in the registry (the build is
+  queued or failed), it stops and names the image before changing anything.
+  Otherwise it backs up the database, fast-forwards the checkout, writes the
+  per-image tags into `.env.selfhosted`, pulls the TCKDB images, runs
+  `up -d --wait` and checks `/api/v1/health`.
+- `--release <version>` sets every image to a release instead and needs no git.
+- The profiles come from `--profile` (repeatable), else
+  `TCKDB_COMPOSE_PROFILES`, else `COMPOSE_PROFILES` in `.env.selfhosted`, else
+  `selfhost`.
+
+If the health check fails, the script puts the previous tags and commit back
+and starts the stack again. It never restores the database: if a migration
+ran, restore it yourself from the backup the script names. Run
+`./tckdb upgrade --help` for every setting.
 
 **Another image.** To run a tag other than the default, set
-`TCKDB_IMAGE_TAG=<tag>` in `.env.selfhosted` and run `up -d --wait`. The tag
-is a release such as `0.4.1` or `sha-<commit>`. One tag names both the API and
-the web UI image, so a `sha-` tag must come from a commit that built both. A
-release tag always does. Keep the tag in the env file. Passed only on the
-command line, it reverts to the compose default on the next `up`.
+`TCKDB_IMAGE_TAG=<tag>` in `.env.selfhosted` and run `./tckdb up`. The tag
+is a release such as `0.4.1` or `sha-<commit>`. One tag then names every TCKDB
+image, so a `sha-` tag must come from a commit that built each of them. A
+release tag carries every image that existed at that release; see
+[Serve MCP over HTTP](mcp_over_http.md) for the MCP image.
 
-To roll back, point the symlink back and run the `up -d --wait` command from
-the old directory, or set the previous tag. If the upgrade ran a migration, restore the database backup
-as well.
+Each image can have its own tag instead, which is what lets a host follow
+`main`: an image is built only when its own paths change, so no single commit
+usually has all of them.
+
+| Variable | Image | Services |
+|---|---|---|
+| `TCKDB_API_IMAGE_TAG` | `laxzal/tckdb-api` | `tckdb-api`, `init`, `worker` |
+| `TCKDB_FRONTEND_IMAGE_TAG` | `laxzal/tckdb-frontend` | `frontend` |
+| `TCKDB_MCP_IMAGE_TAG` | `laxzal/tckdb-mcp` | `tckdb-mcp` |
+
+Each falls back to `TCKDB_IMAGE_TAG`, and that to the release in the compose
+file. `tckdb-api`, `init` and `worker` share one variable so the migrations
+`init` runs always belong to the API that starts. A `sha-` tag for one image
+needs only a commit that built that image. Keep the tags in the env file.
+Passed only on the command line, they revert to the compose default on the
+next `up`.
+
+To roll back, point the symlink back and run `./tckdb up` from the old
+directory, or set the previous tags. If the upgrade ran a migration,
+restore the database backup as well.
 
 ## Back up
 
 Back up three things:
 
-- **The database.** This writes a dump to the current directory:
+- **The database.** This writes a compressed dump to the directory and checks
+  it by restoring it into a scratch database:
 
     ```bash
-    docker compose --env-file .env.selfhosted --env-file .env.db-admin exec -T db \
+    TCKDB_BACKUP_DEST=/srv/tckdb/backups ./tckdb backup
+    ```
+
+    By hand, this writes a dump to the current directory:
+
+    ```bash
+    ./tckdb compose exec -T db \
         sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > tckdb-$(date +%F).dump
     ```
 
-    Keep the `-T`. Without it Docker allocates a terminal, which corrupts the
-    binary dump.
+    It is `docker compose --env-file .env.selfhosted --env-file .env.db-admin
+    exec -T db ...`. Keep the `-T`. Without it Docker allocates a terminal,
+    which corrupts the binary dump.
 
 - **The files** in SeaweedFS. Copy the bucket with any S3 client, using the
   endpoint `http://127.0.0.1:9000` and the `S3_ACCESS_KEY` / `S3_SECRET_KEY`
@@ -454,23 +545,24 @@ are on [Public server](self_hosted_single_node.md#backups-and-restore).
 ## Stop and remove
 
 ```bash
-docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-    --profile selfhost down
+./tckdb down
 ```
 
-Pass the same profiles you start with, such as `--profile caddy`. `down`
-keeps the data. `down -v` deletes the volumes, and with them every record
-and file.
+It stops and removes the containers of every profile, so none is left running
+(a `down` that names only `selfhost` leaves Caddy or the tunnel behind). By
+hand, name every profile: `docker compose --env-file .env.selfhosted
+--env-file .env.db-admin --profile '*' down`. `down` keeps the data.
+`./tckdb down -v` deletes the volumes, and with them every record and file.
 
 The database passwords are set when the volume is first created. To change
 one later, change the role first with `ALTER ROLE`, then the env file. The
-command is in `.env.db-admin.example`. Use `tckdb_make_env.sh --force` only
+command is in `.env.db-admin.example`. Use `./tckdb env --force` only
 together with a fresh volume.
 
 ## Good to know
 
 - The `selfhost` profile always uses the bundled SeaweedFS. For an external
-  S3 store (AWS S3, Google Cloud Storage, an existing MinIO), run the API
+  S3 store (AWS S3, Google Cloud Storage, another S3 service), run the API
   container with `backend/scripts/ops/tckdb_deploy.sh` instead. Its header
   lists the settings; `tckdb_deploy.sh --help` prints it, as `--help` does
   for every script in `backend/scripts/ops/`, `tckdb_backup.sh` included.
@@ -481,8 +573,8 @@ together with a fresh volume.
 - `DB_MAX_CONNECTIONS` sets Postgres's `max_connections` (default 200). A new
   value takes effect only after `up -d --force-recreate db`, not a restart.
 - Uploads are processed inside the API by default. To run a separate upload
-  worker from the same image, set `TCKDB_INLINE_WORKER=false` and add
-  `--profile worker` to the `up` command.
+  worker from the same image, set `TCKDB_INLINE_WORKER=false`, add `worker` to
+  `COMPOSE_PROFILES` in `.env.selfhosted` and run `./tckdb up`.
 
 ## Next
 
@@ -493,5 +585,4 @@ together with a fresh volume.
 - Operator runbooks on GitHub:
   [migrations on a live database](../../backend/docs/deployment/migrations.md),
   [monitoring](../../backend/docs/deployment/monitoring.md),
-  [moving from MinIO to SeaweedFS](../../backend/docs/deployment/migrating_minio_to_seaweedfs.md),
   [cutting a citable dataset release](../../backend/docs/deployment/cutting_a_dataset_release.md).

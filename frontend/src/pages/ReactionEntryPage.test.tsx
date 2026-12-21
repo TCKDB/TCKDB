@@ -53,6 +53,7 @@ function mockFull(overrides: Record<string, unknown> = {}) {
             reaction_ref: "rxn_test1",
             equation: "O + [CH3] = C + [OH]",
             family: "H_Abstraction",
+            family_display_name: "Hydrogen Abstraction",
             review: { status: "not_reviewed" },
             atom_maps: [],
         },
@@ -1358,9 +1359,10 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
             reaction_entry: {
                 ...base.reaction_entry,
                 family: "H_Abstraction",
+                family_display_name: "Hydrogen Abstraction",
                 family_derivation: {
                     status: "derived", method_version: "1", checked_families: ["H_Abstraction", "R_Recombination"], inconclusive_families: [],
-                    matches: [{ family: "R_Recombination", route: "product_match", direction: "as_written" }],
+                    matches: [{ family: "R_Recombination", display_name: "Radical Recombination", route: "product_match", direction: "as_written" }],
                     declared_family_check: "not_derived",
                     warnings: [{ code: "reaction_family_declared_not_derived", message: "The declared family H_Abstraction is not among the families derived from the stored structures of this reaction." }],
                 },
@@ -1370,9 +1372,30 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         const title = await screen.findByRole("heading", { level: 1, name: /\[CH3\]/ })
         const header = title.closest("header") as HTMLElement
         const family = within(header).getByText("Family", { selector: "dt" }).nextElementSibling as HTMLElement
-        expect(family.textContent).toContain("H Abstraction")
-        expect(family.textContent).toContain("Derived from the structures: R Recombination (product match).")
+        expect(family.textContent).toContain("Hydrogen Abstraction")
+        expect(family.textContent).toContain("Derived from the structures: Radical Recombination (product match).")
         expect(family.querySelector(".derived-families-warning")?.textContent).toContain("is not among the families derived")
+    })
+
+    it("shows a family TCKDB derived when the depositor stated none, with the explanation behind an asterisk button", async () => {
+        const base = mockFull()
+        handleFull({
+            ...base,
+            reaction_entry: {
+                ...base.reaction_entry,
+                family: null, family_display_name: null,
+                family_display: { source: "derived", stored_copy: "missing", inconclusive_families: [], families: [{ family: "H_Abstraction", display_name: "Hydrogen Abstraction" }] },
+            },
+        })
+        const user = userEvent.setup()
+        page()
+        const title = await screen.findByRole("heading", { level: 1, name: /\[CH3\]/ })
+        const header = title.closest("header") as HTMLElement
+        const family = within(header).getByText("Family", { selector: "dt" }).nextElementSibling as HTMLElement
+        expect(family.textContent).toContain("Hydrogen Abstraction*")
+        await user.click(within(family).getByRole("button", { name: "Why Hydrogen Abstraction is marked" }))
+        expect(within(family).getByRole("tooltip", { hidden: true })).toHaveTextContent("TCKDB derived this family from the structures")
+        expect(document.querySelector(".record-lede")).toHaveTextContent("Family Hydrogen Abstraction, derived by TCKDB, 1 rate record")
     })
 
     it("a forward reversible rate is written one way, and says reversible only in its own field", async () => {
@@ -1444,7 +1467,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" })
         expect(within(crumbs).getByRole("link", { name: "Reactions" })).toHaveAttribute("href", "/reactions")
         expect(crumbs.querySelector('a[href="/reactions/rxn_test1"]')).not.toBeNull()
-        expect(document.querySelector(".record-lede")).toHaveTextContent("Family H Abstraction, 1 rate record and 1 transition-state entry.")
+        expect(document.querySelector(".record-lede")).toHaveTextContent("Family Hydrogen Abstraction, 1 rate record and 1 transition-state entry.")
         expect(screen.getAllByText("not reviewed").length).toBeGreaterThan(0)
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
     })

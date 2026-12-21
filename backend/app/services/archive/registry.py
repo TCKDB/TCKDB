@@ -275,6 +275,12 @@ EXCLUDED_TABLES: Mapping[str, str] = {
     "machine_review_job": "deployment-local machine-review worker queue and progress log",
     "machine_review_job_event": "deployment-local machine-review worker queue and progress log",
     "machine_review_settings": "deployment-local operator switch",
+    "reaction_entry_derived_family": (
+        "derived from stored structures and atom maps; refilled by scripts/ops/derive_reaction_families.py"
+    ),
+    "reaction_entry_family_derivation": (
+        "derived from stored structures and atom maps; refilled by scripts/ops/derive_reaction_families.py"
+    ),
     "upload_job": "ephemeral worker queue state",
     "user_session": "authentication session state",
 }

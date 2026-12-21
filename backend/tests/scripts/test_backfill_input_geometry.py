@@ -5,7 +5,7 @@ Mirrors the dynamic-import / ``_SessionProxy`` pattern
 against the pytest transaction, so nothing here writes to a real database.
 Storage round-trips are stubbed via ``load_artifact_bytes``
 (``test_extract_calculation_parameters_script.py``'s pattern) so the
-suite does not require MinIO.
+suite does not require an object store.
 """
 
 from __future__ import annotations
