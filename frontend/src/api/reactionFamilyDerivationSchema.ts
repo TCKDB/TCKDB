@@ -39,7 +39,7 @@ export const reactionFamilyDisplaySchema = z.object({
     reason: z.enum(["no_family_fits", "structures_missing", "structures_unreadable", "not_derived_yet"]).nullable().optional(),
     /** How many families the derivation applied; set with `no_family_fits`. */
     checked_family_count: z.number().nullable().optional(),
-    /** Families whose search stopped at its limit and found nothing: not ruled out. */
+    /** Families whose check could not be completed and found nothing: not ruled out. */
     inconclusive_families: z.array(familyNameSchema).default([]),
     stored_copy: z.enum(["current", "missing", "stale"]).nullable().optional(),
 }).passthrough()

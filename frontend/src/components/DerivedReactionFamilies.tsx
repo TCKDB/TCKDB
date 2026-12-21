@@ -18,7 +18,7 @@ export function DerivedReactionFamilies({ derivation }: { derivation: ReactionFa
     return (
         <span className="derived-families">
             {phrases.length > 0 ? <>Derived from the structures: {phrases.join("; ")}.</> : <span className="absent">No family derived from the structures.</span>}
-            {inconclusive.length > 0 && <> Search limit reached for {inconclusive.join(", ")}.</>}
+            {inconclusive.length > 0 && <> Check not completed for {inconclusive.join(", ")}, so not ruled out.</>}
             {derivation.declared_family_check === "not_checked" && <> The declared family is not one the derivation checks.</>}
             {derivation.warnings.map((warning) => <span key={warning.code} className="derived-families-warning"> {warning.message}</span>)}
         </span>

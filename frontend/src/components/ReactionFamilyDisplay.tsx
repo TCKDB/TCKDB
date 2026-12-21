@@ -38,7 +38,8 @@ function absenceText(display: ReactionFamilyDisplayData): string {
             const none = checked != null ? `None of the ${checked} families TCKDB checks fits the structures of this reaction.` : "None of the families TCKDB checks fits the structures of this reaction."
             const open = display.inconclusive_families.map((item) => item.display_name)
             if (open.length === 0) return none
-            return `${none} The search for ${open.join(", ")} stopped at its limit, so ${open.length === 1 ? "that family is" : "those families are"} not ruled out.`
+            const [checks, families] = open.length === 1 ? ["check", "that family is"] : ["checks", "those families are"]
+            return `${none} The ${checks} for ${open.join(", ")} could not be completed, so ${families} not ruled out.`
         }
         case "structures_missing":
             return "TCKDB could not look for a family: a participant of this reaction has no structure."
