@@ -63,7 +63,7 @@ class Form:
     """One form of a molecule."""
 
     structure: Structure  # the species' atom numbering, with this form's bonds, electrons and benzene bonds
-    reactive: bool  # False: only the aromaticity filter rejected it
+    reactive: bool  # False: rejected only by the aromaticity filter or for where its charges sit
     #: the bond lists of the Kekule structures this form stands for; a recipe is applied to one of them
     kekule: tuple[tuple[tuple[int, int, int], ...], ...]
     key: str  # the same for two forms that differ only in atom numbering
@@ -86,6 +86,36 @@ class _Skeleton:
     all_rings: tuple[tuple[int, ...], ...]  # bond indices of every ring of the smallest set
 
 
+def _smallest_rings(mol: Chem.Mol) -> list[tuple[int, ...]]:
+    """The smallest set of smallest rings, the same whatever the atom numbering.
+
+    RDKit's ring info is the symmetrised set, which may hold more rings than that. Among rings of one size the ones
+    that share more than two atoms with the fewest others are taken first, then by canonical atom rank.
+    """
+    rings = [tuple(ring) for ring in mol.GetRingInfo().AtomRings()]
+    wanted = mol.GetNumBonds() - mol.GetNumAtoms() + len(Chem.GetMolFrags(mol))
+    if len(rings) <= wanted:
+        return rings
+    ranks = list(Chem.CanonicalRankAtoms(mol))
+
+    def order(ring: tuple[int, ...]) -> tuple[int, int, list[int]]:
+        shared = sum(max(0, len(set(ring) & set(other)) - 2) for other in rings if other != ring)
+        return len(ring), shared, sorted(ranks[a] for a in ring)
+
+    chosen: list[tuple[int, ...]] = []
+    basis: dict[int, int] = {}  # leading bond -> the bond set, as bits, of a sum of chosen rings
+    for ring in sorted(rings, key=order):
+        bits = 0
+        for k in range(len(ring)):
+            bits |= 1 << mol.GetBondBetweenAtoms(ring[k - 1], ring[k]).GetIdx()
+        while bits and bits.bit_length() in basis:
+            bits ^= basis[bits.bit_length()]
+        if bits:  # not a sum of rings already taken
+            basis[bits.bit_length()] = bits
+            chosen.append(ring)
+    return chosen
+
+
 def _skeleton(structure: Structure) -> _Skeleton:
     pairs = tuple((low, high) for low, high, _ in structure.bonds)
     index = {pair: i for i, pair in enumerate(pairs)}
@@ -93,7 +123,7 @@ def _skeleton(structure: Structure) -> _Skeleton:
     for i, (low, high) in enumerate(pairs):
         neighbours[low].append((high, i))
         neighbours[high].append((low, i))
-    all_rings = [tuple(ring) for ring in structure.mol.GetRingInfo().AtomRings()]
+    all_rings = _smallest_rings(structure.mol)
     # As RMG reads aromaticity: a ring sharing more than two atoms with another cannot be planar.
     bridged = {
         i
@@ -548,10 +578,17 @@ def _multiple_bonds(reading: _Reading) -> set[int]:
     return {b for b, o in enumerate(reading.state[0]) if o > 1 and b not in reading.benzene}
 
 
-def _charge_filter(sk: _Skeleton, readings: list[_Reading]) -> list[_Reading]:
-    """RMG's charge filter: the least separated forms, and those one step further that open a new reactive site."""
+def _charge_filter(sk: _Skeleton, readings: list[_Reading]) -> tuple[list[_Reading], list[_Reading]]:
+    """RMG's charge filter: the least separated forms, and those one step further that open a new reactive site.
+
+    The second list is filled where even the least separated forms carry charges. It holds those, and those opening a
+    new site, that are passed over for where their charges sit: they are not reacted, but a reversible family may match
+    them, as it may the forms the aromaticity filter rejects.
+    """
     spans = [_charge_span(sk, r.state) for r in readings]
     least = min(spans)
+    closest = [r for r, s in zip(readings, spans, strict=True) if s == least]
+    new_site: list[_Reading] = []
     if len(set(spans)) > 1:
         further = [r for r, s in zip(readings, spans, strict=True) if s == least + 1]
         readings = [r for r, s in zip(readings, spans, strict=True) if s == least]
@@ -571,7 +608,8 @@ def _charge_filter(sk: _Skeleton, readings: list[_Reading]) -> list[_Reading]:
             readings = readings + _by_proximity(sk, _by_electronegativity(sk, new_site, True))
     if least:
         readings = _by_proximity(sk, _by_electronegativity(sk, readings, False))
-    return readings
+    kept = {id(r) for r in readings}
+    return readings, [r for r in closest + new_site if id(r) not in kept] if least else []
 
 
 def form_key(
@@ -633,14 +671,23 @@ def aromatic_rings(structure: Structure) -> list[frozenset[tuple[int, int]]]:
 
 
 def _ring_structures(sk: _Skeleton, state: _State) -> list[_State]:
-    """Every way of placing the ring double bonds of the drawn state on the same atoms, or none when too many."""
+    """Every way of placing the ring double bonds of the drawn state on the same atoms, or none when too many.
+
+    Only a double bond between two atoms that each hold no other ring double bond is placed anew. A ring cumulene or
+    a ring S(IV) keeps its double bonds as drawn.
+    """
     ring_bonds = sorted({b for ring in sk.all_rings for b in ring})
     held = [0] * len(sk.elements)
     for bond in ring_bonds:
         if state[0][bond] == 2:
             for atom in sk.pairs[bond]:
                 held[atom] += 1
-    unpaired = {atom for atom, count in enumerate(held) if count == 1}
+    unpaired = {
+        atom
+        for bond in ring_bonds
+        if state[0][bond] == 2 and all(held[a] == 1 for a in sk.pairs[bond])
+        for atom in sk.pairs[bond]
+    }
     open_bonds = [b for b in ring_bonds if state[0][b] <= 2 and all(a in unpaired for a in sk.pairs[b])]
     base = list(state[0])
     for bond in open_bonds:
@@ -748,7 +795,7 @@ def resonance_readings(structure: Structure) -> FormSet:
         readings = [r for r in readings if not r.benzene]
     deviations = [_octet_deviation(sk, r.state) for r in readings]
     least = min(deviations)
-    readings = _charge_filter(sk, [r for r, d in zip(readings, deviations, strict=True) if d == least])
+    readings, passed_over = _charge_filter(sk, [r for r, d in zip(readings, deviations, strict=True) if d == least])
 
     def passes_aromaticity(reading: _Reading) -> bool:
         if not aromatic or reading.benzene:
@@ -756,5 +803,6 @@ def resonance_readings(structure: Structure) -> FormSet:
         return not polycyclic and not any(_alternating(reading.state, ring) for ring in sk.rings)
 
     forms = [_form(structure, sk, r, passes_aromaticity(r)) for r in readings]
+    forms += [_form(structure, sk, r, False) for r in passed_over]
     forms.sort(key=lambda f: (not f.reactive, f.key, f.structure.bonds, f.structure.radicals, sorted(f.structure.benzene)))
     return FormSet(tuple(forms), capped)

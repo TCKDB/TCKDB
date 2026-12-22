@@ -58,6 +58,18 @@ LARGE = {
         [("CCCCC(=O)CCCC", 1), ("CCCCOO", 1), ("CCCC(=O)O", 1)],
         [("CCCCC(O)(OOCCCC)CCCC", 1), ("CCCC(=O)O", 1)],
     ),
+    "TNT + OH, H abstraction": (
+        [("Cc1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", 1), ("[OH]", 2)],
+        [("[CH2]c1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", 2), ("O", 1)],
+    ),
+    "trinitrobenzyl + H, recombination": (
+        [("[CH2]c1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", 2), ("[H]", 2)],
+        [("Cc1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", 1)],
+    ),
+    "caffeine + H, H abstraction": (
+        [("Cn1c(=O)c2c(ncn2C)n(C)c1=O", 1), ("[H]", 2)],
+        [("Cn1c(=O)c2c(ncn2[CH2])n(C)c1=O", 2), ("[H][H]", 1)],
+    ),
     "pyrene + H, addition": ([("c1cc2ccc3cccc4ccc(c1)c2c34", 1), ("[H]", 2)], [("[CH]1Cc2cccc3ccc4cccc1c4c23", 2)]),
     "coronene + H, addition": (
         [("c1cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61", 1), ("[H]", 2)],

@@ -136,14 +136,17 @@ differ in bond orders, unpaired electrons and lone pairs.
   it, lone pair and multiple bond shifts, the nitrogen(V) radical shift, the cumulene and alkyne drawings of an aryne,
   and the Kekule structures of every aromatic ring. A species with a net charge is read as drawn. A molecule with a
   heteroatom in a ring is first redrawn with its ring double bonds in one fixed placement, so that it does not matter
-  which was stored.
+  which was stored. A ring cumulene or a ring S(IV) keeps the double bonds of the atom that holds two of them.
 - Aromatic rings: a ring of six carbons with a double bond on each atom inside the ring system, no triple bond and no
   double bond leaving the ring. Forms read it as benzene bonds; polycyclic molecules also get the forms with the most
-  rings holding a sextet.
+  rings holding a sextet. Rings are those of the smallest set of smallest rings, and two rings sharing more than two
+  atoms are read as not planar.
 - Filters, as RMG applies them: the fewest atoms without an octet, then the least charge separation that the
-  electronegativities allow, then aromaticity. A form that the aromaticity filter alone removes is used only for a
-  reversible family whose products, as built, are a form RMG reacts; this stands for RMG matching the family's reverse
-  template on the other side. Such a match is refused where a template names a bond of an aromatic ring, the recipe
+  electronegativities allow, then aromaticity. Some removed forms are still used, only for a reversible family whose
+  products, as built, are a form RMG reacts; this stands for RMG matching the family's reverse template on the other
+  side. They are the forms the aromaticity filter alone removes and, for a molecule whose least separated forms still
+  carry charges (nitro compounds, nitrates, azides), those removed for where the charges sit, such as the carbon radical
+  of trinitromethyl. Such a match is refused where a template names a bond of an aromatic ring, the recipe
   leaves that bond as it is and the template does not let it be a benzene bond. This refuses some pairs RMG-Py gets
   from its reverse template, mostly intramolecular hydrogen shift with ring closure next to a benzene ring.
 - Where a recipe changes a bond of a benzene ring, it is applied to each Kekule structure of that ring.
@@ -171,6 +174,9 @@ Kekule structure, nor the lone pair shifts, nor a filter for the forms that reac
   `benzene_bond_change`.
 - Only the families in `checked_families` are applied. A family outside it was not checked, which is not a
   non-match.
+- Time is set by the number of resonance structures of a molecule, not by its size alone. Molecules with several
+  charge-separated groups, fused heterocycles and large polycycles can take a few hundred milliseconds per reaction,
+  and a few reactions more than that. `backend/scripts/bench/reaction_family_derivation_bench.py` reports them.
 
 ## The declared family
 

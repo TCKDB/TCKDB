@@ -95,6 +95,19 @@
    "multiplicity 2\n1 S u0 p2 c0 {3,S} {6,S}\n2 C u0 p0 c0 {3,D} {4,S} {5,S}\n3 C u1 p0 c0 {1,S} {2,D}\n4 H u0 p0 c0 {2,S}\n5 H u0 p0 c0 {2,S}\n6 H u0 p0 c0 {1,S}\n",
    "multiplicity 2\n1 S u1 p1 c0 {3,D} {6,S}\n2 C u0 p0 c0 {3,D} {4,S} {5,S}\n3 C u0 p0 c0 {1,D} {2,D}\n4 H u0 p0 c0 {2,S}\n5 H u0 p0 c0 {2,S}\n6 H u0 p0 c0 {1,S}\n",
    "multiplicity 2\n1 S u0 p1 c0 {3,T} {6,S}\n2 C u1 p0 c0 {3,S} {4,S} {5,S}\n3 C u0 p0 c0 {1,T} {2,S}\n4 H u0 p0 c0 {2,S}\n5 H u0 p0 c0 {2,S}\n6 H u0 p0 c0 {1,S}\n"
+  ],
+  "[CH2]C1=CC2Cc3c1cccc32": [
+   "multiplicity 2\n1  C u0 p0 c0 {2,S} {4,S} {7,S} {12,S}\n2  C u0 p0 c0 {1,S} {3,S} {13,S} {14,S}\n3  C u0 p0 c0 {2,S} {4,B} {5,B}\n4  C u0 p0 c0 {1,S} {3,B} {8,B}\n5  C u0 p0 c0 {3,B} {6,S} {9,B}\n6  C u0 p0 c0 {5,S} {7,D} {11,S}\n7  C u0 p0 c0 {1,S} {6,D} {15,S}\n8  C u0 p0 c0 {4,B} {10,B} {18,S}\n9  C u0 p0 c0 {5,B} {10,B} {16,S}\n10 C u0 p0 c0 {8,B} {9,B} {17,S}\n11 C u1 p0 c0 {6,S} {19,S} {20,S}\n12 H u0 p0 c0 {1,S}\n13 H u0 p0 c0 {2,S}\n14 H u0 p0 c0 {2,S}\n15 H u0 p0 c0 {7,S}\n16 H u0 p0 c0 {9,S}\n17 H u0 p0 c0 {10,S}\n18 H u0 p0 c0 {8,S}\n19 H u0 p0 c0 {11,S}\n20 H u0 p0 c0 {11,S}\n",
+   "multiplicity 2\n1  C u0 p0 c0 {2,S} {4,S} {7,S} {12,S}\n2  C u0 p0 c0 {1,S} {3,S} {13,S} {14,S}\n3  C u0 p0 c0 {2,S} {4,B} {5,B}\n4  C u0 p0 c0 {1,S} {3,B} {8,B}\n5  C u0 p0 c0 {3,B} {6,S} {9,B}\n6  C u0 p0 c0 {5,S} {7,S} {11,D}\n7  C u1 p0 c0 {1,S} {6,S} {15,S}\n8  C u0 p0 c0 {4,B} {10,B} {18,S}\n9  C u0 p0 c0 {5,B} {10,B} {16,S}\n10 C u0 p0 c0 {8,B} {9,B} {17,S}\n11 C u0 p0 c0 {6,D} {19,S} {20,S}\n12 H u0 p0 c0 {1,S}\n13 H u0 p0 c0 {2,S}\n14 H u0 p0 c0 {2,S}\n15 H u0 p0 c0 {7,S}\n16 H u0 p0 c0 {9,S}\n17 H u0 p0 c0 {10,S}\n18 H u0 p0 c0 {8,S}\n19 H u0 p0 c0 {11,S}\n20 H u0 p0 c0 {11,S}\n"
+  ],
+  "[CH2]C1=C=CC=S1": [
+   "multiplicity 2\n1  S u0 p1 c0 {2,S} {3,D} {8,S}\n2  C u0 p0 c0 {1,S} {5,S} {6,D}\n3  C u0 p0 c0 {1,D} {4,S} {7,S}\n4  C u0 p0 c0 {3,S} {6,D} {9,S}\n5  C u1 p0 c0 {2,S} {10,S} {11,S}\n6  C u0 p0 c0 {2,D} {4,D}\n7  H u0 p0 c0 {3,S}\n8  H u0 p0 c0 {1,S}\n9  H u0 p0 c0 {4,S}\n10 H u0 p0 c0 {5,S}\n11 H u0 p0 c0 {5,S}\n",
+   "multiplicity 2\n1  S u0 p1 c0 {2,S} {3,D} {8,S}\n2  C u0 p0 c0 {1,S} {5,D} {6,S}\n3  C u0 p0 c0 {1,D} {4,S} {7,S}\n4  C u0 p0 c0 {3,S} {6,D} {9,S}\n5  C u0 p0 c0 {2,D} {10,S} {11,S}\n6  C u1 p0 c0 {2,S} {4,D}\n7  H u0 p0 c0 {3,S}\n8  H u0 p0 c0 {1,S}\n9  H u0 p0 c0 {4,S}\n10 H u0 p0 c0 {5,S}\n11 H u0 p0 c0 {5,S}\n"
+  ],
+  "[CH2]C1=SC=C=C1": [
+   "multiplicity 2\n1  S u0 p1 c0 {2,D} {4,S} {7,S}\n2  C u0 p0 c0 {1,D} {3,S} {5,S}\n3  C u0 p0 c0 {2,S} {6,D} {9,S}\n4  C u0 p0 c0 {1,S} {6,D} {8,S}\n5  C u1 p0 c0 {2,S} {10,S} {11,S}\n6  C u0 p0 c0 {3,D} {4,D}\n7  H u0 p0 c0 {1,S}\n8  H u0 p0 c0 {4,S}\n9  H u0 p0 c0 {3,S}\n10 H u0 p0 c0 {5,S}\n11 H u0 p0 c0 {5,S}\n",
+   "multiplicity 2\n1  S u1 p1 c0 {2,S} {4,S} {7,S}\n2  C u0 p0 c0 {1,S} {3,S} {5,D}\n3  C u0 p0 c0 {2,S} {6,D} {9,S}\n4  C u0 p0 c0 {1,S} {6,D} {8,S}\n5  C u0 p0 c0 {2,D} {10,S} {11,S}\n6  C u0 p0 c0 {3,D} {4,D}\n7  H u0 p0 c0 {1,S}\n8  H u0 p0 c0 {4,S}\n9  H u0 p0 c0 {3,S}\n10 H u0 p0 c0 {5,S}\n11 H u0 p0 c0 {5,S}\n",
+   "multiplicity 2\n1  S u0 p1 c0 {2,S} {4,D} {7,S}\n2  C u0 p0 c0 {1,S} {3,S} {5,D}\n3  C u0 p0 c0 {2,S} {6,D} {9,S}\n4  C u0 p0 c0 {1,D} {6,S} {8,S}\n5  C u0 p0 c0 {2,D} {10,S} {11,S}\n6  C u1 p0 c0 {3,D} {4,S}\n7  H u0 p0 c0 {1,S}\n8  H u0 p0 c0 {4,S}\n9  H u0 p0 c0 {3,S}\n10 H u0 p0 c0 {5,S}\n11 H u0 p0 c0 {5,S}\n"
   ]
  }
 }

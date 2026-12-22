@@ -308,3 +308,68 @@ def test_a_form_the_aromaticity_filter_removes_gives_no_family_rmg_does_not(
     result = derive([(reactant, multiplicity)], [(product, multiplicity)])
     assert names(result) == expected
     assert not result.inconclusive
+
+
+NITRO = "[N+](=O)[O-]"
+TRINITROBENZYL = f"[CH2]c1c({NITRO})cc({NITRO})cc1{NITRO}"
+TRINITROMETHYL = "O=[N+]([O-])[C]([N+](=O)[O-])[N+](=O)[O-]"
+
+#: Radicals beside charge-separated groups: the charge filter drops the drawing with the radical on the reacting atom.
+BESIDE_CHARGES = [
+    (TRINITROBENZYL, "[H]", f"Cc1c({NITRO})cc({NITRO})cc1{NITRO}"),
+    (f"[O]c1c({NITRO})cc({NITRO})cc1{NITRO}", "[H]", f"Oc1c({NITRO})cc({NITRO})cc1{NITRO}"),
+    (TRINITROMETHYL, "[H]", "O=[N+]([O-])C([N+](=O)[O-])[N+](=O)[O-]"),
+    (TRINITROMETHYL, "[CH3]", "CC([N+](=O)[O-])([N+](=O)[O-])[N+](=O)[O-]"),
+    ("[N-]=[N+]=N[CH]N=[N+]=[N-]", "[H]", "[N-]=[N+]=NCN=[N+]=[N-]"),
+]
+
+
+@pytest.mark.parametrize(
+    "radical,partner,product",
+    BESIDE_CHARGES,
+    ids=["trinitrobenzyl", "picryloxyl", "trinitromethyl_H", "trinitromethyl_CH3", "diazidomethyl"],
+)
+def test_a_radical_beside_charge_separated_groups_recombines(radical: str, partner: str, product: str) -> None:
+    result = derive([(radical, 2), (partner, 2)], [(product, 1)])
+    assert "R_Recombination" in names(result), (result.matches, result.inconclusive)
+    assert not result.inconclusive
+
+
+#: A ring double bond held on an atom with two of them (a ring cumulene or a ring S(IV)) stays where it is drawn.
+RING_CUMULENES = [
+    ("R_Addition_MultipleBond", [("C1=C=CN=CC=1", 1), ("[H]", 2)], [("[c]1ccncc1", 2)]),
+    ("R_Addition_MultipleBond", [("C1=C=CN=CC=1", 1), ("[CH3]", 2)], [("Cc1ccnc[c]1", 2)]),
+    ("R_Recombination", [("[CH2]C1=C=CC=S1", 2), ("[H]", 2)], [("CC1=C=CC=S1", 1)]),
+    ("H_Abstraction", [("CC1=C=CC=S1", 1), ("[OH]", 2)], [("[CH2]C1=C=CC=S1", 2), ("O", 1)]),
+    ("Ketoenol", [("[CH2]c1cccs1", 2)], [("[CH2]C1=C=CC=S1", 2)]),
+]
+
+
+@pytest.mark.parametrize("family,reactants,products", RING_CUMULENES, ids=lambda v: str(v)[:40])
+def test_a_ring_cumulene_keeps_its_families(family, reactants, products) -> None:
+    result = derive(reactants, products)
+    expected = "intra_H_migration" if family == "Ketoenol" else family
+    assert expected in names(result), (result.matches, result.inconclusive)
+
+
+@pytest.mark.parametrize(
+    "smiles,multiplicity",
+    [
+        ("C1=C=CN=CC=1", 1),
+        ("[CH2]C1=C=CC=S1", 2),
+        ("[CH2]C1=SC=C=C1", 2),
+        ("C1=S=CC=C1", 1),
+        ("CC1=C=CC=S1", 1),
+        ("[CH2]C1=CC2Cc3c1cccc32", 2),
+    ],
+)
+def test_no_form_gives_an_atom_more_bonds_than_it_can_hold(smiles: str, multiplicity: int) -> None:
+    for form in resonance_readings(prepare_structure(smiles, 0, multiplicity)).forms:
+        for atom, element in enumerate(form.structure.elements):
+            held = sum(order for low, high, order in form.structure.bonds if atom in (low, high))
+            assert element != 6 or held <= 4, form.key
+
+
+def test_a_ring_that_only_the_symmetrised_ring_set_holds_does_not_unmake_an_aromatic_ring() -> None:
+    radical = prepare_structure("[CH2]C1=CC2Cc3c1cccc32", 0, 2)
+    assert any(form.structure.benzene for form in resonance_readings(radical).forms)
