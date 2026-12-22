@@ -52,13 +52,14 @@ depend on which maps a reader may see. A depositor who declares such a left-out 
 
 An RMG family that is `inconclusive` does not withhold a TCKDB family: it may or may not fit. So that a reader is not
 told more than was checked, `family_display.inconclusive_families` then names the RMG families that are not ruled out
-(1,2-dihydronaphthalene to naphthalene and H2 shows the TCKDB 1,2-elimination and `Retroene` as not completed).
+(an entry whose RMG check reaches a bound shows the TCKDB family and names that RMG family). Where the RMG check
+completes and nothing fits, nothing is named: 1,2-dihydronaphthalene to naphthalene and H2 shows the TCKDB
+1,2-elimination alone, and RMG-Py gives the reaction no family.
 
 Reactions these rules do not reach:
 
 - a hydrogen shift whose product is drawn with a multiple bond to Si, P or S instead of separated charges, such as
   `[SiH]C` to `C=[SiH2]` (from carbon to silicon), `SS` to `S=[SH2]` or `[SiH]O` to `[SiH2]=O`;
-- an elimination across a benzene-ring bond;
 - an elimination that would leave a carbon lone pair in a molecule with an unpaired electron, such as methoxy to formyl
   and H2 (`C[O]` to `[CH]=O` + `[H][H]`).
 
@@ -70,9 +71,11 @@ TCKDB family, so both are then listed.
 For each implemented family (see "Implemented families") and each direction, the family's reactant templates are matched against the entry's
 reactant structures (every embedding, in a fixed order), the family's recipe is applied at each embedding, and the
 family is kept when the products built are the entry's other side.
+The templates are matched on the resonance forms of each reactant, not only on the stored drawing (see "Resonance
+forms").
 
-- Structures are the stored species drawing with explicit hydrogens, radicals and lone pairs from the charge and
-  multiplicity. Carbon monoxide and monosulfide are read as the charge-separated `[C-]#[O+]` and `[C-]#[S+]` whichever
+- Structures are read from the stored species drawing with explicit hydrogens, radicals and lone pairs from the
+  charge and multiplicity. Carbon monoxide and monosulfide are read as the charge-separated `[C-]#[O+]` and `[C-]#[S+]` whichever
   of the two drawings is stored. Products compare by the species identity key, the net charge, the number of unpaired
   electrons and the element and formal charge of each charged atom, taken over the resonance forms of each side. The
   forms include the move of an unpaired electron onto a lone pair beside it, with no bond changing (a radical on C, N,
@@ -95,9 +98,6 @@ family is kept when the products built are the entry's other side.
   refused, as RMG's default species constraint (`maximumCarbeneRadicals = 0`) refuses it, and the candidate is
   dropped. The stored products are never
   tested this way.
-- The recipe is applied to the stored drawing of each reactant only, so a reaction can be derived from one drawing of a
-  species and not from another that RMG treats as the same (the addition of a hydrogen to the oxygen of nitrous oxide is
-  derived from `[N-]=[N+]=O` and not from `N#[N+][O-]`).
 - Forbidden groups: each family's `forbidden` groups rule out a candidate, as RMG does, when one applies to a reactant
   or to a product the recipe builds. A group applies to a molecule only if the labels of the group are exactly the
   labels the molecule's atoms carry from the template, and only at a match that puts each labelled atom on the group
@@ -126,14 +126,42 @@ family is kept when the products built are the entry's other side.
   correspondence, not the direction, so both directions are tried. A family that is its own reverse is reported
   `as_written` only.
 
+## Resonance forms
+
+A family's templates are matched against every form of a reactant that RMG-Py would react
+(`app/chemistry/reaction_families/forms.py`). The forms of one molecule share atoms, connections and hydrogens, and
+differ in bond orders, unpaired electrons and lone pairs.
+
+- Moves: allyl radical shifts (not from an aryl radical), the shift between an unpaired electron and a lone pair beside
+  it, lone pair and multiple bond shifts, the nitrogen(V) radical shift, the cumulene and alkyne drawings of an aryne,
+  and the Kekule structures of every aromatic ring. A species with a net charge is read as drawn.
+- Aromatic rings: a ring of six carbons with a double bond on each atom inside the ring system, no triple bond and no
+  double bond leaving the ring. Forms read it as benzene bonds; polycyclic molecules also get the forms with the most
+  rings holding a sextet.
+- Filters, as RMG applies them: the fewest atoms without an octet, then the least charge separation that the
+  electronegativities allow, then aromaticity. A form that the aromaticity filter alone removes is used only for a
+  reversible family whose products, as built, are a form RMG reacts; this stands for RMG matching the family's reverse
+  template on the other side.
+- Where a recipe changes a bond of a benzene ring, it is applied to each Kekule structure of that ring.
+- Forms are listed in an order that depends on the molecule only, so atom order and the stored drawing do not change the
+  result. The `atom_map` route uses the same forms on the source atom numbers, without merging forms that differ only
+  in numbering.
+
+The lists are compared with RMG-Py's on a set of species
+(`backend/tests/integration/fixtures/rmg_resonance_forms/`, written by `backend/scripts/dev/rmg_resonance_oracle.py`).
+`tckdb_schemas` `resonance_forms` is not used for this: it serves species identity and display, and gives neither every
+Kekule structure, nor the lone pair shifts, nor a filter for the forms that react.
+
 ## Statuses and bounds
 
 - `status`: `derived`, `structures_missing` (a participant has no molecular structure) or `structures_unreadable`
   (a SMILES that cannot be read, or a multiplicity that disagrees with the drawn radicals, such as `O=O` with
   multiplicity 3). Both failures carry a `reason` and no matches.
-- Enumeration is bounded by count: embeddings per template and candidate products per family. A family that hits a
-  bound and found nothing is listed in `inconclusive_families` (`enumeration_limit`) and is never a non-match.
-  A recipe that would change a benzene bond is listed `benzene_bond_change` the same way.
+- Enumeration is bounded by count: embeddings per template and candidate products per family (`enumeration_limit`),
+  and resonance forms per molecule and candidate products per reaction (`resonance_form_limit`). A family that hits a
+  bound and found nothing is listed in `inconclusive_families` and is never a non-match. A family whose recipe changes
+  a benzene bond that no listed Kekule structure can take, while the forms are cut short, is listed
+  `benzene_bond_change`.
 - Only the families in `checked_families` are applied. A family outside it was not checked, which is not a
   non-match.
 
@@ -146,9 +174,8 @@ is not listed. `not_derived` adds a warning `reaction_family_declared_not_derive
 TCKDB's own and whose `context.declared_family` is the declared family. The warning lives on the derivation block; it
 is computed on every read.
 
-A resonance-form miss shows up as `not_derived` plus that warning although the declared family is right: only the
-stored drawing of each reactant is searched, so a family whose reacting site exists only in another resonance form of
-a reactant is not found. The warning says so.
+A family that needs a form the derivation does not list shows up as `not_derived` plus that warning although the
+declared family is right. The warning says so.
 
 A reaction can fit more than one family when RMG-Py generates it under each (an ene reaction that is also a hydrogen
 shift, a chlorine abstraction whose products also arise by moving the hydrogen, a cyclic ether formation that is also a
@@ -156,14 +183,8 @@ ring closure with a leaving group). Every one is listed. Addition to carbon mono
 `R_Addition_COm` or `R_Addition_CSm` and not under `R_Addition_MultipleBond`, whichever drawing of the monoxide,
 monosulfide or adduct is stored: the product the latter would build has a carbon lone pair and an unpaired electron.
 
-Reactions RMG-Py generates a family for that are not derived, on the training reactions, are of these kinds:
-
-- A fused or substituted aromatic where RMG-Py applies the family to a Kekule form of the ring. The ring bonds are
-  read as benzene bonds here, so a template that needs a double bond does not match, and a recipe that would change a
-  benzene bond is `inconclusive` (`benzene_bond_change`).
-- A radical whose reacting site exists only in another resonance form.
-- An irreversible family that RMG-Py generates from the written products towards the written reactants.
-- `Disproportionation` giving the charge-separated singlet nitrene `[N-]=[NH2+]`; the family builds the neutral one.
+On the training reactions, one reaction and family RMG-Py generates is not derived: `1,2-Birad_to_alkene` for
+`SO(S) => SO(T)`. The family is irreversible and RMG-Py generates it from the written products.
 
 A product that cannot be built as a molecule is not checked against the family's forbidden groups; the family is
 listed in `inconclusive_families` (`enumeration_limit`), not ruled out.
