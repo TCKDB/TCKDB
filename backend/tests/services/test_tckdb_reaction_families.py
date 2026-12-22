@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.chemistry.reaction_families.derivation import Limits
 from app.chemistry.reaction_families.reaction import (
     AtomMapInput,
     MapGeometry,
@@ -159,10 +160,22 @@ def test_an_ambiguous_reaction_lists_both_and_the_map_says_which_atoms_moved(h2_
     assert {m.family for m in result.matches if m.route == "atom_map"} == {family}
 
 
-def test_an_inconclusive_rmg_family_does_not_hide_the_tckdb_one() -> None:
+def test_an_rmg_family_searched_to_the_end_leaves_the_tckdb_one_and_nothing_open() -> None:
+    """RMG-Py gives 1,2-dihydronaphthalene to naphthalene and H2 no family, so the TCKDB elimination is listed."""
     result = derive([("C1=Cc2ccccc2CC1", 1)], [("c1ccc2ccccc2c1", 1), H2])
     assert names(result) == {H2_12}
-    assert result.inconclusive.get("Retroene") == "benzene_bond_change"
+    assert result.inconclusive == {}
+
+
+def test_an_inconclusive_rmg_family_does_not_hide_the_tckdb_one() -> None:
+    result = derive(
+        [("C1=Cc2ccccc2CC1", 1)],
+        [("c1ccc2ccccc2c1", 1), H2],
+        families=("Retroene", H2_12),
+        limits=Limits(max_forms=1),
+    )
+    assert names(result) == {H2_12}
+    assert result.inconclusive == {"Retroene": "resonance_form_limit"}
 
 
 def test_withheld_families_are_named_for_the_declared_check() -> None:
@@ -177,3 +190,8 @@ def test_withheld_families_are_named_for_the_declared_check() -> None:
 )
 def test_the_shift_template_does_not_describe_a_radical_shift(reactants, products) -> None:
     assert names(derive(reactants, products, families=(SHIFT,))) == set()
+
+
+def test_an_elimination_across_a_benzene_ring_bond_is_read_from_the_aryne() -> None:
+    result = derive([("c1ccccc1", 1)], [("C1#CC=CC=C1", 1), H2])
+    assert names(result) == {H2_12}

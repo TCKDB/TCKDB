@@ -90,7 +90,7 @@ class Derivation:
     matches: list[DerivedMatch] = field(default_factory=list)
     checked: list[str] = field(default_factory=list)
     not_checked: list[str] = field(default_factory=list)
-    #: family -> ``enumeration_limit`` or ``benzene_bond_change``: no verdict, never a non-match
+    #: family -> ``enumeration_limit``, ``resonance_form_limit`` or ``benzene_bond_change``: no verdict, never a non-match
     inconclusive: dict[str, str] = field(default_factory=dict)
     maps: list[MapStatus] = field(default_factory=list)
     #: TCKDB families that fit but are not listed in ``matches``, because an RMG family fits the reaction

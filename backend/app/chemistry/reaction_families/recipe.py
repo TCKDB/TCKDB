@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from itertools import permutations
 
 from rdkit import Chem, rdBase
@@ -21,9 +22,9 @@ from app.chemistry.reaction_families.structures import Structure, atom_environme
 __all__ = [
     "FragmentKey",
     "RecipeInvalid",
-    "RecipeRefused",
     "WorkGraph",
     "apply_recipe",
+    "benzene_bonds_touched",
     "carbene_radical",
     "combine",
     "fragment_key",
@@ -31,6 +32,7 @@ __all__ = [
     "fragments",
     "graph_of",
     "keys_match",
+    "skeleton_signature",
 ]
 
 _OUTER_ELECTRONS = Chem.GetPeriodicTable().GetNOuterElecs
@@ -38,10 +40,6 @@ _OUTER_ELECTRONS = Chem.GetPeriodicTable().GetNOuterElecs
 
 class RecipeInvalid(ValueError):
     """The recipe cannot be applied at this embedding (missing bond, negative radical count, ...)."""
-
-
-class RecipeRefused(ValueError):
-    """The recipe would change a benzene-ring bond, which this version does not rewrite."""
 
 
 @dataclass
@@ -109,7 +107,11 @@ def _bond_atoms(graph: WorkGraph, action: RecipeAction) -> tuple[int, int]:
 
 
 def apply_recipe(recipe: Sequence[RecipeAction], graph: WorkGraph) -> WorkGraph:
-    """The graph after the recipe; the input is left unchanged. Raises :class:`RecipeInvalid` or :class:`RecipeRefused`."""
+    """The graph after the recipe; the input is left unchanged. Raises :class:`RecipeInvalid`.
+
+    Bond orders are changed on the Kekule structure ``graph`` carries. A benzene ring one of whose bonds changes is
+    no longer one in the result; the caller tries each Kekule structure the ring can be drawn with.
+    """
     work = WorkGraph(
         list(graph.elements),
         list(graph.radicals),
@@ -123,8 +125,6 @@ def apply_recipe(recipe: Sequence[RecipeAction], graph: WorkGraph) -> WorkGraph:
         if action.kind in ("FORM_BOND", "BREAK_BOND", "CHANGE_BOND"):
             first, second = _bond_atoms(work, action)
             key = _pair(first, second)
-            if key in work.benzene:
-                raise RecipeRefused("benzene bond")
             if action.kind == "FORM_BOND":
                 if key in work.bonds or action.amount != 1:
                     raise RecipeInvalid("cannot form this bond")
@@ -152,7 +152,51 @@ def apply_recipe(recipe: Sequence[RecipeAction], graph: WorkGraph) -> WorkGraph:
                     raise RecipeInvalid("count below zero")
         else:
             raise RecipeInvalid("action not supported")
+    if work.benzene:
+        _drop_broken_rings(graph, work)
     return work
+
+
+def benzene_bonds_touched(recipe: Sequence[RecipeAction], graph: WorkGraph) -> frozenset[tuple[int, int]]:
+    """The benzene bonds a bond action of the recipe names, whether or not the recipe can be applied."""
+    found: set[tuple[int, int]] = set()
+    for action in recipe:
+        if action.kind in ("FORM_BOND", "BREAK_BOND", "CHANGE_BOND"):
+            try:
+                key = _pair(*_bond_atoms(graph, action))
+            except RecipeInvalid:
+                continue
+            if key in graph.benzene:
+                found.add(key)
+    return frozenset(found)
+
+
+def _six_cycles(pairs: set[tuple[int, int]]) -> list[frozenset[tuple[int, int]]]:
+    """The six-membered cycles the bonds form."""
+    around: dict[int, list[int]] = {}
+    for first, second in pairs:
+        around.setdefault(first, []).append(second)
+        around.setdefault(second, []).append(first)
+    found: set[frozenset[tuple[int, int]]] = set()
+
+    def walk(path: list[int]) -> None:
+        for other in around[path[-1]]:
+            if len(path) == 6:
+                if other == path[0]:
+                    found.add(frozenset(_pair(path[i], path[(i + 1) % 6]) for i in range(6)))
+            elif other > path[0] and other not in path:
+                walk([*path, other])
+
+    for start in around:
+        walk([start])
+    return list(found)
+
+
+def _drop_broken_rings(before: WorkGraph, after: WorkGraph) -> None:
+    changed = {pair for pair, order in before.bonds.items() if after.bonds.get(pair) != order}
+    if not changed & before.benzene:
+        return
+    after.benzene = {pair for ring in _six_cycles(before.benzene) if not ring & changed for pair in ring}
 
 
 def fragments(graph: WorkGraph) -> list[list[int]]:
@@ -171,13 +215,6 @@ def fragments(graph: WorkGraph) -> list[list[int]]:
     for atom in range(len(graph.elements)):
         groups.setdefault(find(atom), []).append(atom)
     return sorted(groups.values(), key=lambda members: members[0])
-
-
-def formula_signature(graph: WorkGraph, atoms: Sequence[int]) -> tuple[tuple[int, int], ...]:
-    counts: dict[int, int] = {}
-    for atom in atoms:
-        counts[graph.elements[atom]] = counts.get(graph.elements[atom], 0) + 1
-    return tuple(sorted(counts.items()))
 
 
 def fragment_mol(graph: WorkGraph, atoms: Sequence[int], *, atom_maps: bool = False) -> Chem.Mol | None:
@@ -412,15 +449,51 @@ def keys_match(built: Sequence[FragmentKey], target: Sequence[FragmentKey]) -> b
     return True
 
 
+def skeleton_signature(graph: WorkGraph, atoms: Sequence[int]) -> tuple[int, ...]:
+    """A signature of a fragment's elements and connectivity, bond orders left out.
+
+    Two fragments with one identity key have one skeleton, so a different signature rules a product out without
+    building it. Equal signatures say nothing.
+    """
+    members = set(atoms)
+    around: dict[int, list[int]] = {atom: [] for atom in atoms}
+    for first, second in graph.bonds:
+        if first in members:
+            around[first].append(second)
+            around[second].append(first)
+    colours = {atom: graph.elements[atom] for atom in atoms}
+    for _ in range(4):
+        colours = {atom: hash((colours[atom], tuple(sorted(colours[n] for n in around[atom])))) for atom in atoms}
+    return tuple(sorted(colours.values()))
+
+
 def fragment_key(graph: WorkGraph, atoms: Sequence[int]) -> FragmentKey | None:
     """The :class:`FragmentKey` of a fragment, or ``None`` when it is not a valid molecule."""
-    mol = fragment_mol(graph, atoms)
+    local = {atom: position for position, atom in enumerate(atoms)}
+    return _cached_key(
+        tuple(graph.elements[a] for a in atoms),
+        tuple(sorted((local[a], local[b], order) for (a, b), order in graph.bonds.items() if a in local)),
+        tuple(graph.radicals[a] for a in atoms),
+        tuple(graph.lone_pairs[a] for a in atoms),
+    )
+
+
+@lru_cache(maxsize=8192)
+def _cached_key(
+    elements: tuple[int, ...],
+    bonds: tuple[tuple[int, int, int], ...],
+    radicals: tuple[int, ...],
+    lone_pairs: tuple[int, ...],
+) -> FragmentKey | None:
+    graph = WorkGraph(
+        list(elements), list(radicals), list(lone_pairs), {(a, b): order for a, b, order in bonds}, set()
+    )
+    mol = fragment_mol(graph, range(len(elements)))
     if mol is None:
         return None
     charge = sum(a.GetFormalCharge() for a in mol.GetAtoms())
-    unpaired = sum(graph.radicals[atom] for atom in atoms)
     try:
         with rdBase.BlockLogs():
-            return FragmentKey((species_identity_key(constitution_mol(mol)), charge, unpaired), mol)
+            return FragmentKey((species_identity_key(constitution_mol(mol)), charge, sum(radicals)), mol)
     except (ValueError, RuntimeError):
         return None

@@ -363,8 +363,8 @@ def test_cdd_is_a_carbon_with_two_double_bonds_and_nothing_else() -> None:
     assert not type_matches(frozenset({"Cdd"}), AtomEnv(6, 0, 2, 0, 0, 0, 0, 0, 1))  # charged
 
 
-def test_the_derivation_method_version_is_seven() -> None:
-    assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "7"
+def test_the_derivation_method_version_is_eight() -> None:
+    assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "8"
 
 
 @pytest.mark.parametrize("monoxide", ["[C]=O", "[C-]#[O+]"])

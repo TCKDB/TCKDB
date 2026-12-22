@@ -12,12 +12,13 @@ reaction; it does not say that RMG has no family, only that none of the RMG fami
 
 What it does not know
 ---------------------
-* Only the stored drawing of each species is searched. A family whose site exists only in another resonance form of a
-  reactant is not found, so a correctly declared family can read ``not_derived``.
+* Templates are matched on the resonance forms of each species that the derivation lists, which are those RMG reacts
+  as far as they have been compared. A family whose site is on a form that is not listed is not found, so a correctly
+  declared family can read ``not_derived``.
 * Only the families in ``checked_families`` are applied. A declared family outside that list reads ``not_checked``,
   which says nothing about whether it fits.
-* A family whose check could not be completed (a count bound was reached, or the recipe would change a benzene bond)
-  and found nothing is under ``inconclusive_families`` and is never read as a non-match.
+* A family whose check could not be completed (a count bound was reached, or a benzene ring could not be drawn so
+  that the recipe applies) and found nothing is under ``inconclusive_families`` and is never read as a non-match.
 """
 
 from __future__ import annotations
@@ -75,6 +76,7 @@ class AtomMapUse(str, Enum):
 
 class InconclusiveReason(str, Enum):
     enumeration_limit = "enumeration_limit"
+    resonance_form_limit = "resonance_form_limit"
     benzene_bond_change = "benzene_bond_change"
 
 
@@ -206,8 +208,8 @@ class DerivedAtomMapUse(BaseModel):
 REACTION_FAMILY_WARNING_MESSAGES: dict[str, str] = {
     "reaction_family_declared_not_derived": (
         "The declared family {declared_family} is not among the families derived from the stored structures of this "
-        "reaction. The derivation searches one stored drawing of each species, so a family that applies only through "
-        "another resonance form of a reactant is not found."
+        "reaction. The derivation searches the resonance forms of each species within its bounds, so a family it could "
+        "not complete, or one that needs a form it does not list, is not shown as fitting."
     ),
 }
 

@@ -150,9 +150,10 @@ def derive_by_atom_map(
     def accepts(direction: str) -> _Accept:
         offsets, table = targets[direction]
 
+        def connected(graph: WorkGraph, parts: list[list[int]]) -> bool:
+            return frozenset(graph.bonds) == expected[direction]
+
         def check(graph: WorkGraph, parts: list[list[int]]) -> bool:
-            if frozenset(graph.bonds) != expected[direction]:
-                return False
             for part in parts:
                 there = table[part[0]]
                 index = max(i for i, offset in enumerate(offsets) if offset <= there)
@@ -161,7 +162,7 @@ def derive_by_atom_map(
                     return False
             return True
 
-        return check
+        return _Accept(connected, check)
 
     def record(result: ProductMatchResult, name: str, direction: str, shown: str, source: Sequence[Structure],
                found: tuple[WorkGraph, list[list[int]]]) -> None:
@@ -169,4 +170,4 @@ def derive_by_atom_map(
             evidence = _evidence(source, found[0], found[1], direction) if with_evidence else None
             result.matches.append(FamilyOutcome(name, shown, evidence))
 
-    return MapOutcome("used", _run_families(families, sources, accepts, limits, record))
+    return MapOutcome("used", _run_families(families, sources, accepts, limits, record, merge=False))

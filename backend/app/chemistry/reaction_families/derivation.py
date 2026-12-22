@@ -2,7 +2,8 @@
 
 For each implemented family and each direction (as written; reversed for a reversible family), every way the family's
 reactant templates match the reactant side is enumerated, the family recipe is applied at each, and the family is kept
-when the products it builds are the molecules on the other side of the reaction. No atom map is needed. The matching
+when the products it builds are the molecules on the other side of the reaction. The templates are matched on the
+resonance forms of each reactant (:mod:`~app.chemistry.reaction_families.forms`). No atom map is needed. The matching
 also assigns every reactant atom a product atom, which is returned as evidence for the match and never as a map.
 
 A candidate is dropped when a forbidden group of the family applies to a reactant or to a product it builds, the way
@@ -20,13 +21,14 @@ from __future__ import annotations
 
 import itertools
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from functools import cache
 from typing import Final
 
 from rdkit import Chem, rdBase
 
+from app.chemistry.reaction_families.forms import Form, FormSet, aromatic_rings, form_key, resonance_readings
 from app.chemistry.reaction_families.group_query import (
     CompiledGroup,
     UnsupportedGroup,
@@ -37,18 +39,18 @@ from app.chemistry.reaction_families.group_query import (
 from app.chemistry.reaction_families.recipe import (
     FragmentKey,
     RecipeInvalid,
-    RecipeRefused,
     WorkGraph,
     apply_recipe,
+    benzene_bonds_touched,
     carbene_radical,
     combine,
-    formula_signature,
     fragment_key,
     fragment_mol,
     fragment_structure,
     fragments,
     graph_of,
     keys_match,
+    skeleton_signature,
 )
 from app.chemistry.reaction_families.rmg_groups import (
     FamilyDataError,
@@ -82,9 +84,13 @@ RMG_IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = derivable_family_names()
 IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = tuple(sorted(RMG_IMPLEMENTED_FAMILIES + tckdb_family_names()))
 
 #: Changes whenever the matching or recipe application can give a different answer for the same inputs.
-METHOD_VERSION: Final = "7"
+METHOD_VERSION: Final = "8"
 
 ENUMERATION_LIMIT: Final = "enumeration_limit"
+RESONANCE_FORM_LIMIT: Final = "resonance_form_limit"
+BENZENE_BOND_CHANGE: Final = "benzene_bond_change"
+#: Most Kekule structures tried for the benzene bonds of one template match.
+_MAX_KEKULE_CHOICES: Final = 32
 AS_WRITTEN: Final = "as_written"
 REVERSE: Final = "reverse"
 
@@ -95,6 +101,8 @@ class Limits:
 
     max_embeddings: int = 400  # skeleton matches per reactant and template group
     max_candidates: int = 4000  # recipe applications per family and direction
+    max_forms: int = 128  # resonance forms per molecule
+    max_total_candidates: int = 40000  # recipe applications per reaction
 
 
 DEFAULT_LIMITS: Final = Limits()
@@ -112,7 +120,7 @@ class ProductMatchResult:
     matches: list[FamilyOutcome] = field(default_factory=list)
     checked: list[str] = field(default_factory=list)
     not_checked: list[str] = field(default_factory=list)
-    #: family -> why no verdict: ``enumeration_limit`` or ``benzene_bond_change``
+    #: family -> why no verdict: ``enumeration_limit``, ``resonance_form_limit`` or ``benzene_bond_change``
     inconclusive: dict[str, str] = field(default_factory=dict)
 
 
@@ -230,7 +238,15 @@ def _canonical_smiles(structure: Structure) -> str:
         return Chem.MolToSmiles(Chem.RemoveHs(structure.mol))
 
 
-_Accept = Callable[[WorkGraph, list[list[int]]], bool]
+_Check = Callable[[WorkGraph, list[list[int]]], bool]
+
+
+@dataclass(frozen=True)
+class _Accept:
+    """What a built graph must be to be the other side of the reaction."""
+
+    connected: _Check  # reads only the bonded pairs, which the labelled atoms alone decide
+    matches: _Check  # the whole test, for a graph that passed ``connected``
 _EmbeddingCache = dict[tuple[int, int], tuple[list[dict[int, int]], bool]]
 
 
@@ -321,64 +337,201 @@ def _can_build(prepared: _Prepared, variant: _Variant, source: Sequence[Structur
     return unpaired == sum(sum(s.radicals) for s in target)
 
 
+@dataclass
+class _Work:
+    """What one derivation remembers across families, and how much of its work bound it has spent."""
+
+    embeddings: _EmbeddingCache = field(default_factory=dict)
+    forms: dict[int, FormSet] = field(default_factory=dict)  # by the identity of the structure
+    spent: int = 0  # recipe applications over every family and direction
+    target_forms: dict[int, frozenset[str]] = field(default_factory=dict)
+
+    def forms_of(self, structure: Structure) -> FormSet:
+        key = id(structure)
+        if key not in self.forms:
+            self.forms[key] = resonance_readings(structure)
+        return self.forms[key]
+
+
+def _source_forms(
+    structure: Structure, work: _Work, limits: Limits, merge: bool
+) -> tuple[list[Form], bool]:
+    """The forms of a reactant to match templates on, and whether a bound cut the list.
+
+    With ``merge``, forms that differ only in atom numbering are listed once. The atom-map route cannot: which
+    numbered atom reacts differs between them.
+    """
+    found = work.forms_of(structure)
+    forms = list(found.forms)
+    if merge:
+        seen: set[str] = set()
+        distinct: list[Form] = []
+        for form in forms:
+            if form.key not in seen:
+                seen.add(form.key)
+                distinct.append(form)
+        forms = distinct
+    return forms[: limits.max_forms], found.capped or len(forms) > limits.max_forms
+
+
+def _combinations(forms: Sequence[Sequence[Form]], reversible: bool) -> Iterator[tuple[Form, ...]]:
+    """Every choice of one form per reactant: all reactive first, then, for a reversible family, the others."""
+    reactive = [[f for f in mine if f.reactive] for mine in forms]
+    yield from itertools.product(*reactive)
+    if reversible:
+        yield from (c for c in itertools.product(*forms) if not all(f.reactive for f in c))
+
+
+def _kekule_graphs(
+    prepared: _Prepared, chosen_forms: Sequence[Form], groups: Sequence[Group], chosen: Sequence[Mapping[int, int]]
+) -> tuple[list[WorkGraph], bool, bool]:
+    """The reactant graph, or where the recipe names a benzene bond, one per Kekule structure its ring can be drawn with.
+
+    The flags say that a benzene bond is named, and that not every Kekule structure is listed.
+    """
+    graph = combine([f.structure for f in chosen_forms], groups, chosen)
+    touched = benzene_bonds_touched(prepared.recipe, graph)
+    if not touched:
+        return [graph], False, False
+    offsets = graph.offsets
+    options = []
+    for offset, form in zip(offsets, chosen_forms, strict=True):
+        mine = any(offset <= a < offset + form.structure.size for pair in touched for a in pair)
+        options.append(
+            [replace(form.structure, bonds=bonds) for bonds in form.kekule] if mine else [form.structure]
+        )
+    choices = list(itertools.islice(itertools.product(*options), _MAX_KEKULE_CHOICES + 1))
+    graphs = [combine(list(choice), groups, chosen) for choice in choices[:_MAX_KEKULE_CHOICES]]
+    return graphs, True, len(choices) > _MAX_KEKULE_CHOICES
+
+
+def _drawn_as_target(
+    before: WorkGraph, result: WorkGraph, parts: Sequence[Sequence[int]], target: Sequence[Structure], work: _Work
+) -> bool:
+    """Whether every product, drawn as the recipe left it, is a form RMG reacts of a molecule on the other side.
+
+    This stands in for RMG matching its reverse template on that molecule. Benzene rings are read only where the
+    recipe changed no bond.
+    """
+    wanted: set[str] = set()
+    for structure in target:
+        if id(structure) not in work.target_forms:
+            work.target_forms[id(structure)] = frozenset(f.key for f in work.forms_of(structure).forms if f.reactive)
+        wanted |= work.target_forms[id(structure)]
+    changed = {pair for pair, order in result.bonds.items() if before.bonds.get(pair) != order}
+    for part in parts:
+        built = fragment_structure(result, part)
+        if built is None:
+            return False
+        local = {atom: position for position, atom in enumerate(part)}
+        edited = {(local[a], local[b]) for a, b in changed if a in local}
+        aromatic = built.benzene.union(*(ring for ring in aromatic_rings(built) if not ring & edited))
+        if not any(
+            form_key(built.elements, built.bonds, benzene, built.radicals, built.lone_pairs) in wanted
+            for benzene in (aromatic, built.benzene)
+        ):
+            return False
+    return True
+
+
 def _try_family(
     prepared: _Prepared,
     source: Sequence[Structure],
     target: Sequence[Structure],
     accept: _Accept,
     limits: Limits,
-    cache: _EmbeddingCache,
-) -> tuple[WorkGraph, list[list[int]]] | str | None:
-    """The first (graph, fragments) the family builds from *source* that ``accept`` takes.
+    work: _Work,
+    merge: bool,
+) -> tuple[WorkGraph, list[list[int]], list[Structure]] | str | None:
+    """The first (graph, fragments, reactant forms) the family builds from *source* that ``accept`` takes.
 
-    Atoms are numbered in the order of *source* whatever order the reactants are assigned to the templates in, so a
-    caller that knows atoms by number (a mapped reaction) can use the result. Returns a limit token when a bound
-    stopped the search with no match, and ``None`` when the family does not apply.
+    Templates are matched on every resonance form of each reactant. Atoms are numbered in the order of *source*
+    whatever order the reactants are assigned to the templates in, so a caller that knows atoms by number (a mapped
+    reaction) can use the result. Returns a limit token when a bound stopped the search with no match, and ``None``
+    when the family does not apply.
     """
     if len(source) != prepared.reactant_num:
         return None
+    variants = [v for v in prepared.variants if _can_build(prepared, v, source, target)]
+    if not variants:
+        return None
+    if work.spent >= limits.max_total_candidates:
+        return RESONANCE_FORM_LIMIT
     limit_hit: str | None = None
     candidates = 0
     count = len(source)
-    for variant in prepared.variants:
-        if not _can_build(prepared, variant, source, target):
-            continue
-        for order in itertools.permutations(range(count)):
-            found: list[list[dict[int, int]]] = [[] for _ in range(count)]  # by source position
-            for slot, position in enumerate(order):
-                structure = source[position]
-                compiled = variant.compiled[slot]
-                cache_key = (id(compiled), id(structure))
-                if cache_key not in cache:
-                    cache[cache_key] = compiled.embeddings(structure, limits.max_embeddings)
-                embeddings, truncated = cache[cache_key]
-                if truncated:
-                    limit_hit = ENUMERATION_LIMIT
-                found[position] = embeddings
-            if any(not e for e in found):
-                continue
-            groups = [variant.groups[order.index(position)] for position in range(count)]
-            for chosen in itertools.product(*found):
-                candidates += 1
-                if candidates > limits.max_candidates:
-                    return ENUMERATION_LIMIT
-                graph = combine(source, groups, chosen)
-                try:
-                    result = apply_recipe(prepared.recipe, graph)
-                except RecipeInvalid:
-                    continue
-                except RecipeRefused:
-                    limit_hit = limit_hit or "benzene_bond_change"
-                    continue
-                parts = fragments(result)
-                if any(carbene_radical(result, part) for part in parts):
-                    continue  # refused as RMG's default maximumCarbeneRadicals = 0 refuses a carbene radical
-                if len(parts) == prepared.product_num and accept(result, parts):
-                    verdict = _forbidden_verdict(prepared, source, groups, chosen, result, parts, limits, cache)
-                    if verdict is None:
-                        return result, parts
-                    if verdict == ENUMERATION_LIMIT:
+    forms: list[list[Form]] = []
+    capped = False
+    for structure in source:
+        mine, cut = _source_forms(structure, work, limits, merge)
+        forms.append(mine)
+        capped = capped or cut
+    if capped:
+        limit_hit = RESONANCE_FORM_LIMIT
+    #: labelled atoms whose products are not bonded as the other side is, whatever form they are read on
+    hopeless: set[tuple[tuple[str, tuple[int, ...]], ...]] = set()
+    for combination in _combinations(forms, prepared.reversible):
+        reactive = all(f.reactive for f in combination)
+        for variant in variants:
+            for order in itertools.permutations(range(count)):
+                found: list[list[dict[int, int]]] = [[] for _ in range(count)]  # by source position
+                for slot, position in enumerate(order):
+                    structure = combination[position].structure
+                    compiled = variant.compiled[slot]
+                    cache_key = (id(compiled), id(structure))
+                    if cache_key not in work.embeddings:
+                        work.embeddings[cache_key] = compiled.embeddings(structure, limits.max_embeddings)
+                    embeddings, truncated = work.embeddings[cache_key]
+                    if truncated:
                         limit_hit = ENUMERATION_LIMIT
+                    found[position] = embeddings
+                    if not embeddings:
+                        break
+                if any(not e for e in found):
+                    continue
+                groups = [variant.groups[order.index(position)] for position in range(count)]
+                for chosen in itertools.product(*found):
+                    graphs, on_benzene, short = _kekule_graphs(prepared, combination, groups, chosen)
+                    if short:
+                        limit_hit = RESONANCE_FORM_LIMIT
+                    applied = False
+                    for graph in graphs:
+                        candidates += 1
+                        work.spent += 1
+                        if candidates > limits.max_candidates:
+                            return ENUMERATION_LIMIT
+                        if work.spent > limits.max_total_candidates:
+                            return RESONANCE_FORM_LIMIT
+                        placed = tuple(sorted((label, tuple(atoms)) for label, atoms in graph.labels.items()))
+                        if placed in hopeless:
+                            continue
+                        try:
+                            result = apply_recipe(prepared.recipe, graph)
+                        except RecipeInvalid:
+                            continue
+                        if on_benzene and any(result.bonds.get(p, 0) > 2 for p in graph.benzene):
+                            continue  # a triple bond cannot take a benzene bond's place
+                        applied = True
+                        parts = fragments(result)
+                        if len(parts) != prepared.product_num or not accept.connected(result, parts):
+                            hopeless.add(placed)
+                            continue
+                        if any(carbene_radical(result, part) for part in parts):
+                            continue  # refused as RMG's default maximumCarbeneRadicals = 0 refuses a carbene radical
+                        if not accept.matches(result, parts):
+                            continue
+                        if not reactive and not _drawn_as_target(graph, result, parts, target, work):
+                            continue
+                        structures = [f.structure for f in combination]
+                        verdict = _forbidden_verdict(
+                            prepared, structures, groups, chosen, result, parts, limits, work.embeddings
+                        )
+                        if verdict is None:
+                            return result, parts, structures
+                        if verdict == ENUMERATION_LIMIT:
+                            limit_hit = ENUMERATION_LIMIT
+                    if on_benzene and not applied and capped:
+                        limit_hit = BENZENE_BOND_CHANGE
     return limit_hit
 
 
@@ -425,18 +578,31 @@ def derive_by_product_match(
     if any(None in k for k in keys.values()):
         return ProductMatchResult(not_checked=sorted(set(all_family_names()) - set(families)))
     targets = {d: [k for k in keys[d] if k is not None] for d in sources}
-    formulas = {d: sorted(formula_signature(graph_of(s), range(s.size)) for s in other) for d, (_, other) in sources.items()}
+
+    skeletons = {
+        d: sorted(skeleton_signature(graph_of(s), range(s.size)) for s in other) for d, (_, other) in sources.items()
+    }
+    radicals = {d: sorted(sum(s.radicals) for s in other) for d, (_, other) in sources.items()}
 
     def accepts(direction: str) -> _Accept:
-        def check(graph: WorkGraph, parts: list[list[int]]) -> bool:
+        #: whether a bonded graph has the skeletons of the other side; the same graph is built from many forms
+        fits: dict[frozenset[tuple[int, int]], bool] = {}
+
+        def connected(graph: WorkGraph, parts: list[list[int]]) -> bool:
             if len(parts) != len(targets[direction]):
                 return False
-            if sorted(formula_signature(graph, p) for p in parts) != formulas[direction]:
+            edges = frozenset(graph.bonds)
+            if edges not in fits:
+                fits[edges] = sorted(skeleton_signature(graph, p) for p in parts) == skeletons[direction]
+            return fits[edges]
+
+        def check(graph: WorkGraph, parts: list[list[int]]) -> bool:
+            if sorted(sum(graph.radicals[a] for a in p) for p in parts) != radicals[direction]:
                 return False
             built = [fragment_key(graph, p) for p in parts]
             return None not in built and keys_match([k for k in built if k is not None], targets[direction])
 
-        return check
+        return _Accept(connected, check)
 
     def record(result: ProductMatchResult, name: str, direction: str, shown: str, source: Sequence[Structure],
                found: tuple[WorkGraph, list[list[int]]]) -> None:
@@ -444,7 +610,7 @@ def derive_by_product_match(
             evidence = _evidence(source, found[0], found[1], direction) if with_evidence else None
             result.matches.append(FamilyOutcome(name, shown, evidence))
 
-    return _run_families(families, sources, accepts, limits, record)
+    return _run_families(families, sources, accepts, limits, record, merge=True)
 
 
 def _run_families(
@@ -453,9 +619,11 @@ def _run_families(
     accepts: Callable[[str], _Accept],
     limits: Limits,
     record: Callable[..., None],
+    *,
+    merge: bool,
 ) -> ProductMatchResult:
     result = ProductMatchResult(not_checked=sorted(set(all_family_names()) - set(families)))
-    cache: _EmbeddingCache = {}
+    work = _Work()
     for name in sorted(families):
         prepared = prepare_family(name)
         if isinstance(prepared, str):
@@ -466,10 +634,10 @@ def _run_families(
         reasons: list[str] = []
         for direction in [AS_WRITTEN] + ([REVERSE] if prepared.reversible else []):
             source, target = sources[direction]
-            outcome = _try_family(prepared, source, target, accepts(direction), limits, cache)
+            outcome = _try_family(prepared, source, target, accepts(direction), limits, work, merge)
             if isinstance(outcome, tuple):
                 shown = AS_WRITTEN if (direction == REVERSE and prepared.own_reverse) else direction
-                record(result, name, direction, shown, source, outcome)
+                record(result, name, direction, shown, outcome[2], outcome[:2])
                 matched = True
                 if prepared.own_reverse:
                     break

@@ -476,8 +476,9 @@ CHECK_DECLARED_REACTION_FAMILY_IS_DERIVED = ScientificCheck(
     enforced_by=(PythonCheck(reaction_family_derivation_service.derive_for_entries),),
     escape_hatch=None,
     divergence=(
-        "Only one stored drawing of each species is searched, so a family that applies through another resonance "
-        "form of a reactant is not found, and a family the derivation does not implement is never judged."
+        "Only the resonance forms the derivation lists for each species are searched, within a bound on forms and "
+        "work, so a family that needs another form is not found, and a family the derivation does not implement is "
+        "never judged."
     ),
 )
 

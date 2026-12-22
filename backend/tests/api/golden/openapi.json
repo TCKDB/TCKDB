@@ -27585,6 +27585,7 @@
       "InconclusiveReason": {
         "enum": [
           "enumeration_limit",
+          "resonance_form_limit",
           "benzene_bond_change"
         ],
         "title": "InconclusiveReason",
