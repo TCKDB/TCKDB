@@ -16,7 +16,7 @@ read with some of its benzene rings drawn as benzene bonds. Everything is bounde
 from __future__ import annotations
 
 import itertools
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 
@@ -27,8 +27,9 @@ from app.chemistry.reaction_families.structures import Structure, atom_environme
 
 __all__ = ["MAX_STATES", "Form", "FormSet", "aromatic_rings", "form_key", "resonance_readings"]
 
-#: Most Kekule structures listed for one molecule; a longer list is cut and marked as capped.
-MAX_STATES: Final = 256
+#: Most Kekule structures listed for one molecule; a longer list is cut and marked as capped. Only structures that
+#: could still pass the octet filter are counted.
+MAX_STATES: Final = 2048
 #: Most steps taken looking for the largest sets of rings with a sextet in one Kekule structure.
 _MAX_CLAR_STEPS: Final = 5000
 
@@ -53,6 +54,8 @@ _BENZENE_KEY_TYPE: Final = Chem.BondType.QUADRUPLE
 
 # (bond orders, unpaired electrons, lone pairs), by bond and atom index
 _State = tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]
+# a state a move made, and the atoms it changed
+_Made = tuple[_State, Collection[int]]
 
 
 @dataclass(frozen=True, eq=False)
@@ -80,6 +83,7 @@ class _Skeleton:
     rings: tuple[tuple[int, ...], ...]  # bond indices of each six-membered all-carbon ring, in ring order
     ring_atoms: tuple[tuple[int, ...], ...]
     cyclic: bool
+    all_rings: tuple[tuple[int, ...], ...]  # bond indices of every ring of the smallest set
 
 
 def _skeleton(structure: Structure) -> _Skeleton:
@@ -109,6 +113,7 @@ def _skeleton(structure: Structure) -> _Skeleton:
         tuple(rings),
         tuple(ring_atoms),
         bool(all_rings),
+        tuple(tuple(index[_pair(ring[k - 1], ring[k])] for k in range(len(ring))) for ring in all_rings),
     )
 
 
@@ -159,12 +164,11 @@ class _Editor:
         self.atoms.add(atom)
         return self
 
-    def done(self, skeleton: _Skeleton) -> Iterator[_State]:
+    def done(self) -> Iterator[_Made]:
+        """The edited state and the atoms the edit changed, whose atom types are still to be checked."""
         if any(not 1 <= o <= 3 for o in self.orders) or min(self.rads) < 0 or min(self.pairs) < 0:
             return
-        state = (tuple(self.orders), tuple(self.rads), tuple(self.pairs))
-        if _typed(skeleton, state, self.atoms):
-            yield state
+        yield (tuple(self.orders), tuple(self.rads), tuple(self.pairs)), self.atoms
 
 
 def _can_lose_pair(element: int, pairs: int) -> bool:
@@ -175,7 +179,7 @@ def _can_gain_pair(element: int, pairs: int) -> bool:
     return (element in (7, 16) and pairs in (0, 1, 2)) or (element == 8 and pairs in (1, 2)) or (element == 6 and pairs == 0)
 
 
-def _allyl(sk: _Skeleton, state: _State) -> Iterator[_State]:
+def _allyl(sk: _Skeleton, state: _State) -> Iterator[_Made]:
     orders, rads, _ = state
     for first in range(len(rads)):
         if not rads[first]:
@@ -187,10 +191,10 @@ def _allyl(sk: _Skeleton, state: _State) -> Iterator[_State]:
                 if last == first or orders[b23] < 2:
                     continue
                 edit = _Editor(state).radical(first, -1).radical(last, 1).bond(sk, b12, 1).bond(sk, b23, -1)
-                yield from edit.done(sk)
+                yield from edit.done()
 
 
-def _lone_pair_multiple_bond(sk: _Skeleton, state: _State) -> Iterator[_State]:
+def _lone_pair_multiple_bond(sk: _Skeleton, state: _State) -> Iterator[_Made]:
     orders, _, pairs = state
     for first, element in enumerate(sk.elements):
         if element == 6 or not pairs[first] or not _can_lose_pair(element, pairs[first]):
@@ -204,10 +208,10 @@ def _lone_pair_multiple_bond(sk: _Skeleton, state: _State) -> Iterator[_State]:
                 if sk.elements[last] != 6 and not _can_gain_pair(sk.elements[last], pairs[last]):
                     continue
                 edit = _Editor(state).pair(first, -1).pair(last, 1).bond(sk, b12, 1).bond(sk, b23, -1)
-                yield from edit.done(sk)
+                yield from edit.done()
 
 
-def _adjacent_lone_pair_radical(sk: _Skeleton, state: _State) -> Iterator[_State]:
+def _adjacent_lone_pair_radical(sk: _Skeleton, state: _State) -> Iterator[_Made]:
     _, rads, pairs = state
     for first, element in enumerate(sk.elements):
         lone = pairs[first]
@@ -228,10 +232,10 @@ def _adjacent_lone_pair_radical(sk: _Skeleton, state: _State) -> Iterator[_State
             ):
                 continue
             edit = _Editor(state).radical(first, -1).pair(first, 1).radical(second, 1).pair(second, -1)
-            yield from edit.done(sk)
+            yield from edit.done()
 
 
-def _adjacent_lone_pair_multiple_bond(sk: _Skeleton, state: _State) -> Iterator[_State]:
+def _adjacent_lone_pair_multiple_bond(sk: _Skeleton, state: _State) -> Iterator[_Made]:
     orders, _, pairs = state
     for first, element in enumerate(sk.elements):
         if element == 6:
@@ -243,12 +247,12 @@ def _adjacent_lone_pair_multiple_bond(sk: _Skeleton, state: _State) -> Iterator[
             order = orders[bond]
             sulfur_double = element == 16 and other == 16 and order == 2
             if order <= 2 and _can_lose_pair(element, pairs[first]) and not sulfur_double:
-                yield from _Editor(state).pair(first, -1).bond(sk, bond, 1).done(sk)
+                yield from _Editor(state).pair(first, -1).bond(sk, bond, 1).done()
             if order >= 2 and _can_gain_pair(element, pairs[first]):
-                yield from _Editor(state).pair(first, 1).bond(sk, bond, -1).done(sk)
+                yield from _Editor(state).pair(first, 1).bond(sk, bond, -1).done()
 
 
-def _adjacent_lone_pair_radical_multiple_bond(sk: _Skeleton, state: _State) -> Iterator[_State]:
+def _adjacent_lone_pair_radical_multiple_bond(sk: _Skeleton, state: _State) -> Iterator[_Made]:
     orders, rads, pairs = state
     for first, element in enumerate(sk.elements):
         if element == 6:
@@ -257,13 +261,13 @@ def _adjacent_lone_pair_radical_multiple_bond(sk: _Skeleton, state: _State) -> I
             order = orders[bond]
             if rads[second] and order <= 2 and _can_lose_pair(element, pairs[first]):
                 edit = _Editor(state).pair(first, -1).bond(sk, bond, 1).radical(first, 1).radical(second, -1)
-                yield from edit.done(sk)
+                yield from edit.done()
             if rads[first] and order >= 2 and _can_gain_pair(element, pairs[first]):
                 edit = _Editor(state).pair(first, 1).bond(sk, bond, -1).radical(first, -1).radical(second, 1)
-                yield from edit.done(sk)
+                yield from edit.done()
 
 
-def _n5_radical(sk: _Skeleton, state: _State) -> Iterator[_State]:
+def _n5_radical(sk: _Skeleton, state: _State) -> Iterator[_Made]:
     orders, rads, pairs = state
     charges = _charges(sk, state)
     for centre, element in enumerate(sk.elements):
@@ -279,12 +283,12 @@ def _n5_radical(sk: _Skeleton, state: _State) -> Iterator[_State]:
                 if (third != second and orders[b13] == 1 and charges[third] < 0
                         and _can_lose_pair(sk.elements[third], pairs[third])):
                     edit = _Editor(state).radical(second, -1).pair(second, 1).pair(third, -1).radical(third, 1)
-                    yield from edit.done(sk)
+                    yield from edit.done()
                     break
             break
 
 
-def _aryne(sk: _Skeleton, state: _State) -> Iterator[_State]:
+def _aryne(sk: _Skeleton, state: _State) -> Iterator[_Made]:
     """The cumulene and alkyne drawings of a six-membered ring holding an aryne."""
     for ring in sk.rings:
         orders = [state[0][b] for b in ring]
@@ -298,7 +302,7 @@ def _aryne(sk: _Skeleton, state: _State) -> Iterator[_State]:
             for k in range(6):
                 bond = ring[(shift + k) % 6]
                 edit.bond(sk, bond, "SDT".index(new[k]) + 1 - state[0][bond])
-            yield from edit.done(sk)
+            yield from edit.done()
 
 
 def _alternating(state: _State, ring: Sequence[int]) -> bool:
@@ -306,39 +310,50 @@ def _alternating(state: _State, ring: Sequence[int]) -> bool:
     return orders in ([1, 2] * 3, [2, 1] * 3)
 
 
-def _ring_flip(sk: _Skeleton, state: _State) -> Iterator[_State]:
+def _ring_flip(sk: _Skeleton, state: _State) -> Iterator[_Made]:
     """The other Kekule structure of each alternating ring; flips connect the Kekule structures of fused rings."""
     for ring in sk.rings:
         if _alternating(state, ring):
             orders = list(state[0])
             for bond in ring:
                 orders[bond] = 3 - orders[bond]
-            yield tuple(orders), state[1], state[2]
+            yield (tuple(orders), state[1], state[2]), ()
 
 
 def _closure(sk: _Skeleton, starts: Sequence[_State], moves: Sequence, gate: bool) -> tuple[list[_State], bool]:
-    """Every state the moves reach from ``starts`` in the order reached, and whether the cap cut the list.
+    """Every state the moves reach from ``starts``, one step further at a time, and whether the cap cut the list.
 
-    With ``gate``, a state far from the best octet or charge separation seen is kept but not moved on, as RMG does.
+    With ``gate``, a state far from the best octet or charge separation seen is kept but not moved on, as RMG does, and
+    one too far from the best octet to pass the octet filter is left out. A step is taken whole or not at all, and the
+    best values are read over a whole step, so what a cut list holds does not depend on how the atoms are numbered.
     """
-    queue = list(dict.fromkeys(starts))[:MAX_STATES]
+    level = list(dict.fromkeys(starts))[:MAX_STATES]
+    queue = list(level)
     seen = set(queue)
-    best_octet = min(_octet_deviation(sk, s) for s in queue)
-    best_span = min(_charge_span(sk, s) for s in queue)
-    for state in queue:
+    best_octet = best_span = float("inf")
+    while level:
         if gate:
-            octet, span = _octet_deviation(sk, state), _charge_span(sk, state)
-            if octet > best_octet + 2 or span > best_span + 1:
-                continue
-            best_octet, best_span = min(best_octet, octet), min(best_span, span)
-        for move in moves:
-            for new in move(sk, state):
-                if new in seen:
-                    continue
-                if len(queue) >= MAX_STATES:
-                    return queue, True
-                seen.add(new)
-                queue.append(new)
+            scores = [(_octet_deviation(sk, s), _charge_span(sk, s)) for s in level]
+            best_octet = min(best_octet, *(octet for octet, _ in scores))
+            best_span = min(best_span, *(span for _, span in scores))
+            level = [
+                s for s, (octet, span) in zip(level, scores, strict=True)
+                if octet <= best_octet + 2 and span <= best_span + 1
+            ]
+        following: list[_State] = []
+        for state in level:
+            for move in moves:
+                for new, changed in move(sk, state):
+                    if new in seen or (changed and not _typed(sk, new, changed)):
+                        continue
+                    seen.add(new)
+                    if gate and _octet_deviation(sk, new) > best_octet + 2:
+                        continue
+                    following.append(new)
+            if len(queue) + len(following) > MAX_STATES:
+                return queue, True
+        queue += following
+        level = following
     return queue, False
 
 
@@ -356,7 +371,8 @@ def _octet_deviation(sk: _Skeleton, state: _State) -> float:
                 total += min(abs(8 - electrons), abs(10 - electrons), abs(12 - electrons))
             else:
                 total += abs(8 - electrons)
-        total += 0.5 * sum(orders[b] == 3 and sk.elements[n] == 16 for n, b in sk.neighbours[atom])
+        if element == 16:  # RMG penalises a triple bond between two sulfurs only
+            total += 0.5 * sum(orders[b] == 3 and sk.elements[n] == 16 for n, b in sk.neighbours[atom])
         if rads[atom] >= 2 and (
             (element == 7 and pairs[atom] == 0) or (element in (8, 16) and pairs[atom] in (0, 1, 2))
         ):
@@ -616,19 +632,63 @@ def aromatic_rings(structure: Structure) -> list[frozenset[tuple[int, int]]]:
     return [frozenset(sk.pairs[b] for b in sk.rings[i]) for i in _Perception(sk)(state)]
 
 
+def _ring_structures(sk: _Skeleton, state: _State) -> list[_State]:
+    """Every way of placing the ring double bonds of the drawn state on the same atoms, or none when too many."""
+    ring_bonds = sorted({b for ring in sk.all_rings for b in ring})
+    held = [0] * len(sk.elements)
+    for bond in ring_bonds:
+        if state[0][bond] == 2:
+            for atom in sk.pairs[bond]:
+                held[atom] += 1
+    unpaired = {atom for atom, count in enumerate(held) if count == 1}
+    open_bonds = [b for b in ring_bonds if state[0][b] <= 2 and all(a in unpaired for a in sk.pairs[b])]
+    base = list(state[0])
+    for bond in open_bonds:
+        base[bond] = 1
+    around: dict[int, list[tuple[int, int]]] = {atom: [] for atom in unpaired}
+    for bond in open_bonds:
+        first, second = sk.pairs[bond]
+        around[first].append((second, bond))
+        around[second].append((first, bond))
+    found: list[_State] = []
+    steps = 0
+
+    def place(free: frozenset[int], doubles: tuple[int, ...]) -> None:
+        nonlocal steps
+        steps += 1
+        if steps > _MAX_CLAR_STEPS or len(found) > MAX_STATES:
+            return
+        if not free:
+            orders = list(base)
+            for bond in doubles:
+                orders[bond] = 2
+            found.append((tuple(orders), state[1], state[2]))
+            return
+        atom = min(free, key=lambda a: (sum(n in free for n, _ in around[a]), a))
+        for other, bond in around[atom]:
+            if other in free:
+                place(free - {atom, other}, (*doubles, bond))
+
+    place(frozenset(unpaired), ())
+    return [] if steps > _MAX_CLAR_STEPS or len(found) > MAX_STATES else found
+
+
+def _canonical(sk: _Skeleton, states: Sequence[_State]) -> list[_State]:
+    """The states that come first by their atom-order-free key; renumberings of one another are all kept."""
+    keyed = [(form_key(sk.elements, _bond_list(sk, s[0]), (), s[1], s[2]), s) for s in states]
+    first = min(key for key, _ in keyed)
+    return [s for key, s in keyed if key == first]
+
+
 def _kekule_start(sk: _Skeleton, states: Sequence[_State]) -> list[_State]:
     """The Kekule structure of an aromatic molecule the shifts are made from, whatever structure was drawn.
 
     RMG shifts electrons from one Kekule structure it picks itself. Here it is one with the most alternating rings,
-    the first by its atom-order-free key; structures that are renumberings of it are all starts.
+    the first by its atom-order-free key.
     """
     ringed = [(sum(_alternating(s, ring) for ring in sk.rings), s) for s in states]
     best = max(n for n, _ in ringed)
-    keyed = [
-        (form_key(sk.elements, _bond_list(sk, s[0]), (), s[1], s[2]), s) for n, s in ringed if n == best
-    ]
-    first = min(key for key, _ in keyed)
-    return [s for key, s in keyed if key == first]
+    return _canonical(sk, [s for n, s in ringed if n == best])
 
 
 def resonance_readings(structure: Structure) -> FormSet:
@@ -636,6 +696,11 @@ def resonance_readings(structure: Structure) -> FormSet:
     sk = _skeleton(structure)
     start: _State = (tuple(o for _, _, o in structure.bonds), structure.radicals, structure.lone_pairs)
     perceive = _Perception(sk)
+    # A ring with a heteroatom has no ring flip: its double bonds are placed from the same start for every drawing.
+    if any(structure.elements[a] != 6 for ring in sk.all_rings for b in ring for a in sk.pairs[b]):
+        placed = _ring_structures(sk, start)
+        if placed:
+            start = _canonical(sk, placed)[0]
     if structure.charge:
         # RMG generates no resonance forms for an ion.
         reading = _Reading(start, frozenset(b for i in perceive(start) for b in sk.rings[i]), [start[0]])

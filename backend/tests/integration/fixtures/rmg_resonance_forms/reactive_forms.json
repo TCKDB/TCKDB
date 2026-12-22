@@ -77,6 +77,24 @@
    "multiplicity 2\n1  C u0 p0 c0 {2,S} {7,S} {8,S} {17,S}\n2  C u0 p0 c0 {1,S} {3,B} {4,B}\n3  C u0 p0 c0 {2,B} {5,S} {6,B}\n4  C u0 p0 c0 {2,B} {10,S} {14,B}\n5  C u0 p0 c0 {3,S} {9,S} {11,D}\n6  C u0 p0 c0 {3,B} {12,S} {13,B}\n7  C u1 p0 c0 {1,S} {15,S} {18,S}\n8  C u0 p0 c0 {1,S} {9,D} {19,S}\n9  C u0 p0 c0 {5,S} {8,D} {22,S}\n10 C u0 p0 c0 {4,S} {15,D} {20,S}\n11 C u0 p0 c0 {5,D} {16,S} {23,S}\n12 C u0 p0 c0 {6,S} {16,D} {25,S}\n13 C u0 p0 c0 {6,B} {14,B} {26,S}\n14 C u0 p0 c0 {4,B} {13,B} {27,S}\n15 C u0 p0 c0 {7,S} {10,D} {21,S}\n16 C u0 p0 c0 {11,S} {12,D} {24,S}\n17 H u0 p0 c0 {1,S}\n18 H u0 p0 c0 {7,S}\n19 H u0 p0 c0 {8,S}\n20 H u0 p0 c0 {10,S}\n21 H u0 p0 c0 {15,S}\n22 H u0 p0 c0 {9,S}\n23 H u0 p0 c0 {11,S}\n24 H u0 p0 c0 {16,S}\n25 H u0 p0 c0 {12,S}\n26 H u0 p0 c0 {13,S}\n27 H u0 p0 c0 {14,S}\n",
    "multiplicity 2\n1  C u0 p0 c0 {2,S} {7,S} {8,S} {17,S}\n2  C u0 p0 c0 {1,S} {3,S} {4,D}\n3  C u0 p0 c0 {2,S} {5,B} {6,B}\n4  C u0 p0 c0 {2,D} {10,S} {14,S}\n5  C u0 p0 c0 {3,B} {9,S} {11,B}\n6  C u0 p0 c0 {3,B} {12,B} {13,S}\n7  C u1 p0 c0 {1,S} {15,S} {18,S}\n8  C u0 p0 c0 {1,S} {9,D} {19,S}\n9  C u0 p0 c0 {5,S} {8,D} {22,S}\n10 C u0 p0 c0 {4,S} {15,D} {20,S}\n11 C u0 p0 c0 {5,B} {16,B} {23,S}\n12 C u0 p0 c0 {6,B} {16,B} {25,S}\n13 C u0 p0 c0 {6,S} {14,D} {26,S}\n14 C u0 p0 c0 {4,S} {13,D} {27,S}\n15 C u0 p0 c0 {7,S} {10,D} {21,S}\n16 C u0 p0 c0 {11,B} {12,B} {24,S}\n17 H u0 p0 c0 {1,S}\n18 H u0 p0 c0 {7,S}\n19 H u0 p0 c0 {8,S}\n20 H u0 p0 c0 {10,S}\n21 H u0 p0 c0 {15,S}\n22 H u0 p0 c0 {9,S}\n23 H u0 p0 c0 {11,S}\n24 H u0 p0 c0 {16,S}\n25 H u0 p0 c0 {12,S}\n26 H u0 p0 c0 {13,S}\n27 H u0 p0 c0 {14,S}\n",
    "multiplicity 2\n1  C u0 p0 c0 {2,S} {7,S} {8,S} {17,S}\n2  C u1 p0 c0 {1,S} {3,S} {4,S}\n3  C u0 p0 c0 {2,S} {5,B} {6,B}\n4  C u0 p0 c0 {2,S} {10,D} {14,S}\n5  C u0 p0 c0 {3,B} {9,S} {11,B}\n6  C u0 p0 c0 {3,B} {12,B} {13,S}\n7  C u0 p0 c0 {1,S} {15,D} {18,S}\n8  C u0 p0 c0 {1,S} {9,D} {19,S}\n9  C u0 p0 c0 {5,S} {8,D} {22,S}\n10 C u0 p0 c0 {4,D} {15,S} {20,S}\n11 C u0 p0 c0 {5,B} {16,B} {23,S}\n12 C u0 p0 c0 {6,B} {16,B} {25,S}\n13 C u0 p0 c0 {6,S} {14,D} {26,S}\n14 C u0 p0 c0 {4,S} {13,D} {27,S}\n15 C u0 p0 c0 {7,D} {10,S} {21,S}\n16 C u0 p0 c0 {11,B} {12,B} {24,S}\n17 H u0 p0 c0 {1,S}\n18 H u0 p0 c0 {7,S}\n19 H u0 p0 c0 {8,S}\n20 H u0 p0 c0 {10,S}\n21 H u0 p0 c0 {15,S}\n22 H u0 p0 c0 {9,S}\n23 H u0 p0 c0 {11,S}\n24 H u0 p0 c0 {16,S}\n25 H u0 p0 c0 {12,S}\n26 H u0 p0 c0 {13,S}\n27 H u0 p0 c0 {14,S}\n"
+  ],
+  "[CH]=S": [
+   "multiplicity 2\n1 S u0 p2 c0 {2,D}\n2 C u1 p0 c0 {1,D} {3,S}\n3 H u0 p0 c0 {2,S}\n",
+   "multiplicity 2\n1 S u1 p1 c0 {2,T}\n2 C u0 p0 c0 {1,T} {3,S}\n3 H u0 p0 c0 {2,S}\n"
+  ],
+  "C[C]=S": [
+   "multiplicity 2\n1 S u0 p2 c0 {3,D}\n2 C u0 p0 c0 {3,S} {4,S} {5,S} {6,S}\n3 C u1 p0 c0 {1,D} {2,S}\n4 H u0 p0 c0 {2,S}\n5 H u0 p0 c0 {2,S}\n6 H u0 p0 c0 {2,S}\n",
+   "multiplicity 2\n1 S u1 p1 c0 {3,T}\n2 C u0 p0 c0 {3,S} {4,S} {5,S} {6,S}\n3 C u0 p0 c0 {1,T} {2,S}\n4 H u0 p0 c0 {2,S}\n5 H u0 p0 c0 {2,S}\n6 H u0 p0 c0 {2,S}\n"
+  ],
+  "CS[C]=O": [
+   "multiplicity 2\n1 S u0 p2 c0 {3,S} {4,S}\n2 O u0 p2 c0 {4,D}\n3 C u0 p0 c0 {1,S} {5,S} {6,S} {7,S}\n4 C u1 p0 c0 {1,S} {2,D}\n5 H u0 p0 c0 {3,S}\n6 H u0 p0 c0 {3,S}\n7 H u0 p0 c0 {3,S}\n",
+   "multiplicity 2\n1 S u1 p1 c0 {3,S} {4,D}\n2 O u0 p2 c0 {4,D}\n3 C u0 p0 c0 {1,S} {5,S} {6,S} {7,S}\n4 C u0 p0 c0 {1,D} {2,D}\n5 H u0 p0 c0 {3,S}\n6 H u0 p0 c0 {3,S}\n7 H u0 p0 c0 {3,S}\n",
+   "multiplicity 2\n1 S u0 p1 c0 {3,S} {4,T}\n2 O u1 p2 c0 {4,S}\n3 C u0 p0 c0 {1,S} {5,S} {6,S} {7,S}\n4 C u0 p0 c0 {1,T} {2,S}\n5 H u0 p0 c0 {3,S}\n6 H u0 p0 c0 {3,S}\n7 H u0 p0 c0 {3,S}\n"
+  ],
+  "S[C]=C": [
+   "multiplicity 2\n1 S u0 p2 c0 {3,S} {6,S}\n2 C u0 p0 c0 {3,D} {4,S} {5,S}\n3 C u1 p0 c0 {1,S} {2,D}\n4 H u0 p0 c0 {2,S}\n5 H u0 p0 c0 {2,S}\n6 H u0 p0 c0 {1,S}\n",
+   "multiplicity 2\n1 S u1 p1 c0 {3,D} {6,S}\n2 C u0 p0 c0 {3,D} {4,S} {5,S}\n3 C u0 p0 c0 {1,D} {2,D}\n4 H u0 p0 c0 {2,S}\n5 H u0 p0 c0 {2,S}\n6 H u0 p0 c0 {1,S}\n",
+   "multiplicity 2\n1 S u0 p1 c0 {3,T} {6,S}\n2 C u1 p0 c0 {3,S} {4,S} {5,S}\n3 C u0 p0 c0 {1,T} {2,S}\n4 H u0 p0 c0 {2,S}\n5 H u0 p0 c0 {2,S}\n6 H u0 p0 c0 {1,S}\n"
   ]
  }
 }

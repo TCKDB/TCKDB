@@ -134,17 +134,22 @@ differ in bond orders, unpaired electrons and lone pairs.
 
 - Moves: allyl radical shifts (not from an aryl radical), the shift between an unpaired electron and a lone pair beside
   it, lone pair and multiple bond shifts, the nitrogen(V) radical shift, the cumulene and alkyne drawings of an aryne,
-  and the Kekule structures of every aromatic ring. A species with a net charge is read as drawn.
+  and the Kekule structures of every aromatic ring. A species with a net charge is read as drawn. A molecule with a
+  heteroatom in a ring is first redrawn with its ring double bonds in one fixed placement, so that it does not matter
+  which was stored.
 - Aromatic rings: a ring of six carbons with a double bond on each atom inside the ring system, no triple bond and no
   double bond leaving the ring. Forms read it as benzene bonds; polycyclic molecules also get the forms with the most
   rings holding a sextet.
 - Filters, as RMG applies them: the fewest atoms without an octet, then the least charge separation that the
   electronegativities allow, then aromaticity. A form that the aromaticity filter alone removes is used only for a
   reversible family whose products, as built, are a form RMG reacts; this stands for RMG matching the family's reverse
-  template on the other side.
+  template on the other side. Such a match is refused where a template names a bond of an aromatic ring, the recipe
+  leaves that bond as it is and the template does not let it be a benzene bond. This refuses some pairs RMG-Py gets
+  from its reverse template, mostly intramolecular hydrogen shift with ring closure next to a benzene ring.
 - Where a recipe changes a bond of a benzene ring, it is applied to each Kekule structure of that ring.
 - Forms are listed in an order that depends on the molecule only, so atom order and the stored drawing do not change the
-  result. The `atom_map` route uses the same forms on the source atom numbers, without merging forms that differ only
+  result. A list cut short by the bound does not depend on atom order; it can depend on the stored drawing, and the
+  families it leaves unmatched are inconclusive. The `atom_map` route uses the same forms on the source atom numbers, without merging forms that differ only
   in numbering.
 
 The lists are compared with RMG-Py's on a set of species
@@ -158,7 +163,9 @@ Kekule structure, nor the lone pair shifts, nor a filter for the forms that reac
   (a SMILES that cannot be read, or a multiplicity that disagrees with the drawn radicals, such as `O=O` with
   multiplicity 3). Both failures carry a `reason` and no matches.
 - Enumeration is bounded by count: embeddings per template and candidate products per family (`enumeration_limit`),
-  and resonance forms per molecule and candidate products per reaction (`resonance_form_limit`). A family that hits a
+  and resonance forms per molecule and candidate products per reaction (`resonance_form_limit`). The structures of
+  one molecule that could still pass the octet filter are bounded at 2048, and the forms matched at 128. A family whose
+  templates need an element the reactants do not have is not searched and never inconclusive. A family that hits a
   bound and found nothing is listed in `inconclusive_families` and is never a non-match. A family whose recipe changes
   a benzene bond that no listed Kekule structure can take, while the forms are cut short, is listed
   `benzene_bond_change`.

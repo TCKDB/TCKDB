@@ -28,6 +28,7 @@ from typing import Final
 
 from rdkit import Chem, rdBase
 
+from app.chemistry.reaction_families.atom_types import element_numbers
 from app.chemistry.reaction_families.forms import Form, FormSet, aromatic_rings, form_key, resonance_readings
 from app.chemistry.reaction_families.group_query import (
     CompiledGroup,
@@ -333,6 +334,13 @@ def _can_build(prepared: _Prepared, variant: _Variant, source: Sequence[Structur
     """
     if len(target) != prepared.product_num:
         return False
+    # No resonance form changes an element, so a template atom whose element is absent matches no form.
+    present = {element for s in source for element in s.elements}
+    for group in variant.groups:
+        for atom in group.atoms:
+            elements = element_numbers(atom.atom_types)
+            if elements is not None and not elements & present:
+                return False
     unpaired = sum(sum(s.radicals) for s in source) + _radical_change(prepared.recipe, variant.groups)
     return unpaired == sum(sum(s.radicals) for s in target)
 
@@ -403,6 +411,35 @@ def _kekule_graphs(
     choices = list(itertools.islice(itertools.product(*options), _MAX_KEKULE_CHOICES + 1))
     graphs = [combine(list(choice), groups, chosen) for choice in choices[:_MAX_KEKULE_CHOICES]]
     return graphs, True, len(choices) > _MAX_KEKULE_CHOICES
+
+
+def _bonds_named_without_benzene(
+    before: WorkGraph, groups: Sequence[Group], chosen: Sequence[Mapping[int, int]]
+) -> set[tuple[int, int]]:
+    """The bonds of the reactant graph that a template names and does not let be a benzene bond."""
+    named: set[tuple[int, int]] = set()
+    for offset, group, embedding in zip(before.offsets, groups, chosen, strict=True):
+        for bond in group.bonds:
+            if "B" not in bond.orders:
+                first, second = offset + embedding[bond.first], offset + embedding[bond.second]
+                named.add((min(first, second), max(first, second)))
+    return named & set(before.bonds)
+
+
+def _reads_a_benzene_ring_as_drawn(
+    before: WorkGraph, result: WorkGraph, forms: Sequence[Form], named: set[tuple[int, int]]
+) -> bool:
+    """Whether a match on a form the aromaticity filter removed depends on the drawing of a benzene ring.
+
+    It does where a template names a bond of such a ring, the recipe leaves that bond as it is, and the template does
+    not let it be a benzene bond: RMG-Py reads the ring with benzene bonds, on which the template does not match.
+    """
+    kept = {pair for pair in named if result.bonds.get(pair) == before.bonds[pair]}
+    return bool(kept) and any(
+        kept & {(low + offset, high + offset) for low, high in ring}
+        for offset, form in zip(before.offsets, forms, strict=True)
+        for ring in aromatic_rings(form.structure)
+    )
 
 
 def _drawn_as_target(
@@ -520,7 +557,12 @@ def _try_family(
                             continue  # refused as RMG's default maximumCarbeneRadicals = 0 refuses a carbene radical
                         if not accept.matches(result, parts):
                             continue
-                        if not reactive and not _drawn_as_target(graph, result, parts, target, work):
+                        if not reactive and (
+                            _reads_a_benzene_ring_as_drawn(
+                                graph, result, combination, _bonds_named_without_benzene(graph, groups, chosen)
+                            )
+                            or not _drawn_as_target(graph, result, parts, target, work)
+                        ):
                             continue
                         structures = [f.structure for f in combination]
                         verdict = _forbidden_verdict(

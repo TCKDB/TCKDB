@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import json
 import random
+from collections import Counter
 from pathlib import Path
 
 import pytest
 from rdkit import Chem
 
 from app.chemistry.reaction_families import derivation as derivation_module
+from app.chemistry.reaction_families import forms as forms_module
 from app.chemistry.reaction_families.derivation import Limits
 from app.chemistry.reaction_families.forms import form_key, resonance_readings
 from app.chemistry.reaction_families.mapped import derive_by_atom_map
@@ -23,7 +25,7 @@ from app.chemistry.reaction_families.structures import prepare_structure
 FIXTURE = (
     Path(__file__).resolve().parents[1] / "integration" / "fixtures" / "rmg_resonance_forms" / "reactive_forms.json"
 )
-ELEMENTS = {"H": 1, "C": 6, "N": 7, "O": 8}
+ELEMENTS = {"H": 1, "C": 6, "N": 7, "O": 8, "S": 16}
 ORDERS = {"S": 1, "D": 2, "T": 3, "B": 1}
 
 
@@ -91,6 +93,7 @@ OTHER_FORM = [
     ("R_Recombination", [("[CH2]C=CC", 2), ("[H]", 2)], [("C=CCC", 1)]),
     ("Disproportionation", [("[NH]N", 2), ("[CH3]", 2)], [("C", 1), ("[N-]=[NH2+]", 1)]),
     ("R_Addition_MultipleBond", [("[H]", 2), ("N#[N+][O-]", 1)], [("[N]=NO", 2)]),
+    ("R_Recombination", [("S[C]=C", 2), ("[H]", 2)], [("CC#S", 1)]),
 ]
 
 
@@ -197,17 +200,111 @@ def test_a_search_cut_short_by_a_bound_is_inconclusive_and_not_a_non_match(limit
 
 
 @pytest.mark.parametrize(
-    "reactants,products",
+    "reactants,products,expected,applications",
     [
-        ([("c1ccc2cc3cc4cc5ccccc5cc4cc3cc2c1", 1), ("[H]", 2)], [("[CH]1C=c2cc3cc4cc5ccccc5cc4cc3cc2=CC1", 2)]),
-        ([("[CH2]C=CC=CC=CC=CC=CC=CC=CC=C", 2)], [("C=CC=CC=CC=CC=CC=CC=CC=C[CH2]", 2)]),
+        (
+            [("c1ccc2cc3cc4cc5ccccc5cc4cc3cc2c1", 1), ("[H]", 2)],
+            [("[CH]1C=c2cc3cc4cc5ccccc5cc4cc3cc2=CC1", 2)],
+            {"R_Addition_MultipleBond"},
+            400,
+        ),
+        (
+            [("c1cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61", 1), ("[H]", 2)],
+            [("[CH]1Cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61", 2)],
+            {"R_Addition_MultipleBond"},
+            600,
+        ),
+        ([("[CH2]C=CC=CC=CC=CC=CC=CC=CC=C", 2)], [("C=CC=CC=CC=CC=CC=CC=CC=C[CH2]", 2)], set(), 1200),
     ],
-    ids=["pentacene", "long_conjugated_radical"],
+    ids=["pentacene", "coronene", "long_conjugated_radical"],
 )
-def test_a_large_conjugated_molecule_is_searched_within_the_bounds(reactants, products, monkeypatch) -> None:
+def test_a_large_conjugated_molecule_is_searched_within_the_bounds(
+    reactants, products, expected, applications, monkeypatch
+) -> None:
     real = derivation_module.apply_recipe
     applied: list[int] = []
     monkeypatch.setattr(derivation_module, "apply_recipe", lambda *a: applied.append(1) or real(*a))
     result = derive(reactants, products)
     assert result.status == "derived"
-    assert len(applied) <= Limits().max_total_candidates
+    assert names(result) == expected
+    assert not result.inconclusive
+    assert len(applied) <= applications
+
+
+#: Molecules with many resonance structures of which only a few react: hydrogen abstraction from each.
+MANY_STRUCTURES = [
+    ("Nc1ncnc2[nH]cnc12", "[NH]c1ncnc2[nH]cnc12"),
+    ("Cc1ccc([N+](=O)[O-])cc1[N+](=O)[O-]", "[CH2]c1ccc([N+](=O)[O-])cc1[N+](=O)[O-]"),
+    (
+        "Cc1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]",
+        "[CH2]c1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]",
+    ),
+]
+
+
+@pytest.mark.parametrize("molecule,radical", MANY_STRUCTURES, ids=["adenine", "dinitrotoluene", "trinitrotoluene"])
+def test_an_ordinary_molecule_with_many_structures_leaves_nothing_open(molecule: str, radical: str) -> None:
+    result = derive([(molecule, 1), ("[OH]", 2)], [(radical, 2), ("O", 1)])
+    assert names(result) == {"H_Abstraction"}
+    assert not result.inconclusive
+
+
+def test_a_family_whose_elements_are_absent_is_not_left_open_by_a_cut_list(monkeypatch) -> None:
+    monkeypatch.setattr(forms_module, "MAX_STATES", 4)
+    result = derive([("Nc1ncnc2[nH]cnc12", 1), ("[OH]", 2)], [("[NH]c1ncnc2[nH]cnc12", 2), ("O", 1)])
+    assert result.inconclusive
+    assert not set(result.inconclusive) & {"Br_Abstraction", "Cl_Abstraction", "F_Abstraction", "Li_Abstraction"}
+
+
+HETEROAROMATIC = [
+    ("Nc1ncnc2[nH]cnc12", 1),
+    ("c1ncc2[nH]cnc2n1", 1),
+    ("[NH]c1ncnc2[nH]cnc12", 2),
+    ("[NH]c1nc(=O)c2nc[nH]c2[nH]1", 2),
+]
+
+
+def _form_keys(smiles: str, multiplicity: int) -> tuple[bool, Counter]:
+    found = resonance_readings(prepare_structure(smiles, 0, multiplicity))
+    return found.capped, Counter((f.key, f.reactive) for f in found.forms)
+
+
+@pytest.mark.parametrize("cap", [None, 100], ids=["whole", "cut"])
+@pytest.mark.parametrize("smiles,multiplicity", HETEROAROMATIC)
+def test_the_forms_do_not_depend_on_atom_order(smiles: str, multiplicity: int, cap, monkeypatch) -> None:
+    if cap is not None:
+        monkeypatch.setattr(forms_module, "MAX_STATES", cap)
+    expected = _form_keys(smiles, multiplicity)
+    for seed in range(4):
+        assert _form_keys(_shuffled(smiles, seed), multiplicity) == expected
+
+
+def test_a_heteroaromatic_recombination_does_not_depend_on_atom_order() -> None:
+    radicals = ["[CH3]", "[NH]c1ncnc2[nH]cnc12"]
+    product = "CC12[N-]C=NC(=N)C1=NC=[NH+]2"
+    for seed in range(9):
+        result = derive([(_shuffled(s, seed), 2) for s in radicals], [(_shuffled(product, seed), 1)])
+        assert names(result) == {"R_Recombination"}
+        assert not result.inconclusive
+
+
+#: Reactions for which RMG-Py gives one of the two ring-closing hydrogen shifts and not the other: the other would be
+#: read from a Kekule drawing of a ring that stays benzene.
+ONE_OF_THE_SHIFTS = [
+    ("C1=Cc2ccccc2CC1", "c1cc2c3c(c1)C3CCC2", 1, {"Intra_RH_Add_Exocyclic"}),
+    ("C1=Cc2ccccc2C1", "c1cc2c3c(c1)C3CC2", 1, {"Intra_RH_Add_Exocyclic"}),
+    ("C1=Cc2ccccc2CC1", "c1cc2c3c(c1)C(CC2)C3", 1, {"Intra_RH_Add_Endocyclic"}),
+    ("[CH2]c1cccc2ccccc12", "[CH2]C1=CC2Cc3c1cccc32", 2, {"Intra_RH_Add_Endocyclic"}),
+    ("[CH2]c1cccc2ccccc12", "C=C1[CH]C2Cc3c1cccc32", 2, {"Intra_RH_Add_Endocyclic"}),
+    ("[CH2]c1cccc2ccccc12", "[CH2]C1=CCC2c3cccc1c32", 2, {"Intra_RH_Add_Exocyclic"}),
+    ("C=Cc1ccccc1[CH2]", "[CH2]C1C2=CC=CC1C2=C", 2, {"Intra_RH_Add_Endocyclic", "Intra_R_Add_Exocyclic"}),
+]
+
+
+@pytest.mark.parametrize("reactant,product,multiplicity,expected", ONE_OF_THE_SHIFTS, ids=range(len(ONE_OF_THE_SHIFTS)))
+def test_a_form_the_aromaticity_filter_removes_gives_no_family_rmg_does_not(
+    reactant: str, product: str, multiplicity: int, expected: set[str]
+) -> None:
+    result = derive([(reactant, multiplicity)], [(product, multiplicity)])
+    assert names(result) == expected
+    assert not result.inconclusive
