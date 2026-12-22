@@ -89,7 +89,8 @@ forms").
 - Atom types are RMG-Py's definitions of the element, the bonds by order, the lone pairs and the charge of an atom,
   including the generic names (`R`, `R!H`, `R!H!Val7`, `Val4` to `Val7`). `Cq` and `Siq` are not defined: they need a
   quadruple bond, which no structure is read with. No implemented family names them.
-- Before any matching, a family and direction is skipped when its recipe could not give the other side: the number of
+- Before any matching, a family and direction is skipped when the free electrons of the two sides do not fit it (see
+  "Free electrons") or its recipe could not give the other side: the number of
   molecules there is not the family's product count, or their unpaired electrons are not those of the reactants plus
   what the recipe adds or removes. No match can be lost, and a family skipped this way is never `inconclusive`.
 - A reactant template of two unconnected pieces in one molecule (`Birad_recombination`, `intra_halogen_migration`) is
@@ -125,6 +126,29 @@ forms").
 - `direction` is `as_written` or `reverse` (the products read as the family's reactants). The map fixes the atom
   correspondence, not the direction, so both directions are tried. A family that is its own reverse is reported
   `as_written` only.
+
+## Free electrons
+
+Some families' reactions consume a free electron: the family file states `electrons = -1`, its recipe removes a charge
+(`LOSE_CHARGE`), and the written reaction is, for example, CH4 + Li+ + e- <=> CH3 + LiH. These are the `Cation_`
+families. No template matches the electron.
+
+- A participant is an electron only when its stored species kind is `electron`. A missing SMILES does not make one.
+- The electrons of each written side are counted. A family is applied in a direction only when the side read as its
+  reactants has exactly the number it consumes and the other side the number it releases. A family that consumes one
+  needs one electron on the reactant side as written, or on the product side when it reads the reaction in reverse,
+  and none on the other side. A family that consumes none needs none on either side, so an electron written on both
+  sides leaves every family out. A family left out this way is still listed in `checked_families` and is never
+  `inconclusive`.
+- The net charge of what the recipe builds must equal the charge of its reactants plus the family's `electrons`.
+- A reaction with a cation and no electron is not balanced in charge: an upload refuses it
+  (`reaction_charge_not_conserved`), and derived on its own it gets no `Cation_` family.
+- `evidence` leaves the electron out. It has no atoms and the map numbers number atoms, so for a `Cation_` match the
+  two sides differ by one charge. The entry's participants show the electron.
+- An atom map numbers atoms only. The electron has none, so it does not make a map incomplete, and the participant
+  indices the map states keep counting it.
+
+The neutral partner is matched on all of its resonance forms; an ion is read as drawn.
 
 ## Resonance forms
 
@@ -165,7 +189,8 @@ Kekule structure, nor the lone pair shifts, nor a filter for the forms that reac
 
 ## Statuses and bounds
 
-- `status`: `derived`, `structures_missing` (a participant has no molecular structure) or `structures_unreadable`
+- `status`: `derived`, `structures_missing` (a participant other than a free electron has no molecular structure, or
+  a side has no molecule) or `structures_unreadable`
   (a SMILES that cannot be read, or a multiplicity that disagrees with the drawn radicals, such as `O=O` with
   multiplicity 3). Both failures carry a `reason` and no matches.
 - Enumeration is bounded by count: embeddings per template and candidate products per family (`enumeration_limit`),
@@ -207,16 +232,11 @@ listed in `inconclusive_families` (`enumeration_limit`), not ruled out.
 
 ## Implemented families
 
-88 families: 85 of RMG's (every family of its data set whose name does not start with `Surface_` or `Cation_`) and
-the 3 that TCKDB defines. The lists are derived from the manifests (`derivable_family_names` and `tckdb_family_names`
-in `app/chemistry/reaction_families/rmg_groups.py`), and `checked_families` on every derivation names them.
+Every family of RMG's data set whose name does not start with `Surface_`, and every family that TCKDB defines. The
+lists are derived from the manifests (`derivable_family_names` and `tckdb_family_names` in
+`app/chemistry/reaction_families/rmg_groups.py`), and `checked_families` on every derivation names them.
 
-Not checked:
-
-| Families | Count | Reason |
-|---|---|---|
-| `Surface_*` | 43 | a species on a surface site cannot be stored |
-| `Cation_*` | 6 | the recipe removes a charge and a free electron takes part, which the matcher does not do |
+Not checked: the `Surface_*` families, because a species on a surface site cannot be stored.
 
 ## What is shown
 
