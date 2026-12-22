@@ -3,7 +3,6 @@ a finished run is named to the depositor, on every route that takes an ``output_
 
 from __future__ import annotations
 
-import base64
 from pathlib import Path
 
 import pytest

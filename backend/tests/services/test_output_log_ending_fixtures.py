@@ -108,11 +108,11 @@ _PYSCF = [
 
 #: path -> (program, verdict) for every other file with a banner.
 EXPECTED: dict[str, tuple[str, str]] = {
-    **{path: ("gaussian", "complete") for path in _GAUSSIAN},
-    **{path: ("orca", "complete") for path in _ORCA},
-    **{path: ("qchem", "complete") for path in _QCHEM},
-    **{path: ("molpro", "complete") for path in _MOLPRO},
-    **{path: ("pyscf", "not_judged") for path in _PYSCF},
+    **dict.fromkeys(_GAUSSIAN, ("gaussian", "complete")),
+    **dict.fromkeys(_ORCA, ("orca", "complete")),
+    **dict.fromkeys(_QCHEM, ("qchem", "complete")),
+    **dict.fromkeys(_MOLPRO, ("molpro", "complete")),
+    **dict.fromkeys(_PYSCF, ("pyscf", "not_judged")),
     "molpro/c4h6o/input.out": ("molpro", "failed"),
     "terachem/ethane_minimize_output.out": ("terachem", "complete"),
     "terachem/failed_freq_job.out": ("terachem", "failed"),
