@@ -46,6 +46,12 @@ ALLOWED_SECOND_FAMILIES: dict[tuple[str, str], str] = {
         "Intra_R_Add_Exocyclic",
         "Intra_R_Add_Endocyclic",
     ): "the ring product does not say which end of the double bond closed it",
+    ("Diels_alder_addition_Aromatic", "Diels_alder_addition"): (
+        "a Kekule drawing of the aromatic ring holds the diene the Diels-Alder template names"
+    ),
+    ("H_Abstraction", "Disproportionation"): (
+        "the nitrene drawn charge-separated is also what a disproportionation of the two radicals gives"
+    ),
     ("Intra_R_Add_Exo_scission", "1,2_shiftC"): "adding and breaking the ring again moves the group by one carbon",
     (
         "Intra_ene_reaction",
@@ -63,6 +69,7 @@ ALLOWED_SECOND_FAMILIES: dict[tuple[str, str], str] = {
         "R_Addition_MultipleBond_Disprop",
         "Disproportionation",
     ): "the two products are also what a disproportionation of the two reactants gives",
+    ("intra_H_migration", "Intra_ene_reaction"): "the hydrogen shift of this radical is also an ene transfer",
     ("intra_substitutionCS_isomerization", "1,2_shiftS"): "moving a sulfur group to the next atom is both",
     ("intra_substitutionS_cyclization", "Cyclic_Thioether_Formation"): "a thioether ring closing on sulfur is both",
     ("intra_substitutionS_cyclization", "Intra_R_Add_ExoTetCyclic"): "a ring closing with a group leaving is both",
@@ -72,48 +79,8 @@ ALLOWED_SECOND_FAMILIES: dict[tuple[str, str], str] = {
     ): "intra_OH_migration accepts sulfur for oxygen in the migrating group",
 }
 
-_AROMATIC = "RMG applies the family to a Kekule form of the aromatic ring, whose bonds are read here as benzene bonds"
-_RESONANCE = "RMG reaches the family only through another resonance form of a radical"
-
 #: Families RMG-Py generates for a reaction that are not derived, as (folder family, label, family): why.
 RECALL_MISSES: dict[tuple[str, str, str], str] = {
-    **{
-        ("H_Abstraction", label, "Disproportionation"): (
-            "H2NN(S) is drawn charge-separated; the family builds the neutral singlet nitrene"
-        )
-        for label in (
-            "N2H3_r12 + CH3_r3 <=> CH4p + H2NN(S)_p23",
-            "NH2_r3 + N2H3_r12 <=> NH3_p23 + H2NN(S)_p23",
-            "OH + N2H3_r12 <=> H2O_p + H2NN(S)_p23",
-        )
-    },
-    **{
-        ("Diels_alder_addition_Aromatic", label, "Diels_alder_addition"): _AROMATIC
-        for label in (
-            "C10H8 + C2H2 <=> C12H10-2",
-            "C12H10-2 <=> C2H2 + C10H8",
-            "C12H10-3 + C2H2 <=> C14H12",
-            "C14H10 + C2H2 <=> C16H12",
-        )
-    },
-    ("Diels_alder_addition_Aromatic", "C6H6 + C6H4 <=> C12H10", "Diels_alder_addition_Aromatic"): _AROMATIC,
-    ("H2_Loss", "C16H12 <=> C16H10 + H2", "H2_Loss"): _AROMATIC,
-    **{
-        ("Intra_ene_reaction", label, "Intra_ene_reaction"): _AROMATIC
-        for label in ("C10H9-5 <=> C10H9-6", "C10H9-7 <=> C10H9-8", "C16H11 <=> C16H11-2")
-    },
-    ("intra_H_migration", "C10H9-29 <=> C10H9-30", "Intra_ene_reaction"): _RESONANCE,
-    **{
-        ("Intra_R_Add_Endocyclic", label, "Intra_RH_Add_Endocyclic"): _RESONANCE
-        for label in (
-            "C10H11-27 <=> C10H11-28",
-            "C10H15-63 <=> C10H15-64",
-            "C11H15-59 <=> C11H15-60",
-            "C9H13-63 <=> C9H13-64",
-        )
-    },
-    ("Intra_R_Add_Endocyclic", "C7H9-21 <=> C7H9-22", "Intra_RH_Add_Exocyclic"): _RESONANCE,
-    ("Intra_R_Add_Exocyclic", "C9H15-25 <=> C9H15-26", "Intra_RH_Add_Endocyclic"): _RESONANCE,
     ("Singlet_Val6_to_triplet", "SO(S) => SO(T)", "1,2-Birad_to_alkene"): (
         "the family is irreversible and RMG-Py generates it from the written products"
     ),
@@ -127,8 +94,8 @@ UNREADABLE: dict[tuple[str, str], str] = {
     ): "CF is a doublet with a lone pair on one carbon; a drawing cannot show it",
 }
 
-#: Why a family is neither derived nor ruled out: the rewrite touches a benzene ring. No reaction RMG gives a family is cut short by a bound.
-INCONCLUSIVE_REASONS = {"benzene_bond_change"}
+#: Why a family RMG gives a reaction could be neither derived nor ruled out: a bound. None is in the fixture.
+INCONCLUSIVE_REASONS = {"enumeration_limit", "resonance_form_limit", "benzene_bond_change"}
 
 
 @dataclass(frozen=True)
@@ -233,7 +200,7 @@ def test_every_family_rmg_generates_is_derived_or_a_named_miss() -> None:
             else:
                 missed.add((*case.key, family))
     assert derived_count >= 900
-    assert (generated, found, left_open) == (1000, 967, 13)
+    assert (generated, found, left_open) == (1000, 999, 0)
     assert missed == set(RECALL_MISSES), (sorted(missed - set(RECALL_MISSES)), sorted(set(RECALL_MISSES) - missed))
 
 

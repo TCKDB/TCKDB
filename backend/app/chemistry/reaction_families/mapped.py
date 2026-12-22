@@ -32,7 +32,7 @@ from app.chemistry.reaction_families.derivation import (
     _Accept,
     _evidence,
     _run_families,
-    structure_graph_key,
+    target_key,
 )
 from app.chemistry.reaction_families.recipe import WorkGraph, fragment_key
 from app.chemistry.reaction_families.structures import Structure
@@ -143,16 +143,17 @@ def derive_by_atom_map(
     # side, and the table from a built atom to its atom on that side.
     targets = {AS_WRITTEN: (p_off, forward), REVERSE: (r_off, backward)}
     target_keys = {
-        AS_WRITTEN: [structure_graph_key(s) for s in products],
-        REVERSE: [structure_graph_key(s) for s in reactants],
+        AS_WRITTEN: [target_key(s) for s in products],
+        REVERSE: [target_key(s) for s in reactants],
     }
 
     def accepts(direction: str) -> _Accept:
         offsets, table = targets[direction]
 
+        def connected(graph: WorkGraph, parts: list[list[int]]) -> bool:
+            return frozenset(graph.bonds) == expected[direction]
+
         def check(graph: WorkGraph, parts: list[list[int]]) -> bool:
-            if frozenset(graph.bonds) != expected[direction]:
-                return False
             for part in parts:
                 there = table[part[0]]
                 index = max(i for i, offset in enumerate(offsets) if offset <= there)
@@ -161,7 +162,7 @@ def derive_by_atom_map(
                     return False
             return True
 
-        return check
+        return _Accept(connected, check)
 
     def record(result: ProductMatchResult, name: str, direction: str, shown: str, source: Sequence[Structure],
                found: tuple[WorkGraph, list[list[int]]]) -> None:
@@ -169,4 +170,4 @@ def derive_by_atom_map(
             evidence = _evidence(source, found[0], found[1], direction) if with_evidence else None
             result.matches.append(FamilyOutcome(name, shown, evidence))
 
-    return MapOutcome("used", _run_families(families, sources, accepts, limits, record))
+    return MapOutcome("used", _run_families(families, sources, accepts, limits, record, merge=False))

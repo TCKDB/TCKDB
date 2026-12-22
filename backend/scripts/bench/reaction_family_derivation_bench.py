@@ -58,7 +58,35 @@ LARGE = {
         [("CCCCC(=O)CCCC", 1), ("CCCCOO", 1), ("CCCC(=O)O", 1)],
         [("CCCCC(O)(OOCCCC)CCCC", 1), ("CCCC(=O)O", 1)],
     ),
+    "TNT + OH, H abstraction": (
+        [("Cc1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", 1), ("[OH]", 2)],
+        [("[CH2]c1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", 2), ("O", 1)],
+    ),
+    "trinitrobenzyl + H, recombination": (
+        [("[CH2]c1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", 2), ("[H]", 2)],
+        [("Cc1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", 1)],
+    ),
+    "caffeine + H, H abstraction": (
+        [("Cn1c(=O)c2c(ncn2C)n(C)c1=O", 1), ("[H]", 2)],
+        [("Cn1c(=O)c2c(ncn2[CH2])n(C)c1=O", 2), ("[H][H]", 1)],
+    ),
     "pyrene + H, addition": ([("c1cc2ccc3cccc4ccc(c1)c2c34", 1), ("[H]", 2)], [("[CH]1Cc2cccc3ccc4cccc1c4c23", 2)]),
+    "coronene + H, addition": (
+        [("c1cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61", 1), ("[H]", 2)],
+        [("[CH]1Cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61", 2)],
+    ),
+    "pentacene + H, addition": (
+        [("c1ccc2cc3cc4cc5ccccc5cc4cc3cc2c1", 1), ("[H]", 2)],
+        [("[CH]1C=c2cc3cc4cc5ccccc5cc4cc3cc2=CC1", 2)],
+    ),
+    "C17 conjugated radical, no match on any form": (
+        [("[CH2]" + "C=C" * 8, 2)],
+        [("C=C" * 8 + "[CH2]", 2)],
+    ),
+    "C17 conjugated radical + OH, recombination": (
+        [("[CH2]" + "C=C" * 8, 2), ("[OH]", 2)],
+        [("OC" + "C=C" * 8, 1)],
+    ),
 }
 
 
@@ -91,6 +119,9 @@ def main() -> None:
         timed(members(r["reactants"]), members(r["products"]), with_evidence=False)[0] for r in fixture["reactions"]
     ]
     summarise("product match, RMG training sample", training_times)
+    slowest = sorted(zip(training_times, (r["label"] for r in fixture["reactions"]), strict=True), reverse=True)[:8]
+    for elapsed, label in slowest:
+        print(f"    {elapsed:7.1f} ms  {label}")
 
     corpus_times: list[float] = []
     recall: dict[str, list[int]] = collections.defaultdict(lambda: [0, 0, 0])

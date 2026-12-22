@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
-__all__ = ["AtomEnv", "element_numbers", "is_supported", "type_matches"]
+__all__ = ["AtomEnv", "element_numbers", "has_atom_type", "is_supported", "type_matches"]
 
 
 @dataclass(frozen=True)
@@ -203,6 +203,17 @@ _ELEMENT_SETS: Final[dict[str, frozenset[int]]] = {
     "Val7": _HALOGENS,
     **{name: frozenset({number}) for name, number in _ELEMENT_ONLY.items()},
 }
+
+
+_BY_ELEMENT: Final[dict[int, tuple[_AtomType, ...]]] = {
+    element: tuple(t for t in _SPECIFIC.values() if t.element == element) for element in {t.element for t in _SPECIFIC.values()}
+}
+
+
+def has_atom_type(env: AtomEnv) -> bool:
+    """Whether some specific type describes the atom; an element with no specific type here is taken as typed."""
+    types = _BY_ELEMENT.get(env.element)
+    return types is None or any(t.matches(env) for t in types)
 
 
 def is_supported(name: str) -> bool:

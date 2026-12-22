@@ -2012,7 +2012,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Escape hatch.** None.
 
-**Recorded divergence.** Only one stored drawing of each species is searched, so a family that applies through another resonance form of a reactant is not found, and a family the derivation does not implement is never judged.
+**Recorded divergence.** Only the resonance forms the derivation lists for each species are searched, within a bound on forms and work, so a family that needs another form is not found, and a family the derivation does not implement is never judged.
 
 ---
 

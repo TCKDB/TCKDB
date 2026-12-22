@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
+
 import pytest
 
-from app.chemistry.reaction_families import rmg_groups
+from app.chemistry.reaction_families import derivation, rmg_groups
 from app.db.models.reaction_family_derivation import ReactionEntryFamilyDerivation
 from app.schemas.reads.scientific_reaction_family import StoredCopyState
+from app.services import reaction_family_derivation
 from app.services.reaction_family_storage import store_family_derivations, stored_copies
 
 BASE = "/api/v1/scientific"
@@ -50,15 +53,15 @@ def test_a_derived_tckdb_family_names_tckdb_as_its_origin_on_every_read(client) 
         assert [(f["family"], f["origin"], f["display_name"]) for f in display["families"]] == [
             (H2_12, "tckdb", "1,2-Elimination of H2")
         ]
-    derivation = entry["family_derivation"]
-    assert [(m["family"], m["origin"]) for m in derivation["matches"]] == [(H2_12, "tckdb")]
-    assert derivation["family_data"]["source"] == "RMG-database"
-    assert derivation["tckdb_family_data"] == {
+    block = entry["family_derivation"]
+    assert [(m["family"], m["origin"]) for m in block["matches"]] == [(H2_12, "tckdb")]
+    assert block["family_data"]["source"] == "RMG-database"
+    assert block["tckdb_family_data"] == {
         "source": "TCKDB",
         "version": rmg_groups.tckdb_manifest()["version"],
         "digest": rmg_groups.tckdb_family_digest(),
     }
-    assert len(derivation["checked_families"]) == 88
+    assert len(block["checked_families"]) == 88
 
 
 def test_an_rmg_family_names_rmg_as_its_origin(client) -> None:
@@ -67,7 +70,16 @@ def test_an_rmg_family_names_rmg_as_its_origin(client) -> None:
     assert [m["origin"] for m in entry["family_derivation"]["matches"]] == ["rmg"]
 
 
-def test_an_rmg_check_that_could_not_be_completed_is_named_beside_the_tckdb_family(client, db_session) -> None:
+def test_an_rmg_check_that_could_not_be_completed_is_named_beside_the_tckdb_family(
+    client, db_session, monkeypatch
+) -> None:
+    real = derivation._try_family
+
+    def cut_short(prepared, *args, **kwargs):
+        return derivation.ENUMERATION_LIMIT if prepared.name == "Retroene" else real(prepared, *args, **kwargs)
+
+    monkeypatch.setattr(derivation, "_try_family", cut_short)
+    monkeypatch.setattr(reaction_family_derivation, "_cache", OrderedDict())
     entry_id, entry = _deposit(client, *DIHYDRONAPHTHALENE)
     display = entry["family_display"]
     assert [f["family"] for f in display["families"]] == [H2_12]
@@ -127,10 +139,10 @@ def test_a_depositor_may_declare_a_tckdb_family(client, spelling) -> None:
 
 def test_a_declared_tckdb_family_fits_where_an_rmg_family_is_derived_too(client) -> None:
     _, entry = _deposit(client, *CARBENE, reaction_family="TCKDB_1,1_H2_elimination")
-    derivation = entry["family_derivation"]
-    assert [m["family"] for m in derivation["matches"]] == ["1,2_Insertion_carbene"]
-    assert derivation["declared_family_check"] == "fits"
-    assert derivation["warnings"] == []
+    block = entry["family_derivation"]
+    assert [m["family"] for m in block["matches"]] == ["1,2_Insertion_carbene"]
+    assert block["declared_family_check"] == "fits"
+    assert block["warnings"] == []
     assert entry["family_display"]["source"] == "declared"
 
 

@@ -13,14 +13,10 @@ from tests.services._reaction_family_corpus import CorpusReaction, _species_from
 
 SAMPLE_PER_FAMILY = 20
 
-#: Reactions whose RMG family is reached only through another resonance form of a reactant, or that RMG labels
-#: with an electronic state the stored drawing cannot show. Named by equation; a new miss is a failure.
+#: Reactions whose RMG family is not derived. Named by equation; a new miss is a failure.
 KNOWN_MISSES = {
+    # A change of spin state with OH on both sides; no recombination template describes it.
     "OH(5) + [O][C]1OO1(213) <=> OH(5) + CO3(212)",
-    "HOCO(13) + C2O3(232) <=> CO2(12) + C2HO3(214)",
-    "OCHO(64) + C2O3(232) <=> CO2(12) + C2HO3(214)",
-    "HOCO(13) + [O]C#C[O](225) <=> CO2(12) + OCHCO(60)",
-    "OCHO(64) + [O]C#C[O](225) <=> CO2(12) + OCHCO(60)",
 }
 
 
