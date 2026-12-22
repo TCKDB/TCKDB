@@ -151,6 +151,7 @@ from app.services.local_key_resolution import (
 )
 from app.services.monatomic import statmech_subject_is_polyatomic
 from app.services.output_log_coverage import try_output_log_coverage_warning
+from app.services.output_log_ending import judge_output_logs, output_log_ending_warnings
 from app.services.point_group_extraction import try_note_point_group_from_output_upload
 from app.services.provenance_warnings import (
     NOT_APPLICABLE,
@@ -300,13 +301,15 @@ def _persist_calculation_unattributed(
 
     # Saved in the order the producer listed them; only the reading below is reordered (decks first), because a
     # log is read against the decks the calculation already has.
-    for artifact_in in calc_in.artifacts:
+    artifact_rows = [
         persist_artifact(
             session,
             calculation_id=calculation.id,
             artifact_in=artifact_in,
             created_by=created_by,
         )
+        for artifact_in in calc_in.artifacts
+    ]
     # The parameter reader deduplicates against the list it is given, so it gets this calculation's own: a log read
     # on a second calculation earns that calculation its own warning, as on every other route.
     read_warnings: list[UploadWarning] | None = [] if sp_energy_warnings is not None else None
@@ -406,6 +409,13 @@ def _persist_calculation_unattributed(
         )
         if coverage_warning is not None and sp_energy_warnings is not None:
             sp_energy_warnings.append(coverage_warning)
+        if sp_energy_warnings is not None:
+            sp_energy_warnings.extend(
+                output_log_ending_warnings(
+                    judge_output_logs(session, calc_in.artifacts, artifact_rows),
+                    field=f"calculations[{calc_in.key!r}].artifacts",
+                )
+            )
 
     # Persist scan_result for type=scan calcs. The schema layer guarantees
     # scan_result is only present when type=scan. Conformer/TS primaries

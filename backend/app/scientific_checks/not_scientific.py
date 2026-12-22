@@ -51,6 +51,8 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'artifact_sha256_mismatch': "Artifact integrity: the stated digest differs from the content's; custody, not chemistry.",
     'artifact_size_mismatch': "Artifact integrity: the stated size differs from the content's; custody, not chemistry.",
     'output_log_signature_unrecognized': 'Artifact kind recognition: the file is not a recognised output log; tooling, not chemistry.',
+    'output_log_cut_off': 'Whether the uploaded file is whole and what the program itself printed at its end; file integrity, not chemistry.',
+    'output_log_ends_in_failure': 'Whether the uploaded file is whole and what the program itself printed at its end; file integrity, not chemistry.',
     'reaction_family_conflict': 'A reaction-family label assigned by a tool and disagreeing with the stored one; a classification, not a position.',
     'account_has_credential': _R04,
     'account_inactive': _R04,

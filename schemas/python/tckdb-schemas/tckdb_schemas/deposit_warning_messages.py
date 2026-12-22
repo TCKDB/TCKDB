@@ -643,6 +643,15 @@ RENDERED: dict[str, str] = {
         "split, moved or refused. Its structures may not all be one conformer, so check which structure a value "
         "taken from this basin belongs to."
     ),
+    # -- how an output log ends ---------------------------------------------------------------------------------
+    "output_log_cut_off": (
+        "An output log does not end with the line its program prints when it finishes or fails. The file is cut off, "
+        "or the run stopped before it ended. The file was stored. Upload the complete file if there is one."
+    ),
+    "output_log_ends_in_failure": (
+        "An output log ends with its program's report that the run failed. The file was stored. If a run that "
+        "finished exists, upload its complete log."
+    ),
 }
 
 
@@ -1989,6 +1998,31 @@ def _output_log_not_fully_read(context: Mapping[str, Any]) -> str | None:
     )
 
 
+def _output_log_program_name(context: Mapping[str, Any]) -> str | None:
+    program = context.get("program")
+    return OUTPUT_LOG_PROGRAMS.get(program) if isinstance(program, str) else None
+
+
+def _output_log_cut_off(context: Mapping[str, Any]) -> str | None:
+    program = _output_log_program_name(context)
+    if program is None:
+        return None
+    return (
+        f"The {program} output log does not end with the line {program} prints when it finishes or fails. The file is "
+        "cut off, or the run stopped before it ended. The file was stored. Upload the complete file if there is one."
+    )
+
+
+def _output_log_ends_in_failure(context: Mapping[str, Any]) -> str | None:
+    program = _output_log_program_name(context)
+    if program is None:
+        return None
+    return (
+        f"{program} reports at the end of this output log that the run failed. The file was stored. If a run that "
+        "finished exists, upload its complete log."
+    )
+
+
 def _tunneling(context: Mapping[str, Any]) -> str | None:
     model = _token(context.get("tunneling_model"), frozenset({"wigner", "eckart", "sct", "other"}))
     if model is None:
@@ -2552,6 +2586,8 @@ _WITH_CONTEXT: dict[str, Any] = {
     "network_channel_barrierless_treatment_not_stated": _barrierless_treatment_not_stated,
     "output_log_not_fully_read": _output_log_not_fully_read,
     "output_log_job_not_bound": _job_not_bound,
+    "output_log_cut_off": _output_log_cut_off,
+    "output_log_ends_in_failure": _output_log_ends_in_failure,
     "hessian_frame_aligned_to_input_geometry": _hessian_frame_aligned,
     "hessian_not_stored_unparseable": _hessian_not_stored("hessian_not_stored_unparseable"),
     "hessian_not_stored_failed": _hessian_not_stored("hessian_not_stored_failed"),
@@ -2662,6 +2698,7 @@ def _closed_values(key: str, code: str) -> Any:
         "program": _OUTPUT_LOG_PROGRAM,
         "point_group": _SYMMETRY_POINT_GROUP,
         "calculation_ref": _PUBLIC_REF,
+        "artifact_ref": _PUBLIC_REF,
         "source_role": frozenset(_SYMMETRY_SOURCE_ROLES),
         "not_read": frozenset(OUTPUT_LOG_NOT_READ),
         "ri_approximation": _COULOMB_FIT_TOKENS,

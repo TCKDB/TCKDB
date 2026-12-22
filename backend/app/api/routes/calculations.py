@@ -94,6 +94,7 @@ from app.services.artifact_persistence import (
 from app.services.artifact_warning_recheck import (
     recheck_calculation_warnings,
     recheck_output_log_coverage,
+    retire_output_log_ending_warnings,
     statmech_external_symmetry_findings,
     store_statmech_external_symmetry,
 )
@@ -113,6 +114,7 @@ from app.services.input_geometry_extraction import (
     try_extract_input_geometry_from_artifact_upload,
 )
 from app.services.output_log_coverage import try_earlier_output_logs
+from app.services.output_log_ending import judge_output_logs, output_log_ending_warnings
 from app.services.point_group_extraction import try_note_point_group_from_output_upload
 from app.services.public_refs import PREFIXES
 from app.services.record_review import RecordRef
@@ -869,6 +871,10 @@ def upload_calculation_artifacts(
         # The full point group a log prints is kept for the statmech records that cite this calculation.
         try_note_point_group_from_output_upload(session, calculation, art_in)
 
+    # Each output log is judged by how it ends; a failed or cut-off log is stored and named, never refused.
+    judged_logs = judge_output_logs(session, request.artifacts, rows)
+    warnings.extend(output_log_ending_warnings(judged_logs))
+
     # Output logs also carry the program's version banner; a version the
     # declared release lacked re-points the calculation. Once per
     # batch, so every log is compared with the declared release.
@@ -908,6 +914,8 @@ def upload_calculation_artifacts(
             written_by=current_user.id,
         )
     )
+
+    retire_output_log_ending_warnings(session, calc_pk, judged_logs, written_by=current_user.id)
 
     # At most one current warning for what the calculation's output logs leave unread.
     warnings.extend(
