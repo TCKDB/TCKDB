@@ -757,6 +757,11 @@
     white-space: nowrap;
 }
 
+.record-table[data-density="compact"] td.record-table-whole {
+    min-inline-size: 14rem;
+    white-space: normal;
+}
+
 .record-table[data-density="compact"] .record-table-text-clip a:focus-visible {
     outline-offset: -2px;
 }

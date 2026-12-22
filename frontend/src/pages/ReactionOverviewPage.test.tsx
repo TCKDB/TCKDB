@@ -7,6 +7,7 @@ import ReactionOverviewPage from "./ReactionOverviewPage"
 import { ADVERSARIAL, expectNoAdversarialText, expectNoDepositorText, expectPlanted, plantSentinels, setAt } from "../test/depositorSentinel"
 import { titleHasKind } from "../test/routeTitleKinds"
 import { matchNarrow, resetMatchMedia } from "../test/matchMedia"
+import { DENSITY_KEY } from "../components/table/useTableDensity"
 
 /** The cell of `row` under the column headed `header`: the table keeps no per-cell label, so it is found by the header's place. */
 function cellOf(row: Element, header: string): Element | null {
@@ -20,6 +21,7 @@ const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
 afterEach(() => {
     resetMatchMedia()
+    Reflect.deleteProperty(window, "localStorage")
     server.resetHandlers()
     cleanup()
 })
@@ -253,6 +255,21 @@ describe("ReactionOverviewPage", () => {
         expect(cell.textContent).toContain("Hydrogen Abstraction or Radical Recombination*")
         fireEvent.click(within(cell).getByRole("button", { name: "Why Hydrogen Abstraction or Radical Recombination are listed" }))
         expect(within(cell).getByRole("tooltip", { hidden: true })).toHaveAttribute("data-open", "true")
+    })
+
+    it("shows the family whole in a compact row, so its name and its mark are never cut off", async () => {
+        // This jsdom has no `localStorage`; the stand-in holds the reader's choice of compact rows.
+        Object.defineProperty(window, "localStorage", { value: { getItem: (key: string) => (key === DENSITY_KEY ? "compact" : null) }, configurable: true })
+        const response = searchResponse()
+        Object.assign(response.records[0], { family_display: { source: "derived", stored_copy: "current", inconclusive_families: [], families: [{ family: "TCKDB_1,1_H2_elimination", display_name: "1,1-Elimination of H2", origin: "tckdb" }] } })
+        server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(response)))
+        const { container } = page(REACTION_REF)
+        await screen.findByRole("button", { name: "Why 1,1-Elimination of H2 is marked" })
+        const table = container.querySelector(".record-table") as HTMLElement
+        expect(table.dataset.density).toBe("compact")
+        const cut = [...container.querySelectorAll("tbody tr[id]")].map((row) =>
+            ["Family", "Has TS"].map((header) => cellOf(row, header)?.querySelector(".record-table-text-clip") != null))
+        expect(cut).toEqual([[false, true], [false, true]])
     })
 
     it("states the family per entry, never one family or a reversibility for the whole reaction", async () => {

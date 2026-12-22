@@ -121,7 +121,7 @@ const ENTRY_COLUMNS = [
         cell: (record) => <ParticipantLines>{record.products.map((p) => <ParticipantCell key={p.species_entry_ref} participant={p} />)}</ParticipantLines>,
     }),
     valueColumn<ReactionOverviewRecord>({
-        id: "family", header: "Family", numeric: false, priority: 1,
+        id: "family", header: "Family", numeric: false, priority: 1, whole: true,
         cell: (record) => (
             <>
                 <ReactionFamilyDisplay
