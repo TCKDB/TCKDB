@@ -63,7 +63,7 @@ class Form:
     """One form of a molecule."""
 
     structure: Structure  # the species' atom numbering, with this form's bonds, electrons and benzene bonds
-    reactive: bool  # False: rejected only by the aromaticity filter or for where its charges sit
+    reactive: bool  # False: passed over by a filter, and matched only by a reversible family
     #: the bond lists of the Kekule structures this form stands for; a recipe is applied to one of them
     kekule: tuple[tuple[tuple[int, int, int], ...], ...]
     key: str  # the same for two forms that differ only in atom numbering
@@ -86,21 +86,39 @@ class _Skeleton:
     all_rings: tuple[tuple[int, ...], ...]  # bond indices of every ring of the smallest set
 
 
-def _smallest_rings(mol: Chem.Mol) -> list[tuple[int, ...]]:
-    """The smallest set of smallest rings, the same whatever the atom numbering.
+def _smallest_rings(structure: Structure) -> list[tuple[int, ...]]:
+    """The smallest set of smallest rings, the same whatever the atom numbering or the drawing.
 
-    RDKit's ring info is the symmetrised set, which may hold more rings than that. Among rings of one size the ones
-    that share more than two atoms with the fewest others are taken first, then by canonical atom rank.
+    RDKit's ring search can answer differently for another atom order of a cage, so it is run on the bare skeleton in
+    canonical order. Its result is the symmetrised set, which may hold more rings than the smallest set. Among rings of
+    one size the ones that share more than two atoms with the fewest others are taken first, then by canonical rank.
     """
-    rings = [tuple(ring) for ring in mol.GetRingInfo().AtomRings()]
-    wanted = mol.GetNumBonds() - mol.GetNumAtoms() + len(Chem.GetMolFrags(mol))
+    size = structure.size
+    wanted = len(structure.bonds) - size + len(Chem.GetMolFrags(structure.mol))
+    if wanted <= 1:
+        return [tuple(ring) for ring in structure.mol.GetRingInfo().AtomRings()]
+    bare = Chem.RWMol()
+    for element in structure.elements:
+        atom = Chem.Atom(element)
+        atom.SetNoImplicit(True)
+        bare.AddAtom(atom)
+    for low, high, _ in structure.bonds:
+        bare.AddBond(low, high, Chem.BondType.SINGLE)
+    bare.UpdatePropertyCache(strict=False)
+    ranks = list(Chem.CanonicalRankAtoms(bare))
+    original = sorted(range(size), key=ranks.__getitem__)  # canonical position -> atom
+    mol = Chem.RWMol()
+    for atom in original:
+        mol.AddAtom(Chem.Atom(structure.elements[atom]))
+    for low, high in sorted(tuple(sorted((ranks[a], ranks[b]))) for a, b, _ in structure.bonds):
+        mol.AddBond(low, high, Chem.BondType.SINGLE)
+    rings = [tuple(ring) for ring in Chem.GetSymmSSSR(mol)]
     if len(rings) <= wanted:
-        return rings
-    ranks = list(Chem.CanonicalRankAtoms(mol))
+        return [tuple(original[a] for a in ring) for ring in rings]
 
     def order(ring: tuple[int, ...]) -> tuple[int, int, list[int]]:
         shared = sum(max(0, len(set(ring) & set(other)) - 2) for other in rings if other != ring)
-        return len(ring), shared, sorted(ranks[a] for a in ring)
+        return len(ring), shared, sorted(ring)
 
     chosen: list[tuple[int, ...]] = []
     basis: dict[int, int] = {}  # leading bond -> the bond set, as bits, of a sum of chosen rings
@@ -113,7 +131,7 @@ def _smallest_rings(mol: Chem.Mol) -> list[tuple[int, ...]]:
         if bits:  # not a sum of rings already taken
             basis[bits.bit_length()] = bits
             chosen.append(ring)
-    return chosen
+    return [tuple(original[a] for a in ring) for ring in chosen]
 
 
 def _skeleton(structure: Structure) -> _Skeleton:
@@ -123,7 +141,7 @@ def _skeleton(structure: Structure) -> _Skeleton:
     for i, (low, high) in enumerate(pairs):
         neighbours[low].append((high, i))
         neighbours[high].append((low, i))
-    all_rings = _smallest_rings(structure.mol)
+    all_rings = _smallest_rings(structure)
     # As RMG reads aromaticity: a ring sharing more than two atoms with another cannot be planar.
     bridged = {
         i
@@ -612,6 +630,26 @@ def _charge_filter(sk: _Skeleton, readings: list[_Reading]) -> tuple[list[_Readi
     return readings, [r for r in closest + new_site if id(r) not in kept] if least else []
 
 
+def _uncharged_short_of_octet(
+    sk: _Skeleton, readings: Sequence[_Reading], deviations: Sequence[float]
+) -> list[_Reading]:
+    """The uncharged forms nearest the octet, where every form that passes the octet filter separates charges.
+
+    This is a singlet carbene beside a lone pair: ``C[C]O``, which passes only as ``C[C-]=[OH+]``. The uncharged form is
+    not reacted, but a reversible family may match it, as it may the forms the other filters pass over.
+    """
+    least = min(deviations)
+    if any(d == least and not _charge_span(sk, r.state) for r, d in zip(readings, deviations, strict=True)):
+        return []
+    uncharged = [
+        (d, r)
+        for r, d in zip(readings, deviations, strict=True)
+        if d > least and not r.benzene and not _charge_span(sk, r.state)
+    ]
+    nearest = min((d for d, _ in uncharged), default=None)
+    return [r for d, r in uncharged if d == nearest]
+
+
 def form_key(
     elements: Sequence[int],
     bonds: Iterable[tuple[int, int, int]],
@@ -795,7 +833,9 @@ def resonance_readings(structure: Structure) -> FormSet:
         readings = [r for r in readings if not r.benzene]
     deviations = [_octet_deviation(sk, r.state) for r in readings]
     least = min(deviations)
+    short = _uncharged_short_of_octet(sk, readings, deviations)
     readings, passed_over = _charge_filter(sk, [r for r, d in zip(readings, deviations, strict=True) if d == least])
+    passed_over += short
 
     def passes_aromaticity(reading: _Reading) -> bool:
         if not aromatic or reading.benzene:

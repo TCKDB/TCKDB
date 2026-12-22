@@ -373,3 +373,75 @@ def test_no_form_gives_an_atom_more_bonds_than_it_can_hold(smiles: str, multipli
 def test_a_ring_that_only_the_symmetrised_ring_set_holds_does_not_unmake_an_aromatic_ring() -> None:
     radical = prepare_structure("[CH2]C1=CC2Cc3c1cccc32", 0, 2)
     assert any(form.structure.benzene for form in resonance_readings(radical).forms)
+
+
+DMSO = ("CS(C)=O", "C[S+](C)[O-]")
+SULFINYL = ("C[S]=O", "C[S+][O-]")
+SULFONE = ("CS(C)(=O)=O", "C[S+](C)(=O)[O-]", "C[S+2](C)([O-])[O-]")
+SULFONYL = ("C[S](=O)=O", "C[S+]([O-])=O")
+PHOSPHINE_OXIDE = ("CP(C)(C)=O", "C[P+](C)(C)[O-]")
+PHOSPHINOYL = ("C[P](C)=O", "C[P+](C)[O-]")
+
+
+@pytest.mark.parametrize(
+    "radicals,products",
+    [(SULFINYL, DMSO), (SULFONYL, SULFONE), (PHOSPHINOYL, PHOSPHINE_OXIDE)],
+    ids=["sulfoxide", "sulfone", "phosphine_oxide"],
+)
+def test_an_oxide_recombines_whichever_way_each_side_is_drawn(radicals, products) -> None:
+    for radical in radicals:
+        for product in products:
+            left, right = [(radical, 2), ("[CH3]", 2)], [(product, 1)]
+            for result in (derive(left, right), derive(right, left)):
+                assert "R_Recombination" in names(result), (radical, product, result.inconclusive)
+
+
+def test_the_atom_map_route_takes_an_oxide_drawn_either_way() -> None:
+    for radical in SULFINYL:
+        for product in DMSO:
+            left = [prepare_structure(radical, 0, 2), prepare_structure("[CH3]", 0, 2)]
+            right = prepare_structure(product, 0, 1)
+            joined = Chem.CombineMols(left[0].mol, left[1].mol)
+            sulfur = left[0].elements.index(16)
+            pattern = Chem.RWMol()
+            for atom in joined.GetAtoms():
+                pattern.AddAtom(Chem.Atom(atom.GetAtomicNum()))
+            for bond in joined.GetBonds():
+                pattern.AddBond(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), Chem.BondType.SINGLE)
+            pattern.AddBond(sulfur, left[0].size + left[1].elements.index(6), Chem.BondType.SINGLE)
+            whole = Chem.RWMol()
+            for element in right.elements:
+                whole.AddAtom(Chem.Atom(element))
+            for low, high, _ in right.bonds:
+                whole.AddBond(low, high, Chem.BondType.SINGLE)
+            for mol in (pattern, whole):
+                mol.UpdatePropertyCache(strict=False)
+            match = whole.GetSubstructMatch(pattern)
+            assert len(match) == right.size
+            maps = [dict(enumerate(range(left[0].size))), {i: left[0].size + i for i in range(left[1].size)}]
+            outcome = derive_by_atom_map(left, [right], maps, [{atom: i for i, atom in enumerate(match)}])
+            assert "R_Recombination" in {m.family for m in outcome.result.matches}, (radical, product)
+
+
+@pytest.mark.parametrize(
+    "carbenes,product",
+    [
+        (("C[C]O", "C[C-]=[OH+]"), "C=CO"),
+        (("C[C]N", "C[C-]=[NH2+]"), "C=CN"),
+        (("C[C]OC", "C[C-]=[O+]C"), "C=COC"),
+        (("C[C]S", "C[C-]=[SH+]"), "C=CS"),
+        (("CC[C]O", "CC[C-]=[OH+]"), "CC=CO"),
+        (("C[C]C",), "C=CC"),
+    ],
+    ids=lambda v: str(v)[:20],
+)
+def test_a_singlet_carbene_beside_a_lone_pair_keeps_its_rmg_family(carbenes, product) -> None:
+    for carbene in carbenes:
+        assert names(derive([(carbene, 1)], [(product, 1)])) == {"Singlet_Carbene_Intra_Disproportionation"}
+
+
+@pytest.mark.parametrize("smiles", ["[CH2]C1=CC2Cc3c1cccc32", "[CH2]C12CC3Cc4c3ccc1c42"])
+def test_the_forms_of_a_strained_cage_do_not_depend_on_atom_order(smiles: str) -> None:
+    expected = _form_keys(smiles, 2)
+    for seed in range(20):
+        assert _form_keys(_shuffled(smiles, seed), 2) == expected

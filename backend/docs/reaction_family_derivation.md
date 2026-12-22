@@ -146,10 +146,13 @@ differ in bond orders, unpaired electrons and lone pairs.
   products, as built, are a form RMG reacts; this stands for RMG matching the family's reverse template on the other
   side. They are the forms the aromaticity filter alone removes and, for a molecule whose least separated forms still
   carry charges (nitro compounds, nitrates, azides), those removed for where the charges sit, such as the carbon radical
-  of trinitromethyl. Such a match is refused where a template names a bond of an aromatic ring, the recipe
+  of trinitromethyl, and the uncharged form that falls short of the octet, such as the singlet carbene `C[C]O`, which
+  passes the filters only as `C[C-]=[OH+]`. Such a match is refused where a template names a bond of an aromatic ring, the recipe
   leaves that bond as it is and the template does not let it be a benzene bond. This refuses some pairs RMG-Py gets
   from its reverse template, mostly intramolecular hydrogen shift with ring closure next to a benzene ring.
 - Where a recipe changes a bond of a benzene ring, it is applied to each Kekule structure of that ring.
+- A built product is compared with the stored drawing of the species on the other side and with the forms of it that
+  RMG reacts, so a sulfoxide stored as `C[S+](C)[O-]` is matched as `CS(C)=O` is.
 - Forms are listed in an order that depends on the molecule only, so atom order and the stored drawing do not change the
   result. A list cut short by the bound does not depend on atom order; it can depend on the stored drawing, and the
   families it leaves unmatched are inconclusive. The `atom_map` route uses the same forms on the source atom numbers, without merging forms that differ only

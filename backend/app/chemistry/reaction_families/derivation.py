@@ -38,8 +38,8 @@ from app.chemistry.reaction_families.group_query import (
     matches_with_labels,
 )
 from app.chemistry.reaction_families.recipe import (
-    FragmentKey,
     RecipeInvalid,
+    TargetKey,
     WorkGraph,
     apply_recipe,
     benzene_bonds_touched,
@@ -52,6 +52,7 @@ from app.chemistry.reaction_families.recipe import (
     graph_of,
     keys_match,
     skeleton_signature,
+    structure_charge_pattern,
 )
 from app.chemistry.reaction_families.rmg_groups import (
     FamilyDataError,
@@ -577,8 +578,18 @@ def _try_family(
     return limit_hit
 
 
-def structure_graph_key(structure: Structure) -> FragmentKey | None:
-    return fragment_key(graph_of(structure), range(structure.size))
+def target_key(structure: Structure) -> TargetKey | None:
+    """What a built fragment must equal to be ``structure``, whichever way it is drawn."""
+    stored = fragment_key(graph_of(structure), range(structure.size))
+    if stored is None:
+        return None
+
+    def reactive_patterns() -> Iterator[tuple[tuple[int, int], ...]]:
+        for form in resonance_readings(structure).forms:
+            if form.reactive:
+                yield structure_charge_pattern(form.structure)
+
+    return TargetKey(stored, reactive_patterns)
 
 
 def mapped_smiles(graph: WorkGraph, parts: Sequence[Sequence[int]]) -> str | None:
@@ -616,7 +627,7 @@ def derive_by_product_match(
     """Every implemented family whose recipe turns one side of the reaction into the other."""
     left, right = sort_structures(reactants), sort_structures(products)
     sources = {AS_WRITTEN: (left, right), REVERSE: (right, left)}
-    keys = {d: [structure_graph_key(s) for s in other] for d, (_, other) in sources.items()}
+    keys = {d: [target_key(s) for s in other] for d, (_, other) in sources.items()}
     if any(None in k for k in keys.values()):
         return ProductMatchResult(not_checked=sorted(set(all_family_names()) - set(families)))
     targets = {d: [k for k in keys[d] if k is not None] for d in sources}

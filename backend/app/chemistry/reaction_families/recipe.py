@@ -6,7 +6,7 @@ atoms give the recipe its labels, and each action edits the graph. The result is
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from itertools import permutations
@@ -22,6 +22,7 @@ from app.chemistry.reaction_families.structures import Structure, atom_environme
 __all__ = [
     "FragmentKey",
     "RecipeInvalid",
+    "TargetKey",
     "WorkGraph",
     "apply_recipe",
     "benzene_bonds_touched",
@@ -33,6 +34,7 @@ __all__ = [
     "graph_of",
     "keys_match",
     "skeleton_signature",
+    "structure_charge_pattern",
 ]
 
 _OUTER_ELECTRONS = Chem.GetPeriodicTable().GetNOuterElecs
@@ -294,6 +296,11 @@ def fragment_structure(graph: WorkGraph, atoms: Sequence[int]) -> Structure | No
     )
 
 
+def structure_charge_pattern(structure: Structure) -> tuple[tuple[int, int], ...]:
+    """The (element, formal charge) of every charged atom of a structure, sorted."""
+    return tuple(sorted((e, c) for e, c in zip(structure.elements, structure.charges, strict=True) if c))
+
+
 def _charge_pattern(mol: Chem.Mol) -> tuple[tuple[int, int], ...]:
     """The (element, formal charge) of every charged atom of ``mol``, sorted."""
     return tuple(sorted((a.GetAtomicNum(), a.GetFormalCharge()) for a in mol.GetAtoms() if a.GetFormalCharge()))
@@ -428,6 +435,36 @@ class FragmentKey:
         if not isinstance(other, FragmentKey):
             return NotImplemented
         return self.base == other.base and bool(self.patterns & other.patterns)
+
+    __hash__ = None  # type: ignore[assignment]
+
+
+class TargetKey(FragmentKey):
+    """The key of a species a built fragment is compared with: its stored drawing or any form of it RMG reacts.
+
+    A recipe builds a product from the forms RMG reacts, so ``CS(C)=O`` is built whether the sulfoxide is stored that
+    way or as ``C[S+](C)[O-]``. The charge patterns of the reactive forms are read only when the stored one differs.
+    """
+
+    __slots__ = ("_reactive", "_reactive_patterns")
+
+    def __init__(
+        self, stored: FragmentKey, reactive_patterns: Callable[[], Iterable[tuple[tuple[int, int], ...]]]
+    ) -> None:
+        super().__init__(stored.base, stored._mol)
+        self._reactive_patterns = reactive_patterns
+        self._reactive: frozenset[tuple[tuple[int, int], ...]] | None = None
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, FragmentKey):
+            return NotImplemented
+        if self.base != other.base:
+            return False
+        if self.patterns & other.patterns:
+            return True
+        if self._reactive is None:
+            self._reactive = frozenset(self._reactive_patterns())
+        return bool(self._reactive & other.patterns)
 
     __hash__ = None  # type: ignore[assignment]
 
