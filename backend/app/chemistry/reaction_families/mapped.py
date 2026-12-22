@@ -9,6 +9,8 @@ is kept when the graph it builds has exactly the bonds the other side has under 
 species the map pairs it with.
 
 The map fixes which atom is which, not which side is the family's reactant side, so both directions are tried.
+A map numbers atoms only, so a free electron of the reaction is not part of it; the electrons of each side are passed
+in as counts.
 """
 
 from __future__ import annotations
@@ -100,6 +102,7 @@ def derive_by_atom_map(
     families: Sequence[str] = IMPLEMENTED_FAMILIES,
     limits: Limits = DEFAULT_LIMITS,
     with_evidence: bool = True,
+    electrons: tuple[int, int] = (0, 0),
 ) -> MapOutcome:
     """Families that turn one side into the other atom for atom under the composed map.
 
@@ -170,4 +173,6 @@ def derive_by_atom_map(
             evidence = _evidence(source, found[0], found[1], direction) if with_evidence else None
             result.matches.append(FamilyOutcome(name, shown, evidence))
 
-    return MapOutcome("used", _run_families(families, sources, accepts, limits, record, merge=False))
+    return MapOutcome(
+        "used", _run_families(families, sources, accepts, limits, record, merge=False, electrons=electrons)
+    )

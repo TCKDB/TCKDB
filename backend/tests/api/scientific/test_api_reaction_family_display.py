@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
+from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES
 from app.chemistry.reaction_family_display import reaction_family_display_name
 from app.db.models.common import DerivedFamilyDirection, DerivedFamilyRoute, ReactionFamilyDerivationState
 from app.db.models.reaction import ReactionFamily
@@ -127,7 +128,7 @@ def test_no_fitting_family_says_how_many_were_checked(client) -> None:
     for display in _every_read(client, entry_id):
         assert display["source"] == "none" and display["families"] == []
         assert display["reason"] == "no_family_fits"
-        assert display["checked_family_count"] == len(derivation["checked_families"]) == 88
+        assert display["checked_family_count"] == len(derivation["checked_families"]) == len(IMPLEMENTED_FAMILIES)
         assert display["inconclusive_families"] == []
 
 

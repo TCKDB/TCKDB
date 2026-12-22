@@ -7,13 +7,14 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
-from app.chemistry.reaction_families.derivation import METHOD_VERSION
+from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES, METHOD_VERSION
+from app.chemistry.reaction_families.reaction import ParticipantInput
 from app.chemistry.reaction_families.rmg_groups import manifest
-from app.db.models.common import DerivedFamilyRoute, ReactionFamilyDerivationState
+from app.db.models.common import DerivedFamilyRoute, ReactionFamilyDerivationState, ReactionRole
 from app.db.models.reaction import ReactionFamily
 from app.db.models.reaction_family_derivation import ReactionEntryDerivedFamily, ReactionEntryFamilyDerivation
 from app.schemas.reads.scientific_reaction_family import StoredCopyState
-from app.services.reaction_family_derivation import inputs_digests
+from app.services.reaction_family_derivation import _digest, inputs_digests
 from app.services.reaction_family_storage import store_family_derivations, stored_copies
 
 ARC_RUNS = Path(__file__).resolve().parents[1] / "fixtures" / "arc_runs"
@@ -64,7 +65,7 @@ def test_a_deposit_keeps_the_derived_families_with_the_version_they_were_compute
     assert header.family_data_commit == manifest()["release_commit"]
     assert header.family_data_release == manifest()["release_tag"]
     assert header.inputs_digest == inputs_digests(db_session, [entry_id])[entry_id]
-    assert len(header.checked_families) == 88 and header.inconclusive_families == []
+    assert header.checked_families == list(IMPLEMENTED_FAMILIES) and header.inconclusive_families == []
     assert _rows(db_session, entry_id) == [("H_Abstraction", "product_match", "as_written", None)]
     assert stored_copies(db_session, [entry_id])[entry_id].state is StoredCopyState.current
 
@@ -170,3 +171,17 @@ def test_a_changed_input_or_version_makes_the_stored_copy_stale_and_a_removed_on
     db_session.flush()
     db_session.expire_all()
     assert stored_copies(db_session, [entry_id])[entry_id].state is StoredCopyState.missing
+
+
+def test_an_electron_and_a_participant_without_a_structure_digest_differently(client, db_session) -> None:
+    entry_id = _deposit(client, *ABSTRACTION)
+    plain = ParticipantInput("[e-]", -1, 2, False)
+    flagged = ParticipantInput("[e-]", -1, 2, False, is_electron=True)
+    methane = ParticipantInput("C", 0, 1, True)
+
+    def stored(extra: ParticipantInput) -> str:
+        sides = {entry_id: {ReactionRole.reactant: [methane, extra], ReactionRole.product: [methane]}}
+        return inputs_digests(db_session, [entry_id], sides)[entry_id]
+
+    assert stored(plain) != stored(flagged)
+    assert _digest([plain], [methane], [], False) != _digest([flagged], [methane], [], False)

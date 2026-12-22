@@ -187,7 +187,8 @@ class DerivedReactionFamily(BaseModel):
     #: The transition-state entry whose atom map found this match; null for ``product_match``.
     transition_state_entry_ref: str | None = None
     #: An atom-mapped reaction SMILES of the matching assignment. The numbers are the derivation's own, not a stored
-    #: map. Present on the entry read only.
+    #: map. Present on the entry read only. A free electron has no atoms and is left out, so for a family that consumes
+    #: one the two sides differ by one charge; the entry's participants show the electron.
     evidence: str | None = None
 
 

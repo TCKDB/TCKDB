@@ -139,7 +139,7 @@ def test_the_enumeration_bound_makes_a_family_inconclusive_not_a_non_match() -> 
 def test_families_that_are_not_implemented_are_listed_as_not_checked() -> None:
     result = derive([("C", 1), ("[OH]", 2)], [("[CH3]", 2), ("O", 1)])
     assert set(result.checked) == set(IMPLEMENTED_FAMILIES)
-    assert "Cation_R_Recombination" in result.not_checked and "H_Abstraction" not in result.not_checked
+    assert "Surface_Abstraction" in result.not_checked and "H_Abstraction" not in result.not_checked
     assert len(result.checked) + len(result.not_checked) == 137
 
 
@@ -363,8 +363,8 @@ def test_cdd_is_a_carbon_with_two_double_bonds_and_nothing_else() -> None:
     assert not type_matches(frozenset({"Cdd"}), AtomEnv(6, 0, 2, 0, 0, 0, 0, 0, 1))  # charged
 
 
-def test_the_derivation_method_version_is_eight() -> None:
-    assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "8"
+def test_the_derivation_method_version_is_nine() -> None:
+    assert derive([("[CH3]", 2), ("[CH3]", 2)], [("CC", 1)]).method_version == "9"
 
 
 @pytest.mark.parametrize("monoxide", ["[C]=O", "[C-]#[O+]"])
@@ -537,15 +537,16 @@ def test_a_diazo_phenoxyl_drawn_two_ways_is_one_species() -> None:
     assert _key_of("[O]c1cc(N)c(N)cc1C=[N+]=[N-]", 2) == _key_of("[O]c1cc(N)c(N)cc1[CH-][N+]#N", 2)
 
 
-# ---- every neutral gas-phase family --------------------------------------------------------------------------------
+# ---- every gas-phase family --------------------------------------------------------------------------------
+
+
+def _excluded() -> set[str]:
+    return {name for name in family_names() if name.startswith("Surface_")}
 
 
 def test_every_family_of_the_data_set_is_derived_unless_it_is_excluded_by_name() -> None:
-    excluded = {name for name in family_names() if name.startswith(("Surface_", "Cation_"))}
-    assert len(excluded) == 49
-    assert list(RMG_IMPLEMENTED_FAMILIES) == sorted(set(family_names()) - excluded)
-    assert len(RMG_IMPLEMENTED_FAMILIES) == 85
-    assert set(EXCLUDED_FAMILY_PREFIXES) == {"Surface_", "Cation_"} and all(EXCLUDED_FAMILY_PREFIXES.values())
+    assert list(RMG_IMPLEMENTED_FAMILIES) == sorted(set(family_names()) - _excluded())
+    assert set(EXCLUDED_FAMILY_PREFIXES) == {"Surface_"} and all(EXCLUDED_FAMILY_PREFIXES.values())
 
 
 NAMED_REACTIONS = {
@@ -569,8 +570,8 @@ def test_a_named_reaction_derives_exactly_its_family(family, flipped) -> None:
 
 def test_an_excluded_family_is_listed_as_not_checked() -> None:
     result = derive([("C", 1), ("[OH]", 2)], [("[CH3]", 2), ("O", 1)])
-    assert len(result.checked) == 88 and len(result.not_checked) == 49
-    assert all(name.startswith(("Surface_", "Cation_")) for name in result.not_checked)
+    assert result.checked == list(IMPLEMENTED_FAMILIES)
+    assert set(result.not_checked) == _excluded()
 
 
 @pytest.mark.parametrize(

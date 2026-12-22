@@ -111,12 +111,19 @@ def main() -> None:
 
     fixture = json.loads(TRAINING.read_text(encoding="utf-8"))
 
-    def members(indices: list[int]) -> list[ParticipantInput]:
+    def members(indices: list[int], electrons: int) -> list[ParticipantInput]:
         chosen = [fixture["species"][i] for i in indices]
-        return [ParticipantInput(s["smiles"], s["charge"], s["multiplicity"], True) for s in chosen]
+        return [ParticipantInput(s["smiles"], s["charge"], s["multiplicity"], True) for s in chosen] + [
+            ParticipantInput("[e-]", -1, 2, False, is_electron=True) for _ in range(electrons)
+        ]
 
     training_times = [
-        timed(members(r["reactants"]), members(r["products"]), with_evidence=False)[0] for r in fixture["reactions"]
+        timed(
+            members(r["reactants"], max(0, -r.get("electrons", 0))),
+            members(r["products"], max(0, r.get("electrons", 0))),
+            with_evidence=False,
+        )[0]
+        for r in fixture["reactions"]
     ]
     summarise("product match, RMG training sample", training_times)
     slowest = sorted(zip(training_times, (r["label"] for r in fixture["reactions"]), strict=True), reverse=True)[:8]

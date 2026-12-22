@@ -1,12 +1,14 @@
 """Reader for the reaction-family ``groups.py`` files, kept as data.
 
 A ``groups.py`` file is Python source, but it is never imported or run here. It is parsed with :mod:`ast`; only the
-top-level ``template``, ``reversible``, ``reactantNum``, ``productNum``, ``recipe``, ``entry`` and ``forbidden`` calls
-are read, and only their literal arguments. An argument that is not a literal raises :class:`FamilyDataError`.
+top-level ``template``, ``recipe``, ``entry`` and ``forbidden`` calls and the ``reversible``, ``reactantNum``,
+``productNum``, ``electrons`` and ``allowChargedSpecies`` assignments are read, and only their literal arguments. An
+argument that is not a literal raises :class:`FamilyDataError`.
 
 What is read is the part that decides which reactants a family accepts and what it does to them: the reactant
-templates (adjacency-list graphs, possibly ``OR{...}`` unions of other entries) and the recipe (bond, radical and
-lone-pair changes between starred atoms), and the forbidden groups, which rule out reactants and products the family
+templates (adjacency-list graphs, possibly ``OR{...}`` unions of other entries), the recipe (bond, radical, lone-pair
+and charge changes of starred atoms), the number of free electrons the reaction consumes or releases, and the forbidden
+groups, which rule out reactants and products the family
 must not produce. The kinetics trees below the templates are not needed to decide membership.
 
 The files come from two sources, each with its own folder and manifest: the RMG-database families, and the families
@@ -38,7 +40,6 @@ TCKDB_PREFIX: Final = "TCKDB_"
 #: of the manifest is derived.
 EXCLUDED_FAMILY_PREFIXES: Final[Mapping[str, str]] = {
     "Surface_": "a species on a surface site cannot be stored",
-    "Cation_": "the recipe removes a charge and a free electron takes part, which the matcher does not do",
 }
 
 BOND_ORDER_TOKENS = ("S", "D", "T", "Q", "B", "vdW")
@@ -132,6 +133,9 @@ class FamilyDefinition:
     #: ``(label, adjacency-list text)`` of each forbidden group, unparsed: a group the matcher cannot read must not
     #: stop the rest of the family from loading
     forbidden: tuple[tuple[str, str], ...] = field(default=(), repr=False)
+    #: free electrons the forward reaction releases (negative: consumes); none of them is a template reactant
+    electrons: int = 0
+    allow_charged_species: bool = False
 
     def reactant_alternatives(self) -> tuple[tuple[Group, ...], ...]:
         """For each reactant template, every plain group it can stand for (OR entries expanded, in file order)."""
@@ -263,7 +267,7 @@ def parse_family(name: str, source: str) -> FamilyDefinition:
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             key = node.targets[0].id
-            if key in ("reversible", "reactantNum", "productNum"):
+            if key in ("reversible", "reactantNum", "productNum", "electrons", "allowChargedSpecies"):
                 scalars[key] = _literal(node.value, f"{name}: {key}")
             continue
         if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name)):
@@ -299,6 +303,9 @@ def parse_family(name: str, source: str) -> FamilyDefinition:
     if not isinstance(reactants, list) or not isinstance(products, list):
         raise FamilyDataError(f"{name}: no reactant/product template")
     reactant_num, product_num = scalars.get("reactantNum"), scalars.get("productNum")
+    electrons = scalars.get("electrons", 0)
+    if type(electrons) is not int:
+        raise FamilyDataError(f"{name}: electrons is not an integer")
     return FamilyDefinition(
         name=name,
         reactant_templates=tuple(str(r) for r in reactants),
@@ -310,6 +317,8 @@ def parse_family(name: str, source: str) -> FamilyDefinition:
         recipe=tuple(recipe),
         entries=entries,
         forbidden=tuple(forbidden),
+        electrons=electrons,
+        allow_charged_species=bool(scalars.get("allowChargedSpecies", False)),
     )
 
 
