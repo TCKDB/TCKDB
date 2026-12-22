@@ -12,7 +12,8 @@ unfinished calculation may be deposited on purpose.
     printing an ending line reads the same way.
 ``not_judged``
     No ending of this program is known to TCKDB (PySCF, NWChem, Turbomole, CFOUR, the ``g98.out`` file xtb writes),
-    or the bytes carry no program banner.
+    the bytes carry no program banner, or a Psi4 log has no ending to read. Only the ``psi4`` command-line driver
+    prints one: a run through the Python API finishes without it, so a Psi4 log is never reported cut off.
 
 Only the last :data:`OUTPUT_LOG_ENDING_WINDOW` bytes are searched for an ending. In real logs a success ending
 stands up to about 700 bytes before the end of the file (xtb prints a timing table after it, Q-Chem clean-up prints
@@ -154,7 +155,9 @@ def judge_output_log_ending(content: bytes) -> OutputLogEnding:
     failure = _last(markers.failure, content, window)
     ending = max(success, failure)
     if ending < 0 or (markers.start is not None and markers.start.search(content, ending) is not None):
-        return OutputLogEnding(program, OutputLogVerdict.cut_off)
+        # A Psi4 run through the Python API prints no ending, so its absence says nothing.
+        verdict = OutputLogVerdict.not_judged if program == "psi4" else OutputLogVerdict.cut_off
+        return OutputLogEnding(program, verdict)
     if failure > success:
         return OutputLogEnding(program, OutputLogVerdict.failed)
     if program == "qchem" and _qchem_jobs_left(content):

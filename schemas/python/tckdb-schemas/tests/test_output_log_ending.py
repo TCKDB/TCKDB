@@ -54,6 +54,8 @@ PROGRAMS = {
     ),
 }
 BODY = b" some text of the calculation\n" * 50
+#: The verdict on a log with neither ending. Only the ``psi4`` command prints one, so Psi4 is not judged without.
+NO_ENDING = {**dict.fromkeys(PROGRAMS, CUT), "psi4": NOT_JUDGED}
 
 
 @pytest.mark.parametrize("program", sorted(PROGRAMS))
@@ -61,7 +63,7 @@ def test_success_failure_and_missing_endings(program):
     banner, ok, bad = PROGRAMS[program]
     assert judge_output_log_ending(banner + BODY + ok) == (program, COMPLETE)
     assert judge_output_log_ending(banner + BODY + bad) == (program, FAILED)
-    assert judge_output_log_ending(banner + BODY) == (program, CUT)
+    assert judge_output_log_ending(banner + BODY) == (program, NO_ENDING[program])
 
 
 @pytest.mark.parametrize("program", sorted(PROGRAMS))
@@ -69,7 +71,7 @@ def test_cut_a_few_bytes_into_the_ending_line(program):
     banner, ok, _ = PROGRAMS[program]
     head = banner + BODY
     for extra in (0, 1, 5, 12):
-        assert judge_output_log_ending(head + ok[:extra]) == (program, CUT), extra
+        assert judge_output_log_ending(head + ok[:extra]) == (program, NO_ENDING[program]), extra
 
 
 @pytest.mark.parametrize("program", sorted(PROGRAMS))
@@ -97,7 +99,7 @@ def test_crlf_line_endings(program):
 @pytest.mark.parametrize("program", sorted(PROGRAMS))
 def test_an_ending_further_from_the_end_than_the_window_is_not_seen(program):
     banner, ok, _ = PROGRAMS[program]
-    assert judge_output_log_ending(banner + ok + b"x\n" * OUTPUT_LOG_ENDING_WINDOW).verdict == CUT
+    assert judge_output_log_ending(banner + ok + b"x\n" * OUTPUT_LOG_ENDING_WINDOW).verdict == NO_ENDING[program]
 
 
 @pytest.mark.parametrize(
@@ -118,6 +120,12 @@ def test_an_ending_further_from_the_end_than_the_window_is_not_seen(program):
 def test_a_job_started_after_the_last_ending_and_not_ended_is_cut_off(program, start):
     banner, ok, _ = PROGRAMS[program]
     assert judge_output_log_ending(banner + BODY + ok + start + BODY) == (program, CUT)
+
+
+def test_a_psi4_job_started_after_the_last_ending_is_not_judged():
+    banner, ok, _ = PROGRAMS["psi4"]
+    content = banner + BODY + ok + b"    Psi4 started on: Monday\n" + BODY
+    assert judge_output_log_ending(content) == ("psi4", NOT_JUDGED)
 
 
 def test_qchem_cut_at_a_job_boundary_is_cut_off_by_its_job_count():

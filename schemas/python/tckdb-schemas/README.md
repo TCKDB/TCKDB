@@ -168,7 +168,9 @@ each at the start of a line:
 | Psi4 | `*** Psi4 exiting successfully` | `*** Psi4 encountered an error` |
 | xtb | `* finished run on` | `abnormal termination of xtb` |
 
-PySCF, NWChem, Turbomole, CFOUR and the `g98.out` file xtb writes are not judged. Some runs stop without printing a
+PySCF, NWChem, Turbomole, CFOUR and the `g98.out` file xtb writes are not judged. The two Psi4 lines are printed
+by the `psi4` command, not by a run through the Python API, so a Psi4 log with neither is `not_judged` rather than
+`cut_off`. Some runs stop without printing a
 failure line and read as `cut_off`. A log of several jobs cut exactly between two of them reads as `complete`, except
 for Q-Chem, which numbers its jobs. xtb writes its failure line to standard error, so a failed xtb run whose standard
 error was not captured reads as `cut_off`.

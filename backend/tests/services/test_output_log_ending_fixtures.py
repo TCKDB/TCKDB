@@ -42,11 +42,6 @@ _PDEP = [
 #: Logs trimmed by hand that therefore lack the ending the program printed; they are judged cut off.
 TRIMMED = {
     **dict.fromkeys(_PDEP, "a short extract of a Gaussian log with the frequency or scan block only"),
-    "psi4/io_error_truncated.out": "a Psi4 log cut to its head and error text",
-    "psi4/opt_freq_dft_ts_singlet.out": "an extract of a Psi4 log without its exit line",
-    "psi4/opt_freq_singlet.out": "an extract of a Psi4 log without its exit line",
-    "psi4/sp_mrcc_triplet.dat": "an extract of a Psi4 log without its exit line",
-    "psi4/sp_nh2_doublet.dat": "an extract of a Psi4 log without its exit line",
     "input_geometry/orca_opt_output_head.out": "the head of an ORCA log",
 }
 
@@ -120,6 +115,18 @@ EXPECTED: dict[str, tuple[str, str]] = {
     "terachem/formaldehyde_sp_terachem_output.out": ("terachem", "complete"),
     "xtb/opt_freq_gfn2_ethanol.out": ("xtb", "complete"),
     "xtb/g98_gfn2_ethanol.out": ("xtb", "not_judged"),
+    # Only the ``psi4`` command prints an ending line: a run through the Python API, and an extract that stops
+    # before the end, cannot be told apart from a cut log.
+    **dict.fromkeys(
+        [
+            f"psi4/{name}"
+            for name in (
+                "io_error_truncated.out opt_freq_dft_ts_singlet.out opt_freq_singlet.out sp_mrcc_triplet.dat "
+                "sp_nh2_doublet.dat sp_python_api_h2.out"
+            ).split()
+        ],
+        ("psi4", "not_judged"),
+    ),
 }
 
 
@@ -179,7 +186,10 @@ def test_cut_fixture_is_cut_off(path):
     end = _ending_start(program, content)
     cuts = {end, end - 5, end - 200, end + 6}
     cuts |= {int(len(content) * share) for share in (0.10, 0.50, 0.90)}
-    for cut in sorted(c for c in cuts if 4096 < c <= end + 6):
+    # A cut before the program banner is not an output log at all, and is refused by the signature check.
+    judged = sorted(c for c in cuts if 0 < c <= end + 6 and output_log_program(content[:c]) is not None)
+    assert len(judged) >= 3 and end - 5 in judged, judged
+    for cut in judged:
         assert judge_output_log_ending(content[:cut]) == (program, OutputLogVerdict.cut_off), cut
 
 
