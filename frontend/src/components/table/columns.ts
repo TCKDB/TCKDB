@@ -43,6 +43,8 @@ export type RecordColumn<R> = {
     shown?: (row: R) => Shown | null
     /** `false`: no "Range in this group" is stated for this column, because its values do not share one scale across a group. */
     groupRange?: false
+    /** A words column whose text a compact row wraps and shows whole, instead of cutting it short. */
+    whole?: true
     /** A bound of this column in words (`range` columns). */
     bound?: (value: number) => string
 }

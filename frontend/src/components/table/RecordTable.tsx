@@ -510,17 +510,18 @@ export function RecordTable<R>({
         const numeric = (column.type === "quantity" || column.type === "range" || column.align === "end") && column.align !== "start"
         const { pad = 0, point = false } = pads.get(column.id)?.get(row) ?? {}
         const words = (column.type === "text" || column.type === "enum") && column.align !== "end"
+        const clipped = compact && words && !column.whole
         return (
             <td
                 key={column.id}
                 // A words cell cut short by a compact row keeps its whole text in its title.
-                ref={compact && words ? (cell) => {
+                ref={clipped ? (cell) => {
                     if (!cell) return undefined
                     cell.title = cell.textContent ?? ""
                     return () => cell.removeAttribute("title")
                 } : undefined}
-                className={[column.type === "method" ? "record-table-method" : "", words ? "record-table-text" : "", numeric ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}>
-                {compact && words ? <span className="record-table-text-clip">{column.cell(row, context)}</span> : column.cell(row, context)}
+                className={[column.type === "method" ? "record-table-method" : "", words ? "record-table-text" : "", words && column.whole ? "record-table-whole" : "", numeric ? "record-table-num" : ""].filter(Boolean).join(" ") || undefined}>
+                {clipped ? <span className="record-table-text-clip">{column.cell(row, context)}</span> : column.cell(row, context)}
                 {pad > 0 && <span className="record-table-num-pad" aria-hidden="true" data-point={point ? "" : undefined} style={{ "--pad": pad } as CSSProperties} />}
             </td>
         )
@@ -528,7 +529,7 @@ export function RecordTable<R>({
 
     // A compact row cuts its words cells short, so its details list their whole text.
     const wordsList = (row: R, context: CellContext) => {
-        const wordsColumns = visible.filter((column) => (column.type === "text" || column.type === "enum") && column.align !== "end")
+        const wordsColumns = visible.filter((column) => (column.type === "text" || column.type === "enum") && column.align !== "end" && !column.whole)
         if (!compact || wordsColumns.length === 0) return null
         return (
             <dl className="record-table-detail-words">
