@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.233.0 - Whether an output log is whole
+
+New module `tckdb_schemas.output_log_ending`: `judge_output_log_ending` returns the program of a log and whether it ends `complete`, `failed`, `cut_off` or is `not_judged`. Two warning codes are added, `output_log_cut_off` and `output_log_ends_in_failure`. No schema shape or refusal code changed. No migration and no new environment variable.
+
 ## 0.232.0 - Three reaction families defined by TCKDB
 
 `CANONICAL_REACTION_FAMILIES` also lists `TCKDB_1,1_H2_elimination`, `TCKDB_1,2_H2_elimination` and `TCKDB_1,2_H_shift`, which a deposit may declare like any other listed name. The new `TCKDB_REACTION_FAMILIES` holds those three; every other listed name is RMG's. No schema shape changed. The server side adds a migration.

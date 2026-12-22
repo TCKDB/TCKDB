@@ -278,6 +278,10 @@ Key facts:
   The conformer-boundary policy (§3) explicitly relies on this:
   search-history detail lives on artifacts, not on the upload
   schema.
+- An `output_log` that is cut off or ends in failure is accepted with a
+  warning (`output_log_cut_off`, `output_log_ends_in_failure`). Run
+  `tckdb_schemas.output_log_ending.judge_output_log_ending` on the file
+  before attaching it.
 - The `idempotency_key_prefix` groups artifacts under a single
   retry namespace; the server uses it to make `upload_artifacts`
   safely re-runnable.

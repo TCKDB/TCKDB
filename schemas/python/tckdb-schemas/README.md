@@ -143,6 +143,36 @@ The check is reliable for a log that opens with the program's banner, as the log
 begins with a dumped input script longer than the window is not recognised, and a script that names another program
 in its text can be recognised as that program.
 
+## Output log ending before sending
+
+The server accepts a log that is cut off or whose run failed, and warns about it (`output_log_cut_off`,
+`output_log_ends_in_failure`). A producer can run the same judgement first:
+
+```python
+from tckdb_schemas.output_log_ending import judge_output_log_ending
+
+program, verdict = judge_output_log_ending(path.read_bytes())
+```
+
+`verdict` is `complete`, `failed` (the program printed its own failure ending), `cut_off` (neither ending is there, or
+a further job started after the last one and did not end) or `not_judged`. The endings looked for in the last 64 KiB,
+each at the start of a line:
+
+| Program | Success | Failure |
+| --- | --- | --- |
+| Gaussian | `Normal termination of Gaussian` | `Error termination` |
+| ORCA | `ORCA TERMINATED NORMALLY` | `ORCA finished by error termination`, `aborting the run` |
+| Q-Chem | `Thank you very much for using Q-Chem` | `Q-Chem fatal error` |
+| Molpro | `Molpro calculation terminated`, `Variable memory released` | `GLOBAL ERROR`, `? The problem occurs in` |
+| TeraChem | `Job finished:` | `Job terminated:` |
+| Psi4 | `*** Psi4 exiting successfully` | `*** Psi4 encountered an error` |
+| xtb | `* finished run on` | `abnormal termination of xtb` |
+
+PySCF, NWChem, Turbomole, CFOUR and the `g98.out` file xtb writes are not judged. Some runs stop without printing a
+failure line and read as `cut_off`. A log of several jobs cut exactly between two of them reads as `complete`, except
+for Q-Chem, which numbers its jobs. xtb writes its failure line to standard error, so a failed xtb run whose standard
+error was not captured reads as `cut_off`.
+
 ## Chemistry rules (optional)
 
 The rule that decides a species' thermodynamic target from its structure is

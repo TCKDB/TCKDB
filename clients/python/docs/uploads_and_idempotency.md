@@ -43,6 +43,20 @@ client.upload_artifacts(plan, batch_by_calculation=True, content_encoding="zstd"
 - An idempotency key covers each file's raw content and the request's other fields, not the encoding. The same key with the same file as identity, as zstd or at another `zstd_level` replays; a changed byte, filename or kind answers 409.
 - A server that predates `content_encoding` answers 422 `extra_forbidden`. A replayed sidecar (`replay`) always sends the file as is.
 
+## Output logs that are cut off or failed
+
+An output log that does not end the way its program ends a finished run is stored, the upload stays 201, and the
+response carries a warning that names the file's position (`artifacts[0]`):
+
+- `output_log_cut_off`: neither a success nor a failure ending is at the end of the file. Upload the complete file.
+- `output_log_ends_in_failure`: the program reports that the run failed. A failed calculation may be deposited on
+  purpose; no stored value changes.
+
+Each log is judged by itself, on the bytes sent. When a complete log of the same program is attached to the same
+calculation later, the earlier warning is retired. Check a file before sending it with
+`tckdb_schemas.output_log_ending.judge_output_log_ending`; the
+[schemas README](../../../schemas/python/tckdb-schemas/README.md) lists the endings per program.
+
 ## Idempotency keys
 
 Retry-safe writes use the conventional `Idempotency-Key` header. Build a
