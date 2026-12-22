@@ -15,3 +15,6 @@ backend/tests/fixtures/terachem/*.out -whitespace
 
 # Family definitions copied verbatim from RMG-database (digests in manifest.json); keep their whitespace.
 backend/data/rmg_kinetics_families/** -whitespace
+
+# Verbatim Psi4 outputs: the trailing whitespace is what the program wrote.
+backend/tests/fixtures/psi4/*.out -whitespace

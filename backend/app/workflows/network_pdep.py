@@ -572,13 +572,15 @@ def _persist_calculation(
             )
         )
 
-    for artifact_in in calc_in.artifacts:
+    rows = [
         persist_artifact(
             session,
             calculation_id=calculation.id,
             artifact_in=artifact_in,
             created_by=created_by,
         )
+        for artifact_in in calc_in.artifacts
+    ]
 
     if calc_in.artifacts:
         with attribute_warnings(session, warnings, record=(SubmissionRecordType.calculation, calculation.id)):
@@ -587,6 +589,7 @@ def _persist_calculation(
                     session,
                     calculation,
                     calc_in.artifacts,
+                    rows=rows,
                     field=f"calculations[{calc_in.key!r}].artifacts",
                     written_by=created_by,
                     takes_input_geometry=False,

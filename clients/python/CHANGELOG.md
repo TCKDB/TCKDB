@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.304.0
+
+Depends on `tckdb-schemas>=0.233,<0.234`, which adds `judge_output_log_ending` and the warning codes `output_log_cut_off` and `output_log_ends_in_failure`. No client code changed. No new environment variable.
+
 ## 0.303.0
 
 A reaction family in `family_display`, `family_derivation` and `family_filter` carries `origin`, `rmg` or `tckdb`, and `family_derivation` adds `tckdb_family_data` beside `family_data`. A deposit may declare one of the three `TCKDB_` families. Depends on `tckdb-schemas>=0.232,<0.233`. No new environment variable.

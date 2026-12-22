@@ -40,6 +40,15 @@ kept is a byte Psi4 actually wrote.
   but no charge or multiplicity can be read and the reconciliation must report
   *unknown* rather than guess.
 
+## A whole log without an ending line
+
+`sp_python_api_h2.out` is not an extract: it is the complete log of an HF/cc-pVDZ
+single point on H2 run with Psi4 1.11 through the Python API
+(`psi4.set_output_file` then `psi4.energy`). It ends with the timing block and
+prints no `*** Psi4 exiting successfully` line, which only the `psi4` command
+writes. The environment paths, host name and process id were replaced by
+placeholders.
+
 ## Redaction
 
 `sp_nh2_doublet.dat` is the only fixture sourced from unpublished data. Its

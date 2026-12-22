@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
+from tckdb_schemas.output_log_ending import OutputLogVerdict
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.db.models.calculation import Calculation, CalculationHessian
@@ -32,6 +33,7 @@ from app.services.deposit_warnings import (
     reset_deposit_notes,
 )
 from app.services.output_log_coverage import EarlierLogs, check_output_log_coverage, current_coverage_rows
+from app.services.output_log_ending import OUTPUT_LOG_ENDING_CODES, JudgedLog
 from app.services.statmech_resolution import collect_statmech_external_symmetry_findings
 
 #: Codes the file-presence / single-point re-run decides from stored state alone.
@@ -162,6 +164,37 @@ def recheck_output_log_coverage(
     if _is_stored_current(session, calculation.id, _row(None, None, wanted, None)):
         _retire(session, stale, "superseded_by_recheck", written_by)
     return [wanted]
+
+
+def retire_output_log_ending_warnings(
+    session: Session, calculation_id: int, judged: Sequence[JudgedLog], *, written_by: int | None
+) -> None:
+    """Retire the cut-off and failure warnings that a complete log in this batch answers.
+
+    A complete log answers the earlier warnings of the same program. A calculation is one job and two jobs of one
+    program are not reliably told apart, so it answers them even if it is the log of another job. A complete log of
+    another program, and a later log that failed, is cut off or is not judged, retire nothing. A log of this batch
+    keeps its own warning.
+    """
+    complete = {log.ending.program for log in judged if log.ending.verdict == OutputLogVerdict.complete}
+    if not complete:
+        return
+    batch = {log.row.public_ref for log in judged}
+    rows = session.scalars(
+        current_warnings(
+            select(DepositWarning).where(
+                DepositWarning.record_type == RT.calculation,
+                DepositWarning.record_id == calculation_id,
+                DepositWarning.code.in_(OUTPUT_LOG_ENDING_CODES),
+            )
+        )
+    ).all()
+    answered = [
+        row
+        for row in rows
+        if (row.context or {}).get("program") in complete and (row.context or {}).get("artifact_ref") not in batch
+    ]
+    _retire(session, answered, "artifact_attached", written_by)
 
 
 def recheck_owner_opts_after_single_points(

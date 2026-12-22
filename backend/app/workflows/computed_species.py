@@ -816,6 +816,7 @@ def persist_computed_species_upload(
                             session,
                             calc_row,
                             calc_in.artifacts,
+                            rows=rows,
                             field=f"calculations[{calc_in.key!r}].artifacts",
                             written_by=created_by,
                         )
