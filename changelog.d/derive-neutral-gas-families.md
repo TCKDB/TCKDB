@@ -1,8 +1,7 @@
 ## Reactions: derive every neutral gas-phase RMG family
 
-- Reaction families are derived for 85 RMG families instead of 12: every family of the data set except the `Surface_*`
-  families (a surface site cannot be stored) and the `Cation_*` families (their recipes need a charge and a free
-  electron).
+- Reaction families are derived for every neutral gas-phase family of RMG's data set, 85 instead of 12. The `Surface_*`
+  families are not derived, because a surface site cannot be stored.
 - RMG-Py's atom types are defined for every type those families use, and the products of a family that is its own
   reverse are labelled as RMG labels them before the forbidden groups are applied.
 - A family and direction that cannot give the other side (number of molecules or unpaired electrons) is skipped, and a
