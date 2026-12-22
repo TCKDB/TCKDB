@@ -1,0 +1,695 @@
+"""The resonance forms of a structure that a family template is matched on, with atom numbering kept.
+
+The moves and the filters follow RMG-Py (``rmgpy/molecule/resonance.py``, ``pathfinder.py`` and ``filtration.py``,
+MIT licence): an allyl radical shift; the shifts between lone pairs, radicals and multiple bonds; the aryne and N5
+shifts; the Kekule, aromatic and Clar readings of benzene rings; then the octet, charge-separation and aromaticity
+filters that leave the forms RMG reacts.
+
+``tckdb_schemas.chemistry.resonance.resonance_forms`` is not used for this. It lists drawings for species identity: it
+gives one Kekule structure per drawing, has no shift in a closed-shell molecule or between a lone pair and a radical,
+and filters nothing by reactivity.
+
+A state is a Kekule structure: bond orders, unpaired electrons and lone pairs on a fixed skeleton. A form is a state
+read with some of its benzene rings drawn as benzene bonds. Everything is bounded by a count; a list cut short says so.
+"""
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass, replace
+from typing import Final
+
+from rdkit import Chem, rdBase
+
+from app.chemistry.reaction_families.atom_types import has_atom_type
+from app.chemistry.reaction_families.structures import Structure, atom_environments
+
+__all__ = ["MAX_STATES", "Form", "FormSet", "aromatic_rings", "form_key", "resonance_readings"]
+
+#: Most Kekule structures listed for one molecule; a longer list is cut and marked as capped.
+MAX_STATES: Final = 256
+#: Most steps taken looking for the largest sets of rings with a sextet in one Kekule structure.
+_MAX_CLAR_STEPS: Final = 5000
+
+_OUTER = Chem.GetPeriodicTable().GetNOuterElecs
+_ELECTRONEGATIVITY: Final = {
+    1: 2.20,
+    3: 0.98,
+    6: 2.55,
+    7: 3.04,
+    8: 3.44,
+    9: 3.98,
+    14: 1.90,
+    15: 2.19,
+    16: 2.58,
+    17: 3.16,
+    35: 2.96,
+    53: 2.66,
+}
+_BOND_TYPES: Final = {1: Chem.BondType.SINGLE, 2: Chem.BondType.DOUBLE, 3: Chem.BondType.TRIPLE}
+#: Stands for a benzene bond in a form key; it is no bond RDKit would give a structure here.
+_BENZENE_KEY_TYPE: Final = Chem.BondType.QUADRUPLE
+
+# (bond orders, unpaired electrons, lone pairs), by bond and atom index
+_State = tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]
+
+
+@dataclass(frozen=True, eq=False)
+class Form:
+    """One form of a molecule."""
+
+    structure: Structure  # the species' atom numbering, with this form's bonds, electrons and benzene bonds
+    reactive: bool  # False: only the aromaticity filter rejected it
+    #: the bond lists of the Kekule structures this form stands for; a recipe is applied to one of them
+    kekule: tuple[tuple[tuple[int, int, int], ...], ...]
+    key: str  # the same for two forms that differ only in atom numbering
+
+
+@dataclass(frozen=True)
+class FormSet:
+    forms: tuple[Form, ...]
+    capped: bool  # the list was cut short, so a search that finds nothing has not ruled anything out
+
+
+@dataclass(frozen=True)
+class _Skeleton:
+    elements: tuple[int, ...]
+    pairs: tuple[tuple[int, int], ...]  # bonded atoms, by bond index
+    neighbours: tuple[tuple[tuple[int, int], ...], ...]  # (atom, bond index) around each atom
+    rings: tuple[tuple[int, ...], ...]  # bond indices of each six-membered all-carbon ring, in ring order
+    ring_atoms: tuple[tuple[int, ...], ...]
+    cyclic: bool
+
+
+def _skeleton(structure: Structure) -> _Skeleton:
+    pairs = tuple((low, high) for low, high, _ in structure.bonds)
+    index = {pair: i for i, pair in enumerate(pairs)}
+    neighbours: list[list[tuple[int, int]]] = [[] for _ in structure.elements]
+    for i, (low, high) in enumerate(pairs):
+        neighbours[low].append((high, i))
+        neighbours[high].append((low, i))
+    all_rings = [tuple(ring) for ring in structure.mol.GetRingInfo().AtomRings()]
+    # As RMG reads aromaticity: a ring sharing more than two atoms with another cannot be planar.
+    bridged = {
+        i
+        for i, j in itertools.permutations(range(len(all_rings)), 2)
+        if len(set(all_rings[i]) & set(all_rings[j])) > 2
+    }
+    rings, ring_atoms = [], []
+    for i, ring in enumerate(all_rings):
+        if i in bridged or len(ring) != 6 or any(structure.elements[a] != 6 for a in ring):
+            continue
+        rings.append(tuple(index[_pair(ring[k], ring[(k + 1) % 6])] for k in range(6)))
+        ring_atoms.append(ring)
+    return _Skeleton(
+        structure.elements,
+        pairs,
+        tuple(tuple(n) for n in neighbours),
+        tuple(rings),
+        tuple(ring_atoms),
+        bool(all_rings),
+    )
+
+
+def _pair(first: int, second: int) -> tuple[int, int]:
+    return (first, second) if first < second else (second, first)
+
+
+def _charges(skeleton: _Skeleton, state: _State) -> list[int]:
+    orders, rads, pairs = state
+    used = [0] * len(rads)
+    for (low, high), order in zip(skeleton.pairs, orders, strict=True):
+        used[low] += order
+        used[high] += order
+    return [_OUTER(e) - used[i] - rads[i] - 2 * pairs[i] for i, e in enumerate(skeleton.elements)]
+
+
+def _bond_list(skeleton: _Skeleton, orders: Sequence[int]) -> tuple[tuple[int, int, int], ...]:
+    return tuple((low, high, order) for (low, high), order in zip(skeleton.pairs, orders, strict=True))
+
+
+def _typed(skeleton: _Skeleton, state: _State, atoms: Iterable[int]) -> bool:
+    """Whether RMG has an atom type for each of the atoms a move changed."""
+    bonds = _bond_list(skeleton, state[0])
+    charges = _charges(skeleton, state)
+    environments = atom_environments(skeleton.elements, bonds, (), state[2], charges)
+    return all(has_atom_type(environments[a]) for a in atoms)
+
+
+class _Editor:
+    """One move applied to a copy of a state."""
+
+    def __init__(self, state: _State) -> None:
+        self.orders, self.rads, self.pairs = list(state[0]), list(state[1]), list(state[2])
+        self.atoms: set[int] = set()
+
+    def bond(self, skeleton: _Skeleton, index: int, change: int) -> _Editor:
+        self.orders[index] += change
+        self.atoms.update(skeleton.pairs[index])
+        return self
+
+    def radical(self, atom: int, change: int) -> _Editor:
+        self.rads[atom] += change
+        self.atoms.add(atom)
+        return self
+
+    def pair(self, atom: int, change: int) -> _Editor:
+        self.pairs[atom] += change
+        self.atoms.add(atom)
+        return self
+
+    def done(self, skeleton: _Skeleton) -> Iterator[_State]:
+        if any(not 1 <= o <= 3 for o in self.orders) or min(self.rads) < 0 or min(self.pairs) < 0:
+            return
+        state = (tuple(self.orders), tuple(self.rads), tuple(self.pairs))
+        if _typed(skeleton, state, self.atoms):
+            yield state
+
+
+def _can_lose_pair(element: int, pairs: int) -> bool:
+    return (element in (7, 16) and pairs in (1, 2, 3)) or (element == 8 and pairs in (2, 3)) or (element == 6 and pairs == 1)
+
+
+def _can_gain_pair(element: int, pairs: int) -> bool:
+    return (element in (7, 16) and pairs in (0, 1, 2)) or (element == 8 and pairs in (1, 2)) or (element == 6 and pairs == 0)
+
+
+def _allyl(sk: _Skeleton, state: _State) -> Iterator[_State]:
+    orders, rads, _ = state
+    for first in range(len(rads)):
+        if not rads[first]:
+            continue
+        for middle, b12 in sk.neighbours[first]:
+            if orders[b12] > 2:
+                continue
+            for last, b23 in sk.neighbours[middle]:
+                if last == first or orders[b23] < 2:
+                    continue
+                edit = _Editor(state).radical(first, -1).radical(last, 1).bond(sk, b12, 1).bond(sk, b23, -1)
+                yield from edit.done(sk)
+
+
+def _lone_pair_multiple_bond(sk: _Skeleton, state: _State) -> Iterator[_State]:
+    orders, _, pairs = state
+    for first, element in enumerate(sk.elements):
+        if element == 6 or not pairs[first] or not _can_lose_pair(element, pairs[first]):
+            continue
+        for middle, b12 in sk.neighbours[first]:
+            if orders[b12] > 2 or (element == 16 and sk.elements[middle] == 16):
+                continue
+            for last, b23 in sk.neighbours[middle]:
+                if last == first or orders[b23] < 2:
+                    continue
+                if sk.elements[last] != 6 and not _can_gain_pair(sk.elements[last], pairs[last]):
+                    continue
+                edit = _Editor(state).pair(first, -1).pair(last, 1).bond(sk, b12, 1).bond(sk, b23, -1)
+                yield from edit.done(sk)
+
+
+def _adjacent_lone_pair_radical(sk: _Skeleton, state: _State) -> Iterator[_State]:
+    _, rads, pairs = state
+    for first, element in enumerate(sk.elements):
+        lone = pairs[first]
+        if not rads[first] or not (
+            (element == 6 and lone == 0)
+            or (element == 7 and lone in (0, 1))
+            or (element == 8 and lone in (1, 2))
+            or (element == 16 and lone in (0, 1, 2))
+        ):
+            continue
+        for second, _bond in sk.neighbours[first]:
+            other, have = sk.elements[second], pairs[second]
+            if not (
+                (other == 6 and have == 1)
+                or (other == 7 and have in (1, 2))
+                or (other == 8 and have in (2, 3) and element != 8)
+                or (other == 16 and have in (1, 2, 3))
+            ):
+                continue
+            edit = _Editor(state).radical(first, -1).pair(first, 1).radical(second, 1).pair(second, -1)
+            yield from edit.done(sk)
+
+
+def _adjacent_lone_pair_multiple_bond(sk: _Skeleton, state: _State) -> Iterator[_State]:
+    orders, _, pairs = state
+    for first, element in enumerate(sk.elements):
+        if element == 6:
+            continue
+        for second, bond in sk.neighbours[first]:
+            other = sk.elements[second]
+            if other == 1:
+                continue
+            order = orders[bond]
+            sulfur_double = element == 16 and other == 16 and order == 2
+            if order <= 2 and _can_lose_pair(element, pairs[first]) and not sulfur_double:
+                yield from _Editor(state).pair(first, -1).bond(sk, bond, 1).done(sk)
+            if order >= 2 and _can_gain_pair(element, pairs[first]):
+                yield from _Editor(state).pair(first, 1).bond(sk, bond, -1).done(sk)
+
+
+def _adjacent_lone_pair_radical_multiple_bond(sk: _Skeleton, state: _State) -> Iterator[_State]:
+    orders, rads, pairs = state
+    for first, element in enumerate(sk.elements):
+        if element == 6:
+            continue
+        for second, bond in sk.neighbours[first]:
+            order = orders[bond]
+            if rads[second] and order <= 2 and _can_lose_pair(element, pairs[first]):
+                edit = _Editor(state).pair(first, -1).bond(sk, bond, 1).radical(first, 1).radical(second, -1)
+                yield from edit.done(sk)
+            if rads[first] and order >= 2 and _can_gain_pair(element, pairs[first]):
+                edit = _Editor(state).pair(first, 1).bond(sk, bond, -1).radical(first, -1).radical(second, 1)
+                yield from edit.done(sk)
+
+
+def _n5_radical(sk: _Skeleton, state: _State) -> Iterator[_State]:
+    orders, rads, pairs = state
+    charges = _charges(sk, state)
+    for centre, element in enumerate(sk.elements):
+        around = sk.neighbours[centre]
+        doubles = sum(orders[b] == 2 for _, b in around)
+        if element != 7 or pairs[centre] or rads[centre] or charges[centre] != 1 or len(around) != 3 or doubles != 1:
+            continue
+        for second, b12 in around:
+            if not (rads[second] and orders[b12] == 1 and not charges[second]
+                    and _can_gain_pair(sk.elements[second], pairs[second])):
+                continue
+            for third, b13 in around:
+                if (third != second and orders[b13] == 1 and charges[third] < 0
+                        and _can_lose_pair(sk.elements[third], pairs[third])):
+                    edit = _Editor(state).radical(second, -1).pair(second, 1).pair(third, -1).radical(third, 1)
+                    yield from edit.done(sk)
+                    break
+            break
+
+
+def _aryne(sk: _Skeleton, state: _State) -> Iterator[_State]:
+    """The cumulene and alkyne drawings of a six-membered ring holding an aryne."""
+    for ring in sk.rings:
+        orders = [state[0][b] for b in ring]
+        text = "".join("SDT"[o - 1] for o in orders)
+        for shift in range(6):
+            turned = text[shift:] + text[:shift]
+            new = {"TSDSDS": "DDSDSD", "DDDSDS": "STSDSD"}.get(turned)
+            if new is None:
+                continue
+            edit = _Editor(state)
+            for k in range(6):
+                bond = ring[(shift + k) % 6]
+                edit.bond(sk, bond, "SDT".index(new[k]) + 1 - state[0][bond])
+            yield from edit.done(sk)
+
+
+def _alternating(state: _State, ring: Sequence[int]) -> bool:
+    orders = [state[0][b] for b in ring]
+    return orders in ([1, 2] * 3, [2, 1] * 3)
+
+
+def _ring_flip(sk: _Skeleton, state: _State) -> Iterator[_State]:
+    """The other Kekule structure of each alternating ring; flips connect the Kekule structures of fused rings."""
+    for ring in sk.rings:
+        if _alternating(state, ring):
+            orders = list(state[0])
+            for bond in ring:
+                orders[bond] = 3 - orders[bond]
+            yield tuple(orders), state[1], state[2]
+
+
+def _closure(sk: _Skeleton, starts: Sequence[_State], moves: Sequence, gate: bool) -> tuple[list[_State], bool]:
+    """Every state the moves reach from ``starts`` in the order reached, and whether the cap cut the list.
+
+    With ``gate``, a state far from the best octet or charge separation seen is kept but not moved on, as RMG does.
+    """
+    queue = list(dict.fromkeys(starts))[:MAX_STATES]
+    seen = set(queue)
+    best_octet = min(_octet_deviation(sk, s) for s in queue)
+    best_span = min(_charge_span(sk, s) for s in queue)
+    for state in queue:
+        if gate:
+            octet, span = _octet_deviation(sk, state), _charge_span(sk, state)
+            if octet > best_octet + 2 or span > best_span + 1:
+                continue
+            best_octet, best_span = min(best_octet, octet), min(best_span, span)
+        for move in moves:
+            for new in move(sk, state):
+                if new in seen:
+                    continue
+                if len(queue) >= MAX_STATES:
+                    return queue, True
+                seen.add(new)
+                queue.append(new)
+    return queue, False
+
+
+def _octet_deviation(sk: _Skeleton, state: _State) -> float:
+    orders, rads, pairs = state
+    total = 0.0
+    for atom, element in enumerate(sk.elements):
+        if element in (1, 3):
+            continue
+        electrons = 2 * (sum(orders[b] for _, b in sk.neighbours[atom]) + pairs[atom]) + rads[atom]
+        if element in (6, 7, 8):
+            total += abs(8 - electrons)
+        elif element == 16:
+            if pairs[atom] <= 1:
+                total += min(abs(8 - electrons), abs(10 - electrons), abs(12 - electrons))
+            else:
+                total += abs(8 - electrons)
+        total += 0.5 * sum(orders[b] == 3 and sk.elements[n] == 16 for n, b in sk.neighbours[atom])
+        if rads[atom] >= 2 and (
+            (element == 7 and pairs[atom] == 0) or (element in (8, 16) and pairs[atom] in (0, 1, 2))
+        ):
+            total += 3
+    return total
+
+
+def _charge_span(sk: _Skeleton, state: _State) -> float:
+    charges = _charges(sk, state)
+    return (sum(map(abs, charges)) - abs(sum(charges))) / 2
+
+
+class _Perception:
+    """Which six-membered carbon rings of a state are aromatic, as RDKit reads them; remembered per state."""
+
+    def __init__(self, sk: _Skeleton) -> None:
+        self.sk = sk
+        self.seen: dict[tuple[tuple[int, ...], tuple[int, ...]], tuple[int, ...]] = {}
+
+    def __call__(self, state: _State) -> tuple[int, ...]:
+        if not self.sk.rings:
+            return ()
+        key = (state[0], state[1])
+        if key not in self.seen:
+            self.seen[key] = self._read(state)
+        return self.seen[key]
+
+    def _read(self, state: _State) -> tuple[int, ...]:
+        sk = self.sk
+        charges = _charges(sk, state)
+        rw = Chem.RWMol()
+        for atom, element in enumerate(sk.elements):
+            made = Chem.Atom(element)
+            made.SetFormalCharge(charges[atom])
+            made.SetNumRadicalElectrons(state[1][atom])
+            made.SetNoImplicit(True)
+            rw.AddAtom(made)
+        for (low, high), order in zip(sk.pairs, state[0], strict=True):
+            rw.AddBond(low, high, _BOND_TYPES[order])
+        mol = rw.GetMol()
+        try:
+            with rdBase.BlockLogs():
+                Chem.SanitizeMol(mol)
+        except (ValueError, RuntimeError):
+            return ()
+        return tuple(
+            i
+            for i, ring in enumerate(sk.rings)
+            if all(mol.GetBondWithIdx(b).GetBondType() == Chem.BondType.AROMATIC for b in ring)
+        )
+
+
+def _clar_sets(sk: _Skeleton, rings: Sequence[int]) -> tuple[list[tuple[int, ...]], bool]:
+    """The largest sets of the rings no two of which share an atom, and whether a bound cut the search."""
+    atoms = {i: set(sk.ring_atoms[i]) for i in rings}
+    best: list[tuple[int, ...]] = []
+    size = steps = 0
+
+    def grow(chosen: tuple[int, ...], rest: Sequence[int]) -> None:
+        nonlocal size, steps
+        steps += 1
+        if len(chosen) + len(rest) < size or len(best) >= MAX_STATES or steps > _MAX_CLAR_STEPS:
+            return
+        if not rest:
+            if len(chosen) > size:
+                size = len(chosen)
+                best.clear()
+            best.append(chosen)
+            return
+        head, tail = rest[0], rest[1:]
+        grow((*chosen, head), [r for r in tail if not atoms[r] & atoms[head]])
+        grow(chosen, tail)
+
+    grow((), list(rings))
+    return [s for s in best if s], len(best) >= MAX_STATES or steps > _MAX_CLAR_STEPS
+
+
+@dataclass
+class _Reading:
+    state: _State  # one Kekule structure it stands for
+    benzene: frozenset[int]  # bond indices read as benzene bonds
+    kekule: list[tuple[int, ...]]
+
+
+def _readings(
+    sk: _Skeleton, states: Sequence[_State], perceive: _Perception, polycyclic: bool, most: int
+) -> tuple[list[_Reading], bool]:
+    found: dict[tuple, _Reading] = {}
+    cut = False
+
+    def add(state: _State, rings: Iterable[int]) -> None:
+        benzene = frozenset(b for i in rings for b in sk.rings[i])
+        rest = tuple(o if b not in benzene else 0 for b, o in enumerate(state[0]))
+        key = (rest, benzene, state[1], state[2])
+        reading = found.get(key)
+        if reading is None:
+            found[key] = _Reading(state, benzene, [state[0]])
+        elif state[0] not in reading.kekule:
+            reading.kekule.append(state[0])
+
+    # A placement of the electrons that leaves no ring a sextet in any Kekule structure has no aromatic form.
+    benzenoid = {(s[1], s[2]) for s in states if any(_alternating(s, ring) for ring in sk.rings)}
+    sextets: dict[tuple, list[tuple[int, ...]]] = {}
+    largest: dict[tuple, int] = {}
+    for state in states:
+        aromatic = perceive(state)
+        add(state, ())
+        if aromatic and len(aromatic) == most and (state[1], state[2]) in benzenoid:
+            add(state, aromatic)  # RMG's optimal aromatic form: only of the structures with the most aromatic rings
+        if polycyclic:
+            rings = [i for i in range(len(sk.rings)) if _alternating(state, sk.rings[i])]
+            sets, short = _clar_sets(sk, rings)
+            cut = cut or short
+            sextets[state] = sets
+            if sets:
+                place = (state[1], state[2])
+                largest[place] = max(largest.get(place, 0), len(sets[0]))
+    for state, sets in sextets.items():
+        for chosen in sets:
+            if len(chosen) == largest[(state[1], state[2])]:
+                add(state, chosen)
+    return list(found.values()), cut
+
+
+def _charge_distances(sk: _Skeleton, charges: Sequence[int]) -> tuple[int, int]:
+    """The summed path lengths, in atoms, between charges of opposite and of the same sign."""
+    charged = [a for a, c in enumerate(charges) if c]
+    opposite = same = 0
+    for i, first in enumerate(charged):
+        length = {first: 1}
+        queue = [first]
+        for atom in queue:
+            for other, _ in sk.neighbours[atom]:
+                if other not in length:
+                    length[other] = length[atom] + 1
+                    queue.append(other)
+        for second in charged[i + 1 :]:
+            if second not in length:
+                continue
+            if (charges[first] > 0) != (charges[second] > 0):
+                opposite += length[second]
+            else:
+                same += length[second]
+    return opposite, same
+
+
+def _by_electronegativity(sk: _Skeleton, readings: list[_Reading], allow_empty: bool) -> list[_Reading]:
+    kept = []
+    for reading in readings:
+        positive = negative = 0.0
+        for atom, charge in enumerate(_charges(sk, reading.state)):
+            element = sk.elements[atom]
+            if charge > 0:
+                positive += _ELECTRONEGATIVITY.get(element, 0.0) * charge
+                if element == 8:
+                    positive += 1  # RMG penalises a positive oxygen; no fluoride anion sits beside one here
+            elif charge < 0:
+                negative += _ELECTRONEGATIVITY.get(element, 0.0) * -charge
+        if positive <= negative:
+            kept.append(reading)
+    return kept if kept or allow_empty else list(readings)
+
+
+def _by_proximity(sk: _Skeleton, readings: list[_Reading]) -> list[_Reading]:
+    distances = [_charge_distances(sk, _charges(sk, r.state)) for r in readings]
+    nearest = min((d[0] for d in distances), default=0)
+    near = [(r, d) for r, d in zip(readings, distances, strict=True) if d[0] <= nearest]
+    furthest = max((d[1] for _, d in near), default=0)
+    return [r for r, d in near if d[1] >= furthest]
+
+
+def _multiple_bonds(reading: _Reading) -> set[int]:
+    return {b for b, o in enumerate(reading.state[0]) if o > 1 and b not in reading.benzene}
+
+
+def _charge_filter(sk: _Skeleton, readings: list[_Reading]) -> list[_Reading]:
+    """RMG's charge filter: the least separated forms, and those one step further that open a new reactive site."""
+    spans = [_charge_span(sk, r.state) for r in readings]
+    least = min(spans)
+    if len(set(spans)) > 1:
+        further = [r for r, s in zip(readings, spans, strict=True) if s == least + 1]
+        readings = [r for r, s in zip(readings, spans, strict=True) if s == least]
+        radicals = {a for r in readings for a, n in enumerate(r.state[1]) if n}
+        multiple = {b for r in readings for b in _multiple_bonds(r)}
+        new_site = [
+            r
+            for r in further
+            if any(n and a not in radicals for a, n in enumerate(r.state[1]))
+            or any(
+                b not in multiple and not (sk.elements[sk.pairs[b][0]] == sk.elements[sk.pairs[b][1]] == 16)
+                for b in _multiple_bonds(r)
+            )
+        ]
+        readings = _by_proximity(sk, _by_electronegativity(sk, readings, False))
+        if new_site:
+            readings = readings + _by_proximity(sk, _by_electronegativity(sk, new_site, True))
+    if least:
+        readings = _by_proximity(sk, _by_electronegativity(sk, readings, False))
+    return readings
+
+
+def form_key(
+    elements: Sequence[int],
+    bonds: Iterable[tuple[int, int, int]],
+    benzene: Iterable[tuple[int, int]],
+    radicals: Sequence[int],
+    lone_pairs: Sequence[int],
+) -> str:
+    """A string two forms share exactly when one is the other renumbered."""
+    delocalised = set(benzene)
+    rw = Chem.RWMol()
+    for element, unpaired, pairs in zip(elements, radicals, lone_pairs, strict=True):
+        atom = Chem.Atom(element)
+        atom.SetIsotope(1 + unpaired + 8 * pairs)
+        atom.SetNoImplicit(True)
+        rw.AddAtom(atom)
+    for low, high, order in bonds:
+        rw.AddBond(low, high, _BENZENE_KEY_TYPE if (low, high) in delocalised else _BOND_TYPES[order])
+    mol = rw.GetMol()
+    mol.UpdatePropertyCache(strict=False)
+    Chem.FastFindRings(mol)
+    return Chem.MolToSmiles(mol)
+
+
+def _form(structure: Structure, sk: _Skeleton, reading: _Reading, reactive: bool) -> Form:
+    _, rads, pairs = reading.state
+    # One Kekule structure stands in the form; which one does not matter, so the first in a fixed order is taken.
+    orders = min(reading.kekule)
+    bonds = _bond_list(sk, orders)
+    benzene = frozenset(sk.pairs[b] for b in reading.benzene)
+    charges = tuple(_charges(sk, reading.state))
+    mol = Chem.RWMol(structure.mol)
+    for (low, high), order in zip(sk.pairs, orders, strict=True):
+        mol.GetBondBetweenAtoms(low, high).SetBondType(_BOND_TYPES[order])
+    made = replace(
+        structure,
+        radicals=rads,
+        lone_pairs=pairs,
+        charges=charges,
+        bonds=bonds,
+        benzene=benzene,
+        environments=atom_environments(sk.elements, bonds, benzene, pairs, charges),
+        mol=mol,
+    )
+    return Form(
+        made,
+        reactive,
+        tuple(_bond_list(sk, o) for o in sorted(reading.kekule)),
+        form_key(sk.elements, bonds, benzene, rads, pairs),
+    )
+
+
+def aromatic_rings(structure: Structure) -> list[frozenset[tuple[int, int]]]:
+    """The bonds of each six-membered carbon ring that is aromatic in the structure as drawn."""
+    sk = _skeleton(structure)
+    state: _State = (tuple(o for _, _, o in structure.bonds), structure.radicals, structure.lone_pairs)
+    return [frozenset(sk.pairs[b] for b in sk.rings[i]) for i in _Perception(sk)(state)]
+
+
+def _kekule_start(sk: _Skeleton, states: Sequence[_State]) -> list[_State]:
+    """The Kekule structure of an aromatic molecule the shifts are made from, whatever structure was drawn.
+
+    RMG shifts electrons from one Kekule structure it picks itself. Here it is one with the most alternating rings,
+    the first by its atom-order-free key; structures that are renumberings of it are all starts.
+    """
+    ringed = [(sum(_alternating(s, ring) for ring in sk.rings), s) for s in states]
+    best = max(n for n, _ in ringed)
+    keyed = [
+        (form_key(sk.elements, _bond_list(sk, s[0]), (), s[1], s[2]), s) for n, s in ringed if n == best
+    ]
+    first = min(key for key, _ in keyed)
+    return [s for key, s in keyed if key == first]
+
+
+def resonance_readings(structure: Structure) -> FormSet:
+    """The forms of ``structure`` a template is matched on, in an order that does not depend on the drawing."""
+    sk = _skeleton(structure)
+    start: _State = (tuple(o for _, _, o in structure.bonds), structure.radicals, structure.lone_pairs)
+    perceive = _Perception(sk)
+    if structure.charge:
+        # RMG generates no resonance forms for an ion.
+        reading = _Reading(start, frozenset(b for i in perceive(start) for b in sk.rings[i]), [start[0]])
+        return FormSet((_form(structure, sk, reading, True),), False)
+    radical = any(structure.radicals)
+    drawn_aromatic = perceive(start)
+    aromatic_atoms = {a for i in drawn_aromatic for a in sk.ring_atoms[i]}
+    aryl = bool(radical and drawn_aromatic) and all(a in aromatic_atoms for a, n in enumerate(structure.radicals) if n)
+    allyl = radical and not aryl
+
+    capped = False
+    most = 0
+    searched = [start]
+    if sk.rings:
+        search = [_ring_flip, _aryne] + ([_allyl] if allyl else [])
+        states, capped = _closure(sk, searched, search, False)
+        most = max(len(perceive(s)) for s in states)
+    aromatic, polycyclic = most > 0, most > 1
+    starts = [start]
+    if aromatic:
+        starts = _kekule_start(sk, states)
+
+    moves: list = []
+    if allyl:
+        moves.append(_allyl)
+    if sk.cyclic:
+        moves.append(_aryne)
+    if any(e == 7 and not p for e, p in zip(sk.elements, structure.lone_pairs, strict=True)):
+        moves.append(_n5_radical)
+    if any(structure.lone_pairs):
+        moves += [_adjacent_lone_pair_radical, _adjacent_lone_pair_multiple_bond,
+                  _adjacent_lone_pair_radical_multiple_bond]
+        if not aromatic:
+            moves.append(_lone_pair_multiple_bond)
+    states, cut = _closure(sk, starts, moves, True)
+    capped = capped or cut
+    if sk.rings:
+        # Every Kekule structure of each placement of the electrons reached: a flip moves none of them.
+        states, cut = _closure(sk, states, [_ring_flip], False)
+        capped = capped or cut
+
+    readings, cut = _readings(sk, states, perceive, polycyclic, most)
+    capped = capped or cut
+    if not aromatic:
+        readings = [r for r in readings if not r.benzene]
+    deviations = [_octet_deviation(sk, r.state) for r in readings]
+    least = min(deviations)
+    readings = _charge_filter(sk, [r for r, d in zip(readings, deviations, strict=True) if d == least])
+
+    def passes_aromaticity(reading: _Reading) -> bool:
+        if not aromatic or reading.benzene:
+            return True
+        return not polycyclic and not any(_alternating(reading.state, ring) for ring in sk.rings)
+
+    forms = [_form(structure, sk, r, passes_aromaticity(r)) for r in readings]
+    forms.sort(key=lambda f: (not f.reactive, f.key, f.structure.bonds, f.structure.radicals, sorted(f.structure.benzene)))
+    return FormSet(tuple(forms), capped)
