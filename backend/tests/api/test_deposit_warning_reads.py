@@ -357,6 +357,9 @@ _ROOT = Path(__file__).resolve().parents[3]
 
 #: Codes a producer reaches by a dynamic expression the static sweep cannot resolve to one literal, listed once.
 _DYNAMIC = {
+    # output_log_ending._CODE_OF_VERDICT
+    "output_log_cut_off",
+    "output_log_ends_in_failure",
     # hessian_extraction._not_stored(code, ...)
     "hessian_not_stored_geometry_mismatch",
     "hessian_not_stored_no_unique_input_geometry",
@@ -458,7 +461,7 @@ def test_the_dynamic_code_list_is_exactly_what_the_code_tables_hold():
 
     from app.api.code_catalogue import catalogued_codes
     from app.db.models.common import EvidenceGap
-    from app.services import hessian_extraction, kinetics_barrierless, upload_reconciliation
+    from app.services import hessian_extraction, kinetics_barrierless, output_log_ending, upload_reconciliation
     from app.services.composite_result_resolution import _DEPOSITED_AS_WARNING_CODE
 
     defined: set[str] = set()
@@ -470,6 +473,7 @@ def test_the_dynamic_code_list_is_exactly_what_the_code_tables_hold():
         kinetics_arrhenius,
         barrierless_symmetry,
         symmetry_number,
+        output_log_ending,
     ):
         defined |= {value for name, value in vars(module).items() if name.startswith("W_") and isinstance(value, str)}
     defined |= set(upload_reconciliation._DEDUCTION_WARNING_CODES.values())

@@ -96,7 +96,8 @@ def _garbage_molpro_log(filename: str = "broken.out") -> dict:
         "***  PROGRAM SYSTEM MOLPRO  ***\n"
         "corrupt deck: !RHF STATE 1.1 Energy nan\n"
         "!CCSD(T)-F12 total energy   not-a-number\n"
-        "truncated mid-"
+        "truncated mid-\n"
+        " Molpro calculation terminated\n"
     ).encode("utf-8")
     return {"kind": "output_log", "filename": filename, "content_base64": _b64(body)}
 
