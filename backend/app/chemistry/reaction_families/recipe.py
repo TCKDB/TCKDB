@@ -31,6 +31,7 @@ __all__ = [
     "fragment_key",
     "fragment_structure",
     "fragments",
+    "graph_charge",
     "graph_of",
     "keys_match",
     "skeleton_signature",
@@ -152,6 +153,11 @@ def apply_recipe(recipe: Sequence[RecipeAction], graph: WorkGraph) -> WorkGraph:
                 target[atom] += sign * action.amount
                 if target[atom] < 0:
                     raise RecipeInvalid("count below zero")
+        elif action.kind in ("GAIN_CHARGE", "LOSE_CHARGE"):
+            # A graph stores no charges: each follows from the atom's bonds, unpaired electrons and lone pairs
+            # (:func:`fragment_mol`), so the action only needs its atom.
+            if not work.labels.get(action.first):
+                raise RecipeInvalid("label not found")
         else:
             raise RecipeInvalid("action not supported")
     if work.benzene:
@@ -217,6 +223,15 @@ def fragments(graph: WorkGraph) -> list[list[int]]:
     for atom in range(len(graph.elements)):
         groups.setdefault(find(atom), []).append(atom)
     return sorted(groups.values(), key=lambda members: members[0])
+
+
+def graph_charge(graph: WorkGraph) -> int:
+    """The net charge of the graph: the sum of the formal charges its atoms are built with."""
+    total = sum(
+        _OUTER_ELECTRONS(element) - radicals - 2 * pairs
+        for element, radicals, pairs in zip(graph.elements, graph.radicals, graph.lone_pairs, strict=True)
+    )
+    return total - 2 * sum(graph.bonds.values())
 
 
 def fragment_mol(graph: WorkGraph, atoms: Sequence[int], *, atom_maps: bool = False) -> Chem.Mol | None:

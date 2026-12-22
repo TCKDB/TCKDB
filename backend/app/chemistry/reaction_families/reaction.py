@@ -48,6 +48,7 @@ class ParticipantInput:
     charge: int
     multiplicity: int
     has_structure: bool  # false for a free electron or any participant that is not an atom-resolved molecule
+    is_electron: bool = False  # the stored species kind is a free electron; never inferred from a missing structure
 
 
 @dataclass(frozen=True)
@@ -99,17 +100,33 @@ class Derivation:
     family_data: str = field(default_factory=family_data_version)
 
 
-def _structures(participants: Sequence[ParticipantInput]) -> tuple[list[Structure], str | None, str | None]:
-    """The participants' structures, or the status and reason that stopped the reading."""
-    structures: list[Structure] = []
-    for participant in participants:
+@dataclass
+class _Side:
+    """One side of a reaction: its molecules, the participant index of each, and how many free electrons it has."""
+
+    structures: list[Structure] = field(default_factory=list)
+    indices: list[int] = field(default_factory=list)  # 1-based, as an atom map states them
+    electrons: int = 0
+
+
+def _read_side(participants: Sequence[ParticipantInput]) -> tuple[_Side, str | None, str | None]:
+    """The side, or the status and reason that stopped the reading."""
+    side = _Side()
+    for index, participant in enumerate(participants, start=1):
+        if participant.is_electron:
+            side.electrons += 1
+            continue
         if not participant.has_structure or not participant.smiles:
-            return [], STATUS_MISSING, "participant_has_no_structure"
+            return side, STATUS_MISSING, "participant_has_no_structure"
         try:
-            structures.append(prepare_structure(participant.smiles, participant.charge, participant.multiplicity))
+            structure = prepare_structure(participant.smiles, participant.charge, participant.multiplicity)
         except StructureUnreadable as error:
-            return [], STATUS_UNREADABLE, error.reason
-    return structures, None, None
+            return side, STATUS_UNREADABLE, error.reason
+        side.structures.append(structure)
+        side.indices.append(index)
+    if not side.structures:
+        return side, STATUS_MISSING, "participant_has_no_structure"
+    return side, None, None
 
 
 def derive_reaction(
@@ -125,16 +142,26 @@ def derive_reaction(
 
     A TCKDB family is listed only when no RMG family fits by ``product_match``; otherwise the TCKDB families that
     fit are in ``withheld``. A ``product_match`` needs no atom map, so the answer is the same for every reader.
+
+    A free electron is counted, not read as a molecule: a family is applied only where the electrons of the two sides
+    agree with the number it consumes.
     """
     if not reactants or not products:
         return Derivation(STATUS_MISSING, "reaction_has_an_empty_side")
-    left, status, reason = _structures(reactants)
-    right: list[Structure] = []
+    left, status, reason = _read_side(reactants)
+    right = _Side()
     if status is None:
-        right, status, reason = _structures(products)
+        right, status, reason = _read_side(products)
     if status is not None:
         return Derivation(status, reason)
-    matched = derive_by_product_match(left, right, families=families, limits=limits, with_evidence=with_evidence)
+    matched = derive_by_product_match(
+        left.structures,
+        right.structures,
+        families=families,
+        limits=limits,
+        with_evidence=with_evidence,
+        electrons=(left.electrons, right.electrons),
+    )
     derivation = Derivation(
         STATUS_DERIVED,
         checked=list(matched.checked),
@@ -158,16 +185,21 @@ def derive_reaction(
 
 def _map_route(
     atom_map: AtomMapInput,
-    left: Sequence[Structure],
-    right: Sequence[Structure],
+    left: _Side,
+    right: _Side,
     families: Sequence[str],
     limits: Limits,
     with_evidence: bool,
 ) -> tuple[str, list[DerivedMatch]]:
-    sides = {"reactant": left, "product": right}
+    sides = {
+        "reactant": dict(zip(left.indices, left.structures, strict=True)),
+        "product": dict(zip(right.indices, right.structures, strict=True)),
+    }
     to_ts: dict[tuple[str, int], dict[int, int]] = {}
     for geometry in atom_map.geometries:
-        structure = sides[geometry.side][geometry.participant_index - 1]
+        structure = sides[geometry.side].get(geometry.participant_index)
+        if structure is None:  # an electron, or no participant at that index
+            return "geometry_unreadable", []
         aligned = align_geometry(structure, geometry.elements, geometry.coordinates)
         if aligned is None:
             return "geometry_unreadable", []
@@ -177,10 +209,17 @@ def _map_route(
             if (side, participant_index) == (geometry.side, geometry.participant_index):
                 mapping[by_atom_index[atom_index]] = ts_atom
         to_ts[(geometry.side, geometry.participant_index)] = mapping
-    reactant_maps = [to_ts.get(("reactant", i + 1), {}) for i in range(len(left))]
-    product_maps = [to_ts.get(("product", i + 1), {}) for i in range(len(right))]
+    reactant_maps = [to_ts.get(("reactant", i), {}) for i in left.indices]
+    product_maps = [to_ts.get(("product", i), {}) for i in right.indices]
     outcome = derive_by_atom_map(
-        left, right, reactant_maps, product_maps, families=families, limits=limits, with_evidence=with_evidence
+        left.structures,
+        right.structures,
+        reactant_maps,
+        product_maps,
+        families=families,
+        limits=limits,
+        with_evidence=with_evidence,
+        electrons=(left.electrons, right.electrons),
     )
     if outcome.status != "used" or outcome.result is None:
         return "incomplete", []

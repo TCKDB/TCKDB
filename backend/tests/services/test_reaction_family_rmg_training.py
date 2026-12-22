@@ -4,7 +4,7 @@ The fixture holds a bounded sample of each family's training reactions (RMG-data
 every reaction, the implemented families RMG-Py itself generates for it, and one reaction RMG-Py generates for each
 family that has no training reaction. A family is derived for a reaction only if it fits; so the reactions of the
 implemented families must derive their own family and no other, apart from the pairs named below that RMG-Py generates
-too, and the reactions of the excluded families must derive none.
+too. A reaction of a family that consumes a free electron is derived with that electron among its participants.
 """
 
 from __future__ import annotations
@@ -120,26 +120,35 @@ def _fixture() -> dict:
     return json.loads((FIXTURE_DIR / "training_reactions.json").read_text(encoding="utf-8"))
 
 
-@cache
-def _cases() -> tuple[Case, ...]:
-    data = _fixture()
-    species = data["species"]
+def _electron() -> ParticipantInput:
+    return ParticipantInput("[e-]", -1, 2, False, is_electron=True)
 
-    def side(indices: list[int]) -> list[ParticipantInput]:
-        return [
-            ParticipantInput(species[i]["smiles"], species[i]["charge"], species[i]["multiplicity"], True)
-            for i in indices
+
+def _participants(row: dict) -> tuple[list[ParticipantInput], list[ParticipantInput]]:
+    """The two sides of a fixture reaction, with the free electrons its family consumes or releases."""
+    species = _fixture()["species"]
+    electrons = row.get("electrons", 0)
+
+    def side(indices: list[int], electrons: int) -> list[ParticipantInput]:
+        members = [species[i] for i in indices]
+        return [ParticipantInput(m["smiles"], m["charge"], m["multiplicity"], True) for m in members] + [
+            _electron() for _ in range(electrons)
         ]
 
+    return side(row["reactants"], max(0, -electrons)), side(row["products"], max(0, electrons))
+
+
+@cache
+def _cases() -> tuple[Case, ...]:
     return tuple(
         Case(
             r["family"],
             r["label"],
             r["identity"],
             frozenset(r["rmg_families"]),
-            derive_reaction(side(r["reactants"]), side(r["products"]), with_evidence=False),
+            derive_reaction(*_participants(r), with_evidence=False),
         )
-        for r in data["reactions"]
+        for r in _fixture()["reactions"]
     )
 
 
@@ -200,7 +209,7 @@ def test_every_family_rmg_generates_is_derived_or_a_named_miss() -> None:
             else:
                 missed.add((*case.key, family))
     assert derived_count >= 900
-    assert (generated, found, left_open) == (1000, 999, 0)
+    assert (generated, found, left_open) == (1040, 1039, 0)
     assert missed == set(RECALL_MISSES), (sorted(missed - set(RECALL_MISSES)), sorted(set(RECALL_MISSES) - missed))
 
 
@@ -220,11 +229,25 @@ def test_reactions_of_the_implemented_families_derive_their_own_family() -> None
         ), case.key
 
 
-def test_reactions_of_excluded_families_derive_nothing() -> None:
-    others = [c for c in _non_identity() if c.family not in IMPLEMENTED_FAMILIES]
-    assert {c.family for c in others} >= {"Cation_R_Recombination", "Cation_NO_Substitution"}
-    assert all(c.family.startswith("Cation_") for c in others)
-    assert not [c.key for c in others if c.derived]
+CATION_ROWS = [r for r in _fixture()["reactions"] if r["family"].startswith("Cation_")]
+
+
+def test_the_fixture_records_one_consumed_electron_for_the_cation_families_and_none_elsewhere() -> None:
+    assert len(CATION_ROWS) == 40 and len({r["family"] for r in CATION_ROWS}) == 6
+    for row in _fixture()["reactions"]:
+        assert row.get("electrons", 0) == (-1 if row["family"].startswith("Cation_") else 0), row["label"]
+    assert not any("electrons" in row for row in _fixture()["constructed"])
+
+
+@pytest.mark.parametrize("row", CATION_ROWS, ids=lambda row: row["label"])
+def test_a_cation_reaction_derives_its_own_family_alone_written_either_way(row) -> None:
+    left, right = _participants(row)
+    for reactants, products, direction in ((left, right, "as_written"), (right, left, "reverse")):
+        result = derive_reaction(reactants, products, with_evidence=False)
+        assert result.status == "derived"
+        assert [(m.family, m.direction) for m in result.matches] == [(row["family"], direction)]
+        assert result.inconclusive == {}
+    assert row["rmg_families"] == [row["family"]]
 
 
 @pytest.mark.parametrize("row", _fixture()["constructed"], ids=lambda row: row["family"])
@@ -259,11 +282,7 @@ def _outcome(result: Derivation) -> tuple:
 def test_turning_the_prefilter_off_gives_the_same_matches_on_the_fixture_and_the_corpus(monkeypatch) -> None:
     data = _fixture()
 
-    def participants(indices: list[int]) -> list[ParticipantInput]:
-        members = [data["species"][i] for i in indices]
-        return [ParticipantInput(m["smiles"], m["charge"], m["multiplicity"], True) for m in members]
-
-    pairs = [(participants(r["reactants"]), participants(r["products"])) for r in data["reactions"]]
+    pairs = [_participants(r) for r in data["reactions"]]
     pairs += [
         (
             [ParticipantInput(s.smiles, s.charge, s.multiplicity, True) for s in r.reactants],

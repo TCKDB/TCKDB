@@ -64,6 +64,35 @@ def test_a_non_literal_argument_is_refused_not_evaluated() -> None:
         parse_family("Hostile", source)
 
 
+def test_the_cation_families_consume_one_electron_and_allow_charged_species() -> None:
+    cation = [name for name in family_names() if name.startswith("Cation_")]
+    assert len(cation) == 6 and set(cation) <= set(IMPLEMENTED_FAMILIES)
+    for name in cation:
+        family = load_family(name)
+        assert (family.electrons, family.allow_charged_species) == (-1, True), name
+    neutral = load_family("H_Abstraction")
+    assert (neutral.electrons, neutral.allow_charged_species) == (0, False)
+
+
+def test_an_electron_count_that_is_not_an_integer_is_refused() -> None:
+    with pytest.raises(FamilyDataError):
+        parse_family("Toy", FORBIDDEN_SOURCE + 'electrons = "one"\n')
+
+
+def test_a_family_whose_charge_actions_disagree_with_its_electrons_is_not_checked(monkeypatch) -> None:
+    from dataclasses import replace
+
+    from app.chemistry.reaction_families import derivation
+
+    family = load_family("Cation_R_Recombination")
+    monkeypatch.setattr(derivation, "load_family", lambda name: replace(family, electrons=0))
+    derivation.prepare_family.cache_clear()
+    try:
+        assert derivation.prepare_family("Cation_R_Recombination") == "charge_actions_disagree_with_electrons"
+    finally:
+        derivation.prepare_family.cache_clear()
+
+
 def test_recombination_root_splits_into_its_two_fragments_and_keeps_the_shared_label() -> None:
     family = load_family("R_Recombination")
     (root,) = family.reactant_alternatives()[0]
@@ -123,7 +152,7 @@ def test_every_implemented_family_has_every_forbidden_group_compiled() -> None:
         assert not isinstance(prepared, str), (name, prepared)
         assert len(prepared.forbidden) == len(load_family(name).forbidden), name
         total += len(prepared.forbidden)
-    assert total == 344
+    assert total == 346
 
 
 def test_a_family_with_an_unsupported_forbidden_group_is_not_checked_rather_than_half_applied(monkeypatch) -> None:

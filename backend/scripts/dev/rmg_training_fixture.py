@@ -268,6 +268,8 @@ def main() -> int:
             except Exception:
                 skipped["oracle_failed"] += 1
                 continue
+            # Free electrons the folder's family releases (negative: consumes); the label does not write them.
+            electrons = database.families[folder.name].electrons if folder.name in implemented else 0
             reactions.append(
                 {
                     "family": folder.name,
@@ -275,6 +277,7 @@ def main() -> int:
                     "reactants": ids[0],
                     "products": ids[1],
                     "identity": identity,
+                    **({"electrons": electrons} if electrons else {}),
                     "rmg_families": families,
                 }
             )
@@ -297,6 +300,9 @@ def main() -> int:
         "reactions whose species both readers take, plus the pinned reactions",
         "rmg_families": "implemented families RMG-Py generates for the reaction one family at a time, on every "
         "resonance structure, in both directions, products compared with RMG's resonance-aware isomorphism",
+        "electrons": "per reaction, the electrons attribute of the RMG-Py family object of its folder: free electrons "
+        "released (negative: consumed) by the reaction as written, which neither its label nor its sides list; absent "
+        "when zero",
         "training_families": training_families,
         "surface_families_excluded": surface_families,
         "surface_exclusion_reason": "training reactions of species adsorbed on a catalyst surface; a surface site has "
@@ -357,6 +363,8 @@ def _constructed(database, implemented: tuple[str, ...], empty_families, read_sp
                 {"smiles": c.smiles, "charge": c.charge, "multiplicity": c.multiplicity}
                 for c, _ in (entries[n] for n in side)
             ]
+        if database.families[name].electrons:
+            row["electrons"] = database.families[name].electrons
         row["rmg_families"] = _rmg_families(database, implemented, entries.__getitem__, sides, species_class)
         built.append(row)
     return built

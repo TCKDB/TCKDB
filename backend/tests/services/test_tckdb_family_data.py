@@ -35,7 +35,8 @@ def test_the_two_sources_do_not_share_a_name_and_make_up_the_vocabulary() -> Non
     rmg = set(rmg_groups.family_names())
     assert len(rmg) == 134 and not rmg & set(NAMES)
     assert rmg | set(NAMES) == set(CANONICAL_REACTION_FAMILIES)
-    assert len(RMG_IMPLEMENTED_FAMILIES) == 85 and len(IMPLEMENTED_FAMILIES) == 88
+    assert set(RMG_IMPLEMENTED_FAMILIES) == {n for n in rmg if not n.startswith("Surface_")}
+    assert len(IMPLEMENTED_FAMILIES) == len(RMG_IMPLEMENTED_FAMILIES) + len(NAMES)
     assert set(IMPLEMENTED_FAMILIES) == set(RMG_IMPLEMENTED_FAMILIES) | set(NAMES)
 
 

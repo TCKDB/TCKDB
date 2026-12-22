@@ -6,7 +6,7 @@ family, the excluded ones included.
 
 | File | Role |
 |---|---|
-| `training_reactions.json` | species (SMILES, charge, multiplicity), reactions and, per reaction, the implemented families RMG-Py generates for it |
+| `training_reactions.json` | species (SMILES, charge, multiplicity), reactions and, per reaction, the free electrons its family releases or consumes and the implemented families RMG-Py generates for it |
 | `atom_types.json` | RMG-Py's atom-type definitions (not the surface and electron types), used by `tests/services/test_reaction_family_atom_types.py` |
 | `LICENSE.txt` | RMG-database's MIT notice |
 
@@ -17,6 +17,10 @@ family, the excluded ones included.
 
 **Licence.** MIT. The reactions and species are reduced to SMILES, charge, multiplicity and the reaction label; the
 notice is in `LICENSE.txt`.
+
+**Electrons.** `electrons` on each reaction is the attribute of that name on the RMG-Py family object of its folder:
+the free electrons the reaction releases (negative: consumes). RMG writes none of them in the label or the sides; `-1`
+means one electron is consumed with the reactants (the cation families). The field is absent when it is zero.
 
 **Constructed reactions.** `constructed` in `training_reactions.json` holds, for each implemented family whose training
 set is empty, one reaction RMG-Py generates from the seed reactants listed in the generator, with RMG-Py's verdict.

@@ -87,8 +87,8 @@ def _digest(
     payload = json.dumps(
         [
             [source["release_commit"], tckdb_family_digest(), METHOD_VERSION, with_evidence],
-            [[p.smiles, p.charge, p.multiplicity, p.has_structure] for p in reactants],
-            [[p.smiles, p.charge, p.multiplicity, p.has_structure] for p in products],
+            [[p.smiles, p.charge, p.multiplicity, p.has_structure, p.is_electron] for p in reactants],
+            [[p.smiles, p.charge, p.multiplicity, p.has_structure, p.is_electron] for p in products],
             [[m.key, m.geometries, m.pairs] for m in maps],
         ],
         default=asdict,
@@ -163,8 +163,14 @@ def inputs_digests(
         roles = sides[entry_id]
         payload = json.dumps(
             [
-                [[p.smiles, p.charge, p.multiplicity, p.has_structure] for p in roles[ReactionRole.reactant]],
-                [[p.smiles, p.charge, p.multiplicity, p.has_structure] for p in roles[ReactionRole.product]],
+                [
+                    [p.smiles, p.charge, p.multiplicity, p.has_structure, p.is_electron]
+                    for p in roles[ReactionRole.reactant]
+                ],
+                [
+                    [p.smiles, p.charge, p.multiplicity, p.has_structure, p.is_electron]
+                    for p in roles[ReactionRole.product]
+                ],
                 signatures[entry_id],
             ],
             separators=(",", ":"),
@@ -197,7 +203,13 @@ def load_participants(session: Session, entry_ids: Sequence[int]) -> dict[int, d
     }
     for entry_id, role, kind, smiles, charge, multiplicity in rows:
         found[entry_id][role].append(
-            ParticipantInput(smiles, charge, multiplicity, kind == MoleculeKind.molecule and bool(smiles))
+            ParticipantInput(
+                smiles,
+                charge,
+                multiplicity,
+                kind == MoleculeKind.molecule and bool(smiles),
+                is_electron=kind == MoleculeKind.electron,
+            )
         )
     return found
 

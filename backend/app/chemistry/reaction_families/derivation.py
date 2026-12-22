@@ -10,8 +10,13 @@ A candidate is dropped when a forbidden group of the family applies to a reactan
 RMG drops it: a forbidden group applies to a molecule only when its labels are exactly the labels the molecule's atoms
 carry from the template.
 
-A family and direction whose recipe could not give the other side (its number of molecules or of unpaired electrons)
-is skipped before any matching.
+A free electron is no molecule, so no template matches one. A family states how many the forward reaction consumes,
+and it is applied in a direction only when the free electrons written on each side agree with that: a family that
+consumes one needs exactly one on the side read as its reactants and none on the other, and a family that consumes
+none needs none on either side.
+
+A family and direction whose free electrons disagree, or whose recipe could not give the other side (its number of
+molecules or of unpaired electrons), is skipped before any matching.
 
 Every enumeration is bounded by a count; a family cut short by a bound and with no match is reported as inconclusive,
 never as a non-match.
@@ -49,6 +54,7 @@ from app.chemistry.reaction_families.recipe import (
     fragment_mol,
     fragment_structure,
     fragments,
+    graph_charge,
     graph_of,
     keys_match,
     skeleton_signature,
@@ -86,7 +92,7 @@ RMG_IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = derivable_family_names()
 IMPLEMENTED_FAMILIES: Final[tuple[str, ...]] = tuple(sorted(RMG_IMPLEMENTED_FAMILIES + tckdb_family_names()))
 
 #: Changes whenever the matching or recipe application can give a different answer for the same inputs.
-METHOD_VERSION: Final = "8"
+METHOD_VERSION: Final = "9"
 
 ENUMERATION_LIMIT: Final = "enumeration_limit"
 RESONANCE_FORM_LIMIT: Final = "resonance_form_limit"
@@ -142,6 +148,7 @@ class _Prepared:
     recipe: tuple[RecipeAction, ...]
     variants: tuple[_Variant, ...]
     forbidden: tuple[CompiledGroup, ...] = ()
+    electrons: int = 0  # free electrons the forward reaction releases (negative: consumes)
 
 
 #: Families that are their own reverse; RMG labels a product of one the way the reverse reaction's reactant is labelled,
@@ -218,6 +225,10 @@ def prepare_family(name: str) -> _Prepared | str:
             return f"unsupported_group:forbidden {label}: {error}"
     if forbidden and family.own_reverse and name not in _PRODUCT_SWAPS and name != "intra_H_migration":
         return "product_labels_not_defined"
+    signs = {"GAIN_CHARGE": 1, "LOSE_CHARGE": -1}
+    # The charge the recipe adds to the molecules is that of the electrons it takes up.
+    if sum(signs[a.kind] * a.amount for a in family.recipe if a.kind in signs) != family.electrons:
+        return "charge_actions_disagree_with_electrons"
     return _Prepared(
         name,
         reactant_num,
@@ -227,6 +238,7 @@ def prepare_family(name: str) -> _Prepared | str:
         family.recipe,
         tuple(variants),
         tuple(forbidden),
+        family.electrons,
     )
 
 
@@ -558,6 +570,10 @@ def _try_family(
                             continue  # refused as RMG's default maximumCarbeneRadicals = 0 refuses a carbene radical
                         if not accept.matches(result, parts):
                             continue
+                        if prepared.electrons and graph_charge(result) != (
+                            sum(s.charge for s in source) + prepared.electrons
+                        ):
+                            continue  # the charge balance, the electrons included, as RMG checks it
                         if not reactive and (
                             _reads_a_benzene_ring_as_drawn(
                                 graph, result, combination, _bonds_named_without_benzene(graph, groups, chosen)
@@ -623,8 +639,13 @@ def derive_by_product_match(
     families: Sequence[str] = IMPLEMENTED_FAMILIES,
     limits: Limits = DEFAULT_LIMITS,
     with_evidence: bool = True,
+    electrons: tuple[int, int] = (0, 0),
 ) -> ProductMatchResult:
-    """Every implemented family whose recipe turns one side of the reaction into the other."""
+    """Every implemented family whose recipe turns one side of the reaction into the other.
+
+    ``electrons`` counts the free electrons written on the reactant side and on the product side. The evidence leaves
+    them out: they have no atoms.
+    """
     left, right = sort_structures(reactants), sort_structures(products)
     sources = {AS_WRITTEN: (left, right), REVERSE: (right, left)}
     keys = {d: [target_key(s) for s in other] for d, (_, other) in sources.items()}
@@ -663,7 +684,7 @@ def derive_by_product_match(
             evidence = _evidence(source, found[0], found[1], direction) if with_evidence else None
             result.matches.append(FamilyOutcome(name, shown, evidence))
 
-    return _run_families(families, sources, accepts, limits, record, merge=True)
+    return _run_families(families, sources, accepts, limits, record, merge=True, electrons=electrons)
 
 
 def _run_families(
@@ -674,7 +695,9 @@ def _run_families(
     record: Callable[..., None],
     *,
     merge: bool,
+    electrons: tuple[int, int],
 ) -> ProductMatchResult:
+    on_sides = {AS_WRITTEN: electrons, REVERSE: (electrons[1], electrons[0])}
     result = ProductMatchResult(not_checked=sorted(set(all_family_names()) - set(families)))
     work = _Work()
     for name in sorted(families):
@@ -686,6 +709,8 @@ def _run_families(
         matched = False
         reasons: list[str] = []
         for direction in [AS_WRITTEN] + ([REVERSE] if prepared.reversible else []):
+            if on_sides[direction] != (max(0, -prepared.electrons), max(0, prepared.electrons)):
+                continue
             source, target = sources[direction]
             outcome = _try_family(prepared, source, target, accepts(direction), limits, work, merge)
             if isinstance(outcome, tuple):

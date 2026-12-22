@@ -7,6 +7,7 @@ from collections import OrderedDict
 import pytest
 
 from app.chemistry.reaction_families import derivation, rmg_groups
+from app.chemistry.reaction_families.derivation import IMPLEMENTED_FAMILIES
 from app.db.models.reaction_family_derivation import ReactionEntryFamilyDerivation
 from app.schemas.reads.scientific_reaction_family import StoredCopyState
 from app.services import reaction_family_derivation
@@ -61,7 +62,7 @@ def test_a_derived_tckdb_family_names_tckdb_as_its_origin_on_every_read(client) 
         "version": rmg_groups.tckdb_manifest()["version"],
         "digest": rmg_groups.tckdb_family_digest(),
     }
-    assert len(block["checked_families"]) == 88
+    assert block["checked_families"] == list(IMPLEMENTED_FAMILIES)
 
 
 def test_an_rmg_family_names_rmg_as_its_origin(client) -> None:
