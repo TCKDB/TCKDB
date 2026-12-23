@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DeploymentMode = Literal["local", "shared_private", "hosted_public"]
@@ -331,6 +331,21 @@ class Settings(BaseSettings):
     # Configured by :mod:`app.api.logging_config`.
     log_format: str = "text"
     log_level: str = "INFO"
+
+    # Prometheus metrics, served on their own port by :mod:`app.api.metrics`. Unset: nothing is measured or
+    # started. The port must never be published outside the host or its container network.
+    tckdb_metrics_port: int | None = Field(None, ge=1, le=65535)
+    tckdb_metrics_host: str = "127.0.0.1"
+
+    @field_validator("tckdb_metrics_port", mode="before")
+    @classmethod
+    def _empty_metrics_port_is_unset(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @field_validator("tckdb_metrics_host", mode="before")
+    @classmethod
+    def _empty_metrics_host_is_loopback(cls, value: object) -> object:
+        return "127.0.0.1" if value == "" else value
 
     # CORS — empty allow-list means "no CORS middleware registered",
     # which is the correct hosted default. Production deployments set

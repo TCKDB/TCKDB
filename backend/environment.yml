@@ -116,6 +116,10 @@ dependencies:
   # (app/services/artifact_storage.py, app/services/artifact_compression.py).
   - zstandard=0.23.0
 
+  # Metrics served on TCKDB_METRICS_PORT (app/api/metrics/). conda-forge
+  # spells the name with an underscore.
+  - prometheus_client=0.25.0
+
   # Authenticated encryption of paging cursors (AES-GCM, HKDF) in
   # app/services/scientific_read/keyset.py. Already present transitively in
   # the image; declared so it is a requirement and not luck.
