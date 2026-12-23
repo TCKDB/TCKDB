@@ -69,6 +69,9 @@ ENV LANG=C.UTF-8 \
     PYTHONIOENCODING=utf-8 \
     PGCLIENTENCODING=UTF8
 
+# The metrics port (off unless TCKDB_METRICS_PORT is set) must be reachable from other containers; never publish it.
+ENV TCKDB_METRICS_HOST=0.0.0.0
+
 # ---------------------------------------------------------------------------
 # 2. The shared schemas package and the backend package. Installed with
 #    --no-deps because conda already provides every runtime dependency; this

@@ -171,6 +171,8 @@ request.
 | `ENFORCE_TCKDB_CLIENT_VERSION_ON_WRITES` | `true` | Refuse older clients. |
 | `LOG_FORMAT` | `text` | `json` writes one object per line. |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. |
+| `TCKDB_METRICS_PORT` | - | Port for Prometheus metrics, inside the container network. Unset is off. Never publish it: it has no login. |
+| `TCKDB_METRICS_HOST` | `127.0.0.1` | Address the metrics port listens on. The API image sets `0.0.0.0`. |
 | `TCKDB_CONTACT_EMAIL` | - | Address added to lookups at Crossref, which then uses its faster pool. |
 
 ## Machine reviewer

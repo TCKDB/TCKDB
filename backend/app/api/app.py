@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 
 from app.api.anonymous_body_limit import AnonymousBodyLimitMiddleware
 from app.api.bundle_limits import BundleBodyLimitMiddleware
@@ -15,6 +16,7 @@ from app.api.credential_vary import CredentialVaryMiddleware
 from app.api.errors import register_exception_handlers
 from app.api.export_limits import NetworkExportBodyLimitMiddleware
 from app.api.logging_config import configure_logging
+from app.api.metrics import AppMetrics, RequestMetricsMiddleware
 from app.api.public_openapi import install_hosted_openapi
 from app.api.rate_limit import RateLimitMiddleware
 from app.api.request_id import RequestIDMiddleware
@@ -53,7 +55,22 @@ async def _lifespan(app: FastAPI):
     merely asserted of the database one, which against a black-holed host
     held the lifespan for the OS TCP timeout — around two minutes of a
     process that was up, listening to nothing and answering nothing.
+
+    With ``TCKDB_METRICS_PORT`` set, the metrics port is opened here and closed on the way out, so building an app
+    opens nothing. A port that cannot be bound is logged and the API starts without it.
     """
+    metrics: AppMetrics | None = getattr(app.state, "metrics", None)
+    listener = await run_in_threadpool(metrics.start_listener) if metrics else None
+    app.state.metrics_listener = listener
+    try:
+        _start_workers_and_probes()
+        yield
+    finally:
+        if listener is not None:
+            await run_in_threadpool(listener.stop)
+
+
+def _start_workers_and_probes() -> None:
     if os.getenv("TCKDB_INLINE_WORKER", "false").lower() == "true":
         from app.workers.upload_worker import run_worker_thread
         run_worker_thread()
@@ -71,9 +88,7 @@ async def _lifespan(app: FastAPI):
         report_artifact_storage_at_startup()
         report_database_encoding_at_startup()
 
-    yield
-
-    # Daemon thread dies with the process — nothing to clean up.
+    # The worker threads are daemons and die with the process: nothing to clean up.
 
 
 #: Paths FastAPI registers for each of the three built-in doc surfaces.
@@ -164,6 +179,8 @@ def create_app() -> FastAPI:
     # its body is counted, and its 413 still passes back out through CORS.
     # ``NetworkExportBodyLimitMiddleware`` (the selected-export body cap) is added next, so it applies in the same
     # order: rate limiting and CORS wrap it, and its 413 is refused before the manifest is parsed.
+    # With the metrics port set, ``RequestMetrics`` is added last and so wraps RequestID and everything inside it:
+    # it counts the 429s, 413s and preflights that are answered before routing.
     app.add_middleware(CredentialVaryMiddleware)  # innermost: marks a caller-dependent answer private on its way out
     app.add_middleware(BundleBodyLimitMiddleware)
     app.add_middleware(NetworkExportBodyLimitMiddleware)  # the selected-export body cap, before parsing
@@ -183,6 +200,9 @@ def create_app() -> FastAPI:
             expose_headers=list(EXPOSED_RESPONSE_HEADERS),
         )
     app.add_middleware(RequestIDMiddleware)
+    if settings.tckdb_metrics_port is not None:
+        app.state.metrics = AppMetrics(settings.tckdb_metrics_host, settings.tckdb_metrics_port)
+        app.add_middleware(RequestMetricsMiddleware, metrics=app.state.metrics.requests)
     app.include_router(api_router, prefix="/api/v1")
     register_exception_handlers(app)
     # After every router is included, so the set sees every response model.

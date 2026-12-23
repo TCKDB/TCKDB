@@ -240,6 +240,59 @@ hang it. Set `TCKDB_STARTUP_PROBES=false` to opt out of this and the database
 encoding probe together; the test suite does, because it builds the app
 hundreds of times.
 
+## Metrics for Prometheus
+
+`/status` says what is wrong now. Request rate, error rate and response times over time come from metrics the API
+serves in the Prometheus text format, at `/metrics` on a port of its own.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TCKDB_METRICS_PORT` | unset (off) | Port for `/metrics`. Unset or empty: nothing is measured or started. |
+| `TCKDB_METRICS_HOST` | `127.0.0.1`; `0.0.0.0` in the API image | Address the port binds to. |
+
+**Never publish this port.** It has no authentication. Do not add it to `ports:` in a compose file, to a reverse
+proxy or to a tunnel. A Prometheus on the same compose network reaches it as `tckdb-api:<port>`. The port must
+differ from the port the API itself listens on; if they are equal the API cannot start.
+
+`/metrics` is not a route of the public API, and the metrics port answers no other path.
+
+**Run one API process per container.** The figures belong to the process that serves them and the port can be bound
+once. A second process, such as an extra uvicorn worker, logs an error beginning `metrics: cannot listen` and runs
+without metrics, so what Prometheus reads covers only one of the processes. The same applies when the port is taken
+by anything else: the API starts without metrics and logs that line. A value that is not a port number stops the
+API from starting.
+
+| Metric | Type | Labels | Meaning |
+|---|---|---|---|
+| `http_requests_total` | counter | `method`, `route`, `status` | Requests answered. |
+| `http_request_duration_seconds` | histogram | `method`, `route` | From receiving a request to the end of its response. |
+| `http_requests_in_progress` | gauge | | Requests being handled. |
+| `tckdb_db_pool_size` | gauge | `pool` | Connections the pool keeps open at most. |
+| `tckdb_db_pool_checked_out` | gauge | `pool` | Connections in use. |
+| `tckdb_db_pool_overflow` | gauge | `pool` | Connections open beyond the pool size. |
+| `tckdb_job_queue_jobs` | gauge | `queue` | Jobs waiting. |
+| `tckdb_job_queue_oldest_age_seconds` | gauge | `queue` | Age of the oldest waiting job; 0 when none waits. |
+| `tckdb_job_queue_read_success` | gauge | | 0 when the database did not answer; the two queue figures are then absent. |
+| `tckdb_build_info` | gauge (always 1) | `version` | Installed backend version. |
+| `process_*`, `python_*` | | | Memory, CPU, open files and garbage collection, from the client library. |
+
+`pool` is `requests` or `api_key_stamps`. `queue` is `upload` or `machine_review`, with the same definitions as the
+worker blocks of `/status`.
+
+`route` is the route template, such as `/api/v1/scientific/calculations/{calculation_ref_or_id}`, never the path
+that was asked for. Two values are not templates: `unmatched` (no route answered, including slash redirects) and
+`not_routed` (answered before routing: a rate limit, a body cap or a CORS preflight). A method outside the usual
+HTTP set is `OTHER`. `status` is the status code; `500` also covers a response that broke after it had started, and
+`none` means the client left before anything was sent.
+
+Not covered:
+
+- a separate `app.workers.upload_worker` process (its backlog still shows in the queue figures);
+- requests a reverse proxy answers itself, such as its own 413 or 502.
+
+The queue figures are read over a database connection of their own, with a two-second limit, so a scrape still
+answers when the database is down or the request pool is full.
+
 ## Setting it up on a fresh host
 
 **1. Pick a topic name.** ntfy topics are public to anyone who knows the name,
