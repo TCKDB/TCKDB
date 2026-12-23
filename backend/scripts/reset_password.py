@@ -65,17 +65,12 @@ def find_account(session: Session, username: str) -> AppUser:
     return user
 
 
-def reset(session: Session, username: str, password: str, *, revoke_keys: bool = False) -> str:
-    """Set the password and return a line saying what changed."""
-    user = find_account(session, username)
-    ended = set_password(session, user, password)
-    revoked = 0
-    if revoke_keys:
-        for key in session.scalars(select(ApiKey).where(ApiKey.user_id == user.id, ApiKey.revoked_at.is_(None))):
-            revoke_api_key(session, key)
-            revoked += 1
-    line = f"password set for {user.username}; sessions ended: {ended}; API keys revoked: {revoked}"
-    return line if user.is_active else f"{line}; note: this account is disabled, so it still cannot sign in"
+def revoke_api_keys(session: Session, user: AppUser) -> int:
+    """Revoke every live API key of the account and return how many there were."""
+    keys = session.scalars(select(ApiKey).where(ApiKey.user_id == user.id, ApiKey.revoked_at.is_(None))).all()
+    for key in keys:
+        revoke_api_key(session, key)
+    return len(keys)
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -91,8 +86,13 @@ def main(argv: Optional[list[str]] = None) -> int:
             session.rollback()
             password = read_password()
             with session.begin():
-                line = reset(session, args.username, password, revoke_keys=args.revoke_api_keys)
-        print(line)
+                user = find_account(session, args.username)
+                ended = set_password(session, user, password)
+                revoked = revoke_api_keys(session, user) if args.revoke_api_keys else 0
+                disabled = not user.is_active
+        print(f"done: {args.username.strip()} has a new password; sessions ended: {ended}; API keys revoked: {revoked}")
+        if disabled:
+            print("note: this account is disabled, so it still cannot sign in")
     except ResetRefused as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

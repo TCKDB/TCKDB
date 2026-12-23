@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 
 import pytest
@@ -28,32 +29,62 @@ def user(db_session) -> AppUser:
     return row
 
 
-def test_reset_sets_the_password_and_ends_sessions(db_session, user):
+@pytest.fixture
+def run(db_session, monkeypatch, capsys):
+    """Run the command on the test's own session, with the password piped in."""
+
+    class _Shared:
+        def __init__(self, engine) -> None:
+            pass
+
+        def __enter__(self):
+            return db_session
+
+        def __exit__(self, *exc) -> bool:
+            return False
+
+    monkeypatch.setattr(cli, "Session", _Shared)
+    monkeypatch.setattr(db_session, "rollback", lambda: None)
+    monkeypatch.setattr(db_session, "begin", contextlib.nullcontext)
+
+    def _run(*args: str, password: str = NEW) -> tuple[int, str, str]:
+        monkeypatch.setattr(cli.sys, "stdin", io.StringIO(password + "\n"))
+        code = cli.main(list(args))
+        db_session.expire_all()
+        out = capsys.readouterr()
+        assert password not in out.out + out.err
+        return code, out.out, out.err
+
+    return _run
+
+
+def test_reset_sets_the_password_and_ends_sessions(run, db_session, user):
     _, token = create_session(db_session, user)
     _, key = create_api_key(db_session, user)
-    line = cli.reset(db_session, "reset-me", NEW)
-    db_session.expire_all()
+    code, out, _ = run("--username", "reset-me")
+    assert code == 0
     assert verify_password(NEW, user.password_hash)
     assert resolve_session(db_session, token) is None
     assert authenticate_api_key(db_session, key, on_authenticated=None) is not None
-    assert "sessions ended: 1; API keys revoked: 0" in line
-    assert NEW not in line
+    assert "sessions ended: 1; API keys revoked: 0" in out
 
 
-def test_reset_can_revoke_api_keys(db_session, user):
+def test_reset_can_revoke_api_keys(run, db_session, user):
     _, key = create_api_key(db_session, user)
-    assert "API keys revoked: 1" in cli.reset(db_session, "reset-me", NEW, revoke_keys=True)
+    assert "API keys revoked: 1" in run("--username", "reset-me", "--revoke-api-keys")[1]
     assert authenticate_api_key(db_session, key, on_authenticated=None) is None
 
 
-def test_reset_says_when_the_account_is_disabled(db_session, user):
+def test_reset_says_when_the_account_is_disabled(run, db_session, user):
     user.is_active = False
-    assert "disabled" in cli.reset(db_session, "reset-me", NEW)
+    db_session.flush()
+    assert "disabled" in run("--username", "reset-me")[1]
 
 
-def test_an_unknown_username_is_refused(db_session):
-    with pytest.raises(cli.ResetRefused, match="nobody"):
-        cli.reset(db_session, "nobody", NEW)
+def test_an_unknown_username_exits_2(run):
+    code, _, err = run("--username", "nobody")
+    assert code == 2
+    assert "nobody" in err
 
 
 @pytest.mark.parametrize("typed", ["", "short\n", "x" * 1025])
