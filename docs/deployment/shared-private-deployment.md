@@ -184,10 +184,8 @@ export TCKDB_API_KEY="tck_..."
 ```
 
 Cluster jobs are clients too; see [Clients on HPC](client-access-from-hpc.md).
-Starter env files:
-[`lab-server.env.example`](../../examples/deployment/lab-server.env.example)
-(server) and [`hpc-client.env.example`](../../examples/deployment/hpc-client.env.example)
-(jobs).
+Their starter env file is
+[`hpc-client.env.example`](../../examples/deployment/hpc-client.env.example).
 
 ## Lab server and public instance
 
