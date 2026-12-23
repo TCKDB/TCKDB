@@ -65,6 +65,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'account_request_unavailable': _R05,
     'account_requests_closed': _R04,
     'account_role_not_invitable': _R04,
+    'current_password_incorrect': _R04,
     'invite_already_used': _R04,
     'invite_expired': _R04,
     'invite_invalid': _R04,
