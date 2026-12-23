@@ -25,6 +25,9 @@
 #                     profiles enable (the full model prints every secret)
 #   upgrade [ARGS]    run deploy/scripts/tckdb_selfhost_upgrade.sh with ARGS
 #   backup            run backend/scripts/ops/tckdb_backup.sh with the env file set
+#   reset-password USER [--revoke-api-keys]
+#                     ask for a new password for an account and end its sessions;
+#                     the stack must be up
 #   compose ARGS      any other docker compose command, with the flags added
 #   status            ps, then GET /api/v1/status on the stack's bind address and port
 #
@@ -52,6 +55,7 @@
 #   ./tckdb logs tckdb-api -f
 #   TCKDB_BACKUP_DEST=/srv/tckdb/backups ./tckdb backup
 #   TCKDB_BACKUP_DEST=/srv/tckdb/backups ./tckdb upgrade --release 0.5.0
+#   ./tckdb reset-password alice
 #   ./tckdb down
 #
 # EXIT CODES
@@ -63,7 +67,7 @@ set -euo pipefail
 
 usage() { sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; }
 die() { echo "error: $*" >&2; exit 1; }
-COMMAND_LIST="env up down restart ps logs pull config upgrade backup compose status"
+COMMAND_LIST="env up down restart ps logs pull config upgrade backup reset-password compose status"
 usage_error() {
     echo "error: $*" >&2
     echo "commands: $COMMAND_LIST" >&2
@@ -84,6 +88,7 @@ command_help() {
         config) echo "tckdb config [ARGS]: docker compose config. With no ARGS it runs config --services, which lists the services and shows no secret; with ARGS the full model can print every password in the env files." ;;
         compose) echo "tckdb compose ARGS: docker compose ARGS with the env files and profiles added, such as: tckdb compose exec -T db true" ;;
         status) echo "tckdb status: docker compose ps, then GET /api/v1/status on TCKDB_WEB_BIND:TCKDB_WEB_PORT (TCKDB_STATUS_URL overrides). Exits 1 if either fails." ;;
+        reset-password) echo "tckdb reset-password USER [--revoke-api-keys]: ask for a new password for USER, set it and end the account's sessions. Its API keys keep working unless --revoke-api-keys is given. The stack must be up." ;;
         upgrade)
             echo "tckdb upgrade [ARGS]: run deploy/scripts/tckdb_selfhost_upgrade.sh with ARGS, the env files and any global --profile flags."
             echo "A release bundle does not carry that script; its README has the Upgrade steps."
@@ -111,7 +116,7 @@ done
 COMMAND="$1"; shift
 
 case "$COMMAND" in
-    env|up|down|restart|ps|logs|pull|config|upgrade|backup|compose|status) ;;
+    env|up|down|restart|ps|logs|pull|config|upgrade|backup|reset-password|compose|status) ;;
     *) usage_error "unknown command '$COMMAND'" ;;
 esac
 
@@ -124,6 +129,10 @@ case "$COMMAND" in
     *)
         case "${1:-}" in -h|--help) command_help "$COMMAND"; exit 0 ;; esac ;;
 esac
+
+if [[ "$COMMAND" == reset-password ]]; then
+    [[ $# -gt 0 && -n "$1" && "$1" != -* ]] || usage_error "reset-password needs a username"
+fi
 
 # ---------------------------------------------------------------------------
 # Scripts that take the arguments unchanged
@@ -199,6 +208,12 @@ case "$COMMAND" in
     up) exec "${COMPOSE[@]}" up -d --wait "$@" ;;
     restart|ps|logs|pull) exec "${COMPOSE[@]}" "$COMMAND" "$@" ;;
     compose) exec "${COMPOSE[@]}" "$@" ;;
+    reset-password)
+        username="$1"; shift
+        TTY_ARGS=()
+        [[ -t 0 ]] || TTY_ARGS=(-T)
+        exec "${COMPOSE[@]}" exec ${TTY_ARGS[@]+"${TTY_ARGS[@]}"} tckdb-api \
+            /opt/conda/bin/python scripts/reset_password.py --username "$username" "$@" ;;
     config)
         [[ $# -gt 0 ]] || set -- --services
         exec "${COMPOSE[@]}" config "$@" ;;

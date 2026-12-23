@@ -1032,6 +1032,7 @@ _NOT_APPLICABLE: tuple[tuple[str, str, str], ...] = tuple(
         ("DELETE", "/api/v1/auth/api-keys/{key_id}"),
         ("POST", "/api/v1/auth/login"),
         ("POST", "/api/v1/auth/logout"),
+        ("POST", "/api/v1/auth/password"),
         ("POST", "/api/v1/auth/register"),
     )
 ) + tuple(

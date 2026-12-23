@@ -8,7 +8,7 @@ window. The window size and budget are bucket-specific.
 The middleware classifies each request into a route-class-aware
 bucket and chooses an identity:
 
-- ``/api/v1/auth/login``, ``/api/v1/auth/api-keys`` and the two invite
+- ``/api/v1/auth/login``, ``/api/v1/auth/password``, ``/api/v1/auth/api-keys`` and the two invite
   routes (``/api/v1/auth/invites/inspect`` and ``.../redeem``) → ``login``
   bucket (per-minute, IP-keyed). Tight: credential-stuffing target.
 - ``/api/v1/auth/register`` → ``register`` bucket (per-hour, IP-keyed).
@@ -236,6 +236,7 @@ def _credential_fingerprint(request: Request) -> str | None:
 
 _AUTH_LOGIN_PATHS = frozenset({
     "/api/v1/auth/login",
+    "/api/v1/auth/password",
     "/api/v1/auth/api-keys",
     "/api/v1/auth/invites/inspect",
     "/api/v1/auth/invites/redeem",

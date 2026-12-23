@@ -64,8 +64,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 49 | `backend/app/services/public_refs.py` |
 | Trust check names | 176 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 496 | `backend/app/api/code_catalogue.py` |
-| **total** | **843** | |
+| Refusal codes a caller can receive | 497 | `backend/app/api/code_catalogue.py` |
+| **total** | **844** | |
 
 ## How a record is named
 
@@ -735,11 +735,12 @@ There is deliberately no definition column: the refusal already sent you a sente
 | --- | --- |
 | `invalid_idempotency_key` | a thing |
 
-### HTTP 403 (10 codes)
+### HTTP 403 (11 codes)
 
 | Code | Names |
 | --- | --- |
 | `account_requests_closed` | a thing |
+| `current_password_incorrect` | a thing |
 | `machine_review_curator_requests_disabled` | a thing |
 | `machine_review_job_not_owned` | a thing |
 | `machine_review_not_allowed_for_user` | a thing |

@@ -462,6 +462,23 @@ def test_backup_runs_the_backup_script_with_the_env_file(rig: Rig):
     assert rig.calls() == [f"SCRIPT tckdb_backup.sh --dest x | env={rig.env_file} admin=unset"]
 
 
+def test_reset_password_runs_the_script_in_the_api_container(rig: Rig):
+    result = rig.run("reset-password", "alice", "--revoke-api-keys")
+    assert result.returncode == 0, result.stderr
+    assert rig.docker_calls() == [
+        f"{rig.prefix('selfhost', 'caddy')} exec -T tckdb-api /opt/conda/bin/python "
+        "scripts/reset_password.py --username alice --revoke-api-keys"
+    ]
+
+
+@pytest.mark.parametrize("args", [[], [""], ["--revoke-api-keys"]])
+def test_reset_password_without_a_username_runs_nothing(rig: Rig, args: list[str]):
+    result = rig.run("reset-password", *args)
+    assert result.returncode == 2
+    assert "needs a username" in result.stderr
+    assert rig.calls() == []
+
+
 def test_a_script_failure_is_the_front_doors_exit_code(rig: Rig):
     _write(rig.root / BACKUP_REL, "#!/bin/bash\nexit 7\n", 0o755)
     assert rig.run("backup").returncode == 7
@@ -542,7 +559,7 @@ def test_status_exits_1_on_a_non_200_answer(rig: Rig, fake_host):
 # Usage
 # ---------------------------------------------------------------------------
 
-COMMANDS = ["env", "up", "down", "restart", "ps", "logs", "pull", "config", "upgrade", "backup", "compose", "status"]
+COMMANDS = ["env", "up", "down", "restart", "ps", "logs", "pull", "config", "upgrade", "backup", "reset-password", "compose", "status"]
 
 
 def test_unknown_command_exits_2_and_lists_the_commands(rig: Rig):
@@ -584,7 +601,9 @@ def test_help_prints_usage_and_runs_nothing(rig: Rig, args: list[str]):
     assert rig.calls() == []
 
 
-@pytest.mark.parametrize("command", ["up", "down", "restart", "ps", "logs", "pull", "config", "compose", "status"])
+@pytest.mark.parametrize(
+    "command", ["up", "down", "restart", "ps", "logs", "pull", "config", "reset-password", "compose", "status"]
+)
 @pytest.mark.parametrize("flag", ["--help", "-h"])
 def test_command_help_prints_that_commands_help_and_runs_nothing(rig: Rig, command: str, flag: str):
     rig.env_file.unlink()
@@ -640,6 +659,7 @@ def test_the_header_names_every_variable_the_script_reads():
         ["compose", "ps"],
         ["upgrade"],
         ["backup"],
+        ["reset-password", "alice"],
         ["env"],
         ["status"],
         ["--help"],

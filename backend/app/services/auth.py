@@ -386,6 +386,34 @@ def revoke_session(session: Session, raw_token: str) -> bool:
     return True
 
 
+def lock_account(session: Session, user_id: int) -> Optional[AppUser]:
+    """Lock an account row and return it as it is now, or ``None`` if it is gone.
+
+    Whatever changes a password or issues a session or key takes this lock before deciding, so that none of them
+    acts on a password or session another has just ended. ``FOR NO KEY UPDATE``, so uploads that reference the
+    account do not hold it up.
+    """
+    return session.get(AppUser, user_id, with_for_update={"key_share": True}, populate_existing=True)
+
+
+def set_password(session: Session, user: AppUser, plain: str) -> None:
+    """Replace *user*'s password. Call :func:`end_sessions` with it; API keys are separate and stay valid."""
+    hashed = hash_password(plain)  # slow, so before the lock
+    lock_account(session, user.id)
+    user.password_hash = hashed
+    session.flush()
+
+
+def end_sessions(session: Session, user: AppUser) -> int:
+    """Revoke every live session of *user* and return how many there were."""
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    return session.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None), UserSession.expires_at > now)
+        .values(revoked_at=now)
+    ).rowcount
+
+
 # ---------------------------------------------------------------------------
 # API keys
 # ---------------------------------------------------------------------------
