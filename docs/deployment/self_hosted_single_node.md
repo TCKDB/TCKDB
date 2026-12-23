@@ -89,7 +89,7 @@ and `docker compose --env-file .env.selfhosted --env-file .env.db-admin
 
 ## The settings that matter
 
-`tckdb_make_env.sh` writes safe values for all of these.
+`tckdb_make_env.sh` writes a safe value for each of these whose default is not already safe.
 `DEPLOYMENT_MODE=hosted_public` makes the API refuse to start while one of
 the enforced settings is unsafe; the
 [Production checklist](production_checklist.md#required-settings) marks which.
@@ -110,8 +110,7 @@ the enforced settings is unsafe; the
 | `TRUSTED_PROXY_HEADER` | `CF-Connecting-IP` | See below. |
 | `DB_STATEMENT_TIMEOUT_MS` | `30000` or lower | Caps any one query. |
 
-The rate-limit budgets live in [`.env.selfhosted.example`](../../.env.selfhosted.example)
-and the [Production checklist](production_checklist.md#recommended-settings).
+The rate-limit budgets are in [All settings](settings.md#rate-limits).
 
 ### Optional: a reference enthalpy table for the machine reviewer
 

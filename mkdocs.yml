@@ -79,6 +79,7 @@ nav:
       - Lab server: deployment/shared-private-deployment.md
       - Clients on HPC: deployment/client-access-from-hpc.md
       - Production checklist: deployment/production_checklist.md
+      - All settings: deployment/settings.md
       - Troubleshooting: deployment/troubleshooting.md
       - Run from source: deployment/local-v0.md
       - Without Docker: deployment/native-advanced.md

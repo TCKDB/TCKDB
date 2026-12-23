@@ -28,7 +28,7 @@ From the repository root:
 
 ```bash
 cp .env.example .env
-cp backend/.env.local.example backend/.env
+cp backend/.env.example backend/.env
 mamba env create -n tckdb_env -f backend/environment.yml
 conda run -n tckdb_env pip install -e schemas/python/tckdb-schemas
 conda run -n tckdb_env pip install -e "./backend[dev]"
@@ -37,8 +37,8 @@ conda run -n tckdb_env pip install -e "./backend[dev]"
 `.env` holds the values `docker-compose.yml` needs. `backend/.env` holds the
 backend's settings. Alembic and the API read it on their own; a variable set
 in the shell wins over the file.
-`backend/.env.local.example` turns on open registration and runs the upload
-worker inside the API.
+It runs the upload worker inside the API. Every other setting keeps its default,
+listed in [All settings](settings.md); open registration is on by default.
 
 ## 2. Start Postgres and SeaweedFS
 
@@ -84,7 +84,7 @@ make api
 
 `make api` runs `uvicorn main:app --host 127.0.0.1 --port 8010` from
 `backend/` in the foreground. With `TCKDB_INLINE_WORKER=true` (set by
-`backend/.env.local.example`), the upload worker runs inside the API. To run
+`backend/.env.example`), the upload worker runs inside the API. To run
 it on its own, set `TCKDB_INLINE_WORKER=false` and start it in a second
 terminal, from `backend/`:
 

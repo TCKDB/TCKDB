@@ -7,17 +7,34 @@ the environment wins over the same key in the file.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BeforeValidator, Field
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DeploymentMode = Literal["local", "shared_private", "hosted_public"]
 AIReviewAssistantMode = Literal["off", "cloud", "local", "test"]
 
 #: ``backend/.env``, resolved from this file so the working directory does not matter.
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
+
+def _split_list(value: Any) -> Any:
+    """Read ``a,b`` or a JSON list from an environment value; anything else is left to pydantic."""
+    if not isinstance(value, str):
+        return value
+    if value.lstrip().startswith("["):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise ValueError("not a valid JSON list; a comma-separated list also works") from exc
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
+#: A list setting written ``a,b`` or ``["a", "b"]``.
+ListSetting = Annotated[list[str], NoDecode, BeforeValidator(_split_list)]
 
 
 class Settings(BaseSettings):
@@ -336,10 +353,10 @@ class Settings(BaseSettings):
     # which is the correct hosted default. Production deployments set
     # ``CORS_ALLOW_ORIGINS="https://app.tckdb.org"`` (one or more
     # comma-separated origins).
-    cors_allow_origins: list[str] = []
+    cors_allow_origins: ListSetting = []
     cors_allow_credentials: bool = False
-    cors_allow_methods: list[str] = ["GET", "POST", "OPTIONS"]
-    cors_allow_headers: list[str] = [
+    cors_allow_methods: ListSetting = ["GET", "POST", "OPTIONS"]
+    cors_allow_headers: ListSetting = [
         "Authorization",
         "Content-Type",
         "X-API-Key",

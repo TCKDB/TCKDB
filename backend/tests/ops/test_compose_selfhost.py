@@ -254,7 +254,7 @@ def test_make_env_fills_every_secret(tmp_path: Path) -> None:
     # Operator credentials stay out of the API's file.
     assert not {"DB_ADMIN_PASSWORD", "DB_OWNER_PASSWORD", "TCKDB_BOOTSTRAP_PASSWORD"} & _values(runtime).keys()
     # Loopback URL: Secure cookies work, nothing is relaxed.
-    assert env["SESSION_COOKIE_SECURE"] == "true"
+    assert "SESSION_COOKIE_SECURE" not in env  # true by default
     assert "SESSION_COOKIE_ALLOW_PLAIN_HTTP" not in env
 
 
@@ -349,15 +349,15 @@ def test_make_env_takes_the_admin_password_from_the_environment(tmp_path: Path) 
     ("mode", "url", "secure", "allow"),
     [
         ("shared_private", "http://tckdb.lab.internal:8011", "false", "true"),
-        ("shared_private", "https://tckdb.lab.internal", "true", None),
-        ("hosted_public", "http://tckdb.example.org", "true", None),
+        ("shared_private", "https://tckdb.lab.internal", None, None),
+        ("hosted_public", "http://tckdb.example.org", None, None),
     ],
 )
 def test_make_env_relaxes_secure_cookies_only_for_a_plain_http_lab(tmp_path, mode, url, secure, allow) -> None:
     result = _make_env(tmp_path, "--mode", mode, "--public-url", url, "--proxy-header", "X-Real-IP")
     assert result.returncode == 0, result.stderr
     env = _values(tmp_path / ".env.selfhosted")
-    assert env["SESSION_COOKIE_SECURE"] == secure
+    assert env.get("SESSION_COOKIE_SECURE") == secure  # unset is true
     assert env.get("SESSION_COOKIE_ALLOW_PLAIN_HTTP") == allow
     assert env["TRUSTED_PROXY_HEADER"] == "X-Real-IP"
     assert env["TCKDB_PUBLIC_BASE_URL"] == f"{url}/api/v1"

@@ -66,8 +66,11 @@ conda run -n tckdb_env pip install -e ./backend
 Install nothing else into `tckdb_env` by hand; `environment.yml` is the
 source of truth.
 
-Set the settings in the environment or an env file. Start from
-[`examples/deployment/lab-server.env.example`](../../examples/deployment/lab-server.env.example):
+Write the settings with `./tckdb env --access local`, which makes
+`.env.selfhosted` with generated secrets for the API and worker, and
+`.env.db-admin` for migrations. Then set `DB_PASSWORD` and the `S3_*` values
+to those of your own database and object store. The ones that matter here, and
+[every other setting](settings.md):
 
 ```bash
 export DB_HOST=127.0.0.1 DB_PORT=5432 DB_NAME=tckdb_dev DB_USER=tckdb DB_PASSWORD='...'

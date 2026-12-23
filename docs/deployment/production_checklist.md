@@ -4,10 +4,11 @@ The settings and checks that must hold before a TCKDB instance is reachable
 from anywhere but its own machine: a lab server, a public instance, or
 anything in between. A laptop that only you use may relax them.
 
-[`.env.selfhosted.example`](../../.env.selfhosted.example) already holds a safe
-value for every row, and `backend/scripts/ops/tckdb_make_env.sh` fills in the
-secrets. Start from those, not from [`.env.example`](../../.env.example),
-which is for development.
+`./tckdb env` writes `.env.selfhosted` with every secret generated and a safe
+value for each row whose default is meant for development. A row the file does
+not mention already has a safe default. Don't start from
+[`.env.example`](../../.env.example), which is for development.
+[All settings](settings.md) lists every setting and its default.
 
 ---
 
@@ -315,7 +316,7 @@ fetch from `backend/` (no `PYTHONPATH` needed).
 
 ## See also
 
-- [`.env.selfhosted.example`](../../.env.selfhosted.example): a safe value for every row above.
+- [All settings](settings.md): every setting and its default.
 - [Self-host TCKDB](README.md)
 - [Lab server](shared-private-deployment.md)
 - [Public server](self_hosted_single_node.md)
