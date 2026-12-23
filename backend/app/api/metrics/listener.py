@@ -7,10 +7,10 @@ import socket
 import threading
 from collections.abc import Callable, Iterable
 from typing import Any
-from wsgiref.simple_server import make_server
+from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 from prometheus_client import CollectorRegistry, make_wsgi_app
-from prometheus_client.exposition import ThreadingWSGIServer, _SilentHandler
+from prometheus_client.exposition import ThreadingWSGIServer
 
 logger = logging.getLogger(__name__)
 
@@ -28,8 +28,11 @@ class _Server(ThreadingWSGIServer):
         logger.debug("metrics: connection ended early", exc_info=True)
 
 
-class _Handler(_SilentHandler):
+class _Handler(WSGIRequestHandler):
     timeout = CLIENT_TIMEOUT_SECONDS
+
+    def log_message(self, format: str, *args: Any) -> None:
+        """Write no line per scrape."""
 
 
 def _only_metrics(registry: CollectorRegistry) -> Callable[..., Iterable[bytes]]:
