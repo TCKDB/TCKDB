@@ -27,7 +27,6 @@ import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
-from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from botocore.config import Config as BotoConfig
@@ -46,6 +45,10 @@ from app.services import (
     artifact_storage_capacity,
     artifact_storage_headroom,
     artifact_storage_seaweedfs,
+)
+from app.services.job_queue_figures import (
+    machine_review_queue_figures,
+    upload_job_queue_figures,
 )
 
 router = APIRouter(route_class=ServerFaultRoute)
@@ -92,21 +95,9 @@ def _worker_status() -> dict:
 
     session = SessionLocal()
     try:
-        row = session.execute(
-            text(
-                "SELECT count(*) AS queued,"
-                "       min(created_at) AS oldest"
-                "  FROM upload_job WHERE status = 'queued'"
-            )
-        ).one()
-        queued = int(row.queued or 0)
-        oldest_age = None
-        if row.oldest is not None:
-            oldest = row.oldest
-            if oldest.tzinfo is None:
-                oldest = oldest.replace(tzinfo=timezone.utc)
-            oldest_age = (datetime.now(timezone.utc) - oldest).total_seconds()
-        status["queued"] = queued
+        figures = upload_job_queue_figures(session)
+        oldest_age = figures.oldest_age_seconds
+        status["queued"] = figures.queued
         status["oldest_queued_age_seconds"] = (
             None if oldest_age is None else round(oldest_age, 1)
         )
@@ -167,19 +158,9 @@ def _machine_review_worker_status() -> dict:
 
     session = SessionLocal()
     try:
-        row = session.execute(
-            text(
-                "SELECT count(*) AS queued, min(created_at) AS oldest"
-                "  FROM machine_review_job WHERE status = 'queued' AND executor = 'in_process'"
-            )
-        ).one()
-        oldest_age = None
-        if row.oldest is not None:
-            oldest = row.oldest
-            if oldest.tzinfo is None:
-                oldest = oldest.replace(tzinfo=timezone.utc)
-            oldest_age = (datetime.now(timezone.utc) - oldest).total_seconds()
-        status["queued"] = int(row.queued or 0)
+        figures = machine_review_queue_figures(session)
+        oldest_age = figures.oldest_age_seconds
+        status["queued"] = figures.queued
         status["oldest_queued_age_seconds"] = None if oldest_age is None else round(oldest_age, 1)
         status["queue_stalled"] = bool(oldest_age is not None and oldest_age > _QUEUE_LAG_ALERT_SECONDS)
     except SQLAlchemyError as exc:
