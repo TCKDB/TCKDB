@@ -50,6 +50,22 @@ the account and returns a one-time invite link token for the person to set
 their own password. `backend/scripts/purge_account_requests.py` clears the
 personal fields of old decided requests and can run from cron.
 
+### Change or reset a password
+
+A signed-in person changes their own password on the Account page, giving the
+current one. For a lost password, on the server:
+
+```bash
+./tckdb reset-password bob
+```
+
+It asks for the new password twice. From source, run
+`python scripts/reset_password.py --username bob` from `backend/`.
+
+Both end every other session of the account. API keys keep working; add
+`--revoke-api-keys` to the reset to revoke them too. Changing
+`TCKDB_BOOTSTRAP_PASSWORD` does not change an existing account's password.
+
 ## 2. Log in and mint an API key
 
 Use [`tckdb_auth.sh`](../../backend/scripts/tckdb_auth.sh) with any instance:

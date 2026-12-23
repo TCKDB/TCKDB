@@ -171,6 +171,7 @@ class RejectionCode(str, Enum):
     CONFORMER_KEY_UNDECLARED = "conformer_key_undeclared"
     CURATION_POLICY_VERSION_CONFLICT = "curation_policy_version_conflict"
     CURATOR_TASK_NOT_FOUND = "curator_task_not_found"
+    CURRENT_PASSWORD_INCORRECT = "current_password_incorrect"
     CURSOR_OFFSET_CONFLICT = "cursor_offset_conflict"
     CURSOR_QUERY_MISMATCH = "cursor_query_mismatch"
     DOI_ALREADY_RECORDED = "doi_already_recorded"
@@ -1134,6 +1135,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.CONFORMER_KEY_UNDECLARED: frozenset({422}),
     RejectionCode.CURATION_POLICY_VERSION_CONFLICT: frozenset({409}),
     RejectionCode.CURATOR_TASK_NOT_FOUND: frozenset({404}),
+    RejectionCode.CURRENT_PASSWORD_INCORRECT: frozenset({403}),
     RejectionCode.CURSOR_OFFSET_CONFLICT: frozenset({422}),
     RejectionCode.CURSOR_QUERY_MISMATCH: frozenset({422}),
     RejectionCode.DOI_ALREADY_RECORDED: frozenset({409}),

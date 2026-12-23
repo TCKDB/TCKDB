@@ -41,6 +41,7 @@ from app.services.auth import (
     revoke_api_key,
     revoke_session,
     session_ttl_for_role,
+    set_password,
     verify_password,
 )
 from app.services.contributor_groups import live_groups_for_user
@@ -100,6 +101,11 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1)
     password: str = Field(min_length=1)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=8, max_length=1024)
 
 
 class MeResponse(BaseModel):
@@ -395,6 +401,32 @@ def logout(
     cleared = Response(status_code=204)
     _clear_session_cookie(cleared)
     return cleared
+
+
+@router.post("/password", response_model=MeResponse)
+def change_password(
+    body: PasswordChangeRequest,
+    response: Response,
+    current_user: AppUser = Depends(require_session_user),
+    session: Session = Depends(get_write_db, scope="function"),
+) -> MeResponse:
+    """Change the signed-in user's password, given the current one (session only, no API keys).
+
+    Every session of the account ends and the caller gets a new one. API keys keep working. A wrong current
+    password is 403, not 401: the session itself is still good.
+    """
+    response.headers.update(_NO_STORE)
+    # Locked before the check, so of two changes made at once the second is judged against the first one's password.
+    user = session.get_one(AppUser, current_user.id, with_for_update=True, populate_existing=True)
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(
+            status_code=403, detail="current_password_incorrect: The current password is not correct."
+        )
+    set_password(session, user, body.new_password)
+    ttl = session_ttl_for_role(user.role)
+    _, token = create_session(session, user, ttl=ttl)
+    _set_session_cookie(response, token, ttl)
+    return _me_response(user)
 
 
 @router.get("/me", response_model=MeResponse)

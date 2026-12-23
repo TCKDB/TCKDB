@@ -13,8 +13,8 @@ Every operation in the backend's OpenAPI document (`backend/tests/api/golden/ope
 |---|---|
 | typed | 139 |
 | raw_only | 111 |
-| not_applicable | 84 |
-| **total** | **334** |
+| not_applicable | 85 |
+| **total** | **335** |
 
 ## Typed coverage
 
@@ -473,4 +473,5 @@ Admin, auth, and curator-internal surface that a producer/consumer client is not
 | `POST /api/v1/auth/invites/redeem` | yes | — | — | — | — |
 | `POST /api/v1/auth/login` | yes | — | — | — | — |
 | `POST /api/v1/auth/logout` | yes | — | — | — | — |
+| `POST /api/v1/auth/password` | yes | — | — | — | — |
 | `POST /api/v1/auth/register` | yes | — | — | — | — |

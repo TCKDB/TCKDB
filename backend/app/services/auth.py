@@ -386,6 +386,23 @@ def revoke_session(session: Session, raw_token: str) -> bool:
     return True
 
 
+def set_password(session: Session, user: AppUser, plain: str) -> int:
+    """Replace *user*'s password and end every live session; return how many sessions were ended.
+
+    API keys are separate credentials and stay valid. The account row is locked first, so two changes queue.
+    """
+    session.execute(select(AppUser.id).where(AppUser.id == user.id).with_for_update())
+    user.password_hash = hash_password(plain)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    ended = session.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None), UserSession.expires_at > now)
+        .values(revoked_at=now)
+    ).rowcount
+    session.flush()
+    return ended
+
+
 # ---------------------------------------------------------------------------
 # API keys
 # ---------------------------------------------------------------------------

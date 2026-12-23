@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.305.0
+
+`rejection_codes` adds `current_password_incorrect`, answered by the new session-only route `POST /api/v1/auth/password`. No client method was added. Depends on `tckdb-schemas>=0.233,<0.234`, unchanged. No migration and no new environment variable.
+
 ## 0.304.0
 
 Depends on `tckdb-schemas>=0.233,<0.234`, which adds `judge_output_log_ending` and the warning codes `output_log_cut_off` and `output_log_ends_in_failure`. No client code changed. No new environment variable.

@@ -3,6 +3,7 @@ import type { FormEvent } from "react"
 import { Link, Navigate } from "react-router-dom"
 import "../auth.css"
 import { AuthApiError, createApiKey, listApiKeys, revokeApiKey } from "../api/authApi"
+import { ChangePasswordForm } from "../components/ChangePasswordForm"
 import { CopyButton } from "../components/RefsDisclosure"
 import "../refs-disclosure.css"
 import { useAuth } from "../hooks/useAuth"
@@ -226,6 +227,13 @@ export default function AccountPage() {
                     </TableScroll>
                 )
             )}
+
+            <h2>Password</h2>
+            <p className="account-page-intro">
+                Changing it signs out every other browser. Your API keys keep working; revoke them above if you
+                think someone else has them.
+            </p>
+            <ChangePasswordForm username={user.username} />
         </section>
     )
 }
