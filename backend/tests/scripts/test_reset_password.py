@@ -5,7 +5,6 @@ from __future__ import annotations
 import io
 
 import pytest
-from scripts import reset_password as cli
 
 from app.db.models.app_user import AppUser
 from app.services.auth import (
@@ -16,6 +15,7 @@ from app.services.auth import (
     resolve_session,
     verify_password,
 )
+from scripts import reset_password as cli
 
 NEW = "a-new-password"
 
