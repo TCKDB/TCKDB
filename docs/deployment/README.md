@@ -579,6 +579,7 @@ together with a fresh volume.
 ## Next
 
 - [Which setup do I need?](deployment_modes.md)
+- [All settings](settings.md), for anything `.env.selfhosted` does not mention
 - [Production checklist](production_checklist.md) before anyone else can
   reach it.
 - [Troubleshooting](troubleshooting.md)

@@ -169,7 +169,6 @@ venv.bak/
 backend/.env.test.local
 docker-compose.dev.local.yml
 !.env.example
-!.env.local.example
 !.env.selfhosted.example
 !.env.db-admin.example
 
