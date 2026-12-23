@@ -34,7 +34,7 @@ if str(REPO_ROOT) not in sys.path:
 from app.api.config import settings  # noqa: E402
 from app.db.models.api_key import ApiKey  # noqa: E402
 from app.db.models.app_user import AppUser  # noqa: E402
-from app.services.auth import revoke_api_key, set_password  # noqa: E402
+from app.services.auth import end_sessions, revoke_api_key, set_password  # noqa: E402
 
 #: The bounds ``POST /auth/password`` puts on a new password.
 MIN_LENGTH = 8
@@ -65,7 +65,7 @@ def find_account(session: Session, username: str) -> AppUser:
     return user
 
 
-def revoke_api_keys(session: Session, user: AppUser) -> int:
+def revoke_keys(session: Session, user: AppUser) -> int:
     """Revoke every live API key of the account and return how many there were."""
     keys = session.scalars(select(ApiKey).where(ApiKey.user_id == user.id, ApiKey.revoked_at.is_(None))).all()
     for key in keys:
@@ -79,7 +79,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--revoke-api-keys", action="store_true", help="Also revoke every API key of the account.")
     args = parser.parse_args(argv)
 
-    engine = create_engine(settings.database_url)
+    engine = create_engine(settings.database_url, hide_parameters=True)
     try:
         with Session(engine) as session:
             find_account(session, args.username)  # refuse a wrong username before asking for a password
@@ -87,8 +87,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             password = read_password()
             with session.begin():
                 user = find_account(session, args.username)
-                ended = set_password(session, user, password)
-                revoked = revoke_api_keys(session, user) if args.revoke_api_keys else 0
+                set_password(session, user, password)
+                ended = end_sessions(session, user)
+                revoked = revoke_keys(session, user) if args.revoke_api_keys else 0
                 disabled = not user.is_active
         print(f"done: {args.username.strip()} has a new password; sessions ended: {ended}; API keys revoked: {revoked}")
         if disabled:

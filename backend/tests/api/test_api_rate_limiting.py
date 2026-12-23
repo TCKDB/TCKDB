@@ -510,8 +510,8 @@ def test_the_account_request_bucket_is_separate_from_register(rate_limited_clien
     assert rate_limited_client.post("/api/v1/auth/register", json={}).status_code != 429
 
 
-@pytest.mark.parametrize("path", ["/api/v1/auth/invites/inspect", "/api/v1/auth/invites/redeem"])
-def test_invite_paths_are_in_the_login_bucket(path):
+@pytest.mark.parametrize("path", ["/api/v1/auth/invites/inspect", "/api/v1/auth/invites/redeem", "/api/v1/auth/password"])
+def test_password_and_invite_paths_are_in_the_login_bucket(path):
     assert _bucket("POST", path) == "login"
 
 

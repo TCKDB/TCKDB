@@ -35,9 +35,12 @@ from app.services.auth import (
     check_invite,
     create_api_key,
     create_session,
+    end_sessions,
     hash_password,
+    lock_account,
     password_needs_rehash,
     redeem_invite,
+    resolve_session,
     revoke_api_key,
     revoke_session,
     session_ttl_for_role,
@@ -366,6 +369,11 @@ def login(
     password_ok = verify_password(request.password, stored)
     if user is None or not password_ok:
         raise HTTPException(status_code=401, detail="Invalid username or password.")
+    # The password may have been changed while it was being checked. If the hash moved, check once more: another
+    # login may only have upgraded it.
+    user = lock_account(session, user.id)
+    if user is None or (user.password_hash != stored and not verify_password(request.password, user.password_hash)):
+        raise HTTPException(status_code=401, detail="Invalid username or password.")
     # Reached only by a caller who proved they hold this account's
     # password, so telling them the account is disabled reveals nothing
     # they could not already establish. Not an enumeration vector.
@@ -417,12 +425,15 @@ def change_password(
     """
     response.headers.update(_NO_STORE)
     # Locked before the check, so of two changes made at once the second is judged against the first one's password.
-    user = session.get_one(AppUser, current_user.id, with_for_update=True, populate_existing=True)
+    user = lock_account(session, current_user.id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
     if not verify_password(body.current_password, user.password_hash):
         raise HTTPException(
             status_code=403, detail="current_password_incorrect: The current password is not correct."
         )
     set_password(session, user, body.new_password)
+    end_sessions(session, user)
     ttl = session_ttl_for_role(user.role)
     _, token = create_session(session, user, ttl=ttl)
     _set_session_cookie(response, token, ttl)
@@ -481,8 +492,13 @@ def my_groups(
 def create_key(
     request: ApiKeyCreateRequest,
     current_user: AppUser = Depends(require_session_user),
+    tckdb_session: Optional[str] = Cookie(None, alias=SESSION_COOKIE_NAME),
     session: Session = Depends(get_write_db, scope="function"),
 ) -> ApiKeyCreateResponse:
+    # Checked again under the lock: a password reset may have ended this session since.
+    lock_account(session, current_user.id)
+    if resolve_session(session, tckdb_session or "") is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
     row, plain_key = create_api_key(session, current_user, label=request.label)
     return ApiKeyCreateResponse(
         id=row.id,
