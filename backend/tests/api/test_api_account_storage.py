@@ -11,8 +11,8 @@ from sqlalchemy import select
 from app.api.app import create_app
 from app.api.deps import get_db, get_write_db
 from app.db.models.app_user import AppUser
-from app.db.models.common import ArtifactKind, ArtifactStorageEncoding
 from app.db.models.calculation import CalculationArtifact
+from app.db.models.common import ArtifactKind, ArtifactStorageEncoding
 from tests.api.scientific.test_api_scientific_artifacts import _make_species_owned_calc
 
 PASSWORD = "password-123"
