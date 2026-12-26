@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { AuthProvider } from "../components/AuthProvider"
@@ -20,6 +20,7 @@ function signedInHandlers(keys: unknown[] = []) {
     return [
         http.get("/api/v1/auth/me", () => HttpResponse.json(meResponse)),
         http.get("/api/v1/auth/api-keys", () => HttpResponse.json(keys)),
+        http.get("/api/v1/auth/me/storage", () => HttpResponse.json({ raw_bytes: 0, stored_bytes: 0 })),
     ]
 }
 
@@ -102,5 +103,35 @@ describe("AccountPage", () => {
         renderAccountPage()
         await screen.findByText("Ada Example")
         expect(screen.queryByText("tckdb_live_anothersecret")).not.toBeInTheDocument()
+    })
+
+    it("places the Storage section after the API keys and above the password form", async () => {
+        server.use(...signedInHandlers([]))
+        renderAccountPage()
+        await screen.findByText("No API keys yet.")
+
+        const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)
+        expect(headings).toEqual(["API keys", "Storage", "Password"])
+    })
+
+    it("keeps the API keys and password sections working when the storage request fails", async () => {
+        server.use(...signedInHandlers([]))
+        server.use(
+            http.get("/api/v1/auth/me/storage", () => new HttpResponse(null, { status: 500 })),
+            http.post("/api/v1/auth/api-keys", () => HttpResponse.json({
+                id: 9, label: "after failure", created_at: "2026-01-01T00:00:00Z", last_used_at: null,
+                revoked_at: null, key: "tckdb_live_key",
+            }, { status: 201 })),
+        )
+        const user = userEvent.setup()
+        renderAccountPage()
+
+        const storage = await screen.findByRole("region", { name: "Storage" })
+        expect(await within(storage).findByRole("alert")).toBeInTheDocument()
+        expect(screen.getAllByRole("alert")).toHaveLength(1)
+        expect(screen.getByLabelText("Current password")).toBeInTheDocument()
+        await user.type(screen.getByLabelText("Label"), "after failure")
+        await user.click(screen.getByRole("button", { name: "Create API key" }))
+        expect(await screen.findByRole("cell", { name: "after failure" })).toBeInTheDocument()
     })
 })

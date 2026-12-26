@@ -54,3 +54,10 @@ export const ApiKeyCreateResponseSchema = ApiKeyMetadataSchema.extend({
     key: z.string(),
 })
 export type ApiKeyCreateResponse = z.infer<typeof ApiKeyCreateResponseSchema>
+
+/** `GET /auth/me/storage`: the account's artifact bytes, at full size and as held in the object store. */
+export const StorageUsageSchema = z.object({
+    raw_bytes: z.number().int().nonnegative(),
+    stored_bytes: z.number().int().nonnegative(),
+})
+export type StorageUsage = z.infer<typeof StorageUsageSchema>

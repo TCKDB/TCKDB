@@ -3,6 +3,7 @@ import type { FormEvent } from "react"
 import { Link, Navigate } from "react-router-dom"
 import "../auth.css"
 import { AuthApiError, createApiKey, listApiKeys, revokeApiKey } from "../api/authApi"
+import { AccountStorage } from "../components/AccountStorage"
 import { ChangePasswordForm } from "../components/ChangePasswordForm"
 import { CopyButton } from "../components/RefsDisclosure"
 import "../refs-disclosure.css"
@@ -227,6 +228,8 @@ export default function AccountPage() {
                     </TableScroll>
                 )
             )}
+
+            <AccountStorage />
 
             <h2>Password</h2>
             <p className="account-page-intro">

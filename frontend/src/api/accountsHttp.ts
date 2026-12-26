@@ -1,3 +1,4 @@
+import { StorageUsageSchema, type StorageUsage } from "../types/auth"
 import { readRefusal } from "./fieldRefusal"
 
 /** The base every account-flow call is made against; empty in the browser (same origin) and in tests. */
@@ -26,4 +27,8 @@ export function query(params: Record<string, string | number | undefined>): stri
     for (const [key, value] of Object.entries(params)) if (value !== undefined) search.set(key, String(value))
     const text = search.toString()
     return text ? `?${text}` : ""
+}
+
+export async function fetchStorageUsage(): Promise<StorageUsage> {
+    return StorageUsageSchema.parse(await sendJson("GET", "/api/v1/auth/me/storage"))
 }
