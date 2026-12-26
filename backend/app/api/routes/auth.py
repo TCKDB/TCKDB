@@ -27,6 +27,7 @@ from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole
 from app.schemas.entities.account_request import InviteInspectResponse, InviteRedeemBody, InviteTokenBody
 from app.schemas.entities.contributor_group import MyGroup
+from app.services.artifact_usage import artifact_usage_for_user
 from app.services.auth import (
     API_KEY_HEADER,
     DUMMY_PASSWORD_HASH,
@@ -118,6 +119,11 @@ class MeResponse(BaseModel):
     full_name: str | None
     role: AppUserRole
     is_active: bool
+
+
+class MyStorage(BaseModel):
+    raw_bytes: int
+    stored_bytes: int
 
 
 class ApiKeyCreateRequest(BaseModel):
@@ -481,6 +487,19 @@ def my_groups(
         MyGroup(group_ref=group.public_ref, name=group.name, joined_at=joined)
         for group, joined in live_groups_for_user(session, current_user.id)
     ]
+
+
+@router.get("/me/storage", response_model=MyStorage)
+def my_storage(
+    current_user: AppUser = Depends(get_current_user),
+    session: Session = Depends(get_db),
+) -> MyStorage:
+    """The artifact bytes the signed-in account stores (a session or an API key).
+
+    ``raw_bytes`` is the content's full size; ``stored_bytes`` is what the object store holds for it.
+    """
+    usage = artifact_usage_for_user(session, current_user.id)
+    return MyStorage(raw_bytes=usage.raw_bytes, stored_bytes=usage.stored_bytes)
 
 
 # ---------------------------------------------------------------------------

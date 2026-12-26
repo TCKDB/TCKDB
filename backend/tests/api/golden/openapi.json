@@ -38627,6 +38627,24 @@
         "title": "MyGroup",
         "type": "object"
       },
+      "MyStorage": {
+        "properties": {
+          "raw_bytes": {
+            "title": "Raw Bytes",
+            "type": "integer"
+          },
+          "stored_bytes": {
+            "title": "Stored Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "raw_bytes",
+          "stored_bytes"
+        ],
+        "title": "MyStorage",
+        "type": "object"
+      },
       "NameMatchMode": {
         "enum": [
           "exact",
@@ -99511,6 +99529,72 @@
           }
         },
         "summary": "My Groups",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/me/storage": {
+      "get": {
+        "description": "The artifact bytes the signed-in account stores (a session or an API key).\n\n``raw_bytes`` is the content's full size; ``stored_bytes`` is what the object store holds for it.",
+        "operationId": "my_storage_api_v1_auth_me_storage_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyStorage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "My Storage",
         "tags": [
           "auth"
         ]
