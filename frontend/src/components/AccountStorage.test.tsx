@@ -41,7 +41,7 @@ describe("AccountStorage", () => {
             return HttpResponse.json({ raw_bytes: 1, stored_bytes: 1 })
         }))
         render(<AccountStorage />)
-        expect(screen.getByText("Loading storage use…")).toBeInTheDocument()
+        expect(screen.getByRole("status")).toHaveTextContent("Loading storage use…")
         await screen.findByText("Full size of your files")
         expect(screen.queryByText("Loading storage use…")).not.toBeInTheDocument()
     })

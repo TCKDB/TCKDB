@@ -127,7 +127,7 @@ describe("AccountPage", () => {
         renderAccountPage()
 
         const storage = await screen.findByRole("region", { name: "Storage" })
-        expect(await within(storage).findByRole("alert")).toBeInTheDocument()
+        expect(await within(storage).findByRole("alert")).toHaveTextContent("Could not load your storage use.")
         expect(screen.getAllByRole("alert")).toHaveLength(1)
         expect(screen.getByLabelText("Current password")).toBeInTheDocument()
         await user.type(screen.getByLabelText("Label"), "after failure")
