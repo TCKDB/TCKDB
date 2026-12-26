@@ -951,6 +951,12 @@ _RAW_ONLY: tuple[tuple[str, str, str], ...] = tuple(
         "The signed-in account's own groups. A typed method follows; "
         "reachable via get_json().",
     ),
+    (
+        "GET",
+        "/api/v1/auth/me/storage",
+        "The signed-in account's own artifact bytes, a display readout for the "
+        "account page; reachable via get_json().",
+    ),
 )
 
 # ---------------------------------------------------------------------------

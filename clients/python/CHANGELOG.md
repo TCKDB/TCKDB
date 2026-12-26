@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.306.0
+
+`GET /api/v1/auth/me/storage` is classified as raw-only: it returns the signed-in account's artifact bytes (`raw_bytes`, `stored_bytes`), reachable with `get_json()`. No typed client method was added. Depends on `tckdb-schemas>=0.233,<0.234`, unchanged. No migration and no new environment variable.
+
 ## 0.305.0
 
 `rejection_codes` adds `current_password_incorrect`, answered by the new session-only route `POST /api/v1/auth/password`. No client method was added. Depends on `tckdb-schemas>=0.233,<0.234`, unchanged. No migration and no new environment variable.

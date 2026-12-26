@@ -12,9 +12,9 @@ Every operation in the backend's OpenAPI document (`backend/tests/api/golden/ope
 | Classification | Operations |
 |---|---|
 | typed | 139 |
-| raw_only | 111 |
+| raw_only | 112 |
 | not_applicable | 85 |
-| **total** | **335** |
+| **total** | **336** |
 
 ## Typed coverage
 
@@ -251,6 +251,12 @@ Deliberately reachable only through the generic request helpers. Each group stat
 | Operation | raw HTTP | typed client | iterator | example | contract test |
 |---|---|---|---|---|---|
 | `GET /api/v1/auth/me/groups` | yes | — | — | — | — |
+
+> The signed-in account's own artifact bytes, a display readout for the account page; reachable via get_json().
+
+| Operation | raw HTTP | typed client | iterator | example | contract test |
+|---|---|---|---|---|---|
+| `GET /api/v1/auth/me/storage` | yes | — | — | — | — |
 
 > The contributor groups a requester can name. A typed method follows; reachable via get_json().
 
