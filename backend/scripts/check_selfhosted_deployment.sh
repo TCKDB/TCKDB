@@ -146,7 +146,12 @@ else
             check_secret "$COMPOSE_ENV_FILE" SEAWEEDFS_JWT_KEY
         fi
         for key in DB_ADMIN_PASSWORD DB_OWNER_PASSWORD; do
-            check_secret "$COMPOSE_ENV_FILE" "$key"
+            # A deployment may keep the operator passwords out of the API's env file.
+            if grep -Eq "^[[:space:]]*(export[[:space:]]+)?$key=" "$COMPOSE_ENV_FILE"; then
+                check_secret "$COMPOSE_ENV_FILE" "$key"
+            else
+                warn "$key not in $COMPOSE_ENV_FILE; not checked"
+            fi
         done
     else
         warn "secrets not checked: no $COMPOSE_ENV_FILE"

@@ -123,6 +123,13 @@ def test_a_complete_hosted_env_passes(check) -> None:
     assert "DEPLOYMENT_MODE=shared_private" in result.stdout
 
 
+def test_an_env_file_without_operator_passwords_passes_with_a_warning(check) -> None:
+    result = check({"DEPLOYMENT_MODE": "hosted_public", **_HOSTED_SECRETS})
+    assert result.returncode == 0, result.stdout + result.stderr
+    for key in ("DB_ADMIN_PASSWORD", "DB_OWNER_PASSWORD"):
+        assert f"{key} not in check.env; not checked" in result.stdout
+
+
 def test_the_harness_reaches_every_section(check) -> None:
     """Guards the fakes: a passing run must have gone through compose, psql, alembic and both requests."""
     result = check(
