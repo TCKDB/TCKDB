@@ -42,7 +42,7 @@ sha256sum -c tckdb-selfhost-$VERSION.tar.gz.sha256
 tar xzf tckdb-selfhost-$VERSION.tar.gz
 cd tckdb-selfhost-$VERSION
 ./tckdb env
-docker compose up -d
+./tckdb up
 ```
 
 On macOS, check the download with `shasum -a 256 -c` instead of `sha256sum -c`.
