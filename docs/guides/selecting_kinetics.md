@@ -29,7 +29,7 @@ defaulted:
 
 ```json
 {
-  "direction": "forward",
+  "reactant_side": ["spe_...", "spe_..."],
   "target": { "kind": "whole_reaction" },
   "coefficient_basis": "elementary_coefficient",
   "temperature_min_k": 500.0,
@@ -42,7 +42,7 @@ defaulted:
 
 | Field | Meaning |
 | --- | --- |
-| `direction` (required) | `forward` or `reverse`, relative to the reaction entry's stored reactant-to-product orientation. A net rate is not selectable. |
+| `reactant_side` (required) | The species entries the rate must consume, as `spe_...` refs, one per molecule (repeat a ref for a stoichiometry above one). It must be one whole side of the reaction entry; `request.resolved_direction` in the answer says which. |
 | `target` (required) | `whole_reaction`, or `resolved_channel` with a `transition_state_entry_ref` (`tse_...`) or a `network_ref` (`net_...`) with `channel_key`. A whole reaction names no locator. |
 | `coefficient_basis` (required) | `elementary_coefficient`, `third_body_kernel` (a simple `+M` coefficient still to be multiplied by a collider concentration), or `composition_effective_coefficient` (already evaluated for one declared mixture). |
 | `temperature_min_k`, `temperature_max_k` (required) | Positive and finite; equal values describe a point. A record must cover the whole window; overlapping it is not enough. |

@@ -14,6 +14,7 @@ on:
       # workflow and therefore started no job at all. Covered by a gate you
       # cannot trigger is not covered.
       - "integrations/mcp/**"
+      - "integrations/skill/**"
       # tests/client_builder_contract/ runs here and exercises the client's
       # builders. A pull request that changes only a builder is exactly the
       # one that can break that contract, and it touches nothing above, so
@@ -32,6 +33,7 @@ on:
       - "backend/**"
       - "schemas/python/tckdb-schemas/**"
       - "integrations/mcp/**"
+      - "integrations/skill/**"
       - "clients/python/src/**"
       - "clients/python/pyproject.toml"
   # Merge queue commits run in full: GitHub applies no paths: filter to them.
