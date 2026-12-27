@@ -59,6 +59,13 @@ claude mcp add --transport http tckdb https://<instance>/mcp \
 Then ask the assistant to call `tckdb_health`. A reply of `{"status": "ok"}`
 means the assistant, the MCP service and the API are connected.
 
+## Teach the assistant to use it well
+
+The tools say what each call does. The
+[TCKDB skill](https://github.com/TCKDB/TCKDB/tree/main/integrations/skill) adds how to work with them: when to browse
+and when to select, how to filter, and what to report with a value. In Claude Code, copy its `tckdb` folder into
+`~/.claude/skills/`. For another assistant, give it `SKILL.md` as instructions.
+
 ## With and without a key
 
 - **No key.** The assistant reads exactly what the API allows anyone to read
