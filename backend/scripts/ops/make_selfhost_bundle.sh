@@ -55,8 +55,7 @@ VERSION="${VERSION#v}"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] \
     || usage_error "VERSION must be a release such as 0.4.1, got '$VERSION'"
 
-# Every file the bundle carries, relative to the repository root. Keep in step
-# with ALLOWED in backend/tests/ops/test_selfhost_bundle.py.
+# Every file the bundle carries, relative to the repository root.
 FILES=(
     .env.db-admin.example
     .env.selfhosted.example
