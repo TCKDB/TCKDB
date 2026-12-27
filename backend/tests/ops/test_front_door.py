@@ -39,14 +39,14 @@ UPGRADE = REPO_ROOT / "deploy/scripts/tckdb_selfhost_upgrade.sh"
 SENTINEL = "sentinel-7f3a"
 
 #: What `docker compose config --profiles` answers in the stub.
-ALL_PROFILES = ["caddy", "cloudflare", "mcp", "selfhost", "worker"]
+ALL_PROFILES = ["cloudflare", "mcp", "selfhost", "worker"]
 
 _DOCKER_STUB = r"""#!/bin/bash
 echo "docker $*" >> "$LOG"
 for a in "$@"; do
     if [ "$a" = "--profiles" ]; then
         [ -e "$CONFIG_PROFILES_FAIL" ] && exit 1
-        printf '%s\n' caddy cloudflare mcp selfhost worker
+        printf '%s\n' cloudflare mcp selfhost worker
         exit 0
     fi
 done
@@ -146,7 +146,7 @@ def rig(tmp_path: Path) -> Rig:
     _write(root / "bin/docker", _DOCKER_STUB, 0o755)
     _write(root / "bin/curl", _CURL_STUB, 0o755)
     r = Rig(root=root, elsewhere=elsewhere, log=tmp_path / "log")
-    r.set_profiles_line("COMPOSE_PROFILES=selfhost,caddy")
+    r.set_profiles_line("COMPOSE_PROFILES=selfhost,cloudflare")
     r.admin_file.write_text(f"DB_ADMIN_PASSWORD={SENTINEL}\n")
     return r
 
@@ -181,13 +181,13 @@ def test_front_door_is_tracked_executable():
 def test_up_runs_compose_with_env_files_profiles_and_wait(rig: Rig):
     result = rig.run("up")
     assert result.returncode == 0, result.stderr
-    assert rig.docker_calls() == [f"docker {rig.prefix('selfhost', 'caddy')[len('docker '):]} up -d --wait"]
+    assert rig.docker_calls() == [f"docker {rig.prefix('selfhost', 'cloudflare')[len('docker '):]} up -d --wait"]
 
 
 def test_the_admin_env_file_is_omitted_when_absent(rig: Rig):
     rig.admin_file.unlink()
     assert rig.run("up").returncode == 0
-    assert rig.docker_calls() == [f"{rig.prefix('selfhost', 'caddy', admin=False)} up -d --wait"]
+    assert rig.docker_calls() == [f"{rig.prefix('selfhost', 'cloudflare', admin=False)} up -d --wait"]
 
 
 def test_the_caller_directory_does_not_matter_and_a_relative_env_file_is_made_absolute(rig: Rig):
@@ -199,7 +199,7 @@ def test_the_caller_directory_does_not_matter_and_a_relative_env_file_is_made_ab
     assert result.returncode == 0, result.stderr
     assert rig.docker_calls() == [
         f"docker compose --env-file {moved / 'prod.env'} --env-file {moved / '.env.db-admin'} "
-        "--profile selfhost --profile caddy up -d --wait"
+        "--profile selfhost --profile cloudflare up -d --wait"
     ]
 
 
@@ -228,17 +228,17 @@ def test_a_symlink_on_path_finds_the_repository(rig: Rig, tmp_path: Path):
         env={"PATH": f"{rig.root / 'bin'}:{os.environ['PATH']}", "HOME": str(rig.elsewhere), "LOG": str(rig.log)},
     )
     assert result.returncode == 0, result.stderr
-    assert rig.docker_calls() == [f"{rig.prefix('selfhost', 'caddy')} ps"]
+    assert rig.docker_calls() == [f"{rig.prefix('selfhost', 'cloudflare')} ps"]
 
 
 #: (COMPOSE_PROFILES line in the env file, TCKDB_COMPOSE_PROFILES, --profile flags, expected profiles)
 PROFILE_CASES = {
     "default": (None, "", [], ["selfhost"]),
-    "env-file": ("COMPOSE_PROFILES=selfhost,caddy", "", [], ["selfhost", "caddy"]),
-    "env-file-quoted-spaced": ('COMPOSE_PROFILES="selfhost, caddy"', "", [], ["selfhost", "caddy"]),
-    "env-file-empty-entries": ("COMPOSE_PROFILES=selfhost,,caddy,", "", [], ["selfhost", "caddy"]),
+    "env-file": ("COMPOSE_PROFILES=selfhost,cloudflare", "", [], ["selfhost", "cloudflare"]),
+    "env-file-quoted-spaced": ('COMPOSE_PROFILES="selfhost, cloudflare"', "", [], ["selfhost", "cloudflare"]),
+    "env-file-empty-entries": ("COMPOSE_PROFILES=selfhost,,cloudflare,", "", [], ["selfhost", "cloudflare"]),
     "env-file-empty-value": ("COMPOSE_PROFILES=", "", [], ["selfhost"]),
-    "variable-beats-env-file": ("COMPOSE_PROFILES=selfhost,caddy", "worker, mcp", [], ["worker", "mcp"]),
+    "variable-beats-env-file": ("COMPOSE_PROFILES=selfhost,cloudflare", "worker, mcp", [], ["worker", "mcp"]),
     "flags-beat-variable": ("COMPOSE_PROFILES=selfhost", "worker", ["mcp", "selfhost"], ["mcp", "selfhost"]),
 }
 
@@ -315,7 +315,7 @@ def test_down_names_every_profile_in_use_then_every_other_profile(rig: Rig):
     base = rig.prefix().rstrip()
     assert rig.docker_calls() == [
         f"{base} config --profiles",
-        f"{rig.prefix('selfhost', 'caddy', 'cloudflare', 'mcp', 'worker')} down",
+        f"{rig.prefix('selfhost', 'cloudflare', 'mcp', 'worker')} down",
     ]
 
 
@@ -323,7 +323,7 @@ def test_down_keeps_the_profiles_in_use_first_and_in_order(rig: Rig):
     result = rig.run("--profile", "worker", "--profile", "selfhost", "down", "--remove-orphans")
     assert result.returncode == 0, result.stderr
     assert rig.docker_calls()[-1] == (
-        f"{rig.prefix('worker', 'selfhost', 'caddy', 'cloudflare', 'mcp')} down --remove-orphans"
+        f"{rig.prefix('worker', 'selfhost', 'cloudflare', 'mcp')} down --remove-orphans"
     )
 
 
@@ -362,12 +362,12 @@ def test_down_stops_when_the_profile_list_cannot_be_read(rig: Rig):
 def test_other_commands_pass_their_arguments_after_the_compose_flags(rig: Rig, args: list[str], tail: str):
     result = rig.run(*args)
     assert result.returncode == 0, result.stderr
-    assert rig.docker_calls() == [f"{rig.prefix('selfhost', 'caddy')} {tail}"]
+    assert rig.docker_calls() == [f"{rig.prefix('selfhost', 'cloudflare')} {tail}"]
 
 
 def test_config_without_arguments_lists_services_and_prints_no_model(rig: Rig):
     assert rig.run("config").returncode == 0
-    assert rig.docker_calls() == [f"{rig.prefix('selfhost', 'caddy')} config --services"]
+    assert rig.docker_calls() == [f"{rig.prefix('selfhost', 'cloudflare')} config --services"]
 
 
 def test_a_failing_compose_command_fails_the_front_door(rig: Rig):
@@ -420,9 +420,9 @@ def test_env_runs_the_make_env_script_with_its_arguments_and_needs_no_env_file(r
 
 def test_env_writes_beside_a_named_env_file(rig: Rig, tmp_path: Path):
     target = tmp_path / "site" / ".env.selfhosted"
-    result = rig.run("env", "--access", "https", TCKDB_ENV_FILE=str(target))
+    result = rig.run("env", "--access", "cloudflare", TCKDB_ENV_FILE=str(target))
     assert result.returncode == 0, result.stderr
-    assert rig.calls()[0].startswith(f"SCRIPT tckdb_make_env.sh --dir {target.parent} --access https")
+    assert rig.calls()[0].startswith(f"SCRIPT tckdb_make_env.sh --dir {target.parent} --access cloudflare")
 
 
 def test_env_keeps_an_explicit_dir(rig: Rig, tmp_path: Path):
@@ -433,7 +433,7 @@ def test_env_keeps_an_explicit_dir(rig: Rig, tmp_path: Path):
 
 @pytest.mark.parametrize("command", ["env", "backup"])
 def test_a_profile_flag_is_refused_where_it_does_not_apply(rig: Rig, command: str):
-    result = rig.run("--profile", "caddy", command)
+    result = rig.run("--profile", "cloudflare", command)
     assert result.returncode == 2
     assert "does not apply" in result.stderr
     assert rig.calls() == []
@@ -466,7 +466,7 @@ def test_reset_password_runs_the_script_in_the_api_container(rig: Rig):
     result = rig.run("reset-password", "alice", "--revoke-api-keys")
     assert result.returncode == 0, result.stderr
     assert rig.docker_calls() == [
-        f"{rig.prefix('selfhost', 'caddy')} exec -T tckdb-api /opt/conda/bin/python "
+        f"{rig.prefix('selfhost', 'cloudflare')} exec -T tckdb-api /opt/conda/bin/python "
         "scripts/reset_password.py --username alice --revoke-api-keys"
     ]
 
@@ -511,7 +511,7 @@ def test_upgrade_without_the_upgrade_script_says_how_to_upgrade_instead(rig: Rig
 def test_status_derives_its_url_like_the_upgrade_script(rig: Rig, bind: str, port: str, expected: str):
     result = rig.run("status", TCKDB_WEB_BIND=bind, TCKDB_WEB_PORT=port)
     assert result.returncode == 0, result.stderr
-    assert rig.docker_calls() == [f"{rig.prefix('selfhost', 'caddy')} ps"]
+    assert rig.docker_calls() == [f"{rig.prefix('selfhost', 'cloudflare')} ps"]
     assert [c for c in rig.calls() if c.startswith("curl ")] == [f"curl -fsS --max-time 10 {expected}"]
     assert '{"status":"ok"}' in result.stdout
 
@@ -590,7 +590,7 @@ def test_profile_needs_a_name(rig: Rig):
     assert rig.run("--profile", "-x", "ps").returncode == 2
 
 
-@pytest.mark.parametrize("args", [["--help"], ["-h"], ["--bogus", "--help"], ["--profile", "caddy", "-h"]])
+@pytest.mark.parametrize("args", [["--help"], ["-h"], ["--bogus", "--help"], ["--profile", "cloudflare", "-h"]])
 def test_help_prints_usage_and_runs_nothing(rig: Rig, args: list[str]):
     rig.env_file.unlink()
     result = rig.run(*args)

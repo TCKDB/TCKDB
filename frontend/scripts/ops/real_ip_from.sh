@@ -1,8 +1,8 @@
 #!/bin/sh
 # Write the networks nginx accepts X-Real-IP from: the IPv4 subnets this
 # container is attached to. A proxy on the host reaches a published port from
-# the bridge gateway, and a proxy container beside this one (the `caddy`
-# profile) from its own address; both are inside these subnets. A client
+# the bridge gateway, and a proxy container beside this one from its own
+# address; both are inside these subnets. A client
 # anywhere else, such as a machine on the lab network, is not, so nginx sets
 # X-Real-IP to that client's own address whatever it sent.
 #

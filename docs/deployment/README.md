@@ -45,14 +45,14 @@ docker compose --env-file .env.selfhosted --env-file .env.db-admin \
 ```
 
 Give `--profile` once for each profile in `COMPOSE_PROFILES`. A single
-`--profile selfhost` replaces that list, so a stack made with `--access https`
-or `--access cloudflare` would start without Caddy or the tunnel.
+`--profile selfhost` replaces that list, so a stack made with
+`--access cloudflare` would start without the tunnel.
 
 On macOS, check the download with `shasum -a 256 -c` instead of `sha256sum -c`.
 
 **1. Download the bundle.** Each [release](https://github.com/TCKDB/TCKDB/releases)
 carries `tckdb-selfhost-<version>.tar.gz`: the compose file, the env
-templates, the Caddyfile and the scripts, at the same paths as in the
+templates and the scripts, at the same paths as in the
 repository. The application itself comes as published images, whose default
 tag is the bundle's version.
 
@@ -79,7 +79,7 @@ a few questions. Press Enter to take the default:
 
 | Question | Default |
 |---|---|
-| Who should reach TCKDB? | this machine only. See [Make it reachable](#make-it-reachable) for the other three answers |
+| Who should reach TCKDB? | this machine only. See [Make it reachable](#make-it-reachable) for the other two answers |
 | Deployment mode | `shared_private`, or `hosted_public` for the internet answers (`local` for a laptop) |
 | Administrator username | `admin` |
 | Administrator email | none |
@@ -197,7 +197,6 @@ prints the start command.
 |---|---|---|---|
 | This machine only | `local` (default) | none | `selfhost` |
 | Your lab network | `lan` | the web UI port, on the lab address | `selfhost` |
-| The internet, with your domain name | `https` | 80/tcp, 443/tcp, 443/udp | `selfhost`, `caddy` |
 | The internet, no open port | `cloudflare` | none | `selfhost`, `cloudflare` |
 
 The database (5432), the object store (9000) and the API port (8010) stay on
@@ -221,7 +220,7 @@ runs a firewall, allow TCP 8011 from the lab.
 ./tckdb up
 ```
 
-Options 2 and 3 need release 0.3.0 or newer; the default tag is. With 0.2.0 the API
+Option 2 needs release 0.3.0 or newer; the default tag is. With 0.2.0 the API
 refuses the plain-HTTP cookie setting and does not start, and the web UI passes
 on any `X-Real-IP` a client sends.
 
@@ -236,8 +235,8 @@ It sets:
   sent.
 - `SESSION_COOKIE_SECURE=false` and `SESSION_COOKIE_ALLOW_PLAIN_HTTP=true`.
   This is plain HTTP, so the login cookie crosses the network unencrypted.
-  Use it only on a network you trust. Otherwise use option 3, or your own
-  proxy with a lab certificate.
+  Use it only on a network you trust. Otherwise use a tunnel (option 3), or
+  your own proxy with a lab certificate.
 
 Check from another machine on the network:
 
@@ -254,45 +253,7 @@ which machines can connect, filter at the network's firewall or in Docker's
 Rootless Docker does not pass on the client's address: every lab machine
 then looks like one client to the rate limiter.
 
-### 3. The internet, with your domain name
-
-You need:
-
-- a domain name with a DNS A record (AAAA for IPv6) pointing at the
-  server's public address;
-- TCP 80 and 443, and UDP 443, reaching the server from the internet. Let's
-  Encrypt checks the domain on port 80 or 443 before it issues a
-  certificate.
-
-```bash
-./tckdb env --access https --domain tckdb.example.org --acme-email admin@example.org
-./tckdb up
-```
-
-Options 2 and 3 need release 0.3.0 or newer; the default tag is.
-
-The `caddy` profile adds [Caddy](https://caddyserver.com/) with
-`deploy/caddy/Caddyfile`. On first start it gets a certificate for the
-domain. It renews it, redirects HTTP to HTTPS, and passes every request to
-the web UI over the compose network. The web UI port stays on 127.0.0.1.
-
-The script sets `TCKDB_DOMAIN`, `TCKDB_ACME_EMAIL` (optional),
-`TCKDB_PUBLIC_BASE_URL=https://tckdb.example.org/api/v1` and
-`TRUSTED_PROXY_HEADER=X-Real-IP`. Caddy replaces `X-Real-IP` with the
-address it was reached from. The mode is `hosted_public`; pass
-`--mode shared_private` for a private group server.
-
-Check:
-
-```bash
-curl -i https://tckdb.example.org/api/v1/health
-./tckdb logs caddy
-```
-
-If no certificate arrives, the Caddy log says why. Usually the DNS record
-does not point at the server yet, or port 80 or 443 is blocked.
-
-### 4. The internet, with no open port
+### 3. The internet, with no open port
 
 A tunnel dials out from the server. No port is opened and the server needs
 no public address.
@@ -388,6 +349,9 @@ Already run nginx, Traefik or an institutional proxy? Keep option 1 and
 point the proxy at `127.0.0.1:8011` for the web UI and the API together, or
 `127.0.0.1:8010` for the API alone.
 
+For HTTPS without Cloudflare, put your own reverse proxy in front of the web
+UI port and set `TRUSTED_PROXY_HEADER`, as below.
+
 <figure class="tk-figure">
 --8<-- "assets/what-runs-where.svg"
 </figure>
@@ -409,7 +373,7 @@ request looks like it came from the proxy.
 
 Edit `.env.selfhosted` to match the option: `TCKDB_WEB_BIND`,
 `TCKDB_PUBLIC_BASE_URL`, `TRUSTED_PROXY_HEADER`, `DEPLOYMENT_MODE`, the two
-cookie settings, `TCKDB_DOMAIN` and `COMPOSE_PROFILES`. Then run `./tckdb up`,
+cookie settings and `COMPOSE_PROFILES`. Then run `./tckdb up`,
 which uses the profiles in `COMPOSE_PROFILES`. Compose recreates the containers whose settings
 changed. Don't rerun the script with `--force`: it makes new database
 passwords, which the existing database refuses.
@@ -436,9 +400,7 @@ the two env files carry over.
     `up` there.
 
     Copy anything else you made or changed by hand as well: `.tckdb_auth.env`
-    (the API key file from [Make an API key](#make-an-api-key)) and any edit
-    to `deploy/caddy/Caddyfile`. The new bundle has its own Caddyfile, so
-    carry an edit over rather than the old file.
+    (the API key file from [Make an API key](#make-an-api-key)).
 
 4. If `.env.selfhosted` sets `TCKDB_IMAGE_TAG`, `TCKDB_API_IMAGE_TAG`,
    `TCKDB_FRONTEND_IMAGE_TAG` or `TCKDB_MCP_IMAGE_TAG`, delete each line or
@@ -549,7 +511,7 @@ are on [Public server](self_hosted_single_node.md#backups-and-restore).
 ```
 
 It stops and removes the containers of every profile, so none is left running
-(a `down` that names only `selfhost` leaves Caddy or the tunnel behind). By
+(a `down` that names only `selfhost` leaves the tunnel behind). By
 hand, name every profile: `docker compose --env-file .env.selfhosted
 --env-file .env.db-admin --profile '*' down`. `down` keeps the data.
 `./tckdb down -v` deletes the volumes, and with them every record and file.
@@ -569,7 +531,7 @@ together with a fresh volume.
 - `TCKDB_BOOTSTRAP_PASSWORD` can be removed from `.env.db-admin` after the
   first start.
 - `TCKDB_API_PORT`, `TCKDB_WEB_PORT`, `DB_PORT` and `S3_PORT` move the
-  loopback ports. `TCKDB_HTTP_PORT` and `TCKDB_HTTPS_PORT` move Caddy's.
+  loopback ports.
 - `DB_MAX_CONNECTIONS` sets Postgres's `max_connections` (default 200). A new
   value takes effect only after `up -d --force-recreate db`, not a restart.
 - Uploads are processed inside the API by default. To run a separate upload

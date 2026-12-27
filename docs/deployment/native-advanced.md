@@ -17,7 +17,7 @@ TCKDB to use it. Otherwise [Self-host](README.md) is far less work.
 | The `tckdb_env` conda environment | Runs the API, the worker and Alembic. | `backend/environment.yml` |
 | An S3-compatible object store | Holds uploaded files such as ESS logs. | SeaweedFS, AWS S3, Google Cloud Storage, a lab S3 service |
 | A service manager | Keeps the API and worker running across crashes and reboots. | systemd, supervisord, runit |
-| A reverse proxy, if anyone else connects | TLS, cookies and `X-API-Key` passed through. | nginx, Caddy, Traefik; see [Lab server](shared-private-deployment.md#reverse-proxy) |
+| A reverse proxy, if anyone else connects | TLS, cookies and `X-API-Key` passed through. | nginx, Traefik; see [Lab server](shared-private-deployment.md#reverse-proxy) |
 
 The hard parts are Postgres with RDKit and a durable object store. Everything
 above them works as in the Docker route.

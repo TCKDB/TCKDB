@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="tk-svg" viewBox="0 0 400 420" role="img" aria-labelledby="tk-where-title tk-where-desc">
 <title id="tk-where-title">What runs where</title>
-<desc id="tk-where-desc">Clients (a browser, curl, tckdb-client, ARC) reach an optional ingress (nginx, Caddy, Cloudflare Tunnel or Tailscale). The ingress forwards to the web UI on 127.0.0.1:8011 or the API on 127.0.0.1:8010. The web UI passes /api/ to the API. The API uses Postgres with RDKit and the SeaweedFS object store. Everything on the server binds to 127.0.0.1.</desc>
+<desc id="tk-where-desc">Clients (a browser, curl, tckdb-client, ARC) reach an optional ingress (nginx, Cloudflare Tunnel or Tailscale). The ingress forwards to the web UI on 127.0.0.1:8011 or the API on 127.0.0.1:8010. The web UI passes /api/ to the API. The API uses Postgres with RDKit and the SeaweedFS object store. Everything on the server binds to 127.0.0.1.</desc>
 <style>
 .tk-svg{color:var(--md-default-fg-color,#1f2328);font-family:var(--md-text-font-family,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif)}
 .tk-svg text{fill:currentColor}
@@ -22,7 +22,7 @@
 <path class="tk-rail" d="M200 66V94" marker-end="url(#tk-where-arrow)"/>
 <rect class="tk-opt" x="8" y="96" width="384" height="58" rx="8"/>
 <text class="tk-h" x="200" y="120" text-anchor="middle">Ingress (optional)</text>
-<text class="tk-d" x="200" y="140" text-anchor="middle">nginx · Caddy · Cloudflare Tunnel · Tailscale</text>
+<text class="tk-d" x="200" y="140" text-anchor="middle">nginx · Cloudflare Tunnel · Tailscale</text>
 <rect class="tk-host" x="8" y="174" width="384" height="238" rx="10"/>
 <path class="tk-rail" d="M94 154V206" marker-end="url(#tk-where-arrow)"/>
 <path class="tk-rail" d="M306 154V206" marker-end="url(#tk-where-arrow)"/>

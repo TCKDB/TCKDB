@@ -50,7 +50,7 @@
 #                           (8011 when unset)
 #
 # EXAMPLES
-#   ./tckdb env --access https --domain tckdb.example.org --acme-email admin@example.org
+#   ./tckdb env --access cloudflare --domain tckdb.example.org
 #   ./tckdb up
 #   ./tckdb logs tckdb-api -f
 #   TCKDB_BACKUP_DEST=/srv/tckdb/backups ./tckdb backup

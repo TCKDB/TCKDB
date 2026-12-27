@@ -398,8 +398,8 @@ def test_pull_names_only_the_tckdb_services_and_both_env_files_and_profiles_are_
 @pytest.mark.parametrize(
     ("args", "extra_env", "env_file_line", "profiles"),
     [
-        (["--profile", "selfhost", "--profile", "mcp"], {"TCKDB_COMPOSE_PROFILES": "caddy"}, "COMPOSE_PROFILES=cloudflare", ["selfhost", "mcp"]),
-        ([], {"TCKDB_COMPOSE_PROFILES": "selfhost, caddy"}, "COMPOSE_PROFILES=cloudflare", ["selfhost", "caddy"]),
+        (["--profile", "selfhost", "--profile", "mcp"], {"TCKDB_COMPOSE_PROFILES": "worker"}, "COMPOSE_PROFILES=cloudflare", ["selfhost", "mcp"]),
+        ([], {"TCKDB_COMPOSE_PROFILES": "selfhost, worker"}, "COMPOSE_PROFILES=cloudflare", ["selfhost", "worker"]),
         ([], {}, "COMPOSE_PROFILES=selfhost,cloudflare", ["selfhost", "cloudflare"]),
         ([], {}, "# nothing set", ["selfhost"]),
     ],

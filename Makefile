@@ -172,7 +172,7 @@ doctor check:
 
 # Self-host from the published images: write the env files if they are
 # missing, start the profiles they name, wait until it is healthy.
-# Compose reads COMPOSE_PROFILES (selfhost, plus caddy or cloudflare) from
+# Compose reads COMPOSE_PROFILES (selfhost, plus cloudflare) from
 # .env.selfhosted; a file without it gets the selfhost profile.
 SELFHOST_COMPOSE = docker compose --env-file .env.selfhosted --env-file .env.db-admin
 selfhost:

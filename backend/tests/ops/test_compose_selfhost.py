@@ -42,7 +42,7 @@ SECRETS = sorted(
 def test_only_the_web_ui_publishes_a_port_off_loopback() -> None:
     checked = 0
     for name, service in SERVICES.items():
-        if name in {"frontend", "caddy"}:
+        if name == "frontend":
             continue
         for port in service.get("ports", []):
             loopback = port.get("host_ip") == "127.0.0.1" if isinstance(port, dict) else port.startswith("127.0.0.1:")
