@@ -24,7 +24,6 @@ git clone https://github.com/TCKDB/TCKDB.git
 cd TCKDB
 
 cp .env.example .env
-cp backend/.env.example backend/.env
 
 mamba env create -n tckdb_env -f backend/environment.yml
 conda activate tckdb_env

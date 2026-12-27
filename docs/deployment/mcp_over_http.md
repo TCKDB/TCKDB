@@ -13,16 +13,16 @@ assistant --HTTPS--> proxy --> frontend nginx --/mcp--> tckdb-mcp --> tckdb-api
 ## Turn it on
 
 The service is part of the `mcp` compose profile, which is off by default.
-Add the profile to the ones you already run:
+Add `mcp` to `COMPOSE_PROFILES` in `.env`, such as
+`COMPOSE_PROFILES=selfhost,mcp`, then:
 
 ```bash
-docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-    --profile selfhost --profile mcp up -d --wait
+docker compose up -d
 ```
 
-or put `mcp` in `COMPOSE_PROFILES` in `.env.selfhosted`. The frontend's nginx
-already routes `/mcp` to a container named `tckdb-mcp`; an instance without
-the container answers `502` on that one path and is otherwise unaffected.
+The frontend's nginx already routes `/mcp` to a container named `tckdb-mcp`; an
+instance without the container answers `502` on that one path and is otherwise
+unaffected.
 
 The image is `laxzal/tckdb-mcp`, built by `build-mcp-image.yml` from `main`
 (tag `sha-<commit>`) and from release tags (tag `<version>`). A release before
@@ -53,7 +53,7 @@ check) override the defaults.
 ## Settings
 
 The service reads these from its environment; the compose file passes the
-first three through from your `.env.selfhosted`.
+first three through from your `.env`.
 
 | Variable | Default | Meaning |
 |---|---|---|

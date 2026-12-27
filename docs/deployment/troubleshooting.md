@@ -11,9 +11,8 @@ make doctor                                      # running from source
 `make doctor` prints a hint next to most of the problems below. Each entry
 gives the symptom, the cause, the fix and a way to confirm it.
 
-The commands below shorten the self-hosted compose command to `docker compose
-...`. In full it is
-`docker compose --env-file .env.selfhosted --env-file .env.db-admin --profile selfhost`.
+Run the self-hosted `docker compose` commands below from the folder that holds
+`.env`.
 
 ---
 
@@ -21,7 +20,7 @@ The commands below shorten the self-hosted compose command to `docker compose
 
 ### `up --wait` fails and `init` exited with an error
 
-**Symptom.** `docker compose ... up -d --wait` reports `init` exited non-zero,
+**Symptom.** `docker compose up -d --wait` reports `init` exited non-zero,
 and `tckdb-api` never starts.
 
 **Cause.** `init` stops at the first step that fails: a secret check, the
@@ -31,20 +30,19 @@ only after `init` succeeds.
 **Fix.** Read its log:
 
 ```bash
-docker compose ... logs init
+docker compose logs init
 ```
 
 - `DB_PASSWORD is empty or still a change-me placeholder` (or another
-  secret): the env files were copied by hand. Generate them with
-  `backend/scripts/ops/tckdb_make_env.sh`.
-- `set TCKDB_BOOTSTRAP_USERNAME in .env.db-admin`: add it.
+  secret): `.env` was copied by hand. Generate it with `./tckdb env`.
+- `set TCKDB_BOOTSTRAP_USERNAME in .env`: add it.
 - `hint: pass --password or set TCKDB_BOOTSTRAP_PASSWORD` from
   `bootstrap_admin.py`: the administrator does not exist yet and
-  `TCKDB_BOOTSTRAP_PASSWORD` is empty. Set it in `.env.db-admin` and run `up`
+  `TCKDB_BOOTSTRAP_PASSWORD` is empty. Set it in `.env` and run `up`
   again.
 - `password authentication failed`: see the next entry.
 
-**Verify.** `docker compose ... ps -a` shows `init` as `Exited (0)` and
+**Verify.** `docker compose ps -a` shows `init` as `Exited (0)` and
 `tckdb-api` as `healthy`.
 
 ---
@@ -61,14 +59,14 @@ created. Editing it in an env file later, or rerunning `tckdb_make_env.sh
 **Fix.** Put the old password back, or change the role to match the file:
 
 ```bash
-docker compose ... exec db psql -U tckdb_admin -d tckdb \
+docker compose exec db psql -U tckdb_admin -d tckdb \
     -c "ALTER ROLE tckdb_app PASSWORD '<the new DB_PASSWORD>'"
-docker compose ... up -d --wait
+docker compose up -d --wait
 ```
 
 Use your `DB_ADMIN_USER`, `DB_NAME` and role names if you changed them. The
 same applies to `DB_OWNER_PASSWORD` and the owner role. On a stack with no
-data yet, `docker compose ... down -v` and a fresh `up` is quicker.
+data yet, `docker compose down -v` and a fresh `up` is quicker.
 
 **Verify.** `backend/scripts/check_selfhosted_deployment.sh` passes.
 
@@ -84,7 +82,7 @@ works on `http://127.0.0.1:8011`.
 cookie served over plain HTTP from any host but localhost.
 
 **Fix.** Serve the instance over HTTPS. On a trusted lab network in
-`shared_private` mode you can instead set, in `.env.selfhosted`:
+`shared_private` mode you can instead set, in `.env`:
 
 ```dotenv
 SESSION_COOKIE_SECURE=false
@@ -112,8 +110,7 @@ Docker networks, so a proxy on the host must connect to `127.0.0.1`.
 **Fix.** See which networks the web UI trusts:
 
 ```bash
-docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-    logs frontend | grep 'accepted from'
+docker compose logs frontend | grep 'accepted from'
 ```
 
 Point the proxy at `127.0.0.1:8011`, set `TRUSTED_PROXY_HEADER=X-Real-IP`,
@@ -150,8 +147,7 @@ set the matching variable to a free port:
 
 Only the host side moves; inside the containers nothing changes. When running
 from source, also set `DB_PORT` (and `S3_ENDPOINT_URL`) for the host-run
-Alembic and API: in `backend/.env`, exported in the shell that starts the
-API, which reads only its environment.
+Alembic and API, which read them from `.env`.
 
 **Verify**
 
@@ -251,7 +247,7 @@ curl -s http://127.0.0.1:8010/api/v1/status | jq '.components.artifact_storage'
 the address is wrong or the store is down. `reachable: true` with an
 unhealthy verdict means the store answered but the bucket is missing or the
 keys are refused. The API log has the underlying error for each 503
-(`docker compose ... logs tckdb-api`, `docker logs tckdb-api` or
+(`docker compose logs tckdb-api`, `docker logs tckdb-api` or
 `journalctl -u tckdb-api`; search for `ArtifactStorageUnavailable`).
 
 **Fix.** Set `S3_ENDPOINT_URL` to the compose service name and restart the
@@ -471,10 +467,10 @@ docker compose up -d
 
 On a database worth keeping, dump it, check the dump while the volume still
 exists, then recreate and restore. Use your own `DB_USER` / `DB_NAME` (on a
-self-hosted stack, the `DB_ADMIN_USER` from `.env.db-admin`). `down -v` also
+self-hosted stack, the `DB_ADMIN_USER` from `.env`). `down -v` also
 deletes the object store's volume. On a stack with stored files, stop the
 stack and remove only the database volume instead:
-`docker compose ... down`, then `docker volume rm <project>_tckdb_pgdata`.
+`docker compose down`, then `docker volume rm <project>_tckdb_pgdata`.
 
 ```bash
 # 1. Dump. Keep -T: without it docker compose allocates a terminal, which
@@ -809,8 +805,7 @@ Ask another resolver to confirm: `dig +short tckdb.example.org @1.1.1.1`.
 **Verify**
 
 ```bash
-docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-    --profile cloudflare logs cloudflared | tail -50
+docker compose --profile cloudflare logs cloudflared | tail -50
 curl -fsS https://tckdb.example.org/api/v1/health
 ```
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="tk-svg" viewBox="0 0 400 572" role="img" aria-labelledby="tk-install-title tk-install-desc">
 <title id="tk-install-title">Installing TCKDB with Docker Compose</title>
-<desc id="tk-install-desc">Five steps. 1, download the release bundle and unpack it. 2, run tckdb_make_env.sh, which asks five questions and generates every password. 3, run docker compose up: the database and SeaweedFS start, then init sets up roles, runs migrations and creates the first admin, then the API and the web UI start. 4, open the web UI at 127.0.0.1:8011 and log in as the admin, or mint an API key. 5, run the check script.</desc>
+<desc id="tk-install-desc">Five steps. 1, download the release bundle and unpack it. 2, run ./tckdb env, which asks how people reach the site, writes .env and generates every password. 3, run docker compose up -d: the database and SeaweedFS start, then init sets up roles, runs migrations and creates the first admin, then the API and the web UI start. 4, open the web UI at 127.0.0.1:8011 and log in as the admin, or mint an API key. 5, run the check script.</desc>
 <style>
 .tk-svg{color:var(--md-default-fg-color,#1f2328);font-family:var(--md-text-font-family,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif)}
 .tk-svg text{fill:currentColor}
@@ -28,13 +28,13 @@
 <text class="tk-d" x="60" y="72">Unpack and cd in. Needs Docker with Compose.</text>
 <rect class="tk-box" x="46" y="102" width="346" height="74" rx="8"/>
 <circle class="tk-num" cx="22" cy="128" r="14"/><text class="tk-numtxt" x="22" y="133" text-anchor="middle">2</text>
-<text class="tk-h" x="60" y="125">Make the env files</text>
-<text class="tk-c" x="60" y="145">backend/scripts/ops/tckdb_make_env.sh</text>
-<text class="tk-d" x="60" y="164">Asks 5 questions. Generates every password.</text>
+<text class="tk-h" x="60" y="125">Write the settings file, .env</text>
+<text class="tk-c" x="60" y="145">./tckdb env</text>
+<text class="tk-d" x="60" y="164">Asks how people reach it. Makes passwords.</text>
 <rect class="tk-box" x="46" y="194" width="346" height="186" rx="8"/>
 <circle class="tk-num" cx="22" cy="220" r="14"/><text class="tk-numtxt" x="22" y="225" text-anchor="middle">3</text>
 <text class="tk-h" x="60" y="217">Start the stack</text>
-<text class="tk-c" x="60" y="237">docker compose … up -d --wait</text>
+<text class="tk-c" x="60" y="237">docker compose up -d</text>
 <rect class="tk-chip" x="60" y="250" width="318" height="30" rx="6"/>
 <text class="tk-s" x="72" y="269">db (Postgres + RDKit) and SeaweedFS</text>
 <path class="tk-rail" d="M219 281V294" marker-end="url(#tk-install-arrow)"/>

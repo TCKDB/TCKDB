@@ -40,19 +40,23 @@ over an HTTP API or the web interface.
 
 ## Run it
 
-You need Git and Docker with Compose. TCKDB itself comes as published container images.
+You need Git, `openssl` and Docker with Compose.
 
 ```bash
 git clone https://github.com/TCKDB/TCKDB.git
 cd TCKDB
-backend/scripts/ops/tckdb_make_env.sh     # writes the settings, generates every password
-docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-    --profile selfhost up -d --wait
+./tckdb env            # writes your settings file, .env, and generates every password
+docker compose up -d   # starts TCKDB
 ```
 
-`make selfhost` runs the last two steps. The script asks five questions: the
-deployment mode, the public URL, the proxy header (if any), and the admin's
-name and email. It prints the admin password once.
+The first command asks how people will reach the site. `./tckdb` is a small
+helper script in the main folder; ordinary `docker compose` commands work too.
+`.env` holds all passwords: keep it private and back it up.
+
+| You want to | Settings file |
+|---|---|
+| Run a server | `./tckdb env` |
+| Develop TCKDB | `cp .env.example .env`, see [Develop it](#develop-it) |
 
 When the stack is up:
 
@@ -71,10 +75,6 @@ Both ports listen on 127.0.0.1 only. To reach TCKDB from other machines, put a
 reverse proxy or a tunnel in front of port 8010; the
 [hosting guide](https://tckdb.github.io/TCKDB/deployment/) covers nginx,
 Cloudflare Tunnel and Tailscale.
-
-Raw output files go to an S3-compatible store. The Compose file runs
-SeaweedFS; to use AWS S3, Google Cloud Storage or another S3 service
-instead, set `S3_ENDPOINT_URL` and the keys in `.env.selfhosted`.
 
 ## Query it
 
@@ -125,7 +125,6 @@ image:
 
 ```bash
 cp .env.example .env
-cp backend/.env.example backend/.env
 mamba env create -n tckdb_env -f backend/environment.yml
 conda activate tckdb_env
 pip install -e schemas/python/tckdb-schemas

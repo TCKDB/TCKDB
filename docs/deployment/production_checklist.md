@@ -4,7 +4,7 @@ The settings and checks that must hold before a TCKDB instance is reachable
 from anywhere but its own machine: a lab server, a public instance, or
 anything in between. A laptop that only you use may relax them.
 
-`./tckdb env` writes `.env.selfhosted` with every secret generated and a safe
+`./tckdb env` writes `.env` with every secret generated and a safe
 value for each row whose default is meant for development. A row the file does
 not mention already has a safe default. Don't start from
 [`.env.example`](../../.env.example), which is for development.
@@ -55,14 +55,14 @@ interface.
 | `DB_STATEMENT_TIMEOUT_MS` | `30000`, or your budget | Caps how long one query may hold a pool slot. The role setup also sets it on the runtime role. |
 | `DB_CONNECT_TIMEOUT_SECONDS` | `10` (the default) | Caps how long opening one connection may take. `DB_STATEMENT_TIMEOUT_MS` cannot help until a server answers, so this is what bounds a database host that is unreachable rather than down (a firewall drop, a removed container, a stale DNS answer), which otherwise waits out the kernel's SYN retries, about 130 s. Raise it only for a distant database; `0` restores the OS default. |
 | `DB_PASSWORD` | strong and random | **enforced: not empty, not `change-me`** Compose refuses to start without one. |
-| `DB_ADMIN_*` / `DB_OWNER_*` | strong, distinct, operator-only | In a separate mode-600 file (`.env.db-admin`) that the API and worker never load. Alembic uses the owner account. |
+| `DB_ADMIN_*` / `DB_OWNER_*` | strong, distinct, operator-only | Kept from the API and worker: a self-host blanks them out of `.env` for those containers. Alembic uses the owner account. |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | strong and random | **enforced: not empty, not `change-me`** Never the development defaults. |
 | `SEAWEEDFS_JWT_KEY` | `openssl rand -hex 32` | Used by the `seaweedfs` service only. It signs the tokens its filer and volume server require, which keeps other containers out of the store's internal HTTP ports. The container exits 78 without one of 16+ characters. |
 | `S3_SEAWEEDFS_MASTER_URL` | `http://seaweedfs:9333` with the bundled store; unset otherwise | Optional. Lets the API tell a full SeaweedFS from a fault (507 and a degraded `/status` instead of 503) and warn before it fills. |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` | the production database | `DB_HOST` and `DB_PORT` are the host-side address. The `selfhost` compose profile sets its own container values. |
 | `TCKDB_API_HOST` | `127.0.0.1` | For an API run on the host. The `selfhost` profile publishes the API container on 127.0.0.1 itself. Only the ingress should talk to the API. |
 | `TCKDB_EXTRA_NETWORKS` | your `<project>_storage`, e.g. `tckdb_storage` | Only for an API container started by `tckdb_deploy.sh` that uses the bundled SeaweedFS; the `selfhost` profile joins the network itself. The object store sits on its own `storage` network, and anything on it can reach SeaweedFS's unauthenticated gRPC ports, so attach nothing else. |
-| `TCKDB_MIGRATION_ENV_FILE` | an owner-only env file (`DB_OWNER_USER` / `DB_OWNER_PASSWORD`), mode 600 | Only for `tckdb_deploy.sh`, once owner and runtime roles are split. Passed to the `alembic upgrade` run only, never to the API. Plain `KEY=value` lines; never point it at `.env.db-admin`. See [database roles](../../backend/docs/deployment/database_roles.md). |
+| `TCKDB_MIGRATION_ENV_FILE` | an owner-only env file (`DB_OWNER_USER` / `DB_OWNER_PASSWORD`), mode 600 | Only for `tckdb_deploy.sh`, once owner and runtime roles are split. Passed to the `alembic upgrade` run only, never to the API. Plain `KEY=value` lines; never point it at a self-host `.env`. See [database roles](../../backend/docs/deployment/database_roles.md). |
 
 ### Signing secrets
 
@@ -163,7 +163,7 @@ Settings alone are not enough. Before any traffic:
 
 - [ ] `DEPLOYMENT_MODE` is `shared_private` or `hosted_public`, and the API
   started. It exits at startup if any enforced row is unsafe.
-- [ ] `.env.selfhosted` (or your equivalent) has no `change-me` value left.
+- [ ] `.env` (or your equivalent) has no `change-me` value left.
   `tckdb_make_env.sh` generates them all.
 - [ ] `backend/scripts/check_selfhosted_deployment.sh` passes. It checks the
   secrets, container health, the RDKit extension, the migration head and two
@@ -289,8 +289,7 @@ fetch from `backend/` (no `PYTHONPATH` needed).
    from standard input. On a self-hosted stack:
 
     ```bash
-    docker compose --env-file .env.selfhosted --env-file .env.db-admin --profile selfhost \
-        exec -T tckdb-api /opt/conda/bin/python scripts/names/import_species_names.py /dev/stdin < names_review.json
+    docker compose exec -T tckdb-api /opt/conda/bin/python scripts/names/import_species_names.py /dev/stdin < names_review.json
     ```
 
     For a container started another way, `<api-container>` being its name

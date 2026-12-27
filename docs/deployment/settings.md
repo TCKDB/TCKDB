@@ -2,21 +2,21 @@
 
 You rarely need this page. `./tckdb env` writes the few settings a server
 needs, and every other one has a working default. To change one, add
-`NAME=value` on its own line to `.env.selfhosted`, then run `./tckdb up`.
+`NAME=value` on its own line to `.env`, then run `docker compose up -d`.
 
 **Set only what you want to differ.** A line that repeats a default keeps the
 old value when a later version improves it.
 
-## Which file is which
+## The settings file
 
-| File | For | Holds |
-|---|---|---|
-| `.env.selfhosted` | a server | Everything on this page except the database admin settings. The API reads it. |
-| `.env.db-admin` | a server | [Database admin](#database-admin) passwords, kept away from the API. |
-| `.env` and `backend/.env` | [developing TCKDB](local-v0.md) | Values for Compose, and for an API run from source. |
+Every setting is in `.env` in the main folder.
 
-`./tckdb env` writes the two server files. The files ending in `.example` are
-templates; nothing reads them at run time.
+| You want to | Write it with |
+|---|---|
+| Run a server | `./tckdb env` |
+| [Develop TCKDB](local-v0.md) | `cp .env.example .env` |
+
+The files ending in `.example` are templates; nothing reads them at run time.
 
 "Default" is what applies when the setting is absent. A dash means unset.
 
@@ -56,7 +56,7 @@ templates; nothing reads them at run time.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `DB_PASSWORD` | `tckdb` | Password of `DB_USER`. Changing it later also needs `ALTER ROLE`; see `.env.db-admin.example`. |
+| `DB_PASSWORD` | `tckdb` | Password of `DB_USER`. Changing it later also needs `ALTER ROLE`; see [Self-host](README.md#stop-and-remove). |
 | `DB_USER` | `tckdb` | Login of the API. A server uses the restricted `tckdb_app`. |
 | `DB_NAME` | `tckdb_dev` | Database name. A server uses `tckdb`. |
 | `DB_HOST` | `127.0.0.1` | Database address for programs outside Docker. Containers use `db`. |
@@ -68,7 +68,7 @@ templates; nothing reads them at run time.
 
 ## Database admin
 
-These go in `.env.db-admin`, never in `.env.selfhosted`.
+The API container never receives these.
 
 | Setting | Default | What it does |
 |---|---|---|

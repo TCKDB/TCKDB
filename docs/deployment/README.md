@@ -1,8 +1,20 @@
 # Self-host TCKDB
 
-Run your own TCKDB with Docker. A download and two commands give you the
-database, the object store, the API and the web UI, with every password
-generated for you.
+Run your own TCKDB with Docker. In the TCKDB folder, two commands:
+
+```bash
+./tckdb env            # writes your settings file, .env, and generates every password
+docker compose up -d   # starts TCKDB
+```
+
+`./tckdb env` asks how people will reach the site. `./tckdb` is a small helper
+script in the main folder; ordinary `docker compose` commands work too. `.env`
+holds all passwords: keep it private and back it up.
+
+| You want to | Settings file |
+|---|---|
+| Run a server | `./tckdb env` |
+| Develop TCKDB | `cp .env.example .env`, see [Install locally](../start/getting-started.md) |
 
 <figure class="tk-figure">
 --8<-- "assets/install-flow.svg"
@@ -19,8 +31,8 @@ generated for you.
 
 ## Install
 
-Run these in order. After the `cd`, every command on this page runs from
-that directory.
+Get the folder, then run the two commands in it. After the `cd`, every command
+on this page runs from that directory.
 
 ```bash
 VERSION=0.4.1
@@ -30,29 +42,14 @@ sha256sum -c tckdb-selfhost-$VERSION.tar.gz.sha256
 tar xzf tckdb-selfhost-$VERSION.tar.gz
 cd tckdb-selfhost-$VERSION
 ./tckdb env
-./tckdb up
+docker compose up -d
 ```
-
-`./tckdb` is the one command for everything below. It runs `docker compose`
-from this directory with the env files and the profiles from
-`.env.selfhosted`, so you never type those flags. `./tckdb --help` lists its
-commands. The last two lines are the same as:
-
-```bash
-backend/scripts/ops/tckdb_make_env.sh
-docker compose --env-file .env.selfhosted --env-file .env.db-admin \
-    --profile selfhost up -d --wait
-```
-
-Give `--profile` once for each profile in `COMPOSE_PROFILES`. A single
-`--profile selfhost` replaces that list, so a stack made with
-`--access cloudflare` would start without the tunnel.
 
 On macOS, check the download with `shasum -a 256 -c` instead of `sha256sum -c`.
 
 **1. Download the bundle.** Each [release](https://github.com/TCKDB/TCKDB/releases)
-carries `tckdb-selfhost-<version>.tar.gz`: the compose file, the env
-templates and the scripts, at the same paths as in the
+carries `tckdb-selfhost-<version>.tar.gz`: the compose file, the settings
+template and the scripts, at the same paths as in the
 repository. The application itself comes as published images, whose default
 tag is the bundle's version.
 
@@ -71,11 +68,9 @@ changes.
 
 **From a git checkout.** Developers can use a clone instead:
 `git clone https://github.com/TCKDB/TCKDB.git && cd TCKDB`, then the same
-two commands. There `make selfhost` does both in one go, running the env
-script only if the env files are missing.
+two commands.
 
-**2. Make the env files.** `./tckdb env` runs `tckdb_make_env.sh`, which asks
-a few questions. Press Enter to take the default:
+**2. Write the settings.** `./tckdb env` asks a few questions. Press Enter to take the default:
 
 | Question | Default |
 |---|---|
@@ -84,21 +79,16 @@ a few questions. Press Enter to take the default:
 | Administrator username | `admin` |
 | Administrator email | none |
 
-It writes two files, both readable by you only:
+It writes `.env`, readable by you only, with every setting and password. The
+API container never receives the database admin, owner or first administrator
+passwords. The administrator's password is printed once; save it. `--yes`
+takes every default without asking, each question has a flag, and
+`--set KEY=VALUE` sets anything else, such as `--set TCKDB_WEB_PORT=9011`. Run
+`./tckdb env --help` for the list. It will not overwrite an existing `.env`
+unless you pass `--force`.
 
-- `.env.selfhosted` holds the API's settings and secrets.
-- `.env.db-admin` holds the database admin and owner passwords and the first
-  administrator. The database container and the one-off `init` container
-  use it. The API never sees it.
-
-It generates every password and prints the administrator's password once.
-Save it. `--yes` takes every default without asking, each question has a
-flag, and `--set KEY=VALUE` sets anything else, such as
-`--set TCKDB_WEB_PORT=9011`. Run `./tckdb env --help` for the list.
-It will not overwrite existing files unless you pass `--force`.
-
-**3. Start the stack.** `./tckdb up` runs `up -d --wait`. Compose starts the
-services in this order:
+**3. Start the stack.** `docker compose up -d` starts the services in this
+order:
 
 1. `db` (Postgres with the RDKit cartridge) and `seaweedfs` (the S3 object store).
 2. `init` sets up the database roles, runs the migrations, creates the first
@@ -106,21 +96,19 @@ services in this order:
    skipped, with one exception: if the first administrator was deactivated,
    `init` reactivates it, and if its role was changed, `init` fails and the
    API does not start. To retire that account, change
-   `TCKDB_BOOTSTRAP_USERNAME` in `.env.db-admin` to the account that should
+   `TCKDB_BOOTSTRAP_USERNAME` in `.env` to the account that should
    stay an administrator.
 3. `tckdb-api` and `frontend` start once `init` has succeeded.
 
-`--wait` returns when everything is healthy. The first start downloads the
-images. With the images already downloaded, the stack is healthy about 50
-seconds after unpacking the bundle.
-
+The first start downloads the images; `docker compose ps` shows when
+everything is healthy. `./tckdb up` does the same start and waits for that.
 The stack refuses to start while a secret is empty or still a `change-me`
 placeholder.
 
 ## Day to day
 
-Run these from the install directory. Each is `docker compose` with the env
-files and profiles added, except the ones that run a script.
+Run these from the install directory. `docker compose ps`, `logs` and `down`
+work as usual, on the profiles in `.env`. `./tckdb` also has:
 
 | Command | What it does |
 |---|---|
@@ -136,7 +124,7 @@ files and profiles added, except the ones that run a script.
 | `./tckdb backup` | back up the database, see [Back up](#back-up) |
 | `./tckdb compose ...` | any other compose command, such as `./tckdb compose exec -T db true` |
 
-`TCKDB_ENV_FILE` names a different env file, and `--profile NAME` before the
+`--profile NAME` before the
 command chooses the profiles for that one command. `./tckdb COMMAND --help`
 describes a command.
 
@@ -200,11 +188,8 @@ prints the start command.
 | The internet, no open port | `cloudflare` | none | `selfhost`, `cloudflare` |
 
 The database (5432), the object store (9000) and the API port (8010) stay on
-127.0.0.1 in every option. The script records the profiles in
-`.env.selfhosted` as `COMPOSE_PROFILES`, so `./tckdb up`, `./tckdb down` and
-`make selfhost` use the right ones. Each `./tckdb up` below is the same as
-`docker compose --env-file .env.selfhosted --env-file .env.db-admin` followed
-by one `--profile` for each profile in the table and `up -d --wait`.
+127.0.0.1 in every option. The script records the profiles in `.env` as
+`COMPOSE_PROFILES`, so `docker compose up -d` starts the right ones.
 
 ### 1. This machine only
 
@@ -217,7 +202,7 @@ runs a firewall, allow TCP 8011 from the lab.
 
 ```bash
 ./tckdb env --access lan --lan-address 192.168.1.20
-./tckdb up
+docker compose up -d
 ```
 
 Option 2 needs release 0.3.0 or newer; the default tag is. With 0.2.0 the API
@@ -265,11 +250,11 @@ Copy its token. Give the tunnel a public hostname with the service
 
 ```bash
 ./tckdb env --access cloudflare --domain tckdb.example.org
-./tckdb up
+docker compose up -d
 ```
 
 The script asks for the token. Without a terminal, add
-`CLOUDFLARED_TUNNEL_TOKEN=<token>` to `.env.selfhosted`. It sets
+`CLOUDFLARED_TUNNEL_TOKEN=<token>` to `.env`. It sets
 `TRUSTED_PROXY_HEADER=CF-Connecting-IP`, which Cloudflare's edge sets.
 Check with `curl -i https://tckdb.example.org/api/v1/health`.
 [Public server](self_hosted_single_node.md#cloudflare-tunnel) has the
@@ -280,7 +265,7 @@ server, with MagicDNS and HTTPS certificates turned on for the tailnet.
 
 ```bash
 ./tckdb env --public-url https://tckdb.your-tailnet.ts.net
-./tckdb up
+docker compose up -d
 tailscale serve --bg 8011
 ```
 
@@ -315,11 +300,11 @@ review still need a login.
         "import json,sys; print(json.load(sys.stdin)['Self']['DNSName'].rstrip('.'))"
     ```
 
-4. Make the env files with that address and start TCKDB:
+4. Write the settings with that address and start TCKDB:
 
     ```bash
     ./tckdb env --public-url https://<machine>.<tailnet>.ts.net --mode hosted_public
-    ./tckdb up
+    docker compose up -d
     ```
 
 5. Open it to the internet:
@@ -371,45 +356,39 @@ request looks like it came from the proxy.
 
 ### Change an existing install
 
-Edit `.env.selfhosted` to match the option: `TCKDB_WEB_BIND`,
+Edit `.env` to match the option: `TCKDB_WEB_BIND`,
 `TCKDB_PUBLIC_BASE_URL`, `TRUSTED_PROXY_HEADER`, `DEPLOYMENT_MODE`, the two
-cookie settings and `COMPOSE_PROFILES`. Then run `./tckdb up`,
-which uses the profiles in `COMPOSE_PROFILES`. Compose recreates the containers whose settings
-changed. Don't rerun the script with `--force`: it makes new database
-passwords, which the existing database refuses.
+cookie settings and `COMPOSE_PROFILES`. Then run `docker compose up -d`.
+Compose recreates the containers whose settings changed. Don't rerun the script
+with `--force`: it makes new database passwords, which the existing database
+refuses.
 
 ## Upgrade
 
 Each release has its own bundle. The data stays in the Compose volumes, and
-the two env files carry over.
+`.env` carries over.
 
 1. [Back up](#back-up) first.
 2. Download, check and unpack the new release's bundle beside the old
    directory, as in [Install](#install).
-3. Copy `.env.selfhosted` and `.env.db-admin` from the old directory into the
-   new one. Don't run `./tckdb env` in the new directory: it makes new
-   passwords, which the existing database refuses.
+3. Copy `.env` from the old directory into the new one. Don't run
+   `./tckdb env` there: it makes new passwords, which the existing database
+   refuses.
 
-    The env files carry `COMPOSE_PROJECT_NAME`, and that is what makes the new
-    directory use the old volumes: Compose starts every volume name with the
-    project name, which is otherwise the directory's name. Check that
-    `.env.selfhosted` has the line. If it has none (files written before the
-    template set it), the new directory would start on new, empty volumes:
-    add the project that `docker compose ls` shows, such as
-    `COMPOSE_PROJECT_NAME=tckdb` for a clone in `TCKDB/`, before the first
-    `up` there.
+    `.env` carries `COMPOSE_PROJECT_NAME`, which makes the new directory use
+    the old volumes. Without that line it starts on new, empty volumes.
 
     Copy anything else you made or changed by hand as well: `.tckdb_auth.env`
     (the API key file from [Make an API key](#make-an-api-key)).
 
-4. If `.env.selfhosted` sets `TCKDB_IMAGE_TAG`, `TCKDB_API_IMAGE_TAG`,
+4. If `.env` sets `TCKDB_IMAGE_TAG`, `TCKDB_API_IMAGE_TAG`,
    `TCKDB_FRONTEND_IMAGE_TAG` or `TCKDB_MCP_IMAGE_TAG`, delete each line or
    change it to the new release. A per-image line keeps its image on the old
    tag. Unset, the new compose file's default is used, which is the bundle's
    version.
 5. With a symlink, point it at the new directory:
    `sudo ln -sfn /opt/tckdb-selfhost-<new version> /opt/tckdb`.
-6. In the new directory, run `./tckdb up` again.
+6. In the new directory, run `docker compose up -d`.
 
 `init` runs the migrations before the new API starts.
 
@@ -433,11 +412,11 @@ TCKDB_BACKUP_DEST=/srv/tckdb/backups ./tckdb upgrade --release 0.5.0
   build paths. If one of those tags is not in the registry (the build is
   queued or failed), it stops and names the image before changing anything.
   Otherwise it backs up the database, fast-forwards the checkout, writes the
-  per-image tags into `.env.selfhosted`, pulls the TCKDB images, runs
+  per-image tags into `.env`, pulls the TCKDB images, runs
   `up -d --wait` and checks `/api/v1/health`.
 - `--release <version>` sets every image to a release instead and needs no git.
 - The profiles come from `--profile` (repeatable), else
-  `TCKDB_COMPOSE_PROFILES`, else `COMPOSE_PROFILES` in `.env.selfhosted`, else
+  `TCKDB_COMPOSE_PROFILES`, else `COMPOSE_PROFILES` in `.env`, else
   `selfhost`.
 
 If the health check fails, the script puts the previous tags and commit back
@@ -446,7 +425,7 @@ ran, restore it yourself from the backup the script names. Run
 `./tckdb upgrade --help` for every setting.
 
 **Another image.** To run a tag other than the default, set
-`TCKDB_IMAGE_TAG=<tag>` in `.env.selfhosted` and run `./tckdb up`. The tag
+`TCKDB_IMAGE_TAG=<tag>` in `.env` and run `docker compose up -d`. The tag
 is a release such as `0.4.1` or `sha-<commit>`. One tag then names every TCKDB
 image, so a `sha-` tag must come from a commit that built each of them. A
 release tag carries every image that existed at that release; see
@@ -491,15 +470,14 @@ Back up three things:
         sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > tckdb-$(date +%F).dump
     ```
 
-    It is `docker compose --env-file .env.selfhosted --env-file .env.db-admin
-    exec -T db ...`. Keep the `-T`. Without it Docker allocates a terminal,
-    which corrupts the binary dump.
+    Keep the `-T`. Without it Docker allocates a terminal, which corrupts the
+    binary dump.
 
 - **The files** in SeaweedFS. Copy the bucket with any S3 client, using the
   endpoint `http://127.0.0.1:9000` and the `S3_ACCESS_KEY` / `S3_SECRET_KEY`
-  from `.env.selfhosted`.
-- **Both env files.** The database roles keep the passwords they were created
-  with, so a restore needs the same files.
+  from `.env`.
+- **`.env`.** The database roles keep the passwords they were created with, so a
+  restore needs the same file.
 
 Copy the backups to another machine. Scheduled backups, restore and rollback
 are on [Public server](self_hosted_single_node.md#backups-and-restore).
@@ -510,15 +488,14 @@ are on [Public server](self_hosted_single_node.md#backups-and-restore).
 ./tckdb down
 ```
 
-It stops and removes the containers of every profile, so none is left running
-(a `down` that names only `selfhost` leaves the tunnel behind). By
-hand, name every profile: `docker compose --env-file .env.selfhosted
---env-file .env.db-admin --profile '*' down`. `down` keeps the data.
-`./tckdb down -v` deletes the volumes, and with them every record and file.
+It stops and removes the containers of every profile. `docker compose down`
+stops the profiles listed in `COMPOSE_PROFILES`, so a container started with an
+extra `--profile` stays up. Both keep the data. Adding `-v` deletes the
+volumes, and with them every record and file.
 
 The database passwords are set when the volume is first created. To change
 one later, change the role first with `ALTER ROLE`, then the env file. The
-command is in `.env.db-admin.example`. Use `./tckdb env --force` only
+command is in `.env`. Use `./tckdb env --force` only
 together with a fresh volume.
 
 ## Good to know
@@ -528,20 +505,19 @@ together with a fresh volume.
   container with `backend/scripts/ops/tckdb_deploy.sh` instead. Its header
   lists the settings; `tckdb_deploy.sh --help` prints it, as `--help` does
   for every script in `backend/scripts/ops/`, `tckdb_backup.sh` included.
-- `TCKDB_BOOTSTRAP_PASSWORD` can be removed from `.env.db-admin` after the
-  first start.
+- `TCKDB_BOOTSTRAP_PASSWORD` can be removed from `.env` after the first start.
 - `TCKDB_API_PORT`, `TCKDB_WEB_PORT`, `DB_PORT` and `S3_PORT` move the
   loopback ports.
 - `DB_MAX_CONNECTIONS` sets Postgres's `max_connections` (default 200). A new
   value takes effect only after `up -d --force-recreate db`, not a restart.
 - Uploads are processed inside the API by default. To run a separate upload
   worker from the same image, set `TCKDB_INLINE_WORKER=false`, add `worker` to
-  `COMPOSE_PROFILES` in `.env.selfhosted` and run `./tckdb up`.
+  `COMPOSE_PROFILES` in `.env` and run `docker compose up -d`.
 
 ## Next
 
 - [Which setup do I need?](deployment_modes.md)
-- [All settings](settings.md), for anything `.env.selfhosted` does not mention
+- [All settings](settings.md), for anything `.env` does not mention
 - [Production checklist](production_checklist.md) before anyone else can
   reach it.
 - [Troubleshooting](troubleshooting.md)

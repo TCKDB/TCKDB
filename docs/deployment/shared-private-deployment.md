@@ -37,8 +37,7 @@ everyone else with `bootstrap_admin.py` in the API container:
 
 ```bash
 read -rsp "New user's password: " PW; echo
-docker compose --env-file .env.selfhosted --env-file .env.db-admin --profile selfhost \
-    exec -e TCKDB_BOOTSTRAP_PASSWORD="$PW" tckdb-api \
+docker compose exec -e TCKDB_BOOTSTRAP_PASSWORD="$PW" tckdb-api \
     /opt/conda/bin/python scripts/bootstrap_admin.py \
     --username alice --email alice@lab.example.org --role user
 unset PW
@@ -155,7 +154,7 @@ A lab server holds records the lab cares about. Back up three things:
 1. **The database:** identity, results, provenance, submissions.
 2. **The object store:** logs and other files kept outside the database. A
    database backup alone loses them.
-3. **The configuration:** both env files and the proxy config. Keep them in
+3. **The configuration:** `.env` and the proxy config. Keep them in
    a private place, never in a public repository.
 
 The commands are on [Self-host](README.md#back-up), and the scheduled
