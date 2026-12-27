@@ -83,9 +83,8 @@ and `docker compose --env-file .env.selfhosted --env-file .env.db-admin
 `--access cloudflare` sets `hosted_public`, the public URL
 `https://tckdb.example.org` (the web UI at its root, the API under
 `/api/v1`) and `CF-Connecting-IP`, the header Cloudflare sets; see
-[Trusted proxy header](#trusted-proxy-header). For HTTPS on your own ports
-80 and 443 instead, use `--access https` and the `caddy` profile; see
-[Make it reachable](README.md#make-it-reachable).
+[Trusted proxy header](#trusted-proxy-header). For HTTPS without Cloudflare,
+see [Your own proxy](README.md#your-own-proxy).
 
 ## The settings that matter
 
@@ -184,9 +183,8 @@ Pick one. Two ingresses in front of one API fight each other.
 |---|---|---|
 | Cloudflare Tunnel, as the compose `cloudflared` service | A public HTTPS hostname, no open inbound port | Below |
 | Cloudflare Tunnel, as a `cloudflared` system service | The same | Cloudflare's instructions; don't also start the compose service |
-| Caddy, as the compose `caddy` service | HTTPS on your own 80 and 443, with a Let's Encrypt certificate | [Make it reachable](README.md#3-the-internet-with-your-domain-name) |
-| Your own nginx, Caddy or Traefik | TLS in front of `127.0.0.1:8011` | Your proxy config; see [Lab server](shared-private-deployment.md#reverse-proxy) |
-| Tailscale, WireGuard or an SSH tunnel | Private access only, no public surface | Your overlay network; Tailscale in [Make it reachable](README.md#4-the-internet-with-no-open-port) |
+| Your own nginx or Traefik | TLS in front of `127.0.0.1:8011` | Your proxy config; see [Lab server](shared-private-deployment.md#reverse-proxy) |
+| Tailscale, WireGuard or an SSH tunnel | Private access only, no public surface | Your overlay network; Tailscale in [Make it reachable](README.md#3-the-internet-with-no-open-port) |
 
 ## Cloudflare Tunnel
 

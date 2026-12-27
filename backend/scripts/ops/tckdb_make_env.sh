@@ -12,29 +12,24 @@
 #   local       this machine only. Every port stays on 127.0.0.1 (default).
 #   lan         the lab network, over plain http. The web UI is published on
 #               this machine's lab address; nothing else is.
-#   https       the internet, with your domain name. Caddy answers on 80 and
-#               443 and gets a Let's Encrypt certificate.
 #   cloudflare  the internet, through a Cloudflare Tunnel. No port is opened.
 #
 # USAGE
 #   backend/scripts/ops/tckdb_make_env.sh [options]
 #
 # OPTIONS
-#   --access ACCESS        local (default), lan, https or cloudflare
+#   --access ACCESS        local (default), lan or cloudflare
 #   --lan-address ADDR     lan: this machine's IPv4 address on the lab network
 #                          (default: the source address of the default route)
-#   --domain NAME          https and cloudflare: the domain name, such as
+#   --domain NAME          cloudflare: the domain name, such as
 #                          tckdb.example.org
-#   --acme-email EMAIL     https: contact address for Let's Encrypt
-#                          (default: none)
 #   --mode MODE            shared_private, hosted_public or local (default:
-#                          hosted_public for https and cloudflare, else
-#                          shared_private)
+#                          hosted_public for cloudflare, else shared_private)
 #   --public-url URL       URL the deployment is reached at, without /api/v1
 #                          (default: follows --access)
 #   --proxy-header NAME    trusted client-IP header (default: X-Real-IP for
-#                          lan and https, CF-Connecting-IP for cloudflare,
-#                          none for local); pass '' for none
+#                          lan, CF-Connecting-IP for cloudflare, none for
+#                          local); pass '' for none
 #   --admin-user NAME      first administrator's username (default admin)
 #   --admin-email EMAIL    first administrator's email (default: none)
 #   --admin-password PW    use this password instead of generating one; the
@@ -61,10 +56,10 @@ usage_error() { echo "error: $*" >&2; echo "run with --help for usage" >&2; exit
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 OUT_DIR="$REPO_ROOT"
-ACCESS="" LAN_ADDRESS="" DOMAIN="" ACME_EMAIL=""
+ACCESS="" LAN_ADDRESS="" DOMAIN=""
 MODE="" PUBLIC_URL="" PROXY_HEADER="" ADMIN_USER="" ADMIN_EMAIL=""
 ADMIN_PASSWORD="${TCKDB_BOOTSTRAP_PASSWORD:-}"
-ACCESS_SET=0 LAN_SET=0 DOMAIN_SET=0 ACME_SET=0
+ACCESS_SET=0 LAN_SET=0 DOMAIN_SET=0
 MODE_SET=0 URL_SET=0 PROXY_SET=0 USER_SET=0 EMAIL_SET=0
 FORCE=0 ASSUME_YES=0
 EXTRA=()
@@ -75,7 +70,6 @@ while [[ $# -gt 0 ]]; do
         --access) need_arg "$@"; ACCESS="$2"; ACCESS_SET=1; shift 2 ;;
         --lan-address) need_arg "$@"; LAN_ADDRESS="$2"; LAN_SET=1; shift 2 ;;
         --domain) need_arg "$@"; DOMAIN="$2"; DOMAIN_SET=1; shift 2 ;;
-        --acme-email) need_arg "$@"; ACME_EMAIL="$2"; ACME_SET=1; shift 2 ;;
         --mode) need_arg "$@"; MODE="$2"; MODE_SET=1; shift 2 ;;
         --public-url) need_arg "$@"; PUBLIC_URL="$2"; URL_SET=1; shift 2 ;;
         --proxy-header) need_arg "$@"; PROXY_HEADER="$2"; PROXY_SET=1; shift 2 ;;
@@ -139,16 +133,14 @@ if [[ $ACCESS_SET -eq 0 && $interactive -eq 1 ]]; then
     echo "Who should reach TCKDB?"
     echo "  [1] this machine only"
     echo "  [2] my lab network"
-    echo "  [3] the internet, with my domain name (HTTPS)"
-    echo "  [4] the internet, through Cloudflare Tunnel"
+    echo "  [3] the internet, through Cloudflare Tunnel"
 fi
-ask ACCESS "Choose 1-4" "1" "$ACCESS_SET"
+ask ACCESS "Choose 1-3" "1" "$ACCESS_SET"
 case "$ACCESS" in
     1|local) ACCESS=local ;;
     2|lan) ACCESS=lan ;;
-    3|https) ACCESS=https ;;
-    4|cloudflare) ACCESS=cloudflare ;;
-    *) usage_error "access must be local, lan, https or cloudflare, got '$ACCESS'" ;;
+    3|cloudflare) ACCESS=cloudflare ;;
+    *) usage_error "access must be local, lan or cloudflare, got '$ACCESS'" ;;
 esac
 
 ipv4_re='^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$'
@@ -169,19 +161,13 @@ case "$ACCESS" in
             || usage_error "lab address must be this machine's address on the network, not $LAN_ADDRESS"
         default_url="http://${LAN_ADDRESS}:${web_port}"
         default_proxy="X-Real-IP" default_mode="shared_private" ;;
-    https|cloudflare)
+    cloudflare)
         ask DOMAIN "Domain name, such as tckdb.example.org" "" "$DOMAIN_SET"
         [[ -n "$DOMAIN" ]] || usage_error "--access $ACCESS needs a domain name (--domain)"
         [[ "$DOMAIN" =~ $domain_re ]] || usage_error "domain must be a name such as tckdb.example.org, without http:// or a path, got '$DOMAIN'"
         default_url="https://${DOMAIN}"
         default_mode="hosted_public"
-        if [[ "$ACCESS" == https ]]; then
-            default_proxy="X-Real-IP"
-            ask ACME_EMAIL "Contact email for Let's Encrypt (blank for none)" "" "$ACME_SET"
-            [[ -z "$ACME_EMAIL" || "$ACME_EMAIL" =~ ^[^[:space:]@]+@[^[:space:]@]+$ ]] || usage_error "'$ACME_EMAIL' is not an email address"
-        else
-            default_proxy="CF-Connecting-IP"
-        fi ;;
+        default_proxy="CF-Connecting-IP" ;;
     *)
         default_url="http://127.0.0.1:${web_port}"
         default_proxy="" default_mode="shared_private" ;;
@@ -257,10 +243,6 @@ profiles="selfhost"
 case "$ACCESS" in
     lan)
         set_key "$runtime" TCKDB_WEB_BIND "$LAN_ADDRESS" ;;
-    https)
-        profiles="selfhost,caddy"
-        set_key "$runtime" TCKDB_DOMAIN "$DOMAIN"
-        [[ -n "$ACME_EMAIL" ]] && set_key "$runtime" TCKDB_ACME_EMAIL "$ACME_EMAIL" ;;
     cloudflare)
         profiles="selfhost,cloudflare"
         [[ -n "$tunnel_token" ]] && set_key "$runtime" CLOUDFLARED_TUNNEL_TOKEN "$tunnel_token" ;;
@@ -339,21 +321,17 @@ case "$ACCESS" in
         IFS=. read -r o1 o2 _ _ <<<"$LAN_ADDRESS"
         if ! (( o1 == 10 || (o1 == 172 && o2 >= 16 && o2 <= 31) || (o1 == 192 && o2 == 168) \
                 || (o1 == 100 && o2 >= 64 && o2 <= 127) || (o1 == 169 && o2 == 254) )); then
-            echo "warning: $LAN_ADDRESS is a public address; anyone who can reach it gets the web UI over plain http. Use --access https, or limit it to the lab at the network's firewall"
+            echo "warning: $LAN_ADDRESS is a public address; anyone who can reach it gets the web UI over plain http. Use --access local with your own HTTPS reverse proxy in front, or limit it to the lab at the network's firewall"
         fi
         echo "before you start:"
         echo "  - allow TCP port $web_port from the lab network in this machine's firewall, if it has one" ;;
-    https)
-        echo "before you start:"
-        echo "  - point a DNS A (or AAAA) record for $DOMAIN at this server's public address"
-        echo "  - let TCP ports 80 and 443 and UDP port 443 reach this server" ;;
     cloudflare)
         echo "before you start:"
         grep -Eq '^CLOUDFLARED_TUNNEL_TOKEN=.' "$RUNTIME_FILE" \
             || echo "  - add CLOUDFLARED_TUNNEL_TOKEN=<token> to $RUNTIME_FILE"
         echo "  - in the tunnel's settings, route the public hostname $DOMAIN to http://127.0.0.1:$web_port" ;;
 esac
-if [[ "$ACCESS" == lan || "$ACCESS" == https ]]; then
+if [[ "$ACCESS" == lan ]]; then
     image_tag="$(sed -n 's/^TCKDB_IMAGE_TAG=//p' "$RUNTIME_FILE")"
     if [[ "$image_tag" == 0.2.0 ]]; then
         echo "  - this access needs an image newer than 0.2.0; set TCKDB_IMAGE_TAG in $RUNTIME_FILE to 0.3.0 or later"

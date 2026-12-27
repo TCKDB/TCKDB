@@ -1,6 +1,5 @@
 # TCKDB Docker Compose stack. How to start it: docs/deployment/README.md.
-# Every published port binds to 127.0.0.1, except the web UI (TCKDB_WEB_BIND)
-# and Caddy (80 and 443 on every interface).
+# Every published port binds to 127.0.0.1, except the web UI (TCKDB_WEB_BIND).
 
 services:
   db:
@@ -246,53 +245,6 @@ services:
         max-size: "10m"
         max-file: "5"
 
-  # HTTPS for TCKDB_DOMAIN (`--profile caddy`). The domain's DNS record must
-  # point at this host, and 80 and 443 must be reachable for the certificate.
-  caddy:
-    profiles: ["caddy"]
-    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        refuse() { echo "caddy: $$1" >&2; sleep 60; exit 78; }
-        if [ -z "$${TCKDB_DOMAIN}" ]; then
-          refuse "TCKDB_DOMAIN is not set; set it in .env.selfhosted to the domain name this server answers to"
-        fi
-        export TCKDB_CADDY_TLS="$${TCKDB_CADDY_TLS:-acme}"
-        case "$$TCKDB_CADDY_TLS" in
-          acme|acme_email|internal) ;;
-          *) refuse "TCKDB_TLS must be empty or internal, got '$$TCKDB_CADDY_TLS'" ;;
-        esac
-        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-    environment:
-      TCKDB_DOMAIN: ${TCKDB_DOMAIN:-}
-      TCKDB_ACME_EMAIL: ${TCKDB_ACME_EMAIL:-}
-      TCKDB_CADDY_TLS: ${TCKDB_TLS:-${TCKDB_ACME_EMAIL:+acme_email}}
-    ports:
-      - "${TCKDB_HTTP_PORT:-80}:80"
-      - "${TCKDB_HTTPS_PORT:-443}:443"
-      - "${TCKDB_HTTPS_PORT:-443}:443/udp"
-    volumes:
-      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - tckdb_caddy_data:/data
-      - tckdb_caddy_config:/config
-    depends_on:
-      frontend:
-        condition: service_healthy
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
-
   # Cloudflare Tunnel (`--profile cloudflare`), using CLOUDFLARED_TUNNEL_TOKEN.
   # Do not also run cloudflared as a host service.
   cloudflared:
@@ -317,5 +269,3 @@ networks:
 volumes:
   tckdb_pgdata:
   tckdb_seaweedfs:
-  tckdb_caddy_data:
-  tckdb_caddy_config:

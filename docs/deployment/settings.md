@@ -26,17 +26,14 @@ templates; nothing reads them at run time.
 |---|---|---|
 | `DEPLOYMENT_MODE` | `local` | `local`, `shared_private` (a lab) or `hosted_public` (the internet). The last two refuse to start on an unsafe setting. |
 | `TCKDB_PUBLIC_BASE_URL` | - | Address clients reach the API at, ending in `/api/v1`. |
-| `TRUSTED_PROXY_HEADER` | - | Header holding the visitor's address: `CF-Connecting-IP` behind Cloudflare, `X-Real-IP` behind Caddy, nginx or the web UI. Set it only behind a proxy that always overwrites it. |
+| `TRUSTED_PROXY_HEADER` | - | Header holding the visitor's address: `CF-Connecting-IP` behind Cloudflare, `X-Real-IP` behind nginx or the web UI. Set it only behind a proxy that always overwrites it. |
 | `CLOUDFLARED_TUNNEL_TOKEN` | - | Secret token of the Cloudflare Tunnel (`cloudflare` profile). |
-| `TCKDB_DOMAIN` | - | Domain name for HTTPS with Caddy (`caddy` profile). Its DNS record must point at this server. |
-| `TCKDB_ACME_EMAIL` | - | Contact address for Let's Encrypt. |
-| `TCKDB_TLS` | - | `internal` uses Caddy's own certificate authority, which browsers do not trust. For testing. |
 
 ## What runs
 
 | Setting | Default | What it does |
 |---|---|---|
-| `COMPOSE_PROFILES` | - | Parts to start: `selfhost`, plus `caddy`, `cloudflare`, `worker` or `mcp`, separated by commas. `./tckdb` uses `selfhost` when unset. |
+| `COMPOSE_PROFILES` | - | Parts to start: `selfhost`, plus `cloudflare`, `worker` or `mcp`, separated by commas. `./tckdb` uses `selfhost` when unset. |
 | `COMPOSE_PROJECT_NAME` | - | Prefix of the data volumes. Changing it starts an empty database. |
 | `TCKDB_IMAGE_TAG` | - | Version of every TCKDB image. Unset runs the release named in `docker-compose.yml`. |
 | `TCKDB_API_IMAGE_TAG` | - | Version of the API image, over `TCKDB_IMAGE_TAG`. `./tckdb upgrade` writes it. |
@@ -54,8 +51,6 @@ templates; nothing reads them at run time.
 | `TCKDB_WEB_PORT` | `8011` | Port of the web UI. |
 | `TCKDB_API_PORT` | `8010` | Port of the API, on 127.0.0.1. |
 | `S3_PORT` | `9000` | Port of the bundled object store, on 127.0.0.1. |
-| `TCKDB_HTTP_PORT` | `80` | Caddy's HTTP port. Let's Encrypt must still reach it as 80. |
-| `TCKDB_HTTPS_PORT` | `443` | Caddy's HTTPS port. Let's Encrypt must still reach it as 443. |
 
 ## Database
 

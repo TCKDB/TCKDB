@@ -3,7 +3,7 @@
 #
 # Writes dist/tckdb-selfhost-<version>.tar.gz and a .sha256 file beside it.
 # The tarball holds one directory, tckdb-selfhost-<version>/, with the compose
-# file, the env templates, the Caddyfile, the ./tckdb front door and the
+# file, the env templates, the ./tckdb front door and the
 # operator scripts at the paths they have in the repository, so every script
 # runs unchanged inside it, plus a README.md and a VERSION file. The
 # application itself is the published images; nothing is compiled here.
@@ -55,8 +55,7 @@ VERSION="${VERSION#v}"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] \
     || usage_error "VERSION must be a release such as 0.4.1, got '$VERSION'"
 
-# Every file the bundle carries, relative to the repository root. Keep in step
-# with ALLOWED in backend/tests/ops/test_selfhost_bundle.py.
+# Every file the bundle carries, relative to the repository root.
 FILES=(
     .env.db-admin.example
     .env.selfhosted.example
@@ -74,7 +73,6 @@ FILES=(
     backend/scripts/ops/tckdb_make_env.sh
     backend/scripts/ops/tckdb_storage_hostfw.sh
     backend/scripts/tckdb_auth.sh
-    deploy/caddy/Caddyfile
     docker-compose.yml
     examples/deployment/systemd/tckdb-backup.service
     examples/deployment/systemd/tckdb-backup.timer
@@ -192,8 +190,7 @@ On a server, unpack each release under \`/opt\` and point the symlink
 3. Copy \`.env.selfhosted\` and \`.env.db-admin\` from this directory into the
    new one. They hold every password and \`COMPOSE_PROJECT_NAME\`, which keeps
    the same database and file volumes; without that line the new directory
-   starts on new, empty volumes. Copy \`.tckdb_auth.env\` too if you made one,
-   and repeat any edit you made to \`deploy/caddy/Caddyfile\`.
+   starts on new, empty volumes. Copy \`.tckdb_auth.env\` too if you made one.
 4. If \`.env.selfhosted\` sets \`TCKDB_IMAGE_TAG\`, \`TCKDB_API_IMAGE_TAG\`,
    \`TCKDB_FRONTEND_IMAGE_TAG\` or \`TCKDB_MCP_IMAGE_TAG\`, change each to the
    new release or delete the line; a per-image line keeps its image on the

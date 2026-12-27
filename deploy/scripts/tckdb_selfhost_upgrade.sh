@@ -69,7 +69,7 @@
 # EXAMPLES
 #   TCKDB_BACKUP_DEST=/srv/tckdb/backups tckdb_selfhost_upgrade.sh --check
 #   TCKDB_BACKUP_DEST=/srv/tckdb/backups tckdb_selfhost_upgrade.sh
-#   TCKDB_BACKUP_DEST=/srv/tckdb/backups tckdb_selfhost_upgrade.sh --release 0.5.0 --profile selfhost --profile caddy
+#   TCKDB_BACKUP_DEST=/srv/tckdb/backups tckdb_selfhost_upgrade.sh --release 0.5.0 --profile selfhost --profile cloudflare
 #
 # EXIT CODES
 #   0  upgraded (or --check, --paths, --help)

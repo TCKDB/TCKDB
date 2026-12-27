@@ -20,9 +20,6 @@ Follow [Self-host](README.md) and pick how the lab reaches it from
 - **Lab network, plain HTTP** (`--access lan`): the web UI is published on
   the server's lab address. Quickest, but session cookies cross the network
   unencrypted, so use it only on a network you trust.
-- **HTTPS with a domain name** (`--access https --mode shared_private`):
-  needs a public DNS name and ports 80 and 443 open to the internet, for the
-  certificate.
 - **Your own proxy** with a lab or institutional certificate, below. Keep
   the default access and answer `shared_private`.
 - **Tailscale**, for a lab that already shares a tailnet.
@@ -113,10 +110,9 @@ to `127.0.0.1:8010` instead.
 The proxy must overwrite `X-Real-IP` with the client's address, as the
 `$remote_addr` line does. The web UI keeps an `X-Real-IP` that arrives from
 this machine, so behind a proxy that passes the client's value on, a client
-could pick its own rate-limit key. Caddy and Traefik pass cookies and
-`X-API-Key` through by default, but don't set `X-Real-IP`: add a header rule
-that sets it (Caddy: `header_up X-Real-IP {remote_host}`, as in
-`deploy/caddy/Caddyfile`), or leave `TRUSTED_PROXY_HEADER` unset.
+could pick its own rate-limit key. Traefik passes cookies and `X-API-Key`
+through by default. Unless your proxy sets `X-Real-IP` itself, add a header
+rule that does, or leave `TRUSTED_PROXY_HEADER` unset.
 
 Route only the web UI and the API through the proxy. The database and the
 object store stay private.
@@ -129,8 +125,8 @@ object store stay private.
 - If the proxy must be public, allow only the source ranges that need it,
   such as cluster login nodes and lab subnets.
 - Postgres (5432), the object store (9000) and the API (8010) bind to
-  127.0.0.1 in every access option. Only the web UI, or Caddy in front of
-  it, is opened.
+  127.0.0.1 in every access option. Only the web UI, or your proxy in front
+  of it, is opened.
 - With `--access lan`, Docker opens the web UI port ahead of ufw and
   firewalld rules. Limit it at the network's firewall or in Docker's
   `DOCKER-USER` chain.

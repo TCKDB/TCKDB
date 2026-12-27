@@ -70,7 +70,7 @@ Check the deployment with `backend/scripts/check_selfhosted_deployment.sh`.
 Both ports listen on 127.0.0.1 only. To reach TCKDB from other machines, put a
 reverse proxy or a tunnel in front of port 8010; the
 [hosting guide](https://tckdb.github.io/TCKDB/deployment/) covers nginx,
-Caddy, Cloudflare Tunnel and Tailscale.
+Cloudflare Tunnel and Tailscale.
 
 Raw output files go to an S3-compatible store. The Compose file runs
 SeaweedFS; to use AWS S3, Google Cloud Storage or another S3 service

@@ -458,8 +458,6 @@
    "tests/ops/test_backup_resolution.py": 3,
    "tests/ops/test_check_selfhosted_deployment.py": 1,
    "tests/ops/test_ci_watchdog.py": 1,
-   "tests/ops/test_compose_reachability.py": 1,
-   "tests/ops/test_compose_seaweedfs_lockdown.py": 1,
    "tests/ops/test_compose_selfhost.py": 2,
    "tests/ops/test_no_operator_deployment_details.py": 1,
    "tests/ops/test_ops_script_help.py": 2,
