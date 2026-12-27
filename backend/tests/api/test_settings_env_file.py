@@ -1,4 +1,4 @@
-"""``Settings`` reads ``backend/.env`` when it exists, and the environment wins over it."""
+"""``Settings`` reads the repository root's ``.env`` when it exists, and the environment wins over it."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import app
-from app.api.config import ENV_FILE, Settings
+from app.api.config import Settings
 
 BACKEND_DIR = Path(app.__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_DIR.parent
@@ -26,11 +26,44 @@ def env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return path
 
 
-def test_the_file_is_backend_dot_env_whatever_the_working_directory(monkeypatch, tmp_path) -> None:
-    monkeypatch.chdir(tmp_path)
-    assert ENV_FILE == BACKEND_DIR / ".env"
-    assert ENV_FILE.is_absolute()
-    assert Settings.model_config["env_file"] == ENV_FILE
+_LOAD_CONFIG = """
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("config_copy", sys.argv[1])
+config = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = config
+spec.loader.exec_module(config)
+print(config.ENV_FILE, config.Settings().db_name)
+"""
+
+
+def _settings_of_a_copy(tmp_path: Path, env: dict[str, str]) -> list[str]:
+    """``ENV_FILE`` and ``db_name`` of a copy of ``config.py`` in a tree of its own, run from elsewhere."""
+    config = tmp_path / "repo/backend/app/api/config.py"
+    config.parent.mkdir(parents=True)
+    config.write_text((BACKEND_DIR / "app/api/config.py").read_text())
+    (tmp_path / "repo/.env").write_text("DB_NAME=from_the_root_file\n")
+    result = subprocess.run(
+        [sys.executable, "-c", _LOAD_CONFIG, str(config)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout.split()
+
+
+def test_the_file_is_the_root_dot_env_whatever_the_working_directory(tmp_path: Path) -> None:
+    env = {k: v for k, v in os.environ.items() if k not in {"DB_NAME", "PYTHON_DOTENV_DISABLED"}}
+    assert _settings_of_a_copy(tmp_path, env) == [str(tmp_path / "repo/.env"), "from_the_root_file"]
+
+
+def test_the_suite_and_its_subprocesses_do_not_read_a_developers_dot_env(tmp_path: Path) -> None:
+    env = {k: v for k, v in os.environ.items() if k != "DB_NAME"}
+    assert _settings_of_a_copy(tmp_path, env)[1] == "tckdb_dev"
 
 
 def test_values_in_the_file_are_read(env_file: Path) -> None:
@@ -59,7 +92,7 @@ def test_keys_meant_for_other_tools_are_ignored(env_file: Path) -> None:
 
 
 def test_the_api_image_never_contains_a_dot_env() -> None:
-    """The image reads ``/app/backend/.env`` if one is there, so the build context must exclude it."""
+    """The image reads ``/app/.env`` if one is there, so the build context must exclude it."""
     lines = [line.strip() for line in (REPO_ROOT / ".dockerignore").read_text().splitlines()]
     assert "**/.env" in lines
     assert "**/.env.*" in lines
@@ -85,7 +118,7 @@ def test_the_api_entry_point_exports_the_file_to_modules_that_read_the_environme
     """``uvicorn main:app`` sees ``S3_*`` from the file, and the environment still wins."""
     env_file = tmp_path / ".env"
     env_file.write_text("S3_BUCKET=bucket-from-file\nS3_REGION=region-from-file\n")
-    env = {k: v for k, v in os.environ.items() if k not in {"S3_BUCKET", "S3_REGION", "TCKDB_INLINE_WORKER"}}
+    env = {k: v for k, v in os.environ.items() if k not in {"S3_BUCKET", "S3_REGION", "TCKDB_INLINE_WORKER", "PYTHON_DOTENV_DISABLED"}}
     env |= {"S3_REGION": "region-from-env", "TCKDB_STARTUP_PROBES": "false"}
     result = subprocess.run(
         [sys.executable, "-c", _IMPORT_MAIN, str(env_file)],

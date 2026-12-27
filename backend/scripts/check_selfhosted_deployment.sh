@@ -8,7 +8,7 @@
 # public-facing read endpoints. Secrets are checked only when the env file's
 # DEPLOYMENT_MODE is not local (unset means local), as the API's startup checks
 # do. Defaults target the self-hosted recipe (canonical
-# docker-compose.yml + .env.selfhosted), but every input is overridable
+# docker-compose.yml + .env), but every input is overridable
 # so the same script works for local-compose deployments, lab servers,
 # or any other compose-based topology — a Raspberry Pi is one valid host.
 #
@@ -24,9 +24,7 @@
 #
 # Overridable inputs:
 #   COMPOSE_FILE      docker compose file (default: docker-compose.yml)
-#   COMPOSE_ENV_FILE  env file passed to docker compose (default: .env.selfhosted)
-#   COMPOSE_ADMIN_ENV_FILE  operator env file, also passed when it exists
-#                     (default: .env.db-admin)
+#   COMPOSE_ENV_FILE  env file passed to docker compose (default: .env)
 #   STORAGE_SERVICE   compose service holding the S3 store (default:
 #                     seaweedfs)
 #   TCKDB_BASE_URL    API base URL to probe
@@ -61,8 +59,7 @@ done
 set -uo pipefail
 
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}"
-COMPOSE_ENV_FILE="${COMPOSE_ENV_FILE:-.env.selfhosted}"
-COMPOSE_ADMIN_ENV_FILE="${COMPOSE_ADMIN_ENV_FILE:-.env.db-admin}"
+COMPOSE_ENV_FILE="${COMPOSE_ENV_FILE:-.env}"
 STORAGE_SERVICE="${STORAGE_SERVICE:-seaweedfs}"
 
 # env_value FILE KEY: the last `KEY=value` in FILE without surrounding quotes;
@@ -92,9 +89,6 @@ jqp() {
 }
 
 ENV_ARGS=(--env-file "$COMPOSE_ENV_FILE")
-if [[ -f "$COMPOSE_ADMIN_ENV_FILE" ]]; then
-    ENV_ARGS+=(--env-file "$COMPOSE_ADMIN_ENV_FILE")
-fi
 
 compose() {
     docker compose "${PROJECT_ARGS[@]}" "${ENV_ARGS[@]}" -f "$COMPOSE_FILE" "$@"
@@ -151,15 +145,11 @@ else
         if [[ "$STORAGE_SERVICE" == seaweedfs ]]; then
             check_secret "$COMPOSE_ENV_FILE" SEAWEEDFS_JWT_KEY
         fi
-    else
-        warn "runtime secrets not checked: no $COMPOSE_ENV_FILE"
-    fi
-    if [[ -f "$COMPOSE_ADMIN_ENV_FILE" ]]; then
         for key in DB_ADMIN_PASSWORD DB_OWNER_PASSWORD; do
-            check_secret "$COMPOSE_ADMIN_ENV_FILE" "$key"
+            check_secret "$COMPOSE_ENV_FILE" "$key"
         done
     else
-        warn "operator secrets not checked: no $COMPOSE_ADMIN_ENV_FILE (set COMPOSE_ADMIN_ENV_FILE)"
+        warn "secrets not checked: no $COMPOSE_ENV_FILE"
     fi
 fi
 

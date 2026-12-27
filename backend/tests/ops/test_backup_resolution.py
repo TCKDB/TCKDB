@@ -7,7 +7,7 @@ What is pinned here:
   (container ``tckdbv2-db-1``, role ``tckdb``, database ``tckdb``), and the
   container's own environment is not consulted;
 * ``TCKDB_ENV_FILE`` naming ``COMPOSE_PROJECT_NAME`` (as a bundle's
-  ``.env.selfhosted`` does) selects that project's ``db``, backs up as the
+  ``.env`` does) selects that project's ``db``, backs up as the
   container's admin role and the env file's ``DB_NAME``;
 * ``COMPOSE_PROJECT_NAME`` in the environment wins over the env file;
   ``TCKDB_DB_CONTAINER``, ``TCKDB_DB_USER`` and ``TCKDB_DB_NAME`` win over both;
@@ -138,7 +138,7 @@ def test_only_backup_dest_set_runs_the_legacy_sequence(backup) -> None:
 
 
 def _write_env(tmp_path: Path, text: str) -> Path:
-    env = tmp_path / ".env.selfhosted"
+    env = tmp_path / ".env"
     env.write_text(text)
     return env
 

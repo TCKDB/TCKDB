@@ -215,10 +215,9 @@ def stack(tmp_path: Path) -> Stack:
     _git(pusher, "push", "-q", "origin", "main")
     assert len(set(commits.values())) == 3, commits
 
-    env_file = work / ".env.selfhosted"
+    env_file = work / ".env"
     env_file.write_text("DB_PASSWORD=x\nCOMPOSE_PROFILES=selfhost\nTCKDB_IMAGE_TAG=0.4.1\n")
     env_file.chmod(0o600)
-    (work / ".env.db-admin").write_text("DB_ADMIN_PASSWORD=x\n")
     running = root / "running"
     running.write_text(
         "tckdb-api laxzal/tckdb-api:0.4.1\ninit laxzal/tckdb-api:0.4.1\n"
@@ -380,14 +379,14 @@ def test_following_main_pins_each_image_to_the_commit_that_built_it(stack: Stack
     assert f"  env: TCKDB_API_IMAGE_TAG=sha-{stack.commits['api']}" in calls[pull_at + 1 :][:3]
 
 
-def test_pull_names_only_the_tckdb_services_and_both_env_files_and_profiles_are_passed(stack: Stack) -> None:
+def test_pull_names_only_the_tckdb_services_and_the_env_file_and_profiles_are_passed(stack: Stack) -> None:
     result = stack.run("--profile", "selfhost", "--profile", "cloudflare", "--profile", "worker")
     assert result.returncode == 0, result.stdout + result.stderr
     pull = next(c for c in stack.calls() if " pull " in f"{c} ")
     up = next(c for c in stack.calls() if " up " in f"{c} ")
     for call in (pull, up):
         assert f"--env-file {stack.env_file}" in call
-        assert f"--env-file {stack.work / '.env.db-admin'}" in call
+        assert call.count("--env-file") == 1
         for profile in ("selfhost", "cloudflare", "worker"):
             assert f"--profile {profile}" in call
     assert pull.endswith(" pull init tckdb-api worker frontend")
@@ -552,7 +551,7 @@ def _without_git(stack: Stack) -> Path:
     for rel in (SCRIPT_REL, BACKUP_REL):
         (plain / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(stack.work / rel, plain / rel)
-    shutil.copy2(stack.env_file, plain / ".env.selfhosted")
+    shutil.copy2(stack.env_file, plain / ".env")
     return plain
 
 
@@ -579,14 +578,14 @@ def test_release_mode_needs_no_git(stack: Stack) -> None:
         env=env,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    lines = (plain / ".env.selfhosted").read_text().splitlines()
+    lines = (plain / ".env").read_text().splitlines()
     assert "TCKDB_API_IMAGE_TAG=0.5.0" in lines and "TCKDB_FRONTEND_IMAGE_TAG=0.5.0" in lines
     assert "TCKDB_IMAGE_TAG=0.4.1" in lines
 
 
 def test_check_outside_a_git_checkout_reports_and_changes_nothing(stack: Stack) -> None:
     plain = _without_git(stack)
-    before = (plain / ".env.selfhosted").read_text()
+    before = (plain / ".env").read_text()
     env = {
         "PATH": f"{stack.root / 'bin'}:/usr/bin:/bin",
         "HOME": str(stack.root),
@@ -601,7 +600,7 @@ def test_check_outside_a_git_checkout_reports_and_changes_nothing(stack: Stack) 
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "not a git checkout" in result.stdout
-    assert (plain / ".env.selfhosted").read_text() == before
+    assert (plain / ".env").read_text() == before
 
 
 def test_release_mode_with_a_missing_mcp_image_changes_nothing(stack: Stack) -> None:

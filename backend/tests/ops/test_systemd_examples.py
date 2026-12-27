@@ -32,11 +32,22 @@ def test_the_backup_unit_creates_its_directory_as_root() -> None:
 
 
 def test_the_backup_unit_dumps_as_the_database_administrator() -> None:
-    """The dump does not depend on the runtime role's grants; the admin credentials come from the operator-only file."""
+    """The dump does not depend on the runtime role's grants."""
     unit = UNITS / "tckdb-backup.service"
     directives = _directives("tckdb-backup.service")
     env_files = [value for key, value in directives if key == "EnvironmentFile"]
-    assert env_files == ["/opt/tckdb/.env.selfhosted", "/opt/tckdb/.env.db-admin"]
+    assert env_files == ["/opt/tckdb/.env"]
     text = unit.read_text()
     assert 'pg_dump -U "$$DB_ADMIN_USER" -d "$$DB_NAME"' in text
     assert '-U "$$DB_USER"' not in text
+
+
+def test_the_api_unit_starts_with_the_operator_passwords_empty() -> None:
+    """``EnvironmentFile`` overrides ``Environment=``, so the command line has to blank them."""
+    directives = _directives("tckdb-api.service")
+    assert [value for key, value in directives if key == "EnvironmentFile"] == ["/opt/tckdb/.env"]
+    command = (UNITS / "tckdb-api.service").read_text().partition("\nExecStart=")[2].partition("\n\n")[0]
+    words = command.replace("\\\n", " ").split()
+    assert words[0] == "/usr/bin/env"
+    for name in ("DB_ADMIN_PASSWORD", "DB_OWNER_PASSWORD", "TCKDB_BOOTSTRAP_PASSWORD"):
+        assert f"{name}=" in words

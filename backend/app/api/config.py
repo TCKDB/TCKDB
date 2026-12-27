@@ -1,13 +1,14 @@
 """Application configuration via environment variables.
 
 Reuses the same ``DB_*`` variables consumed by ``alembic/env.py`` and
-``tests/conftest.py``. ``backend/.env`` is read when it exists; a variable set in
-the environment wins over the same key in the file.
+``tests/conftest.py``. The repository root's ``.env`` is read when it exists; a
+variable set in the environment wins over the same key in the file.
 """
 
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -17,8 +18,10 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 DeploymentMode = Literal["local", "shared_private", "hosted_public"]
 AIReviewAssistantMode = Literal["off", "cloud", "local", "test"]
 
-#: ``backend/.env``, resolved from this file so the working directory does not matter.
-ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+#: The repository root's ``.env``, resolved from this file so the working directory does not matter.
+ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+#: python-dotenv's own switch: ``load_dotenv`` obeys it, and so does ``Settings``.
+_DOTENV_DISABLED = os.getenv("PYTHON_DOTENV_DISABLED", "").casefold() in {"1", "true", "t", "yes", "y"}
 
 
 def _split_list(value: Any) -> Any:
@@ -39,7 +42,9 @@ ListSetting = Annotated[list[str], NoDecode, BeforeValidator(_split_list)]
 
 class Settings(BaseSettings):
     # The file also holds keys for other tools (``TCKDB_API_HOST``, ``TCKDB_INLINE_WORKER``), hence ``extra="ignore"``.
-    model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=None if _DOTENV_DISABLED else ENV_FILE, env_file_encoding="utf-8", extra="ignore"
+    )
 
     # Deployment posture. Drives the startup safety guard in
     # :mod:`app.api.startup_checks` — ``local`` permits developer-friendly

@@ -84,7 +84,7 @@ dependencies = [
     "alembic>=1.13",
     "pydantic>=2.5",
     "pydantic-settings>=2.7",
-    "python-dotenv>=1.0",
+    "python-dotenv>=1.2",
     "boto3>=1.34",
     # Stored artifacts are zstd-compressed: app/services/artifact_storage.py.
     "zstandard>=0.23",

@@ -170,7 +170,6 @@ backend/.env.test.local
 docker-compose.dev.local.yml
 !.env.example
 !.env.selfhosted.example
-!.env.db-admin.example
 
 # Spyder project settings
 .spyderproject

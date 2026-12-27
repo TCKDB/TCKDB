@@ -3,8 +3,7 @@
 Pinned here:
 
 * every compose-backed command runs ``docker compose`` with the same flags:
-  the env file, the admin env file beside it when it exists, and the profiles
-  in use, from the repository root whatever the caller's directory;
+  the env file and the profiles in use, from the repository root whatever the caller's directory;
 * the profiles are chosen by the rule ``tckdb_selfhost_upgrade.sh`` follows
   (``--profile``, then ``TCKDB_COMPOSE_PROFILES``, then ``COMPOSE_PROFILES`` in
   the env file, then ``selfhost``), and a parity test drives both scripts
@@ -61,7 +60,7 @@ exit 0
 """
 
 _SCRIPT_STUB = r"""#!/bin/bash
-echo "SCRIPT $(basename "$0") $* | env=${TCKDB_ENV_FILE-unset} admin=${TCKDB_ADMIN_ENV_FILE-unset}" >> "$LOG"
+echo "SCRIPT $(basename "$0") $* | env=${TCKDB_ENV_FILE-unset}" >> "$LOG"
 exit 0
 """
 
@@ -84,11 +83,7 @@ class Rig:
 
     @property
     def env_file(self) -> Path:
-        return self.root / ".env.selfhosted"
-
-    @property
-    def admin_file(self) -> Path:
-        return self.root / ".env.db-admin"
+        return self.root / ".env"
 
     def set_profiles_line(self, line: str | None) -> None:
         lines = [f"DB_PASSWORD={SENTINEL}", f"S3_SECRET_KEY={SENTINEL}"]
@@ -124,10 +119,8 @@ class Rig:
     def docker_calls(self) -> list[str]:
         return [c for c in self.calls() if c.startswith("docker ")]
 
-    def prefix(self, *profiles: str, admin: bool = True) -> str:
+    def prefix(self, *profiles: str) -> str:
         parts = ["docker", "compose", "--env-file", str(self.env_file)]
-        if admin:
-            parts += ["--env-file", str(self.admin_file)]
         for p in profiles:
             parts += ["--profile", p]
         return " ".join(parts)
@@ -147,7 +140,6 @@ def rig(tmp_path: Path) -> Rig:
     _write(root / "bin/curl", _CURL_STUB, 0o755)
     r = Rig(root=root, elsewhere=elsewhere, log=tmp_path / "log")
     r.set_profiles_line("COMPOSE_PROFILES=selfhost,cloudflare")
-    r.admin_file.write_text(f"DB_ADMIN_PASSWORD={SENTINEL}\n")
     return r
 
 
@@ -184,30 +176,16 @@ def test_up_runs_compose_with_env_files_profiles_and_wait(rig: Rig):
     assert rig.docker_calls() == [f"docker {rig.prefix('selfhost', 'cloudflare')[len('docker '):]} up -d --wait"]
 
 
-def test_the_admin_env_file_is_omitted_when_absent(rig: Rig):
-    rig.admin_file.unlink()
-    assert rig.run("up").returncode == 0
-    assert rig.docker_calls() == [f"{rig.prefix('selfhost', 'cloudflare', admin=False)} up -d --wait"]
-
-
 def test_the_caller_directory_does_not_matter_and_a_relative_env_file_is_made_absolute(rig: Rig):
     moved = rig.root / "conf"
     moved.mkdir()
     shutil.move(str(rig.env_file), str(moved / "prod.env"))
-    (moved / ".env.db-admin").write_text("X=1\n")
     result = rig.run("up", cwd=rig.root.parent, TCKDB_ENV_FILE="repo/conf/prod.env")
     assert result.returncode == 0, result.stderr
     assert rig.docker_calls() == [
-        f"docker compose --env-file {moved / 'prod.env'} --env-file {moved / '.env.db-admin'} "
+        f"docker compose --env-file {moved / 'prod.env'} "
         "--profile selfhost --profile cloudflare up -d --wait"
     ]
-
-
-def test_the_admin_env_file_can_be_named_explicitly(rig: Rig):
-    other = rig.root / "admin.env"
-    other.write_text("X=1\n")
-    assert rig.run("up", TCKDB_ADMIN_ENV_FILE=str(other)).returncode == 0
-    assert f"--env-file {other} --profile" in rig.docker_calls()[0]
 
 
 def test_compose_runs_from_the_repository_root(rig: Rig):
@@ -414,19 +392,19 @@ def test_env_runs_the_make_env_script_with_its_arguments_and_needs_no_env_file(r
     result = rig.run("env", "--access", "lan", "--lan-address", "192.168.1.20")
     assert result.returncode == 0, result.stderr
     assert rig.calls() == [
-        "SCRIPT tckdb_make_env.sh --access lan --lan-address 192.168.1.20 | env=unset admin=unset"
+        "SCRIPT tckdb_make_env.sh --access lan --lan-address 192.168.1.20 | env=unset"
     ]
 
 
 def test_env_writes_beside_a_named_env_file(rig: Rig, tmp_path: Path):
-    target = tmp_path / "site" / ".env.selfhosted"
+    target = tmp_path / "site" / ".env"
     result = rig.run("env", "--access", "cloudflare", TCKDB_ENV_FILE=str(target))
     assert result.returncode == 0, result.stderr
     assert rig.calls()[0].startswith(f"SCRIPT tckdb_make_env.sh --dir {target.parent} --access cloudflare")
 
 
 def test_env_keeps_an_explicit_dir(rig: Rig, tmp_path: Path):
-    result = rig.run("env", "--dir", "/srv/x", TCKDB_ENV_FILE=str(tmp_path / ".env.selfhosted"))
+    result = rig.run("env", "--dir", "/srv/x", TCKDB_ENV_FILE=str(tmp_path / ".env"))
     assert result.returncode == 0, result.stderr
     assert rig.calls()[0].startswith("SCRIPT tckdb_make_env.sh --dir /srv/x |")
 
@@ -439,11 +417,11 @@ def test_a_profile_flag_is_refused_where_it_does_not_apply(rig: Rig, command: st
     assert rig.calls() == []
 
 
-def test_upgrade_runs_the_upgrade_script_with_its_arguments_and_the_env_files(rig: Rig):
+def test_upgrade_runs_the_upgrade_script_with_its_arguments_and_the_env_file(rig: Rig):
     result = rig.run("upgrade", "--release", "0.5.0")
     assert result.returncode == 0, result.stderr
     assert rig.calls() == [
-        f"SCRIPT tckdb_selfhost_upgrade.sh --release 0.5.0 | env={rig.env_file} admin={rig.admin_file}"
+        f"SCRIPT tckdb_selfhost_upgrade.sh --release 0.5.0 | env={rig.env_file}"
     ]
 
 
@@ -452,14 +430,14 @@ def test_upgrade_hands_on_the_global_profile_flags(rig: Rig):
     assert result.returncode == 0, result.stderr
     assert rig.calls() == [
         "SCRIPT tckdb_selfhost_upgrade.sh --profile selfhost --profile mcp --check "
-        f"| env={rig.env_file} admin={rig.admin_file}"
+        f"| env={rig.env_file}"
     ]
 
 
 def test_backup_runs_the_backup_script_with_the_env_file(rig: Rig):
     result = rig.run("backup", "--dest", "x")
     assert result.returncode == 0, result.stderr
-    assert rig.calls() == [f"SCRIPT tckdb_backup.sh --dest x | env={rig.env_file} admin=unset"]
+    assert rig.calls() == [f"SCRIPT tckdb_backup.sh --dest x | env={rig.env_file}"]
 
 
 def test_reset_password_runs_the_script_in_the_api_container(rig: Rig):
@@ -636,7 +614,7 @@ def test_the_header_names_every_variable_the_script_reads():
 
     code = "\n".join(line for line in FRONT_DOOR.read_text().splitlines() if not line.lstrip().startswith("#"))
     read = set(re.findall(r"\$\{(TCKDB_[A-Z0-9_]+)", code))
-    assert {"TCKDB_ENV_FILE", "TCKDB_ADMIN_ENV_FILE", "TCKDB_COMPOSE_PROFILES", "TCKDB_STATUS_URL"} <= read
+    assert {"TCKDB_ENV_FILE", "TCKDB_COMPOSE_PROFILES", "TCKDB_STATUS_URL"} <= read
     header = "\n".join(line for line in FRONT_DOOR.read_text().splitlines() if line.startswith("#"))
     assert {var for var in read if var not in header} == set()
 

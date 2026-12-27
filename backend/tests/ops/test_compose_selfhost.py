@@ -20,15 +20,14 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 COMPOSE_FILE = REPO_ROOT / "docker-compose.yml"
 SERVICES = yaml.safe_load(COMPOSE_FILE.read_text())["services"]
 MAKE_ENV = REPO_ROOT / "backend/scripts/ops/tckdb_make_env.sh"
-TEMPLATES = {name: REPO_ROOT / f"{name}.example" for name in (".env.selfhosted", ".env.db-admin")}
+TEMPLATE = REPO_ROOT / ".env.selfhosted.example"
 
-#: The secrets an operator must not leave unset: every placeholder in the templates, and the cursor key.
+#: The secrets an operator must not leave unset: every placeholder in the template, and the cursor key.
 SECRETS = sorted(
     {"PAGING_CURSOR_KEY"}
     | {
         line.split("=", 1)[0]
-        for template in TEMPLATES.values()
-        for line in template.read_text().splitlines()
+        for line in TEMPLATE.read_text().splitlines()
         if "=change-me" in line and not line.startswith("#")
     }
 )
@@ -53,34 +52,39 @@ def test_only_the_web_ui_publishes_a_port_off_loopback() -> None:
     assert {name for name, svc in SERVICES.items() if svc.get("network_mode") == "host"} <= {"cloudflared"}
 
 
-def test_only_the_database_and_init_get_the_admin_and_owner_passwords(tmp_path: Path) -> None:
-    sentinels = {"DB_ADMIN_PASSWORD": "sentinel-admin-7f3a", "DB_OWNER_PASSWORD": "sentinel-owner-7f3a"}
-    for name, template in TEMPLATES.items():
-        (tmp_path / name).write_text(template.read_text())
-    with (tmp_path / ".env.db-admin").open("a") as handle:
-        handle.writelines(f"{key}={value}\n" for key, value in sentinels.items())
+#: The operator's passwords, and the services that may hold each.
+OPERATOR_PASSWORDS = {
+    "DB_ADMIN_PASSWORD": {"db", "init"},
+    "DB_OWNER_PASSWORD": {"init"},
+    "TCKDB_BOOTSTRAP_PASSWORD": {"init"},
+}
+
+
+#: ``docker compose`` arguments that resolve every service of every profile.
+CONFIG_JSON = ("--profile", "*", "config", "--format", "json")
+
+
+@pytest.mark.parametrize("key", OPERATOR_PASSWORDS)
+def test_an_operator_password_in_the_env_file_reaches_only_who_needs_it(tmp_path: Path, key: str) -> None:
+    sentinel = f"sentinel-{key.lower()}-7f3a"
+    lines = [line for line in TEMPLATE.read_text().splitlines() if not line.startswith(f"{key}=")]
+    (tmp_path / ".env").write_text("\n".join([*lines, f"{key}={sentinel}", ""]))
     docker = shutil.which("docker")
     if docker is None:
         pytest.fail("docker is not installed, so the rendered environments cannot be checked")
-    args = [docker, "compose", "-f", str(COMPOSE_FILE), "--project-directory", str(tmp_path), "--profile", "*"]
-    for name in TEMPLATES:
-        args += ["--env-file", str(tmp_path / name)]
     result = subprocess.run(
-        [*args, "config", "--format", "json"],
+        [docker, "compose", "-f", str(COMPOSE_FILE), "--project-directory", str(tmp_path), *CONFIG_JSON],
         capture_output=True,
         text=True,
         timeout=60,
-        # Only the env files decide; nothing from the caller's shell leaks in.
+        # Only the env file decides; nothing from the caller's shell leaks in.
         env={"PATH": os.environ["PATH"], "HOME": str(tmp_path)},
     )
     assert result.returncode == 0, result.stderr
     services = json.loads(result.stdout)["services"]
     assert services.keys() == SERVICES.keys()
-    for value in sentinels.values():
-        assert value in json.dumps(services["init"]), "the sentinels never reached compose"
-        for name, service in services.items():
-            if name not in {"db", "init"}:
-                assert value not in json.dumps(service), f"{name} is given a database admin or owner password"
+    holders = {name for name, service in services.items() if sentinel in json.dumps(service)}
+    assert holders == OPERATOR_PASSWORDS[key]
 
 
 # ---------------------------------------------------------------------------
@@ -154,9 +158,9 @@ def test_init_refuses_a_placeholder_secret_before_doing_anything(tmp_path: Path,
 # ---------------------------------------------------------------------------
 
 
-def _make_env(out: Path) -> subprocess.CompletedProcess:
+def _make_env(out: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["bash", str(MAKE_ENV), "--yes", "--dir", str(out)],
+        ["bash", str(MAKE_ENV), "--yes", "--dir", str(out), *args],
         capture_output=True,
         text=True,
         timeout=60,
@@ -170,24 +174,30 @@ def _values(path: Path) -> dict[str, str]:
     return dict(line.split("=", 1) for line in lines)
 
 
-def test_make_env_generates_every_secret(tmp_path: Path) -> None:
+def test_make_env_writes_one_private_file_with_every_secret(tmp_path: Path) -> None:
     result = _make_env(tmp_path)
     assert result.returncode == 0, result.stderr
-    runtime, admin = tmp_path / ".env.selfhosted", tmp_path / ".env.db-admin"
-    for path in (runtime, admin):
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
-        assert "=change-me" not in path.read_text()
-    env = _values(runtime) | _values(admin)
-    for name in [*SECRETS, "TCKDB_BOOTSTRAP_PASSWORD"]:
+    assert [path.name for path in tmp_path.iterdir()] == [".env"]
+    path = tmp_path / ".env"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert "=change-me" not in path.read_text()
+    env = _values(path)
+    for name in [*SECRETS, *OPERATOR_PASSWORDS]:
         assert len(env.get(name, "")) >= 16, name
-    # The API reads the runtime file, so no operator credential may be in it.
-    assert not {"DB_ADMIN_PASSWORD", "DB_OWNER_PASSWORD", "TCKDB_BOOTSTRAP_PASSWORD"} & _values(runtime).keys()
 
 
 def test_make_env_refuses_to_overwrite(tmp_path: Path) -> None:
     assert _make_env(tmp_path).returncode == 0
-    before = (tmp_path / ".env.selfhosted").read_text()
+    before = (tmp_path / ".env").read_text()
     again = _make_env(tmp_path)
     assert again.returncode == 1
     assert "already exists" in again.stderr
-    assert (tmp_path / ".env.selfhosted").read_text() == before
+    assert "development" in again.stderr
+    assert (tmp_path / ".env").read_text() == before
+
+
+def test_make_env_forced_over_a_development_env_does_not_adopt_its_project(tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text((REPO_ROOT / ".env.example").read_text())
+    result = _make_env(tmp_path, "--force")
+    assert result.returncode == 0, result.stderr
+    assert _values(tmp_path / ".env")["COMPOSE_PROJECT_NAME"] == "tckdb"

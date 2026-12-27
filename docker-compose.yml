@@ -6,7 +6,7 @@ services:
     image: informaticsmatters/rdkit-cartridge-debian:Release_2025_03_3@sha256:96c34a5b88d0cbe02bf57290531f27f3cb97f5d3e494f03baea75ea99749b5ef
     environment:
       POSTGRES_USER: ${DB_ADMIN_USER:-${DB_USER:-tckdb}}
-      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD must be set (copy .env.example to .env or pass --env-file)}}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD must be set (run ./tckdb env, or cp .env.example .env)}}
       POSTGRES_DB: ${DB_NAME:-tckdb_dev}
       # UTF8 cluster. Applies only when the volume is first created.
       LANG: C.UTF-8
@@ -68,7 +68,7 @@ services:
       - -ip.bind=0.0.0.0
     environment:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-tckdb}
-      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY must be set (copy .env.example to .env or pass --env-file)}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY must be set (run ./tckdb env, or cp .env.example .env)}
       S3_BUCKET: ${S3_BUCKET:-tckdb-artifacts}
       SEAWEEDFS_JWT_KEY: ${SEAWEEDFS_JWT_KEY:-}
       WEED_GUARD_WHITE_LIST: "127.0.0.1,@"
@@ -101,8 +101,7 @@ services:
     profiles: ["selfhost"]
     image: laxzal/tckdb-api:${TCKDB_API_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}
     env_file:
-      - .env.selfhosted
-      - .env.db-admin
+      - .env
     environment:
       DB_HOST: db
       DB_PORT: "5432"
@@ -112,14 +111,14 @@ services:
       - |
         for v in DB_PASSWORD DB_ADMIN_PASSWORD DB_OWNER_PASSWORD S3_ACCESS_KEY S3_SECRET_KEY SEAWEEDFS_JWT_KEY PAGING_CURSOR_KEY; do
           case "$$(printenv "$$v" || true)" in
-            ""|change-me*) echo "init: $$v is empty or still a change-me placeholder; generate the env files with backend/scripts/ops/tckdb_make_env.sh" >&2; exit 1 ;;
+            ""|change-me*) echo "init: $$v is empty or still a change-me placeholder; write .env with ./tckdb env" >&2; exit 1 ;;
           esac
         done
         roles() { python scripts/configure_database_roles.py "$$@"; }
         if ! roles check; then echo "init: role check failed; provisioning the role split" >&2; roles apply; fi
         alembic upgrade head
         roles check
-        set -- --role admin --username "$${TCKDB_BOOTSTRAP_USERNAME:?set TCKDB_BOOTSTRAP_USERNAME in .env.db-admin}"
+        set -- --role admin --username "$${TCKDB_BOOTSTRAP_USERNAME:?set TCKDB_BOOTSTRAP_USERNAME in .env}"
         if [ -n "$${TCKDB_BOOTSTRAP_EMAIL:-}" ]; then set -- "$$@" --email "$$TCKDB_BOOTSTRAP_EMAIL"; fi
         python scripts/bootstrap_admin.py "$$@"
     depends_on:
@@ -134,11 +133,19 @@ services:
     profiles: ["selfhost"]
     image: laxzal/tckdb-api:${TCKDB_API_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}
     env_file:
-      - .env.selfhosted
+      - .env
     environment:
       DB_HOST: db
       DB_PORT: "5432"
       S3_ENDPOINT_URL: http://seaweedfs:9000
+      # The operator's keys in .env, blanked so the API never holds them.
+      DB_ADMIN_USER: ""
+      DB_ADMIN_PASSWORD: ""
+      DB_OWNER_USER: ""
+      DB_OWNER_PASSWORD: ""
+      TCKDB_BOOTSTRAP_USERNAME: ""
+      TCKDB_BOOTSTRAP_EMAIL: ""
+      TCKDB_BOOTSTRAP_PASSWORD: ""
     networks:
       - default
       - storage
@@ -216,7 +223,7 @@ services:
         max-file: "5"
 
   # Optional upload worker (`--profile worker`). Set TCKDB_INLINE_WORKER=false
-  # in .env.selfhosted when you run it.
+  # in .env when you run it.
   worker:
     profiles: ["worker"]
     image: laxzal/tckdb-api:${TCKDB_API_IMAGE_TAG:-${TCKDB_IMAGE_TAG:-0.4.1}}

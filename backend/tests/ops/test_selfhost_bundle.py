@@ -34,7 +34,9 @@ def _files_compose_needs() -> set[str]:
     needed = set()
     for service in yaml.safe_load((REPO_ROOT / "docker-compose.yml").read_text())["services"].values():
         for entry in service.get("env_file", []):
-            needed.add(f"{entry if isinstance(entry, str) else entry['path']}.example")
+            name = entry if isinstance(entry, str) else entry["path"]
+            # The server's file is written from its own template; ``.env.example`` is for development.
+            needed.add(".env.selfhosted.example" if name == ".env" else f"{name}.example")
         for volume in service.get("volumes", []):
             source = volume.split(":", 1)[0] if isinstance(volume, str) else volume.get("source", "")
             if not source.startswith("."):
