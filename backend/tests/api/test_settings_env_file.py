@@ -101,11 +101,13 @@ def test_the_api_image_never_contains_a_dot_env() -> None:
 
 
 _IMPORT_MAIN = """
+import os
 import sys
 from pathlib import Path
 
-import app.api.config as config
+import app.api.config as config  # ``Settings`` is built here, with the developer's .env switched off
 
+del os.environ["PYTHON_DOTENV_DISABLED"]
 config.ENV_FILE = Path(sys.argv[1])
 import main  # noqa: E402,F401
 from app.services import artifact_storage  # noqa: E402
@@ -118,8 +120,8 @@ def test_the_api_entry_point_exports_the_file_to_modules_that_read_the_environme
     """``uvicorn main:app`` sees ``S3_*`` from the file, and the environment still wins."""
     env_file = tmp_path / ".env"
     env_file.write_text("S3_BUCKET=bucket-from-file\nS3_REGION=region-from-file\n")
-    env = {k: v for k, v in os.environ.items() if k not in {"S3_BUCKET", "S3_REGION", "TCKDB_INLINE_WORKER", "PYTHON_DOTENV_DISABLED"}}
-    env |= {"S3_REGION": "region-from-env", "TCKDB_STARTUP_PROBES": "false"}
+    env = {k: v for k, v in os.environ.items() if k not in {"S3_BUCKET", "S3_REGION", "TCKDB_INLINE_WORKER"}}
+    env |= {"S3_REGION": "region-from-env", "TCKDB_STARTUP_PROBES": "false", "PYTHON_DOTENV_DISABLED": "1"}
     result = subprocess.run(
         [sys.executable, "-c", _IMPORT_MAIN, str(env_file)],
         cwd=BACKEND_DIR,
