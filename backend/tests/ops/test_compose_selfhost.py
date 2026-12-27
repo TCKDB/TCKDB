@@ -141,7 +141,7 @@ def test_init_refuses_a_placeholder_secret_before_doing_anything(tmp_path: Path,
     for program in ("python", "alembic"):
         _stub(tmp_path / program, f'echo "{program} $*" >> "{log}"')
     env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "TCKDB_BOOTSTRAP_USERNAME": "admin"}
-    env |= {secret: "s" * 40 for secret in SECRETS} | {name: value}
+    env |= dict.fromkeys(SECRETS, "s" * 40) | {name: value}
     script = _script(SERVICES["init"]["command"], ["sh", "-ec"])
     result = subprocess.run(["sh", "-ec", script], env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode != 0
