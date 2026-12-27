@@ -321,7 +321,7 @@ case "$ACCESS" in
         IFS=. read -r o1 o2 _ _ <<<"$LAN_ADDRESS"
         if ! (( o1 == 10 || (o1 == 172 && o2 >= 16 && o2 <= 31) || (o1 == 192 && o2 == 168) \
                 || (o1 == 100 && o2 >= 64 && o2 <= 127) || (o1 == 169 && o2 == 254) )); then
-            echo "warning: $LAN_ADDRESS is a public address; anyone who can reach it gets the web UI over plain http. Put an HTTPS reverse proxy in front, or limit it to the lab at the network's firewall"
+            echo "warning: $LAN_ADDRESS is a public address; anyone who can reach it gets the web UI over plain http. Use --access local with your own HTTPS reverse proxy in front, or limit it to the lab at the network's firewall"
         fi
         echo "before you start:"
         echo "  - allow TCP port $web_port from the lab network in this machine's firewall, if it has one" ;;

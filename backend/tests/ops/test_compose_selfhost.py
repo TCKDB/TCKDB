@@ -42,10 +42,10 @@ SECRETS = sorted(
 def test_only_the_web_ui_publishes_a_port_off_loopback() -> None:
     checked = 0
     for name, service in SERVICES.items():
-        if name == "frontend":
-            continue
+        # The web UI's address is configurable, and must default to loopback.
+        prefix = "${TCKDB_WEB_BIND:-127.0.0.1}:" if name == "frontend" else "127.0.0.1:"
         for port in service.get("ports", []):
-            loopback = port.get("host_ip") == "127.0.0.1" if isinstance(port, dict) else port.startswith("127.0.0.1:")
+            loopback = port.get("host_ip") == "127.0.0.1" if isinstance(port, dict) else port.startswith(prefix)
             assert loopback, f"{name} publishes {port!r} off loopback"
             checked += 1
     assert checked, "no port was checked"
