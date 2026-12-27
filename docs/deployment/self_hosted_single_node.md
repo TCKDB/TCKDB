@@ -64,7 +64,7 @@ sudo chown -R tckdb:tckdb /opt/tckdb-selfhost-$VERSION
 sudo ln -sfn /opt/tckdb-selfhost-$VERSION /opt/tckdb
 cd /opt/tckdb
 sudo -u tckdb ./tckdb env --access cloudflare --domain tckdb.example.org
-sudo -u tckdb ./tckdb up
+sudo -u tckdb docker compose up -d
 sudo -u tckdb backend/scripts/check_selfhosted_deployment.sh
 ```
 
@@ -72,13 +72,9 @@ The script still asks for the tunnel token and the administrator's username
 and email. Run the later `./tckdb` commands on this page as `tckdb` too. Set
 up the tunnel ([below](#cloudflare-tunnel)) before the first start.
 
-`./tckdb` runs `docker compose` with the env files and the profiles in
-`.env.selfhosted`. The two commands above are the same as
-`backend/scripts/ops/tckdb_make_env.sh --access cloudflare --domain tckdb.example.org`
-and `docker compose --env-file .env.selfhosted --env-file .env.db-admin
---profile selfhost --profile cloudflare up -d --wait`. Day to day:
-`./tckdb ps`, `./tckdb logs tckdb-api -f`, `./tckdb down` and
-`./tckdb status`; [Self-host](README.md#day-to-day) lists them all.
+The settings are in `.env`. Day to day: `docker compose ps`,
+`docker compose logs tckdb-api -f`, `./tckdb down` and `./tckdb status`;
+[Self-host](README.md#day-to-day) lists more.
 
 `--access cloudflare` sets `hosted_public`, the public URL
 `https://tckdb.example.org` (the web UI at its root, the API under
@@ -88,7 +84,7 @@ see [Your own proxy](README.md#your-own-proxy).
 
 ## The settings that matter
 
-`tckdb_make_env.sh` writes a safe value for each of these whose default is not already safe.
+`./tckdb env` writes a safe value for each of these whose default is not already safe.
 `DEPLOYMENT_MODE=hosted_public` makes the API refuse to start while one of
 the enforced settings is unsafe; the
 [Production checklist](production_checklist.md#required-settings) marks which.
@@ -203,7 +199,7 @@ enabled (the free tier is enough).
 
 1. **Create the tunnel** in the Zero Trust dashboard: Networks → Tunnels →
    Create a tunnel → Cloudflared. Copy the token it prints.
-2. **Store the token** in `.env.selfhosted`, never in the template:
+2. **Store the token** in `.env`, never in the template:
 
     ```dotenv
     CLOUDFLARED_TUNNEL_TOKEN=eyJhIjoi...
@@ -219,9 +215,6 @@ enabled (the free tier is enough).
     ```bash
     ./tckdb --profile cloudflare compose up -d cloudflared
     ```
-
-    That is `docker compose --env-file .env.selfhosted --env-file
-    .env.db-admin --profile cloudflare up -d cloudflared`.
 
 Cloudflare manages the certificate. Set the zone's SSL/TLS mode to
 **Full (strict)**.
@@ -243,7 +236,7 @@ cloudflared access tcp --hostname pg-tckdb.example.org --url localhost:15434
 ```
 
 Connect the GUI to `127.0.0.1:15434` with the `DB_NAME`, `DB_USER` and
-`DB_PASSWORD` from `.env.selfhosted`. Three checks stand in the way of an
+`DB_PASSWORD` from `.env`. Three checks stand in the way of an
 attacker: the Access policy, the tunnel token Access issues, and the database
 password. A leaked password alone does not reach the database.
 
@@ -251,7 +244,7 @@ password. A leaked password alone does not reach the database.
 
 Two limits, both on by default:
 
-- `DB_STATEMENT_TIMEOUT_MS=30000` in `.env.selfhosted` applies to every
+- `DB_STATEMENT_TIMEOUT_MS=30000` in `.env` applies to every
   connection the API opens.
 - `init` sets the same limit on the runtime database role when it provisions
   the roles, so every client of that role inherits it. Check it:
@@ -274,8 +267,8 @@ The example [backup unit and timer](../../examples/deployment/systemd/) run
 `/var/backups/tckdb/tckdb-YYYY-MM-DD.sql.gz` and delete dumps older than 30
 days. They expect the install at `/opt/tckdb` (the symlink from
 [Install](#install)) and run as `tckdb`; the service creates the backup
-directory for that user. The service also reads `/opt/tckdb/.env.db-admin` and
-dumps as its `DB_ADMIN_USER`.
+directory for that user. The service reads `/opt/tckdb/.env` and dumps as its
+`DB_ADMIN_USER`.
 
 ```bash
 sudo cp examples/deployment/systemd/tckdb-backup.service /etc/systemd/system/
@@ -300,14 +293,13 @@ or `rsync` to a NAS. Encrypt it where it is stored.
 
 Copy the artifact bucket out through the S3 API with any S3 client. With an
 `rclone` remote named `tckdb` that points at `http://127.0.0.1:9000` with the
-keys from `.env.selfhosted`:
+keys from `.env`:
 
 ```bash
 rclone sync tckdb:tckdb-artifacts /srv/backups/tckdb-artifacts/$(date +%F)
 ```
 
-Keep copies of `.env.selfhosted` and `.env.db-admin` somewhere private as
-well. Never commit them.
+Keep a copy of `.env` somewhere private as well. Never commit it.
 
 ### Restore
 
@@ -315,7 +307,7 @@ Run this on a scratch copy at least once a quarter. A backup you have never
 restored is a guess.
 
 ```bash
-# docker compose with the env files and profiles of .env.selfhosted
+# docker compose with the settings and profiles of .env
 C="./tckdb compose"
 
 $C stop frontend tckdb-api
@@ -342,16 +334,15 @@ and every non-ASCII string is silently wrong. See
 ## Upgrade and roll back
 
 Upgrade as on the [Self-host page](README.md#upgrade): back up, unpack the
-new bundle under `/opt` and `chown` it to `tckdb`, copy `.env.selfhosted` and
-`.env.db-admin` into it, then move the symlink and run `./tckdb up` as
-`tckdb`:
+new bundle under `/opt` and `chown` it to `tckdb`, copy `.env` into it, then
+move the symlink and start the stack as `tckdb`:
 
 ```bash
 NEW=/opt/tckdb-selfhost-<new version>
-sudo -u tckdb cp -p /opt/tckdb/.env.selfhosted /opt/tckdb/.env.db-admin "$NEW"/
+sudo -u tckdb cp -p /opt/tckdb/.env "$NEW"/
 sudo ln -sfn "$NEW" /opt/tckdb
 cd /opt/tckdb
-sudo -u tckdb ./tckdb up
+sudo -u tckdb docker compose up -d
 ```
 
 On a git checkout, `TCKDB_BACKUP_DEST=<directory> ./tckdb upgrade` does the
@@ -375,7 +366,7 @@ Copy the env file before you edit it, so a bad setting is one `cp` away from
 undone:
 
 ```bash
-cp .env.selfhosted .env.selfhosted.$(date +%F)
+cp .env .env.$(date +%F)
 ```
 
 **Emergency stop.** Stopping the ingress takes the instance off the internet.

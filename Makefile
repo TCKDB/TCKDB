@@ -28,7 +28,7 @@
 #                      rather than in `reset` so the rotation is an
 #                      explicit, visible step.
 
-.PHONY: up down migrate reset reset-login selfhost test test-fast test-scientific test-api test-rest test-full test-profile precheck update-openapi-golden api admin seed-dev doctor check help
+.PHONY: up down migrate reset reset-login test test-fast test-scientific test-api test-rest test-full test-profile precheck update-openapi-golden api admin seed-dev doctor check help
 
 # Print available targets.
 help:
@@ -44,7 +44,6 @@ help:
 	@echo "  make reset-login  reset + dev admin + API key (uses dev_login.sh)"
 	@echo "  make down         Stop infra (volumes preserved)"
 	@echo "  make test         Run the backend test suite"
-	@echo "  make selfhost     Self-host from the published images (selfhost profile)"
 	@echo ""
 	@echo "Test ladder (see backend/docs/testing.md):"
 	@echo "  make test-fast        Tier 0/1: ARGS='<path> [-k expr]' for fast inner-loop"
@@ -79,6 +78,8 @@ migrate:
 # this vs. `make up`. Does NOT reseed admin credentials or API keys —
 # run `make reset-login` for that.
 reset:
+	@if grep -Eqs '^COMPOSE_PROFILES=.*selfhost' .env; then \
+	    echo "make reset refused: .env is a server's, and this would delete the server's data" >&2; exit 1; fi
 	docker compose down -v
 	docker compose up -d db seaweedfs
 	cd backend && DB_NAME=tckdb_dev conda run -n tckdb_env alembic upgrade head
@@ -169,16 +170,3 @@ seed-dev:
 # `check` is an alias.
 doctor check:
 	bash backend/scripts/tckdb_doctor.sh
-
-# Self-host from the published images: write the env files if they are
-# missing, start the profiles they name, wait until it is healthy.
-# Compose reads COMPOSE_PROFILES (selfhost, plus cloudflare) from
-# .env.selfhosted; a file without it gets the selfhost profile.
-SELFHOST_COMPOSE = docker compose --env-file .env.selfhosted --env-file .env.db-admin
-selfhost:
-	@if [ ! -f .env.selfhosted ] || [ ! -f .env.db-admin ]; then bash backend/scripts/ops/tckdb_make_env.sh; fi
-	@profile=$$(grep -q '^COMPOSE_PROFILES=' .env.selfhosted || echo '--profile selfhost'); \
-	    echo "$(SELFHOST_COMPOSE) $$profile up -d --wait"; \
-	    $(SELFHOST_COMPOSE) $$profile up -d --wait
-	@url=$$(sed -n 's/^TCKDB_PUBLIC_BASE_URL=//p' .env.selfhosted); \
-	    echo "web: $${url%/api/v1}"; echo "api: $$url"

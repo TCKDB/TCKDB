@@ -10,7 +10,7 @@ None of the files below may be committed. `.gitignore` already covers them.
 Registration is closed on any shared instance, so accounts are created with
 [`bootstrap_admin.py`](../../backend/scripts/bootstrap_admin.py). On a
 [self-hosted](README.md) stack, `init` has already created the first
-administrator from `.env.db-admin`.
+administrator from `.env`.
 
 A new account needs a password, from `TCKDB_BOOTSTRAP_PASSWORD` or
 `--password`. Use the environment variable so the password stays out of your
@@ -21,8 +21,7 @@ shell history. `--role` is `user`, `curator` or `admin`, and defaults to
 
 ```bash
 read -rsp "Password: " PW; echo
-docker compose --env-file .env.selfhosted --env-file .env.db-admin --profile selfhost \
-    exec -e TCKDB_BOOTSTRAP_PASSWORD="$PW" tckdb-api \
+docker compose exec -e TCKDB_BOOTSTRAP_PASSWORD="$PW" tckdb-api \
     /opt/conda/bin/python scripts/bootstrap_admin.py \
     --username bob --email bob@example.org --role curator
 unset PW
@@ -128,7 +127,7 @@ backend/scripts/check_selfhosted_deployment.sh
 ```
 
 Run it from the repository root. The defaults fit a self-hosted stack
-(`docker-compose.yml`, `.env.selfhosted`, `.env.db-admin`). It checks:
+(`docker-compose.yml`, `.env`). It checks:
 
 1. no secret is empty or a `change-me` placeholder, unless `DEPLOYMENT_MODE`
    is `local` or unset (the API skips this check in local mode too);

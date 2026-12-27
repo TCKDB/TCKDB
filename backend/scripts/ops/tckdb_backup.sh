@@ -14,7 +14,7 @@
 #   TCKDB_BACKUP_DEST     required: directory to write backups to (created if
 #                         missing)
 #   TCKDB_ENV_FILE        optional: the stack's env file, such as
-#                         .env.selfhosted; read for COMPOSE_PROJECT_NAME,
+#                         .env; read for COMPOSE_PROJECT_NAME,
 #                         DB_ADMIN_USER and DB_NAME
 #   COMPOSE_PROJECT_NAME  optional: the compose project; wins over the env file
 #   TCKDB_DB_CONTAINER    optional: the db container; wins over the project
@@ -35,7 +35,7 @@
 #
 # EXAMPLES
 #   TCKDB_BACKUP_DEST=/srv/tckdb/backups tckdb_backup.sh
-#   TCKDB_BACKUP_DEST=/var/backups/tckdb TCKDB_ENV_FILE=/opt/tckdb/.env.selfhosted \
+#   TCKDB_BACKUP_DEST=/var/backups/tckdb TCKDB_ENV_FILE=/opt/tckdb/.env \
 #       tckdb_backup.sh
 #
 # EXIT CODES

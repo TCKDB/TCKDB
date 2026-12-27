@@ -24,42 +24,30 @@ than assuming the posture holds; the trade-off is recorded in
 
 ## Secret files
 
-Keep runtime and operator credentials separate:
+A compose self-host keeps every setting in one `.env` (mode 600), written by
+`./tckdb env`. The API and worker containers never receive the operator
+passwords: the worker is given only the variables it lists, and Compose blanks
+them for the API. The API systemd unit starts the API with them empty.
+
+For a new database, start PostgreSQL first:
 
 ```bash
-cp .env.selfhosted.example .env.selfhosted
-cp .env.db-admin.example .env.db-admin
-chmod 600 .env.selfhosted .env.db-admin
-```
-
-The API systemd unit loads only `.env.selfhosted`. Never add
-`.env.db-admin` as an API or worker `EnvironmentFile`.
-
-For a new database, start PostgreSQL with both files so the container receives
-the bootstrap administrator while application services receive only explicit
-runtime variables:
-
-```bash
-docker compose \
-  --env-file .env.selfhosted \
-  --env-file .env.db-admin \
-  up -d db seaweedfs
+docker compose up -d db seaweedfs
 ```
 
 For an existing database whose current `tckdb` login is the bootstrap
 superuser, initially set `DB_ADMIN_USER=tckdb` and its existing password in
-`.env.db-admin`. Do not invent `tckdb_admin` until that role has actually been
+`.env`. Do not invent `tckdb_admin` until that role has actually been
 created.
 
 ## Provision or convert a database
 
 Stop API and worker writes, take a database and object-store backup, then load
-both operator and runtime settings into the operator shell:
+the settings into the operator shell:
 
 ```bash
 set -a
-source .env.selfhosted
-source .env.db-admin
+source .env
 set +a
 
 cd backend
@@ -99,13 +87,13 @@ DB_OWNER_USER=tckdb_owner
 DB_OWNER_PASSWORD=...
 ```
 
-Three things differ from the shell-sourced `.env.db-admin`:
+Three things differ from the compose `.env`:
 
 - Docker reads env files literally. Write plain `KEY=value` lines: no
   `export`, and no quotes (they become part of the password).
-- Do not point `TCKDB_MIGRATION_ENV_FILE` at `.env.db-admin`. That file holds
-  the administrator (superuser) password too, and the migration needs only
-  the owner.
+- Do not point `TCKDB_ENV_FILE` or `TCKDB_MIGRATION_ENV_FILE` at a self-host
+  `.env`. That file holds the administrator (superuser) password, which neither
+  the API nor the migration may have.
 - Use URL-safe passwords, e.g. `openssl rand -hex 32`. Alembic and the API
   build a database URL from them without escaping, so `%` or `@` breaks the
   connection.
@@ -121,9 +109,8 @@ The `check` subcommand is read-only and exits nonzero if the owner/runtime
 contract is unsafe. It also reports the approval-history preflight counts.
 
 After restarting the API, verify `/api/v1/readyz`, one anonymous scientific
-read, and one authenticated write. Keep `.env.db-admin` readable only by the
-operator account and use it solely for migrations, role maintenance, and
-recovery.
+read, and one authenticated write. Use the operator passwords solely for
+migrations, role maintenance, and recovery.
 
 ## Statement timeout and which programs get it
 

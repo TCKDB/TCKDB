@@ -59,14 +59,12 @@ def check(tmp_path: Path):
     (tmp_path / "docker-compose.yml").write_text("services: {}\n")
 
     def run(env_lines: dict[str, str], admin: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-        (tmp_path / "check.env").write_text("".join(f"{k}={v}\n" for k, v in env_lines.items()))
-        if admin is not None:
-            (tmp_path / "check.db-admin.env").write_text("".join(f"{k}={v}\n" for k, v in admin.items()))
+        lines = env_lines | (admin or {})
+        (tmp_path / "check.env").write_text("".join(f"{k}={v}\n" for k, v in lines.items()))
         env = {
             "PATH": f"{bin_dir}:/usr/bin:/bin",
             "HOME": str(tmp_path),
             "COMPOSE_ENV_FILE": "check.env",
-            "COMPOSE_ADMIN_ENV_FILE": "check.db-admin.env",
             "TCKDB_BASE_URL": "http://127.0.0.1:9/api/v1",
         }
         return subprocess.run(
@@ -123,6 +121,13 @@ def test_a_complete_hosted_env_passes(check) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "PAGING_CURSOR_KEY is set" in result.stdout
     assert "DEPLOYMENT_MODE=shared_private" in result.stdout
+
+
+def test_an_env_file_without_operator_passwords_passes_with_a_warning(check) -> None:
+    result = check({"DEPLOYMENT_MODE": "hosted_public", **_HOSTED_SECRETS})
+    assert result.returncode == 0, result.stdout + result.stderr
+    for key in ("DB_ADMIN_PASSWORD", "DB_OWNER_PASSWORD"):
+        assert f"{key} not in check.env; not checked" in result.stdout
 
 
 def test_the_harness_reaches_every_section(check) -> None:

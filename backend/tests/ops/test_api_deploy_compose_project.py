@@ -192,7 +192,7 @@ def _check(tmp_path: Path, systemctl: str, **extra: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# The env file names the project (a self-host bundle's .env.selfhosted)
+# The env file names the project (a self-host bundle's .env)
 # ---------------------------------------------------------------------------
 
 

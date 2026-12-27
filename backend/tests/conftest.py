@@ -13,6 +13,9 @@ from pathlib import Path
 from typing import Iterator
 from uuid import uuid4
 
+# No developer's .env reaches the suite or its subprocesses. Set before ``app`` is imported.
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, create_engine, event, text
@@ -37,9 +40,6 @@ from tests import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-
-# A developer's ``backend/.env`` must not make the suite open a metrics port.
-settings.tckdb_metrics_port = None
 
 # Installed at import so it is in place before the first request of the
 # session, in the controller and in every xdist worker alike.

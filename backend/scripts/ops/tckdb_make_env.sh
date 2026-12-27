@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Write .env.selfhosted and .env.db-admin from the repository templates, with
-# every secret generated.
+# Write a server's .env from .env.selfhosted.example, with every secret
+# generated.
 #
 # Asks who should reach TCKDB, the deployment mode and the first
 # administrator's username and email; every question has a flag, and with
@@ -35,15 +35,13 @@
 #   --admin-password PW    use this password instead of generating one; the
 #                          TCKDB_BOOTSTRAP_PASSWORD environment variable does
 #                          the same without showing it in the process list
-#   --set KEY=VALUE        set any other variable; repeatable. Written to
-#                          whichever template defines KEY, else .env.selfhosted
-#   --dir DIR              where to write the files (default: repository root)
-#   --force                overwrite existing files. Every password is
+#   --set KEY=VALUE        set any other variable; repeatable
+#   --dir DIR              where to write .env (default: repository root)
+#   --force                overwrite an existing .env. Every password is
 #                          regenerated, so use it only before the first start
 #                          or with a fresh database volume: the roles keep the
-#                          old passwords (see .env.db-admin.example). Keeps
-#                          the compose project the old file ran under
-#                          (COMPOSE_PROJECT_NAME, else this directory's name)
+#                          old passwords (see .env.selfhosted.example). Keeps
+#                          the old file's COMPOSE_PROJECT_NAME, if it sets one
 #   -y, --yes              do not ask; use flags and defaults
 #   -h, --help             show this help
 #
@@ -88,29 +86,18 @@ done
 
 command -v openssl >/dev/null 2>&1 || die "openssl is required to generate secrets"
 
-RUNTIME_TEMPLATE="$REPO_ROOT/.env.selfhosted.example"
-ADMIN_TEMPLATE="$REPO_ROOT/.env.db-admin.example"
-RUNTIME_FILE="$OUT_DIR/.env.selfhosted"
-ADMIN_FILE="$OUT_DIR/.env.db-admin"
-for template in "$RUNTIME_TEMPLATE" "$ADMIN_TEMPLATE"; do
-    [[ -r "$template" ]] || die "template not found: $template"
-done
+TEMPLATE="$REPO_ROOT/.env.selfhosted.example"
+ENV_FILE="$OUT_DIR/.env"
+[[ -r "$TEMPLATE" ]] || die "template not found: $TEMPLATE"
 [[ -d "$OUT_DIR" ]] || die "not a directory: $OUT_DIR"
-for file in "$RUNTIME_FILE" "$ADMIN_FILE"; do
-    [[ -e "$file" ]] || continue
-    [[ $FORCE -eq 1 ]] || die "$file already exists; nothing written (pass --force to overwrite it)"
-    echo "warning: overwriting $file with new passwords; a database volume provisioned with the old ones will refuse them" >&2
-done
-
-# Compose starts every volume name with the project name. Regenerated files
-# keep the project the install runs under (its own setting, else the name
-# Compose derives from this directory), or the next `up` finds empty volumes.
+# Compose starts every volume name with the project name, so a regenerated
+# server file keeps it, or the next `up` finds empty volumes. A development .env
+# sets none, and its volumes are not taken over.
 keep_project=""
-if [[ -e "$RUNTIME_FILE" ]]; then
-    keep_project="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$RUNTIME_FILE" | tail -n 1)"
-    if [[ -z "$keep_project" ]]; then
-        keep_project="$(basename "$REPO_ROOT" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-' | sed 's/^[-_]*//')"
-    fi
+if [[ -e "$ENV_FILE" ]]; then
+    [[ $FORCE -eq 1 ]] || die "$ENV_FILE already exists (it may be a development .env); nothing written (pass --force to overwrite it)"
+    echo "warning: overwriting $ENV_FILE with new passwords; a database volume provisioned with the old ones will refuse them" >&2
+    keep_project="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$ENV_FILE" | tail -n 1)"
 fi
 
 interactive=0
@@ -221,34 +208,30 @@ set_key() {
     rm -f "$tmp"
 }
 
-defines_key() { grep -Eq "^#?[[:space:]]*$2=" "$1"; }
-
 umask 077
-staging="$(mktemp -d "$OUT_DIR/.tckdb_make_env.XXXXXX")"
-trap 'rm -rf "$staging"' EXIT
-runtime="$staging/runtime" admin="$staging/admin"
-cp "$RUNTIME_TEMPLATE" "$runtime"
-cp "$ADMIN_TEMPLATE" "$admin"
+staged="$(mktemp "$OUT_DIR/.env.XXXXXX")"
+trap 'rm -f "$staged" "$staged".*' EXIT
+cp "$TEMPLATE" "$staged"
 
-set_key "$runtime" DEPLOYMENT_MODE "$MODE"
-set_key "$runtime" DB_PASSWORD "$(secret 24)"
-set_key "$runtime" S3_ACCESS_KEY "tckdb$(secret 8)"
-set_key "$runtime" S3_SECRET_KEY "$(secret 32)"
-set_key "$runtime" SEAWEEDFS_JWT_KEY "$(secret 32)"
-set_key "$runtime" PAGING_CURSOR_KEY "$(secret 32)"
-set_key "$runtime" TCKDB_PUBLIC_BASE_URL "$PUBLIC_URL/api/v1"
-[[ -n "$PROXY_HEADER" ]] && set_key "$runtime" TRUSTED_PROXY_HEADER "$PROXY_HEADER"
+set_key "$staged" DEPLOYMENT_MODE "$MODE"
+set_key "$staged" DB_PASSWORD "$(secret 24)"
+set_key "$staged" S3_ACCESS_KEY "tckdb$(secret 8)"
+set_key "$staged" S3_SECRET_KEY "$(secret 32)"
+set_key "$staged" SEAWEEDFS_JWT_KEY "$(secret 32)"
+set_key "$staged" PAGING_CURSOR_KEY "$(secret 32)"
+set_key "$staged" TCKDB_PUBLIC_BASE_URL "$PUBLIC_URL/api/v1"
+[[ -n "$PROXY_HEADER" ]] && set_key "$staged" TRUSTED_PROXY_HEADER "$PROXY_HEADER"
 
 profiles="selfhost"
 case "$ACCESS" in
     lan)
-        set_key "$runtime" TCKDB_WEB_BIND "$LAN_ADDRESS" ;;
+        set_key "$staged" TCKDB_WEB_BIND "$LAN_ADDRESS" ;;
     cloudflare)
         profiles="selfhost,cloudflare"
-        [[ -n "$tunnel_token" ]] && set_key "$runtime" CLOUDFLARED_TUNNEL_TOKEN "$tunnel_token" ;;
+        [[ -n "$tunnel_token" ]] && set_key "$staged" CLOUDFLARED_TUNNEL_TOKEN "$tunnel_token" ;;
 esac
-set_key "$runtime" COMPOSE_PROFILES "$profiles"
-[[ -n "$keep_project" ]] && set_key "$runtime" COMPOSE_PROJECT_NAME "$keep_project"
+set_key "$staged" COMPOSE_PROFILES "$profiles"
+[[ -n "$keep_project" ]] && set_key "$staged" COMPOSE_PROJECT_NAME "$keep_project"
 
 # Browsers drop a Secure cookie served over plain HTTP from anything but
 # localhost, which breaks browser login.
@@ -258,59 +241,53 @@ cookie_note=""
 if [[ "$PUBLIC_URL" == http://* && "$url_host" != localhost && "$url_host" != 127.0.0.1 ]]; then
     case "$MODE" in
         shared_private)
-            set_key "$runtime" SESSION_COOKIE_SECURE false
-            set_key "$runtime" SESSION_COOKIE_ALLOW_PLAIN_HTTP true
+            set_key "$staged" SESSION_COOKIE_SECURE false
+            set_key "$staged" SESSION_COOKIE_ALLOW_PLAIN_HTTP true
             cookie_note="the public URL is plain http, so session cookies are not marked Secure (SESSION_COOKIE_SECURE=false); use https to keep them encrypted" ;;
         local)
-            set_key "$runtime" SESSION_COOKIE_SECURE false
+            set_key "$staged" SESSION_COOKIE_SECURE false
             cookie_note="the public URL is plain http, so session cookies are not marked Secure" ;;
         hosted_public)
             cookie_note="warning: hosted_public requires Secure cookies, so browser login works only once the public URL is served over https" ;;
     esac
 fi
 
-set_key "$admin" DB_ADMIN_PASSWORD "$(secret 24)"
-set_key "$admin" DB_OWNER_PASSWORD "$(secret 24)"
-set_key "$admin" TCKDB_BOOTSTRAP_USERNAME "$ADMIN_USER"
-set_key "$admin" TCKDB_BOOTSTRAP_EMAIL "$ADMIN_EMAIL"
-set_key "$admin" TCKDB_BOOTSTRAP_PASSWORD "$ADMIN_PASSWORD"
+set_key "$staged" DB_ADMIN_PASSWORD "$(secret 24)"
+set_key "$staged" DB_OWNER_PASSWORD "$(secret 24)"
+set_key "$staged" TCKDB_BOOTSTRAP_USERNAME "$ADMIN_USER"
+set_key "$staged" TCKDB_BOOTSTRAP_EMAIL "$ADMIN_EMAIL"
+set_key "$staged" TCKDB_BOOTSTRAP_PASSWORD "$ADMIN_PASSWORD"
 
 endpoint_set=0
 for kv in "${EXTRA[@]}"; do
     key="${kv%%=*}" value="${kv#*=}"
     [[ "$key" == S3_ENDPOINT_URL ]] && endpoint_set=1
-    if defines_key "$admin" "$key" && ! defines_key "$runtime" "$key"; then
-        set_key "$admin" "$key" "$value"
-    else
-        set_key "$runtime" "$key" "$value"
-    fi
+    set_key "$staged" "$key" "$value"
 done
 # The host-side endpoint follows a moved S3 port unless it was set explicitly.
 for kv in "${EXTRA[@]}"; do
     if [[ "$kv" == S3_PORT=* && $endpoint_set -eq 0 ]]; then
-        set_key "$runtime" S3_ENDPOINT_URL "http://127.0.0.1:${kv#*=}"
+        set_key "$staged" S3_ENDPOINT_URL "http://127.0.0.1:${kv#*=}"
     fi
 done
 
-if grep -Eq '^[A-Za-z_][A-Za-z0-9_]*=change-me' "$runtime" "$admin"; then
+if grep -Eq '^[A-Za-z_][A-Za-z0-9_]*=change-me' "$staged"; then
     die "a change-me placeholder survived generation; nothing written"
 fi
 
-install -m 600 "$runtime" "$RUNTIME_FILE"
-install -m 600 "$admin" "$ADMIN_FILE"
+install -m 600 "$staged" "$ENV_FILE"
 
-echo "wrote $RUNTIME_FILE (API runtime settings)"
-echo "wrote $ADMIN_FILE (database owner/admin credentials; never give it to the API)"
+echo "wrote $ENV_FILE (every setting and password; keep it private and back it up)"
 [[ -n "$cookie_note" ]] && echo "note: $cookie_note"
 if [[ -n "$keep_project" && "$keep_project" != tckdb ]] \
-        && grep -qx "COMPOSE_PROJECT_NAME=$keep_project" "$RUNTIME_FILE"; then
+        && grep -qx "COMPOSE_PROJECT_NAME=$keep_project" "$ENV_FILE"; then
     echo "note: kept the compose project this install runs under, COMPOSE_PROJECT_NAME=$keep_project, so its volumes stay in use"
 fi
 echo
 echo "administrator: $ADMIN_USER"
 if [[ $password_generated -eq 1 ]]; then
     echo "password:      $ADMIN_PASSWORD"
-    echo "  (shown once; also in $ADMIN_FILE until you remove TCKDB_BOOTSTRAP_PASSWORD after the first start)"
+    echo "  (shown once; also in $ENV_FILE until you remove TCKDB_BOOTSTRAP_PASSWORD after the first start)"
 fi
 echo
 case "$ACCESS" in
@@ -327,18 +304,17 @@ case "$ACCESS" in
         echo "  - allow TCP port $web_port from the lab network in this machine's firewall, if it has one" ;;
     cloudflare)
         echo "before you start:"
-        grep -Eq '^CLOUDFLARED_TUNNEL_TOKEN=.' "$RUNTIME_FILE" \
-            || echo "  - add CLOUDFLARED_TUNNEL_TOKEN=<token> to $RUNTIME_FILE"
+        grep -Eq '^CLOUDFLARED_TUNNEL_TOKEN=.' "$ENV_FILE" \
+            || echo "  - add CLOUDFLARED_TUNNEL_TOKEN=<token> to $ENV_FILE"
         echo "  - in the tunnel's settings, route the public hostname $DOMAIN to http://127.0.0.1:$web_port" ;;
 esac
 if [[ "$ACCESS" == lan ]]; then
-    image_tag="$(sed -n 's/^TCKDB_IMAGE_TAG=//p' "$RUNTIME_FILE")"
+    image_tag="$(sed -n 's/^TCKDB_IMAGE_TAG=//p' "$ENV_FILE")"
     if [[ "$image_tag" == 0.2.0 ]]; then
-        echo "  - this access needs an image newer than 0.2.0; set TCKDB_IMAGE_TAG in $RUNTIME_FILE to 0.3.0 or later"
+        echo "  - this access needs an image newer than 0.2.0; set TCKDB_IMAGE_TAG in $ENV_FILE to 0.3.0 or later"
     fi
 fi
 [[ "$ACCESS" == local ]] || echo
-profile_flags="--profile ${profiles//,/ --profile }"
-echo "start it with:"
-echo "  docker compose --env-file .env.selfhosted --env-file .env.db-admin $profile_flags up -d --wait"
+echo "start it with, from $REPO_ROOT:"
+echo "  docker compose up -d"
 echo "then open $PUBLIC_URL"

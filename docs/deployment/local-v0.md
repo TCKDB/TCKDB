@@ -28,17 +28,15 @@ From the repository root:
 
 ```bash
 cp .env.example .env
-cp backend/.env.example backend/.env
 mamba env create -n tckdb_env -f backend/environment.yml
 conda run -n tckdb_env pip install -e schemas/python/tckdb-schemas
 conda run -n tckdb_env pip install -e "./backend[dev]"
 ```
 
-`.env` holds the values `docker-compose.yml` needs. `backend/.env` holds the
-backend's settings. Alembic and the API read it on their own; a variable set
-in the shell wins over the file.
-It runs the upload worker inside the API. Every other setting keeps its default,
-listed in [All settings](settings.md); open registration is on by default.
+Compose, Alembic, the API and the backend scripts all read `.env`; a variable
+set in the shell wins over the file. It runs the upload worker inside the API.
+Every other setting keeps its default, listed in [All settings](settings.md);
+open registration is on by default.
 
 ## 2. Start Postgres and SeaweedFS
 
@@ -84,7 +82,7 @@ make api
 
 `make api` runs `uvicorn main:app --host 127.0.0.1 --port 8010` from
 `backend/` in the foreground. With `TCKDB_INLINE_WORKER=true` (set by
-`backend/.env.example`), the upload worker runs inside the API. To run
+`.env.example`), the upload worker runs inside the API. To run
 it on its own, set `TCKDB_INLINE_WORKER=false` and start it in a second
 terminal, from `backend/`:
 
@@ -151,8 +149,7 @@ that too, and mints a dev API key, while the API is running.
 - **`alembic upgrade head` cannot connect.** Check the `db` container is
   healthy with `docker compose ps`.
 - **Port 5432 is taken.** Stop the other Postgres, or set `DB_PORT` to a free
-  port in both `.env` and `backend/.env`, and export it in the shell that
-  starts the API. The container still listens on 5432 inside; only the host
+  port in `.env`. The container still listens on 5432 inside; only the host
   port moves.
 - **`401` with a session cookie.** Make curl keep cookies
   (`-c cookies.txt -b cookies.txt`). Sessions expire; log in again.

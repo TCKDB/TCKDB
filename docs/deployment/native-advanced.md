@@ -66,18 +66,27 @@ conda run -n tckdb_env pip install -e ./backend
 Install nothing else into `tckdb_env` by hand; `environment.yml` is the
 source of truth.
 
-Write the settings with `./tckdb env --access local`, which makes
-`.env.selfhosted` with generated secrets for the API and worker, and
-`.env.db-admin` for migrations. Then set `DB_PASSWORD` and the `S3_*` values
-to those of your own database and object store. The ones that matter here, and
-[every other setting](settings.md):
+Write the settings with `./tckdb env --access local`, which makes `.env` with
+generated passwords. The API, Alembic and the scripts read it. Change these
+lines to match your own database and object store
+([every other setting](settings.md)):
 
-```bash
-export DB_HOST=127.0.0.1 DB_PORT=5432 DB_NAME=tckdb_dev DB_USER=tckdb DB_PASSWORD='...'
-export S3_ENDPOINT_URL=https://s3.lab.example.org S3_BUCKET=tckdb-artifacts S3_REGION=us-east-1
-export S3_ACCESS_KEY=... S3_SECRET_KEY=...
-export AUTH_ALLOW_OPEN_REGISTRATION=false
+```dotenv
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_NAME=tckdb_dev
+DB_USER=tckdb
+DB_PASSWORD=...
+S3_ENDPOINT_URL=https://s3.lab.example.org
+S3_BUCKET=tckdb-artifacts
+S3_REGION=us-east-1
+S3_ACCESS_KEY=...
+S3_SECRET_KEY=...
 ```
+
+Alembic migrates as `DB_OWNER_USER`, so create that role first
+([database roles](../../backend/docs/deployment/database_roles.md)). The user
+that runs the API can read the operator passwords in `.env`.
 
 ## Object store
 
@@ -148,7 +157,8 @@ conda run -n tckdb_env python -m app.workers.upload_worker
 is a unit for the API on the host. It starts with or without Docker; add
 your Postgres service to its `After=` line. Adapt the paths, the user and the
 env file. A worker unit is the
-same with the worker module in `ExecStart`.
+same with the worker module in `ExecStart`; the worker takes `S3_*` from its
+environment only, so keep the unit's `EnvironmentFile`.
 
 ## Things that go wrong
 

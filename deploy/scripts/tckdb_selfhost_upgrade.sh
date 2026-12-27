@@ -54,9 +54,7 @@
 #   -h, --help        show this help
 #
 # ENVIRONMENT
-#   TCKDB_ENV_FILE          the stack's env file, default <repository>/.env.selfhosted
-#   TCKDB_ADMIN_ENV_FILE    the second env file, default .env.db-admin beside
-#                           the first; passed to compose when it exists
+#   TCKDB_ENV_FILE          the stack's env file, default <repository>/.env
 #   TCKDB_BACKUP_DEST       required except for --check and --paths: directory
 #                           for the backup (see tckdb_backup.sh)
 #   TCKDB_COMPOSE_PROFILES  comma-separated profiles when no --profile is given
@@ -130,8 +128,7 @@ if [[ -n "$MODE_PATHS" ]]; then
     exit 0
 fi
 
-ENV_FILE="${TCKDB_ENV_FILE:-$REPO_ROOT/.env.selfhosted}"
-ADMIN_ENV_FILE="${TCKDB_ADMIN_ENV_FILE:-$(dirname "$ENV_FILE")/.env.db-admin}"
+ENV_FILE="${TCKDB_ENV_FILE:-$REPO_ROOT/.env}"
 BACKUP_DEST="${TCKDB_BACKUP_DEST:-}"
 if [[ -z "$MODE_CHECK" && -z "$BACKUP_DEST" ]]; then
     usage_error "TCKDB_BACKUP_DEST is required: the directory for the backup taken before the upgrade"
@@ -154,7 +151,7 @@ env_value() { # last uncommented KEY=value in the env file, quotes removed
 }
 
 # Profiles: --profile, else TCKDB_COMPOSE_PROFILES, else COMPOSE_PROFILES in the
-# env file, else selfhost (the rule `make selfhost` follows).
+# env file, else selfhost (the rule ./tckdb follows).
 if [[ ${#PROFILE_ARGS[@]} -eq 0 ]]; then
     profile_list="${TCKDB_COMPOSE_PROFILES:-}"
     [[ -n "$profile_list" ]] || profile_list="$(env_value COMPOSE_PROFILES)"
@@ -170,7 +167,6 @@ done
 has_profile() { local p; for p in "${PROFILES[@]}"; do [[ "$p" == "$1" ]] && return 0; done; return 1; }
 
 COMPOSE=(docker compose --env-file "$ENV_FILE")
-[[ ! -f "$ADMIN_ENV_FILE" ]] || COMPOSE+=(--env-file "$ADMIN_ENV_FILE")
 for p in "${PROFILES[@]}"; do COMPOSE+=(--profile "$p"); done
 
 # The images this stack runs, and the services that use each. The worker shares

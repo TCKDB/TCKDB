@@ -24,11 +24,8 @@ User=tckdb
 Group=tckdb
 WorkingDirectory=/opt/tckdb/backend
 
-# Pull env vars (DB creds, abuse-control toggles, etc.) from
-# .env.selfhosted. systemd's EnvironmentFile does not perform shell
-# expansion or quoting - write `KEY=value` lines exactly as in
-# .env.selfhosted.example.
-EnvironmentFile=/opt/tckdb/.env.selfhosted
+# systemd does no shell expansion or quoting: write plain `KEY=value` lines in .env.
+EnvironmentFile=/opt/tckdb/.env
 
 # Bind to localhost. cloudflared is the only thing that talks to this.
 #
@@ -38,7 +35,10 @@ EnvironmentFile=/opt/tckdb/.env.selfhosted
 # raise this without first moving the limiter to a shared backend
 # (e.g. Redis). See docs/deployment/production_checklist.md
 # "Rate limiter and Uvicorn workers".
-ExecStart=/opt/conda/bin/conda run --no-capture-output -n tckdb_env \
+# The operator's keys are emptied here; Environment= would lose to EnvironmentFile.
+ExecStart=/usr/bin/env DB_ADMIN_USER= DB_ADMIN_PASSWORD= DB_OWNER_USER= DB_OWNER_PASSWORD= \
+    TCKDB_BOOTSTRAP_USERNAME= TCKDB_BOOTSTRAP_EMAIL= TCKDB_BOOTSTRAP_PASSWORD= \
+    /opt/conda/bin/conda run --no-capture-output -n tckdb_env \
     uvicorn main:app \
         --host 127.0.0.1 \
         --port 8010 \

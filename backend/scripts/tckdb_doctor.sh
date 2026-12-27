@@ -15,7 +15,7 @@
 #   COMPOSE_ENV_FILE  env file for docker compose, if any (default: unset)
 #   STORAGE_SERVICE   compose service holding the S3 store (default:
 #                     seaweedfs)
-#   TCKDB_ENV_FILE    backend env file to validate (default: backend/.env)
+#   TCKDB_ENV_FILE    env file to validate (default: .env)
 #   TCKDB_BASE_URL    API base URL to probe (default: http://127.0.0.1:8010/api/v1)
 #   DB_NAME           DB to inspect (default: tckdb_dev)
 #   DB_USER           DB user (default: tckdb)
@@ -39,7 +39,7 @@ set -uo pipefail
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}"
 COMPOSE_ENV_FILE="${COMPOSE_ENV_FILE:-}"
 STORAGE_SERVICE="${STORAGE_SERVICE:-seaweedfs}"
-TCKDB_ENV_FILE="${TCKDB_ENV_FILE:-backend/.env}"
+TCKDB_ENV_FILE="${TCKDB_ENV_FILE:-.env}"
 TCKDB_BASE_URL="${TCKDB_BASE_URL:-http://127.0.0.1:8010/api/v1}"
 DB_NAME="${DB_NAME:-tckdb_dev}"
 DB_USER="${DB_USER:-tckdb}"
@@ -107,7 +107,7 @@ fi
 
 if [[ ! -f "$TCKDB_ENV_FILE" ]]; then
     warn "env file '$TCKDB_ENV_FILE' not found"
-    hint "for local dev: cp backend/.env.example backend/.env"
+    hint "for local dev: cp .env.example .env"
 else
     ok "env file '$TCKDB_ENV_FILE' present"
 fi

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # tckdb: one front door for operating a compose self-host.
 #
-# Every compose command is run from the repository root with the same flags: the
-# stack's env file, the admin env file beside it when there is one, and the
-# profiles in use. So the commands below need none of those flags, and `down`
-# cannot leave a profile's container behind.
+# A small helper over docker compose, which also works on its own. Every compose
+# command is run from the repository root with the stack's .env and the profiles
+# in use, so `down` cannot leave a profile's container behind.
 #
 # USAGE
 #   ./tckdb [--profile NAME]... COMMAND [ARGS...]
@@ -12,7 +11,7 @@
 #   ./tckdb COMMAND --help
 #
 # COMMANDS
-#   env [ARGS]        write the env files: runs backend/scripts/ops/tckdb_make_env.sh
+#   env [ARGS]        write .env: runs backend/scripts/ops/tckdb_make_env.sh
 #                     with ARGS (it writes to the repository root unless --dir is given)
 #   up                docker compose up -d --wait
 #   down [ARGS]       docker compose down with every profile in use and every
@@ -28,7 +27,7 @@
 #   reset-password USER [--revoke-api-keys]
 #                     ask for a new password for an account and end its sessions;
 #                     the stack must be up
-#   compose ARGS      any other docker compose command, with the flags added
+#   compose ARGS      any other docker compose command, with the same flags
 #   status            ps, then GET /api/v1/status on the stack's bind address and port
 #
 # OPTIONS
@@ -38,9 +37,7 @@
 #   -h, --help        show this help; after a command, that command's help
 #
 # ENVIRONMENT
-#   TCKDB_ENV_FILE          the stack's env file, default <repository>/.env.selfhosted
-#   TCKDB_ADMIN_ENV_FILE    the second env file, default .env.db-admin beside the
-#                           first; passed to compose when it exists
+#   TCKDB_ENV_FILE          the stack's env file, default <repository>/.env
 #   TCKDB_COMPOSE_PROFILES  comma-separated profiles when no --profile is given
 #   TCKDB_STATUS_URL        the URL `status` requests, default
 #                           http://<TCKDB_WEB_BIND>:<TCKDB_WEB_PORT>/api/v1/status
@@ -79,18 +76,18 @@ REPO_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 
 command_help() {
     case "$1" in
-        up) echo "tckdb up: docker compose up -d --wait with the stack's env files and profiles." ;;
+        up) echo "tckdb up: docker compose up -d --wait with the stack's env file and profiles." ;;
         down) echo "tckdb down [ARGS]: docker compose down with every profile in use, then every other profile the compose file defines. ARGS follow down, so -v deletes the volumes." ;;
         restart) echo "tckdb restart [SERVICE]: docker compose restart." ;;
         ps) echo "tckdb ps: docker compose ps." ;;
         logs) echo "tckdb logs [SERVICE] [-f]: docker compose logs." ;;
         pull) echo "tckdb pull: docker compose pull." ;;
-        config) echo "tckdb config [ARGS]: docker compose config. With no ARGS it runs config --services, which lists the services and shows no secret; with ARGS the full model can print every password in the env files." ;;
-        compose) echo "tckdb compose ARGS: docker compose ARGS with the env files and profiles added, such as: tckdb compose exec -T db true" ;;
+        config) echo "tckdb config [ARGS]: docker compose config. With no ARGS it runs config --services, which lists the services and shows no secret; with ARGS the full model can print every password in the env file." ;;
+        compose) echo "tckdb compose ARGS: docker compose ARGS with the env file and profiles added, such as: tckdb compose exec -T db true" ;;
         status) echo "tckdb status: docker compose ps, then GET /api/v1/status on TCKDB_WEB_BIND:TCKDB_WEB_PORT (TCKDB_STATUS_URL overrides). Exits 1 if either fails." ;;
         reset-password) echo "tckdb reset-password USER [--revoke-api-keys]: ask for a new password for USER, set it and end the account's sessions. Its API keys keep working unless --revoke-api-keys is given. The stack must be up." ;;
         upgrade)
-            echo "tckdb upgrade [ARGS]: run deploy/scripts/tckdb_selfhost_upgrade.sh with ARGS, the env files and any global --profile flags."
+            echo "tckdb upgrade [ARGS]: run deploy/scripts/tckdb_selfhost_upgrade.sh with ARGS, the env file and any global --profile flags."
             echo "A release bundle does not carry that script; its README has the Upgrade steps."
             ;;
     esac
@@ -137,17 +134,15 @@ fi
 # ---------------------------------------------------------------------------
 # Scripts that take the arguments unchanged
 # ---------------------------------------------------------------------------
-ENV_FILE="${TCKDB_ENV_FILE:-$REPO_ROOT/.env.selfhosted}"
+ENV_FILE="${TCKDB_ENV_FILE:-$REPO_ROOT/.env}"
 case "$ENV_FILE" in /*) ;; *) ENV_FILE="$PWD/$ENV_FILE" ;; esac
-ADMIN_ENV_FILE="${TCKDB_ADMIN_ENV_FILE:-$(dirname "$ENV_FILE")/.env.db-admin}"
-case "$ADMIN_ENV_FILE" in /*) ;; *) ADMIN_ENV_FILE="$PWD/$ADMIN_ENV_FILE" ;; esac
 
 if [[ "$COMMAND" == env || "$COMMAND" == backup ]] && [[ -n "${PROFILE_ARGS[*]-}" ]]; then
     usage_error "--profile does not apply to '$COMMAND'"
 fi
 
 if [[ "$COMMAND" == env ]]; then
-    # Write the files where TCKDB_ENV_FILE points unless --dir says otherwise.
+    # Write .env where TCKDB_ENV_FILE points unless --dir says otherwise.
     DIR_ARGS=()
     if [[ -n "${TCKDB_ENV_FILE:-}" ]] && ! printf '%s\n' "$@" | grep -qx -- '--dir'; then
         DIR_ARGS=(--dir "$(dirname "$ENV_FILE")")
@@ -165,7 +160,7 @@ if [[ "$COMMAND" == upgrade ]]; then
         || die "this directory has no upgrade script; upgrade by unpacking the new release beside it, as the Upgrade section of README.md describes"
     PROFILE_FLAGS=()
     for p in ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"}; do PROFILE_FLAGS+=(--profile "$p"); done
-    TCKDB_ENV_FILE="$ENV_FILE" TCKDB_ADMIN_ENV_FILE="$ADMIN_ENV_FILE" \
+    TCKDB_ENV_FILE="$ENV_FILE" \
         exec "$UPGRADE" ${PROFILE_FLAGS[@]+"${PROFILE_FLAGS[@]}"} "$@"
 fi
 
@@ -198,7 +193,6 @@ done
 [[ ${#PROFILES[@]} -gt 0 ]] || usage_error "no compose profile given"
 
 COMPOSE_BASE=(docker compose --env-file "$ENV_FILE")
-[[ ! -f "$ADMIN_ENV_FILE" ]] || COMPOSE_BASE+=(--env-file "$ADMIN_ENV_FILE")
 COMPOSE=("${COMPOSE_BASE[@]}")
 for p in "${PROFILES[@]}"; do COMPOSE+=(--profile "$p"); done
 

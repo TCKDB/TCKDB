@@ -159,18 +159,11 @@ venv.bak/
 # Deployment env files — real, populated env files for the various
 # deployment recipes. The *.example templates in the repo root remain
 # tracked; the populated counterparts must never be committed.
-.env.local
-.env.selfhosted
-.env.db-admin
-.env.pi
-.env.pi.db-admin
-.env.mcp
-.env.test.local
+.env.*
 backend/.env.test.local
 docker-compose.dev.local.yml
 !.env.example
 !.env.selfhosted.example
-!.env.db-admin.example
 
 # Spyder project settings
 .spyderproject
